@@ -92,7 +92,8 @@ export function startSpeech(win, options = {}) {
   writeFileSync(errorPath, "");
 
   let lifeline;
-  const speechSession = { proc: null, outputPath, errorPath, stopPath, finishPath, sessionDir, cleanup: () => {} };
+  // mkfifoProc: kill on early stop so cleanup is not racing the FIFO create (speech-owner hang, #5612).
+  const speechSession = { proc: null, mkfifoProc: null, outputPath, errorPath, stopPath, finishPath, sessionDir, cleanup: () => {} };
   child = speechSession;
   let buf = "";
   let offset = 0;
@@ -133,11 +134,21 @@ export function startSpeech(win, options = {}) {
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    if (speechSession.mkfifoProc && speechSession.mkfifoProc.exitCode === null && !speechSession.mkfifoProc.killed) {
+      try { speechSession.mkfifoProc.kill(); } catch {}
+    }
+    speechSession.mkfifoProc = null;
     if (lifeline !== undefined) {
       try { closeSync(lifeline); } catch {}
+      lifeline = undefined;
     }
     unwatchFile(outputPath, drain);
-    rmSync(sessionDir, { recursive: true, force: true });
+    // A stop that races mkfifo can leave the session dir mid-write; never throw out of cleanup (#5612).
+    try {
+      rmSync(sessionDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+    } catch {
+      try { rmSync(sessionDir, { recursive: true, force: true }); } catch {}
+    }
   };
   speechSession.cleanup = cleanup;
   const failed = () => {
@@ -147,7 +158,8 @@ export function startSpeech(win, options = {}) {
     sendEnd(win, { code: 1, reason: "helper-start-failed" });
   };
   try {
-    execFile("/usr/bin/mkfifo", ["-m", "600", lifelinePath], { timeout: 5_000 }, (error) => {
+    speechSession.mkfifoProc = execFile("/usr/bin/mkfifo", ["-m", "600", lifelinePath], { timeout: 5_000 }, (error) => {
+      speechSession.mkfifoProc = null;
       if (cleaned) return;
       if (error) {
         failed();

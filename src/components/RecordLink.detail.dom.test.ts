@@ -98,7 +98,7 @@ describe("the ticket window through its chip", () => {
   it("shows its tabs in their order with their counts, follows every page and reads a tab once", async () => {
     await open();
     // a console that lists no actions takes what it takes: every tab is offered, a count it does not send is no number
-    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule0", "Time & expenses3", "Configurations", "Attachments1"]);
+    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule0", "Time & expenses3", "Configurations", "Attachments1", "Data"]);
     expect(tab("notes").getAttribute("aria-selected")).toBe("true");
     // no Overview tab, no "Mark done" in the head, no "Customer notified"
     expect(card()!.textContent).not.toMatch(/Overview|Customer notified/);
@@ -116,15 +116,40 @@ describe("the ticket window through its chip", () => {
 
   it("hides an empty tab where nothing can be added, and shows it where something can (M-20261127-143)", async () => {
     detail = ((base) => (url, method, body) => url.searchParams.get("section") === "counts"
-      ? json({ counts: { time: 0, configurations: 0, attachments: 0 }, fields: FIELDS, actions: ["note.add", "configuration.add"] })
+      ? json({ counts: { time: 0, configurations: 0, attachments: 0, stats: 0 }, fields: FIELDS, actions: ["note.add", "configuration.add"] })
       : base(url, method, body))(detail);
     await open();
     expect(windowTabs().map((one) => one.dataset.recordTab)).toEqual(["notes", "configurations"]);
   });
 
+  it("opens Data last and draws the AccountDataTab pods from stats (M-20261128-152)", async () => {
+    detail = ((base) => (url, method, body) => {
+      if (url.searchParams.get("section") === "stats") {
+        return json({
+          stats: {
+            hours: [{ label: "Nov", value: 3.5, text: "3.5 h" }, { label: "Oct", value: 1.2, text: "1.2 h" }],
+            types: [{ label: "Incident", value: 1, text: "1" }],
+            resolution: { text: "1.8 d", detail: "over the last 12 months" },
+            billable: [{ billing: "B", share: 78, text: "78 %" }, { billing: "NC", share: 15, text: "15 %" }, { billing: "DNB", share: 7, text: "7 %" }],
+          },
+        });
+      }
+      return base(url, method, body);
+    })(detail);
+    await open();
+    expect(tab("data").textContent).toBe("Data");
+    await act(async () => tab("data").click());
+    await settle();
+    expect(tab("data").getAttribute("aria-selected")).toBe("true");
+    expect(card()!.querySelector("[data-record-ticket-tab]")!.getAttribute("data-record-ticket-tab")).toBe("data");
+    expect([...card()!.querySelectorAll("[data-record-stat]")].map((pod) => pod.getAttribute("data-record-stat"))).toEqual(["hours", "types", "resolution", "billable"]);
+    expect(card()!.querySelector('[data-record-stat="billable"]')!.textContent).toContain("Billable 78 %");
+    expect(detailCalls("stats")).toHaveLength(1);
+  });
+
   it("keeps the fields column beside every tab, the tabs over the right side only (M-20261127-105, M-20261127-106)", async () => {
     await open();
-    for (const name of ["notes", "plan", "time", "attachments"]) {
+    for (const name of ["notes", "plan", "time", "attachments", "data"]) {
       if (!document.querySelector(`[data-record-tab="${name}"]`)) continue;
       await act(async () => tab(name).click());
       await settle();
@@ -410,7 +435,7 @@ describe("the ticket window through its chip", () => {
     await open();
     await act(async () => tab("attachments").click());
     await settle();
-    expect(windowTabs().map((one) => one.dataset.recordTab)).toEqual(["notes", "plan", "time", "configurations", "attachments"]);
+    expect(windowTabs().map((one) => one.dataset.recordTab)).toEqual(["notes", "plan", "time", "configurations", "attachments", "data"]);
     expect(tab("attachments").getAttribute("aria-selected")).toBe("true");
     expect(card()!.querySelector('[data-record-tab-panel="attachments"]')!.textContent).toBe("The related records could not be loaded.");
     expect(document.querySelector('[aria-label="Board"]')).not.toBeNull();

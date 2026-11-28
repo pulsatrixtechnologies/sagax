@@ -3615,8 +3615,9 @@ with its id; the rest is an agent's choice, named as such.
 The ticket window: the fields column at the left in every tab
 (M-20261127-105), version A (D-20261127-008, M-20261127-119); the tabs over
 the right side only (M-20261127-106), Notes first, then Schedule, Time &
-expenses, Configurations, Attachments, no Overview (M-20261127-118); status
-and priority as pills in the head, no Mark done there (M-20261127-112).
+expenses, Configurations, Attachments, Data last, no Overview
+(M-20261127-118, M-20261128-152, D-20261127-010); status and priority as
+pills in the head, no Mark done there (M-20261127-112).
 Notes: the four filters with their counts on the row of "+ New note"
 (M-20261127-137), no "Customer notified" (M-20261127-136). Schedule:
 meetings, resources and activities in one table, each type in its tone
@@ -3626,7 +3627,9 @@ row, "Schedule me" and "Dispatch the ticket" at the top, + for Meeting,
 Resource, Activity (M-20261127-109, D-20261127-007). Time & expenses: one
 tab (M-20261127-108), the totals with the B, NC and DNB share (success,
 warning, the secondary ink), one list by day, each entry's tag changed in
-place (M-20261127-138). Not built: the Data tab (no recorded instruction).
+place (M-20261127-138). Data: the same figures as a company's Data tab
+(hours per month, tickets by type, time to resolve, billable share) from
+the console's `stats` section (M-20261128-152, M-20261128-008).
 
 The company's and the contact's window (M-20261127-140, D-20261127-010):
 the tabs across the window with their counts (M-20261127-117), the body one

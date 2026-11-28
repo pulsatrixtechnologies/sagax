@@ -555,10 +555,10 @@ describe("coordinate_bots destinations", () => {
     expect(calls).toEqual([]);
   });
 
-  it("rejects conflicting nonblank group_id and groupId destinations", async () => {
+  it("keeps snake_case group_id when both spellings are nonblank and differ", async () => {
     const { result, calls } = await coordinate({ ...BASE, group_id: "room-1", groupId: "room-9" });
-    expect(result.isError).toBe(true);
-    expect(calls).toEqual([]);
+    expect(result.isError).toBeFalsy();
+    expect(calls[0]?.body.groupId).toBe("room-1");
   });
 
   it("accepts the same destination in both spellings", async () => {

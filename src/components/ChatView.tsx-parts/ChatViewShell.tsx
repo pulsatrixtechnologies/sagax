@@ -138,6 +138,8 @@ export function ChatViewShell(m: Record<string, any>) {
         confidential={confidential}
         messages={messages}
         dataItem={dataItem}
+        place={place}
+        liveTools={liveTools}
       />
 
       <div className="content-card-body flex min-h-0 flex-1 flex-col">

@@ -10,6 +10,7 @@ import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu } from "../ExportTranscriptMenu";
 import { TaskPicker } from "../TaskPicker";
 import { LiveCallChip } from "../LiveCallPill";
+import { WatchScreenButton } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
@@ -23,6 +24,8 @@ import {
   conversationHeaderControlOrder,
   conversationHeaderTitleVisible,
 } from "@/lib/ui-layout/conversation-header-order";
+import type { EffectivePlace } from "@/lib/place";
+import { useScreenPanelOpen } from "@/lib/screen-panel";
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
@@ -47,6 +50,8 @@ export function ChatViewHeader({
   confidential,
   messages,
   dataItem,
+  place,
+  liveTools,
 }: {
   side?: SideChat;
   bot: Bot;
@@ -72,9 +77,13 @@ export function ChatViewHeader({
   confidential: boolean;
   messages: Message[];
   dataItem: unknown;
+  place: EffectivePlace;
+  liveTools: ReadonlySet<string>;
 }) {
   const bots = useStoreSelector((current) => current.bots);
   const conversationHeader = useConversationHeader();
+  // Re-render when the Screen panel opens or closes so Watch hides itself.
+  useScreenPanelOpen();
   // Only mount the start slot when a page is pinned, so an empty wrapper
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
@@ -140,6 +149,10 @@ export function ChatViewHeader({
     />
   );
 
+  const watchScreen = !side ? (
+    <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
+  ) : null;
+
   const tasks = <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = {
@@ -196,6 +209,7 @@ export function ChatViewHeader({
           // buttons clear the 26px overlay while the rest of the layout stays.
           style={controlsShiftStyle}
         >
+          {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
         </div>
       </ChatHeaderBar>}

@@ -4,16 +4,16 @@
 // (a module store like side-thread.ts, never the app store or the server);
 // only its width is remembered (DockedPanelResize, its own key).
 import { useSyncExternalStore } from "react";
+import type { ScreenPlace } from "@/lib/screen-places";
 
 export const SCREEN_PANEL_WIDTH_KEY = "sagax.screenPanel.width.v1";
 export const SCREEN_PANEL_MIN_WIDTH = 360;
 export const SCREEN_PANEL_MAX_WIDTH = 960;
 export const SCREEN_PANEL_DEFAULT_WIDTH = 480;
 
-/** The places a bot works in, one tab each (lot d adds "vm" and "remote"). */
-export type ScreenPlace = "browser";
-
 let open = false;
+/** One-shot place asked by Watch (or similar) when opening the panel. */
+let pendingPlace: ScreenPlace | null = null;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -27,7 +27,21 @@ export function isScreenPanelOpen(): boolean {
 export function setScreenPanelOpen(next: boolean): void {
   if (open === next) return;
   open = next;
+  if (!next) pendingPlace = null;
   notify();
+}
+
+/** Open the panel, optionally on a specific place tab (Watch during a live tool). */
+export function openScreenPanel(place?: ScreenPlace): void {
+  if (place) pendingPlace = place;
+  setScreenPanelOpen(true);
+}
+
+/** One shot per open: the place Watch (or another opener) asked for. */
+export function takeScreenPanelPlace(): ScreenPlace | null {
+  const place = pendingPlace;
+  pendingPlace = null;
+  return place;
 }
 
 export function toggleScreenPanel(): void {

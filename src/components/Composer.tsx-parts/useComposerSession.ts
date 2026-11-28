@@ -168,6 +168,7 @@ export function useComposerSession({
     sendBlock,
     busy,
     canSteer,
+    groupBusyBotId,
     composerTask,
     showThreadsHere,
     parallelCards,

@@ -23170,7 +23170,7 @@ function reconcileParkedRoots(): void {
 // than the window would append transcript lines the responder never reads,
 // so both bounds come from one constant (admission.ts).
 const GROUP_CONTEXT_MESSAGES = DRAIN_COALESCE_MAX_ITEMS;
-const MAX_GROUP_HOPS = 1;
+const MAX_GROUP_HOPS = 3;
 
 type GroupTurnOrchestration = {
   roomHandoffId?: string;

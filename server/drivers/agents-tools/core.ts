@@ -536,7 +536,14 @@ export async function callCoreTool(name: string, args: Json, context: ToolCallCo
     delete canonical.botIds;
     delete canonical.groupId;
     if (canonical.bot_ids === undefined) canonical.bot_ids = args.botIds;
-    if (canonical.group_id === undefined) canonical.group_id = args.groupId;
+    // Both destination spellings are accepted. A blank group_id must not
+    // mask a nonblank groupId (#4816). When both are nonblank, the documented
+    // snake_case spelling wins (Sagax harness tests).
+    const snakeBlank = canonical.group_id === undefined || canonical.group_id === null
+      || (typeof canonical.group_id === "string" && canonical.group_id.trim() === "");
+    const camelBlank = args.groupId === undefined || args.groupId === null
+      || (typeof args.groupId === "string" && args.groupId.trim() === "");
+    if (snakeBlank && !camelBlank && typeof args.groupId === "string") canonical.group_id = args.groupId;
     // #4421: end_work closes a piece of work; it hands nothing out
     if (canonical.end_work !== undefined && canonical.end_work !== null) {
       const work = typeof canonical.work === "string" ? canonical.work.trim() : "";
@@ -547,7 +554,9 @@ export async function callCoreTool(name: string, args: Json, context: ToolCallCo
     }
     const ids = canonical.bot_ids;
     const usable = Array.isArray(ids) && ids.length > 0 && ids.every((id) => typeof id === "string")
-      && typeof canonical.message === "string" && canonical.message.trim().length > 0;
+      && typeof canonical.message === "string" && canonical.message.trim().length > 0
+      && (canonical.group_id === undefined || canonical.group_id === null || typeof canonical.group_id === "string")
+      && (args.groupId === undefined || args.groupId === null || typeof args.groupId === "string");
     if (!usable) {
       return {
         text: `coordinate_bots takes snake_case arguments: bot_ids (an array of 1-4 teammate ids) and message are required to hand work out (end_work with work ends a piece of work instead); group_id, rework, thread ("standing" or "new") and reply ("resume" or "none") are optional. Received: ${Object.keys(args).join(", ") || "none"}.`,
@@ -559,7 +568,7 @@ export async function callCoreTool(name: string, args: Json, context: ToolCallCo
     const defaultAnswer = typeof canonical.default_answer === "string" ? canonical.default_answer.trim()
       : typeof canonical.defaultAnswer === "string" ? String(canonical.defaultAnswer).trim() : "";
     const r = await api("/api/internal/coordinate-bots", { method: "POST", body: JSON.stringify({
-      groupId: canonical.group_id, botIds: ids, message: canonical.message,
+      groupId: typeof canonical.group_id === "string" && canonical.group_id.trim() ? canonical.group_id.trim() : undefined, botIds: ids, message: canonical.message,
       ...(typeof canonical.reason === "string" && canonical.reason.trim() ? { reason: canonical.reason.trim().slice(0, 200) } : {}),
       rework: canonical.rework,
       ...(canonical.mode === "work" || canonical.mode === "consult" ? { mode: canonical.mode } : {}),

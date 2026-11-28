@@ -4,6 +4,7 @@ import {
   _queuedChannelCount,
   cancelChannelMessage,
   drainChannelMessages,
+  headChannelGroup,
   holdChannelQueue,
   queuedChannelMessage,
   queueChannelMessage,
@@ -11,8 +12,50 @@ import {
   restoreHeldChannelQueue,
   resolveHeldReplyTarget,
   settleHeldChannelQueueHead,
+  type ChannelQueueItem,
 } from "./channel-queue.ts";
 import { saveChatFollowup } from "../messages/message-db.ts";
+
+describe("channel queue batches", () => {
+  const item = (id: string, options: Partial<ChannelQueueItem> = {}): ChannelQueueItem => ({
+    id, text: id, mode: "chat", queuedAt: 1_000, ...options,
+  });
+
+  it.each([
+    ["quoted then unquoted", "reply-a", undefined, 1],
+    ["unquoted then quoted", undefined, "reply-a", 1],
+    ["different replies", "reply-a", "reply-b", 1],
+    ["the same reply", "reply-a", "reply-a", 2],
+    ["both unquoted", undefined, undefined, 2],
+  ] as const)("drains %s messages by their reply target", (name, firstReply, secondReply, count) => {
+    const groupId = `group-drain-${name}`;
+    const threadId = `thread-drain-${name}`;
+    const first = queueChannelMessage(groupId, threadId, "first", { replyToId: firstReply });
+    const second = queueChannelMessage(groupId, threadId, "second", { replyToId: secondReply });
+    const run = vi.fn();
+    try {
+      drainChannelMessages((_groupId, candidate) => candidate !== threadId, run);
+      expect(run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        items: [first, second].slice(0, count).map(({ id }) => expect.objectContaining({ id })),
+      }));
+    } finally {
+      cancelChannelMessage(groupId, first.id);
+      cancelChannelMessage(groupId, second.id);
+    }
+  });
+
+  it.each([
+    ["quoted then unquoted", "reply-a", undefined],
+    ["unquoted then quoted", undefined, "reply-a"],
+    ["different replies", "reply-a", "reply-b"],
+    ["the same reply", "reply-a", "reply-a"],
+    ["both unquoted", undefined, undefined],
+  ] as const)("steers %s messages in the same person's burst", (_name, firstReply, secondReply) => {
+    const first = item("first", { replyToId: firstReply });
+    const second = item("second", { replyToId: secondReply, queuedAt: 1_001 });
+    expect(headChannelGroup([first, second])).toEqual([first, second]);
+  });
+});
 
 describe("channel queue", () => {
   it("keeps readable citation prompts byte-for-byte through room queue and steer hold", () => {

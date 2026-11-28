@@ -34,6 +34,7 @@ import { workEnd, workLabel } from "../team-work/work-label.ts";
 import { TEAM_WORK_WINDOW_MS, type TeamWorkEnded } from "../../shared/team-work.ts";
 import { COORDINATE_MESSAGE_MAX_CHARS } from "../../shared/turn-limits.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { coordinateTooLong } from "../too-long.ts";
 import { queuedThreadPosition } from "../turns/steer-queue.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
@@ -716,7 +717,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat): Promise<typ
       step: z.unknown().optional(),
       plan: z.unknown().optional(),
     }).safeParse(body);
-    if (!parsed.success) return json(res, 400, { error: `Provide 1-4 distinct botIds and a message of 1-${COORDINATE_MESSAGE_MAX_CHARS} characters.` });
+    if (!parsed.success) return json(res, 400, { error: coordinateTooLong(parsed.error.issues) ?? `Provide 1-4 distinct botIds and a message of 1-${COORDINATE_MESSAGE_MAX_CHARS} characters.` });
     const oneWay = parsed.data.reply === "none";
     if (oneWay && (parsed.data.consult || parsed.data.mode === "consult")) {
       return json(res, 400, { error: "consult asks a question whose answer comes back to you; leave reply out" });
@@ -798,6 +799,8 @@ export async function handleRoomCoordination(opened: OpenedBotChat): Promise<typ
     }
     // A room shows one brief per call, addressed to the call's recipients.
     const requestBatchKey = destination ? randomUUID() : undefined;
+    // One call that reaches several teammates counts once against the request budget.
+    const fanOut = targets.length > 1 ? randomUUID() : undefined;
     // A fresh tree keeps where this turn's work started; a running one
     // already has it.
     const origin = turnOrigin(internalCapability);
@@ -871,7 +874,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat): Promise<typ
           parsed.data.doneWhen,
           // The request the root answers: one request, one root (I11).
           coordinationRequestId?.(address.threadId) ?? directRequestOwners.get(address.threadId)?.messageId,
-          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}) });
+          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}) });
         // A repeat lands on the request already made, possibly in a
         // thread the person archived meanwhile; a thread opened for it
         // is never used.

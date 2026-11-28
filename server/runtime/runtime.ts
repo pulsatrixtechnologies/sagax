@@ -79,6 +79,8 @@ const JOIN_WAIT_MS = 30 * 60_000;
 const PEER_REPORT_WAIT_MS = 15 * 60_000;
 const RESULT_MAX = 12_000;
 const DETAIL_MAX = 400;
+/** Children cancelled with a tree get this reason; the cancelled node's own reason stays on that node. */
+const STOPPED_WITH_REQUEST = "Stopped with the request it was for";
 /** progress() can run on every event. lastActivityAt catches up at this cadence. */
 export const PROGRESS_WRITE_MS = 10_000;
 
@@ -434,11 +436,13 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
       (!a.assignee.destination.groupId || !target.destination.groupId || a.assignee.destination.groupId === target.destination.groupId))) {
       return refuse("Cannot assign work back to an ancestor; results return automatically");
     }
+    let sameCall = false;
     if (parent) {
       // The same brief to the same teammate in the same place under one
 // parent is one request; only rework runs a finished one again. A
       // question (consult) or a notice with the same words is another request.
-      const same = this.store.children(parent.id).filter(c => c.brief === brief && c.mode === mode && c.assignee.botId === target.botId &&
+      const siblings = this.store.children(parent.id);
+      const same = siblings.filter(c => c.brief === brief && c.mode === mode && c.assignee.botId === target.botId &&
         c.assignee.destination.threadId === target.destination.threadId && c.assignee.destination.groupId === target.destination.groupId);
       const existing = same.at(-1);
       if (existing && !(req.rework && isTerminal(existing))) return { ok: true, assignment: existing, duplicate: true };
@@ -449,13 +453,14 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
       }
       // Nor do they bound one that re-plans with a new brief after each
       // report: count everything this requester ever handed out.
-      const handedOut = this.store.children(parent.id).length;
+      const handedOut = siblings.length;
       if (handedOut >= MAX_REQUESTS_PER_REQUESTER) {
         this.store.update(parent, { kind: "budget", at: now, detail: `requests: ${handedOut} handed out by this turn` });
         return refuse(`Work limit reached: this request already handed out ${handedOut} pieces of work without finishing. Stop handing out more: report to the person what is done, what is still missing and why`, "budget");
       }
       if (parent.depth + 1 > this.limits.depth) return refuse(`Assignment depth limit reached (${this.limits.depth})`);
-      if (root?.budgets && root.budgets.requests + 1 > this.limits.requests) {
+      sameCall = req.fanOut !== undefined && siblings.some(c => c.fanOut === req.fanOut);
+      if (!sameCall && root?.budgets && root.budgets.requests + 1 > this.limits.requests) {
         this.store.update(root, { kind: "budget", at: now, detail: `requests: ${root.budgets.requests} since last progress` });
         return refuse(`Request budget exhausted: ${this.limits.requests} requests without progress`, "budget");
       }
@@ -471,7 +476,8 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
       ...(req.defaultAnswer ? { defaultAnswer: clip(req.defaultAnswer, BRIEF_MAX) } : {}),
       status: "queued", level, levelSource: source, executions: 0, restarts: 0, createdAt: now, lastActivityAt: now, result: "",
       rework: Boolean(req.rework), ...(req.approved !== undefined ? { approved: req.approved } : {}),
-      ...(req.batchKey !== undefined ? { batchKey: req.batchKey } : {}), ...(req.relay ? { relay: true } : {}),
+      ...(req.batchKey !== undefined ? { batchKey: req.batchKey } : {}), ...(req.fanOut !== undefined ? { fanOut: req.fanOut } : {}),
+      ...(req.relay ? { relay: true } : {}),
       ...(req.priority ? { priority: req.priority } : {}), ...(req.work ? { work: req.work } : {}), version: 1,
     };
     const person = root ? root.person : req.person;
@@ -484,7 +490,7 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
     if (leader) node.joins = leader.id;
     this.store.transaction(() => {
       this.store.insert(node, { kind: "enqueued", at: now, detail: leader ? `queued: joined ${leader.id}` : "queued" });
-      if (root?.budgets) { root.budgets.requests += 1; this.store.update(root); }
+      if (root?.budgets && !sameCall) { root.budgets.requests += 1; this.store.update(root); }
     });
     this.touch(node, ...root ? [root] : []);
     return { ok: true, assignment: node, duplicate: false };
@@ -1040,7 +1046,7 @@ result => this.turnEnded(n.id, result, live),
     for (const child of this.store.children(n.id)) {
       if (isTerminal(child)) continue;
       const fresh = this.store.get(child.id);
-      if (fresh && !isTerminal(fresh)) this.cancelTree(fresh, reason, status, outcome);
+      if (fresh && !isTerminal(fresh)) this.cancelTree(fresh, STOPPED_WITH_REQUEST, status, outcome);
     }
     const fresh = this.store.get(n.id);
     if (fresh && !isTerminal(fresh)) this.settle(fresh, status, outcome, reason);

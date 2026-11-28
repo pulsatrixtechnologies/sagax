@@ -24,6 +24,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { newId } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { tooLongRefusal } from "../too-long.ts";
 import {
   migrateNamedKeys,
   sectionContextKey,
@@ -187,11 +188,12 @@ export class TeamMemory {
   static normalize(input: TeamMemoryInput): Required<TeamMemoryInput> {
     if (!TEAM_MEMORY_KINDS.includes(input.kind)) throw new Error(`kind must be one of ${TEAM_MEMORY_KINDS.join(", ")}`);
     const name = clean(input.name, TEAM_MEMORY_NAME_MAX);
-    if (!name || name.length > TEAM_MEMORY_NAME_MAX) throw new Error(`name is required and at most ${TEAM_MEMORY_NAME_MAX} characters`);
+    if (!name) throw new Error("name is required");
+    if (name.length > TEAM_MEMORY_NAME_MAX) throw new Error(tooLongRefusal("name", TEAM_MEMORY_NAME_MAX, "Use a short title, then send it again."));
     const detail = clean(input.detail, TEAM_MEMORY_DETAIL_MAX);
-    if (detail.length > TEAM_MEMORY_DETAIL_MAX) throw new Error(`detail is at most ${TEAM_MEMORY_DETAIL_MAX} characters`);
+    if (detail.length > TEAM_MEMORY_DETAIL_MAX) throw new Error(tooLongRefusal("detail", TEAM_MEMORY_DETAIL_MAX, "Keep the fact, its context and why it matters, then send it again."));
     const aliases = [...new Set((input.aliases ?? []).map((alias) => clean(alias, TEAM_MEMORY_NAME_MAX)).filter((alias) => alias && !sameName(alias, name)))].slice(0, TEAM_MEMORY_ALIASES_MAX);
-    if (aliases.some(alias => alias.length > TEAM_MEMORY_NAME_MAX)) throw new Error(`aliases are at most ${TEAM_MEMORY_NAME_MAX} characters`);
+    if (aliases.some(alias => alias.length > TEAM_MEMORY_NAME_MAX)) throw new Error(tooLongRefusal("one of the aliases", TEAM_MEMORY_NAME_MAX, "Use short names, then send it again."));
     return { kind: input.kind, name, detail, aliases };
   }
 

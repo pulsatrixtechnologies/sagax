@@ -55,6 +55,7 @@ import { trafficLightsForSkin, windowChromeOptions } from "./window-chrome.mjs";
 import { attachFullscreenPush, setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
+import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts } from "./page-contexts.mjs";
 import { createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
@@ -265,7 +266,7 @@ function pageHandle(contents) {
   return { webContents: contents, isDestroyed: () => contents.isDestroyed() || !mainWindow || mainWindow.isDestroyed() };
 }
 let unreadCount = 0;
-let unreadOverlayIcon = null;
+let unreadOverlayIcon;
 
 function windowStateFile() {
   return path.join(app.getPath("userData"), "window-state.json");
@@ -342,9 +343,9 @@ function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
   if (process.platform === "win32") {
     if (!win || win.isDestroyed()) return;
-    unreadOverlayIcon ??= nativeImage.createFromPath(APP_ICON).resize({ width: 16, height: 16 });
+    if (unreadOverlayIcon === undefined) unreadOverlayIcon = unreadBadgeIcon(nativeImage); // a dot: the overlay sits on the app's own icon
     win.setOverlayIcon(
-      count > 0 && !unreadOverlayIcon.isEmpty() ? unreadOverlayIcon : null,
+      count > 0 ? unreadOverlayIcon : null,
       count > 0 ? `${count} unread conversation${count === 1 ? "" : "s"}` : "No unread conversations",
     );
     return;

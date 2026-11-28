@@ -1456,7 +1456,7 @@
     },
     {
       "name": "create_bot",
-      "description": "Create a specialist bot in your section. Primary Bot only. Below Full Access the user approves a card first, except on Approve for me when the user asked for it in their own message. instructions become its soul. Omit modelSelection to use the workspace default, or choose exact IDs from list_team_setup. MCP servers and automatic approvals start disabled. Assign work through delegate_bot. Maximum fifteen new bots per turn.",
+      "description": "Create a specialist bot in your section. Primary Bot only. Below Full Access the user approves a card first, except on Approve for me when the user asked for it in their own message. instructions become its soul. copy_from_bot_id copies soul, role and model (instructions append). Omit modelSelection to use the workspace default, or choose exact IDs from list_team_setup. MCP servers and automatic approvals start disabled. Assign work through delegate_bot. Maximum fifteen new bots per turn.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1471,6 +1471,10 @@
           "instructions": {
             "type": "string",
             "description": "What this specialist is responsible for and how it should work."
+          },
+          "copy_from_bot_id": {
+            "type": "string",
+            "description": "Id of a bot to copy soul, role and model from; instructions append."
           },
           "modelSelection": {
             "type": "object",
@@ -1505,15 +1509,13 @@
           }
         },
         "required": [
-          "name",
-          "role",
-          "instructions"
+          "name"
         ]
       }
     },
     {
       "name": "team_setup",
-      "description": "The team setup: propose and list. Set tool to the one to run, with its own arguments beside it.\n- propose_team_setup: Primary Bot only: submit all requested specialist creation, profile/model configuration, and authorized team moves in ONE combined plan. Use catalog engine/model IDs from list_team_setup. Combine all fields per bot. New teams must be named in newTeams and have a specialist in this plan; access is granted only to those teams. Models change bot defaults: threads following the bot move at their next turn. If review is pending, the decision resumes you once: do not ask again, poll, or repeat. Full Access may apply the change at once. If applied, carry on; only a pending result ends the turn. Never claim success from the permission mode alone. Needs: reason, operations.\n- list_team_setup: Primary Bot only: list every bot of the person (whatever its team), their teams, and exact engine/model choices for team setup. Call before proposing configuration; never invent model IDs. A new default model: threads following the bot (main, routines) move at their next turn.",
+      "description": "The team setup: propose and list. Set tool to the one to run, with its own arguments beside it.\n- propose_team_setup: Primary Bot only: submit all requested specialist creation, profile/model configuration, and authorized team moves in ONE combined plan. Use catalog engine/model IDs from list_team_setup. At most 40 bots (8 new); soulAppend appends a rule. New teams must be named in newTeams and have a specialist in this plan; access is granted only to those teams. Models change bot defaults: threads following the bot move at their next turn. If review is pending, the decision resumes you once: do not ask again, poll, or repeat. Full Access may apply the change at once. If applied, carry on; only a pending result ends the turn. Never claim success from the permission mode alone. Needs: reason, operations.\n- list_team_setup: Primary Bot only: list every bot of the person (whatever its team), their teams, and exact engine/model choices for team setup. Call before proposing configuration; never invent model IDs. A new default model: threads following the bot (main, routines) move at their next turn.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1543,7 +1545,7 @@
           "operations": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 24,
+            "maxItems": 40,
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -1586,6 +1588,10 @@
                     "soul": {
                       "type": "string",
                       "description": "Identity, persona and voice; required with name/title/modelSelection for every new bot."
+                    },
+                    "soulAppend": {
+                      "type": "string",
+                      "description": "update: text to append instead of rewriting soul."
                     },
                     "cwd": {
                       "type": "string",

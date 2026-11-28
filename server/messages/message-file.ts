@@ -13,6 +13,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 
 import { atRestStream, describeHandle, plainSizeFor, readAllFromHandle } from "../encryption/content-at-rest.ts";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths.ts";
+import { linkPlainPaths } from "../../shared/markdown-plain-paths.ts";
 import { isSharedHost } from "../host-kind.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "../secret-folder.ts";
 
@@ -194,13 +195,16 @@ function walkMarkdown(node: MarkdownNode, visit: (node: MarkdownNode) => void): 
   }
 }
 
-/** Every link and image destination a message renders, definitions resolved. */
-export function renderedMarkdownTargets(markdown: string): string[] {
+/** Every link and image destination a message renders, definitions resolved.
+ * `plainPaths`: also the paths written as plain text, which the app renders as links too. */
+export function renderedMarkdownTargets(markdown: string, plainPaths = false): string[] {
   const definitions = new Map<string, string>();
   const links: string[] = [];
   const references: string[] = [];
 
-  walkMarkdown(fromMarkdown(markdown, { mdastExtensions: [windowsPathDestinations] }), (node) => {
+  const tree = fromMarkdown(markdown, { mdastExtensions: [windowsPathDestinations] });
+  if (plainPaths) linkPlainPaths(tree, markdown);
+  walkMarkdown(tree, (node) => {
     if (node.type === "definition" && node.identifier && node.url) {
       if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
     } else if ((node.type === "link" || node.type === "image") && node.url) {
@@ -255,7 +259,7 @@ export function messageReferencesFile(text: string, requested: string): boolean 
     return false;
   }
 
-  for (const target of renderedMarkdownTargets(text)) {
+  for (const target of renderedMarkdownTargets(text, true)) {
     try {
       if (referencedPathIdentity(target, false) === wanted) return true;
     } catch {
@@ -427,6 +431,15 @@ export function mimeFor(path: string): string {
     case ".odt": return "application/vnd.oasis.opendocument.text";
     case ".ods": return "application/vnd.oasis.opendocument.spreadsheet";
     case ".odp": return "application/vnd.oasis.opendocument.presentation";
+    // Archives are typed by name only and stay downloads: never previewed, never unpacked. foo.tar.gz is a .gz.
+    case ".zip": return "application/zip";
+    case ".rar": return "application/vnd.rar";
+    case ".7z": return "application/x-7z-compressed";
+    case ".tar": return "application/x-tar";
+    case ".gz": return "application/gzip";
+    case ".tgz": return "application/x-compressed-tar";
+    case ".bz2": return "application/x-bzip2";
+    case ".xz": return "application/x-xz";
     default: return "application/octet-stream";
   }
 }

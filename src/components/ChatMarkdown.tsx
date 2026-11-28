@@ -54,6 +54,7 @@ import { ChatCodeSpan, ChatFileHref } from "./ChatFileLink";
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { TRANSCRIPT_WINDOW_SIZE } from "../lib/transcript-window";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
+import { linkPlainPaths } from "../../shared/markdown-plain-paths";
 import { githubRefFromProps, remarkGithubRefs } from "@/lib/github-refs";
 import { GITHUB_REF_ICONS, LinkHoverCard } from "@/components/LinkHoverCard";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
@@ -211,6 +212,13 @@ export function chatUrlTransform(value: string, key?: string): string {
 function remarkWindowsPathDestinations(this: { data(): object }) {
   const data = this.data() as { fromMarkdownExtensions?: unknown[] };
   (data.fromMarkdownExtensions ??= []).push(windowsPathDestinations);
+}
+
+/** A file path written in prose or backticks becomes the same file link a Markdown link gets. */
+function remarkPlainPaths() {
+  return (tree: object, file: { value?: unknown }) => {
+    if (typeof file.value === "string") linkPlainPaths(tree, file.value);
+  };
 }
 
 // Reuse the renderer's installed GFM plugin, including literal autolinks.
@@ -1614,7 +1622,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
     <div className="chat-md min-w-0 [&>*+*]:mt-2">
       <Markdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations, unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations, remarkPlainPaths, unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
         rehypePlugins={mathPlugin ? [mathPlugin] : []}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}

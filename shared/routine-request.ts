@@ -76,6 +76,10 @@ export interface RoutineRequestDefinition {
   timeoutMinutes?: number;
   /** Carry the previous run's report into the next run. */
   continuity?: boolean;
+  /** Each run continues this routine's previous run conversation. */
+  sameConversation?: boolean;
+  /** Webhook trigger only: optional payload field filter. */
+  payloadFilter?: Record<string, string>;
   /** Skip by default, or keep at most one scheduled run waiting. */
   overlap?: "skip" | "queue";
 /** 2026-10-26: run only when something changes (shared/routine-watch.ts). */
@@ -101,11 +105,13 @@ export interface RoutineRequestDefinition {
 }
 
 export type RoutineRequestChanges =
-  & Omit<Partial<RoutineRequestDefinition>, "schedule" | "timeoutMinutes" | "watch" | "folder" | "model" | "subagentModel" | "actAs" | "effort" | "goal">
+  & Omit<Partial<RoutineRequestDefinition>, "schedule" | "timeoutMinutes" | "watch" | "folder" | "model" | "subagentModel" | "actAs" | "effort" | "goal" | "payloadFilter">
   & {
     schedule?: RoutineRequestScheduleChanges;
     /** `null` removes an existing safety cap. */
     timeoutMinutes?: number | null;
+    /** `null` clears the webhook payload filter. */
+    payloadFilter?: Record<string, string> | null;
     /** `null` removes the watch: every due run starts its turn again. */
     watch?: RoutineWatchPrecheck | null;
     /** `null` takes the routine out of its folder. */

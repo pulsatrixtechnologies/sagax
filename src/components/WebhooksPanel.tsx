@@ -7,7 +7,7 @@ import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import type { RoutineRun, RoutineRunOn } from "@/lib/routines";
 import { purgeStoredWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
-import { WEBHOOK_DEFAULT_MAX_PENDING_RUNS, WEBHOOK_MAX_PENDING_RUNS_LIMIT, webhookActivationDefaults, webhookMaxPendingRunsInput, type WebhookAttempt, type WebhookCredential, type WebhookTrigger, type WebhookTriggerInput } from "@/lib/webhooks";
+import { WEBHOOK_DEFAULT_MAX_PENDING_RUNS, WEBHOOK_MAX_PENDING_RUNS_LIMIT, webhookActivationDefaults, webhookMaxPendingRunsInput, webhookPayloadFilterInput, webhookPayloadFilterText, type WebhookAttempt, type WebhookCredential, type WebhookTrigger, type WebhookTriggerInput } from "@/lib/webhooks";
 import { api, useStore, type Bot } from "@/state/store";
 import { copyText } from "@/lib/copy-text";
 import { t, activeLocale } from "@/lib/i18n";
@@ -77,7 +77,9 @@ export function WebhookEditor({ webhook, bots, onClose, onCredential }: { webhoo
   const [prompt, setPrompt] = useState(webhook?.prompt ?? "");
   const [runOn, setRunOn] = useState<RoutineRunOn>(webhook?.runOn ?? "maus");
   const [eventTypes, setEventTypes] = useState((webhook?.eventTypes ?? []).join(", "));
+  const [payloadFilter, setPayloadFilter] = useState(webhookPayloadFilterText(webhook?.payloadFilter));
   const [maxPendingRuns, setMaxPendingRuns] = useState(webhook?.maxPendingRuns?.toString() ?? "");
+  const [sameConversation, setSameConversation] = useState(Boolean(webhook?.sameConversation));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const cloudReady = Boolean(state.config?.box?.configured && boatCapableEngine(state.instances ?? [], bots.find(bot => bot.id === botId)?.modelSelection.instanceId)?.snapshot.state === "available");
@@ -90,7 +92,22 @@ export function WebhookEditor({ webhook, bots, onClose, onCredential }: { webhoo
       setError(t("webhookEditor.pendingInvalid", { max: WEBHOOK_MAX_PENDING_RUNS_LIMIT }));
       return;
     }
-    const input: WebhookTriggerInput = { name: name.trim() || suggestedName(prompt, bot), prompt: prompt.trim(), botId, runOn, ...webhookActivationDefaults(webhook), eventTypes: eventTypes.split(",").map((value) => value.trim()).filter(Boolean), maxPendingRuns: pendingLimit };
+    const filter = webhookPayloadFilterInput(payloadFilter);
+    if (filter === undefined) {
+      setError(t("webhookEditor.payloadFilterInvalid"));
+      return;
+    }
+    const input: WebhookTriggerInput = {
+      name: name.trim() || suggestedName(prompt, bot),
+      prompt: prompt.trim(),
+      botId,
+      runOn,
+      ...webhookActivationDefaults(webhook),
+      eventTypes: eventTypes.split(",").map((value) => value.trim()).filter(Boolean),
+      payloadFilter: filter,
+      maxPendingRuns: pendingLimit,
+      sameConversation,
+    };
     setSaving(true);
     setError("");
     try {
@@ -169,9 +186,21 @@ export function WebhookEditor({ webhook, bots, onClose, onCredential }: { webhoo
               <span className="mt-1.5 block text-[11px] text-ink-secondary">{t("webhookEditor.eventsHelp")}</span>
             </label>
             <label className="block">
+              <span className="mb-1.5 block text-[12px] font-medium text-ink-secondary">{t("webhookEditor.payloadFilter")} <span className="font-normal">· {t("webhookEditor.optional")}</span></span>
+              <textarea value={payloadFilter} onChange={(event) => setPayloadFilter(event.target.value)} rows={3} placeholder={"action=opened\npull_request.base.ref=main"} className="w-full rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 font-mono text-[12px] leading-[18px] text-ink outline-none placeholder:text-ink-secondary focus:border-border-strong" />
+              <span className="mt-1.5 block text-[11px] text-ink-secondary">{t("webhookEditor.payloadFilterHelp")}</span>
+            </label>
+            <label className="block">
               <span className="mb-1.5 block text-[12px] font-medium text-ink-secondary">{t("webhookEditor.pending")} <span className="font-normal">· {t("webhookEditor.optional")}</span></span>
               <input type="number" inputMode="numeric" min={1} max={WEBHOOK_MAX_PENDING_RUNS_LIMIT} step={1} value={maxPendingRuns} onChange={(event) => setMaxPendingRuns(event.target.value)} placeholder={String(WEBHOOK_DEFAULT_MAX_PENDING_RUNS)} className="w-full rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none placeholder:text-ink-secondary focus:border-border-strong" />
               <span className="mt-1.5 block text-[11px] text-ink-secondary">{t("webhookEditor.pendingHelp", { count: WEBHOOK_DEFAULT_MAX_PENDING_RUNS })}</span>
+            </label>
+            <label className="flex items-start gap-2.5">
+              <input type="checkbox" checked={sameConversation} onChange={(event) => setSameConversation(event.target.checked)} className="mt-0.5 size-4 rounded border-border" />
+              <span>
+                <span className="block text-[13px] font-medium text-ink">{t("webhookEditor.sameConversation")}</span>
+                <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-secondary">{t("webhookEditor.sameConversationHelp")}</span>
+              </span>
             </label>
           </div>
         </details>

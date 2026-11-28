@@ -157,6 +157,14 @@ export const ROUTINE_FIELDS_SCHEMA = {
     type: "boolean",
     description: "true feeds the last run report into the next run.",
   },
+  same_conversation: {
+    type: "boolean",
+    description: "true: reuse the previous run's work thread.",
+  },
+  webhook_payload_filter: {
+    type: "object",
+    description: "Webhook: {path: text} the payload must contain. {} clears it.",
+  },
   run_on_startup: {
     type: "boolean",
     description: "true: also run each time Sagax starts.",
@@ -536,6 +544,25 @@ export function routineFields(args: Json): { fields: Json; error?: string } {
   if (args.continuity != null && typeof args.continuity !== "boolean") {
     return { fields, error: "continuity must be true or false." };
   }
+  const sameConversation = args.same_conversation ?? args.sameConversation;
+  if (args.same_conversation != null && args.sameConversation != null && args.same_conversation !== args.sameConversation) {
+    return { fields, error: "Choose one same_conversation value; same_conversation and sameConversation disagree." };
+  }
+  if (sameConversation != null && typeof sameConversation !== "boolean") {
+    return { fields, error: "same_conversation must be true or false." };
+  }
+  const payloadFilterRaw = args.webhook_payload_filter ?? args.webhookPayloadFilter ?? args.payloadFilter;
+  if (payloadFilterRaw !== undefined && payloadFilterRaw !== null) {
+    if (!jsonRecord(payloadFilterRaw)) {
+      return { fields, error: 'webhook_payload_filter must be an object of field paths and the text each must have, e.g. {"action":"opened","pull_request.base.ref":"main"}.' };
+    }
+    const entries = Object.entries(payloadFilterRaw);
+    if (entries.some(([field, value]) => !field.trim() || field.length > 200
+      || !(typeof value === "string" || typeof value === "number" || typeof value === "boolean") || String(value).length > 200)) {
+      return { fields, error: 'webhook_payload_filter must be an object of field paths and the text each must have, e.g. {"action":"opened","pull_request.base.ref":"main"}.' };
+    }
+    if (entries.length > 10) return { fields, error: "webhook_payload_filter takes at most 10 fields." };
+  }
   const deleteWhenFinished = args.delete_when_finished ?? args.deleteWhenFinished;
   if (args.delete_when_finished != null && args.deleteWhenFinished != null && args.delete_when_finished !== args.deleteWhenFinished) {
     return { fields, error: "Choose one delete_when_finished value; delete_when_finished and deleteWhenFinished disagree." };
@@ -579,6 +606,20 @@ export function routineFields(args: Json): { fields: Json; error?: string } {
   if (args.clear_timeout === true) fields.timeoutMinutes = null;
   else if (timeoutMinutes != null) fields.timeoutMinutes = timeoutMinutes;
   if (typeof args.continuity === "boolean") fields.continuity = args.continuity;
+  if (typeof sameConversation === "boolean") fields.sameConversation = sameConversation;
+  if (payloadFilterRaw !== undefined) {
+    const forWebhook = !trigger.trigger || trigger.trigger.type === "webhook";
+    if (!forWebhook && payloadFilterRaw !== null) {
+      return { fields, error: "webhook_payload_filter applies only to when trigger.type is webhook." };
+    }
+    if (payloadFilterRaw === null || (jsonRecord(payloadFilterRaw) && Object.keys(payloadFilterRaw).length === 0)) {
+      fields.payloadFilter = null;
+    } else if (jsonRecord(payloadFilterRaw)) {
+      fields.payloadFilter = Object.fromEntries(
+        Object.entries(payloadFilterRaw).map(([field, value]) => [field.trim(), String(value).trim()]),
+      );
+    }
+  }
   if (typeof runOnStartup === "boolean") fields.runOnStartup = runOnStartup;
   if (args.overlap !== undefined) fields.overlap = args.overlap;
   if (typeof args.enabled === "boolean") fields.enabled = args.enabled;

@@ -97,7 +97,7 @@ export class BotCreationDraft {
   dispose() { if (this.avatarObjectUrl) URL.revokeObjectURL(this.avatarObjectUrl); }
 
   private routine(input: RoutineInput, previous?: Routine): Routine {
-    const { groupId: _group, resultsThreadId: _results, schedule, ...fields } = input;
+    const { groupId: _group, resultsThreadId: _results, schedule, payloadFilter: _payloadFilter, ...fields } = input;
     const normalizedSchedule = schedule.type === "interval" ? {
       ...schedule, weekdays: schedule.weekdays ?? undefined,
       window: schedule.window ?? undefined, endsAt: schedule.endsAt ?? undefined,
@@ -116,6 +116,7 @@ export class BotCreationDraft {
       outcome: input.outcome === undefined ? previous?.outcome : input.outcome ?? undefined,
       enabled: input.enabled ?? previous?.enabled ?? true, target: "bot", botId: this.id,
       timeoutMinutes: input.timeoutMinutes ?? undefined,
+      payloadFilter: input.payloadFilter ?? undefined,
       postResults: input.postResults ?? undefined,
       mailAlias: input.mailAlias || undefined,
       model: input.model === undefined ? previous?.model : input.model || undefined,

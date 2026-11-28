@@ -2697,6 +2697,14 @@
             "type": "boolean",
             "description": "true feeds the last run report into the next run."
           },
+          "same_conversation": {
+            "type": "boolean",
+            "description": "true: reuse the previous run's work thread."
+          },
+          "webhook_payload_filter": {
+            "type": "object",
+            "description": "Webhook: {path: text} the payload must contain. {} clears it."
+          },
           "run_on_startup": {
             "type": "boolean",
             "description": "true: also run each time Sagax starts."
@@ -3081,6 +3089,14 @@
               "continuity": {
                 "type": "boolean",
                 "description": "true feeds the last run report into the next run."
+              },
+              "same_conversation": {
+                "type": "boolean",
+                "description": "true: reuse the previous run's work thread."
+              },
+              "webhook_payload_filter": {
+                "type": "object",
+                "description": "Webhook: {path: text} the payload must contain. {} clears it."
               },
               "run_on_startup": {
                 "type": "boolean",

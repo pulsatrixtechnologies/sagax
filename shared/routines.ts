@@ -166,6 +166,11 @@ export interface Routine {
   overlap?: "skip" | "queue";
   /** Each run starts with the previous run's report. */
   continuity?: boolean;
+  /** Each run continues this routine's previous run conversation instead of
+   * starting a new one. Reports still land in the bot's one chat. */
+  sameConversation?: boolean;
+  /** Webhook schedule only: optional payload field filter. */
+  payloadFilter?: Record<string, string>;
   /** Also run once each time Sagax starts. */
   runOnStartup?: boolean;
   skippedRuns?: number;
@@ -419,6 +424,10 @@ export interface RoutineInput {
   overlap?: "skip" | "queue";
   /** Each run starts with the previous run's report. */
   continuity?: boolean;
+  /** Each run continues this routine's previous run conversation. */
+  sameConversation?: boolean;
+  /** Webhook schedule only: optional payload field filter; null clears it. */
+  payloadFilter?: Record<string, string> | null;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts). */
   onlyWhenPresent?: boolean;
   runOnStartup?: boolean;

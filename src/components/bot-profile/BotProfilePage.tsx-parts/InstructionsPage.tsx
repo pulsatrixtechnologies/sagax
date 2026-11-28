@@ -39,6 +39,7 @@ import { BOT_PROFILE_LIMITS } from "../../../../shared/bot-profile";
 import { utf8Bytes } from "@/lib/soul";
 import { SoulField } from "../../SoulField";
 import { MarkdownEditor } from "../../markdown/MarkdownEditor";
+import { discardConfirmRequest, useConfirm } from "../../ConfirmProvider";
 import { ConfirmDialog } from "../../ConfirmDialog";
 import { PLAIN_CARD, Switch, useSettingsSurface } from "../../SettingsPrimitives";
 import { PaneSection } from "../../bot-settings/PaneSection";
@@ -83,7 +84,7 @@ function pillClass(active: boolean) {
 
 function FileHeader({ file, load, detail }: { file: string; load?: WorkspaceLoad; detail: string }) {
   return (
-    <div data-instructions-file-header="" className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-secondary">
+    <div data-instructions-file-header="" className="flex flex-wrap items-center gap-2 text-[12px] text-ink-secondary">
       <span className="font-mono text-ink">{file}</span>
       {load && <LoadBadge load={load} detailed />}
       <span aria-hidden="true">·</span>
@@ -158,7 +159,7 @@ export function InstructionsPage({
         {toolbar && <span className="ml-auto">{toolbar}</span>}
       </div>
 
-      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
 
       {pill === "soul" && (
         <SoulPane bot={bot} patch={patch} listing={listing} />
@@ -386,7 +387,7 @@ function RulesPane({ bot, active, listing }: { bot: Bot; active: boolean; listin
           <span className="text-[12px] text-ink-secondary">{t("persona.rules.sets.toggle", { name: ruleSetLabel(current) })}</span>
         </div>
       )}
-      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     </div>
   );
 }
@@ -396,6 +397,7 @@ function DocsPane({ bot, listing, onReload }: {
   listing: WorkspaceListing | null;
   onReload: () => void;
 }) {
+  const confirm = useConfirm();
   const docs = useMemo(
     () => (listing?.entries ?? []).filter((entry) => entry.kind === "file" && entry.path.startsWith(`${DOCS_DIR}/`) && entry.path.split("/").length === 2),
     [listing],
@@ -414,21 +416,19 @@ function DocsPane({ bot, listing, onReload }: {
     if (!selected && docs[0]) setSelected(docs[0].path);
   }, [docs, selected]);
 
-  const openDoc = (path: string) => {
-    if (open?.dirty && !window.confirm(t("persona.files.dropDraft"))) return;
+  const openDoc = async (path: string) => {
+    if (open?.dirty && !(await confirm(discardConfirmRequest(t("persona.files.dropDraft"))))) return;
     setBusy(true);
     setError(null);
-    void fetchWorkspaceDoc(bot.id, path).then(
-      (doc) => {
-        setSelected(path);
-        setOpen({ path, text: doc.text, hash: doc.hash, dirty: false });
-        setBusy(false);
-      },
-      (reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
-        setBusy(false);
-      },
-    );
+    try {
+      const doc = await fetchWorkspaceDoc(bot.id, path);
+      setSelected(path);
+      setOpen({ path, text: doc.text, hash: doc.hash, dirty: false });
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -605,7 +605,7 @@ function DocsPane({ bot, listing, onReload }: {
             </button>
           </span>
         ))}
-        {docs.length === 0 && <span className="text-[12.5px] text-ink-secondary">{t("persona.files.empty")}</span>}
+        {docs.length === 0 && <span className="text-[12px] text-ink-secondary">{t("persona.files.empty")}</span>}
       </div>
       {open && (
         <>
@@ -629,7 +629,7 @@ function DocsPane({ bot, listing, onReload }: {
           </div>
         </>
       )}
-      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <ConfirmDialog
         open={removing !== null}
         title={t("persona.files.delete", { name: removing ? entryName(removing) : "" })}
@@ -674,7 +674,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
         load="on-demand"
         detail={t(LOAD_LABEL["on-demand"])}
       />
-      {loading && <p className="text-[12.5px] text-ink-secondary">{t("botPanel.skills.empty")}</p>}
+      {loading && <p className="text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</p>}
       <div className="flex flex-col divide-y divide-hairline/40 overflow-clip rounded-xl border-[0.5px] border-border bg-elevated">
         {skills.map((skill) => (
           <div key={skill.name} className="flex items-center gap-3 px-3 py-2" data-instructions-skill={skill.name}>
@@ -691,7 +691,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
           </div>
         ))}
         {!loading && skills.length === 0 && (
-          <div className="px-3 py-3 text-[12.5px] text-ink-secondary">{t("botPanel.skills.empty")}</div>
+          <div className="px-3 py-3 text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</div>
         )}
       </div>
       {open && (
@@ -710,7 +710,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
           </div>
         </>
       )}
-      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     </div>
   );
 }
@@ -900,7 +900,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           </div>
         </>
       )}
-      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     </div>
   );
 }

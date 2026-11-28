@@ -1667,6 +1667,8 @@ export type Action =
   | { type: "routineRunsRemoved"; ids: string[] }
   | { type: "groupPatched"; group: Partial<Group> & { id: string } }
   | { type: "groupDeleted"; groupId: string }
+  /** Partial room reorder from the sidebar or a groups.order live frame (shared/bot-order.ts). */
+  | { type: "groupsOrdered"; groupIds: string[] }
   | { type: "createGroup"; memberIds: string[]; humanIds?: string[]; name?: string; section?: string }
   /** Open (or create) the direct conversation with another person of the
    * organization (server/people/people-dms.ts). */

@@ -430,6 +430,10 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
       const queues = field("queues");
       return { ...payload, queues: Object.fromEntries(Object.entries(queues).filter(([threadId]) => visible.thread(threadId))) };
     }
+    case "groups.order": {
+      const groupIds = Array.isArray(payload.groupIds) ? payload.groupIds.filter((id): id is string => typeof id === "string") : [];
+      return { ...payload, groupIds: groupIds.filter((id) => visible.group(id)) };
+    }
     case "message":
     case "message.patch":
     case "thread":

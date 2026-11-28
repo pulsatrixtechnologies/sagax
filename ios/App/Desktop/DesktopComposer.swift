@@ -438,23 +438,10 @@ struct DesktopComposerPill: View {
     private func loadModelLabel() async {
         guard let bot, session.canAdminister || session.canEditBotField(bot, "modelSelection") else { modelLabel = nil; return }
         let selection = bot.currentTaskModelSelection
-        if let mode = ComposerModes.mode(of: selection) {
-            let name: String
-            switch mode {
-            case .auto: name = String(localized: "Auto")
-            case .fast: name = String(localized: "Fast")
-            case .expert: name = String(localized: "Expert")
-            case .heavy: name = String(localized: "Heavy")
-            }
-            // Auto alone until a level is chosen (D-20261126-017); forced modes
-            // name their imposed level when the preview has one.
-            if let effort = selection.effort, !effort.isEmpty, mode != .auto {
-                modelLabel = "\(name) · \(UltracodeEffort.label(effort))"
-            } else if mode == .auto, let effort = selection.effort, !effort.isEmpty {
-                modelLabel = "\(name) · \(UltracodeEffort.label(effort))"
-            } else {
-                modelLabel = name
-            }
+        // Auto alone until a level is chosen (D-20261126-017); forced modes
+        // name their imposed level when the preview has one.
+        if let label = ComposerModes.chipLabel(of: selection) {
+            modelLabel = label
             return
         }
         let instances = await DesktopModelCatalog.shared.instances(session)

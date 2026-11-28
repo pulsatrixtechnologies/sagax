@@ -9,6 +9,16 @@ public enum ComposerMode: String, CaseIterable, Hashable, Sendable {
 
     /// The modes that pick a model by their own rule (everything but Auto).
     public static let forced: [ComposerMode] = [.fast, .expert, .heavy]
+
+    /// The chat bar chip's mode word (Auto, Fast, Expert, Heavy).
+    public var chipName: String {
+        switch self {
+        case .auto: return String(localized: "Auto")
+        case .fast: return String(localized: "Fast")
+        case .expert: return String(localized: "Expert")
+        case .heavy: return String(localized: "Heavy")
+        }
+    }
 }
 
 public enum ComposerModes {
@@ -18,6 +28,18 @@ public enum ComposerModes {
         guard selection.auto == true else { return nil }
         if let raw = selection.mode, let mode = ComposerMode(rawValue: raw), mode != .auto { return mode }
         return .auto
+    }
+
+    /// The chat bar chip (#5609 / #5529): the mode name and effort when set,
+    /// or nil when the person pinned a model by hand under Custom (the caller
+    /// then shows that model's label).
+    public static func chipLabel(of selection: ModelSelection) -> String? {
+        guard let mode = mode(of: selection) else { return nil }
+        let name = mode.chipName
+        if let effort = selection.effort, !effort.isEmpty {
+            return "\(name) · \(UltracodeEffort.label(effort))"
+        }
+        return name
     }
 
     /// The selection a mode writes: the bot's engine and fallback model stay,

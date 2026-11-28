@@ -151,6 +151,10 @@ struct ChatView: View {
     @State var showingEngineSettings = false
     /// "Switch engine" on a composer locked by an engine's limit or credit.
     @State var choosingEngineForLimit = false
+    /// #5609: the mode chip under the iPhone composer pill opens ModelMenuSheet.
+    @State var showingModelMenu = false
+    /// Label of that chip (mode + effort, or the pinned Custom model).
+    @State var composerModelLabel: String?
     /// A Fix on the composer's advisory line (#2013) that did not hold.
     @State var sendBlockFixError: String?
     @State var attachmentError: String?
@@ -601,6 +605,11 @@ struct ChatView: View {
         .sheet(isPresented: $choosingEngineForLimit) {
             if case let .bot(bot) = current {
                 NavigationStack { ModelMenuSheet(bot: bot, close: { choosingEngineForLimit = false }) }
+            }
+        }
+        .sheet(isPresented: $showingModelMenu) {
+            if case let .bot(bot) = current {
+                NavigationStack { ModelMenuSheet(bot: bot, close: { showingModelMenu = false }) }
             }
         }
         .fullScreenCover(isPresented: $showingEngineSettings) {

@@ -16,7 +16,9 @@ function bindOwnedTrigger(routine: Routine) {
     // webhook, email, or GitHub events with their kinds and filters (I3)
     ...ownedTriggerOf(routine.schedule),
     // the trigger starts as its routine does (active unless created paused)
-    enabled: routine.enabled
+    enabled: routine.enabled,
+    ...(routine.sameConversation ? { sameConversation: true } : {}),
+    ...(routine.payloadFilter ? { payloadFilter: routine.payloadFilter } : {}),
   });
 
 }

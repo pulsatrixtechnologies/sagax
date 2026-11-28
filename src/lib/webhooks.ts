@@ -47,3 +47,25 @@ export function webhookMaxPendingRunsInput(text: string): number | null | undefi
   const value = Number(trimmed);
   return value >= 1 && value <= WEBHOOK_MAX_PENDING_RUNS_LIMIT ? value : undefined;
 }
+
+/** Text lines of `field=value` (or `field: value`) into a payload filter.
+ * Blank clears it (`null`). A line without a separator is invalid (`undefined`). */
+export function webhookPayloadFilterInput(text: string): Record<string, string> | null | undefined {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  const filter: Record<string, string> = {};
+  for (const line of lines) {
+    const match = /^([^=:]+)\s*[=:]\s*(.*)$/.exec(line);
+    if (!match) return undefined;
+    const field = match[1]!.trim();
+    const value = match[2]!.trim();
+    if (!field || !value) return undefined;
+    filter[field] = value;
+  }
+  return Object.keys(filter).length ? filter : null;
+}
+
+/** The editor's text for a stored payload filter. */
+export function webhookPayloadFilterText(filter: Record<string, string> | undefined): string {
+  return Object.entries(filter ?? {}).map(([field, value]) => `${field}=${value}`).join("\n");
+}

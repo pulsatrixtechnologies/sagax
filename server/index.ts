@@ -821,6 +821,7 @@ import { routineTurnEffort } from "../shared/routine-effort.ts";
 import { routineTurnModel } from "../shared/routine-model.ts";
 import { runTaskModel } from "./routines/run-task-model.ts";
 import { nextOccurrence, PREWARM_ENGINE_LEAD_MS, ROUTINE_RESTARTED, RoutineManager, routineRerunStartedBy, setRoutineTimeZone, type Routine, type RoutineRun, type RoutineRunOn, type RoutineRunTrigger } from "./routines/routines.ts";
+import { continuedConversation } from "./routines/routine-same-conversation.ts";
 import { RoutineConsents, routineRenewMs, type RoutineConsentEnd } from "./org/org-routine-consent.ts";
 import { CalendarCallManager } from "./calendar/calendar-calls.ts";
 import {
@@ -21782,8 +21783,13 @@ routines = new RoutineManager({
   // 2026-10-22: ordinary routines never join the person's conversation (their
   // instructions would show there as their message): they run in a hidden
   // task and report at the end. Wait follow-ups are the exception: they work
-  // in the ask chat (waitRunChat).
-  joinConversation: (run) => run.eventSource === "wait" ? waitRunChat(run, directChatOf, false) : null,
+  // in the ask chat (waitRunChat). sameConversation reuses the previous run's
+  // hidden task (reports still land in the bot's one chat).
+  joinConversation: (run) => {
+    if (run.eventSource === "wait") return waitRunChat(run, directChatOf, false);
+    if (run.sameConversation) return continuedConversation(routines?.listRuns() ?? [], run, (threadId) => Boolean(store.taskByThread(run.botId, threadId)));
+    return null;
+  },
   // A run joining a conversation that is working waits for it (queued).
   threadBusy: (botId, threadId) => threadBusy(botId, threadId),
   // #1516 (2026-10-28): a team goal works in the room's own visible

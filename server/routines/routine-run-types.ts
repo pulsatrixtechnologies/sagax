@@ -137,6 +137,8 @@ export interface RoutineRun {
   /** "app": a connected-app event started it; "wait": a wait's follow-up did
    * (its triggerSource stays "webhook", an outside event). */
   eventSource?: "app" | "wait";
+  /** Its trigger keeps one conversation (routine-same-conversation.ts). */
+  sameConversation?: true;
   webhookId?: string;
   deliveryId?: string;
   /** Snapshot the routine's reporting destination. Execution remains on the

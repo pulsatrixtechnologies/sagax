@@ -181,6 +181,13 @@ export interface Routine {
    * work builds on itself instead of restarting cold. Optional so existing
    * files migrate in place. */
   continuity?: boolean;
+  /** Each run continues this routine's previous run conversation instead of
+   * starting a new one. In Sagax the report still lands in the bot's one chat;
+   * the option reuses the previous run's hidden task thread. */
+  sameConversation?: boolean;
+  /** Webhook schedule only: optional payload field filter copied onto the
+   * owned webhook at create. Edits after that go to the webhook itself. */
+  payloadFilter?: Record<string, string>;
   /** Default skips overlapping scheduled occurrences. Queue retains at most
    * one pending scheduled run; manual/webhook requests stay independent. */
   overlap?: "skip" | "queue";
@@ -536,6 +543,9 @@ export interface RoutineInput {
   timeoutMinutes?: number | null;
   attachments?: RoutineContextAttachment[];
   continuity?: boolean;
+  sameConversation?: boolean;
+  /** Webhook schedule only: optional payload field filter for the owned webhook. */
+  payloadFilter?: Record<string, string> | null;
   overlap?: "skip" | "queue";
   /** Only while the person is there (server/routines/routine-away.ts). */
   onlyWhenPresent?: boolean;
@@ -941,7 +951,7 @@ const WORK_FIELDS = ["prompt", "botId", "groupId", "target", "attachments", "pre
  * (everything the editor exposes but the bare enabled flip). */
 const ROUTINE_DEFINITION_FIELDS = [
   "name", "prompt", "target", "botId", "groupId", "runOn", "schedule",
-  "durationMinutes", "timeoutMinutes", "attachments", "continuity", "overlap",
+  "durationMinutes", "timeoutMinutes", "attachments", "continuity", "sameConversation", "overlap",
   "onlyWhenPresent", "precheck", "requires", "autoPauseAfter", "mailAlias", "deleteWhenFinished", "model", "subagentModel", "actAs", "effort", "goal",
 ] as const;
 
@@ -1396,6 +1406,7 @@ function loadStoredRun(run: RoutineRun): RoutineRun {
     runAs: loadRunAs(run.runAs),
     access: run.access === "read-and-draft" ? "read-and-draft" as const : undefined,
     eventSource: run.eventSource === "app" || run.eventSource === "wait" ? run.eventSource : undefined,
+    sameConversation: run.sameConversation === true ? true : undefined,
     checkKey: typeof run.checkKey === "string" && run.checkKey ? run.checkKey.slice(0, 200) : undefined,
     claimCardAt: typeof run.claimCardAt === "number" && Number.isFinite(run.claimCardAt) ? run.claimCardAt : undefined,
   };
@@ -1403,6 +1414,7 @@ function loadStoredRun(run: RoutineRun): RoutineRun {
   if (loaded.runAs === undefined) delete loaded.runAs;
   if (loaded.access === undefined) delete loaded.access;
   if (loaded.eventSource === undefined) delete loaded.eventSource;
+  if (loaded.sameConversation === undefined) delete loaded.sameConversation;
   if (loaded.checkKey === undefined) delete loaded.checkKey;
   if (loaded.claimCardAt === undefined) delete loaded.claimCardAt;
   return loaded;
@@ -1985,11 +1997,29 @@ function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" |
     throw new Error("Attachments can only run on this computer until cloud file staging is available");
   }
   const continuity = input.continuity === true;
+  const sameConversation = input.sameConversation === true;
   if (input.overlap !== undefined && input.overlap !== "skip" && input.overlap !== "queue") {
     throw new Error("Choose skip or queue for overlapping runs");
   }
   if (continuity && target === "room-goal") {
     throw new Error("Room goals do not carry continuity yet");
+  }
+  if (sameConversation && target === "room-goal") {
+    throw new Error("Room goals do not keep one conversation");
+  }
+  if (sameConversation && (input.schedule as { type?: unknown } | undefined)?.type === "limit_reset") {
+    throw new Error("A limit-reset routine already continues its conversation");
+  }
+  let payloadFilter: Record<string, string> | undefined;
+  if (input.payloadFilter !== undefined && input.payloadFilter !== null) {
+    if ((input.schedule as { type?: unknown } | undefined)?.type !== "webhook") {
+      throw new Error("A payload filter applies only to a webhook trigger");
+    }
+    const entries = Object.entries(input.payloadFilter)
+      .map(([field, value]) => [String(field).trim().slice(0, 200), String(value).trim().slice(0, 200)] as const)
+      .filter(([field, value]) => field && value);
+    if (entries.length > 10) throw new Error("A payload filter takes at most 10 fields");
+    if (entries.length) payloadFilter = Object.fromEntries(entries);
   }
   const precheckKind = (input.precheck as { kind?: unknown } | null | undefined)?.kind;
   if (precheckKind === "watch" || precheckKind === "code") {
@@ -2034,6 +2064,8 @@ function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" |
     ...(timeoutMinutes === undefined ? {} : { timeoutMinutes }),
     attachments,
     ...(continuity ? { continuity: true } : {}),
+    ...(sameConversation ? { sameConversation: true } : {}),
+    ...(payloadFilter ? { payloadFilter } : {}),
     ...(input.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(input.onlyWhenPresent === true ? { onlyWhenPresent: true } : {}),
     // A one-time routine has no schedule to keep running beside it.
@@ -3214,6 +3246,8 @@ export class RoutineManager {
       timeoutMinutes: Object.hasOwn(patch, "timeoutMinutes") ? patch.timeoutMinutes : routine.timeoutMinutes,
       attachments: patch.attachments ?? routine.attachments,
       continuity: patch.continuity ?? routine.continuity,
+      sameConversation: patch.sameConversation ?? routine.sameConversation,
+      payloadFilter: Object.hasOwn(patch, "payloadFilter") ? patch.payloadFilter : routine.payloadFilter,
       overlap: Object.hasOwn(patch, "overlap") ? patch.overlap : routine.overlap,
       onlyWhenPresent: patch.onlyWhenPresent ?? routine.onlyWhenPresent,
       runOnStartup: patch.runOnStartup ?? routine.runOnStartup,
@@ -3313,6 +3347,8 @@ export class RoutineManager {
       // `Object.assign` cannot remove a key, and a cleared flag is absent
       // rather than false, so switching continuity off has to delete it.
       if (!clean.continuity) delete routine.continuity;
+      if (!clean.sameConversation) delete routine.sameConversation;
+      if (!clean.payloadFilter) delete routine.payloadFilter;
       if (clean.overlap !== "queue") delete routine.overlap;
       if (nominalTouched) {
         if (nominal != null) routine.nominalRunAt = nominal;
@@ -3616,6 +3652,8 @@ export class RoutineManager {
     routineId?: string;
     /** "app": a connected-app event; "wait": a wait_until follow-up. */
     eventSource?: "app" | "wait";
+    /** Reuse this webhook's previous run conversation when true. */
+    sameConversation?: boolean;
     /** Where the run reports / works (wait follow-ups: the ask chat). */
     resultsThreadId?: string;
   }): { id: string } {
@@ -3649,6 +3687,7 @@ export class RoutineManager {
       ...(owned?.target === "bot" && owned.actAs !== undefined ? { actAs: owned.actAs } : {}),
       ...(owned?.effort ? { effort: owned.effort } : {}),
       ...(input.eventSource ? { eventSource: input.eventSource } : {}),
+      ...(input.sameConversation || owned?.sameConversation ? { sameConversation: true as const } : {}),
       ...(input.resultsThreadId ? { resultsThreadId: input.resultsThreadId } : {}),
       createdAt: this.now(),
     };
@@ -6162,6 +6201,7 @@ export class RoutineManager {
       ...(routine.target === "bot" && routine.subagentModel ? { subagentModel: routine.subagentModel } : {}),
       ...(routine.target === "bot" && routine.actAs !== undefined ? { actAs: routine.actAs } : {}),
       ...(routine.target === "bot" && routine.effort ? { effort: routine.effort } : {}),
+      ...(routine.sameConversation ? { sameConversation: true as const } : {}),
       createdAt: this.now(),
     };
     this.runs.push(run);

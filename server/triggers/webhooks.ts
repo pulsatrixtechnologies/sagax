@@ -127,6 +127,8 @@ export interface WebhookManagerOptions {
     receivedAt: number;
     /** Set when this webhook belongs to a routine: the run is that routine's. */
     routineId?: string;
+    /** Reuse this webhook's previous run conversation when true. */
+    sameConversation?: boolean;
   }) => { id: string };
   cancelQueued?: (webhookId: string, message: string) => void;
   pendingRuns?: (webhookId: string) => number;
@@ -224,7 +226,10 @@ const RELAY_NO_SECRET = "Bot email and bot phone have no secret: they arrive onl
  * fanning out a project manager's events needs more than a CI hook does. */
 export const DEFAULT_MAX_PENDING_RUNS = 3;
 export const MAX_PENDING_RUNS_LIMIT = 50;
+export const PAYLOAD_FILTER_MAX_FIELDS = 10;
 const maxPendingRunsSchema = z.number().int().min(1).max(MAX_PENDING_RUNS_LIMIT);
+const payloadFilterSchema = z.record(z.string().max(200), z.string().max(200))
+  .refine((filter) => Object.keys(filter).length <= PAYLOAD_FILTER_MAX_FIELDS, `A payload filter takes at most ${PAYLOAD_FILTER_MAX_FIELDS} fields`);
 
 const runOnSchema = z.enum(["maus", "cloud"]);
 const deliverySchema = z.enum(["run", "post"]);
@@ -294,8 +299,11 @@ const triggerInputSchema = z.object({
   enabled: z.boolean().optional(),
   verificationPending: z.boolean().optional(),
   eventTypes: eventTypesSchema,
+  /** `null` or `{}` on an edit removes the filter. */
+  payloadFilter: payloadFilterSchema.nullable().optional(),
   /** `null` goes back to the default. */
   maxPendingRuns: maxPendingRunsSchema.nullable().optional(),
+  sameConversation: z.boolean().optional(),
   /** Typed trigger: the provider, its events and filters. */
   source: sourceConfigSchema.optional(),
   /** Typed trigger: the provider's signing secret (write only). */
@@ -330,9 +338,11 @@ const storedWebhookSchema = z.object({
   verifiedAt: z.number().finite().nonnegative().optional(),
   verificationSample: verificationSampleSchema.optional(),
   eventTypes: eventTypesSchema,
+  payloadFilter: payloadFilterSchema.optional().catch(undefined),
   // A hand-edited value out of range falls back to the default instead of
   // making the whole webhooks file unreadable.
   maxPendingRuns: maxPendingRunsSchema.optional().catch(undefined),
+  sameConversation: z.boolean().optional().catch(undefined),
   secretHash: z.string().regex(/^[a-f0-9]{64}$/),
   /** Absent only on a file written before the bearer rule; the constructor
    *  replaces such a token and fills this in. */
@@ -412,6 +422,38 @@ function newSecret(): string {
   return `whsec_${randomBytes(32).toString("base64url")}`;
 }
 
+function cleanPayloadFilter(filter: Record<string, string> | null | undefined): Record<string, string> | undefined {
+  if (!filter) return undefined;
+  const entries = Object.entries(filter)
+    .map(([field, value]) => [field.trim().slice(0, 200), String(value).trim().slice(0, 200)] as const)
+    .filter(([field, value]) => field && value);
+  if (entries.length > PAYLOAD_FILTER_MAX_FIELDS) fail(400, `A payload filter takes at most ${PAYLOAD_FILTER_MAX_FIELDS} fields`);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+/** Every value at a dotted path; a list along the way is searched item by item unless the step is its index. */
+function valuesAt(node: unknown, path: readonly string[]): unknown[] {
+  if (!path.length) return Array.isArray(node) ? node : [node];
+  const [step, ...rest] = path;
+  if (Array.isArray(node)) {
+    return /^\d+$/.test(step!) ? valuesAt(node[Number(step)], rest) : node.flatMap((item) => valuesAt(item, path));
+  }
+  if (!node || typeof node !== "object") return [];
+  return valuesAt((node as Record<string, unknown>)[step!], rest);
+}
+
+/** First field path that does not match; null when every field matches (or there is no filter). */
+export function unmatchedPayloadField(filter: Record<string, string> | undefined, payload: unknown): string | null {
+  for (const [field, expected] of Object.entries(filter ?? {})) {
+    const want = expected.trim().toLowerCase();
+    const found = valuesAt(payload, field.split(".")).some((value) =>
+      (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null)
+        && String(value).trim().toLowerCase() === want);
+    if (!found) return field;
+  }
+  return null;
+}
+
 function cleanInput(input: WebhookTriggerInput): CleanWebhookInput {
   const name = input.name.trim().slice(0, 80);
   const prompt = input.prompt.trim().slice(0, 20_000);
@@ -437,6 +479,9 @@ function cleanInput(input: WebhookTriggerInput): CleanWebhookInput {
   if (eventTypes.length) clean.eventTypes = eventTypes;
   if (input.delivery) clean.delivery = input.delivery;
   if (typeof input.maxPendingRuns === "number") clean.maxPendingRuns = input.maxPendingRuns;
+  const payloadFilter = cleanPayloadFilter(input.payloadFilter);
+  if (payloadFilter) clean.payloadFilter = payloadFilter;
+  if (input.sameConversation) clean.sameConversation = true;
   if (input.source) clean.source = cleanSource(input.source);
   // A typed source's text is third-party content: it never becomes the
   // bot's own chat message.
@@ -1003,7 +1048,9 @@ export class WebhookManager {
       enabled: patch.enabled ?? trigger.enabled,
       verificationPending: patch.verificationPending ?? trigger.verificationPending,
       eventTypes: patch.eventTypes ?? trigger.eventTypes,
+      payloadFilter: patch.payloadFilter === undefined ? trigger.payloadFilter : patch.payloadFilter,
       maxPendingRuns: patch.maxPendingRuns === undefined ? trigger.maxPendingRuns : patch.maxPendingRuns,
+      sameConversation: patch.sameConversation ?? trigger.sameConversation,
       source: patch.source ?? trigger.source,
     });
     if (this.options.botState(clean.botId) === "missing") fail(400, "That MAUS no longer exists");
@@ -1019,7 +1066,9 @@ export class WebhookManager {
     }
     if (patch.signingSecret !== undefined) trigger.signingSecret = patch.signingSecret;
     if (!clean.eventTypes?.length) delete trigger.eventTypes;
+    if (!clean.payloadFilter) delete trigger.payloadFilter;
     if (clean.maxPendingRuns === undefined) delete trigger.maxPendingRuns;
+    if (!clean.sameConversation) delete trigger.sameConversation;
     if (patch.enabled === false) {
       this.options.cancelQueued?.(trigger.id, "The webhook was paused before this delivery started");
     }
@@ -1110,6 +1159,8 @@ export class WebhookManager {
     /** #4250: the watched URIs of a product change routine. */
     perspicax?: { resources: string[] };
     enabled?: boolean;
+    payloadFilter?: Record<string, string>;
+    sameConversation?: boolean;
   }): { id: string } {
     this.assertWritable();
     const routineId = input.routineId.trim();
@@ -1135,6 +1186,8 @@ export class WebhookManager {
       runOn: input.runOn,
       enabled: input.enabled === true,
       verificationPending: input.enabled !== true,
+      ...(input.payloadFilter ? { payloadFilter: input.payloadFilter } : {}),
+      ...(input.sameConversation ? { sameConversation: true } : {}),
       ...(source ? { source } : {}),
     });
     if (this.options.botState(clean.botId) === "missing") fail(400, "That MAUS no longer exists");
@@ -1238,10 +1291,14 @@ export class WebhookManager {
       ...(source ? { source } : {}),
       ...(trigger.delivery ? { delivery: trigger.delivery } : {}),
       ...(trigger.eventTypes ? { eventTypes: trigger.eventTypes } : {}),
+      ...(trigger.payloadFilter ? { payloadFilter: trigger.payloadFilter } : {}),
       ...(trigger.maxPendingRuns === undefined ? {} : { maxPendingRuns: trigger.maxPendingRuns }),
+      ...(trigger.sameConversation ? { sameConversation: true } : {}),
     });
     Object.assign(trigger, clean, { updatedAt: this.now() });
     if (!clean.eventTypes?.length) delete trigger.eventTypes;
+    if (!clean.payloadFilter) delete trigger.payloadFilter;
+    if (!clean.sameConversation) delete trigger.sameConversation;
     if (routine.enabled === false) {
       this.options.cancelQueued?.(trigger.id, "The routine was paused before this delivery started");
     }
@@ -1471,6 +1528,19 @@ export class WebhookManager {
       return { deliveryId, duplicate: false, ignored: true };
     }
 
+    const unmatched = unmatchedPayloadField(trigger.payloadFilter, event.payload);
+    if (unmatched !== null) {
+      const deliveryId = cutAt(String(event.deliveryId ?? "").trim(), 200) || randomUUID();
+      this.appendAttempt(trigger, event, {
+        outcome: "ignored",
+        statusCode: 202,
+        deliveryId,
+        reason: `Field “${unmatched}” does not match the payload filter`,
+      });
+      this.save();
+      return { deliveryId, duplicate: false, ignored: true };
+    }
+
     const now = this.now();
     const requestedDeliveryId = cutAt(String(event.deliveryId ?? "").trim(), 200);
     if (requestedDeliveryId) {
@@ -1554,6 +1624,7 @@ export class WebhookManager {
       deliveryId,
       receivedAt: now,
       ...(owned ? { routineId: owned.id } : {}),
+      ...(trigger.sameConversation ? { sameConversation: true } : {}),
     });
     this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: run.id, at: now });
     if (this.deliveries.length > MAX_DELIVERIES) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { webhookActivationDefaults, webhookMaxPendingRunsInput } from "./webhooks.js";
+import { webhookActivationDefaults, webhookMaxPendingRunsInput, webhookPayloadFilterInput, webhookPayloadFilterText } from "./webhooks.js";
 
 describe("webhookActivationDefaults", () => {
   it("makes a newly created local webhook executable on its first request", () => {
@@ -25,5 +25,20 @@ describe("webhookMaxPendingRunsInput", () => {
   });
   it("refuses anything the server would reject", () => {
     for (const text of ["0", "51", "2.5", "-3", "ten", "1e2"]) expect(webhookMaxPendingRunsInput(text)).toBeUndefined();
+  });
+});
+
+describe("webhookPayloadFilterInput", () => {
+  it("reads field=value lines and clears a blank filter", () => {
+    expect(webhookPayloadFilterInput("")).toBeNull();
+    expect(webhookPayloadFilterInput("action=opened\npull_request.base.ref: main")).toEqual({
+      action: "opened",
+      "pull_request.base.ref": "main",
+    });
+    expect(webhookPayloadFilterText({ action: "opened" })).toBe("action=opened");
+  });
+  it("refuses a line without a separator", () => {
+    expect(webhookPayloadFilterInput("action opened")).toBeUndefined();
+    expect(webhookPayloadFilterInput("=opened")).toBeUndefined();
   });
 });

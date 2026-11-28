@@ -48,6 +48,39 @@ describe("run_routine readiness", () => {
   });
 });
 
+describe("propose_routine payload filter and sameConversation (#5643, #5601)", () => {
+  it("forwards webhook_payload_filter and same_conversation on create", async () => {
+    const api = vi.fn(async (_path: string, _options?: { body?: string }) => ({ state: "applied" }));
+    const context = { botId: "bot", threadId: "thread", client: { api } } as unknown as ToolCallContext;
+    await callRoutinesTool("propose_routine", {
+      name: "Doorbell",
+      instructions: "Answer.",
+      trigger: { type: "webhook" },
+      webhook_payload_filter: { " status ": "ring", count: 2 },
+      same_conversation: true,
+    }, context);
+    expect(JSON.parse(api.mock.calls[0]![1]!.body as string).routine).toMatchObject({
+      trigger: { type: "webhook" },
+      payloadFilter: { status: "ring", count: "2" },
+      sameConversation: true,
+    });
+  });
+
+  it("refuses webhook_payload_filter on a non-webhook trigger", async () => {
+    const api = vi.fn(async () => ({ state: "applied" }));
+    const context = { botId: "bot", threadId: "thread", client: { api } } as unknown as ToolCallContext;
+    const bad = await callRoutinesTool("propose_routine", {
+      name: "Mail",
+      instructions: "Triage.",
+      trigger: { type: "email" },
+      webhook_payload_filter: { a: "b" },
+    }, context);
+    expect(bad?.isError).toBe(true);
+    expect(bad?.text).toContain("webhook_payload_filter");
+    expect(api).not.toHaveBeenCalled();
+  });
+});
+
 describe("propose_routine GitHub trigger (I3)", () => {
   it("forwards a GitHub trigger with its events and filters, and refuses unknown keys", async () => {
     const api = vi.fn(async (_path: string, _options?: { body?: string }) => ({ state: "applied" }));

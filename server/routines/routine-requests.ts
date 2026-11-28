@@ -167,6 +167,8 @@ const routineToolFieldsSchema = z.object({
   durationMinutes: z.number().optional(),
   timeoutMinutes: z.number().nullable().optional(),
   continuity: z.boolean().optional(),
+  sameConversation: z.boolean().optional(),
+  payloadFilter: z.record(z.string().max(200), z.string().max(200)).nullable().optional(),
   overlap: z.enum(["skip", "queue"]).optional(),
   /** 2026-10-26: a watch pre-check (server/routines/routine-precheck.ts); null in an
    * update removes it. */
@@ -385,6 +387,8 @@ const storedDefinitionSchema = z.object({
   durationMinutes: z.number().int().min(5).max(240),
   timeoutMinutes: z.number().int().min(5).max(240).optional(),
   continuity: z.boolean().optional(),
+  sameConversation: z.boolean().optional(),
+  payloadFilter: z.record(z.string().max(200), z.string().max(200)).optional(),
   overlap: z.enum(["skip", "queue"]).optional(),
   watch: z.custom<RoutineWatchPrecheck>((value) => loadRoutinePrecheck(value)?.kind === "watch").optional(),
   folder: z.string().min(1).max(ROUTINE_FOLDER_MAX).optional(),
@@ -398,11 +402,12 @@ const storedDefinitionSchema = z.object({
   runOnStartup: z.boolean().optional(),
 }).strict();
 const storedChangesSchema = storedDefinitionSchema
-  .omit({ schedule: true, timeoutMinutes: true, watch: true, folder: true, model: true, subagentModel: true, actAs: true, effort: true, goal: true })
+  .omit({ schedule: true, timeoutMinutes: true, watch: true, folder: true, model: true, subagentModel: true, actAs: true, effort: true, goal: true, payloadFilter: true })
   .partial()
   .extend({
     schedule: storedScheduleChangesSchema.optional(),
     timeoutMinutes: z.number().int().min(5).max(240).nullable().optional(),
+    payloadFilter: z.record(z.string().max(200), z.string().max(200)).nullable().optional(),
     watch: z.custom<RoutineWatchPrecheck | null>((value) => value === null || loadRoutinePrecheck(value)?.kind === "watch").optional(),
     folder: z.string().min(1).max(ROUTINE_FOLDER_MAX).nullable().optional(),
     model: z.string().min(1).max(200).nullable().optional(),
@@ -939,6 +944,10 @@ function normalizeDefinition(input: RoutineToolDefinitionInput, now: number): Ro
     durationMinutes: duration(input.durationMinutes),
     ...(timeoutMinutes == null ? {} : { timeoutMinutes }),
     ...(input.continuity === true ? { continuity: true } : {}),
+    ...(input.sameConversation === true ? { sameConversation: true } : {}),
+    ...(input.payloadFilter && Object.keys(input.payloadFilter).length
+      ? { payloadFilter: { ...input.payloadFilter } }
+      : {}),
     ...(input.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(input.watch != null ? { watch: watchInput(input.watch)! } : {}),
     ...(cleanRoutineFolder(input.folder) ? { folder: cleanRoutineFolder(input.folder)! } : {}),
@@ -966,6 +975,12 @@ function normalizeChanges(
   if (input.durationMinutes !== undefined) changes.durationMinutes = duration(input.durationMinutes);
   if (input.timeoutMinutes !== undefined) changes.timeoutMinutes = timeout(input.timeoutMinutes);
   if (input.continuity !== undefined) changes.continuity = input.continuity === true;
+  if (input.sameConversation !== undefined) changes.sameConversation = input.sameConversation === true;
+  if (input.payloadFilter !== undefined) {
+    changes.payloadFilter = input.payloadFilter && Object.keys(input.payloadFilter).length
+      ? { ...input.payloadFilter }
+      : null;
+  }
   if (input.overlap !== undefined) changes.overlap = input.overlap;
   if (input.watch !== undefined) changes.watch = watchInput(input.watch);
   if (input.folder !== undefined) changes.folder = cleanRoutineFolder(input.folder) ?? null;
@@ -1369,6 +1384,8 @@ function effectiveDefinition(operation: RoutineRequestOperation, manager: Routin
     durationMinutes: existing.durationMinutes,
     ...(existing.timeoutMinutes === undefined ? {} : { timeoutMinutes: existing.timeoutMinutes }),
     ...(existing.continuity ? { continuity: true } : {}),
+    ...(existing.sameConversation ? { sameConversation: true } : {}),
+    ...(existing.payloadFilter ? { payloadFilter: { ...existing.payloadFilter } } : {}),
     ...(existing.overlap ? { overlap: existing.overlap } : {}),
     ...(existing.precheck?.kind === "watch" ? { watch: structuredClone(existing.precheck) } : {}),
     ...(existing.folder ? { folder: existing.folder } : {}),
@@ -1382,7 +1399,7 @@ function effectiveDefinition(operation: RoutineRequestOperation, manager: Routin
     ...(existing.runOnStartup ? { runOnStartup: true } : {}),
   };
   if (operation.action !== "update") return base;
-  const { schedule, timeoutMinutes, watch, folder, model, subagentModel, actAs, effort, goal, ...changes } = operation.changes;
+  const { schedule, timeoutMinutes, watch, folder, model, subagentModel, actAs, effort, goal, payloadFilter, ...changes } = operation.changes;
   const merged: RoutineRequestDefinition = {
     ...base,
     ...changes,
@@ -1390,6 +1407,8 @@ function effectiveDefinition(operation: RoutineRequestOperation, manager: Routin
   };
   if (timeoutMinutes === null) delete merged.timeoutMinutes;
   else if (timeoutMinutes !== undefined) merged.timeoutMinutes = timeoutMinutes;
+  if (payloadFilter === null) delete merged.payloadFilter;
+  else if (payloadFilter !== undefined) merged.payloadFilter = payloadFilter;
   if (watch === null) delete merged.watch;
   else if (watch !== undefined) merged.watch = watch;
   if (folder === null) delete merged.folder;
@@ -1624,6 +1643,8 @@ function inputFromDefinition(definition: RoutineRequestDefinition, botId: string
     durationMinutes: definition.durationMinutes,
     ...(definition.timeoutMinutes === undefined ? {} : { timeoutMinutes: definition.timeoutMinutes }),
     ...(definition.continuity ? { continuity: true } : {}),
+    ...(definition.sameConversation ? { sameConversation: true } : {}),
+    ...(definition.payloadFilter ? { payloadFilter: { ...definition.payloadFilter } } : {}),
     ...(definition.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(definition.watch ? { precheck: structuredClone(definition.watch) } : {}),
     ...(definition.folder ? { folder: definition.folder } : {}),
@@ -1653,6 +1674,8 @@ function updateFromChanges(
   if (changes.durationMinutes !== undefined) patch.durationMinutes = changes.durationMinutes;
   if (changes.timeoutMinutes !== undefined) patch.timeoutMinutes = changes.timeoutMinutes;
   if (changes.continuity !== undefined) patch.continuity = changes.continuity;
+  if (changes.sameConversation !== undefined) patch.sameConversation = changes.sameConversation;
+  if (changes.payloadFilter !== undefined) patch.payloadFilter = changes.payloadFilter;
   if (changes.overlap !== undefined) patch.overlap = changes.overlap;
   if (changes.watch !== undefined) patch.precheck = changes.watch === null ? null : structuredClone(changes.watch);
   if (changes.folder !== undefined) patch.folder = changes.folder;

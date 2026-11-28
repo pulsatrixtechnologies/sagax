@@ -20,13 +20,14 @@ import { chromium } from "playwright";
 import { json, readBody } from "../../server/harness/http.ts";
 import { dispatchRoutes } from "../../server/routes/table.ts";
 import type { ActivityMessage, ActivityTask, BotActivityRouteDeps } from "../../server/routes/bot-activity.ts";
+import { resolveCaptureOutDir } from "./out-dir.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const args = process.argv.slice(2);
 const flag = (name: string) => { const index = args.indexOf(name); return index >= 0 ? args.splice(index, 2)[1] : undefined; };
 const routeFile = resolve(flag("--route") ?? join(root, "server/routes/bot-activity.ts"));
 const lang = flag("--lang") ?? "fr";
-const outDir = resolve(args[0] ?? "captures");
+const outDir = resolveCaptureOutDir(args[0]);
 const prefix = args[1] ?? "turn-activity";
 mkdirSync(outDir, { recursive: true });
 

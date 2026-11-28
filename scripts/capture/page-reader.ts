@@ -7,7 +7,8 @@
 // `pnpm exec vite build` first). Nothing touches the person's data.
 // CAPTURE_LANG=en and CAPTURE_SCALE=2 give the README's English, retina shots.
 //
-//   node --experimental-strip-types scripts/capture/page-reader.ts <outDir> [prefix]
+//   node --experimental-strip-types scripts/capture/page-reader.ts [outDir] [prefix]
+//   outDir defaults via scripts/capture/out-dir.ts (tmpdir/sagax-captures or SAGAX_CAPTURE_OUT).
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -22,8 +23,9 @@ import * as routesModule from "../../server/routes/published-pages.ts";
 import type { PageViewer, PublicPageOptions } from "../../server/routes/published-pages.ts";
 import { PASS } from "../../server/routes/table.ts";
 import { PageLive } from "../../server/pages/page-live.ts";
+import { resolveCaptureOutDir } from "./out-dir.ts";
 
-const outDir = resolve(process.argv[2] ?? "captures");
+const outDir = resolveCaptureOutDir(process.argv[2]);
 const prefix = process.argv[3] ?? "page-reader";
 // CAPTURE_LANG=en: the same report and comments in English (the README);
 // CAPTURE_SCALE=2: retina captures.

@@ -133,18 +133,19 @@ export function createCopyFeedback({
   };
 }
 
-/** React binding: `state` drives the icon, `copy()` is safe to wire to onClick. */
-export function useCopyFeedback(text: string) {
+/** React binding: `state` drives the icon, `copy()` is safe to wire to onClick.
+ * Pass `write` to copy something other than text (for example an image). */
+export function useCopyFeedback(text: string, write: (text: string) => Promise<CopyResult> = copyText) {
   const [state, setState] = useState<CopyFeedback>("idle");
   const controller = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
   useEffect(() => {
-    const next = createCopyFeedback({ copy: copyText, onChange: setState });
+    const next = createCopyFeedback({ copy: write, onChange: setState });
     controller.current = next;
     return () => {
       next.dispose();
       controller.current = null;
     };
-  }, []);
+  }, [write]);
   const copy = useCallback(() => void controller.current?.click(text), [text]);
   return { state, copy };
 }

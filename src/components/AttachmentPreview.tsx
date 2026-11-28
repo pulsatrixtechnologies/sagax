@@ -42,6 +42,7 @@ import { ArchiveContents, useArchiveManifest } from "./ArchiveContents";
 import { useConversationGallery } from "./conversation-gallery-context";
 import { isInlineRasterDataUrl } from "@/lib/rich-blocks";
 import { TableFileButton } from "./TableFilePreview";
+import { CopyImageButton } from "./CopyImageButton";
 import { ImageLoading } from "./ImageLoading";
 import { revealLabel } from "@/lib/chat-files";
 import { useOnScreen } from "@/lib/on-screen";
@@ -409,6 +410,7 @@ export function AttachmentPreviewDialog({
                 <ZoomIn size={17} />
               </button>
             </>}
+            {!current.media && <CopyImageButton key={current.src} src={current.src} name={current.name} />}
             {current.downloadUrl && (
               <a
                 href={current.downloadUrl}

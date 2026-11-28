@@ -53,6 +53,8 @@ export const DEVICE_ACCESS: readonly DeviceAccess[] = ["always", "ask", "never"]
 export interface MyDevice {
   key: string;
   name: string;
+  /** Custom phone name when it differs from the marketing model (#5619). */
+  subtitle?: string;
   kind: "computer" | "phone";
   platform: string;
   online: boolean;

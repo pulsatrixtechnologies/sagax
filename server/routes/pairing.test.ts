@@ -121,11 +121,11 @@ describe("createCompanionPairRoutes", () => {
     });
   });
 
-  it("prefers deviceModel as the session label when present (#5611)", async () => {
+  it("keeps the custom name beside the model in the session label (#5611, #5619)", async () => {
     const exchange = vi.fn(() => ({
       ok: true as const,
       token: "tok",
-      session: { id: "s1", label: "iPhone 16 Pro", createdAt: 1, lastSeenAt: 2 },
+      session: { id: "s1", label: "iPhone 16 Pro · Ada's iPhone", createdAt: 1, lastSeenAt: 2 },
     }));
     const route = createCompanionPairRoutes(companionDeps({
       sessions: { exchange },
@@ -137,7 +137,9 @@ describe("createCompanionPairRoutes", () => {
       deviceModel: "  iPhone 16 Pro  ",
     });
     await route(call.context);
-    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ label: "iPhone 16 Pro" }));
+    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({
+      label: "iPhone 16 Pro · Ada's iPhone",
+    }));
     expect(call.sent[0]?.status).toBe(200);
   });
 

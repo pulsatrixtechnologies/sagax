@@ -145,7 +145,11 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
   const others = aliases.map((alias) => `${alias.name} (${devicePresence(alias)})`).join(", ");
   const doomed = confirming ?? device;
   const removable = (candidate: MyDevice) => computer && candidate.kind === "computer";
+  const phoneSubtitle = !computer && device.subtitle
+    ? <span data-my-device-subtitle="">{device.subtitle}</span>
+    : undefined;
   const aliasNote = others ? <span data-my-device-aliases="" title={others}>{t("remoteComputers.alsoSeenAs", { names: others })}</span> : undefined;
+  const subNote = phoneSubtitle ?? aliasNote;
   const removeAliases = (close: () => void) => aliases.filter(removable).map((alias) => (
     <PageMenuItem key={alias.key} icon={Trash2} danger={card} data-my-device-remove-alias="" aria-disabled={alias.online || undefined}
       title={alias.online ? t("computer.remove.online") : undefined}
@@ -172,7 +176,7 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
     const other = computer && !device.current && access !== null;
     const removableAliases = computer && aliases.some(removable);
     return (
-      <DeviceCardRow kind="my-device" icon={computer ? Monitor : Smartphone} title={title} sub={aliasNote} line={deviceLine(device)} online={device.online} dim={dim}
+      <DeviceCardRow kind="my-device" icon={computer ? Monitor : Smartphone} title={title} sub={subNote} line={deviceLine(device)} online={device.online} dim={dim}
         rowData={rowData} aside={device.current ? thisDevice : undefined}
         access={other && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
         menu={other || removableAliases ? { name, items: (close) => <>{other && removeSelf(close)}{removeAliases(close)}</> } : undefined}>
@@ -181,8 +185,8 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
     );
   }
   return (
-    <ComputerTableRow kind="my-device" icon={computer ? Monitor : Smartphone} title={title} sub={aliasNote}
-      foldedTitle={[deviceLine(device), others].filter(Boolean).join(" · ")} type={deviceKind(device)} presence={devicePresence(device)} folded={deviceLine(device)} online={device.online}
+    <ComputerTableRow kind="my-device" icon={computer ? Monitor : Smartphone} title={title} sub={subNote}
+      foldedTitle={[deviceLine(device), device.subtitle, others].filter(Boolean).join(" · ")} type={deviceKind(device)} presence={devicePresence(device)} folded={deviceLine(device)} online={device.online}
       dim={dim} rowData={rowData}
       access={computer && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
       menu={computer && access ? {

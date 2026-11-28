@@ -114,7 +114,7 @@ export function createDesktopBridgeRoutes(deps: {
   };
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
-  phones?: (person: string) => Array<{ name: string; platform: string; lastSeenAt: number; online: boolean }>;
+  phones?: (person: string) => Array<{ name: string; subtitle?: string; platform: string; lastSeenAt: number; online: boolean }>;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
@@ -152,8 +152,16 @@ export function createDesktopBridgeRoutes(deps: {
         devices: [
           ...deps.bridges.devices(person, auth.session.id),
           ...(deps.phones?.(person) ?? []).map((phone, index): MyDevice => ({
-            key: `phone-${index}`, name: phone.name, kind: "phone", platform: phone.platform, online: phone.online,
-            lastSeenAt: phone.lastSeenAt, access: null, current: false, desktopId: null,
+            key: `phone-${index}`,
+            name: phone.name,
+            ...(phone.subtitle ? { subtitle: phone.subtitle } : {}),
+            kind: "phone",
+            platform: phone.platform,
+            online: phone.online,
+            lastSeenAt: phone.lastSeenAt,
+            access: null,
+            current: false,
+            desktopId: null,
           })).sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt),
         ],
         workplace: deps.workplace(person),

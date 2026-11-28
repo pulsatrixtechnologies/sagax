@@ -43,6 +43,7 @@ const publicDevice = (device: PushDevice) => ({
   environment: device.environment,
   appVersion: device.appVersion,
   deviceName: device.deviceName,
+  ...(device.deviceModel ? { deviceModel: device.deviceModel } : {}),
   settings: device.settings,
   updatedAt: device.updatedAt,
 });

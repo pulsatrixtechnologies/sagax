@@ -20,7 +20,9 @@ function setup(organization = true) {
     tunnels: { connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
     audit: { record() {}, recent: () => [] } as never,
     workplace: () => ({}),
-    phones: (person) => (person === ADA ? [{ name: "My iPhone", platform: "ios", lastSeenAt: 5, online: false }] : []),
+    phones: (person) => (person === ADA
+      ? [{ name: "iPhone 16 Pro", subtitle: "Ada's iPhone", platform: "ios", lastSeenAt: 5, online: false }]
+      : []),
   });
   const call = async (
     path: string,
@@ -47,11 +49,11 @@ describe("the person's devices routes", () => {
   it("lists this computer first, the other computers, then the phones without an access level", async () => {
     const { call } = setup();
     const answer = await call("/api/me/desktop-bridge", "GET");
-    const devices = answer.body.devices as Array<{ name: string; kind: string; current: boolean; access: string | null }>;
-    expect(devices.map((device) => [device.name, device.kind, device.current, device.access])).toEqual([
-      ["Work MacBook", "computer", true, "always"],
-      ["Mac mini", "computer", false, "always"],
-      ["My iPhone", "phone", false, null],
+    const devices = answer.body.devices as Array<{ name: string; subtitle?: string; kind: string; current: boolean; access: string | null }>;
+    expect(devices.map((device) => [device.name, device.subtitle ?? null, device.kind, device.current, device.access])).toEqual([
+      ["Work MacBook", null, "computer", true, "always"],
+      ["Mac mini", null, "computer", false, "always"],
+      ["iPhone 16 Pro", "Ada's iPhone", "phone", false, null],
     ]);
   });
 
@@ -70,7 +72,7 @@ describe("the person's devices routes", () => {
     const status = await call("/api/me/desktop-bridge", "GET");
     expect(status.status).toBe(200);
     expect(status.body.connected).toBe(true);
-    expect((status.body.devices as Array<{ name: string }>).map((device) => device.name)).toEqual(["Work MacBook", "Mac mini", "My iPhone"]);
+    expect((status.body.devices as Array<{ name: string }>).map((device) => device.name)).toEqual(["Work MacBook", "Mac mini", "iPhone 16 Pro"]);
     const set = await call("/api/me/desktop-bridge/computers/access", "POST", { computer: "Mac mini", access: "never" });
     expect(set.status).toBe(200);
     expect(bridges.devices(ADA).find((device) => device.name === "Mac mini")?.access).toBe("never");
@@ -91,7 +93,7 @@ describe("the person's devices routes", () => {
     expect(answer.status).toBe(200);
     expect(answer.body.connected).toBe(true);
     const devices = answer.body.devices as Array<{ name: string }>;
-    expect(devices.map((device) => device.name)).toEqual(["Work MacBook", "Mac mini", "My iPhone"]);
+    expect(devices.map((device) => device.name)).toEqual(["Work MacBook", "Mac mini", "iPhone 16 Pro"]);
   });
 
   it("active, revoked, offline, re-paired and different-person cases on a solo fixture (#4856)", async () => {

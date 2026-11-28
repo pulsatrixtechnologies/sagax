@@ -63,6 +63,13 @@ describe("MyDevicesList", () => {
     expect([...host.querySelectorAll("[data-my-device-name]")].map((node) => node.textContent)).toEqual(["Work MacBook", "iPhone 16 Pro", "iPhone 16 Pro (2)", "iPad Air"]);
   });
 
+  it("shows the marketing model as title and the custom name as subtitle (#5619)", async () => {
+    await mount([mac, { ...phone, key: "p1", name: "iPhone 16 Pro", subtitle: "Ada's iPhone" }]);
+    const row = [...host.querySelectorAll("[data-my-device]")].find((node) => node.getAttribute("data-my-device") === "phone")!;
+    expect(row.querySelector("[data-my-device-name]")?.textContent).toBe("iPhone 16 Pro");
+    expect(row.querySelector("[data-my-device-subtitle]")?.textContent).toBe("Ada's iPhone");
+  });
+
   it("opens a Remove menu on another computer only, a status line with the kind and presence", async () => {
     await mount([mac, mini]);
     const row = host.querySelectorAll<HTMLElement>("[data-my-device]")[1]!;

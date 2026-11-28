@@ -53,7 +53,10 @@ export interface PushDevice {
   platform: "ios";
   environment: ApnsEnvironment;
   appVersion: string;
+  /** Name the person gave the phone (UIDevice.current.name). */
   deviceName: string;
+  /** Marketing model (e.g. "iPhone 16 Pro"); title in Manage devices. */
+  deviceModel?: string;
   settings: DevicePushSettings;
   registeredAt: number;
   updatedAt: number;
@@ -67,7 +70,7 @@ export const registrationSchema = z.object({
   environment: z.enum(["sandbox", "production"]).optional(),
   appVersion: z.string().trim().max(40).default(""),
   deviceName: z.string().trim().max(80).default(""),
-  /** Marketing model (e.g. "iPhone 16 Pro"); preferred for the stored name. */
+  /** Marketing model (e.g. "iPhone 16 Pro"); title beside the custom name. */
   deviceModel: z.string().trim().max(80).optional(),
   settings: z.object({
     sound: z.boolean().optional(),
@@ -87,6 +90,7 @@ const fileSchema = z.object({
     environment: z.enum(["sandbox", "production"]),
     appVersion: z.string(),
     deviceName: z.string(),
+    deviceModel: z.string().max(80).optional(),
     settings: z.object({
       sound: z.boolean(),
       badge: z.boolean(),
@@ -189,9 +193,9 @@ export function createPushDeviceStore(dataDir: string, now: () => number = Date.
         platform: "ios",
         environment: input.environment,
         appVersion: input.appVersion,
-        // Prefer marketing model for Manage devices (#5611); keep deviceName
-        // for older phones that only send the custom label.
-        deviceName: model || input.deviceName,
+        // Keep the custom name; store the marketing model beside it (#5611, #5619).
+        deviceName: input.deviceName,
+        ...(model ? { deviceModel: model } : {}),
         settings: { ...DEFAULT_DEVICE_SETTINGS, ...existing?.settings, ...input.settings },
         registeredAt: existing?.registeredAt ?? at,
         updatedAt: at,

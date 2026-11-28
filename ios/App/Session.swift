@@ -1083,7 +1083,7 @@ final class Session: ObservableObject {
             invited.establishRoutePolicyFromInvite()
         }
         let trimmedModel = deviceModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let sessionLabel = trimmedModel.isEmpty ? deviceName : trimmedModel
+        let sessionLabel = DeviceMarketingModel.sessionLabel(model: trimmedModel, name: deviceName)
         // A 12-character code pairs with a server directly (its own sessions,
         // a bearer with the code's scopes); anything else is the companion's.
         if let code = PairingInvite.normalizedServerCode(credential) {

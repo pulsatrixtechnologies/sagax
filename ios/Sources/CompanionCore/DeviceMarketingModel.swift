@@ -35,6 +35,20 @@ public enum DeviceMarketingModel {
         name(forIdentifier: machineIdentifier(), uiModel: uiModel)
     }
 
+    /// Session label: marketing model as title, custom name kept beside it
+    /// when they differ (#5611, #5619).
+    public static func sessionLabel(model: String, name: String) -> String {
+        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedModel.isEmpty,
+           !trimmedName.isEmpty,
+           trimmedModel.caseInsensitiveCompare(trimmedName) != .orderedSame {
+            return String("\(trimmedModel) · \(trimmedName)".prefix(80))
+        }
+        if !trimmedModel.isEmpty { return String(trimmedModel.prefix(80)) }
+        return String(trimmedName.prefix(80))
+    }
+
     // Current shipping and recent identifiers (public Apple / community lists).
     // Wi-Fi and Cellular variants that share a marketing name are both listed.
     static let names: [String: String] = [

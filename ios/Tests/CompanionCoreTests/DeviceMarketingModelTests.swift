@@ -31,4 +31,19 @@ final class DeviceMarketingModelTests: XCTestCase {
     func testWhitespaceAroundIdentifierIsIgnored() {
         XCTAssertEqual(DeviceMarketingModel.name(forIdentifier: "  iPhone17,1  "), "iPhone 16 Pro")
     }
+
+    func testSessionLabelKeepsCustomNameBesideModel() {
+        XCTAssertEqual(
+            DeviceMarketingModel.sessionLabel(model: "iPhone 16 Pro", name: "Ada's iPhone"),
+            "iPhone 16 Pro · Ada's iPhone"
+        )
+        XCTAssertEqual(
+            DeviceMarketingModel.sessionLabel(model: "  ", name: "Ada's iPhone"),
+            "Ada's iPhone"
+        )
+        XCTAssertEqual(
+            DeviceMarketingModel.sessionLabel(model: "iPhone 16 Pro", name: "iphone 16 pro"),
+            "iPhone 16 Pro"
+        )
+    }
 }

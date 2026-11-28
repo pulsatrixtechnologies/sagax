@@ -116,11 +116,19 @@ export function reviewedReadsOf(value: unknown): Set<string> {
 }
 
 
-/** One JSON-RPC answer out of a JSON or an SSE body (connector-proxy.ts). */
+/** One JSON-RPC answer out of a JSON or an SSE body (connector-proxy.ts).
+ * Matched to the request id; a notification or server request is never taken
+ * as the answer, and an unrelated last frame is never used as a fallback. */
 export function parseMcpBody(text: string, id: unknown): unknown {
   const trimmed = text.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return JSON.parse(trimmed) as unknown;
+  const asReply = (value: unknown): value is Json =>
+    isObject(value) && value.id === id && !("method" in value);
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return parsed.filter(asReply).at(-1) ?? null;
+    return asReply(parsed) ? parsed : null;
+  }
   const frames = trimmed
     .split(/\r?\n/)
     .filter((line) => line.startsWith("data:"))
@@ -133,7 +141,7 @@ export function parseMcpBody(text: string, id: unknown): unknown {
         return [];
       }
     });
-  return frames.findLast((frame) => frame.id === id) ?? frames.at(-1) ?? null;
+  return frames.filter(asReply).at(-1) ?? null;
 }
 
 /** 2026-11-05: a tools/call result flagged isError whose content has no

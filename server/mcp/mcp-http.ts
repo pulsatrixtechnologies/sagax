@@ -6,6 +6,7 @@
 // minimal handshake Test proved. It never logs a header value.
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
 import type { RemoteMcpSpec } from "../contracts.ts";
@@ -107,6 +108,10 @@ function unwrap(message: JsonRpcMessage): unknown {
   return message.result;
 }
 
+function isResponse(message: JsonRpcMessage): boolean {
+  return message.method === undefined && (Object.hasOwn(message, "result") || Object.hasOwn(message, "error"));
+}
+
 function parseMessage(text: string): JsonRpcMessage | JsonRpcMessage[] | null {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -182,13 +187,14 @@ async function readSse(
         buffer = buffer.slice(separator + 2);
         const event = parseSseBlock(block);
         if (event && onEvent(event) === "stop") {
-          await reader.cancel().catch(reportBackgroundError);
           return;
         }
       }
     }
   } finally {
     signal.removeEventListener("abort", onAbort);
+    void reader.cancel().catch(reportBackgroundError);
+    reader.releaseLock();
   }
 }
 
@@ -198,15 +204,17 @@ async function readBounded(response: Response, maxBytes = MAX_REMOTE_MCP_BYTES):
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) return text + decoder.decode();
-    bytes += value.byteLength;
-    if (bytes > maxBytes) {
-      await reader.cancel().catch(reportBackgroundError);
-      throw new McpHttpError("protocol", "response too large");
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > maxBytes) throw new McpHttpError("protocol", "response too large");
+      text += decoder.decode(value, { stream: true });
     }
-    text += decoder.decode(value, { stream: true });
+  } finally {
+    void reader.cancel().catch(reportBackgroundError);
+    reader.releaseLock();
   }
 }
 
@@ -356,7 +364,7 @@ export class RemoteMcpClient {
     if (type.startsWith("application/json")) {
       const parsed = parseMessage(await readBounded(response, this.maxBytes));
       this.deliverNotifications(parsed);
-      const message = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : []).find((entry) => entry.id === id);
+      const message = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : []).find((entry) => entry.id === id && isResponse(entry));
       if (!message) throw new McpHttpError("protocol", "response did not answer the request");
       return unwrap(message);
     }
@@ -366,7 +374,7 @@ export class RemoteMcpClient {
         if (event.event !== "message") return undefined;
         const parsed = parseMessage(event.data);
         this.deliverNotifications(parsed);
-        const message = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : []).find((entry) => entry.id === id);
+        const message = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : []).find((entry) => entry.id === id && isResponse(entry));
         if (!message) return undefined;
         found = message;
         return "stop";
@@ -435,6 +443,7 @@ export class RemoteMcpClient {
             const parsed = parseMessage(event.data);
             this.deliverNotifications(parsed);
             for (const message of Array.isArray(parsed) ? parsed : parsed ? [parsed] : []) {
+              if (!isResponse(message)) continue;
               const entry = typeof message.id === "number" ? this.pending.get(message.id) : undefined;
               if (!entry) continue;
               this.pending.delete(message.id as number);
@@ -526,9 +535,9 @@ function isLoopback(host: string): boolean {
   return host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\.\d+\.\d+\.\d+$/.test(host);
 }
 
-/** Whether NO_PROXY (curl's rules: a name matches itself and its
- * subdomains, a leading dot or `*.` is ignored, `*` matches everything, an
- * optional port must match) or loopback keeps `target` off the proxy. */
+/** Whether NO_PROXY (curl's rules: names match themselves and subdomains,
+ * IP literals match same-family CIDR entries, `*` matches all, and a port
+ * must match) or loopback keeps `target` off the proxy. */
 export function bypassesProxy(target: URL, noProxy: string): boolean {
   const host = target.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (isLoopback(host)) return true;
@@ -537,6 +546,18 @@ export function bypassesProxy(target: URL, noProxy: string): boolean {
     const entry = raw.trim().toLowerCase();
     if (!entry) continue;
     if (entry === "*") return true;
+    const cidr = /^([^/%]+)\/(\d+)$/.exec(entry);
+    if (cidr) {
+      const family = isIP(cidr[1]!);
+      const prefix = Number(cidr[2]);
+      if (family && isIP(host) === family && prefix <= (family === 4 ? 32 : 128)) {
+        const type = family === 4 ? "ipv4" : "ipv6";
+        const subnet = new BlockList();
+        subnet.addSubnet(cidr[1]!, prefix, type);
+        if (subnet.check(host, type)) return true;
+      }
+      continue;
+    }
     const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(entry);
     const hostPort = !bracketed && entry.split(":").length === 2 ? entry.split(":") : undefined;
     const name = (bracketed?.[1] ?? hostPort?.[0] ?? entry).replace(/^\*?\./, "");

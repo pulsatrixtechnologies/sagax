@@ -98,4 +98,44 @@ describe("checking that command servers start", () => {
     await health.prepare("paul", ["notes"]);
     expect(starts).toEqual(["notes:paul", "notes:paul"]);
   });
+
+  it("checks an edited server while its previous check is still pending", async () => {
+    const { deps, servers, told } = fixture({ servers: { notes } });
+    let finishOld!: (value: { ok: false; error: string }) => void;
+    const started: StdioMcpSpec[] = [];
+    const health = createMcpHealth({ ...deps, start: async (_name, server) => {
+      started.push(server);
+      return started.length === 1
+        ? new Promise<{ ok: false; error: string }>((resolve) => { finishOld = resolve; })
+        : { ok: true };
+    } });
+    const old = health.prepare("iris", ["notes"]);
+    servers.notes = { ...notes, args: ["-y", "@x/notes-mcp@2"] };
+    health.changed("notes");
+    const current = health.prepare("iris", ["notes"]);
+    expect(started).toHaveLength(2);
+    await current;
+    finishOld({ ok: false, error: "the old command failed" });
+    await old;
+    await health.settled();
+    expect(health.usable("iris", servers)).toEqual(servers);
+    expect(health.off("iris", ["notes"])).toEqual([]);
+    expect(told).toEqual([]);
+    const restarted = createMcpHealth(deps);
+    expect(restarted.usable("iris", servers)).toEqual(servers);
+    expect(JSON.parse(readFileSync(deps.file, "utf8")).notes.checks["*"].ok).toBe(true);
+  });
+
+  it("discards a removed server's pending failure without saving or notifying", async () => {
+    const { deps, servers, told } = fixture({ servers: { notes } });
+    let finish!: (value: { ok: false; error: string }) => void;
+    const health = createMcpHealth({ ...deps, start: async () => new Promise<{ ok: false; error: string }>((resolve) => { finish = resolve; }) });
+    const pending = health.prepare("iris", ["notes"]);
+    delete servers.notes;
+    health.changed("notes");
+    finish({ ok: false, error: "removed server failed" });
+    await pending;
+    expect(JSON.parse(readFileSync(deps.file, "utf8"))).toEqual({});
+    expect(told).toEqual([]);
+  });
 });

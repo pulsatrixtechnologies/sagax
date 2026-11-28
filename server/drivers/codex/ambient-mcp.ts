@@ -21,6 +21,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { codexMcpDisableArgs } from "../codex-mcp-names.ts";
 
 /** The Codex home a launch reads its config.toml from. */
 export function codexHomeOf(env: Record<string, string | undefined>): string {
@@ -46,9 +47,8 @@ export function ambientMcpDisableArgs(
   ambientNames: Iterable<string>,
 ): string[] {
   if (turn.toolScope === undefined && turn.mcpFromUserConfig === true) return [];
-  const args: string[] = [];
-  for (const name of ambientNames) args.push("-c", `mcp_servers.${name}.enabled=false`);
-  return args;
+  // Whole-table override when a name has dots: Codex splits dotted CLI paths (#5088).
+  return codexMcpDisableArgs(new Set(ambientNames));
 }
 
 /** Remember servers Codex reported outside the selection. Returns true when

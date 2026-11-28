@@ -11864,6 +11864,7 @@ const mcpServersHost = createMcpServersHost({
     return Boolean(bot && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.customMcp === true);
   },
   boxed: () => HOSTED_WORKSPACE,
+  forgetSignIn: (name) => mcpOAuth.forget(name),
 });
 // Preserve the payer of legacy solo choices before serving or probing them.
 // Persist bot/thread references first and the marker last so a failed write retries.

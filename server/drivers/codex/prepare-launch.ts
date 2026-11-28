@@ -240,6 +240,8 @@ export async function prepareCodexLaunch(deps: PrepareLaunchDeps, attempt: numbe
   // every ambient name (declared + learned) so only mounted servers remain.
   {
     const ambient = new Set([...declaredInCodexConfig, ...learnedAmbientMcp(codexHomeOf(env), turn.cwd ?? homedir())]);
+    // ambientMcpDisableArgs keeps the mcpFromUserConfig gate; it uses
+    // codexMcpDisableArgs so names with dots get a whole-table override (#5088).
     appServerArgs.push(...ambientMcpDisableArgs(turn, ambient));
   }
   for (const [name, server] of Object.entries(turn.integrations?.custom ?? {})) {

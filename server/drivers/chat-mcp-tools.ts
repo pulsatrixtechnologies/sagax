@@ -138,14 +138,15 @@ export function chatMcpEnvironment(serverEnv: Record<string, string>, source: No
 }
 
 /** A JSON-RPC error answer: the server answered, so the session is intact.
- * Its text stays in `detail` for the unknown tool check only; the message is
- * fixed and never carries the server's words. */
+ * Its text stays in `detail` for the unknown tool check only; the message
+ * names the method and JSON-RPC code and never carries the server's words. */
 export class McpRpcFailure extends Error {
   readonly code: unknown;
   readonly detail: string;
 
-  constructor(code: unknown, detail: string) {
-    super("MCP request failed; inspect the configured integration");
+  constructor(code: unknown, detail: string, method?: string) {
+    const codeText = typeof code === "number" && Number.isFinite(code) ? code : "?";
+    super(`MCP request failed; inspect the configured integration (method ${method ?? "?"}, JSON-RPC code ${codeText})`);
     this.code = code;
     this.detail = detail;
   }
@@ -198,7 +199,7 @@ export class ChatMcpClient {
   private stderrTail = "";
   /** The server's own environment values, masked out of what it last said. */
   private readonly configured: string[];
-  private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  private pending = new Map<number, { method: string; resolve(value: unknown): void; reject(error: Error): void }>();
 
   constructor(server: Server, computerUse = false) {
     this.frameBytes = computerUse ? 32 * 1024 * 1024 : FRAME_BYTES;
@@ -308,7 +309,7 @@ export class ChatMcpClient {
       this.pending.delete(message.id);
       if ("error" in message) {
         const error = object(message.error) ? message.error : {};
-        entry.reject(new McpRpcFailure(error.code, typeof error.message === "string" ? error.message.slice(0, 1_000) : ""));
+        entry.reject(new McpRpcFailure(error.code, typeof error.message === "string" ? error.message.slice(0, 1_000) : "", entry.method));
       }
       else if (!("result" in message)) entry.reject(new Error("MCP response has no result"));
       else entry.resolve(message.result);
@@ -338,7 +339,7 @@ export class ChatMcpClient {
         const timer = setTimeout(() => finish(new Error(options.timedOut ?? REQUEST_TIMED_OUT)), timeout);
         timer.unref();
         signal.addEventListener("abort", cancel, { once: true });
-        this.pending.set(id, { resolve: (value) => finish(undefined, value), reject: (error) => finish(error) });
+        this.pending.set(id, { method, resolve: (value) => finish(undefined, value), reject: (error) => finish(error) });
         try { this.write({ jsonrpc: "2.0", id, method, params, ...options.extra }); }
         catch { finish(new Error("MCP request could not be sent")); }
       });

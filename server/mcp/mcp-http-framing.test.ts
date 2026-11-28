@@ -1,7 +1,7 @@
 // How the remote MCP client reads a streamable HTTP reply sent as an event
 // stream: line endings split across chunks (upstream #5086), a last event
 // without its closing blank line (upstream #5251) and an empty event type
-// (upstream #5860).
+// (upstream #5860). Cancel and unlock the body on every exit (upstream #5389).
 import { describe, expect, it } from "vitest";
 
 import { RemoteMcpClient } from "./mcp-http.ts";
@@ -29,6 +29,37 @@ async function answer(text: string, split: boolean): Promise<unknown> {
 }
 
 describe("MCP event stream framing", () => {
+  it("cancels and unlocks an event stream rejected for exceeding the byte limit", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode(":".repeat(129))); },
+      cancel() { cancelled = true; },
+    });
+    const client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
+      maxBytes: 128,
+      fetch: async () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    });
+    try {
+      await expect(client.request("tools/list", {}, new AbortController().signal)).rejects.toThrow("event stream too large");
+      expect(cancelled).toBe(true);
+      expect(body.locked).toBe(false);
+    } finally { await client.close(); }
+  });
+
+  it("releases a completed JSON response's reader", async () => {
+    const body = new ReadableStream<Uint8Array>({ start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}'));
+      controller.close();
+    } });
+    const client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
+      fetch: async () => new Response(body, { headers: { "content-type": "application/json" } }),
+    });
+    try {
+      await expect(client.request("tools/list", {}, new AbortController().signal)).resolves.toEqual({ tools: [] });
+      expect(body.locked).toBe(false);
+    } finally { await client.close(); }
+  });
+
   it.each([
     ["CRLF split across chunks", "\r\n", true],
     ["CRLF in one chunk", "\r\n", false],

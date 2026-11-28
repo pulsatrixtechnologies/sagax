@@ -1,9 +1,9 @@
-// The mascot picker's rules (#5369), apart from its drawing (MascotPicker.tsx):
-// the two tabs, the colour row (the upstream picker's eleven colours, the
-// free colour and the way back), which pills and segments a character gets,
-// and what each pick saves. A pick changes only what it names: every other
-// key of the look (the settings that left the screen, the other characters'
-// skins) stays as it was stored.
+// The mascot picker's rules (#5369, layout [D-20261128-027]), apart from its
+// drawing (MascotPicker.tsx): the two tabs, the colour row (six quick colours,
+// the free colour and the way back), which pills and segments a character
+// gets, and what each pick saves. A pick changes only what it names: every
+// other key of the look (the settings that left the screen, the other
+// characters' skins) stays as it was stored.
 import { MAUS_COLORS, type MausColor } from "@/lib/mascot";
 import { MASCOT_COLOR_NAMES } from "../../../shared/mascot-colors";
 import type { MascotSkinId } from "../../../shared/mascot-skins";
@@ -19,8 +19,15 @@ export function tabOf(character: MascotCharacter): PickerTab {
   return character === "shape" ? "shapes" : "characters";
 }
 
-/** The colour row: the upstream picker's eleven (white, brown, red, orange, amber, green, teal, blue, purple, pink, gray), as bot colour names. */
-export const QUICK_COLORS = ["white", "brown", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink", "grey"] as const satisfies readonly MausColor[];
+/**
+ * The colour row [D-20261128-027]: six quick colours (white, red, orange,
+ * green, blue, purple) plus the free colour ring. A bot that still wears one
+ * of the older eleven keeps it and shows it on the free ring.
+ */
+export const QUICK_COLORS = ["white", "red", "orange", "green", "blue", "purple"] as const satisfies readonly MausColor[];
+
+/** How many tiles sit on one row of the picker's grid [D-20261128-027]. */
+export const PICKER_GRID_COLS = 4;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const hexOfName = (name: string): string => ((MAUS_COLORS as Record<string, string>)[name] ?? MAUS_COLORS.green).toLowerCase();

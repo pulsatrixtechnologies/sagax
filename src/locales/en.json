@@ -211,6 +211,8 @@
   "appearance.tabs": "Customize",
   "mascotPicker.tab.shapes": "Shapes",
   "mascotPicker.tab.characters": "Characters",
+  "mascotPicker.use": "Use",
+  "mascotPicker.skins": "Skins",
   "mascotPicker.settings": "Settings",
   "mascotPicker.follow.hint": "The live mascot looks at your pointer.",
   "mascotPicker.motion.title": "Motion",

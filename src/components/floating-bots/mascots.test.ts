@@ -289,7 +289,7 @@ describe("the mascot picker's grid, skins and colours", () => {
     expect(html).toMatch(/data-skin-tier-group="common"[\s\S]*?data-skin-option="([a-z-]+)"/);
     expect(/data-skin-option="([a-z-]+)"/.exec(html)?.[1]).toBe("plain");
     expect(html).toContain("data-mascot-picker-colors");
-    expect(html.match(/data-mascot-color="/g)).toHaveLength(11 * 3);
+    expect(html.match(/data-mascot-color="/g)).toHaveLength(6 * 3);
   });
 
   it("offers Trombi his skins only, no colors", () => {

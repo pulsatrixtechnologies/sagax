@@ -54,15 +54,17 @@ describe("the mascot picker", () => {
     expect(render({ character: "trombi" })).toContain('data-character-option="trombi"');
   });
 
-  it("gives a shape the material and mood pills as icons with names, and no text label", () => {
+  it("gives a shape labeled materials and Skins, mood as icons [D-20261128-027]", () => {
     const html = render({ character: "shape", shape: "cup", material: "glass", mood: "happy" });
-    for (const name of ["Flat", "Fluffy", "Glass", "Neutral", "Happy", "Skin"]) expect(html).toContain(`aria-label="${name}"`);
+    for (const name of ["Flat", "Fluffy", "Glass", "Neutral", "Happy", "Skins"]) expect(html).toContain(`aria-label="${name}"`);
     expect(html).toMatch(/aria-checked="true" aria-label="Glass"/);
     expect(html).toMatch(/aria-checked="false" aria-label="Flat"/);
     expect(html).toMatch(/aria-checked="true" aria-label="Happy"/);
-    const from = html.indexOf(">", html.indexOf("data-mascot-picker-pills")) + 1;
-    const pills = html.slice(from, html.lastIndexOf("<", html.indexOf("data-mascot-picker-colors")));
-    expect(pills.replace(/<[^>]*>/g, "").trim()).toBe("");
+    // materials and Skins show their names; mood stays icon-only
+    expect(html).toContain('<span class="mp-seg-label">Flat</span>');
+    expect(html).toContain('<span class="mp-seg-label">Fluffy</span>');
+    expect(html).toContain('<span class="mp-seg-label">Glass</span>');
+    expect(html).toContain('<span class="mp-seg-label">Skins</span>');
     expect(html).toContain("data-mascot-picker-gear");
   });
 
@@ -80,13 +82,13 @@ describe("the mascot picker", () => {
     expect(flatOnly).not.toContain('data-option="fluffy"');
     expect(flatOnly).toContain("data-mascot-skins-open");
     expect(flatOnly).not.toContain("aria-disabled");
-    // the one control at rest: the way back, while the colour has not changed
-    expect(count(flatOnly, 'disabled=""')).toBe(1);
+    // at rest without onClose: the colour way-back, and Use (needs a close handler)
+    expect(count(flatOnly, 'disabled=""')).toBe(2);
   });
 
-  it("offers eleven quick colours, the free colour and the way back, a legacy colour kept on the ring", () => {
+  it("offers six quick colours, the free colour and the way back, a legacy colour kept on the ring [D-20261128-027]", () => {
     const html = render({ character: "shape", shape: "cup" });
-    expect(count(html, "data-mascot-color=")).toBe(11);
+    expect(count(html, "data-mascot-color=")).toBe(6);
     expect(html).toMatch(/data-mascot-color="green"[^>]*aria-pressed="true"/);
     expect(html).toContain('type="color"');
     expect(html).toMatch(/data-mascot-color-reset=""[^>]*disabled/);
@@ -99,7 +101,9 @@ describe("the mascot picker", () => {
   it("says it all in French too", async () => {
     await loadLocale("fr");
     const html = render({ character: "shape", shape: "cup" });
-    for (const text of ["Formes", "Personnages", 'aria-label="Peluche"', 'aria-label="Verre"', 'aria-label="Joyeuse"', 'aria-label="Sarcelle"', 'aria-label="Couleur libre"', 'aria-label="Nouvelle forme"', 'aria-label="Réglages"']) expect(html).toContain(text);
+    for (const text of ["Formes", "Personnages", "Apparence", "Utiliser", 'aria-label="Peluche"', 'aria-label="Verre"', 'aria-label="Unie"', 'aria-label="Joyeuse"', 'aria-label="Couleur libre"', 'aria-label="Nouvelle forme"', 'aria-label="Réglages"']) expect(html).toContain(text);
+    // Sarcelle left the six-colour row; teal sits on the free ring when worn
+    expect(html).not.toContain('aria-label="Sarcelle"');
     expect(html).not.toMatch(/[–—]/);
     const generate = render({ character: "shape", shape: "cup" }, { initialLayer: "add", onGenerate: async () => "" });
     expect(generate).toContain("Générer");

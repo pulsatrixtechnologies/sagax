@@ -1,25 +1,22 @@
-// The mascot picker (#5369): how a bot's look is chosen, modelled on the
-// picker of the open-bot-avatar engine's site (its "Bot" card, 0.5.1). It is
-// a small panel that opens right under the bot's mascot (MascotPickerPopover):
-// no window and no preview of its own, the real mascot above it changes live.
+// The mascot picker (#5369, layout [D-20261128-027]): how a bot's look is
+// chosen. It is a small panel that opens right under the bot's mascot
+// (MascotPickerPopover): no window and no preview of its own, the real mascot
+// above it changes live.
 //
-//   A row of two pill tabs, Shapes and Characters, and a gear at the right
-//   (the eyes follow the pointer; motion: System, Reduced, Full).
-//   A grid of mascots, five to a row, in the bot's colour and material; the
-//   one the bot wears is outlined. Shapes ends with a person's own shape and
-//   a circled "+", which opens the small panel that adds one (generate from
-//   a description, import a definition).
-//   Two pills of icons: the material (plain, fluffy and glass faces, then
-//   the skins, whose list opens from the pill) and the mood (neutral eyes,
-//   happy eyes). No text: each icon has a name for a screen reader and a
-//   tooltip. A control the character does not take is absent, never greyed.
-//   The colour row: eleven quick colours, the free colour ring and the arrow
-//   back to the colour the panel opened on.
+//   A title (Appearance) with a close (x), then two pill tabs (Shapes and
+//   Characters) and a gear at the right (eyes follow the pointer; motion).
+//   A grid of mascots, four to a row and larger, in the bot's colour and
+//   material; the one the bot wears is outlined. Shapes ends with a person's
+//   own shape and a circled "+", which opens Generate and Import.
+//   A labeled material row (Flat, Fluffy, Glass, Skins) and the mood pill;
+//   Skins opens the sheet. A control the character does not take is absent.
+//   The colour row: six quick colours, the free colour ring and the arrow
+//   back. A round Use button closes the panel (every pick already saves).
 //
 // Every pick saves at once. The rules (what shows, what a pick saves) are in
 // mascot-picker.ts.
 import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Check, Lock, Plus, RotateCcw, Settings, Shirt, Upload } from "lucide-react";
+import { Check, Lock, Plus, RotateCcw, Settings, Upload, X } from "lucide-react";
 import { characterLock, lockHint, reportAchievement, skinLock, useUnlocks, type LockInfo } from "@/lib/achievements";
 import "@/components/achievements/achievements.css";
 import { cn } from "@/lib/cn";
@@ -43,7 +40,7 @@ import "@/components/skin-fx/skin-fx.css";
 import { skinTierTabs } from "./editor-tabs";
 import { CHARACTER_LABEL, OWL_SKIN_LABEL, SHAPE_LABEL, SKIN_TIER_LABEL } from "./mascot-look-labels";
 import { MASCOTS, SHAPE_CHOICES, type CompleteLook } from "./mascots";
-import { bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, pastedShapeLook, pickerColor, pickerControls, PICKER_TABS, QUICK_COLORS, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
+import { bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, pastedShapeLook, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
 import { CHARACTER_SKINS, skinPreview } from "./skin-catalog";
 import { wardrobeStep } from "./wardrobe";
 import "./mascot-picker.css";
@@ -60,6 +57,8 @@ export interface MascotPickerProps {
    * reply (the definition's JSON). Without it the "+" panel offers the import alone.
    */
   onGenerate?: (description: string) => Promise<string>;
+  /** Closes the popover: the title's (x) and the round Use button [D-20261128-027]. */
+  onClose?: () => void;
   /** The tab it opens on (the one the bot's character sits under unless told; a gallery or a test opens another). */
   initialTab?: PickerTab;
   /** A small panel open from the start (a gallery, a capture). */
@@ -87,16 +86,11 @@ const PICKER_TAB_LABEL = {
 
 export const QUICK_COLOR_LABEL = {
   white: "mascotPicker.color.white",
-  brown: "mascotPicker.color.brown",
   red: "mascotPicker.color.red",
   orange: "mascotPicker.color.orange",
-  amber: "mascotPicker.color.amber",
   green: "mascotPicker.color.green",
-  teal: "mascotPicker.color.teal",
   blue: "mascotPicker.color.blue",
   purple: "mascotPicker.color.purple",
-  pink: "mascotPicker.color.pink",
-  grey: "mascotPicker.color.grey",
 } satisfies Record<(typeof QUICK_COLORS)[number], LocaleKey>;
 
 const MATERIAL_LABEL = {
@@ -218,12 +212,14 @@ function Layer({ anchorRef, popoverRef, label, name, align = "start", maxHeight,
 }
 
 /**
- * A pill of icons, one radio group: one stop in the tab order, the arrow keys
- * move the choice. `extra` is a last segment that is no choice of the group
- * (the skins, which open a list). An icon is "live" (it plays its small move)
- * while hovered or focused, and for a moment after it is chosen.
+ * A pill of choices, one radio group: one stop in the tab order, the arrow
+ * keys move the choice. `extra` is a last segment that is no choice of the
+ * group (the skins, which open a list). With `labeled`, each segment shows
+ * its name (the material row [D-20261128-027]); otherwise only the icon.
+ * An icon is "live" (it plays its small move) while hovered or focused, and
+ * for a moment after it is chosen.
  */
-function IconPill<T extends string>({ label, value, options, onPick, disabled, data, extra }: {
+function IconPill<T extends string>({ label, value, options, onPick, disabled, data, extra, labeled }: {
   label: string;
   value: T | null;
   options: readonly { value: T; label: string; icon: ReactNode }[];
@@ -231,6 +227,7 @@ function IconPill<T extends string>({ label, value, options, onPick, disabled, d
   disabled?: boolean;
   data: string;
   extra?: ReactNode;
+  labeled?: boolean;
 }) {
   const [live, setLive] = useState<T | null>(null);
   const [chosen, setChosen] = useState<T | null>(null);
@@ -255,7 +252,7 @@ function IconPill<T extends string>({ label, value, options, onPick, disabled, d
     event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[to]?.focus();
   };
   return (
-    <div className="mp-pill" role="radiogroup" aria-label={label} onKeyDown={onKey} {...{ [data]: "" }}>
+    <div className={cn("mp-pill", labeled && "mp-pill-labeled")} role="radiogroup" aria-label={label} onKeyDown={onKey} {...{ [data]: "" }}>
       {options.map((option, index) => {
         const checked = option.value === value;
         return (
@@ -275,9 +272,9 @@ function IconPill<T extends string>({ label, value, options, onPick, disabled, d
             onPointerLeave={() => setLive((now) => (now === option.value ? null : now))}
             onFocus={() => setLive(option.value)}
             onBlur={() => setLive((now) => (now === option.value ? null : now))}
-            className="mp-seg"
+            className={cn("mp-seg", labeled && "mp-seg-labeled")}
           >
-            {option.icon}
+            {labeled ? <span className="mp-seg-label">{option.label}</span> : option.icon}
           </button>
         );
       })}
@@ -301,7 +298,7 @@ function LockBadge({ lock }: { lock: LockInfo }) {
   );
 }
 
-const THUMB = 52;
+const THUMB = 64;
 const field = "block w-full rounded-xl border border-hairline-weak bg-inset px-3 py-2 text-[13px] leading-5 text-ink outline-none placeholder:text-ink-tertiary";
 const button = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-control px-3 text-[13px] leading-4 text-ink outline-none transition-colors hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
 const primary = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium leading-4 text-app outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
@@ -572,7 +569,7 @@ function SkinsList({ character, look, color, owlSkin, unlocks, disabled, onPick 
 
 /* ------------------------------------------------------------- the picker */
 
-export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGenerate, initialTab, initialLayer, live = gridLive }: MascotPickerProps) {
+export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGenerate, onClose, initialTab, initialLayer, live = gridLive }: MascotPickerProps) {
   const look = completeMascotLook(bot.mascotLook);
   const settings = engineLookOf(look);
   const owlSkin = botMascotSkin(bot.mascotSkin);
@@ -628,7 +625,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
   const grid = useRef<HTMLDivElement>(null);
   const onCellKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     const cells = Array.from(grid.current?.querySelectorAll<HTMLButtonElement>("[data-mascot-cell]") ?? []);
-    const next = wardrobeStep(cells.indexOf(event.currentTarget), cells.length, 5, event.key);
+    const next = wardrobeStep(cells.indexOf(event.currentTarget), cells.length, PICKER_GRID_COLS, event.key);
     if (next === null) return;
     event.preventDefault();
     cells[next]?.focus();
@@ -675,8 +672,8 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     <button
       ref={skinsRef}
       type="button"
-      aria-label={t("mascot.skin.title")}
-      title={t("mascot.skin.title")}
+      aria-label={t("mascotPicker.skins")}
+      title={t("mascotPicker.skins")}
       aria-haspopup="dialog"
       aria-expanded={layer === "skins"}
       // on a shape the skin is what Flat wears: the segment reads as chosen beside Flat's own skin
@@ -684,9 +681,9 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
       data-mascot-skins-open=""
       disabled={disabled}
       onClick={() => toggle("skins")}
-      className="mp-seg"
+      className={cn("mp-seg", "mp-seg-labeled")}
     >
-      <Shirt className="mp-glyph" data-glyph="skins" strokeWidth={1.9} aria-hidden="true" />
+      <span className="mp-seg-label">{t("mascotPicker.skins")}</span>
     </button>
   ) : null;
 
@@ -695,9 +692,25 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     : t(settings.motion === "reduced" ? "mascotPicker.motion.hint.reduced" : "mascotPicker.motion.hint.full");
 
   return (
-    <div className="mascot-picker flex w-[440px] max-w-[calc(100vw-16px)] flex-col" data-mascot-picker="" data-mascot-picker-character={character}>
+    <div className="mascot-picker flex w-[360px] max-w-[calc(100vw-16px)] flex-col" data-mascot-picker="" data-mascot-picker-character={character}>
+      {/* title + close [D-20261128-027] */}
+      <div className="flex items-center gap-2 px-3 pb-1 pt-2.5">
+        <span data-mascot-picker-title="" className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 text-ink">{t("botProfile.tab.appearance")}</span>
+        {onClose && (
+          <button
+            type="button"
+            data-mascot-picker-close=""
+            aria-label={t("common.close")}
+            title={t("common.close")}
+            onClick={onClose}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-ink-secondary outline-none transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <X size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       {/* the tabs, and the gear at their right */}
-      <div className="flex items-center justify-between gap-2 p-2">
+      <div className="flex items-center justify-between gap-2 px-2 pb-2">
         <PillTabs
           tabs={PICKER_TABS}
           tab={tab}
@@ -727,9 +740,9 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
       </div>
       <div className="menu-divider h-px w-full" aria-hidden="true" />
 
-      {/* the grid: only it scrolls */}
-      <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="max-h-[286px] overflow-y-auto px-3 py-2.5">
-        <div className="grid grid-cols-5">
+      {/* the grid: only it scrolls; four larger tiles per row [D-20261128-027] */}
+      <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="max-h-[300px] overflow-y-auto px-3 py-2.5">
+        <div className="grid grid-cols-4">
           {tab === "shapes" && SHAPE_CHOICES.map((shape) => {
             const on = wearsShape && !ownShape && look.shape === shape;
             const name = t(SHAPE_LABEL[shape]);
@@ -783,14 +796,15 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
         </div>
       </div>
 
-      {/* the pills: the material (and the skins) on the left, the mood on the right */}
+      {/* the pills: labeled materials + Skins [D-20261128-027]; mood stays as icons */}
       <div className="menu-divider h-px w-full" aria-hidden="true" />
-      <div className="flex items-center justify-between gap-2 px-3 py-2" data-mascot-picker-pills="">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-mascot-picker-pills="">
         <IconPill
           label={t("appearance.tab.material")}
           data="data-mascot-material"
           value={controls.materials.length ? settings.material : null}
           disabled={disabled}
+          labeled
           options={controls.materials.map((material) => ({ value: material, label: t(MATERIAL_LABEL[material]), icon: <FaceGlyph material={material} /> }))}
           onPick={(material) => onPatch(materialPatch(look, material))}
           extra={skinsSegment}
@@ -807,11 +821,11 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
         )}
       </div>
 
-      {/* the colours: eleven quick ones, the free colour, the way back */}
+      {/* the colours: six quick ones, the free colour, the way back [D-20261128-027] */}
       {controls.colors && (
         <>
           <div className="menu-divider h-px w-full" aria-hidden="true" />
-          <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 px-3 pb-3.5 pt-3" role="group" aria-label={t("mascotPicker.color.group", { name: bot.name ?? "" })} data-mascot-picker-colors="" style={{ "--mp-rainbow": RAINBOW } as CSSProperties}>
+          <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 px-3 pb-2 pt-3" role="group" aria-label={t("mascotPicker.color.group", { name: bot.name ?? "" })} data-mascot-picker-colors="" style={{ "--mp-rainbow": RAINBOW } as CSSProperties}>
             {QUICK_COLORS.map((name) => (
               <button
                 key={name}
@@ -845,6 +859,19 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
           </div>
         </>
       )}
+
+      {/* Use closes the popover; picks already saved live [D-20261128-027] */}
+      <div className="flex justify-center px-3 pb-3.5 pt-1">
+        <button
+          type="button"
+          data-mascot-picker-use=""
+          disabled={disabled || !onClose}
+          onClick={() => onClose?.()}
+          className="inline-flex h-9 min-w-[7.5rem] items-center justify-center rounded-full bg-ink px-5 text-[13px] font-medium leading-4 text-app outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+        >
+          {t("mascotPicker.use")}
+        </button>
+      </div>
 
       {layer === "gear" && controls.gear && (
         <Layer anchorRef={gearRef} popoverRef={layerRef} name="gear" align="end" label={t("mascotPicker.settings")} className="w-[288px] py-1">

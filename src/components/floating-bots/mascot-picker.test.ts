@@ -1,11 +1,11 @@
-// The mascot picker's rules (#5369): the eleven quick colours and the free
-// one, which pills and segments a character gets, what a pick saves, and
-// that a bot nobody touches keeps exactly its look.
+// The mascot picker's rules (#5369, layout [D-20261128-027]): the six quick
+// colours and the free one, which pills and segments a character gets, what a
+// pick saves, and that a bot nobody touches keeps exactly its look.
 import { describe, expect, it } from "vitest";
 
 import { MAUS_COLORS } from "@/lib/mascot";
 import { completeMascotLook, type MascotLook } from "../../../shared/mascot-look";
-import { bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, PICKER_TABS, QUICK_COLORS, shapePatch, skinPatch, tabOf } from "./mascot-picker";
+import { bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, shapePatch, skinPatch, tabOf } from "./mascot-picker";
 
 const shape = (extra: Partial<MascotLook> = {}) => completeMascotLook({ character: "shape", shape: "cup", skins: { shape: "gold" }, ...extra });
 
@@ -17,9 +17,16 @@ describe("the picker's tabs", () => {
   });
 });
 
+describe("the picker's grid", () => {
+  it("lays four larger tiles on a row [D-20261128-027]", () => {
+    expect(PICKER_GRID_COLS).toBe(4);
+  });
+});
+
 describe("the colour row", () => {
-  it("offers the upstream picker's eleven colours, as bot colour names", () => {
-    expect(QUICK_COLORS).toEqual(["white", "brown", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink", "grey"]);
+  it("offers six quick colours plus the free ring [D-20261128-027]", () => {
+    expect(QUICK_COLORS).toEqual(["white", "red", "orange", "green", "blue", "purple"]);
+    expect(QUICK_COLORS).toHaveLength(6);
     for (const name of QUICK_COLORS) expect(MAUS_COLORS[name]).toMatch(/^#[0-9A-Fa-f]{6}$/);
   });
 

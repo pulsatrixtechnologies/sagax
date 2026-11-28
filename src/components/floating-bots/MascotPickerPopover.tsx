@@ -25,6 +25,7 @@ export interface MascotPickerPopoverProps extends MascotPickerProps {
 }
 
 export function MascotPickerPopover({ anchorRef, onClose, onUseMascot, ...picker }: MascotPickerPopoverProps) {
+  // onClose reaches the picker's title (x) and Use button [D-20261128-027]
   const panel = useRef<HTMLElement>(null);
   const caret = useRef<HTMLSpanElement>(null);
   // inside: the mascot, its Reset view button (in the stage's wrapper, beside the button), the panel, and the panel's own small panels
@@ -84,8 +85,8 @@ export function MascotPickerPopover({ anchorRef, onClose, onUseMascot, ...picker
           </button>
         </div>
       )}
-      <Suspense fallback={<div className="h-[430px] w-[440px] max-w-[calc(100vw-16px)]" />}>
-        <MascotPicker {...picker} />
+      <Suspense fallback={<div className="h-[460px] w-[360px] max-w-[calc(100vw-16px)]" />}>
+        <MascotPicker {...picker} onClose={onClose} />
       </Suspense>
     </AnchoredPopover>
   );

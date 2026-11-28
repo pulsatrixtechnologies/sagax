@@ -352,6 +352,8 @@ struct QuestionSheetButtons: View {
     let colors: QuestionSheetColors
     let actions: [String]
     let enabled: Bool
+    /// Labels that stay pressable when `enabled` is false (wizard Back).
+    var sticky: Set<String> = []
     let onPress: (String) -> Void
 
     private var ordered: [String] { Array(actions.dropFirst()) + actions.prefix(1) }
@@ -372,9 +374,10 @@ struct QuestionSheetButtons: View {
 
     private func button(_ action: String, _ position: Int) -> some View {
         let main = position == actions.count - 1
+        let live = enabled || sticky.contains(action)
         return Button {
             Haptics.selection()
-            if enabled { onPress(action) }
+            if live { onPress(action) }
         } label: {
             Text(action)
                 .font(colors.font(13.5, .medium))
@@ -388,7 +391,7 @@ struct QuestionSheetButtons: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.35)
+        .opacity(live ? 1 : 0.35)
         .accessibilityIdentifier("form-action-\(position)")
     }
 }

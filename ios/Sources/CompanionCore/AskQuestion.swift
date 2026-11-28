@@ -193,6 +193,46 @@ public func formRowsShown(_ questions: [AskQuestion], picksOf: (Int) -> [String]
     return shown
 }
 
+/// #4910 / #5608: one step of a form: the row that asks, then its follow-ups
+/// (nested ones included) in card order. Mirrors `FormStep` in
+/// `shared/ask-question.ts`.
+public struct FormStep: Equatable, Sendable {
+    public var head: Int
+    public var followUps: [Int]
+
+    public init(head: Int, followUps: [Int] = []) {
+        self.head = head
+        self.followUps = followUps
+    }
+}
+
+/// #4910 / #5608: group questions into wizard steps (`formSteps`).
+public func formSteps(_ questions: [AskQuestion]) -> [FormStep] {
+    var steps: [FormStep] = []
+    var stepOf: [Int] = Array(repeating: 0, count: questions.count)
+    for index in questions.indices {
+        if let link = followUpParent(questions, index) {
+            stepOf[index] = stepOf[link.parent]
+            steps[stepOf[index]].followUps.append(index)
+        } else {
+            stepOf[index] = steps.count
+            steps.append(FormStep(head: index, followUps: []))
+        }
+    }
+    return steps
+}
+
+/// #5608: question indexes the current wizard step draws, given which rows
+/// `formRowsShown` keeps on screen.
+public func formStepVisibleIndexes(_ step: FormStep, shown: [Bool]) -> [Int] {
+    ([step.head] + step.followUps).filter { shown.indices.contains($0) && shown[$0] }
+}
+
+/// #5608: clamp a wizard cursor into `[0, stepCount]` (`stepCount` = review).
+public func formWizardClamp(_ at: Int, stepCount: Int) -> Int {
+    max(0, min(max(0, stepCount), at))
+}
+
 /// #4490: what one form row holds while it is being filled in: the picks of
 /// a choice, or the words, date, time or number typed, or a duration's hours
 /// and minutes (as typed).

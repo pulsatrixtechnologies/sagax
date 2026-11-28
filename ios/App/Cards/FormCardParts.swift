@@ -20,6 +20,8 @@ final class FormCardState: ObservableObject {
     @Published var sent: String?
     /// The field with the keyboard: row * 10 + 0 (the field) or + 1 (a duration's minutes).
     @Published var focus: Int?
+    /// #5608: wizard cursor; `steps.count` is the review step.
+    @Published var stepIndex = 0
 
     init(questions: [AskQuestion]) { self.questions = questions }
 
@@ -44,6 +46,60 @@ final class FormCardState: ObservableObject {
     var required: Int {
         let shown = shown
         return questions.enumerated().filter { shown[$0.offset] && !$0.element.isOptional }.count
+    }
+
+    // MARK: wizard (#5608)
+
+    /// Checklist stays stacked; a form walks one `formSteps` entry at a time.
+    var usesWizard: Bool { !checklist && !questions.isEmpty }
+    var steps: [FormStep] { formSteps(questions) }
+    var isReview: Bool { usesWizard && stepIndex >= steps.count }
+    /// Rows the pending wizard draws for the current step (empty on review).
+    var visibleRowIndexes: [Int] {
+        guard usesWizard, !isReview, let step = steps[safe: stepIndex] else { return [] }
+        return formStepVisibleIndexes(step, shown: shown)
+    }
+    var currentStep: FormStep? {
+        guard usesWizard, !isReview else { return nil }
+        return steps[safe: stepIndex]
+    }
+    func stepOwed(_ step: FormStep) -> Bool {
+        formStepVisibleIndexes(step, shown: shown).contains { index in
+            !questions[index].isOptional && AskQuestionAnswer.rowAnswer(questions[index], draft(index)).isEmpty
+        }
+    }
+    var currentStepOwed: Bool { currentStep.map(stepOwed) ?? false }
+    func stepDone(_ step: FormStep) -> Bool {
+        !stepOwed(step) && formStepVisibleIndexes(step, shown: shown).contains { index in
+            !AskQuestionAnswer.rowAnswer(questions[index], draft(index)).isEmpty
+        }
+    }
+    var answeredStepCount: Int { steps.filter(stepDone).count }
+    /// Optional step with nothing filled: Next reads as Skip.
+    var currentStepEmptyOptional: Bool {
+        guard let step = currentStep, !stepOwed(step) else { return false }
+        return formStepVisibleIndexes(step, shown: shown).allSatisfy { index in
+            AskQuestionAnswer.rowAnswer(questions[index], draft(index)).isEmpty
+        }
+    }
+
+    func go(_ to: Int) {
+        guard usesWizard else { return }
+        stepIndex = formWizardClamp(to, stepCount: steps.count)
+    }
+    func next() {
+        guard usesWizard, !isReview, let step = currentStep, !stepOwed(step) else { return }
+        go(stepIndex + 1)
+    }
+    func back() {
+        guard usesWizard, stepIndex > 0 else { return }
+        go(stepIndex - 1)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }
 
@@ -138,6 +194,8 @@ struct FormRowContent: View {
     @Environment(\.desktopChatText) private var desktop
     @ObservedObject var state: FormCardState
     let index: Int
+    /// When set, overrides the default top hairline (`index > 0`).
+    var showTopRule: Bool? = nil
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @FocusState private var field: Int?
     /// The date or time row whose picker sheet is open.
@@ -146,6 +204,7 @@ struct FormRowContent: View {
     private var question: AskQuestion { state.questions[index] }
     private var colors: QuestionSheetColors { formColors(desktop: desktop, scale: scale) }
     private var ink2: Color { colors.inkSecondary }
+    private var drawsTopRule: Bool { showTopRule ?? (index > 0) }
 
     struct PickerTarget: Identifiable {
         let row: Int
@@ -199,7 +258,7 @@ struct FormRowContent: View {
         .frame(minHeight: 54)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) {
-            if index > 0 { Rectangle().fill(colors.ink.opacity(0.06)).frame(height: 1) }
+            if drawsTopRule { Rectangle().fill(colors.ink.opacity(0.06)).frame(height: 1) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(question.question)
@@ -618,8 +677,9 @@ struct FormPickerSheet: View {
 
 /// A pending form or checklist drawn as separate transcript rows, so no row
 /// of the lazy stack is far taller than the screen (#4490): the head (title,
-/// progress, context), a row per question or per checklist item, and the
-/// action row. Each piece is a `FormSegment`: together they read as one card.
+/// progress, context, wizard chips), the current wizard step or review
+/// (#5608), or a checklist item per row, then the action row. Each piece is a
+/// `FormSegment`: together they read as one card.
 enum FormCardPieces {
     /// The line of context under the title: the card's subtitle, unless it
     /// only repeats the first question (a checklist then shows its question).
@@ -664,13 +724,16 @@ struct FormRowPiece: View {
     @ObservedObject var state: FormCardState
     let index: Int
     var key: String?
+    /// When set, overrides the default top hairline (`index > 0`).
+    var showTopRule: Bool?
 
     var body: some View {
         if state.isShown(index) {
+            let content = FormRowContent(state: state, index: index, showTopRule: showTopRule)
             if let key {
-                FormSegment(first: false, last: false, key: key) { FormRowContent(state: state, index: index) }
+                FormSegment(first: false, last: false, key: key) { content }
             } else {
-                FormSegment(first: false, last: false) { FormRowContent(state: state, index: index) }
+                FormSegment(first: false, last: false) { content }
             }
         }
     }
@@ -705,6 +768,11 @@ extension FormCardPieces {
         if state.checklist {
             ForEach(Array(state.questions[0].options.indices), id: \.self) { position in
                 FormSegment(first: false, last: false, key: "\(message.id)#\(position)") { FormChecklistItem(state: state, index: position) }
+            }
+        } else if state.usesWizard {
+            // #5608: one step (or the review) instead of a row per question
+            FormSegment(first: false, last: false, key: "\(message.id)#wizard") {
+                FormWizardBody(state: state)
             }
         } else {
             ForEach(Array(state.questions.indices), id: \.self) { position in
@@ -789,9 +857,20 @@ struct FormHeadContent: View {
     var body: some View {
         if let card = message.card {
             let questions = state.questions
-            let meta: String? = state.checklist
-                ? String(localized: "\(state.draft(0).picked.count) of \(questions[0].options.count) selected")
-                : (questions.count > 1 ? String(localized: "\(state.required - state.owed) of \(state.required) answered") : nil)
+            let meta: String? = {
+                if state.checklist {
+                    return String(localized: "\(state.draft(0).picked.count) of \(questions[0].options.count) selected")
+                }
+                if state.usesWizard, state.steps.count > 1 {
+                    if state.isReview {
+                        return String(localized: "\(state.answeredStepCount) of \(state.steps.count) answered")
+                    }
+                    return String(localized: "Step \(state.stepIndex + 1) of \(state.steps.count)")
+                }
+                return questions.count > 1
+                    ? String(localized: "\(state.required - state.owed) of \(state.required) answered")
+                    : nil
+            }()
             VStack(alignment: .leading, spacing: 10) {
                 QuestionSheetHeader(
                     colors: colors, title: card.title, meta: meta,
@@ -805,6 +884,9 @@ struct FormHeadContent: View {
                     CardMarkdown(source: context)
                         .foregroundStyle(colors.inkSecondary)
                         .textSelection(.enabled)
+                }
+                if state.usesWizard, state.steps.count > 1 {
+                    FormWizardChips(state: state)
                 }
             }
             .padding(.bottom, 10)
@@ -822,6 +904,160 @@ struct FormHeadContent: View {
             state.answering = false
         }
     }
+}
+
+/// #5608: step chips plus Review, matching the desktop FormWizard tablist.
+struct FormWizardChips: View {
+    @Environment(\.desktopChatText) private var desktop
+    @ObservedObject var state: FormCardState
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    private var colors: QuestionSheetColors { formColors(desktop: desktop, scale: scale) }
+
+    var body: some View {
+        FlowChips(spacing: 6) {
+            ForEach(Array(state.steps.enumerated()), id: \.offset) { index, step in
+                chip(
+                    label: stepChipLabel(state.questions[step.head], index: index),
+                    selected: !state.isReview && index == state.stepIndex,
+                    done: state.stepDone(step)
+                ) { state.go(index) }
+            }
+            chip(label: String(localized: "Review"), selected: state.isReview, done: false) {
+                state.go(state.steps.count)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Steps"))
+    }
+
+    private func stepChipLabel(_ question: AskQuestion, index: Int) -> String {
+        if let header = question.header?.trimmingCharacters(in: .whitespacesAndNewlines), !header.isEmpty {
+            return header
+        }
+        return String(localized: "Question \(index + 1)")
+    }
+
+    private func chip(label: String, selected: Bool, done: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            Haptics.selection()
+            action()
+        }) {
+            HStack(spacing: 4) {
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11 * scale, weight: .bold))
+                        .foregroundStyle(.green)
+                }
+                Text(label)
+                    .font(colors.font(12.5, .medium))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .frame(minHeight: 32)
+            .foregroundStyle(selected ? colors.ink : colors.inkSecondary)
+            .background(colors.ink.opacity(selected ? 0.08 : 0.04), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(state.answering)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// Simple wrapping row for wizard chips (no trailing alignment).
+private struct FlowChips<Content: View>: View {
+    var spacing: CGFloat = 6
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        // FormPillsLayout already wraps; trailing false keeps chips left-aligned.
+        FormPillsLayout(spacing: spacing, lineSpacing: spacing, trailing: false) {
+            content()
+        }
+    }
+}
+
+/// #5608: the current step's rows, or the review list.
+struct FormWizardBody: View {
+    @Environment(\.desktopChatText) private var desktop
+    @ObservedObject var state: FormCardState
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    private var colors: QuestionSheetColors { formColors(desktop: desktop, scale: scale) }
+
+    var body: some View {
+        if state.isReview {
+            review
+        } else {
+            let rows = state.visibleRowIndexes
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element) { position, index in
+                    FormRowContent(state: state, index: index, showTopRule: position > 0)
+                }
+            }
+        }
+    }
+
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Check your answers, then submit.")
+                .font(colors.font(13))
+                .foregroundStyle(colors.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(state.steps.enumerated()), id: \.offset) { stepAt, step in
+                ForEach(formStepVisibleIndexes(step, shown: state.shown), id: \.self) { index in
+                    let question = state.questions[index]
+                    let answers = AskQuestionAnswer.rowAnswer(question, state.draft(index))
+                    let value = formReviewReadable(question, answers)
+                    let owed = !question.isOptional && answers.isEmpty
+                    Button {
+                        Haptics.selection()
+                        state.go(stepAt)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            CardMarkdown(source: question.question)
+                                .font(colors.font(13.5))
+                                .foregroundStyle(colors.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(value.isEmpty
+                                 ? (owed ? String(localized: "Not answered") : String(localized: "Optional"))
+                                 : value)
+                                .font(colors.font(13, .medium))
+                                .foregroundStyle(value.isEmpty ? (owed ? Color.red.opacity(0.85) : colors.inkSecondary) : colors.ink)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 180, alignment: .trailing)
+                        }
+                        .padding(.vertical, 6)
+                        .padding(.leading, index == step.head ? 0 : 16)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state.answering)
+                    .accessibilityHint(Text("Change"))
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// A review row's answer as the person reads it (duration parts, choice labels).
+func formReviewReadable(_ question: AskQuestion, _ answers: [String]) -> String {
+    answers.map { value -> String in
+        if question.kind == .duration, let parts = AskQuestionAnswer.durationParts(value) {
+            if parts.hours == 0 { return String(localized: "\(parts.minutes) min") }
+            return parts.minutes == 0
+                ? String(localized: "\(parts.hours) h")
+                : String(localized: "\(parts.hours) h \(parts.minutes) min")
+        }
+        guard question.kind?.isChoice == true else { return value }
+        if let option = question.options.first(where: { question.key($0) == value }) {
+            return formOptionLabel(question, option)
+        }
+        return value
+    }.joined(separator: ", ")
 }
 
 /// One checklist item: its box and text.
@@ -857,6 +1093,11 @@ struct FormFooterContent: View {
     @ObservedObject var state: FormCardState
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
+    private var backLabel: String { String(localized: "Back") }
+    private var nextLabel: String { String(localized: "Next") }
+    private var skipLabel: String { String(localized: "Skip") }
+    private var submitLabel: String { String(localized: "Submit") }
+
     var body: some View {
         let colors = formColors(desktop: desktop, scale: scale)
         Group {
@@ -865,16 +1106,43 @@ struct FormFooterContent: View {
                     colors: colors, actions: state.questions[0].actions ?? [], enabled: !state.answering,
                     onPress: { deliver(AskQuestionAnswer.checklistAnswer(state.questions, picked: state.draft(0).picked, action: $0)) }
                 )
+            } else if state.usesWizard {
+                wizardButtons(colors)
             } else {
                 QuestionSheetButtons(
-                    colors: colors, actions: [String(localized: "Submit")], enabled: state.owed == 0 && !state.answering,
-                    onPress: { _ in
-                        if let answer = AskQuestionAnswer.formAnswer(state.questions, drafts: state.allDrafts) { deliver(answer) }
-                    }
+                    colors: colors, actions: [submitLabel], enabled: state.owed == 0 && !state.answering,
+                    onPress: { _ in submitForm() }
                 )
             }
         }
         .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private func wizardButtons(_ colors: QuestionSheetColors) -> some View {
+        let primary: String = {
+            if state.isReview { return submitLabel }
+            return state.currentStepEmptyOptional ? skipLabel : nextLabel
+        }()
+        let actions = state.stepIndex > 0 ? [primary, backLabel] : [primary]
+        let primaryEnabled: Bool = {
+            if state.answering { return false }
+            if state.isReview { return state.owed == 0 }
+            return !state.currentStepOwed
+        }()
+        QuestionSheetButtons(
+            colors: colors, actions: actions, enabled: primaryEnabled,
+            sticky: state.answering ? [] : [backLabel],
+            onPress: { label in
+                if label == backLabel { state.back(); return }
+                if state.isReview { submitForm(); return }
+                state.next()
+            }
+        )
+    }
+
+    private func submitForm() {
+        if let answer = AskQuestionAnswer.formAnswer(state.questions, drafts: state.allDrafts) { deliver(answer) }
     }
 
     private func deliver(_ answer: String) {

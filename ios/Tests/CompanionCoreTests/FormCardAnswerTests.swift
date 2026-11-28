@@ -134,4 +134,107 @@ final class FormCardAnswerTests: XCTestCase {
     func testAnEnginesOwnQuestionIsNotAForm() {
         XCTAssertFalse(isFormCard([AskQuestion(question: "Which model?", options: [AskQuestionOption(label: "A")])]))
     }
+
+    // MARK: - #5608 formSteps / wizard (mirrors shared/form-follow-ups.test.ts)
+
+    private var linkedForm: [AskQuestion] {
+        [
+            AskQuestion(
+                question: "Design review: how long?", header: "Duration",
+                options: [
+                    AskQuestionOption(label: "As scheduled", detail: "Calendar length"),
+                    AskQuestionOption(label: "Enter it", detail: "Type it below"),
+                    AskQuestionOption(label: "Do not bill", detail: "No entry"),
+                ],
+                kind: .choice
+            ),
+            AskQuestion(
+                question: "Real length", options: [], kind: .duration, optional: true,
+                when: AskWhen(question: "Duration", option: "Enter it")
+            ),
+            AskQuestion(
+                question: "Billable?",
+                options: [AskQuestionOption(label: "Yes", id: "yes"), AskQuestionOption(label: "No", id: "no")],
+                kind: .yesNo
+            ),
+            AskQuestion(
+                question: "Why not?", options: [], kind: .text, optional: true,
+                when: AskWhen(question: "Billable?", option: "no")
+            ),
+        ]
+    }
+
+    func testFormStepsHangsLinkedRowsUnderTheirParent() {
+        let form = linkedForm
+        XCTAssertNil(followUpParent(form, 0))
+        XCTAssertEqual(followUpParent(form, 1)?.parent, 0)
+        XCTAssertEqual(followUpParent(form, 1)?.conditional, true)
+        XCTAssertEqual(followUpParent(form, 3)?.parent, 2)
+        XCTAssertEqual(followUpParent(form, 3)?.conditional, true)
+        XCTAssertEqual(
+            formSteps(form),
+            [FormStep(head: 0, followUps: [1]), FormStep(head: 2, followUps: [3])]
+        )
+    }
+
+    func testFormStepsFallsBackForAnOldCardWithoutWhen() {
+        let old = [
+            row("Which ticket?", .choice, options: ["The usual one", "Enter a ticket"]),
+            row("Ticket number", .text, optional: true),
+            row("Length", .duration),
+            row("Notes", .longText, optional: true),
+        ]
+        XCTAssertEqual(followUpParent(old, 1)?.parent, 0)
+        XCTAssertEqual(followUpParent(old, 1)?.conditional, false)
+        XCTAssertNil(followUpParent(old, 2))
+        XCTAssertNil(followUpParent(old, 3))
+        XCTAssertEqual(
+            formSteps(old),
+            [FormStep(head: 0, followUps: [1]), FormStep(head: 2, followUps: []), FormStep(head: 3, followUps: [])]
+        )
+        XCTAssertEqual(formRowsShown(old) { _ in [] }, [true, true, true, true])
+    }
+
+    func testFormRowsShownFollowsParentPicks() {
+        let form = linkedForm
+        XCTAssertEqual(formRowsShown(form) { _ in [] }, [true, false, true, false])
+        XCTAssertEqual(formRowsShown(form) { [0: ["Enter it"]][$0] ?? [] }, [true, true, true, false])
+        XCTAssertEqual(
+            formRowsShown(form) { [0: ["Do not bill"], 2: ["no"]][$0] ?? [] },
+            [true, false, true, true]
+        )
+    }
+
+    func testFormRowsShownHidesAFollowUpOfAHiddenFollowUp() {
+        let form = [
+            AskQuestion(question: "A?", options: [AskQuestionOption(label: "x"), AskQuestionOption(label: "y")], kind: .choice),
+            AskQuestion(
+                question: "B?", options: [AskQuestionOption(label: "p"), AskQuestionOption(label: "q")],
+                kind: .choice, optional: true, when: AskWhen(question: "A?", option: "x")
+            ),
+            AskQuestion(
+                question: "C", options: [], kind: .text, optional: true,
+                when: AskWhen(question: "B?", option: "p")
+            ),
+        ]
+        XCTAssertEqual(formRowsShown(form) { [0: ["y"], 1: ["p"]][$0] ?? [] }, [true, false, false])
+        XCTAssertEqual(formRowsShown(form) { [0: ["x"], 1: ["p"]][$0] ?? [] }, [true, true, true])
+    }
+
+    func testPendingFormExposesOneStepHeadNotEveryQuestionIndex() {
+        let form = linkedForm
+        let steps = formSteps(form)
+        XCTAssertEqual(steps.map(\.head), [0, 2])
+        XCTAssertNotEqual(steps.map(\.head), Array(form.indices))
+        let shown = formRowsShown(form) { _ in [] }
+        let first = formStepVisibleIndexes(steps[0], shown: shown)
+        XCTAssertEqual(first, [0])
+        XCTAssertFalse(Set(first) == Set(form.indices))
+        let second = formStepVisibleIndexes(steps[1], shown: shown)
+        XCTAssertEqual(second, [2])
+        XCTAssertEqual(formWizardClamp(0, stepCount: steps.count), 0)
+        XCTAssertEqual(formWizardClamp(steps.count, stepCount: steps.count), steps.count)
+        XCTAssertEqual(formWizardClamp(99, stepCount: steps.count), steps.count)
+        XCTAssertTrue(formWizardClamp(steps.count, stepCount: steps.count) >= steps.count)
+    }
 }

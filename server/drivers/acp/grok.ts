@@ -1184,9 +1184,15 @@ const support: AcpSupport = {
   },
 
   // The CLI owns its own grok.com login; a leaked API key silently flips
-  // billing from the subscription to pay-as-you-go.
-  transformEnv: (env) => {
+  // billing from the subscription to pay-as-you-go. Host Grok Build also
+  // sets GROK_AGENT / GROK_SESSION_ID on the Sagax process: those are not a
+  // bot profile and must not ride into the child (org turns refuse any
+  // profile other than grok-build).
+  transformEnv: (env, _config, _instanceId, instanceEnvironment) => {
     delete env.XAI_API_KEY;
+    delete env.GROK_SESSION_ID;
+    const own = new Set(Object.keys(instanceEnvironment).map((key) => key.toUpperCase()));
+    if (!own.has("GROK_AGENT")) delete env.GROK_AGENT;
   },
   applyTurnEnv: (env, { toolScope, withholdHostTools, accountConnectors }) => {
     // #2747: the bot's CLI gets only the MCP servers Sagax mounts on

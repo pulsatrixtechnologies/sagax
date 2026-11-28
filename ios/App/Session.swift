@@ -1072,6 +1072,7 @@ final class Session: ObservableObject {
         with connection: Connection,
         credential: String,
         deviceName: String,
+        deviceModel: String? = nil,
         pairRequestId: String
     ) async throws {
         var invited = connection
@@ -1081,6 +1082,8 @@ final class Session: ObservableObject {
         if invited.allowedRouteKinds == nil {
             invited.establishRoutePolicyFromInvite()
         }
+        let trimmedModel = deviceModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sessionLabel = DeviceMarketingModel.sessionLabel(model: trimmedModel, name: deviceName)
         // A 12-character code pairs with a server directly (its own sessions,
         // a bearer with the code's scopes); anything else is the companion's.
         if let code = PairingInvite.normalizedServerCode(credential) {
@@ -1091,7 +1094,7 @@ final class Session: ObservableObject {
             let paired = try await CompanionClient.pairWithServer(
                 connection: invited,
                 code: code,
-                label: deviceName,
+                label: sessionLabel,
                 attemptId: pairRequestId
             )
             var stored = invited
@@ -1109,6 +1112,7 @@ final class Session: ObservableObject {
             connection: invited,
             credential: credential,
             deviceName: deviceName,
+            deviceModel: trimmedModel.isEmpty ? nil : trimmedModel,
             pairRequestId: pairRequestId
         )
         let paired = outcome.response

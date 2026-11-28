@@ -59,14 +59,26 @@ public struct PushRegistration: Codable, Equatable, Hashable, Sendable {
     public var environment: APNsEnvironment
     public var appVersion: String
     public var deviceName: String
+    /// Marketing model (e.g. "iPhone 16 Pro"); the server prefers it for
+    /// Manage devices when present.
+    public var deviceModel: String?
     public var settings: PushDeviceSettings
 
-    public init(token: String, environment: APNsEnvironment, appVersion: String, deviceName: String, settings: PushDeviceSettings) {
+    public init(
+        token: String,
+        environment: APNsEnvironment,
+        appVersion: String,
+        deviceName: String,
+        deviceModel: String? = nil,
+        settings: PushDeviceSettings
+    ) {
         self.token = token
         self.platform = "ios"
         self.environment = environment
         self.appVersion = String(appVersion.prefix(40))
         self.deviceName = String(deviceName.prefix(80))
+        let model = deviceModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.deviceModel = model.isEmpty ? nil : String(model.prefix(80))
         self.settings = settings
     }
 }

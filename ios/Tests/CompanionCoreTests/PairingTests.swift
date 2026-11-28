@@ -445,6 +445,28 @@ final class PairingTests: XCTestCase {
         XCTAssertTrue(PairingRequestStub.captured().allSatisfy { $0.url?.host == "192.168.1.42" })
     }
 
+    func testPairingBodySendsDeviceModelWithDeviceName() async throws {
+        PairingRequestStub.reset { request in
+            request.url?.path == "/api/health"
+                ? .response(200, Self.health)
+                : .response(201, Self.paired)
+        }
+        let connection = Connection(name: "Mac", host: "192.168.1.42", port: 8810)
+        _ = try await CompanionClient.pairFirstReachable(
+            connection: connection,
+            credential: Self.credential,
+            deviceName: "Ada's iPhone",
+            deviceModel: "iPhone 16 Pro",
+            session: session
+        )
+        let pair = try XCTUnwrap(PairingRequestStub.captured().first { $0.url?.path == "/api/pair" })
+        let data = try XCTUnwrap(PairingRequestStub.body(of: pair))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(body["deviceName"] as? String, "Ada's iPhone")
+        XCTAssertEqual(body["deviceModel"] as? String, "iPhone 16 Pro")
+        XCTAssertEqual(body["credential"] as? String, Self.credential)
+    }
+
     private static let credential = "omb_pair_" + String(repeating: "a", count: 43)
     private static let health = Data(#"{"app":"openmausbot","pid":42,"static":true}"#.utf8)
     private static let paired = Data(

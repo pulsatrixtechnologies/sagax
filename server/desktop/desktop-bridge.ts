@@ -156,7 +156,19 @@ export type DesktopBridgeStatus = { id: string; name: string; platform: string; 
  * level) or, merged in by the route, a phone (presence only, access null).
  * `key` is the computer's name in lower case, stable across reconnects (the
  * registration id is not); `desktopId` is its live registration, if any. */
-export type MyDevice = { key: string; name: string; kind: "computer" | "phone"; platform: string; online: boolean; lastSeenAt: number; access: DeviceAccess | null; current: boolean; desktopId: string | null };
+export type MyDevice = {
+  key: string;
+  name: string;
+  /** Custom phone name when it differs from the marketing model (#5619). */
+  subtitle?: string;
+  kind: "computer" | "phone";
+  platform: string;
+  online: boolean;
+  lastSeenAt: number;
+  access: DeviceAccess | null;
+  current: boolean;
+  desktopId: string | null;
+};
 /** The bot turn behind a desktop request, so Ask every time can raise its card. */
 export type DeviceAskContext = { botId: string; threadId: string };
 export type DeviceAskHook = (input: { person: string; device: { id: string; name: string }; context: DeviceAskContext }) => Promise<boolean>;

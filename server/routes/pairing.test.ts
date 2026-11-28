@@ -120,6 +120,47 @@ describe("createCompanionPairRoutes", () => {
       serverName: "Fixture",
     });
   });
+
+  it("keeps the custom name beside the model in the session label (#5611, #5619)", async () => {
+    const exchange = vi.fn(() => ({
+      ok: true as const,
+      token: "tok",
+      session: { id: "s1", label: "iPhone 16 Pro · Ada's iPhone", createdAt: 1, lastSeenAt: 2 },
+    }));
+    const route = createCompanionPairRoutes(companionDeps({
+      sessions: { exchange },
+    }));
+    const call = preCtx("/api/pair", "POST", { "content-type": "application/json" });
+    call.context.readBody = async () => ({
+      credential: "good",
+      deviceName: "Ada's iPhone",
+      deviceModel: "  iPhone 16 Pro  ",
+    });
+    await route(call.context);
+    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({
+      label: "iPhone 16 Pro · Ada's iPhone",
+    }));
+    expect(call.sent[0]?.status).toBe(200);
+  });
+
+  it("falls back to deviceName when deviceModel is empty (#5611)", async () => {
+    const exchange = vi.fn(() => ({
+      ok: true as const,
+      token: "tok",
+      session: { id: "s1", label: "Ada's iPhone", createdAt: 1, lastSeenAt: 2 },
+    }));
+    const route = createCompanionPairRoutes(companionDeps({
+      sessions: { exchange },
+    }));
+    const call = preCtx("/api/pair", "POST", { "content-type": "application/json" });
+    call.context.readBody = async () => ({
+      credential: "good",
+      deviceName: "Ada's iPhone",
+      deviceModel: "   ",
+    });
+    await route(call.context);
+    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ label: "Ada's iPhone" }));
+  });
 });
 
 describe("createPairingAdminRoutes", () => {

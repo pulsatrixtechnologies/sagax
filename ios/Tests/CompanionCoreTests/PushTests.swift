@@ -13,7 +13,7 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(token, "00ab10ff")
         let registration = PushRegistration(
             token: String(repeating: "ab", count: 32), environment: .production,
-            appVersion: "0.4.15 (15)", deviceName: "Phone",
+            appVersion: "0.4.15 (15)", deviceName: "Phone", deviceModel: "iPhone 16 Pro",
             settings: PushDeviceSettings(AttentionSettings(sound: false, badge: true, nudgeSound: false, nudgeHaptic: true))
         )
         let request = try client.registerPushDeviceRequest(registration)
@@ -26,8 +26,9 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(json["environment"] as? String, "production")
         XCTAssertEqual(json["appVersion"] as? String, "0.4.15 (15)")
         XCTAssertEqual(json["deviceName"] as? String, "Phone")
+        XCTAssertEqual(json["deviceModel"] as? String, "iPhone 16 Pro")
         XCTAssertEqual(json["settings"] as? [String: Bool], ["sound": false, "badge": true, "nudgeSound": false, "approvalChime": true])
-        XCTAssertEqual(Set(json.keys), ["token", "platform", "environment", "appVersion", "deviceName", "settings"])
+        XCTAssertEqual(Set(json.keys), ["token", "platform", "environment", "appVersion", "deviceName", "deviceModel", "settings"])
 
         let removal = try client.unregisterPushDeviceRequest(token: "abcd")
         XCTAssertEqual(removal.httpMethod, "DELETE")

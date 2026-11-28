@@ -342,6 +342,7 @@ struct PairingView: View {
                 with: connection,
                 credential: credential,
                 deviceName: Self.deviceName(),
+                deviceModel: Self.deviceModel(),
                 pairRequestId: requestId
             )
             pairRequestId = nil
@@ -412,6 +413,15 @@ struct PairingView: View {
         return UIDevice.current.name
         #else
         return "Companion"
+        #endif
+    }
+
+    /// Apple marketing model (e.g. "iPhone 16 Pro") for Manage devices.
+    static func deviceModel() -> String {
+        #if canImport(UIKit)
+        return DeviceMarketingModel.current(uiModel: UIDevice.current.model)
+        #else
+        return DeviceMarketingModel.current()
         #endif
     }
 

@@ -784,6 +784,7 @@ public struct CompanionClient: Sendable {
         connection: Connection,
         credential: String,
         deviceName: String,
+        deviceModel: String? = nil,
         pairRequestId: String? = nil,
         session: URLSession = .shared
     ) async throws -> PairResponse {
@@ -795,6 +796,8 @@ public struct CompanionClient: Sendable {
             ? "code"
             : "credential"
         var body: [String: Any] = [key: credential, "deviceName": deviceName]
+        let model = deviceModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !model.isEmpty { body["deviceModel"] = String(model.prefix(80)) }
         if let pairRequestId { body["pairRequestId"] = pairRequestId }
         var pairRequest = try client.makeRequest(
             "POST",
@@ -866,6 +869,7 @@ public struct CompanionClient: Sendable {
         connection: Connection,
         credential: String,
         deviceName: String,
+        deviceModel: String? = nil,
         pairRequestId: String = UUID().uuidString,
         session: URLSession = .shared
     ) async throws -> PairingOutcome {
@@ -883,6 +887,7 @@ public struct CompanionClient: Sendable {
                     connection: winner.connection,
                     credential: credential,
                     deviceName: deviceName,
+                    deviceModel: deviceModel,
                     pairRequestId: pairRequestId,
                     session: session
                 )

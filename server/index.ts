@@ -1382,6 +1382,7 @@ import { DEFAULT_APNS_BUNDLE_ID, DEFAULT_APNS_TEAM_ID, readApnsConfig } from "./
 import { createAppAttestStore } from "./attest/store.ts";
 import { createAppAttestRoutes } from "./routes/app-attest.ts";
 import { ApnsRelaySender, readApnsRelayConfig, readApnsRelayTokens } from "./push/relay.ts";
+import { deviceIdentity } from "../shared/device-identity.ts";
 import { createPushDeviceStore, tokensOfConnectedDevices } from "./push/devices.ts";
 import { PushHub } from "./push/hub.ts";
 import { createAndroidPushDeviceStore } from "./push/fcm-devices.ts";
@@ -26432,7 +26433,16 @@ ROUTES.push(createDesktopBridgeRoutes({
   // the person's iPhones (push registrations), online while a stream is open
   phones: (person) => {
     const live = new Set(tokensOfConnectedDevices(sseClients, person));
-    return pushDevices.list(person).map((phone) => ({ name: phone.deviceName || "iPhone", platform: phone.platform, lastSeenAt: phone.updatedAt, online: live.has(phone.token) }));
+    return pushDevices.list(person).map((phone) => {
+      const identity = deviceIdentity(phone.deviceModel, phone.deviceName);
+      return {
+        name: identity.title || "iPhone",
+        ...(identity.subtitle ? { subtitle: identity.subtitle } : {}),
+        platform: phone.platform,
+        lastSeenAt: phone.updatedAt,
+        online: live.has(phone.token),
+      };
+    });
   },
 }));
 // A personal computer hands its look to the paired phone (shared/desktop-appearance.ts).

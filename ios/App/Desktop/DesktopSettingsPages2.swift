@@ -177,7 +177,9 @@ struct DesktopSecuritySettings: View {
             Task {
                 do {
                     try await session.pair(with: invite.connection, credential: invite.credential,
-                                           deviceName: PairingView.deviceName(), pairRequestId: UUID().uuidString)
+                                           deviceName: PairingView.deviceName(),
+                                           deviceModel: PairingView.deviceModel(),
+                                           pairRequestId: UUID().uuidString)
                     await load()
                 } catch { self.error = error.localizedDescription }
             }

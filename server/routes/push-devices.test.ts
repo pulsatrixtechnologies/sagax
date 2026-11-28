@@ -76,6 +76,33 @@ describe("/api/push/devices", () => {
     expect((await call("POST", undefined, { token: TOKEN, platform: "ios" })).status).toBe(403);
   });
 
+  it("keeps the custom name and stores the marketing model beside it (#5611, #5619)", async () => {
+    const { store, call } = await serve();
+    const posted = await call("POST", "pr_bob", {
+      token: TOKEN,
+      platform: "ios",
+      environment: "production",
+      appVersion: "0.8.0",
+      deviceName: "Ada's iPhone",
+      deviceModel: "  iPhone 16 Pro  ",
+    });
+    expect(posted.status).toBe(200);
+    expect(store.list("pr_bob")[0]).toMatchObject({
+      deviceName: "Ada's iPhone",
+      deviceModel: "iPhone 16 Pro",
+    });
+    // without deviceModel, the custom name stays and the model is cleared
+    const again = await call("POST", "pr_bob", {
+      token: TOKEN,
+      platform: "ios",
+      environment: "production",
+      deviceName: "Ada's iPhone",
+    });
+    expect(again.status).toBe(200);
+    expect(store.list("pr_bob")[0]).toMatchObject({ deviceName: "Ada's iPhone" });
+    expect(store.list("pr_bob")[0]?.deviceModel).toBeUndefined();
+  });
+
   it("registers an Android phone's FCM token (2026-10-26), masked, and removes it", async () => {
     const { android, call } = await serve(true);
     const fcm = `fcm:${"x".repeat(150)}`;

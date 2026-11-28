@@ -130,6 +130,7 @@ struct OrgSignInView: View {
                 with: invite.connection,
                 credential: invite.credential,
                 deviceName: PairingView.deviceName(),
+                deviceModel: PairingView.deviceModel(),
                 pairRequestId: UUID().uuidString
             )
             OrgServerMemory.last = address.trimmingCharacters(in: .whitespacesAndNewlines)

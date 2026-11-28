@@ -76,8 +76,9 @@ export function composerSlashTrigger(text: string, caretInput: number): Composer
     return { query: `loop ${loopWord}`, start: 0, end: caret };
   }
   // A slash after a space (or at the start) can open skills mid-message; a path
-  // or link such as "a/b" or "https://x/" must not.
-  const match = /(?:^|\s)\/([\w.:-]*)$/.exec(prefix);
+  // or link such as "a/b" or "https://x/" must not. What follows is words in any
+  // script, so an accented or non-ASCII query keeps the menu open.
+  const match = /(?:^|\s)\/([\p{L}\p{N}\p{M}_.:-]*)$/u.exec(prefix);
   if (!match) return null;
   const query = match[1] ?? "";
   return { query, start: caret - query.length - 1, end: caret };
@@ -253,7 +254,7 @@ export function composerGroupSlashTrigger(
   // the plain mid-message skill trigger, which would otherwise swallow the slash.
   const mention = leadingMention(text, members);
   if (mention && mention.rest <= caret && /\s/u.test(text[mention.rest - 1] ?? "")) {
-    const match = /^\/([\w.:-]*)$/.exec(text.slice(mention.rest, caret));
+    const match = /^\/([\p{L}\p{N}\p{M}_.:-]*)$/u.exec(text.slice(mention.rest, caret));
     if (match) return { trigger: { query: match[1] ?? "", start: mention.rest, end: caret }, botId: mention.member.id };
   }
   const plain = composerSlashTrigger(text, caretInput);

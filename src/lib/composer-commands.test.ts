@@ -38,6 +38,20 @@ describe("composer slash commands", () => {
     ).toEqual({ text: "use /standup  later", caret: 13 });
   });
 
+  // A slash query is words, not an identifier: an accented letter (a French
+  // skill name, or the same word typed on a macOS keyboard with a combining
+  // accent) or any other script keeps the menu open instead of closing it.
+  it("keeps the slash menu open for a query written in any script", () => {
+    expect(composerSlashTrigger("/café", 5)).toEqual({ query: "café", start: 0, end: 5 });
+    // the same word typed with a combining accent
+    expect(composerSlashTrigger("/cafe\u0301", 6)).toEqual({ query: "cafe\u0301", start: 0, end: 6 });
+    expect(composerSlashTrigger("envoie /café", 12)).toEqual({ query: "café", start: 7, end: 12 });
+    expect(composerSlashTrigger("/進", 2)).toEqual({ query: "進", start: 0, end: 2 });
+    // a path or a link still never opens the menu
+    expect(composerSlashTrigger("https://x/café", 14)).toBeNull();
+    expect(composerSlashTrigger("a/b", 3)).toBeNull();
+  });
+
   it("replaces the active token without losing text after the caret", () => {
     expect(
       replaceComposerSlashTrigger("/go later", { query: "go", start: 0, end: 3 }, ""),
@@ -232,6 +246,8 @@ describe("group slash commands (per bot)", () => {
   it("opens at the start, or right after a leading mention of a member", () => {
     expect(composerGroupSlashTrigger("/co", 3, members)).toEqual({ trigger: { query: "co", start: 0, end: 3 } });
     expect(composerGroupSlashTrigger("@Pixel /co", 10, members)).toEqual({ trigger: { query: "co", start: 7, end: 10 }, botId: "pixel" });
+    // an accented query after a mention reaches that bot's commands too
+    expect(composerGroupSlashTrigger("@Pixel /café", 12, members)).toEqual({ trigger: { query: "café", start: 7, end: 12 }, botId: "pixel" });
     expect(composerGroupSlashTrigger("@Pixel /compact now", 19, members)).toBeNull();
     expect(composerGroupSlashTrigger("@Pixel/co", 9, members)).toBeNull();
     expect(composerGroupSlashTrigger("@Nobody /co", 11, members)).toBeNull();

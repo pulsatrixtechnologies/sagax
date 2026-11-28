@@ -119,7 +119,13 @@ jobs:
         # macOS shards run in vitest-macos, a few at a time (#3672).
         exclude:
           - os: macos-latest
-    runs-on: ${{ matrix.os }}
+    # The Linux shards stay on Ubuntu 24.04 while `ubuntu-latest` (still the
+    # matrix's name for them, in job names and release-ci) is 26.04. On 26.04
+    # an unprivileged bubblewrap works, so every Cloud-role e2e fixture starts
+    # boxed and the real-box *.linux tests run for the first time; on 24.04
+    # the box does not start, so they run unboxed or skip, as they always
+    # have here. Move to 26.04 once those suites pass with a real box.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
     # scripts/testing/duration-sequencer.ts splits the files by their recorded
     # CI seconds, not by count, so the heavy e2e files no longer share one
     # shard. The cap catches a hang, not normal suite growth. In November

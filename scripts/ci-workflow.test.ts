@@ -78,6 +78,8 @@ describe("CI concurrency", () => {
       exclude: [{ os: "macos-latest" }],
     });
     expect(workflow.jobs.vitest["timeout-minutes"]).toBe("${{ matrix.os == 'ubuntu-latest' && 30 || 45 }}");
+    // Ubuntu 26.04 (today's ubuntu-latest) lets bubblewrap box the Cloud e2e fixtures; the Linux shards keep 24.04.
+    expect(workflow.jobs.vitest["runs-on"]).toBe("${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}");
   });
 
   it("writes the same shard count in the matrix, the --shard flag, the job name and the expected result count (#3521)", () => {

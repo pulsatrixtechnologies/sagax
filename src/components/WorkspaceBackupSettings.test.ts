@@ -29,11 +29,12 @@ function nodes(value: ReactNode): Node[] {
   const extra = node.props as { below?: ReactNode; accessory?: ReactNode };
   return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...nodes(extra.below), ...nodes(extra.accessory)];
 }
-function render(recovery: boolean | "restart" = false) {
+function render(recovery: boolean | "restart" | "server" = false) {
   fixture.index = 0; fixture.effects = [];
   let tree: ReactNode;
   function Capture() {
     if (recovery === "restart") { tree = WorkspaceBackupRestartNotice(); return tree; }
+    if (recovery === "server") { tree = WorkspaceBackupRestartNotice({ serverRestarts: true }); return tree; }
     if (recovery) { tree = WorkspaceBackupRecovery({ children: createElement("p", null, "Normal app") }); return tree; }
     // The settings export returns null for a member, or the form element.
     // Call the form here so its inputs stay on the captured tree and its
@@ -47,6 +48,9 @@ function render(recovery: boolean | "restart" = false) {
   return { html, nodes: nodes(tree) };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+// Status polls that give up on their own: a request left hanging by a restart must not end the wait.
+const timedStatusPolls = () => fixture.api.mock.calls
+  .filter(([path, init]) => path === "/api/workspace-backup/status" && (init as { timeoutMs?: number })?.timeoutMs === 10_000).length;
 const submit = (form: Node) => form.props.onSubmit!({ preventDefault: vi.fn() });
 const change = (input: Node, value: string) => input.props.onChange!({ target: { value } });
 const summary: WorkspaceBackupSummary = { format: "openmaus.workspace-backup", version: 1, id: "archive-id", createdAt: "2026-09-11T00:00:00Z", appVersion: "0.1.71", files: 9, directories: 3, bytes: 1234, bots: 2, groups: 1, threads: 4, messages: 8, warnings: ["Fixture warning"], exclusions: ["Saved account credentials and connections", "External CLI sign-ins"] };
@@ -308,5 +312,50 @@ describe("Settings full backups", () => {
     expect(render(true).html).toContain("Storage unavailable"); expect(render(true).html).not.toContain("Normal app");
     expect(storage.get("omb-drafts")).toBe("keep"); expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
     expect(window.location.reload).not.toHaveBeenCalled();
+  });
+
+  it("keeps waiting out a self-restarting server when one status poll hangs, then carries on", async () => {
+    vi.useFakeTimers();
+    try {
+      storage.set("omb-pending-workspace-restore", "stage-id"); storage.set("omb-drafts", "keep");
+      fixture.api.mockResolvedValue({ busy: false, pendingRestore: true, restarts: true });
+      const first = render("server");
+      expect(first.html).toContain("is restarting to finish it");
+      expect(first.nodes.filter((node) => node.type === "button")).toHaveLength(0);
+      const stop = fixture.effects[0]() as () => void;
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(timedStatusPolls()).toBe(1);
+      fixture.api.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
+      await vi.advanceTimersByTimeAsync(3_000);
+      // The hung poll gave up: the next one runs, the marker and the wait both stay.
+      expect(timedStatusPolls()).toBe(2);
+      expect(render("server").html).toContain("is restarting to finish it");
+      expect(window.location.reload).not.toHaveBeenCalled();
+      expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
+      fixture.api.mockResolvedValueOnce({ busy: false, pendingRestore: false, lastRestoreId: "stage-id" });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(timedStatusPolls()).toBe(3);
+      expect(window.location.reload).toHaveBeenCalledOnce();
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("says so when the app's own wait for a restarting server hangs on one poll", async () => {
+    vi.useFakeTimers();
+    try {
+      storage.set("omb-pending-workspace-restore", "stage-id"); storage.set("omb-drafts", "keep");
+      fixture.api.mockResolvedValueOnce({ busy: false, pendingRestore: true, restarts: true })
+        .mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
+      render(true); fixture.effects[0](); await flush();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await flush();
+      // A poll that never answers ends as an error the person can act on, never a silent gate.
+      expect(timedStatusPolls()).toBe(2);
+      const view = render(true);
+      expect(view.html).toContain("Retry"); expect(view.html).toContain("Continue without restoring drafts");
+      expect(view.html).not.toContain("Normal app");
+      expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
+      expect(window.location.reload).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
   });
 });

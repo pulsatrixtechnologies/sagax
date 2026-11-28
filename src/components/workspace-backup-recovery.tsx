@@ -28,7 +28,9 @@ export function WorkspaceBackupRestartNotice({ onRetry, serverRestarts = false }
     if (!serverRestarts) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
-    const check = () => api("/api/workspace-backup/status").then((status: BackupStatus) => status.pendingRestore === false ? "installed" : "wait",
+    // One check at a time, so requests do not pile up while the server is down; one the restart leaves
+    // hanging gives up after 10 seconds, so the wait carries on instead of stopping for good.
+    const check = () => api("/api/workspace-backup/status", { timeoutMs: 10_000 }).then((status: BackupStatus) => status.pendingRestore === false ? "installed" : "wait",
       (cause: unknown) => cause instanceof Error && "status" in cause && (cause as { status?: number }).status === 401 ? "signedOut" : "wait").then((state) => {
       if (!alive) return;
       if (state === "wait") timer = setTimeout(check, 3_000);
@@ -73,12 +75,14 @@ export function WorkspaceBackupRecovery({ children }: { children: ReactNode }) {
     let alive = true;
     setError(null);
     void (async () => {
-      let status: BackupStatus = await api("/api/workspace-backup/status");
+      // Timed the same way: a poll the restart leaves hanging ends as a retry the person can use,
+      // never as the app staying gated with nothing to act on.
+      let status: BackupStatus = await api("/api/workspace-backup/status", { timeoutMs: 10_000 });
       if (!alive) return;
       while (status.pendingRestore && status.restarts) {
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         if (!alive) return;
-        status = await api("/api/workspace-backup/status");
+        status = await api("/api/workspace-backup/status", { timeoutMs: 10_000 });
         if (!alive) return;
       }
       if (status.pendingRestore) { setRestartRequired(true); return; }

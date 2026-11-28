@@ -305,6 +305,12 @@ for (;;) {
   break;
 }
 await restoreEffort();
+const steersOut = current.steering?.promptAnswered();
+if (steersOut && !state.stopped) {
+  current.flushAssistantText();
+  await steersOut;
+}
+if (current.steering?.failure !== undefined && !state.stopped) throw current.steering.failure;
 settleAcpPromptOutcome({
   pendingSplitReceipt, state, DRIVER_KIND, result, latency, emit, base,
   threadId, turnId, session, settle, freshNextTurn, closeSession, support,

@@ -13,6 +13,7 @@ import type { DeviceSignIn } from "../device-auth.ts";
 import type { LinkSignIn } from "../link-sign-in.ts";
 import type { LogSignal } from "./quiet-status.ts";
 import type { AcpQuestionRequest } from "./question-requests.ts";
+import type { AcpSteerSupport, AcpTurnSteering } from "./steer.ts";
 import type { TurnLatency, TurnToolWait } from "./turn-latency.ts";
 import type { ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
@@ -109,6 +110,8 @@ export interface AcpTurn {
   flushAssistantText: () => void;
   /** fold a session config snapshot into sessionConfigResult + the picker */
   receiveModelVariants: (result: any) => void;
+  /** How this turn takes a person's message into the running agent turn. */
+  steering?: AcpTurnSteering;
 }
 
 /** A live JSON-RPC-2.0 connection over one agent child's stdio: pending
@@ -184,6 +187,8 @@ export interface AcpSession {
   cachePrimed?: boolean;
   /** how long the next turn joins `cachePrime` (contracts cachePrimeJoinMs) */
   cachePrimeJoinMs?: number;
+  /** Slash commands the agent advertised (`available_commands_update`). */
+  commands?: ReadonlySet<string>;
 }
 
 /** Per-harness specifics — everything that differs between Grok, Gemini, … */
@@ -339,6 +344,8 @@ export interface AcpSupport {
    * and configureSession (model pin, MCP settle) with no prompt and no turn
    * events, so the first real turn is a bare session/prompt (#2055). Opt-in. */
   warmSession?: boolean;
+  /** How this agent takes a person's message into its running turn (Hermes `/steer`, …). */
+  steer?: AcpSteerSupport;
   /** Route workspace file access through ACP so edits retain approval cards. */
   clientFileSystem?: boolean;
   /** Sent as `clientCapabilities._meta` on initialize, where agents read vendor capabilities. */

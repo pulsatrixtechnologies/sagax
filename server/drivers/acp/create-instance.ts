@@ -3,7 +3,7 @@ import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, WORKSPACE_CREDENTIAL_ENV
 import { openStartupModelCatalog, writeStartupModelCache } from "../../models/startup-model-catalog.ts";
 import { createKeyModelCatalogs } from "../../models/key-model-catalogs.ts";
 import { applyAcpAccess } from "./apply-access.ts";
-import { DeviceAuthController } from "../device-auth.ts";
+import { DeviceAuthController, deviceAuthInstanceSurface } from "../device-auth.ts";
 import { LinkSignInController } from "../link-sign-in.ts";
 import { killCliTree, spawnCli } from "../../procs.ts";
 import { sanitizeAcpToolMessage } from "./helpers.ts";
@@ -319,11 +319,7 @@ export async function createAcpInstance(
     refreshModels: support.resolveModels ? refreshModels : undefined,
     ...(support.resolveModels && support.accountModelKey ? { modelsForAccess } : {}),
     ...(startupModelRefresh ? { startupModelRefresh } : {}),
-    ...(deviceSignIn ? {
-      startAuthentication: () => deviceSignIn.start(),
-      getAuthentication: (flowId: string) => deviceSignIn.get(flowId),
-      cancelAuthentication: () => deviceSignIn.cancel(),
-    } : linkSignIn ? {
+    ...(deviceSignIn && support.deviceSignIn ? deviceAuthInstanceSurface(deviceSignIn, support.deviceSignIn) : linkSignIn ? {
       authenticationMethod: "open-link" as const,
       startAuthentication: () => linkSignIn.start(),
       getAuthentication: (flowId: string) => linkSignIn.get(flowId),
@@ -349,9 +345,15 @@ export async function createAcpInstance(
         localComputerMcp: true,
         ...(support.withholdsHostTools ? { withholdsHostTools: true as const } : {}),
         ...(support.warmSession ? { warmSession: true } : {}),
+        ...(support.steer ? { queueing: true } : {}),
       },
       sendTurn,
       interruptTurn: async (threadId) => active.get(threadId)?.interrupt(),
+      ...(support.steer ? {
+        steer: async (threadId: string, text: string, options?: { images?: readonly unknown[] }) =>
+          options?.images?.length ? "refused" as const
+            : await sessions.get(threadId)?.current?.steering?.steer(text) ?? "refused",
+      } : {}),
       respondToRequest: async (threadId, requestId, decision) => {
         const turn = active.get(threadId);
         const finish = turn?.asks.get(requestId);

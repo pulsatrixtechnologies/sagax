@@ -144,6 +144,14 @@ export function useManagedSkills(bot: Bot) {
     setWorking(skill.name);
     setError("");
     try {
+      if (skill.origin === "native") {
+        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ enabled: !skill.enabled }),
+        });
+        await refresh();
+        return;
+      }
       if ((skill.origin === "library" || skill.origin === "me") && skill.enabled) {
         // Shared skills share one review state across every bot that links
         // to them; disabling is immediate, enabling still requires review.

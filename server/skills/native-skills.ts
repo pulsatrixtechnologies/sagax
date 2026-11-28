@@ -155,12 +155,14 @@ export function nativeSkills(
   });
 }
 
-/** Bot Settings → Skills and the `/` menu: always on, changed only where it lives. */
-export function nativeSkillListing(skill: NativeSkill): SkillListing & { origin: "native" } {
+/** Bot Settings → Skills and the `/` menu. `enabled` is this bot's switch. */
+export function nativeSkillListing(skill: NativeSkill): SkillListing & { origin: "native" };
+export function nativeSkillListing(skill: NativeSkill, options: { enabled?: boolean }): SkillListing & { origin: "native" };
+export function nativeSkillListing(skill: NativeSkill, options?: { enabled?: boolean }): SkillListing & { origin: "native" } {
   return {
     name: skill.name,
     description: skill.description,
-    enabled: true,
+    enabled: options?.enabled !== false,
     editable: false,
     source: skill.source,
     sha256: skill.sha256,

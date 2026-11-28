@@ -140,6 +140,20 @@ const waitForGate = (path: string | undefined, timeoutMs = 15_000): Promise<void
   });
 
 const updated = Boolean(process.env.FAKE_CODEX_UPDATED_FILE && existsSync(process.env.FAKE_CODEX_UPDATED_FILE));
+const tiers = process.env.FAKE_CODEX_TIERS === "1";
+const ultrafastTier = process.env.FAKE_CODEX_ULTRAFAST === "1";
+const FAST_TIERS = [
+  { id: "priority", name: "Fast", description: "Fastest inference with increased plan usage" },
+  ...(ultrafastTier
+    ? [
+        { id: "flex", name: "Flex", description: "Non-fast tier should not be emitted." },
+        { id: "bad tier", name: "Fast", description: "Invalid tier id should be ignored." },
+        { id: "blank", name: "   ", description: "Whitespace-only tier name should be ignored." },
+        { id: "ultrafast", name: "Ultrafast", description: "The fastest available responses for latency-sensitive work." },
+        { id: "ultrafast", name: "Ultrafast", description: "Duplicate entry to verify deduplication." },
+      ]
+    : []),
+];
 
 if (process.argv[2] === "--version") {
   process.stdout.write(`${updated ? "codex-cli 0.162.1" : process.env.FAKE_CODEX_VERSION ?? "codex-cli 0.147.0"}\n`);
@@ -626,7 +640,8 @@ process.stdin.on("data", (chunk) => {
             result: {
               data: [
                 { id: "gpt-hidden", displayName: "Hidden", hidden: true, isDefault: false },
-                { id: "gpt-page-two", displayName: "GPT Page Two", hidden: false, isDefault: false },
+                { id: "gpt-page-two", displayName: "GPT Page Two", hidden: false, isDefault: false,
+                  ...(tiers ? { serviceTiers: FAST_TIERS, defaultServiceTier: "priority" } : {}) },
               ],
               nextCursor: null,
             },
@@ -642,7 +657,8 @@ process.stdin.on("data", (chunk) => {
                   ? [{ id: "gpt-6-astra", displayName: "GPT-6 Astra", hidden: false, isDefault: true }]
                   : []),
                 ...(updated ? [{ id: "gpt-6.1-sol", displayName: "GPT-6.1 Sol", hidden: false, isDefault: false }] : []),
-                { id: "gpt-fake-default", displayName: "GPT Fake Default", hidden: false, isDefault: !hasAstra },
+                { id: "gpt-fake-default", displayName: "GPT Fake Default", hidden: false, isDefault: !hasAstra,
+                  ...(tiers ? { serviceTiers: FAST_TIERS, defaultServiceTier: null } : {}) },
                 ...(process.env.FAKE_CODEX_LUNA === "1"
                   ? [{ id: "gpt-6-luna", displayName: "GPT-6 Luna", hidden: false, isDefault: false }]
                   : []),

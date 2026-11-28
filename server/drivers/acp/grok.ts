@@ -6,7 +6,7 @@
 import { GROK_PROMPT_BYTE_LIMIT } from "./prompt-fit.ts";
 import type { ChildProcess } from "node:child_process";
 import { spawnChild } from "../../process/spawn-helper.ts";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -16,7 +16,7 @@ import { DATA_DIR } from "../../config.ts";
 import { isolateGrokMcp } from "./grok-mcp-isolation.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
-import type { DeviceSignIn } from "../device-auth.ts";
+import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpQuestionRequest, type AcpSupport } from "./core.ts";
 import { parseModelEffortFacts } from "../../../shared/model-capabilities.ts";
@@ -287,6 +287,17 @@ export function grokSignedIn(env: Record<string, string | undefined>): boolean {
   return existsSync(join(grokHome(env), "auth.json"));
 }
 
+/** The sign-out probe: an auth.json that cannot be read is `unknown`, so
+ * sign-out refuses instead of reporting a removal that never happened. */
+export function grokSignInState(env: Record<string, string | undefined>): DeviceSignInState {
+  try {
+    statSync(join(grokHome(env), "auth.json"));
+    return "signed-in";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "signed-out" : "unknown";
+  }
+}
+
 function grokLoginFailure(output: string): string {
   if (/(unexpected argument|unrecognized (argument|option)|unknown option).*device-(auth|code)/i.test(output)) {
     return "This server's Grok is too old to sign in with a code. Update Grok on the server, then try again.";
@@ -300,11 +311,10 @@ function grokLoginFailure(output: string): string {
 }
 
 /** Grok Build's half of the in-app sign-in (device-auth.ts): `grok login
- * --device-auth` on the grok.com subscription. Grok has no status command,
- * so nothing is checked first, and a stored login that a failed turn just
- * refused is signed in again; the sign-in is confirmed the way a turn checks
- * it. Checked against grok 1.0.25 and 1.0.41: `login --help` and the
- * device-code text in their binaries. */
+ * --device-auth` / `grok logout` on the grok.com subscription. Grok has no
+ * status command, so nothing is checked first, and a stored login that a
+ * failed turn just refused is signed in again; the sign-in is confirmed the
+ * way a turn checks it. Checked against grok 1.0.25 and 1.0.41. */
 export const GROK_DEVICE_SIGN_IN: DeviceSignIn = {
   provider: "grok",
   product: "Grok",
@@ -312,9 +322,11 @@ export const GROK_DEVICE_SIGN_IN: DeviceSignIn = {
   homeEnv: "GROK_HOME",
   homeDir: ".grok",
   loginArgs: ["login", "--device-auth"],
+  logoutArgs: ["logout"],
   install: "Install it with xAI's installer (https://x.ai/cli), then try again.",
   failure: grokLoginFailure,
   signedIn: grokSignedIn,
+  signInState: grokSignInState,
 };
 
 type GrokCloudModel = ModelCatalog["options"][number];

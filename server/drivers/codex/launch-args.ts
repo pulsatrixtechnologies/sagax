@@ -1,7 +1,10 @@
 /** Launch argv helpers for Codex app-server turns. */
-import { existsSync, mkdirSync } from "node:fs";
-import type { ProviderSnapshot, TurnAccessInput } from "../../contracts.ts";
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import type { ProviderSnapshot, SendTurnInput, TurnAccessInput } from "../../contracts.ts";
 import { splitCliString } from "../../env-path.ts";
+import { deniedNativeSkills } from "../../skills/native-skill-choices.ts";
 import { codexVersionBehind, readLatestCodexRelease } from "../codex-release.ts";
 import { plainRecord } from "./plain.ts";
 import { SPAWNED_PROXIES } from "../../proxy-paths.ts";
@@ -127,4 +130,43 @@ export const GUEST_CONFINED_CODEX_ARGS = [
 export function codexShellDisabled(config: unknown): boolean {
   const features = plainRecord(plainRecord(config)?.features);
   return features?.shell_tool === false && features?.unified_exec === false && features?.view_image === false;
+}
+
+const isFile = (path: string) => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** Folders Codex loads user skills from: $CODEX_HOME/skills and ~/.agents/skills. */
+export function codexSkillRoots(home: string, codexHome: string | undefined): string[] {
+  const own = codexHome && isAbsolute(codexHome) ? codexHome : join(home, ".codex");
+  return [join(own, "skills"), join(home, ".agents", "skills")];
+}
+
+/** `-c skills.config=[…]` selecting each SKILL.md this bot switched off by absolute path. */
+export function codexDisabledNativeSkillArgs(botId: string | undefined, env: Record<string, string | undefined>): string[] {
+  if (!botId) return [];
+  const denied = deniedNativeSkills(botId);
+  if (!denied.names.length) return [];
+  const home = env.HOME ?? homedir();
+  const inRoots = codexSkillRoots(home, env.CODEX_HOME).flatMap((root) =>
+    denied.names.map((name) => join(root, name, "SKILL.md")));
+  const files = [...new Set([...inRoots, ...denied.origins])].filter(isFile);
+  if (!files.length) return [];
+  const tables = files.map((file) => `{path=${JSON.stringify(file)},enabled=false}`).join(",");
+  return ["-c", `skills.config=[${tables}]`];
+}
+
+/** Guest confinement and per-bot native skill disables for one Codex turn. */
+export function codexTurnConfigArgs(
+  turn: Pick<SendTurnInput, "guestConfined" | "botId">,
+  env: Record<string, string | undefined>,
+): string[] {
+  return [
+    ...(turn.guestConfined ? GUEST_CONFINED_CODEX_ARGS : []),
+    ...codexDisabledNativeSkillArgs(turn.botId, env),
+  ];
 }

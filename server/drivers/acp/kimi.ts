@@ -6,14 +6,14 @@
 // loadSession:true (session/load resume works), mcpCapabilities http+sse,
 // and a full session/new → session/prompt roundtrip streams
 // agent_thought_chunk + agent_message_chunk and settles with end_turn.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { ModelCatalog, TurnAccessInput } from "../../contracts.ts";
 import { decodeInjectId, hostApiKey, LOCAL_HOSTS, localHost, mergeLocalInject } from "../local-inject.ts";
 import { kimiHostToolProfile, withheldWorkspace } from "../host-tools.ts";
-import type { DeviceSignIn } from "../device-auth.ts";
+import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
 import { DEVICE_LOGIN_SPECS, deviceLoginFailure } from "../device-login.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
@@ -38,8 +38,49 @@ function kimiDataRoot(env: Record<string, string | undefined>): string {
   return env.KIMI_CODE_HOME || join(env.HOME || env.USERPROFILE || homedir(), ".kimi-code");
 }
 
-function credentialsPath(env: Record<string, string | undefined>) {
-  return join(kimiDataRoot(env), "credentials", "kimi-code.json");
+/** kimi-code keeps a kimi.com login in credentials/kimi-code.json and a
+ * kimi.ai one in credentials/kimi-code-env-<hash>.json. */
+const KIMI_TOKEN_FILE = /^kimi-code(?:-env-[0-9a-f]+)?\.json$/;
+
+function kimiTokenHeld(path: string): boolean {
+  try {
+    const token: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (!token || typeof token !== "object") return false;
+    const { access_token: access, refresh_token: refresh } = token as Record<string, unknown>;
+    return !(access === "" && refresh === "");
+  } catch {
+    return false;
+  }
+}
+
+function kimiSignedIn(env: Record<string, string | undefined>): boolean {
+  const credentials = join(kimiDataRoot(env), "credentials");
+  try {
+    return readdirSync(credentials).some((name) => KIMI_TOKEN_FILE.test(name) && kimiTokenHeld(join(credentials, name)));
+  } catch {
+    return false;
+  }
+}
+
+/** A credential folder that cannot be read is `unknown`, so sign-out refuses
+ * instead of reporting a removal that never happened. */
+function kimiSignInState(env: Record<string, string | undefined>): DeviceSignInState {
+  const credentials = join(kimiDataRoot(env), "credentials");
+  let names: string[];
+  try {
+    names = readdirSync(credentials);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "signed-out" : "unknown";
+  }
+  return names.some((name) => KIMI_TOKEN_FILE.test(name) && kimiTokenHeld(join(credentials, name))) ? "signed-in" : "signed-out";
+}
+
+/** Kimi Code ships no logout command: sign-out removes the credential files. */
+function kimiRemoveCredentials(env: Record<string, string | undefined>): void {
+  const credentials = join(kimiDataRoot(env), "credentials");
+  for (const name of readdirSync(credentials)) {
+    if (KIMI_TOKEN_FILE.test(name)) unlinkSync(join(credentials, name));
+  }
 }
 
 /** Quote a TOML string value. */
@@ -546,7 +587,8 @@ export function kimiApplyAccess(env: Record<string, string | undefined>, access:
 }
 
 /** Kimi Code's half of the in-app sign-in: `kimi login --region global`
- * on the subscription. Confirmed by the credential file a turn checks. */
+ * on the subscription. Kimi has no status or logout command, so the stored
+ * credential files are both the sign-in check and what sign-out removes. */
 export const KIMI_DEVICE_SIGN_IN: DeviceSignIn = {
   provider: "kimi",
   product: "Kimi",
@@ -556,7 +598,9 @@ export const KIMI_DEVICE_SIGN_IN: DeviceSignIn = {
   loginArgs: ["login", "--region", "global"],
   install: "Install Kimi Code, then try again.",
   failure: (output) => deviceLoginFailure(DEVICE_LOGIN_SPECS.kimiAgent, output),
-  signedIn: (env) => existsSync(credentialsPath(env)),
+  signedIn: kimiSignedIn,
+  signInState: kimiSignInState,
+  removeCredentials: kimiRemoveCredentials,
   spawnEnv: { BROWSER: "none" },
 };
 
@@ -622,7 +666,7 @@ const support: AcpSupport = {
   authFailure: "continue",
   // Match the child CLI's own data-root precedence. A custom instance HOME or
   // KIMI_CODE_HOME must not be checked against the server user's home instead.
-  isAuthenticated: (env) => existsSync(credentialsPath(env)) || Boolean(env[KIMI_KEY_MARK] && env.MOONSHOT_API_KEY),
+  isAuthenticated: (env) => kimiSignedIn(env) || Boolean(env[KIMI_KEY_MARK] && env.MOONSHOT_API_KEY),
 
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
 };

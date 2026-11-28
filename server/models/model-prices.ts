@@ -17,6 +17,7 @@
 // the API equivalent, the same way Claude's own reported cost is.
 import type { ModelPrice, PriceList, PricedTurn } from "../usage/prices.ts";
 import { billableFor } from "../usage/prices.ts";
+import { codexTierOf } from "../drivers/codex-tier.ts";
 
 export interface ListPrice extends ModelPrice {
   /** YYYY-MM-DD the source page was read. */
@@ -147,8 +148,13 @@ export type CostSource = "reported" | "estimated";
  * model (Settings → Usage → prices, `driver/model` or model id), then the
  * built-in list, then the operator's `default` row. */
 export function estimatePriceFor(turn: Pick<PricedTurn, "driverKind" | "model">, operatorPrices: PriceList | null, at: Date = new Date()): ModelPrice | null {
-  return operatorPrices?.[`${turn.driverKind}/${turn.model}`] ?? operatorPrices?.[turn.model] ??
-    listPriceFor(turn.model, at) ?? operatorPrices?.default ?? null;
+  // A Codex Fast row (`gpt-5.5+priority`) costs what its base model costs.
+  const model = turn.driverKind === "codex"
+    ? (codexTierOf(turn.model)?.model ?? turn.model)
+    : turn.model;
+  return operatorPrices?.[`${turn.driverKind}/${turn.model}`] ?? operatorPrices?.[turn.model]
+    ?? operatorPrices?.[`${turn.driverKind}/${model}`] ?? operatorPrices?.[model]
+    ?? listPriceFor(model, at) ?? operatorPrices?.default ?? null;
 }
 
 /** What the ledger books for a settled turn: the engine's own cost when it

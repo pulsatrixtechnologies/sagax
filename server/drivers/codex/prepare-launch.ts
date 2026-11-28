@@ -20,7 +20,7 @@ import { codexToolSurfaceArgs } from "../codex-tool-surface.ts";
 import {
   chatgptPlanCodexArgs,
   codexAccessLaunch,
-  GUEST_CONFINED_CODEX_ARGS,
+  codexTurnConfigArgs,
   managedCodexArgs,
   ownerKeyCodexArgs,
 } from "./launch-args.ts";
@@ -96,7 +96,8 @@ export async function prepareCodexLaunch(deps: PrepareLaunchDeps, attempt: numbe
     // A guest-driven turn (SendTurnInput.guestConfined): no shell and
     // no file reads, whatever the person's own config says (-c wins
     // over config files). The turn also starts with no environment.
-    ...(turn.guestConfined ? GUEST_CONFINED_CODEX_ARGS : []),
+    // Per-bot native skill disables ride the same argv.
+    ...codexTurnConfigArgs(turn, env),
     // Organization server: no shell or writes on the Sagax server.
     ...codexHostToolArgs(withholdHostTools)];
   // What the environment holds before any MCP mount writes to it, and

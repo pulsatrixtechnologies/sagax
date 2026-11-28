@@ -10395,13 +10395,14 @@ describe("harness HTTP API", () => {
     expect(invalid.body.error).toContain("localVm.maxInstances");
 
     const disk = JSON.parse(readFileSync(join(home, ".sagax", "config.json"), "utf8"));
-    expect(disk.localVm).toEqual({ mode: "per-bot", maxInstances: 5, idleTimeoutMinutes: 10 });
-    await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } });
+    expect(disk.localVm).toMatchObject({ mode: "per-bot", maxInstances: 5 });
+    await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2, idleTimeoutMinutes: 10 } });
   });
 
   it("validates, persists and applies the Local VM idle timeout in shared and per-bot modes", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     try {
+      expect((await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2, idleTimeoutMinutes: 10 } })).status).toBe(200);
       const shared = await api("GET", `/api/bots/${bot.id}/local-computer`);
       expect(shared.status).toBe(200);
       expect(shared.body).toMatchObject({ mode: "shared", idle_timeout_ms: 10 * 60_000 });

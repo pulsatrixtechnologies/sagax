@@ -26,6 +26,9 @@ import {
 } from "../../../shared/bot-banner";
 import type { BotPatch } from "../bot-settings/useBotSettingsDerived";
 
+/** Ceiling for the edit panel; AnchoredPopover also mins with the room left (#5598). */
+export const BANNER_EDIT_PANEL_MAX_HEIGHT = 560;
+
 const PRESET_SWATCH: Record<BotBannerPreset, string> = {
   default: "linear-gradient(180deg, #c6c9ce, #dcdee1)",
   mascot: "linear-gradient(180deg, #8fb89a, #c5dcc9)",
@@ -166,6 +169,7 @@ export function BotBannerEditPanel({
       popoverRef={popoverRef}
       align="end"
       gap={6}
+      maxHeight={BANNER_EDIT_PANEL_MAX_HEIGHT}
       id={popoverId}
       role="dialog"
       aria-labelledby={titleId}

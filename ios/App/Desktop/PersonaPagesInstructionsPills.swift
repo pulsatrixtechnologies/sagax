@@ -1,7 +1,7 @@
 // Knowledge / Bot folder [D-20261128-026]: one Instructions page whose pills
 // switch Soul, Rules, Docs, Skills and Memory. The Finder-style tree is gone;
 // Docs keeps create / upload / rename / delete via BotDocsList. Twin of web
-// InstructionsPage.tsx. Shared desktop theme, Grok Bot look.
+// InstructionsPage.tsx. Shared desktop theme and product look.
 import CompanionCore
 import SwiftUI
 

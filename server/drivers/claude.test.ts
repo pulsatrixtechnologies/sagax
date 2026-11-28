@@ -2760,18 +2760,21 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
   });
 
-  it("inherits the machine's configuration again when the escape hatch is set", async () => {
+  it("keeps host MCP out when the inherit env is set but the turn did not ask (#5599)", async () => {
     const dump = join(scratch, "inherit.json");
     await create(undefined, { FAKE_CLAUDE_DUMP: dump, SAGAX_CLAUDE_INHERIT_USER_CONFIG: "1" });
 
+    // Env alone must not load host MCP: dispatch sets mcpFromUserConfig only
+    // for the local operator. A member turn (or any turn without the flag)
+    // stays isolated.
     await instance.adapter.sendTurn({ threadId: "t-inherit", text: "hi" });
     await recorder.until((e) => e.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv).not.toContain("--strict-mcp-config");
-    expect(seen.argv).not.toContain("--setting-sources");
-    expect(seen.settings?.claudeMdExcludes).toBeUndefined();
-    expect(seen.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBeUndefined();
+    expect(seen.argv).toContain("--strict-mcp-config");
+    expect(seen.argv[seen.argv.indexOf("--setting-sources") + 1]).toBe("project");
+    expect(seen.settings.claudeMdExcludes).toEqual([join(homedir(), ".claude", "CLAUDE.md")]);
+    expect(seen.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
   });
 
   it("loads the machine's own MCP servers when the turn asks, keeping the rest isolated", async () => {

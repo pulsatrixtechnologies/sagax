@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
-import { claudeUserSkillsDir, settingsTurnFields } from "./turn-settings.ts";
+import { claudeUserSkillsDir, mcpFromUserConfigForSpeaker, settingsTurnFields } from "./turn-settings.ts";
 
 const dirs: string[] = [];
 const temp = () => {
@@ -67,5 +67,38 @@ describe("turn fields from Settings", () => {
     expect(settingsTurnFields(on, temp(), false, temp()).mcpFromUserConfig).toBe(true);
     expect(settingsTurnFields(on, temp(), true, temp()).mcpFromUserConfig).toBe(false);
     expect(settingsTurnFields(on, temp(), false, temp())).not.toHaveProperty("userSkillsDir");
+  });
+});
+
+describe("mcpFromUserConfigForSpeaker (#5599)", () => {
+  const local = "pr_local";
+  const allowed = { claudeUserMcp: true, restrictsMcp: false, localPrincipalId: local };
+
+  it("is true only for the local operator when the feature or inherit env allows", () => {
+    expect(mcpFromUserConfigForSpeaker({ ...allowed, speakerPrincipalId: local })).toBe(true);
+    expect(mcpFromUserConfigForSpeaker({
+      speakerPrincipalId: local, localPrincipalId: local, claudeUserMcp: false, inheritUserConfig: true, restrictsMcp: false,
+    })).toBe(true);
+    expect(mcpFromUserConfigForSpeaker({
+      speakerPrincipalId: local, localPrincipalId: "PR_LOCAL", claudeUserMcp: true, restrictsMcp: false,
+    })).toBe(true);
+  });
+
+  it("stays false for another person even when claudeUserMcp is on", () => {
+    expect(mcpFromUserConfigForSpeaker({ ...allowed, speakerPrincipalId: "pr_member" })).toBe(false);
+    expect(mcpFromUserConfigForSpeaker({ ...allowed, speakerPrincipalId: "" })).toBe(false);
+    expect(mcpFromUserConfigForSpeaker({
+      speakerPrincipalId: "pr_member", localPrincipalId: local, claudeUserMcp: false, inheritUserConfig: true, restrictsMcp: false,
+    })).toBe(false);
+  });
+
+  it("stays false when policy restricts MCP or nothing enables host MCP", () => {
+    expect(mcpFromUserConfigForSpeaker({ ...allowed, speakerPrincipalId: local, restrictsMcp: true })).toBe(false);
+    expect(mcpFromUserConfigForSpeaker({
+      speakerPrincipalId: local, localPrincipalId: local, claudeUserMcp: false, inheritUserConfig: false, restrictsMcp: false,
+    })).toBe(false);
+    expect(mcpFromUserConfigForSpeaker({
+      speakerPrincipalId: local, localPrincipalId: "", claudeUserMcp: true, restrictsMcp: false,
+    })).toBe(false);
   });
 });

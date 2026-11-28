@@ -57,6 +57,24 @@ export function forgetClaudeUserSkillsDir(dataDir: string): void {
   }
 }
 
+/**
+ * Host Claude/Codex MCP inheritance for a turn: the local operator only
+ * (#5599 / M-20261128-152). A member never loads the machine's user MCP.
+ */
+export function mcpFromUserConfigForSpeaker(input: {
+  speakerPrincipalId: string | null | undefined;
+  localPrincipalId: string | null | undefined;
+  claudeUserMcp: boolean;
+  inheritUserConfig?: boolean;
+  restrictsMcp: boolean;
+}): boolean {
+  if (input.restrictsMcp) return false;
+  if (!(input.claudeUserMcp || input.inheritUserConfig === true)) return false;
+  const local = (input.localPrincipalId ?? "").trim().toLowerCase();
+  const speaker = (input.speakerPrincipalId ?? "").trim().toLowerCase();
+  return Boolean(local) && speaker === local;
+}
+
 /** The fields of an engine turn that come from Settings. */
 export function settingsTurnFields(
   cfg: AppConfig,
@@ -64,6 +82,8 @@ export function settingsTurnFields(
   restrictsMcp: boolean,
   home = homedir(),
   organization = false,
+  /** When set, host MCP rides only for the local operator (#5599). */
+  speaker?: { speakerPrincipalId?: string | null; localPrincipalId?: string | null; inheritUserConfig?: boolean },
 ): {
   mcpFromUserConfig: boolean;
   userSkillsDir?: string;
@@ -72,8 +92,18 @@ export function settingsTurnFields(
 } {
   const userSkillsDir = claudeUserSkillsEnabled(cfg) ? claudeUserSkillsDir(dataDir, home) : null;
   if (!claudeUserSkillsEnabled(cfg)) forgetClaudeUserSkillsDir(dataDir);
+  const claudeUserMcp = claudeUserMcpEnabled(cfg, organization);
+  const mcpFromUserConfig = speaker
+    ? mcpFromUserConfigForSpeaker({
+        speakerPrincipalId: speaker.speakerPrincipalId,
+        localPrincipalId: speaker.localPrincipalId,
+        claudeUserMcp,
+        inheritUserConfig: speaker.inheritUserConfig,
+        restrictsMcp,
+      })
+    : claudeUserMcp && !restrictsMcp;
   return {
-    mcpFromUserConfig: claudeUserMcpEnabled(cfg, organization) && !restrictsMcp,
+    mcpFromUserConfig,
     ...(userSkillsDir ? { userSkillsDir } : {}),
     mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
     toolErrorCorrectiveRounds: correctiveRounds(cfg),

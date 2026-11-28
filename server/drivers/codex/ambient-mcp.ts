@@ -36,6 +36,21 @@ export function learnedAmbientMcp(codexHome: string, cwd: string): ReadonlySet<s
   return learned.get(keyOf(codexHome, cwd)) ?? new Set();
 }
 
+/**
+ * Host ~/.codex MCP stays out unless this is the local operator's turn that
+ * asked for them (`mcpFromUserConfig`). A tool selection also disables them
+ * so only the selected mounts reach the model (#5599 / #2013).
+ */
+export function ambientMcpDisableArgs(
+  turn: { toolScope?: unknown; mcpFromUserConfig?: boolean },
+  ambientNames: Iterable<string>,
+): string[] {
+  if (turn.toolScope === undefined && turn.mcpFromUserConfig === true) return [];
+  const args: string[] = [];
+  for (const name of ambientNames) args.push("-c", `mcp_servers.${name}.enabled=false`);
+  return args;
+}
+
 /** Remember servers Codex reported outside the selection. Returns true when
  * at least one is new, so a relaunch can disable it. */
 export function learnAmbientMcp(codexHome: string, cwd: string, names: Iterable<string>): boolean {

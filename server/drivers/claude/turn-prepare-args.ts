@@ -30,7 +30,7 @@ export async function prepareClaudeTurnArgs(ctx: ClaudeTurnCtx): Promise<ClaudeT
   // The CLI version whose --help chose --autocompact: a refusal is scoped to it (#3302).
   const autocompactVersion = getCliHelpVersion();
   const {
-    inheritsUserConfig, claudeCliSupports, parseClaudeCliVersion, resolveClaudeTurnModel,
+    claudeCliSupports, parseClaudeCliVersion, resolveClaudeTurnModel,
     applyClaudeInject, autoCompactWindow, GUEST_CLAUDE_TOOLS, withWhy,
   } = support;
 
@@ -194,7 +194,12 @@ if (replaysUserMessages) args.push("--replay-user-messages");
 // own Chrome is reached through My Chrome or this computer, both
 // announced and stoppable (HOST_SCREEN_RULE, server/surface.ts).
 if (claudeCliSupports(cliVersion, "--no-chrome")) args.push("--no-chrome");
-const isolated = !inheritsUserConfig(turnEnvironment);
+// Always isolate from this machine's Claude Code skills, hooks and
+// CLAUDE.md. Host MCP loads only when the turn asked (`mcpFromUserConfig`),
+// which dispatch sets for the local operator alone (#5599). The old
+// SAGAX_CLAUDE_INHERIT_USER_CONFIG escape hatch must not bypass isolation
+// for a member turn.
+const isolated = true;
 // A guest's confined turn never gets anyone's connectors. Standing
 // allow rules (SAGAX_CLAUDE_ALLOW) may name mcp__claude_ai_ tools; deny
 // rules still win, and nothing here pre-allows them. A turn with an
@@ -205,34 +210,32 @@ const keepsClaudeAiConnectors = turn.claudeAiConnectors === true && !turn.guestC
 // selection: that turn gets only the selected servers (strict config),
 // since the harness gates nothing it did not mount.
 const mcpFromUserConfig = turn.mcpFromUserConfig === true && turn.toolScope === undefined;
-if (turn.toolScope !== undefined && (!isolated || cliVersion === null || !claudeCliSupports(cliVersion, "--strict-mcp-config"))) {
+if (turn.toolScope !== undefined && (cliVersion === null || !claudeCliSupports(cliVersion, "--strict-mcp-config"))) {
   throw new Error("Claude cannot confirm a restricted MCP configuration for this account. Use a current, identifiable Claude CLI before using tool selection.");
 }
-if (isolated) {
-  // A bot gets the tools and instructions its owner gave it, not
-  // whatever this machine's Claude Code happens to be set up with.
-  // Without these the CLI silently adds, to EVERY turn of every bot:
-  // the desktop's own MCP servers and claude.ai connectors (one
-  // measured desktop mounted 407 extra tools, ~10k tokens), its skill
-  // and agent listings, its hooks, and its personal CLAUDE.md. Every
-  // model call in the session then re-reads all of it.
-  // Each flag only on a CLI that accepts it: an unknown flag is an
-  // argument error that would fail every turn (CLAUDE_FLAG_FLOORS).
-  // The MCP half has a switch (Capabilities > Installed → "Also use my
-  // Claude Code MCP servers"): with it on, the CLI loads the servers
-  // and connectors from the person's own Claude Code config — the way
-  // Codex reads its own config.toml — while skills, hooks and the
-  // personal CLAUDE.md stay out.
-  // The speaker's own claude.ai connectors (server/harness-connectors.ts)
-  // need the same: --strict-mcp-config also drops them (measured on CLI
-  // 2.1.287), while --setting-sources project still keeps the machine's
-  // user-scope servers, skills and hooks out.
-  if (!mcpFromUserConfig && !keepsClaudeAiConnectors && claudeCliSupports(cliVersion, "--strict-mcp-config")) args.push("--strict-mcp-config");
-  if (claudeCliSupports(cliVersion, "--setting-sources")) args.push("--setting-sources", "project");
-  // Personal skills only: --add-dir loads ~/.claude/skills in place without
-  // the person's hooks, MCP servers or CLAUDE.md (features.claudeUserSkills).
-  if (turn.userSkillsDir) args.push("--add-dir", turn.userSkillsDir);
-}
+// A bot gets the tools and instructions its owner gave it, not
+// whatever this machine's Claude Code happens to be set up with.
+// Without these the CLI silently adds, to EVERY turn of every bot:
+// the desktop's own MCP servers and claude.ai connectors (one
+// measured desktop mounted 407 extra tools, ~10k tokens), its skill
+// and agent listings, its hooks, and its personal CLAUDE.md. Every
+// model call in the session then re-reads all of it.
+// Each flag only on a CLI that accepts it: an unknown flag is an
+// argument error that would fail every turn (CLAUDE_FLAG_FLOORS).
+// The MCP half has a switch (Capabilities > Installed → "Also use my
+// Claude Code MCP servers"): with it on, the CLI loads the servers
+// and connectors from the person's own Claude Code config — the way
+// Codex reads its own config.toml — while skills, hooks and the
+// personal CLAUDE.md stay out.
+// The speaker's own claude.ai connectors (server/harness-connectors.ts)
+// need the same: --strict-mcp-config also drops them (measured on CLI
+// 2.1.287), while --setting-sources project still keeps the machine's
+// user-scope servers, skills and hooks out.
+if (!mcpFromUserConfig && !keepsClaudeAiConnectors && claudeCliSupports(cliVersion, "--strict-mcp-config")) args.push("--strict-mcp-config");
+if (claudeCliSupports(cliVersion, "--setting-sources")) args.push("--setting-sources", "project");
+// Personal skills only: --add-dir loads ~/.claude/skills in place without
+// the person's hooks, MCP servers or CLAUDE.md (features.claudeUserSkills).
+if (turn.userSkillsDir) args.push("--add-dir", turn.userSkillsDir);
 // The bot's plugins (server/bots/bot-plugins.ts): skills, commands and
 // agents only, loaded for this session. A guest's confined turn gets none.
 // #3384: a role that names a built-in this turn does not offer loads from a

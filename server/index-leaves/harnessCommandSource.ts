@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** harnessCommandSource (#1388). Pure move from server/index.ts. */
 import { harnessEngineFor } from "../harness-commands.ts";
+import { mcpFromUserConfigForSpeaker } from "../turn-settings.ts";
 export type Host = Record<string, any>;
 
 export function createHarnessCommandSource(getHost: () => Host): any {
@@ -21,6 +22,7 @@ function harnessCommandSource(bot: BotRecord, threadId: string | undefined, opti
   }
   const list = instance.listCommands.bind(instance);
   const account = options.speaker ? host.harnessCommandAccount(bot, instance, options.speaker, options.access) : {};
+  const speakerPrincipalId = options.speaker ? host.orgSpeakerPrincipal(bot, options.speaker) : undefined;
   return {
     botId: bot.id,
     instanceId: instance.instanceId,
@@ -30,8 +32,14 @@ function harnessCommandSource(bot: BotRecord, threadId: string | undefined, opti
         botId: bot.id,
         ...(cwd ? { cwd } : {}),
         ...(host.withholdHostToolsFor(instance) ? { withholdHostTools: true } : {}),
-        mcpFromUserConfig: claudeUserMcpEnabled(host.cfg, host.IDENTITY.kind === "perspicax") && !host.managedPolicy.restrictsMcp(),
-        ...pluginDirsFor(bot, instance, options.speaker ? host.orgSpeakerPrincipal(bot, options.speaker) : undefined)
+        mcpFromUserConfig: mcpFromUserConfigForSpeaker({
+          speakerPrincipalId,
+          localPrincipalId: host.localPrincipalId(),
+          claudeUserMcp: claudeUserMcpEnabled(host.cfg, host.IDENTITY.kind === "perspicax"),
+          inheritUserConfig: process.env.SAGAX_CLAUDE_INHERIT_USER_CONFIG === "1",
+          restrictsMcp: host.managedPolicy.restrictsMcp(),
+        }),
+        ...pluginDirsFor(bot, instance, speakerPrincipalId)
       }),
       ...account
     },

@@ -490,6 +490,8 @@ describe("ProviderRegistry", () => {
     expect(fake.probes).toEqual(["a", "a"]);
 
     expect(await registry.refreshModels("a")).toBe(true);
+    // refreshModels re-reads status itself so engine-status.json stays current (#5589)
+    expect(fake.probes).toEqual(["a", "a", "a"]);
     await registry.describe();
     expect(fake.probes).toEqual(["a", "a", "a"]);
 

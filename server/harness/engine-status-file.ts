@@ -109,5 +109,14 @@ export function engineStatusFile(file: string) {
         timer.unref?.();
       }
     },
+    /** Write any pending rows now: a graceful stop must not leave the next
+     * start's known:true seed on a status that a later probe already corrected. */
+    flush(): void {
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      write();
+    },
   };
 }

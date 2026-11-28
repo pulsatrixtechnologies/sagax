@@ -224,4 +224,22 @@ describe("the engines' recorded status", () => {
     expect(enginesByUse([{ instanceId: "codex" }, undefined, { instanceId: "claude" }, { instanceId: "claude" }, { instanceId: "" }, { instanceId: "grok" }]))
       .toEqual(["claude", "codex", "grok"]);
   });
+
+  it("refreshModels re-reads and flushStatus writes authenticated before the delayed save (#5589)", async () => {
+    const file = statusFile();
+    const options: FakeDriverOptions = { answer: { state: "available", version: "0.0.0-fake", authenticated: false } };
+    timersForTheFile();
+    const { registry } = await engines({ fake: options }, { statusFile: file });
+    await registry.describe();
+    await saved();
+    expect(JSON.parse(readFileSync(file, "utf8")).engines[0].snapshot.authenticated).toBe(false);
+
+    options.answer = { state: "available", version: "0.0.0-fake", authenticated: true };
+    expect(await registry.refreshModels("fake")).toBe(true);
+    expect(registry.lastSnapshot("fake")).toMatchObject({ authenticated: true });
+    // Still within STATUS_SAVE_DELAY_MS: disk would be stale without flush.
+    expect(JSON.parse(readFileSync(file, "utf8")).engines[0].snapshot.authenticated).toBe(false);
+    registry.flushStatus();
+    expect(JSON.parse(readFileSync(file, "utf8")).engines[0].snapshot.authenticated).toBe(true);
+  });
 });

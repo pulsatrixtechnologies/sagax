@@ -12,6 +12,10 @@ vi.mock("node:child_process", async () => ({
   ...(await vi.importActual<typeof import("node:child_process")>("node:child_process")),
   spawn: spawnMock,
 }));
+vi.mock("./vps-ssh.ts", async () => ({
+  ...(await vi.importActual<typeof import("./vps-ssh.ts")>("./vps-ssh.ts")),
+  ensureVpsSshMaster: vi.fn().mockResolvedValue(undefined),
+}));
 
 import {
   BASE_IMAGE,

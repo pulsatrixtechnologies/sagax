@@ -242,8 +242,8 @@ export function vpsSshTunnelArgs(alias: string, localPort: number, privateIp: st
   }
   if (!privateDockerIpv4(privateIp)) throw new Error("invalid VPS private container address");
   return [
-    // the app's config shares the connection every other VPS command holds,
-    // so the viewer tunnel comes up without its own handshake
+    // Own connection: sharing with docker's ControlMaster would make -N exit
+    // once the forward is added, and closing the tunnel would leave it in the master.
     ...(configPath ? ["-F", configPath] : []),
     "-N",
     "-o",
@@ -252,6 +252,8 @@ export function vpsSshTunnelArgs(alias: string, localPort: number, privateIp: st
     "ExitOnForwardFailure=yes",
     "-o",
     "PermitLocalCommand=no",
+    "-o",
+    "ControlPath=none",
     "-o",
     "ServerAliveInterval=30",
     "-o",

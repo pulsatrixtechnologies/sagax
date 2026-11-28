@@ -221,9 +221,13 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
     chmodSync(join(fakeBin, "docker"), 0o755);
     // Only the viewer's local listening socket is simulated; no SSH network
     // or real VPS is contacted. The provider owns and closes this child.
+    // Non-forward SSH (ControlMaster check / init from ensureVpsSshMaster) must
+    // succeed so docker-over-SSH never waits on a real hostname. Only -L opens
+    // the loopback listener used by Take control.
     writeFileSync(join(fakeBin, "ssh"), `#!${process.execPath}
 import { createServer } from 'node:net';
 const args = process.argv.slice(2);
+if (!args.includes('-L')) process.exit(0);
 const forward = args[args.indexOf('-L') + 1];
 const port = Number(forward.split(':')[1]);
 createServer(socket => socket.end()).listen(port, '127.0.0.1');

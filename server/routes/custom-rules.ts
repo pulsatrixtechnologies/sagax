@@ -34,6 +34,7 @@ import {
   isRiskClass,
   isTurnStart,
   parseRuleSentence,
+  ruleExceptionUnexpressible,
   type CompiledRule,
   type CustomRule,
   type CustomRuleBinding,
@@ -91,6 +92,13 @@ export const EXACT_FROM_CARD_REFUSAL = {
 export const SHELL_FAMILY_REFUSAL = {
   error: "For the shell, only exact commands can be allowed automatically. Use \"la commande exacte `...`\", or Ask first or Refuse.",
   code: "shell_family_allow",
+} as const;
+
+/** "X instead of Y" names an exception the matcher cannot express as a narrow
+ * rule (#5600). Ask the person to name the refused action without that phrasing. */
+export const EXCEPTION_UNEXPRESSIBLE_REFUSAL = {
+  error: "This rule's words name an exception (\"X instead of Y\") the compiler cannot express. Name the refused action without \"instead of\", \"rather than\", \"au lieu de\" or \"plutôt que\".",
+  code: "exception_unexpressible",
 } as const;
 
 function riskScopeOf(value: unknown): RiskClass[] | null {
@@ -162,6 +170,7 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
       if (!start.ok) return json(res, 400, STARTED_BY_REFUSAL);
       if (behavior === "allow" && !deps.store.orgPolicy().alwaysAllow) return json(res, 403, ORG_ALWAYS_ALLOW_OFF);
       if (behavior === "allow" && compileRule(when, deps.home).shellFamily) return json(res, 400, SHELL_FAMILY_REFUSAL);
+      if (ruleExceptionUnexpressible(when)) return json(res, 400, EXCEPTION_UNEXPRESSIBLE_REFUSAL);
       const card = body.fromCard && typeof body.fromCard === "object"
         ? body.fromCard as { threadId?: unknown; requestId?: unknown }
         : undefined;
@@ -277,6 +286,7 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
       }
       const nextWhen = typeof body.when === "string" ? body.when : before.when;
       if (nextBehavior === "allow" && compileRule(nextWhen, deps.home).shellFamily) return json(res, 400, SHELL_FAMILY_REFUSAL);
+      if (typeof body.when === "string" && ruleExceptionUnexpressible(nextWhen)) return json(res, 400, EXCEPTION_UNEXPRESSIBLE_REFUSAL);
       // an exact command rule's words are its binding: they do not change,
       // and an unbound one never becomes an allow
       const exact = compileRule(nextWhen, deps.home).commands.length > 0 || compileRule(before.when, deps.home).commands.length > 0;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Braces, FileText, LoaderCircle, Table2 } from "lucide-react";
+import { Braces, Eye, FileText, LoaderCircle, Table2 } from "lucide-react";
 import { requestMessageFile, type MessageAttachmentContext } from "@/lib/message-file";
 import { HtmlFileButton } from "./HtmlFilePreview";
 import { RichTable, TableDialog } from "./RichTable";
@@ -10,22 +10,31 @@ import { isXlsxName, type SheetTable } from "@/lib/xlsx-data";
 import { readBoundedBytes } from "@/lib/pdf-view";
 import { isJsonName } from "@/lib/json-tree";
 
+/** A Markdown file name (.md or .markdown). Kept here so ChatMarkdown can import
+ * TableFilePreview without pulling MarkdownFilePreview (and ChatMarkdown) back in. */
+export function isMarkdownFile(name: string): boolean {
+  return /\.(md|markdown)$/i.test(name);
+}
+
 /** What a message file previews as in the app, from its name. */
-export function filePreviewKind(name: string, path = ""): "table" | "xlsx" | "pdf" | "json" | "html" | null {
+export function filePreviewKind(name: string, path = ""): "table" | "xlsx" | "pdf" | "json" | "html" | "markdown" | null {
   if (tableDelimiter(name) ?? tableDelimiter(path)) return "table";
   if (isXlsxName(name) || isXlsxName(path)) return "xlsx";
   if (/\.pdf$/i.test(name.trim()) || /\.pdf$/i.test(path.trim())) return "pdf";
   if (isJsonName(name) || isJsonName(path)) return "json";
   if (/\.html?$/i.test(name.trim()) || /\.html?$/i.test(path.trim())) return "html";
+  if (isMarkdownFile(name) || isMarkdownFile(path)) return "markdown";
   return null;
 }
 
 const PdfViewer = lazy(() => import("./PdfViewer"));
 const JsonViewer = lazy(() => import("./JsonViewer"));
+const MarkdownFileContent = lazy(() => import("./MarkdownFilePreview").then((mod) => ({ default: mod.MarkdownFileContent })));
 
 /** The preview button next to a message file: a table dialog for CSV, TSV
  * and XLSX, the PDF viewer for a PDF, a collapsible tree for JSON, a
- * sandboxed HTML frame for .html/.htm, nothing for other files. */
+ * sandboxed HTML frame for .html/.htm, formatted Markdown for .md/.markdown,
+ * nothing for other files. */
 export function FilePreviewButton({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -33,6 +42,16 @@ export function FilePreviewButton({ path, name, message }: { path: string; name:
   if (!kind) return null;
   if (kind === "html") {
     return <HtmlFileButton path={path} name={name} message={message} />;
+  }
+  if (kind === "markdown") {
+    return <>
+      <button ref={trigger} type="button" className="table-action" title={t("markdown.preview", { name })} aria-label={t("markdown.preview", { name })} onClick={() => setOpen(true)}><Eye size={14} /></button>
+      {open && <TableDialog title={name} returnFocus={trigger.current} onClose={() => setOpen(false)}>
+        <Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}>
+          <MarkdownFileContent key={`${message.threadId}:${message.messageId}:${path}`} path={path} name={name} message={message} />
+        </Suspense>
+      </TableDialog>}
+    </>;
   }
   if (kind === "pdf") {
     return <>

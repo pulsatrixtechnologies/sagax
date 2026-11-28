@@ -20098,7 +20098,16 @@
       "botProfile.instructions.pill.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
       "botProfile.instructions.pill.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
       "botProfile.instructions.sets": "99235fc7d64ad65cc8c99cf083ef30238e2124a1fa4ae000c60be41156c8d747",
-      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77"
+      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77",
+      "attach.copyImage": "3cb27ae0fbca8ae3efdf8fa92493efc9cae666d90b99ae18d2cadf586f5dad32",
+      "attach.copyImageAria": "29bcb449a544d268db71d0014ec64ea9d2b79195c8e17b4e775ddb483b579f2d",
+      "attach.copyImageFailed": "1b711a9276f5accb89acffd2a86b0c86c379e9382cb74f8cddb0da27c7e1494c",
+      "attach.imageCopied": "d2f93ee383fa87452f9a67e88bcfd22d6b26782d777a4d751c3e16b260fc54d4",
+      "markdown.preview": "b654b8c2f035bc833a69bae637404bbbf06e8b1d851ff7f37b69a67a91496c21",
+      "markdown.loading": "de0df9167630114aa226cf42e5e3cef8507594397dce5c8cdd17ecc0021ece84",
+      "markdown.tooLarge": "626c97400e3560c6a9b93fdbd3b2453cac0775f1957ee617cd11351df15b0a71",
+      "markdown.loadFailed": "ceac5de6e56f16726e72df5399f724a100735fc8b924dff6216723627b95b7cf",
+      "markdown.rendered": "475194e324e5cb36b80529dc2e7e751ff67b2ff6685de1a8d5fb75bd6fd0180a"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

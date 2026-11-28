@@ -14,6 +14,8 @@ import { useLocalAbsoluteFileLink, useThreadFileLink, type ThreadFileLink } from
 import { wrapCodeChildren } from "@/lib/code-wrap";
 import { copyablePath, downloadThreadFile } from "./bot-settings/FilesSection";
 import { HtmlFileDialog, isHtmlFile } from "./HtmlFilePreview";
+import { isMarkdownFile } from "./TableFilePreview";
+import { MarkdownFileDialog } from "./MarkdownFilePreview";
 import { navigateThreadMenu } from "./BotProjects";
 import { cn } from "@/lib/cn";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, useMenuInWindow } from "./menu-look";
@@ -27,7 +29,7 @@ function localBridge() {
 export function ChatFileLink({ link, children, code = true }: { link: ThreadFileLink; children: ReactNode; code?: boolean }) {
   const { file, threadId, localPath } = link;
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const [viewer, setViewer] = useState(false);
+  const [viewer, setViewer] = useState<"html" | "markdown" | false>(false);
   const [error, setError] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,8 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
       }, () => setError(t("fileLink.openFailed")));
       return;
     }
-    if (isHtmlFile(file.name) && file.available) { setViewer(true); return; }
+    if (isHtmlFile(file.name) && file.available) { setViewer("html"); return; }
+    if (isMarkdownFile(file.name) && file.available) { setViewer("markdown"); return; }
     download();
   };
 
@@ -96,7 +99,8 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
       <FileText size={12} aria-hidden className="me-1 inline-block align-[-1px] opacity-70" />{children}
     </button>
     {error && <span role="status" className="ms-1 text-[12px] text-danger">{error}</span>}
-    {viewer && <HtmlFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
+    {viewer === "html" && <HtmlFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
+    {viewer === "markdown" && <MarkdownFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
     {at && createPortal(<div ref={menuRef} role="menu" aria-label={file.name} style={at} data-file-link-menu=""
       className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50")}
       onKeyDown={(event) => {

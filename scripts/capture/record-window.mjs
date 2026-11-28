@@ -2,7 +2,7 @@
 /**
  * Headless screenshots of the record window (M-20261127-101): the ticket
  * window in each tab (Notes, Schedule, Time & expenses, Configurations,
- * Attachments), the note being written, the Schedule's + menu and its
+ * Attachments, Data), the note being written, the Schedule's + menu and its
  * completed entries, the window narrow (one column), a company's window in
  * each tab and a contact's (M-20261127-140), the company drawn from its card
  * alone (a console with no section for it), and the frame's shared pieces,
@@ -80,6 +80,9 @@ try {
         await tab("attachments");
         await page.waitForSelector("[data-record-attachment]", { timeout: 15_000 });
         await shot("ticket-attachments");
+        await tab("data");
+        await page.waitForSelector("[data-record-stat], [data-record-tab-panel=data]", { timeout: 15_000 });
+        await shot("ticket-data");
         await page.locator('[data-record-company-card] [data-record-company-link]').click();
         await page.waitForSelector(`${WINDOW}[data-record-window="nimbus_desk/company"][data-record-state="card"]`, { timeout: 15_000 });
         await shot("company-from-ticket");

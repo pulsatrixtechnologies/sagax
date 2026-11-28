@@ -3,10 +3,13 @@
 // stays beside every tab (M-20261127-105, version A, TicketSide.tsx); the
 // tabs sit over the right side only (M-20261127-106) and stay out of what
 // scrolls (M-20261127-134), in this order: Notes (open first), Schedule, Time
-// & expenses, Configurations, Attachments (M-20261127-118). No Overview tab.
-// A tab with nothing in it where nothing can be added is hidden
-// (M-20261127-143).
+// & expenses, Configurations, Attachments, Data last (M-20261127-118,
+// M-20261128-152, D-20261127-010). No Overview tab. A tab with nothing in it
+// where nothing can be added is hidden (M-20261127-143); Data holds figures,
+// not entries, so it is hidden only when the console says there is nothing
+// (same rule as a company's Data tab).
 import { useEffect, useId, useState } from "react";
+import { AccountDataTab } from "@/components/record-window/account/AccountBusiness";
 import { RecordWindowTabs, type RecordTab } from "@/components/record-window/RecordBlocks";
 import { RecordSplit } from "@/components/record-window/RecordSplit";
 import type { RecordDetail } from "@/components/useRecordDetail";
@@ -19,7 +22,7 @@ import { planRows, TicketPlanTab } from "./TicketPlanTab";
 import { TicketSide, type TicketHours } from "./TicketSide";
 import { timeTotals, TicketTimeTab } from "./TicketTimeTab";
 
-export const TICKET_TABS = ["notes", "plan", "time", "configurations", "attachments"] as const;
+export const TICKET_TABS = ["notes", "plan", "time", "configurations", "attachments", "data"] as const;
 export type TicketTab = (typeof TICKET_TABS)[number];
 
 /** The sections a tab reads. */
@@ -29,6 +32,7 @@ const READS: Record<TicketTab, readonly DetailSection[]> = {
   time: ["time", "expenses"],
   configurations: ["configurations"],
   attachments: ["attachments"],
+  data: ["stats"],
 };
 /** Read when the window opens: the first tab, the schedule's count and the hours of the fields column. */
 const AT_OPEN: readonly DetailSection[] = ["notes", "schedule", "activities", "time"];
@@ -58,12 +62,15 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
   const time = detail.section("time").page;
   const expenses = detail.section("expenses").page;
   const timeCount = counts.time !== undefined || counts.expenses !== undefined ? (counts.time ?? time?.lines.length ?? 0) + (counts.expenses ?? expenses?.lines.length ?? 0) : undefined;
+  // Data holds figures, not entries: no number beside it, hidden only when the console says there is nothing
+  const dataCount = counts.stats === 0 ? 0 : undefined;
   const tabs: RecordTab<TicketTab>[] = [
     { id: "notes", label: t("recordWindow.tabs.notes"), count: notes, canAdd: detail.can("note.add") },
     { id: "plan", label: t("recordWindow.tabs.plan"), count: planKnown ? plan.open.length : undefined, canAdd: detail.can("schedule.add") },
     { id: "time", label: t("recordWindow.tabs.time"), count: timeCount, canAdd: detail.can("time.add") || detail.can("expense.add") },
     { id: "configurations", label: t("recordWindow.tabs.configurations"), count: counts.configurations, canAdd: detail.can("configuration.add") },
     { id: "attachments", label: t("recordWindow.tabs.attachments"), count: counts.attachments, canAdd: detail.can("attachment.add") },
+    { id: "data", label: t("recordWindow.tabs.data"), ...(dataCount !== undefined ? { count: dataCount } : {}) },
   ];
   const totals = time ? timeTotals(time.lines, expenses?.lines ?? [], time.totals) : undefined;
   const hours: TicketHours | undefined = totals?.hours ? { hours: totals.hours, ...(totals.billable ? { billable: totals.billable } : {}), ...(totals.parts.B?.share !== undefined ? { share: totals.parts.B.share } : {}) } : time?.totalHours ? { hours: time.totalHours } : undefined;
@@ -85,6 +92,7 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
           {tab === "time" && <TicketTimeTab detail={detail} tz={card.tz} />}
           {tab === "configurations" && <TicketConfigurationsTab detail={detail} />}
           {tab === "attachments" && <TicketAttachmentsTab detail={detail} />}
+          {tab === "data" && <AccountDataTab detail={detail} />}
         </div>
       }
     />

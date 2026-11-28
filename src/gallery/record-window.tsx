@@ -137,6 +137,16 @@ function section(name: string): Record<string, unknown> {
     case "expenses": return { lines: expenses.map((row) => ({ ...(oldConsole ? {} : { id: row.id, start: row.start, member_ref: member(row.member), amount_value: row.amount, billing: row.billing, note: row.note }), date: dayText(row.start), member: row.member, type: row.type, amount: money(row.amount) })) };
     case "configurations": return { lines: configurations };
     case "attachments": return { lines: attachments };
+    case "stats": {
+      const months = [L("juin", "Jun"), L("juil.", "Jul"), L("août", "Aug"), L("sept.", "Sep"), L("oct.", "Oct"), L("nov.", "Nov")];
+      const hours = (values: number[]) => values.map((value, index) => ({ label: months[index]!, value, text: `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(value)} h` }));
+      return { stats: {
+        hours: hours([0.5, 1.2, 0.8, 2.1, 1.5, 1.83]),
+        types: [{ label: L("Rencontre", "Meeting"), value: 3, text: "3" }, { label: L("Gestion", "Management"), value: 1, text: "1" }, { label: L("Analyse", "Analysis"), value: 1, text: "1" }],
+        resolution: { text: L("12 j", "12 d"), detail: L("ouvert depuis le 23 oct.", "open since Oct 23") },
+        billable: [{ billing: "B", share: 72, text: "72 %" }, { billing: "NC", share: 17, text: "17 %" }, { billing: "DNB", share: 11, text: "11 %" }],
+      } };
+    }
     default: return { lines: [] };
   }
 }

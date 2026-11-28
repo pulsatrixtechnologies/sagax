@@ -97,14 +97,14 @@ describe("skin tabs", () => {
   });
 
   it("has English and French names for the rarities, the owl skins and the picker's colours", () => {
-    // [D-20261125-028] the palettes' names and the rarity tabs' labels left with their tabs; the colour row's eleven names took their place
+    // [D-20261128-027] six quick colours (was eleven); labels stay in the catalogs
     for (const key of [...Object.values(SKIN_TIER_LABEL), ...Object.values(OWL_SKIN_LABEL), ...Object.values(QUICK_COLOR_LABEL), "mascotPicker.color.custom", "mascotPicker.color.reset", "mascot.skin.title"]) {
       expect(en).toHaveProperty([key]);
       expect(fr).toHaveProperty([key]);
     }
     expect(fr["mascot.tier.epic"]).toBe("Épique");
     expect(fr["mascot.tier.legendary"]).toBe("Légendaire");
-    expect(fr["mascotPicker.color.teal"]).toBe("Sarcelle");
+    expect(fr["mascotPicker.color.green"]).toBe("Vert");
   });
 });
 

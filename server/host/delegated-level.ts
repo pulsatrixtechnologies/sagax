@@ -61,7 +61,10 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
   /** The level work `from` hands `target` comes down with, or null to keep `own`. */
   function handedDown(from: Hop | undefined, target: BotRecord, own: ApprovalMode) {
     const above = chiefAbove(from);
-    if (!from || !above) return null;
+    // Reject self-inheritance before reading source authority (a live reader
+    // that resolves delegated permissions can recurse when work returns to
+    // the Chief's own conversation).
+    if (!from || !above || from.botId === target.id || above.chief.id === target.id) return null;
     const chiefMode = deps.sourceLevel(above.chief.id, above.threadId);
     const level = delegatedApprovalMode({
       senderIsChief: true,

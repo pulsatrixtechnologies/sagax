@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   aclOutputIsOwnerOnly,
   ensureOwnerOnlyAcl,
+  icaclsExecutable,
   isOwnerOnlyProtected,
   modeRequestsOwnerOnly,
   setOwnerOnlyAclTestHooks,
@@ -50,6 +51,21 @@ describe("aclOutputIsOwnerOnly (#5258)", () => {
     expect(aclOutputIsOwnerOnly(users)).toBe(false);
     const auth = String.raw`C:\data NT AUTHORITY\Authenticated Users:(R)\n NT AUTHORITY\SYSTEM:(F)\n BUILTIN\Administrators:(F)\n DESKTOP\Ada:(F)`;
     expect(aclOutputIsOwnerOnly(auth)).toBe(false);
+  });
+});
+
+describe("icaclsExecutable (#5601)", () => {
+  it("resolves icacls.exe under SystemRoot\\System32, never a bare PATH name", () => {
+    // Verification servers seal PATH to Node only. A bare "icacls" then
+    // throws spawnSync ENOENT on the first owner-only write and the server
+    // exits before /api/health (498 Windows e2e failures on main).
+    expect(icaclsExecutable({ SystemRoot: "D:\\Windows" }).toLowerCase())
+      .toBe("d:\\windows\\system32\\icacls.exe");
+    expect(icaclsExecutable({ SYSTEMROOT: "C:\\Windows" }).toLowerCase())
+      .toBe("c:\\windows\\system32\\icacls.exe");
+    expect(icaclsExecutable({}).toLowerCase()).toBe("c:\\windows\\system32\\icacls.exe");
+    expect(icaclsExecutable({ SystemRoot: "C:\\Windows\\" })).toMatch(/icacls\.exe$/i);
+    expect(icaclsExecutable({ SystemRoot: "C:\\Windows" })).not.toMatch(/(^|[\\/])icacls$/i);
   });
 });
 

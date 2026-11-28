@@ -344,7 +344,17 @@ export class ProviderRegistry {
     } finally {
       this.forgetSnapshots();
     }
+    // Re-read now so lastSnapshots and engine-status.json record post-refresh
+    // auth (a synthetic or external sign-in + refresh must not leave the next
+    // start's known:true seed on authenticated:false). #5589
+    await this.read(instance);
     return true;
+  }
+
+  /** Persist the latest probed statuses before exit so the next start's seeds match. */
+  flushStatus(): void {
+    this.saveStatus();
+    this.status?.flush();
   }
 
   /** A driver's own installer (a managed download) first; otherwise the

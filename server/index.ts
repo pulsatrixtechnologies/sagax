@@ -39518,6 +39518,9 @@ const gracefulShutdown = createGracefulShutdown({
     () => flushAdminActivity(DATA_DIR),
     () => runtimeDeltaCoalescer.flushAll(),
     () => bus.flush(),
+    // engine-status.json is delayed 1s; flush so the next start's known:true
+    // seeds match the last probe (sign-in / refresh-models). #5589
+    () => registry.flushStatus(),
     () => closeMessageSearch(),
     // The bots and rooms files' deferred saves (#3663).
     () => flushOwnedFiles(),

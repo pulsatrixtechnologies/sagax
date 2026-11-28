@@ -600,7 +600,16 @@ struct ChatView: View {
         .task(id: current.conversationID) { await session.loadWaiting(for: current) }
         .sheet(isPresented: $choosingEngineForLimit) {
             if case let .bot(bot) = current {
-                NavigationStack { ModelMenuSheet(bot: bot, close: { choosingEngineForLimit = false }) }
+                NavigationStack {
+                    ModelMenuSheet(
+                        bot: bot,
+                        close: { choosingEngineForLimit = false },
+                        openProviders: {
+                            choosingEngineForLimit = false
+                            showingEngineSettings = true
+                        }
+                    )
+                }
             }
         }
         .fullScreenCover(isPresented: $showingEngineSettings) {

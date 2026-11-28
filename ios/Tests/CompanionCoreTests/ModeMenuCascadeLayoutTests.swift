@@ -1,6 +1,6 @@
-// #5338: on iPhone and iPad the composer's mode menu keeps its root on
-// screen; Reasoning and All models open as the system's nested menus, never
-// as a page that replaces the menu with a back row (docs/model-modes.md).
+// #5338 / #5610: on iPhone and iPad the composer's mode menu keeps its root
+// on screen; Custom and Effort open as the system's nested menus, never as a
+// page that replaces the menu with a back row (docs/model-modes.md).
 import Foundation
 import XCTest
 
@@ -19,14 +19,25 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         return String(rest[..<end])
     }
 
+    /// #5610: iPhone modes page matches DesktopModelMenu (Custom + Effort).
     func testPhoneModeMenuUsesNestedMenusNotReplacedPages() throws {
         let sheet = try source("App/Features/Chat/ModelMenuSheet.swift")
         let modes = try member(sheet, from: "private var modes: some View {")
-        XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Reasoning opens as a nested menu")
-        XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "All models opens as a nested menu")
-        XCTAssertFalse(modes.contains("panel = .reasoning"), "Reasoning must not replace the menu")
-        XCTAssertFalse(modes.contains("panel = .providers"), "All models must not replace the menu")
+        XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Effort opens as a nested menu")
+        XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "Custom opens as a nested menu")
+        XCTAssertTrue(modes.contains("Text(\"Custom\")") || modes.contains("\"Custom\""), "Custom row, not All models")
+        XCTAssertTrue(modes.contains("Text(\"Effort\")") || modes.contains("\"Effort\""), "Effort, one name")
+        XCTAssertFalse(modes.contains("Text(\"All models\")"), "no All models row on the modes root")
+        XCTAssertFalse(modes.contains("Text(\"Reasoning\")"), "no Reasoning label on the modes root")
+        XCTAssertFalse(modes.contains("Text(\"Build\")") || modes.contains("\"Build\""), "Build is no mode")
+        XCTAssertTrue(modes.contains("onManage"), "Manage models under Custom")
+        XCTAssertFalse(modes.contains("panel = .reasoning"), "Effort must not replace the menu")
+        XCTAssertFalse(modes.contains("panel = .providers"), "Custom must not replace the menu")
         XCTAssertFalse(modes.contains("pageButton"), "the cascade rows are menus, not page buttons")
+        // Custom before Effort (DesktopModelMenu / ModeMenu.tsx order)
+        let customAt = try XCTUnwrap(modes.range(of: "ComposerCascadeAllModels")?.lowerBound)
+        let effortAt = try XCTUnwrap(modes.range(of: "ComposerCascadeReasoning")?.lowerBound)
+        XCTAssertLessThan(customAt, effortAt, "Custom then Effort")
         // the composer path no longer swaps the whole list for a back panel
         let menu = try member(sheet, from: "private var menu: some View {")
         XCTAssertFalse(menu.contains("ComposerMenuPanel"), "no replaced-page panel in the composer menu")
@@ -53,10 +64,10 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
 
     func testCascadeShellLivesBesideTheSharedChrome() throws {
         let chrome = try source("App/Features/Chat/ModelMenuChrome.swift")
-        XCTAssertTrue(chrome.contains("struct ComposerCascadeAllModels"), "one shell for Custom / All models on phone and iPad")
-        XCTAssertTrue(chrome.contains("struct ComposerCascadeReasoning"), "one shell for Effort / Reasoning on phone and iPad")
+        XCTAssertTrue(chrome.contains("struct ComposerCascadeAllModels"), "one shell for Custom on phone and iPad")
+        XCTAssertTrue(chrome.contains("struct ComposerCascadeReasoning"), "one shell for Effort on phone and iPad")
         XCTAssertTrue(chrome.contains("Menu {"), "the system's nested menus")
-        XCTAssertTrue(chrome.contains("onManage"), "Manage models under Custom on iPad")
+        XCTAssertTrue(chrome.contains("onManage"), "Manage models under Custom")
         // a provider with one account skips the account level
         XCTAssertTrue(chrome.contains("ComposerModes.open"), "single-account providers open on their models")
     }

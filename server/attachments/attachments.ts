@@ -154,16 +154,21 @@ const IMAGE_MIMES: Record<string, string> = {
 
 /** Archives a person may attach: the bot gets the archive and, unpacked
  * where it works, its contents (server/attachments/attachment-archives.ts). A gzip
- * upload is a tar.gz: it is stored as .tgz. */
+ * upload is a tar.gz: it is stored as .tgz. Bot attach_file also accepts rar,
+ * bz2 and xz as plain downloads (never unpacked). */
 const ARCHIVE_MIMES: Readonly<Record<string, string>> = {
   "application/zip": ".zip",
   "application/x-zip-compressed": ".zip",
+  "application/vnd.rar": ".rar",
+  "application/x-rar-compressed": ".rar",
   "application/x-tar": ".tar",
   "application/gzip": ".tgz",
   "application/x-gzip": ".tgz",
   "application/x-gtar": ".tgz",
   "application/x-compressed-tar": ".tgz",
   "application/x-7z-compressed": ".7z",
+  "application/x-bzip2": ".bz2",
+  "application/x-xz": ".xz",
 };
 
 const ARCHIVE_EXTENSIONS = new Set(Object.values(ARCHIVE_MIMES));

@@ -551,7 +551,10 @@ describe("shared files", () => {
     expect(extensionForFileMime("application/x-tar")).toBe(".tar");
     expect(extensionForFileMime("application/gzip")).toBe(".tgz");
     expect(extensionForFileMime("application/x-7z-compressed")).toBe(".7z");
-    expect(extensionForFileMime("application/x-rar-compressed")).toBeNull();
+    expect(extensionForFileMime("application/vnd.rar")).toBe(".rar");
+    expect(extensionForFileMime("application/x-rar-compressed")).toBe(".rar");
+    expect(extensionForFileMime("application/x-bzip2")).toBe(".bz2");
+    expect(extensionForFileMime("application/x-xz")).toBe(".xz");
     expect(extensionForFileMime("application/x-msdownload")).toBeNull();
     expect(extensionForFileMime("application/octet-stream")).toBeNull();
     expect(extensionForFileMime("text/html")).toBeNull();

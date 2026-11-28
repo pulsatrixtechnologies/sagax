@@ -3,7 +3,7 @@
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
-import { claudeUserSkillsDir, claudeUserSkillsEnabled, forgetClaudeUserSkillsDir } from "../turn-settings.ts";
+import { claudeUserSkillsDir, claudeUserSkillsEnabled, forgetClaudeUserSkillsDir, mcpFromUserConfigForSpeaker } from "../turn-settings.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 import { roomSubagentModel } from "./group-member-turn-room-model.ts";
 import { dispatchedConnectorPlan } from "../connectors/turn-plan.ts";
@@ -72,6 +72,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     harnessCommands,
     idleEngines,
     languageOfPerson,
+    localPrincipalId,
     managedPolicy,
     markCancelledProviderHandshake,
     markWorkspaceUse,
@@ -240,7 +241,13 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
           botId: readyBot.id,
           ...(cwd ? { cwd } : {}),
           ...(withholdHostToolsFor(instance) ? { withholdHostTools: true } : {}),
-          mcpFromUserConfig: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax") && !managedPolicy.restrictsMcp()
+          mcpFromUserConfig: mcpFromUserConfigForSpeaker({
+            speakerPrincipalId: orgSpeakerPrincipal(readyBot, roomSpeaker),
+            localPrincipalId: localPrincipalId(),
+            claudeUserMcp: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax"),
+            inheritUserConfig: process.env.SAGAX_CLAUDE_INHERIT_USER_CONFIG === "1",
+            restrictsMcp: managedPolicy.restrictsMcp(),
+          })
         },
         speaker: roomSpeaker,
         ...(roomTurnAccess ? { access: roomTurnAccess } : {}),
@@ -305,7 +312,13 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         toolErrorCorrectiveRounds: toolErrorCorrectiveRoundsFor(cfg, process.env, { botEnabled: readyBot.loopGuard }),
         ...(() => { const networkProxy = turnNetworkProxy(threadId, readyBot.id, roomPlace); return networkProxy ? { networkProxy } : {}; })(),
         ...(integrations.browser && browserIsThePlace(roomPlan) ? { preloadBrowserTools: true } : {}),
-        mcpFromUserConfig: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax") && !managedPolicy.restrictsMcp(),
+        mcpFromUserConfig: mcpFromUserConfigForSpeaker({
+          speakerPrincipalId: orgSpeakerPrincipal(readyBot, roomSpeaker),
+          localPrincipalId: localPrincipalId(),
+          claudeUserMcp: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax"),
+          inheritUserConfig: process.env.SAGAX_CLAUDE_INHERIT_USER_CONFIG === "1",
+          restrictsMcp: managedPolicy.restrictsMcp(),
+        }),
         ...(() => {
           const userSkillsDir = claudeUserSkillsEnabled(cfg) ? claudeUserSkillsDir(DATA_DIR) : null;
           if (!claudeUserSkillsEnabled(cfg)) forgetClaudeUserSkillsDir(DATA_DIR);

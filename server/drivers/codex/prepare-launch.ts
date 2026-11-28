@@ -8,7 +8,7 @@ import { gateServer, mcpStdioServer } from "../../mcp/mcp-gate-config.ts";
 import { compactGateSearch, connectorKeptGate, gateMaySearch } from "../../mcp/mcp-gate-search.ts";
 import { agentsPreferredToolNames, withholdForConnector } from "../../mcp/agents-tool-priority.ts";
 import { codexConfigMcpServerNames, mountedMcpServerName } from "../codex-mcp-names.ts";
-import { codexHomeOf, learnedAmbientMcp } from "./ambient-mcp.ts";
+import { ambientMcpDisableArgs, codexHomeOf, learnedAmbientMcp } from "./ambient-mcp.ts";
 import { codexHostToolArgs } from "../host-tools.ts";
 import { codexSelectedProviderArgs } from "../codex-catalog.ts";
 import { networkProxyEnvironment } from "../network-proxy.ts";
@@ -235,12 +235,12 @@ export async function prepareCodexLaunch(deps: PrepareLaunchDeps, attempt: numbe
   // remote url is "invalid configuration" and kills the turn before the
   // model is asked. Such a server mounts under a name of its own.
   const declaredInCodexConfig = codexConfigMcpServerNames(env);
-  if (turn.toolScope !== undefined) {
-    // #2013: also every server an earlier launch of this account and folder
-    // reported from another layer (ambient-mcp.ts), so the selection holds
-    // without the person editing anything.
+  // #2013 / #5599: host ~/.codex MCP stays out unless this is the local
+  // operator's turn with mcpFromUserConfig. A tool selection also disables
+  // every ambient name (declared + learned) so only mounted servers remain.
+  {
     const ambient = new Set([...declaredInCodexConfig, ...learnedAmbientMcp(codexHomeOf(env), turn.cwd ?? homedir())]);
-    for (const name of ambient) appServerArgs.push("-c", `mcp_servers.${name}.enabled=false`);
+    appServerArgs.push(...ambientMcpDisableArgs(turn, ambient));
   }
   for (const [name, server] of Object.entries(turn.integrations?.custom ?? {})) {
     if (!("url" in server) && isSagaxWorkplaceProxy(name, server)) {

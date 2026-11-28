@@ -268,13 +268,12 @@ export async function createClaudeInstance(
     const access = scope.access?.via === "subscription" ? scope.access : undefined;
     const env = environment(undefined, access);
     const args: string[] = [];
-    if (!inheritsUserConfig(env)) {
-      // a turn keeping its claude.ai connectors drops --strict-mcp-config too
-      const strict = !scope.mcpFromUserConfig && !scope.claudeAiConnectors;
-      if (strict && claudeCliSupports(cliVersion, "--strict-mcp-config")) args.push("--strict-mcp-config");
-      if (claudeCliSupports(cliVersion, "--setting-sources")) args.push("--setting-sources", "project");
-      if (!scope.mcpFromUserConfig && !scope.claudeAiConnectors) env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
-    }
+    // Host MCP only when the scope asked (local operator turn); inherit env
+    // alone must not skip isolation for a member (#5599).
+    const strict = !scope.mcpFromUserConfig && !scope.claudeAiConnectors;
+    if (strict && claudeCliSupports(cliVersion, "--strict-mcp-config")) args.push("--strict-mcp-config");
+    if (claudeCliSupports(cliVersion, "--setting-sources")) args.push("--setting-sources", "project");
+    if (!scope.mcpFromUserConfig && !scope.claudeAiConnectors) env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
     if (claudeCliSupports(cliVersion, "--plugin-dir")) for (const dir of scope.pluginDirs ?? []) args.push("--plugin-dir", dir);
     const listed = (await probeClaudeCommands({ cli: config.cli, args, env, cwd: scope.cwd ?? homedir() }))
       .filter((command) => !CLAUDE_UNUSED_COMMANDS.has(command.name));

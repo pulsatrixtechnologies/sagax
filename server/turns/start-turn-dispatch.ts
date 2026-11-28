@@ -4,7 +4,7 @@
 import { resolveClaudeSubagentModel } from "../../shared/claude-subagent-model.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
-import { claudeUserSkillsDir, claudeUserSkillsEnabled, forgetClaudeUserSkillsDir } from "../turn-settings.ts";
+import { claudeUserSkillsDir, claudeUserSkillsEnabled, forgetClaudeUserSkillsDir, mcpFromUserConfigForSpeaker } from "../turn-settings.ts";
 import { deferConnectorsPatch } from "./defer-connectors-patch.ts";
 import { keepHubRows } from "./turn-connectors.ts";
 import { dispatchedConnectorPlan } from "../connectors/turn-plan.ts";
@@ -47,6 +47,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     harnessCommands,
     holdBootEngineSlot,
     languageOfPerson,
+    localPrincipalId,
     managedPolicy,
     mcpCallTimeoutMinutes,
     messageFileRootsForThread,
@@ -101,7 +102,13 @@ export function createDispatchStartTurn(host: StartTurnHost) {
           botId: state.bot.id,
           ...(state.cwd ? { cwd: state.cwd } : {}),
           ...(withholdHostToolsFor(state.instance) ? { withholdHostTools: true } : {}),
-          mcpFromUserConfig: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax") && !managedPolicy.restrictsMcp()
+          mcpFromUserConfig: mcpFromUserConfigForSpeaker({
+            speakerPrincipalId: orgSpeakerPrincipal(state.bot, state.speaker),
+            localPrincipalId: localPrincipalId(),
+            claudeUserMcp: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax"),
+            inheritUserConfig: process.env.SAGAX_CLAUDE_INHERIT_USER_CONFIG === "1",
+            restrictsMcp: managedPolicy.restrictsMcp(),
+          })
         },
         speaker: state.speaker,
         ...(turnAccess ? { access: turnAccess } : {})
@@ -233,7 +240,13 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // goes through it only when the Workspace is fixed there.
       ...(() => { const networkProxy = state.turnAuto?.auto ? undefined : turnNetworkProxy(state.threadId, state.bot.id, state.turnPlace); return networkProxy ? { networkProxy } : {}; })(),
       ...(state.integrations.browser && browserIsThePlace(state.plan) ? { preloadBrowserTools: true } : {}),
-      mcpFromUserConfig: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax") && !managedPolicy.restrictsMcp(),
+      mcpFromUserConfig: mcpFromUserConfigForSpeaker({
+        speakerPrincipalId: orgSpeakerPrincipal(state.bot, state.speaker),
+        localPrincipalId: localPrincipalId(),
+        claudeUserMcp: claudeUserMcpEnabled(cfg, IDENTITY.kind === "perspicax"),
+        inheritUserConfig: process.env.SAGAX_CLAUDE_INHERIT_USER_CONFIG === "1",
+        restrictsMcp: managedPolicy.restrictsMcp(),
+      }),
       ...(() => {
         const userSkillsDir = claudeUserSkillsEnabled(cfg) ? claudeUserSkillsDir(DATA_DIR) : null;
         if (!claudeUserSkillsEnabled(cfg)) forgetClaudeUserSkillsDir(DATA_DIR);

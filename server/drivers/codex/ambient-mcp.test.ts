@@ -3,9 +3,34 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { disableMcpTables, fixAmbientMcp, forgetAmbientMcp, learnAmbientMcp, learnedAmbientMcp, resetAmbientMcpForTests } from "./ambient-mcp.ts";
+import { ambientMcpDisableArgs, disableMcpTables, fixAmbientMcp, forgetAmbientMcp, learnAmbientMcp, learnedAmbientMcp, resetAmbientMcpForTests } from "./ambient-mcp.ts";
 
 afterEach(() => resetAmbientMcpForTests());
+
+describe("ambient Codex MCP disable args (#5599)", () => {
+  const host = ["notes", "calendar"];
+
+  it("disables host config.toml MCP when mcpFromUserConfig is false or absent, even without toolScope", () => {
+    expect(ambientMcpDisableArgs({}, host)).toEqual([
+      "-c", "mcp_servers.notes.enabled=false",
+      "-c", "mcp_servers.calendar.enabled=false",
+    ]);
+    expect(ambientMcpDisableArgs({ mcpFromUserConfig: false }, host)).toEqual([
+      "-c", "mcp_servers.notes.enabled=false",
+      "-c", "mcp_servers.calendar.enabled=false",
+    ]);
+  });
+
+  it("leaves ambient enabled for the operator turn that asked, without toolScope", () => {
+    expect(ambientMcpDisableArgs({ mcpFromUserConfig: true }, host)).toEqual([]);
+  });
+
+  it("still disables ambient under a tool selection, even when mcpFromUserConfig is true", () => {
+    expect(ambientMcpDisableArgs({ mcpFromUserConfig: true, toolScope: { allow: ["native:*"] } }, ["notes"])).toEqual([
+      "-c", "mcp_servers.notes.enabled=false",
+    ]);
+  });
+});
 
 describe("ambient Codex MCP servers (#2013)", () => {
   it("learns each new name once per account and folder, and forgets on request", () => {

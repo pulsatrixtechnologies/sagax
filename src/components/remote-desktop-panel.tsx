@@ -5,7 +5,7 @@ import { CalendarClock, CalendarDays, Globe, ImageOff, Loader2, Monitor, Plus, X
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { usePageVisible } from "@/lib/page-visible";
-import { isRemoteScreenshotContention, remoteScreenshotSource } from "@/lib/remote-desktop";
+import { isRemoteScreenshotContention, localVmScreenshotSource, remoteScreenshotSource } from "@/lib/remote-desktop";
 import type { Routine } from "@/lib/routines";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { api, ApiError, useStore, type Bot } from "@/state/store";
@@ -82,6 +82,8 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
   const previewBusy = useRef(bot.busy);
   useEffect(() => { previewBusy.current = bot.busy; }, [bot.busy]);
   const [creatingRoutine, setCreatingRoutine] = useState(false);
+  // The host runs this bot on its Local VM: preview, control and viewer all go to that desktop, not the cloud computer.
+  const localVm = bot.computer === "vm";
   // A desktop paired to another host watches the bot's desktop, or — to sign
   // in where the bot works — its built-in browser, through the same relay.
   const [view, setView] = useState<"desktop" | "browser">("desktop");
@@ -110,7 +112,7 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
     setFrame(null);
     setPreviewPending(true);
     setPreviewUnavailable(false);
-  }, [bot.id]);
+  }, [bot.id, localVm]);
 
   useEffect(() => {
     const viewer = window.ogb?.desktopViewer;
@@ -141,11 +143,12 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
       requestRunning = true;
       retryDelay = null;
       try {
-        const source = remoteScreenshotSource(await api(`/api/bots/${bot.id}/computer/screenshot`, {
+        const shot = await api(`/api/bots/${bot.id}/${localVm ? "local-computer" : "computer"}/screenshot`, {
           method: "POST",
           body: "{}",
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]),
-        }));
+        });
+        const source = localVm ? localVmScreenshotSource(shot) : remoteScreenshotSource(shot);
         if (!controller.signal.aborted && source) {
           setFrame(source);
           setPreviewUnavailable(false);
@@ -178,20 +181,32 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [bot.id, pageVisible, viewerOpen, pending, view]);
+  }, [bot.id, localVm, pageVisible, viewerOpen, pending, view]);
 
   const open = async () => {
     setPending(true);
     setError(null);
     let tookControl = false;
+    // Set when another view holds the Local VM: this attempt opened nothing, so it must not close that view's viewer.
+    let heldElsewhere = false;
+    const controlLeaseId = crypto.randomUUID();
     try {
       if (!window.ogb?.desktopViewer) throw new Error("The desktop viewer is unavailable in this build");
-      await api(`/api/bots/${bot.id}/computer/control`, {
+      const target = !localVm && bot.cloudBackend === "vps" ? `vps/${bot.id}` : undefined;
+      const take = await api(`/api/bots/${bot.id}/computer/control`, {
         method: "POST",
-        body: JSON.stringify({ action: "take" }),
-      });
-      tookControl = true;
-      const joined = await api(`/api/bots/${bot.id}/computer/join`, {
+        body: JSON.stringify({ action: "take", controlLeaseId, ...(target ? { target } : {}) }),
+      }) as { owned?: boolean };
+      tookControl = take.owned !== false;
+      let joinPath = "computer/join";
+      if (localVm) {
+        if (take.owned === false) {
+          heldElsewhere = true;
+          throw new Error("Someone is already controlling this desktop in another view.");
+        }
+        joinPath = `local-computer/join?${new URLSearchParams({ controlLeaseId })}`;
+      }
+      const joined = await api(`/api/bots/${bot.id}/${joinPath}`, {
         method: "POST",
         body: "{}",
       });
@@ -205,13 +220,15 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
       if (tookControl) {
         await api(`/api/bots/${bot.id}/computer/control`, {
           method: "POST",
-          body: JSON.stringify({ action: "release" }),
+          body: JSON.stringify({ action: "release", controlLeaseId }),
         }).catch(() => {});
       }
-      await api(`/api/bots/${bot.id}/computer/viewer-close`, {
-        method: "POST",
-        body: "{}",
-      }).catch(() => {});
+      if (!heldElsewhere) {
+        await api(`/api/bots/${bot.id}/computer/viewer-close`, {
+          method: "POST",
+          body: "{}",
+        }).catch(() => {});
+      }
       setError(readableError(cause));
     } finally {
       setPending(false);
@@ -224,7 +241,7 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
         <div>
           <div className="text-[14px] font-medium text-ink">{bot.name}&apos;s computer</div>
           <div className="mt-0.5 text-[11px] text-ink-secondary">
-            {bot.cloudBackend === "vps" ? "Self-hosted VPS" : "Cloud desktop"}
+            {localVm ? t("vm.dest.vm") : bot.cloudBackend === "vps" ? "Self-hosted VPS" : "Cloud desktop"}
           </div>
         </div>
         <div className="flex items-center gap-1">

@@ -51,6 +51,7 @@ import {
   type SkillListing,
   type StagedSkillWrite,
 } from "../skills/skills.ts";
+import { setNativeSkillEnabled } from "../skills/native-skill-choices.ts";
 import type { BotRecord } from "../store.ts";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
 import { permissionRefusal, type PermissionKey } from "../../shared/permissions.ts";
@@ -307,6 +308,17 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
     if (m && method === "PATCH") {
       const parsed = z.object({ enabled: z.boolean() }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "enabled must be true or false" });
+      const bot = store.bot(m[1]);
+      if (bot && listNativeBotSkills) {
+        const natives = listNativeBotSkills(bot, bot.threadId);
+        if (natives.some((skill) => skill.name === m![2])) {
+          const result = setNativeSkillEnabled(bot.id, m[2]!, parsed.data.enabled);
+          if ("error" in result) return json(res, 409, { error: result.error });
+          const skill = listNativeBotSkills(bot, bot.threadId).find((entry) => entry.name === m![2]);
+          if (!skill) return json(res, 404, { error: "no such skill" });
+          return json(res, 200, { skill });
+        }
+      }
       const result = setSkillEnabled(m[1]!, m[2]!, parsed.data.enabled);
       if ("error" in result) return json(res, 404, { error: result.error });
       return json(res, 200, { skill: result });

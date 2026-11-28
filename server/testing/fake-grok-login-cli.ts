@@ -9,7 +9,7 @@
 // the code), evil (a page on another host), expired, denied, crash,
 // no-credential (exits 0 without signing in), old (no --device-auth),
 // ignore-term (waits and ignores SIGTERM).
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 const home = process.env.HOME;
@@ -55,6 +55,10 @@ if (args.join(" ") === "--version") {
     if (mode === "ignore-term") process.on("SIGTERM", () => {});
     setInterval(() => {}, 1000);
   }
+} else if (args.join(" ") === "logout") {
+  rmSync(join(grokHome, "auth.json"), { force: true });
+  process.stderr.write("Signed out of Grok.\n");
+  process.exit(0);
 } else {
   process.stderr.write("Unsupported offline fixture command.\n");
   process.exitCode = 2;

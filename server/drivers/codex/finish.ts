@@ -205,7 +205,7 @@ try {
   // Reassert current bot instructions on the retained app-server too,
   // on start AND resume so Codex owns their lifetime through compaction.
   // Removed bot rules are cleared without dropping native configured rules.
-  const selection = s.config.managed
+  const selection: { model: string | null | undefined; modelProvider: string | null; serviceTier?: string } = s.config.managed
     ? { model: turn.model, modelProvider: "openmaus_company" }
     : s.config.authMode === "chatgpt-plan"
       ? { model: turn.model, modelProvider: "openai_chatgpt_plan" }
@@ -358,6 +358,7 @@ try {
       // sent another; back on Default, the harness gives a thread that
       // holds a level a new thread instead of resuming it (server/index.ts).
       ...(turn.effort ? { effort: turn.effort } : {}),
+      ...(selection.serviceTier ? { serviceTierForTurn: selection.serviceTier } : {}),
     });
   };
   // Codex starts MCP with the thread and does not wait before sampling

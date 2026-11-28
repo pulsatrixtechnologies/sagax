@@ -9,6 +9,7 @@ import { acpWrittenFiles, filesField } from "../../threads/thread-files.ts";
 import { acpLateToolInput, acpToolEndEvents } from "./tool-items.ts";
 import { allocUnkeyedToolSeq, nextUnkeyedToolId, trackRunningTool } from "./helpers.ts";
 import { noteTurnActivity, noteTurnShown } from "./turn-latency.ts";
+import { advertisedCommands } from "./steer.ts";
 import type { AcpSession, AcpSupport, AcpTurn } from "./types.ts";
 
 export type StreamHandlerDeps = {
@@ -51,9 +52,11 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
           if (msg.method !== "session/update") return;
           const p = msg.params ?? {};
           if (p._meta?.isReplay === true) return;
-          const current = getSession().current;
+          const session = getSession();
+          session.commands = advertisedCommands(p.update) ?? session.commands;
+          const current = session.current;
           if (support.modelVariants && p.update?.sessionUpdate === "config_option_update") {
-            if (current && !current.state.settled && getSession().sessionId && p.sessionId === getSession().sessionId) current.receiveModelVariants(p.update);
+            if (current && !current.state.settled && session.sessionId && p.sessionId === session.sessionId) current.receiveModelVariants(p.update);
             return;
           }
           if (current && ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"].includes(p.update?.sessionUpdate)) {
@@ -64,6 +67,7 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
           }
           if (!current || !current.state.promptSent) return;
           const u = p.update ?? {};
+          if (u.sessionUpdate === "agent_message_chunk" && typeof u.content?.text === "string" && current.steering?.swallow(u.content.text)) return;
           const finished = u.status === "completed" || u.status === "failed";
           // A mail call's name and arguments, kept until it ends, so a vendor
           // 403 on another mailbox can say to retry on /me (#1943).

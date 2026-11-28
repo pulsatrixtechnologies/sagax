@@ -21,7 +21,17 @@ export function skillActions(a: SkillRowActions, skill: ManagedSkill): SkillActi
   const items: SkillAction[] = [
     { id: "open", icon: <Eye size={14} />, label: t("botPanel.skills.open"), run: () => openSkill(skill) },
   ];
-  if (!skillWrites || skill.origin === "native") return items;
+  if (!skillWrites) return items;
+  if (skill.origin === "native") {
+    items.push({
+      id: "toggle",
+      icon: <Power size={14} />,
+      label: t(skill.enabled ? "connectApps.skill.turnOff" : "connectApps.skill.turnOn"),
+      disabled: busy,
+      run: () => void toggle(skill),
+    });
+    return items;
+  }
   if (changedAfterReview(skill)) {
     items.push({ id: "review", icon: <FileDiff size={14} />, label: t("botPanel.skills.reviewChanges"), run: () => reviewSkill(skill) });
   }

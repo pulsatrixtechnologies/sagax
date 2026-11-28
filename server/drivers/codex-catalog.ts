@@ -12,6 +12,7 @@ import { qualifiedModelLabel } from "../contracts.ts";
 import { engineStartGate } from "../engines/engine-start-gate.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { codexHome } from "./codex-identity.ts";
+import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { codexLocalProviderArgs, mergeLocalInject } from "./local-inject.ts";
 import { parseModelEffortFacts } from "../../shared/model-capabilities.ts";
 
@@ -36,8 +37,6 @@ export const STATIC_CODEX_MODELS: ModelCatalog = {
  *  so a user's local `model_provider = "omlx"` does not swallow GPT-5.6. */
 export const OFFICIAL_CODEX_PROVIDER = "openai";
 
-const SEP = "::";
-const MODEL_ID = /^[\w][\w./:+-]*$/;
 const PROVIDER_ID = /^[a-z][a-z0-9_-]*$/i;
 
 export function encodeCodexSelection(provider: string, model: string): string {
@@ -47,6 +46,7 @@ export function encodeCodexSelection(provider: string, model: string): string {
 export function decodeCodexSelection(id: string | null | undefined): {
   model: string | null;
   modelProvider: string | null;
+  serviceTier?: string;
 } {
   if (!id) return { model: null, modelProvider: null };
   const sep = id.indexOf(SEP);
@@ -56,7 +56,10 @@ export function decodeCodexSelection(id: string | null | undefined): {
   // Every official app-server picker row has a bare id. Custom providers are
   // always provider-qualified above, so a newly released cloud model must not
   // silently fall through to the user's configured local provider.
-  return { model: id, modelProvider: MODEL_ID.test(id) ? OFFICIAL_CODEX_PROVIDER : null };
+  if (!MODEL_ID.test(id)) return { model: id, modelProvider: null };
+  const tiered = codexTierOf(id);
+  if (tiered) return { model: tiered.model, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier: tiered.tier };
+  return { model: id, modelProvider: OFFICIAL_CODEX_PROVIDER };
 }
 
 /** Starts Codex on the chosen model's provider: codex-cli refuses a turn
@@ -72,9 +75,30 @@ interface CodexAppServerModel {
   displayName?: unknown;
   hidden?: unknown;
   isDefault?: unknown;
+  serviceTiers?: unknown;
+  defaultServiceTier?: unknown;
   /** `[{ reasoningEffort, description }]` (codex model/list, 2026-10-13). */
   supportedReasoningEfforts?: unknown;
   defaultReasoningEffort?: unknown;
+}
+
+const FAST_TIER = /fast/i;
+
+/** Non-default fast tiers the model advertises (e.g. Fast, Ultrafast). */
+function fastTiers(row: CodexAppServerModel): Array<{ id: string; name: string }> {
+  if (!Array.isArray(row.serviceTiers)) return [];
+  const tiers: Array<{ id: string; name: string }> = [];
+  const seen = new Set<string>();
+  for (const tier of row.serviceTiers) {
+    if (!tier || typeof tier !== "object") continue;
+    const { id, name } = tier as { id?: unknown; name?: unknown };
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (typeof id !== "string" || !trimmedName || !FAST_TIER.test(trimmedName) || !PROVIDER_ID.test(id)) continue;
+    if (id === row.defaultServiceTier || seen.has(id)) continue;
+    seen.add(id);
+    tiers.push({ id, name: trimmedName });
+  }
+  return tiers;
 }
 
 /** Ask the installed Codex CLI for the ChatGPT model catalog it can actually
@@ -165,17 +189,27 @@ export function readCodexAppServerModelCatalog(
 
         const options: ModelCatalog["options"] = [];
         const seen = new Set<string>();
+        const seenOptions = new Set<string>();
         let defaultModel: string | null = null;
         for (const row of models) {
-          if (row.hidden === true || typeof row.id !== "string" || !MODEL_ID.test(row.id) || seen.has(row.id)) continue;
+          if (row.hidden === true || typeof row.id !== "string" || !MODEL_ID.test(row.id) || seenOptions.has(row.id)) continue;
           seen.add(row.id);
+          seenOptions.add(row.id);
           const efforts = parseModelEffortFacts(row.supportedReasoningEfforts, row.defaultReasoningEffort);
-          options.push({
-            id: row.id,
-            label: typeof row.displayName === "string" && row.displayName.trim() ? row.displayName : row.id,
+          const label = typeof row.displayName === "string" && row.displayName.trim() ? row.displayName : row.id;
+          const meta = {
             ...(efforts.effortLevels ? { effortLevels: [...efforts.effortLevels] } : {}),
             ...(efforts.defaultEffort ? { defaultEffort: efforts.defaultEffort } : {}),
-          });
+          };
+          options.push({ id: row.id, label, ...meta });
+          if (!TIERED_ID.test(row.id)) {
+            for (const tier of fastTiers(row)) {
+              const tierId = `${row.id}+${tier.id}`;
+              if (seenOptions.has(tierId)) continue;
+              seenOptions.add(tierId);
+              options.push({ id: tierId, label: `${label} · ${tier.name}`, ...meta });
+            }
+          }
           if (row.isDefault === true) defaultModel = row.id;
         }
         if (!options.length) {

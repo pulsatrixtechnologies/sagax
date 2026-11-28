@@ -420,6 +420,17 @@ async function applySetting(
   }
 }
 
+/** hermes-agent's ACP `/steer` answers with one of these lines. */
+const HERMES_STEER_ANSWERS = [
+  ["⏩ Steer queued for the active turn:", "accepted"],
+  ["No active turn — queued for the next turn.", "accepted"],
+  ["⚠️ Steer failed:", "refused"],
+] as const;
+
+export function hermesSteerAnswer(chunk: string): "accepted" | "refused" | null {
+  return HERMES_STEER_ANSWERS.find(([line]) => chunk.startsWith(line))?.[1] ?? null;
+}
+
 const support: AcpSupport = {
   driverKind: "hermesAgent",
   displayName: "Hermes",
@@ -449,6 +460,8 @@ const support: AcpSupport = {
     apiKey: true,
   },
   spawnArgs: () => ["acp"],
+  // hermes-agent's ACP `/steer` hands text to the running turn.
+  steer: { command: "steer", answer: hermesSteerAnswer },
   // Organization server: no shell, file, web, browser, code, subagent,
   // memory or skill tool of Hermes's own (server/drivers/host-tools.ts;
   // verified on 0.21.5 with scripts/verify/dev/verify-org-host-tools.ts).

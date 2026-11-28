@@ -742,6 +742,7 @@ import {
   readNativeSkillFile,
   type NativeSkill,
 } from "./skills/native-skills.ts";
+import { isNativeSkillEnabled } from "./skills/native-skill-choices.ts";
 import { newBotDefaultsSchema } from "./bots/new-bot-defaults.ts";
 import { greetingLanguage, seedGreetingPatches } from "./bots/new-bot-greeting.ts";
 import { SoloGoals, soloGoalSystemPrompt } from "./solo-goal.ts";
@@ -10161,7 +10162,8 @@ function listNativeSkillsForTurn(
   });
 }
 const listNativeBotSkills = (bot: BotRecord, threadId: string) =>
-  listNativeSkillsForTurn(bot, threadId).map(nativeSkillListing);
+  listNativeSkillsForTurn(bot, threadId).map((skill) =>
+    nativeSkillListing(skill, { enabled: isNativeSkillEnabled(bot.id, skill.name) }));
 const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
   const own = readSkillFile(bot.id, name);
   if (own !== null) return own;

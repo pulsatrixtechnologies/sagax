@@ -2,7 +2,8 @@
 import { TurnNotStartedError } from "../../contracts.ts";
 import type { SendTurnInput } from "../../contracts.ts";
 import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
-import { ACP_CANCEL_GRACE_MS } from "./constants.ts";
+import { ACP_CANCEL_GRACE_MS, promptIdleTimeoutMs } from "./constants.ts";
+import { turnSteering } from "./steer.ts";
 import type { AcpAskFinish, AcpTurn } from "./types.ts";
 import { SessionModelControls } from "./session-model-controls.ts";
 import { establishAcpTurn } from "./turn-establish.ts";
@@ -97,6 +98,14 @@ export function createSendTurn(deps: SendTurnDeps) {
           stopQuietWatch: null,
           flushAssistantText,
           receiveModelVariants,
+          steering: support.steer && turnSteering(support.steer, {
+            open: () => state.promptSent && !state.settled && !state.stopped && !session.closing,
+            commands: () => session.commands,
+            initializeResult: () => session.initResult,
+            env: spawnEnv,
+            prompt: (text) => request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] }, undefined, undefined, promptIdleTimeoutMs()),
+            extension: (method, text) => request(method, { sessionId: session.sessionId, prompt: [{ type: "text", text }] }, 30_000),
+          }),
         };
 
         const interrupt = () => {

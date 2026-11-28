@@ -20,9 +20,13 @@ const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", des
 // under it.
 const modelSelectionText = (selection: ModelSelection) =>
   `${selection.auto ? "Auto, on " : ""}${selection.instanceId}/${selection.model}${selection.variant ? ` (variant ${selection.variant})` : " (no variant)"}${selection.effort ? ` (effort ${selection.effort})` : ""}`;
+/** One setup may edit a whole team at once (a model switch, an added rule), but each new bot still needs a close review. */
+const MAX_SETUP_BOTS = 40;
+const MAX_NEW_BOTS = 8;
 const fieldsSchema = z.object({
   chiefOfStaff: z.boolean().optional(),
   name: z.string().optional(), title: z.string().optional(), description: z.string().optional(), soul: z.string().optional(),
+  soulAppend: z.string().trim().min(1).optional(),
   cwd: z.string().optional(),
   section: z.string().trim().max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials").optional(),
   modelSelection: z.object({ instanceId: z.string().trim().min(1), model: z.string().trim().min(1), effort: z.string().optional(), variant: z.string().optional(), auto: z.boolean().optional() }).strict().optional(),
@@ -33,7 +37,7 @@ const planSchema = z.object({
   operations: z.array(z.discriminatedUnion("action", [
     z.object({ action: z.literal("create"), key: z.string().trim().min(1).max(80), fields: fieldsSchema }).strict(),
     z.object({ action: z.literal("update"), botId: z.string().min(1).max(128), fields: fieldsSchema }).strict(),
-  ])).min(1).max(24),
+  ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
 }).strict();
 
 /** A plan a bot that is not a Primary Bot may ask for: one new bot in its own
@@ -217,7 +221,7 @@ export class TeamSetupRequestService {
   }
 
   private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord): TeamSetupFields {
-    const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, ...profile } = input;
+    const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
     if (!parsed.ok) throw new TeamSetupError(parsed.error);
@@ -312,12 +316,33 @@ export class TeamSetupRequestService {
     for (const operation of parsed.data.operations) {
       const key = operation.action === "create" ? `create:${operation.key}` : `update:${operation.botId}`;
       const previous = combined.get(key);
-      combined.set(key, { ...operation, fields: { ...previous?.fields, ...operation.fields } });
+      if (operation.fields.soul !== undefined && operation.fields.soulAppend !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
+      // Repeated added rules for one bot all land, in order; any other repeated field keeps its last value.
+      const soulAppend = [previous?.fields.soulAppend, operation.fields.soulAppend].filter(Boolean).join("\n\n") || undefined;
+      combined.set(key, { ...operation, fields: { ...previous?.fields, ...operation.fields, soulAppend } });
     }
-    if (combined.size > 8) throw new TeamSetupError("Review at most eight bots in one setup");
-    const operations: TeamSetupOperation[] = [...combined.values()].map((operation) => {
+    const entries = [...combined.values()];
+    if (entries.filter((operation) => operation.action === "create").length > MAX_NEW_BOTS) {
+      throw new TeamSetupError(`Review at most ${MAX_NEW_BOTS} new bots in one setup`);
+    }
+    const operations: TeamSetupOperation[] = entries.map((operation) => {
       const target = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
-      const fields = this.fields({ ...operation.fields, section: operation.fields.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined);
+      const { soulAppend, ...requested } = operation.fields;
+      if (soulAppend !== undefined) {
+        if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
+        if (requested.soul !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
+        // A bot this Primary Bot may not change is never read here; validate() refuses it.
+        const covered = this.options.canAccessTeam(chief, target?.section, target?.sectionId) || Boolean(target && this.options.covers?.(chief, target));
+        if (target && !target.hidden && covered && (!this.options.sameOwner || this.options.sameOwner(chief, target))) {
+          // Re-saving runs the whole text through redaction; never let an added rule rewrite what the bot already had.
+          // Check the joined text: an added rule can complete a pattern that starts in the existing instructions.
+          const kept = (target.soul ?? "").trimEnd();
+          const joined = kept ? `${kept}\n\n${soulAppend}` : soulAppend;
+          if (!redactSecretsInText(joined).startsWith(kept)) throw new TeamSetupError(`@${target.name}'s instructions hold credential-like text; change them with a full soul instead`);
+          requested.soul = joined;
+        }
+      }
+      const fields = this.fields({ ...requested, section: requested.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined);
       // A Primary Bot on Auto creates its specialists on Auto (the card
       // reads "Auto, on <engine/model>"); the model it named stays the base.
       if (operation.action === "create" && chief.modelSelection.auto === true && fields.modelSelection) {

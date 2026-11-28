@@ -31,6 +31,14 @@ describe("custom MCP registry", () => {
     });
   });
 
+  it("takes a command entry that names its stdio transport, and stores it as before", () => {
+    const plain = parseMcpServerMutation("notes", { command: "npx", args: ["-y", "notes-mcp"] });
+    expect(parseMcpServerMutation("notes", { type: "stdio", command: "npx", args: ["-y", "notes-mcp"] })).toEqual(plain);
+    expect(parseStoredMcpServer("notes", { type: "stdio", command: "npx" })).toEqual(parseStoredMcpServer("notes", { command: "npx" }));
+    expect(parseMcpServerMutation("notes", { type: "local", command: "npx" })).toMatchObject({ ok: false });
+    expect(parseMcpServerMutation("notes", { type: "stdio", url: "https://x.example/mcp" })).toMatchObject({ ok: false });
+  });
+
   it("keeps a bot-owned server for that bot only, and lists the bot id", () => {
     expect(parseStoredMcpServer("blender", { command: "python3", bot: "iris" })).toEqual({
       ok: true,
@@ -442,6 +450,32 @@ describe("custom MCP environment names (port de OpenMausBot #2865)", () => {
     }
     expect(isReservedMcpEnvEntry("ELECTRON_RUN_AS_NODE", "1")).toBe(false);
     expect(isReservedMcpEnvEntry("NOTES_TOKEN", "x")).toBe(false);
+  });
+});
+
+describe("a web connection that is one bot's own", () => {
+  const BOT = "8c7d0a1e-1111-4222-8333-444455556666";
+  const linear = { type: "http", url: "https://mcp.linear.app/mcp", headers: { Authorization: "Bearer k" }, bot: BOT };
+
+  it("keeps the bot it is for, lists it, and keeps it through an edit that does not mention it", () => {
+    const stored = parseStoredMcpServer("linear_ada", linear);
+    expect(stored).toEqual({ ok: true, server: { type: "http", url: "https://mcp.linear.app/mcp", headers: { Authorization: "Bearer k" }, enabled: true, bot: BOT } });
+    if (!stored.ok) throw new Error("unreachable");
+    expect(listMcpServers({ linear_ada: linear })).toEqual([expect.objectContaining({ name: "linear_ada", bot: BOT })]);
+    expect(parseMcpServerMutation("linear_ada", { type: "http", url: "https://mcp.linear.app/mcp", headers: { Authorization: true } }, stored.server))
+      .toMatchObject({ ok: true, server: { bot: BOT } });
+    expect(parseStoredMcpServer("linear_ada", { ...linear, bot: "../x" }).ok).toBe(false);
+  });
+
+  it("starts only for that bot", async () => {
+    const { customMcpServers } = await import("../config.ts");
+    const cfg = { mcpServers: { linear_ada: linear, shared: { type: "http", url: "https://b.example/mcp" } } } as never;
+    expect(Object.keys(customMcpServers(cfg, undefined, BOT))).toEqual(["linear_ada", "shared"]);
+    expect(Object.keys(customMcpServers(cfg, undefined, "someone-else"))).toEqual(["shared"]);
+  });
+
+  it("an sse connection can be one bot's own too", () => {
+    expect(parseStoredMcpServer("s", { type: "sse", url: "https://s.example/sse", bot: BOT })).toMatchObject({ ok: true, server: { type: "sse", bot: BOT } });
   });
 });
 

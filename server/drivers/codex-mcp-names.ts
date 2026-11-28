@@ -34,6 +34,15 @@ export function codexConfigMcpServerNames(env: Record<string, string | undefined
   }
 }
 
+/** Disable literal config keys before mounting per-turn servers. Codex splits CLI paths at every dot. */
+export function codexMcpDisableArgs(names: ReadonlySet<string>): string[] {
+  if ([...names].some((name) => !/^[A-Za-z0-9_-]+$/.test(name))) {
+    const tables = [...names].map((name) => `${JSON.stringify(name)} = { enabled = false }`).join(", ");
+    return ["-c", `mcp_servers={ ${tables} }`];
+  }
+  return [...names].flatMap((name) => ["-c", `mcp_servers.${name}.enabled=false`]);
+}
+
 /** The name to mount a custom server under: its own, unless the user's Codex
  * config already has a server by that name. */
 export function mountedMcpServerName(name: string, taken: ReadonlySet<string>): string {

@@ -35,6 +35,8 @@ export interface StoredRemoteMcpServer extends RemoteMcpSpec {
   resultBudget?: number;
   disabledTools?: string[];
   source?: string;
+  /** The id of the bot this connection is for: only that bot reaches it. Absent: every bot's. */
+  bot?: string;
 }
 export type StoredMcpServer = StoredStdioMcpServer | StoredRemoteMcpServer;
 
@@ -61,6 +63,7 @@ export interface RemoteMcpServerListing {
   oauth?: { clientId: string; scopes: string[]; clientSecretConfigured: boolean };
   disabledTools?: string[];
   source?: string;
+  bot?: string;
 }
 export type McpServerListing = StdioMcpServerListing | RemoteMcpServerListing;
 
@@ -176,6 +179,8 @@ function urlError(value: string): string | null {
 const BOT_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 
 const stdioEntrySchema = z.object({
+  /** Optional, as other MCP clients write it; a command always runs over stdio, so it is not stored. */
+  type: z.literal("stdio").optional(),
   command: z.string().trim().min(1).max(1_024),
   args: z.array(z.string().max(4_096)).max(MAX_ARGS).optional(),
   env: z.record(z.string(), z.string().max(16_384)).optional(),
@@ -214,6 +219,7 @@ const remoteEntrySchema = z.object({
   resultBudget: resultBudgetSchema.optional(),
   disabledTools: disabledToolsSchema.optional(),
   source: sourceSchema.optional(),
+  bot: z.string().regex(BOT_ID).optional(),
 }).strict();
 
 const remoteMutationSchema = remoteEntrySchema.extend({
@@ -384,7 +390,7 @@ function parseStdio(raw: unknown, mutation: boolean, existing?: StoredMcpServer)
 }
 
 function botFor(value: string | undefined, mutation: boolean, existing?: StoredMcpServer): { bot?: string } {
-  const bot = value ?? (mutation && existing && !isRemoteMcpServer(existing) ? existing.bot : undefined);
+  const bot = value ?? (mutation ? existing?.bot : undefined);
   return bot ? { bot } : {};
 }
 
@@ -416,6 +422,7 @@ function parseRemote(raw: unknown, mutation: boolean, existing?: StoredMcpServer
       ...(parsed.data.resultBudget !== undefined ? { resultBudget: parsed.data.resultBudget } : {}),
       ...disabledToolsFor(parsed.data.disabledTools, existing),
       ...sourceFor(parsed.data.source, existing),
+      ...botFor(parsed.data.bot, mutation, existing),
     },
   };
 }
@@ -514,6 +521,7 @@ export function listMcpServers(raw: Record<string, unknown> | undefined): McpSer
         } : {}),
         ...(server.disabledTools?.length ? { disabledTools: server.disabledTools } : {}),
         ...(server.source ? { source: server.source } : {}),
+        ...(server.bot ? { bot: server.bot } : {}),
       }];
     }
     return [{

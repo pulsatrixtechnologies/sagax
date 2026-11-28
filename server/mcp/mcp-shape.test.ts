@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { QUERY_TOOL, QUERY_TOOL_NAME, ResultStore, answerQuery, describeShape } from "./mcp-shape.ts";
+import { QUERY_TOOL, QUERY_TOOL_NAME, ResultStore, answerQuery, describeShape, exampleQuery } from "./mcp-shape.ts";
 
 const product = (i: number) => ({ id: `p${i}`, name: `Protein Bar ${i}`, price: 199 + i, blurb: "x".repeat(300) });
 
@@ -257,5 +257,52 @@ describe("query_result reads only the held result", () => {
     const handle = store.put("search_products", { products: Array.from({ length: 300 }, (_, i) => product(i)) });
     const answer = answerQuery(store, { result: handle, query: "@" }, 2_000).content[0]!.text;
     expect(answer.length).toBeLessThanOrEqual(2_000);
+  });
+
+  it.each([512, 2_000])("bounds the shape in a query error to %i characters", (budget) => {
+    const store = new ResultStore();
+    const wide = Object.fromEntries(Array.from({ length: 80 }, (_, index) => [
+      `field_${index}_${"x".repeat(100)}`,
+      Array.from({ length: 20 }, (_, id) => ({ id, text: "payload".repeat(20) })),
+    ]));
+    const handle = store.put("wide_search", wide);
+    const answer = answerQuery(store, { result: handle, query: "[?" }, budget);
+    expect(answer.isError).toBe(true);
+    expect(answer.content[0]!.text.length).toBeLessThanOrEqual(budget);
+    expect(answer.content[0]!.text).toContain("Invalid JMESPath query");
+  });
+
+  it("bounds an unknown handle echoed into an error", () => {
+    const answer = answerQuery(new ResultStore(), { result: "r".repeat(20_000), query: "@" }, 512);
+    expect(answer.isError).toBe(true);
+    expect(answer.content[0]!.text.length).toBeLessThanOrEqual(512);
+  });
+});
+
+describe("generated query_result examples", () => {
+  it.each(["line-items", "line items", "123items", "商品", "", "a.b", "a\"b", "a\\b", "a\nb"])(
+    "selects an array whose key is %j",
+    (key) => {
+      const value = { [key]: [{ name: "first", price: 12 }] };
+      const store = new ResultStore();
+      const handle = store.put("list", value);
+      const result = answerQuery(store, { result: handle, query: exampleQuery(value) }, 8_000);
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]!.text)).toEqual(value[key]);
+    },
+  );
+
+  it("keeps simple identifiers readable", () => {
+    expect(exampleQuery({ items: [{ name: "first", price: 12 }] }))
+      .toBe("items[0:20].{name: name, price: price}");
+  });
+
+  it("returns a usable slice for empty record arrays", () => {
+    const value = [{}, {}];
+    const store = new ResultStore();
+    const handle = store.put("list", value);
+    const result = answerQuery(store, { result: handle, query: exampleQuery(value) }, 8_000);
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text)).toEqual(value);
   });
 });

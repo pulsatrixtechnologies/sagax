@@ -30,6 +30,8 @@ export interface McpServersHostDeps {
   start?: McpHealthDeps["start"];
   /** How a restart tests a command server as one bot's turns start it (tests swap it). */
   probe?(server: StdioMcpSpec, asBot: { id: string; cwd: string }): Promise<McpProbeResult>;
+  /** Drops a server's sign-in: its tokens and any sign-in still open. */
+  forgetSignIn?(name: string): void;
 }
 
 const CLAIMED_FILE = (dataDir: string) => join(dataDir, "mcp-bot-servers.json");
@@ -126,8 +128,14 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     },
     botAdd: (current: Record<string, unknown>, body: unknown, botId: string): BotMcpServerAdd => addBotMcpServer(current, body, botId, deps.dataDir, deps.boxed()),
     botDeleted(botId: string): void {
-      const next = withoutBotMcpServers(deps.cfg().mcpServers, botId);
-      if (next) deps.persist(next);
+      const before = deps.cfg().mcpServers;
+      const next = withoutBotMcpServers(before, botId);
+      if (!next) return;
+      deps.persist(next);
+      for (const name of Object.keys(before ?? {})) {
+        if (Object.hasOwn(next, name)) continue;
+        deps.forgetSignIn?.(name);
+      }
     },
     /** At start: the first time bots run boxed here, servers in one existing bot's folders become its own (said once);
      * then every server is checked. A server added after that stays as it was added. */

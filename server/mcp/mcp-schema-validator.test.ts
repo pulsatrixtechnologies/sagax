@@ -92,3 +92,32 @@ describe("a configured server's tool schema", () => {
     expect(object.validate([])).toBe(false);
   });
 });
+
+describe("annotations inside draft-07 schema dependencies", () => {
+  const schema = {
+    $schema: "http://json-schema.org/draft-07/schema#", type: "object",
+    properties: { country: { type: "string" }, postal: { type: "string" } },
+    dependencies: {
+      country: {
+        properties: { postal: { type: "string", pattern: "^[0-9]{5}$", example: "12345" } },
+        required: ["postal"],
+      },
+      postal: ["country"],
+    },
+  };
+
+  it("compiles the schema after removing non-asserting generator hints", () => {
+    const validate = compileServerToolSchema(schema);
+    expect(validate({ country: "US", postal: "12345" })).toBe(true);
+    expect(validate({ country: "US", postal: "letters" })).toBe(false);
+    expect(validate({ country: "US" })).toBe(false);
+    expect(validate({ postal: "12345" })).toBe(false);
+    expect(validate({})).toBe(true);
+  });
+
+  it("keeps the server tool on full validation instead of dropping its pattern", () => {
+    const checked = serverToolValidator(schema);
+    expect(checked.check).toBe("full");
+    expect(checked.validate({ country: "US", postal: "letters" })).toBe(false);
+  });
+});

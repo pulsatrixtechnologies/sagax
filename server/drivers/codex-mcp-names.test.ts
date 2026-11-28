@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { codexConfigMcpServerNames, mcpServerNamesInToml, mountedMcpServerName } from "./codex-mcp-names.ts";
+import { codexConfigMcpServerNames, codexMcpDisableArgs, mcpServerNamesInToml, mountedMcpServerName } from "./codex-mcp-names.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { force: true, recursive: true }); });
@@ -53,5 +53,25 @@ describe("mountedMcpServerName", () => {
     expect(mountedMcpServerName("notes", new Set())).toBe("notes");
     expect(mountedMcpServerName("fibery", new Set(["fibery"]))).toBe("fibery_openmausbot");
     expect(mountedMcpServerName("fibery", new Set(["fibery", "fibery_openmausbot"]))).toBe("fibery_openmausbot2");
+  });
+});
+
+describe("Codex literal MCP override keys", () => {
+  it("disables literal dotted and quoted names without creating nested servers", () => {
+    const names = new Set(["notes.prod", 'quoted"name', "ordinary"]);
+    const args = codexMcpDisableArgs(names);
+    expect(args).toHaveLength(2);
+    expect(args[0]).toBe("-c");
+    expect(args[1]).toContain('"notes.prod" = { enabled = false }');
+    expect(args[1]).toContain('"quoted\\"name" = { enabled = false }');
+    expect(args[1]).toContain('"ordinary" = { enabled = false }');
+    expect(args[1]!.startsWith("mcp_servers={")).toBe(true);
+  });
+
+  it("keeps existing flat CLI overrides for ordinary names", () => {
+    expect(codexMcpDisableArgs(new Set(["notes", "plain-name"]))).toEqual([
+      "-c", "mcp_servers.notes.enabled=false", "-c", "mcp_servers.plain-name.enabled=false",
+    ]);
+    expect(codexMcpDisableArgs(new Set())).toEqual([]);
   });
 });

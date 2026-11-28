@@ -63,6 +63,8 @@ export interface FakeHttpMcpOptions {
    * method (elicitation/create, sampling/createMessage…) and answer the call
    * only after the client has replied to it */
   askOnCall?: string;
+  /** id of the server-to-client request askOnCall sends (default "server-ask-1") */
+  askId?: string | number;
   /** serve https:// with this key and certificate (testing/test-tls.ts) */
   tls?: { key: string; cert: string };
   /** the loopback address to listen on (default 127.0.0.1; "::1" for IPv6) */
@@ -196,7 +198,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
   };
   const ask = () => {
     const waiting = new Promise<void>((resolve) => { replied = resolve; });
-    return { waiting, frame: `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: "server-ask-1", method: options.askOnCall, params: {} })}\n\n` };
+    return { waiting, frame: `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: options.askId ?? "server-ask-1", method: options.askOnCall, params: {} })}\n\n` };
   };
   const answerFor = (frame: { id?: unknown; method?: unknown; params?: unknown }) => {
     if (frame.method === "initialize") {

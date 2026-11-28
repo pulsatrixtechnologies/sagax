@@ -692,6 +692,15 @@ describe("PerspicaxMcp", () => {
     expect(parseMcpBody(`event: message\ndata: {"id":0}\n\ndata: {"id":1,"x":true}\n\n`, 1)).toEqual({ id: 1, x: true });
     expect(parseMcpBody("", 1)).toBeNull();
   });
+
+  it("correlates by request id and never takes an unrelated last frame", () => {
+    const answer = { jsonrpc: "2.0", id: "list-1", result: { tools: [{ name: "read_notes" }] } };
+    const notification = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
+    expect(parseMcpBody(`data: ${JSON.stringify(answer)}\n\n`, "list-1")).toEqual(answer);
+    expect(parseMcpBody(`data: ${JSON.stringify({ ...answer, id: "other" })}\n\ndata: ${JSON.stringify(notification)}\n\n`, "list-1")).toBeNull();
+    expect(parseMcpBody(JSON.stringify({ jsonrpc: "2.0", id: "list-1", method: "ping" }), "list-1")).toBeNull();
+    expect(parseMcpBody(JSON.stringify(answer), "list-2")).toBeNull();
+  });
 });
 
 describe("PERSPICAX_UNAVAILABLE_WHY", () => {

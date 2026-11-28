@@ -163,3 +163,23 @@ it("leaves servers reached by URL alone", async () => {
   host.health.changed("linear");
   expect(host.mounted(PAUL).linear).toEqual({ type: "http", url: "https://mcp.example.com/mcp", headers: {} });
 });
+
+it("forgets the sign-in of a bot's own web connection when it goes with the bot", () => {
+  const data = mkdtempSync(join(tmpdir(), "sagax-mcp-host-"));
+  dirs.push(data);
+  const forgotten: string[] = [];
+  const cfg = {
+    mcpServers: {
+      linear_iris: { type: "http", url: "https://mcp.linear.app/mcp", headers: {}, enabled: true, bot: "iris" },
+      shared: { type: "http", url: "https://b.example/mcp", headers: {}, enabled: true },
+    },
+  } as unknown as AppConfig;
+  const host = createMcpServersHost({
+    dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS],
+    startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {},
+    forgetSignIn: (name) => forgotten.push(name),
+  });
+  host.botDeleted("iris");
+  expect(cfg.mcpServers).toEqual({ shared: { type: "http", url: "https://b.example/mcp", headers: {}, enabled: true } });
+  expect(forgotten).toEqual(["linear_iris"]);
+});

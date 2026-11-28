@@ -28,7 +28,7 @@ import {
 import { DATA_DIR, isValidSshAlias, vpsSshAlias, type AppConfig } from "../config.ts";
 import { augmentedPath } from "../env-path.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
-import { prepareVpsSsh } from "./vps-ssh.ts";
+import { ensureVpsSshMaster, prepareVpsSsh } from "./vps-ssh.ts";
 import { loadEnvironmentId } from "../environment.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -112,10 +112,16 @@ const pendingScreenshots = new Map<string, Promise<VpsScreenshot>>();
 const viewerConnections = new Map<string, { privateIp: string; password: string }>();
 const REMOTE_VIEWER_GRACE_MS = 30_000;
 const NATIVE_VIEWER_LIFETIME_MS = 8 * 60 * 60_000;
-const desktopTunnels = new Map<
-  string,
-  { child: ReturnType<typeof spawnChild>; joinUrl: string; expiry: ReturnType<typeof setTimeout>; viewers: number; localViewer: boolean }
->();
+type DesktopTunnel = {
+  child: ReturnType<typeof spawnChild>;
+  joinUrl: string;
+  expiry: ReturnType<typeof setTimeout>;
+  viewers: number;
+  localViewer: boolean;
+};
+type TunnelStart = { cancelled: boolean; child?: ReturnType<typeof spawnChild> };
+const desktopTunnels = new Map<string, DesktopTunnel>();
+const pendingDesktopTunnels = new Map<string, { start: TunnelStart; promise: Promise<DesktopTunnel> }>();
 
 function invalidateVpsStatus(key: string): void {
   statusCache.delete(key);
@@ -289,9 +295,17 @@ function loopbackAnswers(port: number): Promise<boolean> {
   });
 }
 
-function stopDesktopTunnel(botId: string): boolean {
-  const tunnel = desktopTunnels.get(botId);
-  if (!tunnel) return false;
+function stopDesktopTunnel(botId: string, expected?: DesktopTunnel): boolean {
+  const pending = pendingDesktopTunnels.get(botId);
+  if (pending && !expected) {
+    pending.start.cancelled = true;
+    if (pending.start.child && pending.start.child.exitCode === null && !pending.start.child.killed) {
+      pending.start.child.kill("SIGTERM");
+    }
+    pendingDesktopTunnels.delete(botId);
+  }
+  const tunnel = expected ?? desktopTunnels.get(botId);
+  if (!tunnel || desktopTunnels.get(botId) !== tunnel) return false;
   desktopTunnels.delete(botId);
   clearTimeout(tunnel.expiry);
   if (tunnel.child.exitCode === null && !tunnel.child.killed) tunnel.child.kill("SIGTERM");
@@ -311,7 +325,7 @@ export function closeVpsDesktopTunnel(botId: string) {
 }
 
 export function closeAllVpsDesktopTunnels(): void {
-  for (const botId of desktopTunnels.keys()) stopDesktopTunnel(botId);
+  for (const botId of new Set([...desktopTunnels.keys(), ...pendingDesktopTunnels.keys()])) stopDesktopTunnel(botId);
 }
 
 /** Resolve only a tunnel opened by the authenticated join route. Multiple
@@ -335,7 +349,7 @@ export function vpsDesktopConnection(botId: string) {
         if (!tunnel.viewers && !tunnel.localViewer && desktopTunnels.get(botId) === tunnel) {
           // A short grace period lets a reload/reconnect reuse the tunnel.
           tunnel.expiry = setTimeout(() => {
-            if (desktopTunnels.get(botId) === tunnel) stopDesktopTunnel(botId);
+            if (desktopTunnels.get(botId) === tunnel) stopDesktopTunnel(botId, tunnel);
           }, REMOTE_VIEWER_GRACE_MS);
           tunnel.expiry.unref();
         }
@@ -371,10 +385,12 @@ function tailCollector() {
 }
 
 export function defaultRunner(args: string[], options: VpsCommandOptions = {}): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
+  const ssh = prepareVpsSsh(DATA_DIR, augmentedPath());
+  const deadline = Date.now() + (options.timeoutMs ?? 120_000);
+  const destination = args[0] === "-H" && args[1]?.startsWith("ssh://") ? args[1].slice(6) : null;
+  const run = (): Promise<{ stdout: string; stderr: string }> => new Promise((resolve, reject) => {
     // docker's SSH transport runs the first `ssh` on PATH: the app's shim,
     // which shares one connection across every command of this VPS.
-    const ssh = prepareVpsSsh(DATA_DIR, augmentedPath());
     const child = spawnCli("docker", args, {
       shell: false,
       env: { ...process.env, PATH: ssh.path },
@@ -407,7 +423,7 @@ export function defaultRunner(args: string[], options: VpsCommandOptions = {}): 
       };
       void killCliTree(child, COMMAND_TIMEOUT_TERM_GRACE_MS).then(cleaned, cleaned).catch(reportBackgroundError);
     };
-    timeout = setTimeout(() => fail(new Error("Docker-over-SSH command timed out")), options.timeoutMs ?? 120_000);
+    timeout = setTimeout(() => fail(new Error("Docker-over-SSH command timed out")), Math.max(1, Math.min(options.timeoutMs ?? 120_000, deadline - Date.now())));
     timeout.unref?.();
 
     child.stdout.setEncoding("utf8");
@@ -437,6 +453,11 @@ export function defaultRunner(args: string[], options: VpsCommandOptions = {}): 
     } catch (error) {
       fail(new Error(`Docker-over-SSH stdin failed: ${error instanceof Error ? error.message : String(error)}`));
     }
+  });
+  if (!destination) return run();
+  return ensureVpsSshMaster(ssh, destination, Math.min(30_000, deadline - Date.now())).then(() => {
+    if (Date.now() >= deadline) throw new Error("Docker-over-SSH command timed out");
+    return run();
   });
 }
 
@@ -1328,22 +1349,47 @@ export async function vpsComputerJoin(
   const alias = vpsSshAlias(cfg);
   if (!alias) throw Object.assign(new Error("VPS is not configured"), { status: 409 });
 
-  const existing = desktopTunnels.get(botId);
-  if (existing && existing.child.exitCode === null && !existing.child.killed) {
-    if (!remoteViewer) existing.localViewer = true;
-    if (!existing.viewers || existing.localViewer) {
-      clearTimeout(existing.expiry);
-      existing.expiry = setTimeout(() => stopDesktopTunnel(botId), existing.localViewer ? NATIVE_VIEWER_LIFETIME_MS : REMOTE_VIEWER_GRACE_MS);
-      existing.expiry.unref();
-    }
-    return { joinUrl: existing.joinUrl, state: "running" };
+  let tunnel = desktopTunnels.get(botId);
+  if (tunnel && (tunnel.child.exitCode !== null || tunnel.child.killed)) {
+    stopDesktopTunnel(botId, tunnel);
+    tunnel = undefined;
   }
-  stopDesktopTunnel(botId);
+  if (!tunnel) {
+    let pending = pendingDesktopTunnels.get(botId);
+    if (!pending) {
+      const start: TunnelStart = { cancelled: false };
+      pending = { start, promise: startDesktopTunnel(cfg, botId, alias, runner, start) };
+      pendingDesktopTunnels.set(botId, pending);
+    }
+    try { tunnel = await pending.promise; }
+    finally { if (pendingDesktopTunnels.get(botId) === pending) pendingDesktopTunnels.delete(botId); }
+  }
+  if (!remoteViewer) tunnel.localViewer = true;
+  if (!tunnel.viewers || tunnel.localViewer) {
+    clearTimeout(tunnel.expiry);
+    const current = tunnel;
+    tunnel.expiry = setTimeout(
+      () => stopDesktopTunnel(botId, current),
+      tunnel.localViewer ? NATIVE_VIEWER_LIFETIME_MS : REMOTE_VIEWER_GRACE_MS,
+    );
+    tunnel.expiry.unref();
+  }
+  return { joinUrl: tunnel.joinUrl, state: "running" };
+}
 
+async function startDesktopTunnel(
+  cfg: AppConfig,
+  botId: string,
+  alias: string,
+  runner: VpsCommandRunner,
+  start: TunnelStart,
+): Promise<DesktopTunnel> {
+  const assertOpen = () => { if (start.cancelled) throw new Error("VPS desktop tunnel start was cancelled"); };
   // Always re-inspect here. A cached IP or password from before a container
   // replacement is exactly the sort of secret-bearing stale state a viewer
   // endpoint must not reuse.
   const status = await computeVpsComputerStatus(cfg, botId, runner);
+  assertOpen();
   if (!status.ready) {
     throw Object.assign(new Error(status.problem ?? "The VPS computer is not ready"), { status: 409 });
   }
@@ -1356,6 +1402,7 @@ export async function vpsComputerJoin(
   }
 
   const localPort = await unusedLoopbackPort();
+  assertOpen();
   const ssh = prepareVpsSsh(DATA_DIR, augmentedPath());
   const child = spawnChild("ssh", vpsSshTunnelArgs(alias, localPort, connection.privateIp, ssh.configPath), {
     shell: false,
@@ -1363,6 +1410,7 @@ export async function vpsComputerJoin(
     stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
   });
+  start.child = child;
   let failure: string | null = null;
   let stderr = "";
   child.stderr?.setEncoding("utf8");
@@ -1386,19 +1434,25 @@ export async function vpsComputerJoin(
     if (await loopbackAnswers(localPort)) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (failure || !(await loopbackAnswers(localPort))) {
+  const ready = !failure && await loopbackAnswers(localPort);
+  if (start.cancelled || failure || !ready) {
     if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
+    assertOpen();
     const detail = failure || stderr.trim() || "the SSH port forward did not become ready";
     throw Object.assign(new Error(`Could not open the VPS live desktop: ${detail}`), { status: 502 });
   }
 
   const joinUrl = `http://127.0.0.1:${localPort}/vnc.html#autoconnect=true&resize=scale&password=${encodeURIComponent(connection.password)}`;
-  // Remote tabs retain the tunnel when their WebSocket opens. Reclaim an
-  // abandoned join promptly; native windows retain the existing close/ceiling.
-  const expiry = setTimeout(() => stopDesktopTunnel(botId), remoteViewer ? REMOTE_VIEWER_GRACE_MS : NATIVE_VIEWER_LIFETIME_MS);
-  expiry.unref?.();
-  desktopTunnels.set(botId, { child, joinUrl, expiry, viewers: 0, localViewer: !remoteViewer });
-  return { joinUrl, state: "running" };
+  const tunnel: DesktopTunnel = {
+    child,
+    joinUrl,
+    viewers: 0,
+    localViewer: false,
+    expiry: setTimeout(() => stopDesktopTunnel(botId, tunnel), REMOTE_VIEWER_GRACE_MS),
+  };
+  tunnel.expiry.unref();
+  desktopTunnels.set(botId, tunnel);
+  return tunnel;
 }
 
 export function vpsContainerMcpArgs(alias: string, containerName: string): string[] {

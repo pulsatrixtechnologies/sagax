@@ -7,7 +7,7 @@ import { runMcpBridge } from "./mcp/mcp-bridge.ts";
 import { vpsContainerMcpArgs, vpsDockerArgs } from "./computer/vps-computer.ts";
 import { DATA_DIR } from "./config.ts";
 import { augmentedPath } from "./env-path.ts";
-import { prepareVpsSsh } from "./computer/vps-ssh.ts";
+import { ensureVpsSshMaster, prepareVpsSsh } from "./computer/vps-ssh.ts";
 
 const [alias, containerName] = process.argv.slice(2);
 const sshAlias = alias ?? "";
@@ -24,6 +24,12 @@ try {
 const controlUrl = process.env.SAGAX_CONTROL_URL ?? "";
 const controlToken = process.env.SAGAX_CONTROL_TOKEN ?? "";
 const ssh = prepareVpsSsh(DATA_DIR, augmentedPath());
+
+try { await ensureVpsSshMaster(ssh, sshAlias); }
+catch (error) {
+  process.stderr.write(`VPS SSH initialization failed: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+}
 
 runMcpBridge({
   command: "docker",

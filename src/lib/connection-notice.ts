@@ -25,6 +25,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { listenLiveFrames, retryLiveEventsNow } from "@/lib/live-events";
+import { recheckSignIn } from "@/lib/session";
 import { connectionNotices, useLocalSwitch } from "@/lib/notification-preferences";
 import { useNetworkOnline } from "@/lib/drafts";
 import { useStoreSelector } from "@/state/store-selector";
@@ -197,7 +198,13 @@ export function useConnectionNotice(): { kind: ConnectionNoticeKind | "reconnect
   useEffect(() => {
     if (connected) { setHealth(null); return; }
     if (!everConnected) return;
+    if (!online) return;
     let alive = true;
+    // The stream is a browser EventSource, so a refused handshake looks like any other drop.
+    // Once the drop is late, ask the server who this device is: a real 401 or 403 is the
+    // sign-in ending, and its pairing page replaces "Connecting…" forever.
+    const signInCheck = setTimeout(() => { if (alive) void recheckSignIn(); }, CONNECTION_NOTICE_DEBOUNCE_MS);
+    const signInCheckAgain = setTimeout(() => { if (alive) void recheckSignIn(); }, CONNECTION_NOTICE_DEBOUNCE_MS * 2);
     const probe = () => {
       void fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(4_000) })
         .then(readHealth, () => "down" as const)
@@ -211,8 +218,8 @@ export function useConnectionNotice(): { kind: ConnectionNoticeKind | "reconnect
     };
     const first = setTimeout(probe, 1_000);
     const timer = setInterval(probe, HEALTH_PROBE_MS);
-    return () => { alive = false; clearTimeout(first); clearInterval(timer); };
-  }, [connected, everConnected]);
+    return () => { alive = false; clearTimeout(first); clearTimeout(signInCheck); clearTimeout(signInCheckAgain); clearInterval(timer); };
+  }, [connected, everConnected, online]);
 
   const connector = frames.perspicax;
   const pending = (!connected && everConnected) || connector?.state === "unreachable" || reconnectedUntil > now;

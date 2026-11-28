@@ -86,6 +86,7 @@ function QueuedItemRow({
   onSteer,
   steerLabel,
   steerDescription,
+  steerInterrupts,
   steering,
   onCancel,
   onEdit,
@@ -96,6 +97,7 @@ function QueuedItemRow({
   onSteer?: () => void;
   steerLabel: string;
   steerDescription: string;
+  steerInterrupts: boolean;
   steering: boolean;
   onCancel: (queueId: string) => void;
   onEdit?: (queueId: string) => void;
@@ -117,7 +119,7 @@ function QueuedItemRow({
           type="button"
           onClick={onSteer}
           disabled={steering}
-          aria-label={steering ? t("composer.queued.steeringAria") : steerDescription}
+          aria-label={steering ? t("composer.queued.steeringAria") : steerInterrupts ? steerLabel : steerDescription}
           title={steerDescription}
           className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait disabled:opacity-60"
         >
@@ -195,11 +197,15 @@ export function QueuedComposerMessages({
   const multiple = items.length > 1;
   const steerLabel = steering
     ? t("composer.queued.steering")
-    : multiple
-      ? steerMode === "all"
-        ? t("composer.queued.steerAll")
-        : t("composer.queued.steerNext")
-      : t("composer.queued.steer");
+    : steerInterrupts
+      ? multiple
+        ? t(steerMode === "all" ? "composer.queued.stopAndSendAll" : "composer.queued.stopAndSendNext")
+        : t("composer.queued.stopAndSend")
+      : multiple
+        ? steerMode === "all"
+          ? t("composer.queued.steerAll")
+          : t("composer.queued.steerNext")
+        : t("composer.queued.steer");
   const steerDescription = steerInterrupts
     ? multiple
       ? steerMode === "all"
@@ -223,6 +229,7 @@ export function QueuedComposerMessages({
           onSteer={onSteer}
           steerLabel={steerLabel}
           steerDescription={steerDescription}
+          steerInterrupts={steerInterrupts}
           steering={steering}
           onCancel={onCancel}
           onEdit={onEdit}

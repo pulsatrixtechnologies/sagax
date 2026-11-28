@@ -1,7 +1,7 @@
 // A single newline inside a chat message is a line break, as in common chat
 // apps. CommonMark folds it into a space, which glued lists written as
-// "**A.** ... **B.** ..." onto one line. Only mdast text nodes are touched:
-// code, inline code, tables and HTML keep their text exactly as written.
+// "**A.** ... **B.** ..." onto one line. A table cell's attribute-free <br>
+// tags become Markdown breaks too, without parsing raw HTML elsewhere.
 
 interface MdNode {
   type: string;
@@ -11,11 +11,16 @@ interface MdNode {
 
 export function remarkSoftBreaks() {
   return (tree: MdNode) => {
-    const visit = (node: MdNode) => {
+    const visit = (node: MdNode, inTableCell = false) => {
       const children = node.children;
       if (!children) return;
+      const tableCell = inTableCell || node.type === "tableCell";
       const next: MdNode[] = [];
       for (const child of children) {
+        if (tableCell && child.type === "html" && typeof child.value === "string" && /^<br\s*\/?>$/i.test(child.value)) {
+          next.push({ type: "break" });
+          continue;
+        }
         if (child.type === "text" && child.value?.includes("\n")) {
           const lines = child.value.split("\n");
           lines.forEach((line, index) => {
@@ -25,7 +30,7 @@ export function remarkSoftBreaks() {
             if (text) next.push({ type: "text", value: text });
           });
         } else {
-          visit(child);
+          visit(child, tableCell);
           next.push(child);
         }
       }

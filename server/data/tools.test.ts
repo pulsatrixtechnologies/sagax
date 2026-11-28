@@ -260,8 +260,8 @@ describe("sources", () => {
     expect(folder.map((plan) => plan.stem).sort()).toEqual(["stuff_csv", "stuff_json", "stuff_parquet", "stuff_tsv"]);
     const csvFamily = folder.find((plan) => plan.stem === "stuff_csv")!.reader;
     const forward = dir.replace(/\\/g, "/");
-    expect(csvFamily).toBe(`read_csv(['${forward}/**/*.csv', '${forward}/**/*.txt'], union_by_name=true, filename=true)`);
-    expect(folder.find((plan) => plan.stem === "stuff_parquet")!.reader).toBe(`read_parquet('${forward}/**/*.parquet', union_by_name=true, filename=true)`);
+    expect(csvFamily).toBe(`read_csv(['${forward}/**/*.[cC][sS][vV]', '${forward}/**/*.[tT][xX][tT]'], union_by_name=true, filename=true)`);
+    expect(folder.find((plan) => plan.stem === "stuff_parquet")!.reader).toBe(`read_parquet('${forward}/**/*.[pP][aA][rR][qQ][uU][eE][tT]', union_by_name=true, filename=true)`);
     expect(folder.find((plan) => plan.stem === "stuff_tsv")!.reader).toContain("delim='\t'");
   });
 
@@ -745,6 +745,54 @@ describe("data_export", () => {
     expect(rendered).toEqual(["png"]);
     expect(await failure(exportData(ctx, { id: "c_7", format: "csv" }))).toMatchObject({ code: "card_not_found" });
     expect(await failure(exportData(ctx, { format: "csv" }))).toMatchObject({ code: "invalid_input" });
+  });
+
+  it("keeps two copies running at once off the same file", async () => {
+    const { ctx, database, dir } = context();
+    await showCard(ctx, { kind: "table", sql: "SELECT * FROM orders", title: "Paid orders" });
+    // The window that matters: the name is chosen, then the statement waits to write.
+    // While the first copy sits there, its file does not exist yet, so a second copy
+    // has to count the reserved name as taken rather than land on it too.
+    database.delayMs = 25;
+    const pair = await Promise.all([
+      exportData(ctx, { id: "c_1", format: "csv" }),
+      exportData(ctx, { id: "c_1", format: "csv" }),
+    ]);
+    database.delayMs = 0;
+    expect(pair.map((out) => out.path).sort()).toEqual([
+      join(dir, "work", "paid_orders-2.csv"),
+      join(dir, "work", "paid_orders.csv"),
+    ].sort());
+    for (const out of pair) expect(existsSync(out.path)).toBe(true);
+  });
+
+  it("keeps a render in flight off the name another export takes", async () => {
+    const { ctx, dir } = context();
+    await showCard(ctx, { kind: "chart", sql: "SELECT a FROM t", chart: { type: "pie", x: "a" }, title: "Share" });
+    // The other seam: a png awaits its image before it writes, so the same gap sits
+    // between choosing the name and creating the file. Hold the first image open long
+    // enough for the second export to choose its own.
+    const hold = deferred();
+    let renders = 0;
+    ctx.renderer = {
+      svg: async () => "<svg></svg>",
+      png: async (_spec, rows) => {
+        if (renders++ === 0) await hold.promise;
+        return Buffer.from(`png:${rows.length}`);
+      },
+    };
+    const both = Promise.all([
+      exportData(ctx, { id: "c_1", format: "png" }),
+      exportData(ctx, { id: "c_1", format: "png" }),
+    ]);
+    await new Promise((done) => setTimeout(done, 20));
+    hold.resolve();
+    const pair = await both;
+    expect(pair.map((out) => out.path).sort()).toEqual([
+      join(dir, "work", "share-2.png"),
+      join(dir, "work", "share.png"),
+    ].sort());
+    for (const out of pair) expect(existsSync(out.path)).toBe(true);
   });
 });
 

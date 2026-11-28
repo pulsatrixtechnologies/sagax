@@ -571,6 +571,34 @@ describe("message-db", () => {
     expect(searchMessages("spoke")[0].from).toBe("Scout");
   });
 
+  it("folds case past non-ASCII letters, and folds nothing else", () => {
+    // SQLite's built-in lower() folds ASCII only, so an accented row was only ever
+    // findable in its own exact case: the search folds both sides itself.
+    insertMessage("t-uni", msg("m1", "Réuni au CAFÉ du port pour le déploiement"));
+    insertMessage("t-uni", msg("m2", "un cafe sans accent, pas le meme"));
+
+    expect(searchMessages("café").map((hit) => hit.messageId)).toEqual(["m1"]);
+    expect(searchMessages("CAFÉ").map((hit) => hit.messageId)).toEqual(["m1"]);
+    // the fold is case, not accent folding: an unaccented query finds the unaccented row
+    expect(searchMessages("CAFE").map((hit) => hit.messageId)).toEqual(["m2"]);
+    // and the highlight lands on the stored letters, in the case they were stored in
+    const hit = searchMessages("café")[0];
+    expect(hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("CAFÉ");
+  });
+
+  it("maps the highlight back onto the stored text when a fold makes it longer", () => {
+    // U+0130 lowercases to "i" plus a combining dot, so every folded offset past it
+    // sits one unit ahead of the stored text: the offset is reported in the text's units.
+    const text = "İstanbul routed through the railway yard";
+    insertMessage("t-fold", msg("m1", text));
+
+    const hit = searchMessages("railway")[0];
+    expect(hit.messageId).toBe("m1");
+    expect(hit.matchLength).toBe("railway".length);
+    expect(hit.matchStart).toBe(text.indexOf("railway"));
+    expect(hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("railway");
+  });
+
   it("readThreadTail reads only the newest rows at the SQL boundary, and still imports a legacy file in full", () => {
     for (let i = 0; i < 5; i++) insertMessage("tail", msg(`m${i}`, `text ${i}`));
     setActiveLeaf("tail", "m4");

@@ -67,6 +67,26 @@ describe.skipIf(!hasFfmpeg())("video frame sampling", () => {
     expect(new Set(frames.map((frame) => frame.path)).size).toBe(4);
   });
 
+  it("keeps a tall frame inside the box a picture input accepts", async () => {
+    const root = store();
+    // A portrait clip past the cap on one axis only: a filter that bounds the width
+    // alone would hand the model a still 2000 pixels high.
+    const path = join(root, "tall.mp4");
+    const made = spawnSync("ffmpeg", ["-f", "lavfi", "-i", "testsrc=duration=1:size=200x2000:rate=5", "-pix_fmt", "yuv420p", "-y", path]);
+    if (made.status !== 0) throw new Error(`fixture ffmpeg failed: ${made.stderr?.toString()}`);
+
+    const [frame] = await videoFrameImages([{ path, mime: "video/mp4", bytes: 0 }]);
+    expect(frame).toBeDefined();
+    const probe = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", frame!.path], { encoding: "utf8" });
+    expect(probe.status).toBe(0);
+    const [width, height] = probe.stdout.trim().split(",").map(Number);
+    expect(width).toBeLessThanOrEqual(1024);
+    expect(height).toBeLessThanOrEqual(1024);
+    expect(height % 2).toBe(0);
+    // and the still keeps the clip's shape rather than stretching it
+    expect(height).toBeGreaterThan(width);
+  });
+
   it("samples fewer frames from a clip shorter than the usual frame count", async () => {
     const root = store();
     const clip = syntheticClip(root, 2);

@@ -693,7 +693,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     let servedHref = href;
     const deliveredForReply = () => {
       const name = referencedFileName(href);
-      return name ? deliveredCopy(store.messagesFor(threadId), message, name) : null;
+      return name ? deliveredCopy(store.messagesFor(threadId), message, name, href) : null;
     };
     let downloadName: string | undefined;
     // A file the bot attached with attach_file lives in the private

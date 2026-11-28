@@ -12,7 +12,7 @@
 // next to each other. Newest-`limit` only: a long-lived thread has
 // thousands of native lines and the panel wants the recent ones first.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { isProjectedRecord, LogReader, logTail, rememberTail } from "../encryption/content-at-rest.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import type { InspectorEntry, InspectorPage, NativeRecord } from "../../shared/inspector.ts";
@@ -265,6 +265,8 @@ export function isRuntimeEvent(value: unknown): value is RuntimeEvent {
       return typeof value.message === "string" &&
         (value.setup === undefined || typeof value.setup === "boolean") &&
         (value.claudeUpdate === undefined || typeof value.claudeUpdate === "boolean");
+    case "cap.exhausted":
+      return typeof value.handoffPath === "string" && value.handoffPath.trim().length > 0 && value.reason === "cap";
     default:
       return false;
   }
@@ -303,7 +305,7 @@ export function readThreadEvents(input: {
   // chattier than the runtime stream, and one shared cap would leave the
   // Events lens with a handful of rows behind hundreds of raw ones
   const merged: InspectorEntry[] = [
-    ...runtime.lines.map((data): InspectorEntry => ({ kind: "runtime", at: data.createdAt, data })),
+    ...runtime.lines.map((data): InspectorEntry => ({ kind: "runtime", at: data.createdAt, data: data.type === "cap.exhausted" ? { ...data, handoffPath: resolve(data.handoffPath) } : data })),
     ...native.lines.map((data): InspectorEntry => ({ kind: "native", at: data.at, data })),
   ];
   // stable sort: ties keep file order, which is emit order

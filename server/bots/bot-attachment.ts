@@ -13,7 +13,7 @@ import {
   saveFile,
   saveImage,
 } from "../attachments/attachments.ts";
-import { mimeFor, openFileSavedSince, openMessageFile, type OpenedMessageFile } from "../messages/message-file.ts";
+import { mimeFor, openFileSavedSince, openMessageFile, referencedPathIdentity, type OpenedMessageFile } from "../messages/message-file.ts";
 import type { Message } from "../store.ts";
 
 export type BotAttachment = NonNullable<Message["attachments"]>[number];
@@ -96,7 +96,11 @@ export async function saveBotAttachment(input: SaveBotAttachmentInput): Promise<
   // A VM turn's tools never wrote to the host, so it gets roots only.
   const file = await openSource(guestHost ?? requested, roots, input.guest ? undefined : input.savedThisTurn);
   try {
-    return await storeBotAttachment({ name: file.name, bytes: file.bytes, read: file.read, stream: () => file.stream({ start: 0, autoClose: false }) }, input.name);
+    return await storeBotAttachment(
+      { name: file.name, bytes: file.bytes, read: file.read, stream: () => file.stream({ start: 0, autoClose: false }) },
+      input.name,
+      requested,
+    );
   } finally {
     await file.handle.close().catch(() => undefined);
   }
@@ -120,14 +124,16 @@ export async function saveBotAttachmentBytes(input: { fileName: string; bytes: B
 async function storeBotAttachment(
   file: { name: string; bytes: number; read: () => Promise<Buffer>; stream: () => AsyncIterable<Uint8Array> },
   requestedName: string | undefined,
+  source?: string,
 ): Promise<SavedBotAttachment> {
   const mime = mimeFor(file.name);
   const name = displayNameFor(requestedName, file.name);
+  const from = source?.trim() ? { source: source.trim() } : {};
   if (extensionForMime(mime)) {
     if (file.bytes > imageMaxBytes()) throw statusError(413, `image exceeds ${imageMaxBytes()} bytes`);
     const saved = saveImage(await file.read(), mime);
     // The name lets the reply's inline picture of this file show the copy (deliveredCopy).
-    return { attachment: { kind: "image", path: saved.path, mime: saved.mime, name }, bytes: saved.bytes };
+    return { attachment: { kind: "image", path: saved.path, mime: saved.mime, name, ...from }, bytes: saved.bytes };
   }
   // A plain-download archive (rar, bz2, xz) is a type only this path knows: it is
   // stored under its own extension, never listed or unpacked.
@@ -142,30 +148,53 @@ async function storeBotAttachment(
     expectedBytes: file.bytes,
     ...(plainArchive ? { extraMimes: BOT_ARCHIVE_DOWNLOAD_MIMES } : {}),
   });
-  return { attachment: { kind: "file", path: saved.path, mime: saved.mime, name: saved.name }, bytes: saved.bytes };
+  return { attachment: { kind: "file", path: saved.path, mime: saved.mime, name: saved.name, ...from }, bytes: saved.bytes };
 }
 
 /**
  * The copy a bot delivered with attach_file of a file its reply shows or
- * links, by name: the rule a link in the chat follows
- * (src/components/AttachmentGallery.tsx replyAttachmentGroup). attach_file
- * posts its own message, so the reply's turn is searched, from the reply
- * back to the message before it that is not the bot's. Only the reply's
- * author counts, and two deliveries with one name match neither.
+ * links: the rule a link in the chat follows
+ * (src/components/AttachmentGallery.tsx replyAttachmentGroup). A link to the
+ * source the bot saved resolves the delivered copy by its source path first,
+ * so a renamed attachment still opens; the display name is the fallback.
+ * Only the reply's author counts, and a delivery matched twice is refused.
  */
-export function deliveredCopy(messages: readonly Message[], reply: Message, name: string): Exclude<BotAttachment, { kind: "audio" }> | null {
+export function deliveredCopy(
+  messages: readonly Message[],
+  reply: Message,
+  name: string,
+  href?: string,
+): Exclude<BotAttachment, { kind: "audio" }> | null {
   const byId = new Map(messages.map((message) => [message.id, message]));
   const author = reply.from?.botId;
-  let found: Exclude<BotAttachment, { kind: "audio" }> | null = null;
+  let wanted: string | undefined;
+  if (href) {
+    try {
+      wanted = referencedPathIdentity(href);
+    } catch { /* keep name fallback */ }
+  }
+  const inScope: Exclude<BotAttachment, { kind: "audio" }>[] = [];
   for (let message: Message | undefined = reply; message?.role === "bot"; message = message.parentId ? byId.get(message.parentId) : undefined) {
     if (message.from?.botId !== author) continue;
     for (const attachment of message.attachments ?? []) {
-      if (attachment.kind === "audio" || attachment.name !== name) continue;
-      if (found) return null;
-      found = attachment;
+      if (attachment.kind === "audio") continue;
+      inScope.push(attachment);
     }
   }
-  return found;
+  if (wanted !== undefined) {
+    const bySource = inScope.filter((attachment) => {
+      if (!attachment.source) return false;
+      try {
+        return referencedPathIdentity(attachment.source) === wanted;
+      } catch {
+        return false;
+      }
+    });
+    if (bySource.length > 1) return null;
+    if (bySource.length === 1) return bySource[0]!;
+  }
+  const byName = inScope.filter((attachment) => attachment.name === name);
+  return byName.length === 1 ? byName[0]! : null;
 }
 
 export type AttachForTurnOutcome<S> =

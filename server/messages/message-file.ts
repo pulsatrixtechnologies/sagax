@@ -163,7 +163,7 @@ export function referencedFileName(href: string): string | null {
  * identity also prevents a POSIX path such as `/C:/notes.md` from being
  * mistaken for the Windows path `C:\\notes.md`.
  */
-function referencedPathIdentity(href: string, allowForwardSlashUNC = true): string {
+export function referencedPathIdentity(href: string, allowForwardSlashUNC = true): string {
   const path = referencedPath(href, true, allowForwardSlashUNC);
   if (/^[a-z]:[\\/]/i.test(path) || path.startsWith("\\\\") || path.startsWith("//")) {
     return `windows:${win32.resolve(path)}`;

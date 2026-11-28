@@ -6,7 +6,7 @@
 // string built here quotes its literals and identifiers, and every result is
 // bounded by rows and bytes before it leaves (the gate's trimming is only the
 // backstop). Failures are structured DataErrors the model can act on.
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -28,8 +28,13 @@ import {
 import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { downloadGuarded } from "./download.ts";
 import type { DataSheetStore } from "./sheet.ts";
+import { atExportPath } from "./export-path.ts";
+import { tableIdentifierParts, tableNameFrom } from "./identifiers.ts";
 import { queryRelation, singleStatement, type Token } from "./sql-statements.ts";
 import { DataFailure, type BotDatabase, type ChartCompiler, type ChartRenderer, type DataConnection, type DataExtension, type RunOptions, type RunResult, type VegaLiteValidator } from "./types.ts";
+
+export { resolveExportPath } from "./export-path.ts";
+export { tableNameFrom } from "./identifiers.ts";
 
 // ── the catalog ──
 
@@ -549,15 +554,6 @@ export function stripCredentials(source: string): string {
   }
 }
 
-/** A table name from a file or sheet name: lowercase letters, digits and
- * underscores, starting with a letter, at most 63 characters. */
-export function tableNameFrom(stem: string): string {
-  let name = stem.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 63);
-  if (!name) name = "data";
-  if (!/^[a-z_]/.test(name)) name = `t_${name}`.slice(0, 63);
-  return name;
-}
-
 /** Where `source` leads and how DuckDB reads it. Local paths are checked
  * here so a missing file is `source_not_found` before any SQL runs. */
 export function planLoad(input: LoadInput, confinedRoots: readonly string[] | null = null): LoadPlan[] {
@@ -608,14 +604,18 @@ export function planLoad(input: LoadInput, confinedRoots: readonly string[] | nu
       if (!entry.isFile()) continue;
       const reader = readerFor(extensionOf(entry.name), undefined);
       if (!reader || reader === "sqlite" || reader === "xlsx") continue;
-      (families.get(reader) ?? families.set(reader, new Set()).get(reader)!).add(extensionOf(entry.name).toLowerCase());
+      // Keep compression in the suffix even though it does not select the reader.
+      const suffix = (extensionOf(entry.name) + (COMPRESSION.exec(entry.name)?.[0] ?? "")).toLowerCase();
+      (families.get(reader) ?? families.set(reader, new Set()).get(reader)!).add(suffix);
     }
     if (!families.size) throw fail("source_unsupported", `${local} holds no csv, tsv, json or parquet files.`);
     const stem = input.name ?? basename(local);
     // DuckDB globs take forward slashes on every platform and no braces: one glob per extension.
     const folder = local.replace(/\\/g, "/");
     return [...families.entries()].map(([reader, exts]) => {
-      const globs = [...exts].map((ext) => `${folder}/**/*${ext}`);
+      // One case-independent pattern per suffix avoids both missing .CSV on
+      // Linux and overlapping .csv/.CSV patterns on case-insensitive filesystems.
+      const globs = [...exts].map((ext) => `${folder}/**/*${ext.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`)}`);
       return { kind: "folder" as const, source: local, stem: families.size === 1 ? stem : `${stem}_${reader}`, reader: readerExpression(reader, globs.length === 1 ? globs[0]! : globs, input, true), warnings };
     });
   }
@@ -756,8 +756,6 @@ async function loadDownloaded(ctx: DataContext, plan: LoadPlan, input: LoadInput
 
 // ── data_describe ──
 
-const IDENTIFIER_LIKE = /^\s*("[^"]+"|[A-Za-z_][\w$]*)(\.("[^"]+"|[A-Za-z_][\w$]*)){0,2}\s*$/;
-
 export interface DescribeOutput { name?: string; sql?: string; rowCount: number; columns: DataColumn[]; truncated?: boolean; elapsedMs: number }
 
 /** A table by name, or a SELECT's result as `(sql)`: the one relation form
@@ -767,7 +765,7 @@ export async function describeTarget(ctx: DataContext, target: string): Promise<
   let relation: string;
   let name: string | undefined;
   let sql: string | undefined;
-  if (IDENTIFIER_LIKE.test(target)) {
+  if (tableIdentifierParts(target)) {
     name = await ctx.database.resolveTable(target.trim());
     relation = name;
   } else {
@@ -1019,49 +1017,6 @@ export async function showCard(context: DataContext, input: ShowInput, onCardRea
 export interface ExportInput { id?: string; table?: string; sql?: string; format: DataExportFormat; path?: string; theme?: "light" | "dark"; width?: number; scale?: number }
 export interface ExportOutput { path: string; bytes: number; rowCount?: number }
 
-const same = (a: string, b: string) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
-const isUnder = (child: string, root: string) => same(child, root) || (process.platform === "win32" ? child.toLowerCase().startsWith(`${root.toLowerCase()}${sep}`) : child.startsWith(`${root}${sep}`));
-
-/** The deepest existing ancestor's real path joined with the rest, so a
- * symlink inside an allowed folder cannot lead the file out of it. */
-function realIntent(path: string): string {
-  let dir = path;
-  const rest: string[] = [];
-  while (!existsSync(dir)) {
-    const parent = dirname(dir);
-    if (parent === dir) return path;
-    rest.unshift(basename(dir));
-    dir = parent;
-  }
-  return join(realpathSync.native(dir), ...rest);
-}
-
-/** Where an export lands: `requested` (absolute, `~/…`, or relative to the
- * first root) or `<first root>/<stem>.<ext>`, confined to `roots`. Makes
- * the folder. Throws invalid_input for a path outside every root. */
-export function resolveExportPath(roots: string[], requested: string | undefined, stem: string, ext: string): string {
-  const allowed = roots.filter((root) => root && isAbsolute(root)).map((root) => resolve(root));
-  if (!allowed.length) throw fail("invalid_input", "There is no folder to export into on this computer.");
-  let target: string;
-  if (!requested) {
-    target = join(allowed[0]!, `${tableNameFrom(stem)}.${ext}`);
-  } else {
-    const expanded = requested.startsWith("~/") || requested === "~" ? join(homedir(), requested.slice(1)) : requested;
-    target = resolve(isAbsolute(expanded) ? expanded : join(allowed[0]!, expanded));
-    if (existsSync(target) && statSync(target).isDirectory()) target = join(target, `${tableNameFrom(stem)}.${ext}`);
-    else if (!extname(target)) target = `${target}.${ext}`;
-  }
-  const intent = realIntent(target);
-  if (!allowed.some((root) => isUnder(intent, realIntent(root)))) {
-    throw fail("invalid_input", `${requested ?? target} is outside the folders an export may use.`, { hint: `Export into ${allowed.join(" or ")}.` });
-  }
-  // The same file again gets a numbered name rather than a silent overwrite.
-  let unique = target;
-  for (let n = 2; existsSync(unique); n++) unique = join(dirname(target), `${basename(target, extname(target))}-${n}${extname(target)}`);
-  mkdirSync(dirname(unique), { recursive: true });
-  return unique;
-}
-
 /** A card's rows as its chart binds them (the reduced result). */
 async function chartRows(ctx: DataContext, card: DataCard): Promise<RunResult> {
   if (card.kind !== "chart" || !card.vegaLite || !card.result) throw fail("invalid_input", `${card.id} is not a rendered chart card.`, { hint: "png and svg export a chart card; export data as csv, parquet or xlsx." });
@@ -1084,10 +1039,12 @@ export async function exportData(ctx: DataContext, input: ExportInput): Promise<
   if (input.id && !card) throw fail("card_not_found", `No card ${input.id} on the sheet.`);
   if (input.format === "png" || input.format === "svg") {
     if (!card) throw fail("invalid_input", "png and svg render a chart card: pass its id.");
-    const path = resolveExportPath(ctx.exportRoots(), input.path, card.title, input.format);
-    const image = await renderCard(ctx, card, input.format, { theme: input.theme, width: input.width, scale: input.scale });
-    writeFileSync(path, image);
-    return { path, bytes: statSync(path).size };
+    const format = input.format;
+    return atExportPath(ctx.exportRoots(), input.path, card.title, format, async (path) => {
+      const image = await renderCard(ctx, card, format, { theme: input.theme, width: input.width, scale: input.scale });
+      writeFileSync(path, image);
+      return { path, bytes: statSync(path).size };
+    });
   }
   let relation: string;
   let stem: string;
@@ -1105,11 +1062,12 @@ export async function exportData(ctx: DataContext, input: ExportInput): Promise<
     relation = queryRelation(input.sql!);
     stem = "query";
   }
-  const path = resolveExportPath(ctx.exportRoots(), input.path, stem, input.format);
   const format = input.format === "csv" ? "FORMAT csv, HEADER true" : input.format === "xlsx" ? "FORMAT xlsx, HEADER true" : "FORMAT parquet";
-  const copied = await ctx.database.run(`COPY (SELECT * FROM ${relation}) TO ${quoteLiteral(path)} (${format})`, runOptions(ctx, { maxRows: 1, extensions: input.format === "xlsx" ? ["excel"] : [] }));
-  const count = Number(copied.rows[0]?.[0]);
-  return { path, bytes: statSync(path).size, ...(Number.isFinite(count) ? { rowCount: count } : {}) };
+  return atExportPath(ctx.exportRoots(), input.path, stem, input.format, async (path) => {
+    const copied = await ctx.database.run(`COPY (SELECT * FROM ${relation}) TO ${quoteLiteral(path)} (${format})`, runOptions(ctx, { maxRows: 1, extensions: input.format === "xlsx" ? ["excel"] : [] }));
+    const count = Number(copied.rows[0]?.[0]);
+    return { path, bytes: statSync(path).size, ...(Number.isFinite(count) ? { rowCount: count } : {}) };
+  });
 }
 
 // ── the MCP face ──

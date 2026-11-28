@@ -20187,7 +20187,12 @@
       "settings.shareBotFiles.title": "1d6235bd1bad7bc56709573fcdc39a64b325b640202459883587bd79dbc597ce",
       "settings.shareBotFiles.description": "006849b084bed18aa93959d2a0d021dfbc097451acfc1a11aef8ed8ab0aec59c",
       "settings.shareBotFiles.aria": "70bd504910a50d9da543da5baebc5605227b40dea5912c115c9c536d982746eb",
-      "settings.shareBotFiles.error": "6f9cc063fe390fed1a84f8eb25df094f5c4589bc7d279230b9738507225d89d6"
+      "settings.shareBotFiles.error": "6f9cc063fe390fed1a84f8eb25df094f5c4589bc7d279230b9738507225d89d6",
+      "composer.queued.stopAndSend": "87c1a8d4e59f78757cd4549151cb0d736016067816c2ff780b121616144f9331",
+      "composer.queued.stopAndSendAll": "58414c1551260488f933d956477c5fef7a27cbcf9ed1614b688bb81b79fe4350",
+      "composer.queued.stopAndSendNext": "02338a95dff6690ac551c64e81e1765afc5e69326918bca87ee64b189e074a6e",
+      "html.refused": "79c6e197cba71d3c55a6879a61e30d513b1a37ca147dd8882270b66bad62f533",
+      "html.notText": "ab38bec0447a1fc5c6a28694413fc059163f2c92a41aeb824070039bde8d9083"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

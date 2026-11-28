@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** handleTurnCompleted (#1388). Pure move from server/index.ts bus.subscribe. */
+import { takeParkedFiles } from "./parked-files.ts";
 import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
 import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
@@ -72,9 +73,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const internal = host.isInternalTurn(event.threadId);
       host.clearInternalTurn(event.threadId);
       const reviewAnswer = host.reviewAnswerThreads.delete(event.threadId);
-      const generatedKey = host.turnAttachmentKey(event.threadId, event.turnId);
-      const generated = host.turnAttachmentsByTurn.get(generatedKey) ?? [];
-      host.turnAttachmentsByTurn.delete(generatedKey);
+      const { files: generated, strays } = takeParkedFiles(host.turnAttachmentsByTurn, event.threadId, event.turnId);
+      if (strays.length) console.warn(`[turn-files] thread=${event.threadId} turn=${event.turnId ?? "none"} took files parked under ${strays.join(", ")}`);
       // A turn that never completed never lands its half-said note: parked
       // audio is deleted when the settle is not ok (person stop, provider
       // failure) rather than posted as if the turn finished (#1742).

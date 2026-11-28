@@ -112,6 +112,23 @@ export function messageThreadIdsInDatabase(database: DatabaseSync): string[] {
   return (database.prepare("SELECT DISTINCT thread_id FROM messages").all() as Array<{ thread_id: string }>).map((row) => row.thread_id);
 }
 
+function matchSpan(text: string, needle: string): { start: number; length: number } | null {
+  const folded = text.toLowerCase();
+  const hit = folded.indexOf(needle);
+  if (hit < 0) return null;
+  if (folded.length === text.length) return { start: hit, length: needle.length };
+  let at = 0, foldedAt = 0, start: number | undefined;
+  for (const character of text) {
+    const next = at + character.length;
+    const foldedNext = foldedAt + character.toLowerCase().length;
+    if (start === undefined && hit < foldedNext) start = at;
+    if (hit + needle.length <= foldedNext) return { start: start!, length: next - start! };
+    at = next;
+    foldedAt = foldedNext;
+  }
+  return null;
+}
+
 export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string, sealed?: SealedSearch): SearchHit[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
@@ -129,11 +146,13 @@ export function searchMessagesInDatabase(database: DatabaseSync, query: string, 
 }
 
 function plainHits(database: DatabaseSync, needle: string, pattern: string, limit: number, threadId: string | undefined): SearchHit[] {
+  // SQLite's built-in lower() folds ASCII only; match the query and snippet's Unicode lowercase rules.
+  database.function("sagax_search_lower", { deterministic: true }, (value) => typeof value === "string" ? value.toLowerCase() : null);
   const scope = threadId ? "thread_id = ? AND " : "";
   const statement = database.prepare(
     "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, json_extract(json, '$.from.name') AS from_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
-      `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND lower(text) LIKE ? ESCAPE '\\') ` +
-      "   OR (kind = 'activity' AND tool_name IS NOT NULL AND lower(tool_name) LIKE ? ESCAPE '\\')) " +
+      `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND sagax_search_lower(text) LIKE ? ESCAPE '\\') ` +
+      "   OR (kind = 'activity' AND tool_name IS NOT NULL AND sagax_search_lower(tool_name) LIKE ? ESCAPE '\\')) " +
       "ORDER BY at DESC LIMIT ?",
   );
   const rows = (threadId
@@ -163,15 +182,15 @@ interface HitRow {
 }
 
 function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
-  const hitAt = Math.max(0, haystack.toLowerCase().indexOf(needle));
-  const start = Math.max(0, hitAt - 60);
-  const end = Math.min(haystack.length, hitAt + needle.length + 90);
+  const hit = matchSpan(haystack, needle) ?? { start: 0, length: 0 };
+  const start = Math.max(0, hit.start - 60);
+  const end = Math.min(haystack.length, hit.start + hit.length + 90);
   const head = start > 0 ? "…" : "";
   const body = haystack.slice(start, end).replace(/\s+/g, " ").trim();
   const snippet = head + body + (end < haystack.length ? "…" : "");
   // whitespace folding can shift the offset; find the match again inside
   const folded = needle.replace(/\s+/g, " ");
-  const matchStart = snippet.toLowerCase().indexOf(folded);
+  const match = matchSpan(snippet, folded);
   return {
     threadId: row.thread_id,
     messageId: row.id,
@@ -179,9 +198,9 @@ function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
     role: row.role,
     kind: row.kind,
     snippet,
-    matchStart: matchStart < 0 ? head.length : matchStart,
+    matchStart: match?.start ?? head.length,
     // A defensive fallback must not mark arbitrary snippet text as the hit.
-    matchLength: matchStart < 0 ? 0 : folded.length,
+    matchLength: match?.length ?? 0,
     ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : row.from_name ? { from: row.from_name } : {}),
   };
 }

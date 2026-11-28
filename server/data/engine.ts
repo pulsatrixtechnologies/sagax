@@ -1,4 +1,4 @@
-// The Data surface's engine: DuckDB inside the OMB server, one database per
+// The Data surface's engine: DuckDB inside the Sagax server, one database per
 // bot, the same on desktop, headless server and Cloud (D1, D2 in
 // _plans/data-surface-2026-10-09/PLAN.md).
 //
@@ -39,6 +39,7 @@ import {
   type RunOptions,
   type RunResult,
 } from "./types.ts";
+import { tableIdentifierParts } from "./identifiers.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 type Binding = typeof DuckDB;
@@ -190,7 +191,7 @@ export function instanceSettings(folder: string, dataDir: string, duckdbVersion:
     extension_directory: join(dataDir, "duckdb-extensions", duckdbVersion),
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "true",
-    // Persistent secrets sit unencrypted on disk; OMB's broker issues temporary ones (D15).
+    // Persistent secrets sit unencrypted on disk; Sagax's broker issues temporary ones (D15).
     allow_persistent_secrets: "false",
     preserve_insertion_order: "false",
   };
@@ -572,7 +573,7 @@ class BotDb implements BotDatabase {
   }
 
   private async lookup(name: string): Promise<CatalogEntry> {
-    const parts = this.splitIdentifier(name.trim()).slice(-2);
+    const parts = (tableIdentifierParts(name) ?? this.splitIdentifier(name.trim())).slice(-2);
     const table = parts[parts.length - 1];
     const schema = parts.length === 2 ? parts[0] : null;
     if (!table) throw new DataFailure({ code: "invalid_input", message: "A table name is required." });
@@ -645,9 +646,11 @@ class BotDb implements BotDatabase {
   /** `target` is a table (bare or qualified) or a query. */
   private async source(target: string): Promise<string> {
     const text = target.trim().replace(/;+\s*$/, "");
-    const looksLikeName = /^[\w."$ -]+$/.test(text) && !/\s(?:from|select|with|values)\s/i.test(text) && !/^(?:select|with|from|values|pivot|unpivot|show|describe)\b/i.test(text);
-    if (looksLikeName) return this.resolveTable(text);
-    return `(${text}) AS omb_described`;
+    // Keep accepting the display names callers could pass before quoted SQL
+    // identifiers were recognized here (for example, Order Items).
+    const displayName = /^[\w."$ -]+$/.test(text) && !/\s(?:from|select|with|values)\s/i.test(text) && !/^(?:select|with|from|values|pivot|unpivot|show|describe)\b/i.test(text);
+    if (tableIdentifierParts(text) || displayName) return this.resolveTable(text);
+    return `(${text}) AS sagax_described`;
   }
 
   async describe(target: string, options: RunOptions): Promise<DescribeResult> {
@@ -704,11 +707,11 @@ class BotDb implements BotDatabase {
     const result: DataHistogram = { table: this.displayName(entry), column: found.name, bins: [] };
 
     if (numeric || temporal) {
-      const sourceId = `omb_source.${id}`;
+      const sourceId = `sagax_source.${id}`;
       const value = numeric ? `CAST(${sourceId} AS DOUBLE)` : `epoch(CAST(${sourceId} AS TIMESTAMP))`;
-      const sql = `WITH omb_range AS (SELECT min(${value}) AS lo, max(${value}) AS hi FROM ${from} AS omb_source WHERE ${sourceId} IS NOT NULL)
-SELECT coalesce(LEAST(floor((${value} - omb_range.lo) / nullif(omb_range.hi - omb_range.lo, 0) * ${bins}), ${bins - 1}), 0)::INTEGER AS bin, count(*) AS n, min(omb_range.lo), min(omb_range.hi)
-FROM ${from} AS omb_source, omb_range WHERE ${sourceId} IS NOT NULL GROUP BY bin ORDER BY bin`;
+      const sql = `WITH sagax_range AS (SELECT min(${value}) AS lo, max(${value}) AS hi FROM ${from} AS sagax_source WHERE ${sourceId} IS NOT NULL)
+SELECT coalesce(LEAST(floor((${value} - sagax_range.lo) / nullif(sagax_range.hi - sagax_range.lo, 0) * ${bins}), ${bins - 1}), 0)::INTEGER AS bin, count(*) AS n, min(sagax_range.lo), min(sagax_range.hi)
+FROM ${from} AS sagax_source, sagax_range WHERE ${sourceId} IS NOT NULL GROUP BY bin ORDER BY bin`;
       const rows = (await this.statement("panel", sql, options, (o, conn) => this.read(o, conn, sql))).rows;
       if (!rows.length) return result;
       const lo = Number(rows[0][2]);

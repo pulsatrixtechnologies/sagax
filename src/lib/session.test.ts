@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
+  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
   takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation, takeSignInErrorFromLocation, type EnvironmentDescriptor,
 } from "./session";
 import { UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
@@ -283,5 +283,97 @@ describe("whether the sign-in screen shows: silent retries, definitive codes onl
     expect(state.kind).toBe("unreachable");
     expect(signInScreenDue(state, 99)).toBe(false);
     expect(down.calls()).toBeGreaterThan(2);
+  });
+});
+
+// A sign-in that ends while the app is open (the session expires, the account is
+// revoked): the live stream is a browser EventSource, so the only thing that says so
+// is what /api/auth/session answers. The pairing page then speaks for this device.
+describe("a sign-in that ended in this tab", () => {
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const live = { kind: "session", id: "s1", label: "Safari on iPhone", scopes: ["client"], expiresAt: 1 };
+  const refused = () => reply(401, { code: "session_expired", error: "unauthorized: this session has expired or was revoked; pair this device again" });
+  /** One browser tab: its own storage, so each test starts with no sign-in remembered. */
+  const freshTab = () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    });
+    return stored;
+  };
+  const once = (answer: Response) => (async () => answer.clone()) as unknown as typeof fetch;
+
+  beforeEach(() => { freshTab(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("keeps the server's line for a device that never held a sign-in here", async () => {
+    const state = await readSessionState(once(refused()));
+    expect(state.kind).toBe("unauthenticated");
+    expect(pairingScreenReason(state)).toMatch(/expired or was revoked/);
+    expect(sessionEndedReason()).toBeUndefined();
+  });
+
+  it("says the session ended once a real 401 follows a sign-in this tab held", async () => {
+    expect((await readSessionState(once(reply(200, live)))).kind).toBe("session");
+    const state = await readSessionState(once(refused()));
+    expect(pairingScreenReason(state)).toBe(SESSION_ENDED_REASON);
+    // the pair page shows exactly this line under its form (src/pair/PairPage.tsx)
+    expect(reasonWorthShowing(SESSION_ENDED_REASON)).toBe(SESSION_ENDED_REASON);
+  });
+
+  it("carries that line into the pairing page the redirect reloads", async () => {
+    await readSessionState(once(reply(200, live)));
+    await readSessionState(once(refused()));
+    // one reload later, in the same tab: only this tab's storage is left, and a served
+    // page landing on /pair never asked the server at all (src/main.tsx)
+    expect(sessionEndedReason()).toBe(SESSION_ENDED_REASON);
+    expect(pairingScreenReason(null)).toBe(SESSION_ENDED_REASON);
+  });
+
+  it("stops saying it ended once this device is signed in again", async () => {
+    await readSessionState(once(reply(200, live)));
+    await readSessionState(once(refused()));
+    expect(sessionEndedReason()).toBe(SESSION_ENDED_REASON);
+    expect((await readSessionState(once(reply(200, live)))).kind).toBe("session");
+    expect(sessionEndedReason()).toBeUndefined();
+  });
+
+  it("is silent for a server that is only unreachable, and for a machine with no sign-in to end", async () => {
+    await readSessionState(once(reply(200, live)));
+    // a deploy or a restart: retried in silence, and no line invented
+    expect((await readSessionState(once(reply(503, { code: "idp_recheck_pending" })))).kind).toBe("unreachable");
+    expect(sessionEndedReason()).toBeUndefined();
+    // a server that trusts this machine as its owner never had a session cookie
+    const mine = freshTab();
+    await readSessionState(once(reply(200, { trust: "service" })));
+    await readSessionState(once(refused()));
+    expect([...mine.values()]).not.toContain("ended");
+    expect(sessionEndedReason()).toBeUndefined();
+  });
+
+  it("a live stream that stays down asks once, and opens the pairing page on a real refusal", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { pathname: "/c/thread-1", assign });
+    await readSessionState(once(reply(200, live)));
+    await recheckSignIn(once(refused()));
+    expect(assign).toHaveBeenCalledWith("/pair");
+    expect(sessionEndedReason()).toBe(SESSION_ENDED_REASON);
+  });
+
+  it("opens nothing when the stuck stream's device is still signed in", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { pathname: "/c/thread-1", assign });
+    await recheckSignIn(once(reply(200, live)));
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionEndedReason()).toBeUndefined();
+  });
+
+  it("never redirects a browser already on the pairing page", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { pathname: "/pair", assign });
+    await readSessionState(once(reply(200, live)));
+    await recheckSignIn(once(refused()));
+    expect(assign).not.toHaveBeenCalled();
   });
 });

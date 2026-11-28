@@ -95,9 +95,13 @@ export class DataSheetStore {
   private save(): void {
     const stored = this.load();
     stored.updatedAt = this.now();
-    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    writeFileAtomic(join(this.dir, SHEET_FILE), JSON.stringify(stored, null, 2), { mode: 0o600 });
+    this.persist();
     this.deps.broadcast?.({ kind: "data", botId: this.botId, sheet: this.sheet() });
+  }
+
+  private persist(): void {
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    writeFileAtomic(join(this.dir, SHEET_FILE), JSON.stringify(this.load(), null, 2), { mode: 0o600 });
   }
 
   /** The sheet as clients and tools see it (no counter). */
@@ -123,6 +127,9 @@ export class DataSheetStore {
   nextResultName(prefix = "q"): string {
     const stored = this.load();
     stored.seq += 1;
+    // Persist the counter without broadcasting: a query-only allocation must
+    // survive a restart even when no card is saved yet.
+    this.persist();
     return `${prefix}_${stored.seq}`;
   }
 

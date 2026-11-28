@@ -77,16 +77,18 @@ export function tableCsv(headers: readonly string[], rows: readonly (readonly st
   return Papa.unparse([headers, ...rows], { newline: "\r\n", escapeFormulae: true });
 }
 
-/** Bound chunked responses too; this is a preview limit, not a download limit.
- * `maxBytes` lets HTML (and similar) previews use a tighter cap than tables. */
-export async function readTableResponse(response: Response, signal: AbortSignal, maxBytes = TABLE_FILE_MAX_BYTES): Promise<string> {
+/** A preview limit, not a download limit: chunked responses are bounded too.
+ * `maxBytes` lets HTML (and similar) previews use a tighter cap than tables. Text that is not UTF-8 is refused,
+ * unless `fallback` names a single-byte encoding to read it in instead; a NUL byte (UTF-16, binary) is refused
+ * even then, since such an encoding would only show it as garbage. */
+export async function readTableResponse(response: Response, signal: AbortSignal, maxBytes = TABLE_FILE_MAX_BYTES, fallback?: string): Promise<string> {
   if (Number(response.headers.get("content-length")) > maxBytes) {
-    await response.body?.cancel(); throw new Error("size");
+    await response.body?.cancel().catch(() => {}); throw new Error("size");
   }
   const reader = response.body?.getReader();
   if (!reader) return "";
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let size = 0, text = "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
   try {
     while (true) {
       signal.throwIfAborted();
@@ -94,8 +96,14 @@ export async function readTableResponse(response: Response, signal: AbortSignal,
       if (part.done) break;
       size += part.value.byteLength;
       if (size > maxBytes) throw new Error("size");
-      text += decoder.decode(part.value, { stream: true });
+      parts.push(part.value);
     }
-    return text + decoder.decode();
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+  const bytes = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
+  // NUL is valid UTF-8, so UTF-16 without a byte order mark would pass the UTF-8 check: look for it first.
+  if (fallback && bytes.includes(0)) throw new Error("encoding");
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch (error) {
+    if (!fallback) throw error;
+    return new TextDecoder(fallback).decode(bytes);
+  }
 }

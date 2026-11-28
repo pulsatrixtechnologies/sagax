@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTableFile, tableCsv, tableDelimiter, tableRowOrder } from "./table-data";
+import { parseTableFile, readTableResponse, tableCsv, tableDelimiter, tableRowOrder } from "./table-data";
 
 describe("table data", () => {
   it("parses quoted CSV, embedded newlines, escaped quotes, BOM, CRLF and leading zeroes", () => {
@@ -40,5 +40,40 @@ describe("table data", () => {
     expect(tableDelimiter("report.tsv")).toBe("\t");
     expect(tableDelimiter("report.csv.exe")).toBeNull();
     expect(tableDelimiter("report.xlsx")).toBeNull();
+  });
+
+  describe("readTableResponse", () => {
+    const body = (...chunks: number[][]) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(new Uint8Array(chunk));
+          controller.close();
+        },
+      });
+      return new Response(stream);
+    };
+    const read = (response: Response, maxBytes?: number, fallback?: string) =>
+      readTableResponse(response, new AbortController().signal, maxBytes, fallback);
+
+    it("refuses bytes that are not UTF-8 unless a fallback encoding is named", async () => {
+      // "café" written as Windows-1252: 0xE9 is not a UTF-8 continuation byte.
+      expect(await read(body([0x63, 0x61, 0x66, 0xe9]), undefined, "windows-1252")).toBe("café");
+      expect(await read(body([0x50, 0x72, 0x69, 0x78, 0x80], [0x39, 0x39]), undefined, "windows-1252")).toBe("Prix€99");
+      await expect(read(body([0x63, 0x61, 0x66, 0xe9]))).rejects.toThrow();
+      // named or not, text that is already UTF-8 is read as UTF-8
+      expect(await read(body([...new TextEncoder().encode("café ✓")]), undefined, "windows-1252")).toBe("café ✓");
+    });
+
+    it("refuses a NUL even where the fallback could decode it", async () => {
+      // UTF-16 without a byte order mark is valid UTF-8 bytes, so a NUL is the tell:
+      // a single-byte fallback would only show every second character.
+      expect(await read(body([0x00]))).toBe("\0");
+      await expect(read(body([0x00]), undefined, "windows-1252")).rejects.toThrow("encoding");
+      await expect(read(body([0x41, 0x00, 0x42, 0x00]), undefined, "windows-1252")).rejects.toThrow("encoding");
+    });
+
+    it("bounds a chunked body at the preview cap", async () => {
+      await expect(read(body([1, 2, 3]), 2)).rejects.toThrow("size");
+    });
   });
 });

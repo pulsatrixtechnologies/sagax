@@ -155,7 +155,10 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
   const config = useStoreSelector((current) => current.config);
   // Hook before any early return (rules of hooks); unused when the limit row is hidden.
   const resume = useLimitResetContinue(botId, threadId, tool.limitResetsAt);
-  // An engine at its limit or out of credit: the composer says so, not the chat.
+  // An engine at its limit or out of credit: the conversation says so, not the chat,
+  // in a 1:1 as in a room. Its one limit line carries the refusal, and the turn moves
+  // to a model the plan includes on its own (D-20261130-040). Nothing here, before the
+  // reset it named or after it.
   if (isEngineLimitFailure(tool)) return null;
   if (tool.place && botId) return <PlaceFailedRow place={tool.place} botId={botId} threadId={threadId} onRetry={onRetry} />;
   const signedOut = signedOutEngine(tool, engine);

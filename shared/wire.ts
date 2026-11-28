@@ -81,6 +81,7 @@ import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
 import type { LiveCallState, LiveCallRecord } from "./wire-live.ts";
 import type { SendReceipt } from "./send-receipt.ts";
 export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCallRecord, LiveSettings } from "./wire-live.ts";
+import type { WireAttachment } from "./wire-attachments.ts";
 import type { OutboundCard } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
 
@@ -1045,23 +1046,7 @@ export interface WireMessage extends WaitLineField {
    * the allowlisted /api/attachments URL. `file` entries are documents, audio
    * and video a bot attached with attach_file; they are opened through the
    * message-scoped file route, never by path. */
-  attachments?: Array<
-    | {
-        kind: "image";
-        path: string;
-        mime: string;
-        name?: string;
-        /** #2121: reaction meme / GIF metadata (attribution required by the provider). */
-        meme?: {
-          provider: "giphy" | "tenor" | "imgflip" | "upload";
-          attribution: string;
-          caption?: string;
-          sourceId?: string;
-        };
-      }
-    | { kind: "file"; path: string; mime: string; name: string }
-    | { kind: "audio"; path: string; mime: string; durationMs?: number }
-  >;
+  attachments?: WireAttachment[];
   card?: OptionCardData;
   /** A /feedback question, card or status (#2618, #3299): which step of
    * which report it belongs to, so the next answer knows what it answers. */

@@ -23,8 +23,9 @@ import type { PageViewer, PublicPageOptions } from "../../server/routes/publishe
 import { PASS } from "../../server/routes/table.ts";
 import { PageLive } from "../../server/pages/page-live.ts";
 import { PAGE_LOOK_TOKENS } from "../../src/lib/page-look.ts";
+import { resolveCaptureOutDir } from "./out-dir.ts";
 
-const outDir = resolve(process.argv[2] ?? "captures");
+const outDir = resolveCaptureOutDir(process.argv[2]);
 const prefix = process.argv[3] ?? "page-bar";
 const staticDir = resolve(process.env.SAGAX_STATIC_DIR ?? "dist");
 mkdirSync(outDir, { recursive: true });

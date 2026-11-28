@@ -56,6 +56,11 @@ dist-gallery
 pr-assets/
 artifacts/shape-gen/
 
+# Root capture dumps never land on product branches (M-20261128-208, #5615).
+# Durable copies live on pr-assets/shared under path captures/; local runs use
+# scripts/capture/out-dir.ts (tmpdir or SAGAX_CAPTURE_OUT).
+/captures*/
+
 # Generated locally by development, tests and packaging.
 /server/self-knowledge/knowledge.generated.json
 /server/self-knowledge/knowledge.generated.json.*.tmp

@@ -78,6 +78,30 @@ describe("charts end to end on DuckDB", () => {
     expect(svg).toContain(">region</text>");
   });
 
+  it("bar: a real category named other stays apart from the folded tail", async () => {
+    // "other" is one of the biggest categories, so it is kept as its own bar;
+    // the folded tail then has to call itself something else (#5423).
+    await connection.run(`CREATE TABLE collide AS
+      SELECT CASE WHEN i % 10 = 0 THEN 'other' WHEN i % 10 = 1 THEN 'web' ELSE 'tail ' || (i % 200) END AS region,
+             i AS amount
+      FROM range(5000) r(i)`);
+    const { compiled, reduced } = await chart({ type: "bar", x: "region", y: "amount", sort: "-y" }, "collide");
+    expect(compiled.reduction.method).toBe("topN");
+    const labels = reduced.rows.map((r) => r[0]);
+    expect(labels.filter((label) => label === "other")).toHaveLength(1);
+    expect(labels.filter((label) => label === "other (2)")).toHaveLength(1);
+    // its bar is the real category alone, never the folded tail added to it
+    const own = await run("SELECT sum(amount) FROM collide WHERE region = 'other'");
+    expect(Number(reduced.rows.find((row) => row[0] === "other")![1])).toBe(Number(own.rows[0]![0]));
+    // nothing is lost or counted twice on the way
+    const whole = await run("SELECT sum(amount) FROM collide");
+    expect(reduced.rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(Number(whole.rows[0]![0]));
+    // the pie folds the same way
+    const pie = await chart({ type: "pie", x: "region", y: "amount" }, "collide");
+    expect(pie.reduced.rows.map((r) => r[0])).toContain("other (2)");
+    expect(pie.reduced.rows.filter((r) => r[0] === "other")).toHaveLength(1);
+  });
+
   it("bar with a series stacks web and shop per region", async () => {
     const { reduced } = await chart({ type: "bar", x: "region", y: "amount", color: "channel" }, "sales");
     expect(reduced.columns.map((c) => c.name)).toEqual(["x", "color", "y"]);

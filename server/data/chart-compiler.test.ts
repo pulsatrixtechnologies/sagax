@@ -68,7 +68,7 @@ describe("compileChart: reductions per chart type and column class", () => {
       method: "topN",
       sql: [
         'kept AS ( SELECT CAST(src."region" AS VARCHAR) AS x FROM src GROUP BY ALL ORDER BY sum(src."amount") DESC NULLS LAST, x LIMIT 20 )',
-        `CASE WHEN CAST(src."region" AS VARCHAR) IN (SELECT x FROM kept) THEN CAST(src."region" AS VARCHAR) ELSE 'other' END AS x`,
+        `CASE WHEN CAST(src."region" AS VARCHAR) IN (SELECT x FROM kept) THEN CAST(src."region" AS VARCHAR) ELSE (SELECT label FROM other_bucket) END AS x`,
         'sum(src."amount") AS y FROM src GROUP BY ALL ORDER BY x',
       ],
       check: (vl) => {
@@ -251,7 +251,7 @@ describe("compileChart: reductions per chart type and column class", () => {
       name: "pie slices are the top N categories by the measure",
       spec: { type: "pie", x: "channel", y: "amount" },
       method: "topN",
-      sql: ["LIMIT 20 )", "ELSE 'other' END AS x", 'sum(src."amount") AS y FROM src GROUP BY ALL ORDER BY y DESC'],
+      sql: ["LIMIT 20 )", "ELSE (SELECT label FROM other_bucket) END AS x", 'sum(src."amount") AS y FROM src GROUP BY ALL ORDER BY y DESC'],
       check: (vl) => {
         expect(mark(vl)).toBe("arc");
         expect(enc(vl).theta).toMatchObject({ field: "y", type: "quantitative" });
@@ -331,6 +331,17 @@ describe("compileChart: top-N folding", () => {
     const { sql, reduction } = compile({ type: "bar", x: "region", y: "amount", limit: 5 });
     expect(norm(sql)).toContain('ORDER BY sum(src."amount") DESC NULLS LAST, x LIMIT 5 )');
     expect(reduction.note).toContain("top 5 of region");
+  });
+
+  it("names the folded tail with a label no kept category already uses", () => {
+    const { sql } = compile({ type: "bar", x: "region", y: "amount", limit: 3 });
+    const text = norm(sql);
+    // "other" first, then "other (2)", "other (3)": n + 1 candidates, and at
+    // most n are kept, so one of them is always free.
+    expect(text).toContain(`'other (' || CAST(i + 1 AS VARCHAR) || ')' END AS label`);
+    expect(text).toContain("WHERE NOT EXISTS (SELECT 1 FROM kept WHERE x = label)");
+    expect(text).toContain("FROM range(4) candidates(i)");
+    expect(text).toContain("ELSE (SELECT label FROM other_bucket) END");
   });
 
   it("ranks categories by the chart's own measure", () => {

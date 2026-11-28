@@ -67,6 +67,7 @@ import {
   sttRequest,
   ttsLanguage,
   type VoiceKeyInfo,
+  type VoiceKeySource,
   type VoiceKeyState,
   type VoiceModeRefusalCause,
   type VoiceModeStatus,
@@ -1463,12 +1464,36 @@ export type VoiceModeRoutes = RouteHandler & {
    * Auto (else the first provider one of their keys serves); undefined
    * when no key serves them. */
   autoSpeakingProvider(speaker: VoiceSpeaker): Promise<VoiceTtsProvider | undefined>;
+  /** #5180: the voice key order with recent refusals, for Settings >
+   * What serves what. Same verdict as GET /voice/status; never a secret. */
+  servesVoice(speaker: VoiceSpeaker, options?: ResolveVoiceKeysOptions): Promise<{
+    keys: Array<{ source: VoiceKeySource; refused?: GrokVoiceFailure }>;
+    heldForms: CredentialForm[];
+  }>;
 };
 
 export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
   const now = deps.now ?? Date.now;
   /** keys xAI refused lately, per person (server/voice/voice-keys.ts) */
   const refusals = new VoiceKeyRefusals({ now });
+
+  async function servesVoice(speaker: VoiceSpeaker, options?: ResolveVoiceKeysOptions) {
+    const resolved = await resolveVoiceKeys(deps, speaker, undefined, options);
+    const who = speaker.principalId || "operator";
+    if (!resolved.ok) {
+      const held = resolved.confirm?.form;
+      const heldForms: CredentialForm[] = held === "personal-account" || held === "personal-key" || held === "org-account" || held === "org-key" ? [held] : [];
+      return { keys: [] as Array<{ source: VoiceKeySource; refused?: GrokVoiceFailure }>, heldForms };
+    }
+    const ordered = refusals.order(who, resolved.keys);
+    const keys = ordered.map((entry) => ({
+      source: entry.candidate.source,
+      ...(entry.refused ? { refused: entry.refused } : {}),
+    }));
+    const held = resolved.confirm?.form;
+    const heldForms: CredentialForm[] = held === "personal-account" || held === "personal-key" || held === "org-account" || held === "org-key" ? [held] : [];
+    return { keys, heldForms };
+  }
 
   /** The adapter of one provider, when this server has it. */
   const adapterOf = (provider: VoiceProviderId): VoiceProviderAdapter | undefined =>
@@ -1530,6 +1555,7 @@ export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
       const { resolved, ttsKeys, sttKeys } = await voiceKeysFor(env, speaker, { tts: "auto", stt: "auto" });
       return speakingProvider(refusals, speaker.principalId || "operator", ttsKeys, !refusedCauseOf(resolved, ttsKeys, sttKeys));
     },
+    servesVoice,
   });
 }
 

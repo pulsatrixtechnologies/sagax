@@ -48,6 +48,19 @@ const answers = (path: string, init?: RequestInit): unknown => {
   if (path.endsWith("/moves")) return fixture.moves;
   if (path.startsWith("/api/instances/")) return { instances: fixture.instances };
   if (/^\/api\/me\/engines\/[^/]+\/name$/.test(path)) return { ok: true };
+  if (path === "/api/me/credential-serves") {
+    return {
+      organization: Boolean(fixture.org),
+      aspects: [
+        { aspect: "text", forms: [{ form: "personal-account", via: "subscription", rank: 1, state: "active" }] },
+        { aspect: "image", forms: [{ form: "personal-account", via: "grok-account", rank: 1, state: "active" }] },
+        { aspect: "realtime", forms: [{ form: "personal-account", via: "grok-account", rank: 1, state: "active" }] },
+        { aspect: "speech", forms: [{ form: "personal-account", via: "grok-account", rank: 1, state: "active" }] },
+        { aspect: "phone", forms: [{ form: "personal-account", via: "grok-account", rank: 1, state: "active" }] },
+        { aspect: "connector", forms: [{ form: "personal-account", via: "subscription", rank: 1, state: "active" }] },
+      ],
+    };
+  }
   if (path === "/api/me/providers") {
     if (fixture.accountsDown) throw new Error("personal keys unreachable");
     return { keys: fixture.keys, servers: [] };

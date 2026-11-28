@@ -18,7 +18,9 @@ person permitted the paid fallback (same setting as the in-app voice).
 
 Live surfaces stay the ones that already exist. Turn access names the
 text form of a turn. `GET /api/bots/<id>/voice/status` names the voice
-list. There is no second endpoint that probes all six again.
+list. Settings > Providers > What serves what reads
+`GET /api/me/credential-serves`, which reuses those resolver verdicts
+(and `personImageCredentials`) and never invents a second order.
 
 Video generation (`server/video/video-credentials.ts`) is not one of
 these six aspects. It still takes an API key only.

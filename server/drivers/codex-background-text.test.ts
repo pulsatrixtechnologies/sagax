@@ -16,6 +16,9 @@ import {
   CODEX_BACKGROUND_EFFORT,
   codexBackgroundArgs,
   codexBackgroundModel,
+  codexBackgroundProviderArgs,
+  codexBackgroundRoute,
+  runCodexBackgroundRoute,
   runCodexOneShot,
 } from "./codex-background-text.ts";
 
@@ -43,6 +46,121 @@ describe("codexBackgroundModel", () => {
     // a Company list: its first approved model is the catalog default
     expect(codexBackgroundModel({ default: "company-large", options: [row("company-large"), row("company-small")] })).toBe("company-large");
     expect(codexBackgroundModel({ default: "", options: [] })).toBeNull();
+  });
+});
+
+// upstream #4833: a bot whose chats run on a gateway the person declared in
+// ~/.codex/config.toml writes its background text there too, and a call OpenAI
+// turned away from this machine goes to the bot's own model instead of failing.
+describe("codexBackgroundRoute", () => {
+  const row = (id: string, custom = false) => ({ id, label: id, ...(custom ? { custom } : {}) });
+  const catalog = { default: "gpt-6-astra", options: [row("gpt-6-astra"), row("gpt-6-luna"), row("gpt-5.4-mini")] };
+
+  it("keeps the OpenAI small model for a bot on OpenAI", () => {
+    expect(codexBackgroundRoute(catalog, "gpt-6-astra")).toEqual({ model: "gpt-6-luna", retry: "gpt-6-astra" });
+  });
+
+  it("stays on the provider the bot's own model runs on, never OpenAI's small models", () => {
+    const gateway = { default: "gpt-6-astra", options: [...catalog.options, row("mygw::glm-5", true)] };
+    expect(codexBackgroundRoute(gateway, "mygw::glm-5")).toEqual({ model: "mygw::glm-5" });
+    expect(codexBackgroundRoute({ ...gateway, default: "mygw::glm-5" })).toEqual({ model: "mygw::glm-5" });
+    const withSmall = { ...gateway, options: [...gateway.options, row("mygw::glm-5-mini", true)] };
+    expect(codexBackgroundRoute(withSmall, "mygw::glm-5")).toEqual({ model: "mygw::glm-5-mini", retry: "mygw::glm-5" });
+  });
+
+  it("goes straight to the bot's own model once OpenAI turned a background call away", () => {
+    expect(codexBackgroundRoute(catalog, "gpt-6-astra", true)).toEqual({ model: "gpt-6-astra" });
+    expect(codexBackgroundRoute(catalog, undefined, true)).toEqual({ model: "gpt-6-astra" });
+  });
+});
+
+describe("runCodexBackgroundRoute", () => {
+  const blocked = 'unexpected status 403 Forbidden: {"error":{"code":"unsupported_country_region_territory",'
+    + '"message":"Country, region, or territory not supported"}}';
+  const failOn = (failing: string, message: string) => {
+    const ran: string[] = [];
+    return { ran, run: async (model: string) => { ran.push(model); if (model === failing) throw new Error(message); return `from ${model}`; } };
+  };
+
+  it("runs once more on the bot's own model when OpenAI blocks or cannot be reached, and says so", async () => {
+    for (const message of [blocked, "Codex background call timed out: waiting for network (Connection failed: error sending request)"]) {
+      const { ran, run } = failOn("gpt-5.4-mini", message);
+      const unreachable = vi.fn();
+      await expect(runCodexBackgroundRoute({ model: "gpt-5.4-mini", retry: "mygw::glm-5" }, run, unreachable)).resolves.toBe("from mygw::glm-5");
+      expect(ran).toEqual(["gpt-5.4-mini", "mygw::glm-5"]);
+      expect(unreachable).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("fails as before off OpenAI, without a listener, or for another error", async () => {
+    const unreachable = vi.fn();
+    const own = failOn("mygw::glm-5-mini", blocked);
+    await expect(runCodexBackgroundRoute({ model: "mygw::glm-5-mini", retry: "mygw::glm-5" }, own.run, unreachable)).rejects.toThrow(/403/);
+    const signedOut = failOn("gpt-6-luna", "unexpected status 401 Unauthorized");
+    await expect(runCodexBackgroundRoute({ model: "gpt-6-luna", retry: "gpt-6-sol" }, signedOut.run, unreachable)).rejects.toThrow(/401/);
+    expect([own.ran, signedOut.ran]).toEqual([["mygw::glm-5-mini"], ["gpt-6-luna"]]);
+    expect(unreachable).not.toHaveBeenCalled();
+  });
+
+  it("never runs twice when there is no other model to run", async () => {
+    const { ran, run } = failOn("gpt-6-luna", blocked);
+    const unreachable = vi.fn();
+    await expect(runCodexBackgroundRoute({ model: "gpt-6-luna" }, run, unreachable)).rejects.toThrow(/403/);
+    expect(ran).toEqual(["gpt-6-luna"]);
+    expect(unreachable).not.toHaveBeenCalled();
+  });
+});
+
+describe("codexBackgroundProviderArgs", () => {
+  let home: string;
+  beforeEach(() => { home = mkdtempSync(join(tmpdir(), "sagax-codex-provider-test-")); });
+  afterEach(async () => { await removeTempDir(home); });
+
+  const argsFor = (toml: string, model = "mygw::glm-5", file = "config.toml") => {
+    writeFileSync(join(home, file), toml);
+    const env: Record<string, string | undefined> = { CODEX_HOME: home };
+    const args = codexBackgroundProviderArgs(env, model);
+    return { env, args, overrides: args.filter((_, index) => args[index - 1] === "-c") };
+  };
+
+  it("carries the person's config.toml provider, its token and headers in the environment only", () => {
+    const { env, args, overrides } = argsFor([
+      'model = "glm-5"', 'model_provider = "mygw"', "",
+      "[model_providers.other]", 'base_url = "https://other.example/v1"', "",
+      "[model_providers.mygw]", 'name = "My gateway" # mine', 'base_url = "https://gw.example/v1"', 'wire_api = "responses"',
+      'experimental_bearer_token = "sk-gateway-secret"', "request_max_retries = 2", "query_params = [", '  "a",', '  "b",', "]", "",
+      "[model_providers.mygw.http_headers]", '"X-Team" = "team-secret"', "",
+      "[mcp_servers.mine]", 'command = "mine-mcp"',
+    ].join("\n"));
+    expect(overrides).toEqual([
+      'model_providers.mygw.name="My gateway"',
+      'model_providers.mygw.base_url="https://gw.example/v1"',
+      'model_providers.mygw.wire_api="responses"',
+      "model_providers.mygw.request_max_retries=2",
+      'model_providers.mygw.query_params=[ "a", "b", ]',
+      'model_providers.mygw.env_http_headers.X-Team="SAGAX_CODEX_MYGW_HEADER_1"',
+      'model_providers.mygw.env_key="SAGAX_CODEX_MYGW_TOKEN"',
+    ]);
+    expect(args.join(" ")).not.toMatch(/secret|other\.example|mine-mcp/);
+    expect(env.SAGAX_CODEX_MYGW_TOKEN).toBe("sk-gateway-secret");
+    expect(env.SAGAX_CODEX_MYGW_HEADER_1).toBe("team-secret");
+  });
+
+  it("reads inline and dotted provider tables, and a profile file's", () => {
+    expect(argsFor('[model_providers]\nmygw = { name = "GW", base_url = "https://gw.example/v1" }\n').overrides)
+      .toEqual(['model_providers.mygw={ name = "GW", base_url = "https://gw.example/v1" }']);
+    expect(argsFor('model_providers.mygw.base_url = "https://gw.example/v1"\nmodel_providers.mygw.env_key = "GW_KEY"\n').overrides)
+      .toEqual(['model_providers.mygw.base_url="https://gw.example/v1"', 'model_providers.mygw.env_key="GW_KEY"']);
+    writeFileSync(join(home, "config.toml"), 'model_provider = "mygw"\n');
+    expect(argsFor('[model_providers.mygw]\nbase_url = "https://work.example/v1"\n', "mygw::glm-5", "work.config.toml").overrides)
+      .toEqual(['model_providers.mygw.base_url="https://work.example/v1"']);
+  });
+
+  it("adds nothing for OpenAI, Codex's own providers or a provider config.toml does not declare", () => {
+    const toml = '[model_providers.ollama]\nbase_url = "http://localhost:1/v1"\n[model_providers.openai]\nname = "x"\n';
+    expect(argsFor(toml, "gpt-6-luna").args).toEqual([]);
+    expect(argsFor(toml, "ollama::llama3").args).toEqual([]);
+    expect(argsFor(toml, "absent::model").args).toEqual([]);
   });
 });
 
@@ -146,6 +264,32 @@ describe("Codex generateMemoryText (fake CLI)", () => {
     expect(call!.env.CODEX_HOME).toBe(join(scratch, ".codex"));
     expect(call!.env.OPENAI_API_KEY).toBeUndefined();
     expect(usage).toEqual([{ model: "gpt-6-luna", input: 120, output: 7, cachedInput: 20 }]);
+  });
+
+  // upstream #4833: a bot whose chats run on a gateway the person declared in
+  // ~/.codex/config.toml writes its background text there too, carrying that
+  // provider's table, because `--ignore-user-config` would answer "not found".
+  it("writes on the bot's own gateway model with that gateway's provider table, never OpenAI's small model", async () => {
+    writeFileSync(join(scratch, ".codex", "config.toml"), [
+      'model = "glm-5"', 'model_provider = "mygw"',
+      "[model_providers.mygw]", 'name = "My gateway"', 'base_url = "http://127.0.0.1:9/v1"', 'env_key = "MYGW_KEY"',
+    ].join("\n"));
+    const codex = await create({ FAKE_CODEX_LUNA: "1", FAKE_CODEX_TEXT_REPLY: "on the gateway" });
+    await expect(codex.generateMemoryText!("hello", { model: "mygw::glm-5" })).resolves.toBe("on the gateway");
+    const [call] = calls();
+    expect(call).toBeDefined();
+    expect(call!.argv[call!.argv.indexOf("--model") + 1]).toBe("glm-5");
+    expect(call!.argv).toContain("--ignore-user-config");
+    expect(call!.argv).toContain('model_provider="mygw"');
+    expect(call!.argv).toContain('model_providers.mygw.base_url="http://127.0.0.1:9/v1"');
+    expect(call!.argv.join(" ")).not.toContain("gpt-6-luna");
+  });
+
+  it("runs once more on the bot's own model when OpenAI blocks this region, then goes straight there", async () => {
+    const codex = await create({ FAKE_CODEX_LUNA: "1", FAKE_CODEX_TEXT_BLOCK: "gpt-6-luna", FAKE_CODEX_TEXT_REPLY: "on its own model" });
+    await expect(codex.generateMemoryText!("hello", { model: "gpt-fake-default" })).resolves.toBe("on its own model");
+    await expect(codex.generateMemoryText!("again", { model: "gpt-fake-default" })).resolves.toBe("on its own model");
+    expect(calls().map((call) => call.argv[call.argv.indexOf("--model") + 1])).toEqual(["gpt-6-luna", "gpt-fake-default", "gpt-fake-default"]);
   });
 
   it("signs in with the account the bot's turn uses: the person's own Codex home, or their key (#3519)", async () => {

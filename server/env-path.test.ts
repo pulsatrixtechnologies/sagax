@@ -359,6 +359,56 @@ describe("resolveCli", () => {
   });
 });
 
+// The DeepSeek Harness desktop install (upstream #5697) ships dsh.cmd, which runs the app's own Electron binary as
+// Node. A plain spawn of that .cmd would start cmd.exe, and the variable it sets would never reach the child.
+// The platform is simulated, so this runs on every machine, not only on Windows.
+describe("resolveCli for a desktop install's dsh.cmd", () => {
+  const realPlatform = process.platform;
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "omb-dsh-desktop-"));
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+  });
+  afterEach(() => {
+    Object.defineProperty(process, "platform", { value: realPlatform, configurable: true });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const desktopShim = () => {
+    const exe = join(dir, "DeepSeek Harness.exe");
+    const archive = join(dir, "resources", "app.asar");
+    const shim = join(dir, "dsh.cmd");
+    writeFileSync(exe, "MZ-not-really");
+    mkdirSync(join(dir, "resources"), { recursive: true });
+    writeFileSync(archive, "");
+    writeFileSync(shim, [
+      "@echo off",
+      'set "ELECTRON_RUN_AS_NODE=1"',
+      '"%~dp0DeepSeek Harness.exe" --expose-internals "%~dp0resources\\app.asar\\dsh\\cli.js" %*',
+      "exit /b %errorlevel%",
+    ].join("\r\n"));
+    return { exe, archive, shim };
+  };
+
+  it("runs the Electron binary as Node on the CLI inside the app, with the variable the shim set", () => {
+    const { exe, archive, shim } = desktopShim();
+    expect(resolveCli(shim, ["--profile", "acp"], { Path: dir, PATHEXT: ".CMD" })).toEqual({
+      command: exe,
+      args: ["--expose-internals", join(archive, "dsh", "cli.js"), "--profile", "acp"],
+      env: { ELECTRON_RUN_AS_NODE: "1" },
+    });
+  });
+
+  it("leaves a dsh.cmd it does not recognize unspawnable instead of crossing the no-shell boundary", () => {
+    const { shim } = desktopShim();
+    writeFileSync(shim, "@echo off\r\ndsh-launcher.exe %*\r\n");
+    expect(resolveCli(shim, ["--profile", "acp"], { Path: dir, PATHEXT: ".CMD" })).toEqual({
+      command: shim,
+      args: ["--profile", "acp"],
+    });
+  });
+});
+
 winOnly("resolveCli (Windows)", () => {
   let dir: string;
   const onPath = () => {

@@ -11,8 +11,7 @@ import { CODEX_SIGN_IN_EXPIRED, codexUserError } from "../codex-errors.ts";
 import { codexAccountEmail } from "../codex-identity.ts";
 import { codexLoginStatus } from "../codex-login.ts";
 import { decodeCodexSelection } from "../codex-catalog.ts";
-import { codexBackgroundModel, runCodexOneShot } from "../codex-background-text.ts";
-import { codexLocalProviderArgs } from "../local-inject.ts";
+import { codexBackgroundProviderArgs, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "../codex-background-text.ts";
 import { DRIVER_KIND } from "./config.ts";
 import { chatgptPlanCodexArgs, codexAccessLaunch, codexReleaseUpdate, managedCodexArgs, ownerKeyCodexArgs } from "./launch-args.ts";
 
@@ -23,6 +22,9 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
     active, sessions, listeners, sendTurn, turnReviewers,
   } = bag;
 
+  // Set once OpenAI turned a background call away from this machine: later ones
+  // go straight to the bot's own model (upstream #4833).
+  let openaiUnreachable = false;
   /** Memory upkeep / skill review one-shot: `codex exec` with no tools, empty folder
    * (./codex-background-text.ts). Offered as generateMemoryText only. */
   const generateMemoryText = async (prompt: string, options: TextGenerationOptions = {}): Promise<string> => {
@@ -53,23 +55,27 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       }
       providerArgs = managedCodexArgs(config.managed);
     }
-    const id = codexBackgroundModel(bag.models);
-    if (!id) throw new Error("Codex lists no model for background calls. Refresh models in Settings → Model providers → Codex.");
-    const selection = planAuth || config.managed ? { model: id, modelProvider: null as string | null } : decodeCodexSelection(id);
-    if (!launch.ownerKey && !planAuth && !config.managed) providerArgs = codexLocalProviderArgs(env, id);
-    const route = launch.ownerKey ? "other" as const : planAuth ? "plan" as const : config.managed ? "other" as const : "own" as const;
-    return runCodexOneShot({
-      spawn: spawnCli,
-      kill: killCliTree,
-      cli: config.cli,
-      env,
-      prompt,
-      model: selection.model ?? id,
-      modelProvider: selection.modelProvider,
-      providerArgs,
-      options,
-      describeError: (message) => codexUserError(message, route),
-    });
+    const background = codexBackgroundRoute(bag.models, options.model, openaiUnreachable);
+    if (!background) throw new Error("Codex lists no model for background calls. Refresh models in Settings → Model providers → Codex.");
+    // On the person's own sign-in the call writes where their model writes, so that provider's own table has to come
+    // along: `--ignore-user-config` drops config.toml, and its providers read as "not found" (upstream #4833).
+    const ownSignIn = !launch.ownerKey && !planAuth && !config.managed;
+    const accessRoute = launch.ownerKey ? "other" as const : planAuth ? "plan" as const : config.managed ? "other" as const : "own" as const;
+    return runCodexBackgroundRoute(background, (id) => {
+      const selection = planAuth || config.managed ? { model: id, modelProvider: null as string | null } : decodeCodexSelection(id);
+      return runCodexOneShot({
+        spawn: spawnCli,
+        kill: killCliTree,
+        cli: config.cli,
+        env,
+        prompt,
+        model: selection.model ?? id,
+        modelProvider: selection.modelProvider,
+        providerArgs: ownSignIn ? codexBackgroundProviderArgs(env, id) : providerArgs,
+        options,
+        describeError: (message) => codexUserError(message, accessRoute),
+      });
+    }, ownSignIn ? () => { openaiUnreachable = true; } : undefined);
   };
 
     const versionOf = cliVersionReader(config.cli);

@@ -3,11 +3,11 @@
 // sentence keeps the words classifyError (retry.ts) reads, so retries, account switching and health codes are unchanged.
 import { redactSecretsInText } from "../redact.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
-import { USAGE_LIMIT } from "./retry.ts";
+import { MODEL_NO_ROUTE, USAGE_LIMIT } from "./retry.ts";
 import { contextFullMessage, isContextFullText } from "../context/context-renewal.ts";
 import { usageLimitWait } from "./acp/quiet-status.ts";
 
-export type EngineFailureKind = "credits" | "usage_limit" | "context_full" | "rate_limit" | "overloaded" | "server" | "tool_schema" | "access" | "refused";
+export type EngineFailureKind = "credits" | "usage_limit" | "context_full" | "rate_limit" | "overloaded" | "server" | "tool_schema" | "access" | "model_no_route" | "refused";
 
 /** #4711: an account whose plan or organization does not allow this use of the engine (Claude Code: "Your organization
  * has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead"). No retry, wait or
@@ -29,6 +29,9 @@ const OUT_OF_CREDITS = /\bpayment required\b|\binsufficient (?:account )?(?:fund
 const TOOL_SCHEMA = /moonshot flavou?red json schema|schema exceeds maximum allowed size|invalid schema for function\b|\btools\.\d+\.custom\.input_schema\b|function_declarations\[\d+\]\.parameters|\btoolSpec\.inputSchema\b/i;
 const SCHEMA_TOOL_NAME = /\b(?:function|tool) ['"`]([\w.:-]{1,128})['"`]/i;
 const SCHEMA_TOO_LARGE = /exceeds maximum allowed size|\btoo (?:large|long|big)\b/i;
+/** The model OpenCode 2.2.5 names in a no-route refusal ("Unsupported package for <id>: <package>", "Model unavailable:
+ * <id>", "Cannot initialize <id>: …", upstream #5460); an id may hold a colon ("ollama-cloud/deepseek-v4.1-flash:1017"). */
+const NO_ROUTE_MODEL = /\b(?:Unsupported package for|Variant unavailable for|Cannot initialize|Model unavailable:) (\S+?)[:.]?(?=\s|$)/i;
 
 /** Grok Build's "API error (status 402 Payment Required): …" (inside ACP's "Internal error: …"), the chat-completions
  * drivers' "xAI HTTP 402: …", and Claude Code's "API Error: 529 …". */
@@ -94,6 +97,9 @@ export function engineFailureKind(text: string, status = httpStatusOf(text)): En
   if (status === 529 || /\boverloaded\b/i.test(text)) return "overloaded";
   if (status === 429) return "rate_limit";
   if (TOOL_SCHEMA.test(text)) return "tool_schema";
+  // upstream #5460: the engine has no route to the model it was given (OpenCode 2.2.5 with a typed id). Its own
+  // words name a package nobody reads, so this is its own kind, with one plain sentence and no retry.
+  if (MODEL_NO_ROUTE.test(text)) return "model_no_route";
   if (status !== null) return status >= 500 ? "server" : "refused";
   return null;
 }
@@ -129,6 +135,13 @@ export function engineFailureMessage(
     // #4711: which engine refused and what to do, in one sentence; the HTTP status stays (the sign-in hold reads it).
     case "access": return `${provider} refused to run this bot: this ${provider} account does not allow it here${detail(code, says)}. `
       + `Connect ${provider} with an API key in Settings, or switch this bot to another engine. Until then, this bot's backup engine answers when it has one.`;
+    // upstream #5460: one plain sentence, and the words it keeps are the ones classifyError reads as final, so a
+    // second turn does not retry the same model either.
+    case "model_no_route": {
+      const model = NO_ROUTE_MODEL.exec(text)?.[1];
+      return model ? `${provider} can't use the model ${model} here, so choose another model for this bot.`
+        : `${provider} can't use this bot's model here, so choose another model for this bot.`;
+    }
     case "refused": return `${provider} stopped with an error${detail(code, says)}.`;
   }
 }

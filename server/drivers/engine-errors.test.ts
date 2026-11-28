@@ -83,6 +83,26 @@ describe("a provider refusing a tool's schema", () => {
   });
 });
 
+describe("a model the engine has no route to (upstream #5460)", () => {
+  /** OpenCode 2.2.5's session/prompt answer for a model it cannot route, as acpRpcError relays it. */
+  const NO_ROUTE = "Internal error: Unsupported package for ollama-cloud/deepseek-v4.1-flash:1017: no package for this model "
+    + "(session/prompt, service: session, provider.no-route)";
+
+  it("says in one plain sentence which model to change, keeping the words that class it final", () => {
+    expect(engineFailureKind(NO_ROUTE)).toBe("model_no_route");
+    const plain = engineFailureMessage("OpenCode", NO_ROUTE);
+    expect(plain).toBe("OpenCode can't use the model ollama-cloud/deepseek-v4.1-flash:1017 here, so choose another model for this bot.");
+    expect([reason(NO_ROUTE), reason(plain!)]).toEqual(["unknown_model", "unknown_model"]);
+    expect(classifyError({ text: plain! }).transient).toBe(false);
+  });
+
+  it("names no model when the provider does not", () => {
+    expect(engineFailureMessage("OpenCode", "Internal error: provider.no-route (session/prompt)"))
+      .toBe("OpenCode can't use this bot's model here, so choose another model for this bot.");
+    expect(reason("Internal error: provider.no-route (session/prompt)")).toBe("unknown_model");
+  });
+});
+
 describe("providerReason", () => {
   it("keeps the provider's first sentence and drops wrappers, raw bodies, bare status phrases and secrets", () => {
     expect(providerReason("xAI HTTP 402: Your team has used all available credits. To continue, purchase more credits.")).toBe("Your team has used all available credits");

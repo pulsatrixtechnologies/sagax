@@ -1,16 +1,25 @@
-import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { turnWithPrompt } from "./testing/turn-dump-log.ts";
 
 // 2026-10-17 (server/bots/bot-creation.ts): any bot of the person creates bots,
 // with the Primary Bot's safety and a depth limit.
 it("a bot that is not the Primary Bot creates a bot for its person, and a bot-made bot or a confidential thread cannot", async () => {
   const temp = mkdtempSync(join(tmpdir(), "omb-any-bot-creates-"));
   const gate = join(temp, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  // Append-only log: the single dump file keeps only the latest turn, so a
+  // late write from another conversation can replace this turn's dump before
+  // the poll sees it (#4495, #5593).
+  const dumpLog = join(temp, "fake-claude-turns.jsonl");
+  const fixture = await launchVerificationServer({
+    FAKE_CLAUDE_MODE: "slow",
+    FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
+    FAKE_CLAUDE_DUMP_LOG: dumpLog,
+  });
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     const response = await fetch(fixture.info.url + path, { method,
       headers: { "content-type": "application/json", origin: fixture.info.url,
@@ -22,18 +31,18 @@ it("a bot that is not the Primary Bot creates a bot for its person, and a bot-ma
   };
   // One slow turn of `botId` in `threadId`, started by the person at this
   // computer: its agents env, while the turn is still running.
+  let turnNo = 0;
   const turn = async (botId: string, threadId?: string) => {
     if (existsSync(gate)) unlinkSync(gate);
-    if (existsSync(fixture.fixtureDumpPath)) unlinkSync(fixture.fixtureDumpPath);
-    const sent = await api("POST", `/api/bots/${botId}/messages`, { text: "Please add a reviewer bot.", ...(threadId ? { threadId } : {}) }, 202);
+    // Unique prompt so this send is not an earlier turn of the same bot/thread.
+    const text = `Please add a reviewer bot. #${++turnNo}`;
+    const sent = await api("POST", `/api/bots/${botId}/messages`, { text, ...(threadId ? { threadId } : {}) }, 202);
     const wanted = threadId ?? sent.threadId ?? (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId).threadId;
-    // the dump of this turn: a turn of another conversation that writes the
-    // same file just after the unlink is not this one (#4495, Ubuntu)
-    const envOf = () => existsSync(fixture.fixtureDumpPath)
-      ? JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).mcpConfig?.mcpServers?.agents?.env as Record<string, string> | undefined
-      : undefined;
-    await expect.poll(() => envOf()?.SAGAX_THREAD_ID, { timeout: 15_000 }).toBe(wanted);
-    return envOf()!;
+    const dump = await turnWithPrompt(dumpLog, text, 15_000);
+    const env = dump.mcpConfig?.mcpServers?.agents?.env as Record<string, string> | undefined;
+    expect(env?.SAGAX_THREAD_ID).toBe(wanted);
+    expect(env?.SAGAX_BOT_ID).toBe(botId);
+    return env!;
   };
   const idle = (botId: string) => expect.poll(async () => !(await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId).busy, { timeout: 20_000 }).toBe(true);
   const finish = async (botId: string) => { writeFileSync(gate, "finish"); await idle(botId); };

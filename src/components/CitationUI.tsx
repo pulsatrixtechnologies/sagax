@@ -274,13 +274,15 @@ export function CitationBadge({
         onClick={() => { setUnavailable(false); setOpen((value) => !value); }}
         aria-expanded={open}
         aria-label={`Open citation: ${citation.quote.slice(0, 80)}`}
-        className="inline-flex max-w-64 items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] text-accent-text hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+        // the composer's dock floats over the transcript, so the 10% accent
+        // film rides on the composer's own fill: no chat line shows through
+        className="inline-flex max-w-64 items-center gap-1.5 rounded-full border border-accent/30 bg-composer bg-linear-to-r from-accent/10 to-accent/10 px-2.5 py-1 text-[11px] text-accent-text hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
       >
         <Quote size={11} className="shrink-0" aria-hidden="true" />
         <span className="truncate">{citation.quote.replace(/\s+/g, " ")}</span>
       </button>
       {onRemove && (
-        <button type="button" onClick={onRemove} aria-label={t("citation.remove")} className="flex size-5 items-center justify-center rounded-full text-ink-secondary hover:bg-raised hover:text-ink"><X size={11} /></button>
+        <button type="button" onClick={onRemove} aria-label={t("citation.remove")} className="flex size-5 items-center justify-center rounded-full bg-composer text-ink-secondary hover:bg-raised hover:text-ink"><X size={11} /></button>
       )}
       {open && createPortal(
         <div

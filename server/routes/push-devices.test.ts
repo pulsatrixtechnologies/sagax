@@ -83,7 +83,7 @@ describe("/api/push/devices", () => {
       platform: "ios",
       environment: "production",
       appVersion: "0.8.0",
-      deviceName: "JC's iPhone",
+      deviceName: "Ada's iPhone",
       deviceModel: "  iPhone 16 Pro  ",
     });
     expect(posted.status).toBe(200);
@@ -93,10 +93,10 @@ describe("/api/push/devices", () => {
       token: TOKEN,
       platform: "ios",
       environment: "production",
-      deviceName: "JC's iPhone",
+      deviceName: "Ada's iPhone",
     });
     expect(again.status).toBe(200);
-    expect(store.list("pr_bob")[0]).toMatchObject({ deviceName: "JC's iPhone" });
+    expect(store.list("pr_bob")[0]).toMatchObject({ deviceName: "Ada's iPhone" });
   });
 
   it("registers an Android phone's FCM token (2026-10-26), masked, and removes it", async () => {

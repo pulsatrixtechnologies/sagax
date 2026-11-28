@@ -455,14 +455,14 @@ final class PairingTests: XCTestCase {
         _ = try await CompanionClient.pairFirstReachable(
             connection: connection,
             credential: Self.credential,
-            deviceName: "JC's iPhone",
+            deviceName: "Ada's iPhone",
             deviceModel: "iPhone 16 Pro",
             session: session
         )
         let pair = try XCTUnwrap(PairingRequestStub.captured().first { $0.url?.path == "/api/pair" })
         let data = try XCTUnwrap(PairingRequestStub.body(of: pair))
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(body["deviceName"] as? String, "JC's iPhone")
+        XCTAssertEqual(body["deviceName"] as? String, "Ada's iPhone")
         XCTAssertEqual(body["deviceModel"] as? String, "iPhone 16 Pro")
         XCTAssertEqual(body["credential"] as? String, Self.credential)
     }

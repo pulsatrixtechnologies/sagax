@@ -133,7 +133,7 @@ describe("createCompanionPairRoutes", () => {
     const call = preCtx("/api/pair", "POST", { "content-type": "application/json" });
     call.context.readBody = async () => ({
       credential: "good",
-      deviceName: "JC's iPhone",
+      deviceName: "Ada's iPhone",
       deviceModel: "  iPhone 16 Pro  ",
     });
     await route(call.context);
@@ -145,7 +145,7 @@ describe("createCompanionPairRoutes", () => {
     const exchange = vi.fn(() => ({
       ok: true as const,
       token: "tok",
-      session: { id: "s1", label: "JC's iPhone", createdAt: 1, lastSeenAt: 2 },
+      session: { id: "s1", label: "Ada's iPhone", createdAt: 1, lastSeenAt: 2 },
     }));
     const route = createCompanionPairRoutes(companionDeps({
       sessions: { exchange },
@@ -153,11 +153,11 @@ describe("createCompanionPairRoutes", () => {
     const call = preCtx("/api/pair", "POST", { "content-type": "application/json" });
     call.context.readBody = async () => ({
       credential: "good",
-      deviceName: "JC's iPhone",
+      deviceName: "Ada's iPhone",
       deviceModel: "   ",
     });
     await route(call.context);
-    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ label: "JC's iPhone" }));
+    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ label: "Ada's iPhone" }));
   });
 });
 

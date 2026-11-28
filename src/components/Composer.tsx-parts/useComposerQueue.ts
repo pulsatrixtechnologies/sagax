@@ -5,6 +5,7 @@ import { appendDraftAttachments, prependComposerDraft } from "@/lib/drafts";
 import {
   composerCanSteerQueuedMessages,
   doubleEnterSteerWindowExpiresAt,
+  roomSteersQueued,
 } from "../ComposerQueuedMessages";
 import { COMPOSER_ATTACH_EVENT, NO_QUEUED } from "./constants";
 import { useStoreSelector } from "@/state/store-selector";
@@ -20,6 +21,7 @@ export function useComposerQueue({
   busy,
   locked,
   canSteer,
+  groupBusyBotId,
   approval,
   dispatch,
 }: {
@@ -33,6 +35,7 @@ export function useComposerQueue({
   busy: boolean;
   locked: boolean;
   canSteer: boolean;
+  groupBusyBotId?: string | null;
   approval: unknown;
   dispatch: Dispatch<Action>;
 }) {
@@ -47,6 +50,7 @@ export function useComposerQueue({
     pendingCount,
     Boolean(approval),
   );
+  const roomSteers = Boolean(group) && roomSteersQueued(canSteer, groupBusyBotId);
   const [steering, setSteering] = useState(false);
   const interruptTurn = () => {
     if (group) dispatch({ type: "interruptGroup", groupId: group.id, threadId });
@@ -57,14 +61,14 @@ export function useComposerQueue({
     if (!queueHeadId) return;
     setSteering(true);
     const settle = () => setSteering(false);
-    if (group && canSteer) {
-      // A steer-capable room folds the queued head into the running turn
-      // through the server; it never interrupts the turn to do it.
-      dispatch({ type: "steerGroupQueued", groupId: group.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
-    } else if (group) {
-      // A room whose running engine cannot steer keeps the old behavior:
-      // Steer ends the running turn so the next queued message starts.
-      dispatch({ type: "interruptGroup", groupId: group.id, threadId, onError: settle });
+    if (group) {
+      // A room steers when it can; otherwise the message stays queued. Never
+      // Stop and send: that cancelled delegated work when no bot was marked busy.
+      if (roomSteers) {
+        dispatch({ type: "steerGroupQueued", groupId: group.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
+      } else {
+        settle();
+      }
     } else if (bot && canSteer) {
       // A steer-capable engine folds the queued words into the running turn
       // through the server; it never interrupts the turn to do it.
@@ -111,11 +115,11 @@ export function useComposerQueue({
       prevPendingCountRef.current,
       pendingCount,
       busy,
-      canSteer,
+      group ? roomSteers : canSteer,
     );
     if (expiresAt !== null) steerAgainUntilRef.current = expiresAt;
     prevPendingCountRef.current = pendingCount;
-  }, [pendingCount, busy, canSteer]);
+  }, [pendingCount, busy, canSteer, group, roomSteers]);
   // Most engines acknowledge interruption quickly, but a lost response must
   // not leave a control claiming to steer forever. Queue drain or turn end
   // clears it immediately; twenty seconds is the final recovery floor.
@@ -142,5 +146,6 @@ export function useComposerQueue({
   return {
     queuedMessages, pendingCount, canSteerQueued, steering, setSteering,
     interruptTurn, queueHeadId, steerQueued, editQueued, steerAgainUntilRef,
+    roomSteers,
   };
 }

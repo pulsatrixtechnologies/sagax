@@ -100,6 +100,7 @@ defaultAnswer: z.string().optional(),
   guard: z.object({ stale: z.number().int().nonnegative(), errors: z.array(z.string()) }).optional(),
   approved: z.boolean().optional(),
   batchKey: z.string().optional(),
+  fanOut: z.string().optional(),
   relay: z.boolean().optional(),
   priority: z.literal("now").optional(),
   // #3463: the requester's name for the work, its step and plan (display only).

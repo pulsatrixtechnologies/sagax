@@ -22,6 +22,12 @@ export function composerCanSteerQueuedMessages(
   return busy && !locked && !approvalPending && pendingCount > 0;
 }
 
+/** A room steers when its busy bot can take it, or when no bot is marked busy
+ * (the lead waiting on delegated work). Never fall back to Stop and send. */
+export function roomSteersQueued(busyEngineCanSteer: boolean, busyBotId: string | null | undefined): boolean {
+  return busyEngineCanSteer || !busyBotId;
+}
+
 /** How long a just-queued chip accepts a second Enter as "steer it now". */
 export const DOUBLE_ENTER_STEER_WINDOW_MS = 1_500;
 
@@ -68,6 +74,7 @@ export function QueuedComposerMessages({
   steerMode = "all",
   steering = false,
   steerInterrupts = false,
+  held = false,
   onCancel,
   onEdit,
 }: {
@@ -78,6 +85,8 @@ export function QueuedComposerMessages({
   /** True when Steer is backed by an interrupt (engine without live steer):
    * the hint must say what the click really does. */
   steerInterrupts?: boolean;
+  /** Room queue held while the room works and cannot steer: stay queued, never Stop. */
+  held?: boolean;
   onCancel: (queueId: string) => void;
   /** Pull this queued message back into the composer to tweak or extend it. */
   onEdit?: (queueId: string) => void;
@@ -114,6 +123,7 @@ export function QueuedComposerMessages({
       }
       aria-live="polite"
     >
+      {held && <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.roomHeld")}</p>}
       {items.some((item) => item.reason === "group-turn") && (
         <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.groupTurn")}</p>
       )}

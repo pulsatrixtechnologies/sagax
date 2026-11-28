@@ -90,6 +90,7 @@ export function Composer({
     busy: session.busy,
     locked: session.locked,
     canSteer: session.canSteer,
+    groupBusyBotId: session.groupBusyBotId,
     approval: session.approval,
     dispatch: session.dispatch as never,
   });
@@ -191,7 +192,7 @@ export function Composer({
     onEditLast,
     interruptTurn: queue.interruptTurn,
     sendKey: session.sendKey,
-    canSteer: session.canSteer,
+    canSteer: group ? queue.roomSteers : session.canSteer,
     steerAgainUntilRef: queue.steerAgainUntilRef,
     pendingCount: queue.pendingCount,
     steerQueued: queue.steerQueued,

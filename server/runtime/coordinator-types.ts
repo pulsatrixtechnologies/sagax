@@ -318,7 +318,7 @@ export interface Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, key: string, text: string,
     approvalGranted?: boolean, rework?: boolean, sourceText?: string, requestBatchKey?: string, origin?: WorkOrigin,
     mode?: "work" | "consult" | "notify" | "auto", person?: string, relay?: boolean, doneWhen?: string, request?: string,
-    extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel }): { node: HandoffView; duplicate: boolean; joined?: boolean };
+    extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string }): { node: HandoffView; duplicate: boolean; joined?: boolean };
   /** One assignment with its children and inbox (assignment_status). */
   status(id: string): StatusView | undefined;
   /** Undelivered inbox items for a polling requester, marked delivered. */

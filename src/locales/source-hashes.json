@@ -20195,7 +20195,9 @@
       "recordWindow.plugin.tags": "1331275bc537b4c2bf1e46f7275677967515342e30b572e6852fa6f51b831fe8",
       "recordWindow.plugin.share": "29887a5ff9846ccc23327565a07e17fa6dcaea6211f1898ae825f84ae38f4223",
       "recordWindow.folder.shareFolderPrompt": "44d05834b47a7172fe24f010cd9e0fa568343f1ada832b38aa40e722cf858de7",
-      "recordWindow.tabs.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528"
+      "recordWindow.tabs.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528",
+      "composer.queued.roomHeld": "f69c88073b28fc56a6821fa219112b563fdd24d0fd207d03c1a88a487049493b",
+      "composer.queued.roomSteerHeld": "6e022eabd03229934c8c1528f1fb885370bd73a0fc371b1f25941a6537f923e8"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

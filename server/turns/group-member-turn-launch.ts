@@ -10,6 +10,7 @@ import { createBuildRoomMemberPrompt } from "./group-member-turn-launch-prompt.t
 import { createGuardRoomMemberDispatch, createBeginRoomMemberOutcome } from "./group-member-turn-launch-dispatch.ts";
 import { createSettleRoomMemberTurn } from "./group-member-turn-launch-after.ts";
 import { finishedWithoutSummaryLine, ROOM_SUMMARY_REASK, roomTurnReply } from "../room-reply.ts";
+import { noteGroupTurn, turnsSince } from "../room-round-turns.ts";
 import { chainedMentionResponders } from "./room-mention-chain.ts";
 
 export { roomSubagentModel } from "./group-member-turn-room-model.ts";
@@ -235,10 +236,11 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
       }
     }
   }
-  // chained mentions: a member's reply can summon teammates  -  one hop only.
-  // A turn that handed work out this execution is waiting on its teammates'
-  // results, which resume it: a name in its reply is context, not a new
-  // participant (upstream c418456019, room-coordination "incidental mentions").
+  // chained mentions: a member's reply can summon teammates, up to MAX_GROUP_HOPS.
+  // A bot that already spoke answers a direct @mention again unless it took a
+  // turn since this reply. A turn that handed work out this execution is waiting
+  // on its teammates' results, which resume it: a name in its reply is context,
+  // not a new participant (upstream c418456019, room-coordination "incidental mentions").
   const roomRootId = orchestration?.coordination?.id ?? internalGeneration;
   const roomRoot = coordinator.node(roomRootId);
   const handedOut = roomRoot !== undefined
@@ -276,10 +278,15 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         }
       });
     }
+    // A bot that spoke earlier answers a mention by its own name (not @everyone)
+    // again, unless it took a turn since this reply.
+    const spokeBeforeReply = new Set(spoken);
+    const answeredSince = turnsSince(spoken);
+    const named = new Set(mentionedBots(replyText, members).map((member: { id: string }) => member.id));
     // A bot's mention never starts a turn of another person's bot (#3263).
     for (const next of chainedMentionResponders(replyText, members, bot, roomResponders)) {
       if (isCancelled?.()) return false;
-      if (spoken.has(next.id)) continue;
+      if (spokeBeforeReply.has(next.id) ? answeredSince(next.id) > 0 || !named.has(next.id) : spoken.has(next.id)) continue;
       if (operation) {
         // a summoned teammate busy elsewhere is woken later, exactly like a
         // direct responder; one skipped by the cap must not be retried as a
@@ -287,7 +294,7 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         const verdict = await waitForChatRoomMember(operation, threadId, next);
         if (verdict === "stop") return false;
         if (verdict === "skip") {
-          spoken.add(next.id);
+          noteGroupTurn(spoken, next.id);
           continue;
         }
       }

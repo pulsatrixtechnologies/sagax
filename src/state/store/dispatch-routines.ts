@@ -185,10 +185,15 @@ export function dispatchRoutinesEffects(action: Action, env: DispatchEnv): void 
                 for (const queueId of body.queueIds ?? []) {
                   rawDispatch({ type: "consumePendingQueued", threadId: body.threadId, queueId });
                 }
-              } else if (body?.queued === true && body.blockedBy === "images") {
-                // Pressed Steer, but the engine cannot take pictures mid-turn:
-                // say why the message is still queued instead of nothing.
-                rawDispatch({ type: "notice", notice: { kind: "steer-images", botName: null } });
+              } else if (body?.queued === true) {
+                // Pressed Steer, but it stayed queued: pictures, or a held room
+                // steer. Say why instead of nothing.
+                rawDispatch({
+                  type: "notice",
+                  notice: body.blockedBy === "images"
+                    ? { kind: "steer-images", botName: null }
+                    : { kind: "note", botName: null, text: t("composer.queued.roomSteerHeld") },
+                });
               }
               action.onSettled?.();
             })

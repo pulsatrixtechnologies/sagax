@@ -103,7 +103,7 @@ export function ComposerShell({
     myChromeTaught, setMyChromeTaught, showInBrowser, engineCommands, groupEngineCommands,
   } = commands;
   const {
-    queuedMessages, canSteerQueued, steering, interruptTurn, steerQueued, editQueued,
+    queuedMessages, canSteerQueued, steering, interruptTurn, steerQueued, editQueued, roomSteers,
   } = queue;
   const {
     pickFiles, hasContent, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
@@ -288,8 +288,9 @@ export function ComposerShell({
         />
         <QueuedComposerMessages
           items={queuedMessages}
-          onSteer={canSteerQueued ? steerQueued : undefined}
-          steerInterrupts={!canSteer}
+          onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
+          steerInterrupts={!group && !canSteer}
+          held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}
           onCancel={(queueId: string) => {

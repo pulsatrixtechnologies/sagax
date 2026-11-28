@@ -8597,6 +8597,8 @@
   "composer.mention.everyoneOne": "1 bot dans cette conversation",
   "composer.placeholder.reply": "Répondre…",
   "composer.queued.capacity": "En file d'attente. Démarre quand ce bot a une place libre pour un fil.",
+  "composer.queued.roomHeld": "En file d'attente. Sera envoyé quand le tour actuel de la salle se termine.",
+  "composer.queued.roomSteerHeld": "Ton message est resté en file d'attente. Rien n'a été arrêté.",
   "composer.queued.editAria": "Modifier le message en file d'attente {index} sur {count}",
   "composer.queued.editTitle": "Modifier : remettre ce message dans la zone de saisie",
   "composer.queued.groupTurn": "En file d'attente. Le tour de ce bot dans la salle s'exécute un à la fois; il démarre quand le précédent se termine.",

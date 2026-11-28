@@ -205,7 +205,9 @@ export function drainChannelMessages(
       queues.delete(threadId);
       continue;
     }
-    const group = headChannelGroup(entry.items);
+    // A drained turn shares one routing target; an explicit steer keeps each line's reply context.
+    const group = drainCoalesceHead(entry.items, (item) => JSON.stringify([coalesceIdentity(item), item.replyToId ?? null]),
+      (item) => item.queuedAt, DRAIN_COALESCE_MAX_ITEMS, WAITING_LINES_COALESCE_WINDOW_MS);
     const ids = group.map((item) => item.id);
     settleChatFollowups(ids, "dispatching");
     entry.items.splice(0, group.length);

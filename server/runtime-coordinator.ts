@@ -37,7 +37,8 @@ const ANCESTOR = "Cannot assign work back to an ancestor; results return automat
 const ALREADY_COMPLETED = "This agent already completed your assignment. Do not send acknowledgements or approvals as new work. Finish with your decision; results return automatically. Only use rework=true for concrete additional work.";
 const ROOM_ANCESTOR = "A room request cannot return to an ancestor room; results are returned automatically";
 const DEPTH = "Room handoff depth limit reached";
-const BUDGET = "Room handoff budget exhausted";
+const budgetRefusal = (limit: number): string =>
+  `This request reached its limit of ${limit} hand-offs since any work last came back, so this one was not sent. The limit belongs to the request: nobody can reset it, the person included, so don't ask them to, and don't send it another way. If work is still out, end your turn: each result that comes back renews the limit and resumes you. If nothing is out, finish with what you have and say what is left undone.`;
 const SOURCE_FAILED = "The originating turn ended before its teammates returned.";
 /** The legacy ledger's per-thread cap (MAX_QUEUED_PER_THREAD), kept for an
  * external runtime: its calls have no turn to end, so nothing else bounds
@@ -364,7 +365,7 @@ export class RuntimeCoordinator implements Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, _key: string, text: string,
     approvalGranted = false, rework = false, sourceText = "", requestBatchKey?: string, origin?: WorkOrigin,
     mode: "work" | "consult" | "notify" | "auto" = "work", person?: string, relay = false, doneWhen?: string, request?: string,
-    extra: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel } = {}): { node: HandoffView; duplicate: boolean; joined?: boolean } {
+    extra: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string } = {}): { node: HandoffView; duplicate: boolean; joined?: boolean } {
     this.ready();
     // Prefer a continued root, then the generation, then create a parent.
     let parent = parentId ? this.store.get(parentId) : this.store.get(this.continuing.get(generation) ?? generation);
@@ -422,6 +423,7 @@ export class RuntimeCoordinator implements Coordinator {
       ...(level.driverKind !== undefined ? { driverKind: level.driverKind } : {}),
       approved: approvalGranted,
       ...(target.groupId && requestBatchKey ? { batchKey: requestBatchKey } : {}),
+      ...(extra.fanOut ? { fanOut: extra.fanOut } : {}),
       // Only a direct thread relays: a room already shows every reply.
       ...(relay && !target.groupId ? { relay: true } : {}),
       ...(criterion ? { doneWhen: criterion } : {}),
@@ -431,7 +433,7 @@ export class RuntimeCoordinator implements Coordinator {
       ...(extra.work ? { work: extra.work } : {}),
     });
     if (!result.ok) {
-      if (result.outcome === "budget") throw new Error(BUDGET);
+      if (result.outcome === "budget") throw new Error(budgetRefusal(this.runtime.limits.requests));
       throw new Error(RUNTIME_DEPTH.test(result.reason) ? DEPTH : result.reason);
     }
     return { node: view(result.assignment, parent), duplicate: result.duplicate, ...(result.assignment.joins !== undefined ? { joined: true } : {}) };

@@ -7,6 +7,7 @@ import { decideRoomResponder } from "../decider/room-routing.ts";
 import { selectGroupGoalCoordinator, GROUP_GOAL_MAX_TURNS } from "../groups/group-goal-run.ts";
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { stopWordPlacement } from "../room-holds.ts";
+import { autoRoomDefault } from "../room-routing-members.ts";
 import { roomTurnNarrationIds } from "../room-reply.ts";
 import { mentionedBots, roomResponders } from "../store.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
@@ -50,9 +51,13 @@ function startGroupTurn(
   if (options.goalCoordinatorBotId && (channelMode !== "goal" || !requestedGoalCoordinator)) {
     throw Object.assign(new Error("the selected goal coordinator is not an active room member"), { status: 409 });
   }
-  // An Auto room may ask the decision model who answers. It reads the room
-  // as it stood before this message, which is appended just below.
-  const autoCandidate = !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto" &&
+  // A reply that quotes a bot in an Auto room goes to that bot; otherwise Auto
+  // may ask the decision model who answers. It reads the room as it stood
+  // before this message, which is appended just below.
+  const replyBot = !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto" && replyTo?.role === "bot"
+    ? routableMembers.find((member) => member.id === replyTo.from?.botId)
+    : undefined;
+  const autoCandidate = !replyBot && !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto" &&
     deciderReady(host.cfg, "roomRouting");
   const historyBeforeSend = autoCandidate
     ? (() => {
@@ -121,7 +126,13 @@ function startGroupTurn(
       }
     });
   }
-  let responders = roomResponders(text, members, group.defaultResponder);
+  let responders = roomResponders(
+    text,
+    members,
+    !group.dm && channelMode === "chat"
+      ? autoRoomDefault(group.defaultResponder, routableMembers, replyBot)
+      : group.defaultResponder,
+  );
   // An engine command reaches one bot only: the one it starts by naming,
   // else the lead (never everyone named in its arguments). Only a name that
   // bot's engine lists is one; any other `/word` is routed like any message.

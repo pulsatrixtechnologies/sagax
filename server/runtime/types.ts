@@ -196,6 +196,8 @@ export interface Assignment {
   approved?: boolean;
   /** A room brief shown once per call: every recipient of that call shares it. */
   batchKey?: string;
+  /** The call that handed this out, when one call reached several teammates. */
+  fanOut?: string;
   /** The requester only passes this request on: its reply is the answer the
    * person sees, and a resume carrying only such replies runs no turn. */
   relay?: boolean;
@@ -287,6 +289,8 @@ export interface EnqueueRequest {
   approved?: boolean;
   /** A room brief shown once per call. */
   batchKey?: string;
+  /** One call that hands the same work to several teammates: it counts once against the request budget. */
+  fanOut?: string;
   /** Assignment.relay. */
   relay?: boolean;
   /** Who a new root acts for (Assignment.person); a child inherits its root's. */

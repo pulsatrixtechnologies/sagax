@@ -3050,6 +3050,8 @@
   "composer.placeholder.listening": "Listening…",
   "composer.placeholder.write": "Write a message…",
   "composer.queued.capacity": "Queued. Starts when this bot has a free thread slot.",
+  "composer.queued.roomHeld": "Queued. Sends when the room's current turn finishes.",
+  "composer.queued.roomSteerHeld": "Your message stayed queued. Nothing was stopped.",
   "composer.queued.deleteAria": "Delete queued message {index} of {count}",
   "composer.queued.deleteTitle": "Delete this queued message",
   "composer.queued.editAria": "Edit queued message {index} of {count}",

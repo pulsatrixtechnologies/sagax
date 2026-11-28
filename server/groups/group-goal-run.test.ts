@@ -91,6 +91,66 @@ describe("group goal runs", () => {
   });
 });
 
+describe("parseGroupGoalDecision tolerant recovery", () => {
+  const O = GROUP_GOAL_CONTROL_OPEN;
+  const C = GROUP_GOAL_CONTROL_CLOSE;
+
+  it("recovers a complete continue decision whose close tag never arrived", () => {
+    const parsed = parseGroupGoalDecision(
+      `Scout is on it.\n${O}{"status":"continue","next":"Scout","instruction":"Verify the release","detail":"Draft ready"}`,
+    );
+    expect(parsed.decision).toEqual({
+      status: "continue",
+      next: "Scout",
+      instruction: "Verify the release",
+      detail: "Draft ready",
+    });
+    expect(parsed.visibleText).toBe("Scout is on it.");
+  });
+
+  it("recovers a decision closed by an escaped close tag", () => {
+    const parsed = parseGroupGoalDecision(
+      `Done.\n${O}{"status":"completed","detail":"Shipped"}<\\/openmaus-goal>`,
+    );
+    expect(parsed.decision).toEqual({ status: "completed", detail: "Shipped" });
+  });
+
+  it("recovers a decision when trailing prose follows the JSON before a present close tag", () => {
+    const parsed = parseGroupGoalDecision(
+      `${O}{"status":"continue","next":"Scout","instruction":"Verify","detail":"ok"} please proceed ${C}`,
+    );
+    expect(parsed.decision).toEqual({ status: "continue", next: "Scout", instruction: "Verify", detail: "ok" });
+  });
+
+  it("still fails closed on a genuinely truncated JSON object", () => {
+    expect(parseGroupGoalDecision(`${O}{"status":"continue","next":"Sc`)).toEqual({
+      visibleText: "",
+      decision: null,
+    });
+  });
+
+  it("does not recover when two open tags are present and no close tag arrived", () => {
+    const text =
+      `Example: ${O}{"status":"continue","next":"X","instruction":"Y","detail":"Z"}\n`
+      + `Real: ${O}{"status":"completed","detail":"Done here"`;
+    expect(parseGroupGoalDecision(text).decision).toBeNull();
+  });
+
+  it("rejects a reply that carries a second decision object after the first", () => {
+    expect(
+      parseGroupGoalDecision(
+        `${O}{"status":"continue","next":"Scout","instruction":"Send"} {"status":"blocked","detail":"Do not send"}${C}`,
+      ).decision,
+    ).toBeNull();
+  });
+
+  it("does not accept a lone quoted example written mid-line without a close tag", () => {
+    expect(
+      parseGroupGoalDecision(`Example: ${O}{"status":"completed","detail":"done"}`).decision,
+    ).toBeNull();
+  });
+});
+
 describe("groupGoalCoordinatorInstructions harness note", () => {
   const base = {
     goal: "Ship the release notes",

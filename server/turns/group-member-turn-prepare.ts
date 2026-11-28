@@ -2,6 +2,7 @@
 // #1388 wave 4 step 3: runGroupMemberTurn phase. Never imports server/index.ts.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { NO_ENGINE_PERSON } from "../bots/bot-engine.ts";
+import { noteGroupTurn } from "../room-round-turns.ts";
 import type { GroupMemberTurnCtx, GroupPrepareResult } from "./group-member-turn-ctx.ts";
 
 export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
@@ -117,7 +118,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
       orchestration.result.replyText = "";
       orchestration.result.stopReason = null;
     }
-    spoken.add(botId);
+    noteGroupTurn(spoken, botId);
     return { kind: "return", value: true };
   }
   if (bot.approvalGrant) {
@@ -125,7 +126,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     return { kind: "return", value: true };
   }
   revokeEarlierTurnCapabilities(threadId);
-  spoken.add(botId);
+  noteGroupTurn(spoken, botId);
   // Must be the SAME resolver the readiness re-check uses below, or a Primary Bot's
   // delegated Full elevation makes the two disagree by construction: every
   // such room turn then reads as "settings changed", retries once, and

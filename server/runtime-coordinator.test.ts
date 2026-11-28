@@ -90,9 +90,10 @@ const hold: Script = (node) => node.botId === "builder" ? "hold" : undefined;
 
 /** Hands work from `source` (its own node `parentId`, or a fresh root `generation`). */
 const send = (w: World, source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, text: string,
-  opts: { approved?: boolean; rework?: boolean; batchKey?: string; sourceText?: string } = {}) =>
+  opts: { approved?: boolean; rework?: boolean; batchKey?: string; fanOut?: string; sourceText?: string } = {}) =>
   w.coordinator.enqueue(source, generation, parentId, target, target.botId, text, opts.approved ?? false, opts.rework ?? false,
-    opts.sourceText ?? "Ship the CSV export", opts.batchKey, userOrigin);
+    opts.sourceText ?? "Ship the CSV export", opts.batchKey, userOrigin, "work", undefined, false, undefined, undefined,
+    opts.fanOut ? { fanOut: opts.fanOut } : {});
 
 it("reports available answers and outstanding teammates once when a peer never answers", async () => {
   let now = 1_000;
@@ -507,7 +508,15 @@ describe("RuntimeCoordinator: refusals in the legacy words", () => {
     await deep.host.release(node.id, { ok: true, text: "done" });
     const tight = world(undefined, { requests: 1 });
     send(tight, chief, "gen-1", undefined, builder, "Build it");
-    expect(() => send(tight, chief, "gen-1", undefined, tester, "Test it")).toThrow("Room handoff budget exhausted");
+    expect(() => send(tight, chief, "gen-1", undefined, tester, "Test it")).toThrow(/limit of 1 hand-offs.*nobody can reset it, the person included/s);
+  });
+
+  it("counts one call to several teammates as one request against the budget", () => {
+    const w = world(undefined, { requests: 1 });
+    const { node: first } = send(w, chief, "gen-1", undefined, builder, "Review it", { fanOut: "call-1" });
+    const { node: second } = send(w, chief, "gen-1", undefined, tester, "Review it", { fanOut: "call-1" });
+    expect([first.status, second.status]).toEqual(["queued", "queued"]);
+    expect(() => send(w, chief, "gen-1", undefined, { botId: "scout", threadId: "scout-work" }, "Review it", { fanOut: "call-2" })).toThrow(/limit of 1 hand-offs/);
   });
 
   it("refuses when the originating task is not running or belongs to another speaker, and passes the host's refusal through", async () => {

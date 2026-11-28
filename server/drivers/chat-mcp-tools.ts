@@ -11,6 +11,7 @@ import { MESSAGE_FILE_MAX_BYTES } from "../messages/message-file.ts";
 import { augmentedPath } from "../env-path.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { listsComputerTool } from "../computer/computer-tool-list.ts";
+import { READ_OPEN_PAGE_ONLY, readsAroundBrowser } from "../browser/browser-tool-shape.ts";
 import { chatImage, type ChatImagePart } from "./chat-images.ts";
 import { CALL_TOOL, bm25Ranker, directoryCallTarget, inputSignature, isDirectoryTool, oneLine, type CatalogTool } from "../mcp/mcp-directory.ts";
 import { gateServer, mcpStdioServer } from "../mcp/mcp-gate-config.ts";
@@ -440,15 +441,51 @@ async function savedOrBounded(value: string, tool: string, folder: string | unde
  * call. agent_browser_read: "Omit url to read the active tab." */
 const BUILT_IN_BROWSER_BLANK_MEANS_OMITTED: Record<string, readonly string[]> = {
   agent_browser_read: ["url"],
+  agent_browser_screenshot: ["ref", "selector"],
 };
 
-function omitBlankDefaults(builtInBrowser: boolean, tool: string, args: unknown) {
-  if (!builtInBrowser || !object(args)) return;
+const ROUTE_LOOPBACK = /^(?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0)(?::\d+)?(?:[/?#]|$)/iu;
+
+/** A screenshot names one target; a model that fills `ref` and `selector` (or a point) means the first, and the rest
+ * would otherwise fail the call as "Pass only one of ref, selector, or x and y." */
+export function normalizeBuiltInBrowserArgs(tool: string, args: unknown): void {
+  if (!object(args)) return;
   for (const field of BUILT_IN_BROWSER_BLANK_MEANS_OMITTED[tool] ?? []) {
     const value = args[field];
     if (typeof value === "string" && !value.trim()) delete args[field];
   }
+  if (tool !== "agent_browser_screenshot") return;
+  if (args.ref !== undefined && args.selector !== undefined) delete args.selector;
+  if (args.ref !== undefined || args.selector !== undefined) { delete args.x; delete args.y; }
 }
+
+/** The browser runs on the server; 127.0.0.1 there is the server itself, not the person's computer. Say so on the
+ * failed navigation instead of leaving only ERR_SOCKS_CONNECTION_FAILED, and point at the LAN address to use. */
+export function loopbackNavigationHint(tool: string, args: unknown, text: string): string {
+  if (!/^agent_browser_(?:open|navigate)$/u.test(tool) || !object(args) || typeof args.url !== "string") return "";
+  if (!ROUTE_LOOPBACK.test(args.url.trim()) || !/(?:ERR_[A-Z_]+|failed)/u.test(text)) return "";
+  return " That address is the loopback of the machine running this browser, not your own computer: open the site by the LAN address it answers on (for example http://192.168.1.20:8188), which must be reachable from the server, and allow it under Settings → Browser → Open sites on this server.";
+}
+
+function omitBlankDefaults(builtInBrowser: boolean, tool: string, args: unknown) {
+  if (!builtInBrowser) return;
+  normalizeBuiltInBrowserArgs(tool, args);
+}
+
+/** agent-browser's read hides `url`: a call whose only misfit is a string url gets the way to read an address instead of the bare schema misfit. */
+function readsAddressOnly(tool: RegisteredTool, args: unknown): boolean {
+  if (!tool.builtInBrowser || !readsAroundBrowser({ name: tool.name, arguments: args }) || !object(args) || typeof args.url !== "string") return false;
+  const { url: _url, ...rest } = args;
+  return tool.schema(rest);
+}
+
+/** READ_OPEN_PAGE_ONLY with the tool names this chat registered for the browser server. */
+function readOpenPageOnly(server: string): string {
+  return READ_OPEN_PAGE_ONLY.replace(/agent_browser_(?:open|read)/gu, (tool) => chatToolName(server, tool));
+}
+
+const ARGUMENTS_MISFIT = "Tool arguments do not match the advertised input schema; use its required fields and types";
+
 
 /** Which tools ride every request when a turn has more than the provider
  * takes: the person's computer and browser first, then Sagax's own agents
@@ -759,7 +796,9 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
     const directory = tool.searched && isDirectoryTool(tool.name);
     if (!directory && excluded(tool.name)) throw new Error("Tool selection excludes this tool");
     omitBlankDefaults(tool.builtInBrowser, tool.name, args);
-    if (!object(args) || (!directory && !tool.schema(args))) throw new Error("Tool arguments do not match the advertised input schema; use its required fields and types");
+    if (!object(args) || (!directory && !tool.schema(args))) {
+      throw new Error(readsAddressOnly(tool, args) ? readOpenPageOnly(tool.server) : ARGUMENTS_MISFIT);
+    }
     if (tool.searched && excluded(target(tool, args))) throw new Error("Tool selection excludes this tool");
   };
   /** #4527: the shown call with the id of the tool it runs (`toolId`). */
@@ -976,7 +1015,9 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
           // discovery cannot turn a completed write into a request to retry.
           parts.push("[The tool completed, but refreshing its tool catalog failed. Its result above is final; do not repeat the operation. MCP tools are closed for this turn.]");
         }
-        return { text: await savedOrBounded(parts.join("\n") || (images.length ? "Screenshot captured." : "(empty result)"), chatToolName(tool.server, tool.name), saveFolder, saveScrub), ok: result.isError !== true && unsupported === 0,
+        const body = parts.join("\n") || (images.length ? "Screenshot captured." : "(empty result)");
+        const hint = tool.builtInBrowser ? loopbackNavigationHint(tool.name, args, body) : "";
+        return { text: await savedOrBounded(body, chatToolName(tool.server, tool.name), saveFolder, saveScrub) + hint, ok: result.isError !== true && unsupported === 0,
           ...(images.length ? { images } : {}) };
       } catch (error) {
         const reason = error instanceof Error ? error.message : "MCP transport failed; execution outcome may be uncertain";

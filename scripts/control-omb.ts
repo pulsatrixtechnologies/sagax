@@ -5,7 +5,7 @@
 import "../electron/legacy-env-boot.mjs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, copyFileSync, linkSync, mkdirSync, mkdtempSync, openSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -663,7 +663,12 @@ export async function launchVerificationServer(
     for (;;) {
       if (signal?.aborted) throw new ControlOmbError("verification launch cancelled");
       if (child.exitCode !== null || child.signalCode !== null) {
-        throw new Error(`verification server exited before it was ready; see ${logPath}`);
+        let tail = "";
+        try { tail = readFileSync(logPath, "utf8").slice(-4000); } catch { /* log may be empty */ }
+        throw new Error(
+          `verification server exited before it was ready (code ${child.exitCode ?? child.signalCode}); see ${logPath}`
+          + (tail ? `\n--- server log ---\n${tail}` : ""),
+        );
       }
       try {
         const timeout = AbortSignal.timeout(1_000);

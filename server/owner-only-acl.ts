@@ -28,8 +28,21 @@ const FORBIDDEN_PRINCIPALS = [
 
 export type IcaclsRunner = (args: string[]) => string;
 
-let runIcacls: IcaclsRunner = (args) =>
-  execFileSync("icacls", args, { encoding: "utf8", windowsHide: true, timeout: 15_000 });
+/** Absolute path to icacls.exe. Verification servers (and any sealed PATH)
+ * only put Node on PATH (#4370 / #5601): a bare `icacls` then fails with
+ * spawnSync ENOENT and kills boot the first time writeFileAtomic asks for
+ * an owner-only ACL. System32 is always where Windows keeps it. Built with
+ * backslashes so a Mac unit test of the Windows path stays exact. */
+export function icaclsExecutable(env: NodeJS.ProcessEnv = process.env): string {
+  const root = (env.SystemRoot || env.SYSTEMROOT || env.windir || env.WINDIR || "C:\\Windows").replace(/[/\\]+$/, "");
+  return `${root}\\System32\\icacls.exe`;
+}
+
+function defaultIcaclsRunner(args: string[]): string {
+  return execFileSync(icaclsExecutable(), args, { encoding: "utf8", windowsHide: true, timeout: 15_000 });
+}
+
+let runIcacls: IcaclsRunner = defaultIcaclsRunner;
 let platformForTests: NodeJS.Platform | null = null;
 
 /** Tests only: replace the icacls runner and/or pretend the host is Windows. */
@@ -38,14 +51,12 @@ export function setOwnerOnlyAclTestHooks(hooks: {
   platform?: NodeJS.Platform | null;
 } | null): void {
   if (!hooks) {
-    runIcacls = (args) =>
-      execFileSync("icacls", args, { encoding: "utf8", windowsHide: true, timeout: 15_000 });
+    runIcacls = defaultIcaclsRunner;
     platformForTests = null;
     return;
   }
   if (hooks.runner !== undefined) {
-    runIcacls = hooks.runner ?? ((args) =>
-      execFileSync("icacls", args, { encoding: "utf8", windowsHide: true, timeout: 15_000 }));
+    runIcacls = hooks.runner ?? defaultIcaclsRunner;
   }
   if (hooks.platform !== undefined) platformForTests = hooks.platform;
 }

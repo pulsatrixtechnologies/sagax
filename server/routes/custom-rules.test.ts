@@ -142,6 +142,25 @@ describe("custom rules routes", () => {
     expect((await call(`/${ask.body.rule.id}`, "PATCH", { behavior: "allow" })).body.code).toBe("shell_family_allow");
   });
 
+  // #5600: "X instead of Y" cannot be expressed as a narrow exception today.
+  it("refuses an instead-of exception the compiler cannot express (#5600)", async () => {
+    const { call } = await serve({ person: "owner" });
+    const shaped = "Nimbus uses the owner account (Perspicax role Owner) for any dispatch action or ConnectWise write, instead of the Dispatch Agent role";
+    const refused = await call("", "POST", { when: shaped, behavior: "deny", botId: null });
+    expect(refused.status).toBe(400);
+    expect(refused.body.code).toBe("exception_unexpressible");
+    expect(String(refused.body.error)).toMatch(/instead of|X instead of Y/i);
+    const fr = await call("", "POST", { when: "utiliser le compte owner au lieu de l'agent Dispatch pour écrire", behavior: "deny", botId: null });
+    expect(fr.status).toBe(400);
+    expect(fr.body.code).toBe("exception_unexpressible");
+    // a normal deny without instead-of still saves
+    const ok = await call("", "POST", { when: "ne jamais écrire dans ~/Documents", behavior: "deny", botId: null });
+    expect(ok.status).toBe(201);
+    const patched = await call(`/${ok.body.rule.id}`, "PATCH", { when: shaped });
+    expect(patched.status).toBe(400);
+    expect(patched.body.code).toBe("exception_unexpressible");
+  });
+
   it("final review: an exact command is bound to its card's bot and launch folder, and its bot never changes", async () => {
     const withCwd: CustomRuleBinding = { tool: "bash", command: "npm test", cwd: "/Users/example/proj", botId: "bot-a" };
     const { call } = await serve({ person: "owner", card: () => "covered", binding: (_person, card) => card.requestId === "no-cwd" ? { tool: "bash", command: "npm test", botId: "bot-a" } : withCwd });

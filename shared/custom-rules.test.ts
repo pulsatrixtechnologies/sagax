@@ -4,6 +4,7 @@ import {
   callFacts,
   candidateWhen,
   compileRule,
+  compileSavedRule,
   customRulesPolicyText,
   customRulesReviewPrompt,
   customRulesJudgePrompt,
@@ -17,6 +18,7 @@ import {
   normalizePath,
   parseRuleSentence,
   ruleCoversCall,
+  ruleExceptionUnexpressible,
   tightenCustomDecision,
   type CustomRule,
 } from "./custom-rules.ts";
@@ -60,6 +62,30 @@ describe("compileRule and paths", () => {
     expect(compiled.paths).toEqual(["~/Documents"]);
     expect(compileRule("blabla sans rien").recognized).toBe(false);
     expect(compileRule("la lecture avec `cw_psa_query`").tools).toEqual(["cw_psa_query"]);
+  });
+
+  // #5600: "X instead of Y" is an exception the matcher cannot express, so it
+  // must not compile into a wide tool refuse (same shape as prod crule_effbf045).
+  it("leaves an instead-of exception unrecognized (#5600)", () => {
+    const shaped = "Nimbus uses the owner account (Perspicax role Owner) for any dispatch action or ConnectWise write, instead of the Dispatch Agent role";
+    expect(ruleExceptionUnexpressible(shaped)).toBe(true);
+    expect(ruleExceptionUnexpressible("ne jamais écrire dans ~/Documents")).toBe(false);
+    expect(ruleExceptionUnexpressible("refuse writing files rather than reading them")).toBe(true);
+    expect(ruleExceptionUnexpressible("utiliser le compte owner au lieu de l'agent Dispatch")).toBe(true);
+    expect(ruleExceptionUnexpressible("écrire avec le rôle owner plutôt que Dispatch Agent")).toBe(true);
+    const products = [{ id: "perspicax", name: "Perspicax" }, { id: "connectwise", name: "ConnectWise" }];
+    const compiled = compileRule(shaped, HOME, undefined, products);
+    expect(compiled.recognized).toBe(false);
+    const identity = callFacts({ tool: "mcp__perspicax__identity_switch", input: "{}", home: HOME });
+    const cwWrite = callFacts({ tool: "mcp__connectwise__update_ticket", input: "{}", home: HOME });
+    expect(ruleCoversCall(compiled, identity, "deny")).toBe(false);
+    expect(ruleCoversCall(compiled, cwWrite, "deny")).toBe(false);
+    expect(evaluateCustomRules([rule(shaped, "deny", { products: ["perspicax"] })], identity, { botId: "nimbus", products })).toMatchObject({ kind: "none" });
+    expect(compileSavedRule({ when: shaped, products: ["perspicax"] }, HOME, undefined, products).recognized).toBe(false);
+    // a normal deny without instead-of still compiles and matches
+    const normal = compileRule("ne jamais écrire dans ConnectWise", HOME, undefined, products);
+    expect(normal.recognized).toBe(true);
+    expect(ruleCoversCall(normal, cwWrite, "deny")).toBe(true);
   });
 });
 

@@ -447,8 +447,24 @@ export function parseRuleSentence(text: string, fallback: CustomRuleBehavior = "
   return { behavior: fallback, when: original };
 }
 
+/** An "X instead of Y" / "au lieu de" exception the matcher cannot express as
+ * a narrow rule today (#5600). Creation refuses it; matching leaves it
+ * unrecognized so an existing bad rule never becomes a wide tool refuse. */
+const EXCEPTION_UNEXPRESSIBLE = /\b(?:instead of|rather than|in lieu of|au lieu de|a la place de|plutot que)\b/;
+
+export function ruleExceptionUnexpressible(when: string): boolean {
+  return EXCEPTION_UNEXPRESSIBLE.test(fold(when.slice(0, MAX_RULE_TEXT)));
+}
+
+const UNRECOGNIZED_RULE: CompiledRule = {
+  actions: [], objects: [], paths: [], realPaths: [], tools: [], products: [], productWords: [], commands: [], shellFamily: false, recognized: false,
+};
+
 /** What a rule's words name. Pure and cheap: the editor shows it live. */
 export function compileRule(when: string, home?: string, resolve?: (absolute: string) => string, products: readonly RuleProduct[] = []): CompiledRule {
+  // "X instead of Y" names an exception the matcher cannot express: never a
+  // wide refuse of the action words alone (#5600).
+  if (ruleExceptionUnexpressible(when)) return { ...UNRECOGNIZED_RULE };
   // "la commande exacte `git status`": one command line, nothing else; its
   // words are not read as actions, folders or tools
   const commands: string[] = [];
@@ -1088,6 +1104,8 @@ export interface CustomRuleContext {
  * pinned when saved. */
 export function compileSavedRule(rule: Pick<CustomRule, "when" | "products">, home?: string, resolve?: (absolute: string) => string, products: readonly RuleProduct[] = []): CompiledRule {
   const compiled = compileRule(rule.when, home, resolve, products);
+  // pins never revive an instead-of exception the matcher cannot express (#5600)
+  if (ruleExceptionUnexpressible(rule.when)) return { ...UNRECOGNIZED_RULE };
   const pinned = (rule.products ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean);
   if (!pinned.length) return compiled;
   return { ...compiled, products: [...new Set([...compiled.products, ...pinned])], recognized: true };

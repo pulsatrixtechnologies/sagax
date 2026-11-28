@@ -16,6 +16,39 @@ import { augmentedPath, resolveCliSpawn } from "../env-path.ts";
 import { DATA_DIR } from "../config.ts";
 import { commandVariablesScript, withStdinCommandVariables } from "../vault/credential-command-env.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
+import {
+  appleResourcesAreLimited,
+  currentHostUser,
+  DESKTOP_FLAGS_LABEL,
+  DESKTOP_FLAGS_VERSION,
+  desktopCapArgs,
+  desktopRootIsHostRoot,
+  dockerSecurityIsHardened,
+  guestIdsCommand,
+  guestIdsFor,
+  GUEST_UID,
+  podmanSecurityIsHardened,
+  type DockerHardeningConfig,
+  type HostUser,
+} from "./container-isolation.ts";
+import {
+  applyResourcesBeforeStart,
+  DEFAULT_DESKTOP_RESOURCES,
+  PIDS_LIMIT,
+  resourceArgs,
+  type DesktopResources,
+} from "./container-limits.ts";
+
+export {
+  dockerSecurityIsHardened,
+  podmanSecurityIsHardened,
+  type DockerHardeningConfig,
+} from "./container-isolation.ts";
+export {
+  DEFAULT_DESKTOP_RESOURCES,
+  PIDS_LIMIT,
+  type DesktopResources,
+} from "./container-limits.ts";
 
 const run = execChildAsync;
 const SCREENSHOT_STATUS_TTL_MS = 10_000;
@@ -71,8 +104,6 @@ export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
 const INTERNAL_VIEWER_PORT = 6901;
 const HOST_VIEWER_PORT = 6080;
-const MEMORY_BYTES = 4 * 1024 * 1024 * 1024;
-const PIDS_LIMIT = 512;
 
 export interface LocalVmTarget {
   /** Stable, non-secret identity used for leases and caches. */
@@ -654,8 +685,7 @@ export async function containerComputerStatus(
         ? "durable"
         : "unsafe";
       const resources = detail?.configuration?.resources;
-      status.security =
-        (resources?.memoryInBytes ?? 0) >= MEMORY_BYTES && resources?.cpus === 2 ? "hardened" : "unsafe";
+      status.security = appleResourcesAreLimited(resources) ? "hardened" : "unsafe";
       status.viewer_url = viewerUrl(viewerPassword(detail?.configuration?.environment), status.viewer_port);
     } else {
       const inspected = JSON.parse(stdout) as Array<{
@@ -878,99 +908,17 @@ function appleWorkspaceMountIsSafe(
   );
 }
 
-/** The Docker/Podman HostConfig surface the hardening check reads. */
-export interface DockerHardeningConfig {
-  Memory?: number;
-  MemorySwap?: number;
-  NanoCpus?: number;
-  PidsLimit?: number | null;
-  CapDrop?: string[] | null;
-  CapAdd?: string[] | null;
-  Privileged?: boolean;
-  PidMode?: string;
-  IpcMode?: string;
-  UTSMode?: string;
-  ShmSize?: number;
-  Devices?: unknown[] | null;
-  DeviceRequests?: unknown[] | null;
-  SecurityOpt?: string[] | null;
-  UsernsMode?: string;
-  CgroupnsMode?: string;
-  OomKillDisable?: boolean | null;
-  AutoRemove?: boolean;
-  RestartPolicy?: { Name?: string; MaximumRetryCount?: number };
-}
-
-/** Shared isolation contract for Local VM and BYO-VPS containers. Resource
- * budgets are creation defaults, not an isolation requirement. Podman alone
- * needs chroot for Firefox's sandbox. Local VM starts stay controlled by
- * OMB's idle policy; VPS restart policy belongs to the server operator. */
-export function dockerSecurityIsHardened(
-  config: DockerHardeningConfig | undefined,
-  options: { restartPolicy?: "no" | "unless-stopped" | "any"; podmanBrowserSandbox?: boolean } = {},
-): boolean {
-  if (!config) return false;
-  const capDrop = (config.CapDrop ?? []).map((cap) => cap.toLowerCase());
-  const capAdd = (config.CapAdd ?? [])
-    .map((cap) => cap.toLowerCase().replace(/^cap_/, ""))
-    .sort();
-  const unsafeSecurityOption = (config.SecurityOpt ?? []).some((option) => /(?:^|=)(?:unconfined|disable)$/i.test(option));
-  const restartPolicy = config.RestartPolicy?.Name;
-  const restartPolicyOk =
-    options.restartPolicy === "any" || (options.restartPolicy === "unless-stopped"
-      ? restartPolicy === "unless-stopped"
-      : restartPolicy === undefined || restartPolicy === "" || restartPolicy === "no");
-  return (
-    capDrop.includes("all") &&
-    capAdd.join(",") === (options.podmanBrowserSandbox ? "setgid,setuid,sys_chroot" : "setgid,setuid") &&
-    config.Privileged === false &&
-    !config.PidMode &&
-    config.IpcMode === "private" &&
-    !config.UTSMode &&
-    (!config.Devices || config.Devices.length === 0) &&
-    (!config.DeviceRequests || config.DeviceRequests.length === 0) &&
-    !unsafeSecurityOption &&
-    !config.UsernsMode &&
-    config.CgroupnsMode === "private" &&
-    config.AutoRemove !== true &&
-    restartPolicyOk
-  );
-}
-
-/** Podman normalizes HostConfig capability and namespace fields when it
- * serializes inspect output. Validate its authoritative effective/bounding
- * sets, then normalize only those known representation differences through
- * the shared hardening contract with the Podman-only chroot exception. */
-export function podmanSecurityIsHardened(
-  config: DockerHardeningConfig | undefined,
-  effectiveCaps: string[] | undefined,
-  boundingCaps: string[] | undefined,
-): boolean {
-  if (!config) return false;
-  const normalizeCaps = (caps: string[] | undefined) => (caps ?? [])
-    .map((cap) => cap.toLowerCase().replace(/^cap_/, ""))
-    .sort();
-  const exactCaps = "setgid,setuid,sys_chroot";
-  if (normalizeCaps(effectiveCaps).join(",") !== exactCaps) return false;
-  if (normalizeCaps(boundingCaps).join(",") !== exactCaps) return false;
-  return dockerSecurityIsHardened({
-    ...config,
-    CapDrop: ["all"],
-    CapAdd: effectiveCaps,
-    PidMode: config.PidMode === "private" ? "" : config.PidMode,
-    UTSMode: config.UTSMode === "private" ? "" : config.UTSMode,
-    // Rootless keep-id maps the workspace owner to the guest cua account.
-    // Do not accept arbitrary user namespace sharing or host namespaces.
-    UsernsMode: config.UsernsMode === "private" || config.UsernsMode === "keep-id:uid=1000,gid=1000"
-      ? "" : config.UsernsMode,
-    CgroupnsMode: config.CgroupnsMode || "private",
-  }, { podmanBrowserSandbox: true });
+export interface DesktopRunOptions {
+  platform: NodeJS.Platform;
+  resources: DesktopResources;
+  hostUser: HostUser | null;
 }
 
 export function containerRunArgs(
   runtime: Runtime,
   password = "CHANGE_ME",
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
+  desktop: DesktopRunOptions = { platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null },
 ): string[] {
   if (runtime === "container" && target.key !== SHARED_LOCAL_VM_TARGET.key) {
     throw new Error("Per-bot Local VMs require Docker or Podman because Apple container requires a fixed host port");
@@ -996,34 +944,18 @@ export function containerRunArgs(
     `${TARGET_LABEL}=${target.label}`,
     "--label",
     `${WORKSPACE_PATH_LABEL}=${target.workspaceDir}`,
+    "--label",
+    `${DESKTOP_FLAGS_LABEL}=${DESKTOP_FLAGS_VERSION}`,
   );
   if (LOCAL_VM_TEST_NAMESPACE) common.push("--label", `${TEST_RUN_LABEL}=${LOCAL_VM_TEST_NAMESPACE}`);
   if (runtime === "container") {
     // Apple container already places each Linux container in a lightweight VM.
-    common.push(
-      "--memory",
-      "4g",
-      "--cpus",
-      "2",
-      "--cap-drop",
-      "ALL",
-      "--cap-add",
-      "SETUID",
-      "--cap-add",
-      "SETGID",
-      "--shm-size",
-      "512m",
-    );
+    common.push(...resourceArgs(desktop.resources, { swap: false }), ...desktopCapArgs(runtime), "--shm-size", "512m");
   } else {
     common.push(
       "--hostname",
       target.containerName,
-      "--memory",
-      "4g",
-      "--memory-swap",
-      "4g",
-      "--cpus",
-      "2",
+      ...resourceArgs(desktop.resources, { swap: true }),
       "--pids-limit",
       String(PIDS_LIMIT),
       // Pinned explicitly rather than trusting daemon defaults: the shared
@@ -1034,19 +966,15 @@ export function containerRunArgs(
       "private",
       "--cgroupns",
       "private",
-      "--cap-drop",
-      "ALL",
-      "--cap-add",
-      "SETUID",
-      "--cap-add",
-      "SETGID",
+      ...desktopCapArgs(runtime),
       "--shm-size",
       "512m",
     );
   }
-  // Podman's default seccomp profile gates chroot on this capability.
-  // Firefox uses chroot inside its own namespace to establish its sandbox.
-  if (runtime === "podman") common.push("--cap-add", "SYS_CHROOT");
+  if (desktopRootIsHostRoot(runtime, desktop.platform, desktop.hostUser)) {
+    common.push("--security-opt", "no-new-privileges");
+  }
+  const guestIds = guestIdsFor(runtime, desktop.platform, desktop.hostUser);
   common.push(
     "--mount",
     runtime === "podman"
@@ -1060,12 +988,20 @@ export function containerRunArgs(
       : `127.0.0.1::${INTERNAL_VIEWER_PORT}`,
     IMAGE,
   );
+  if (guestIds) common.push(...guestIdsCommand(guestIds));
   return common;
 }
 
-async function ensureVmWorkspace(platform: NodeJS.Platform, target: LocalVmTarget): Promise<void> {
+async function ensureVmWorkspace(platform: NodeJS.Platform, target: LocalVmTarget, runtime: Runtime): Promise<void> {
   await mkdir(target.workspaceDir, { recursive: true, mode: 0o700 });
-  if (platform !== "win32") await chmod(target.workspaceDir, 0o700);
+  if (platform === "win32") return;
+  await chmod(target.workspaceDir, 0o700);
+  const host = currentHostUser(platform);
+  if (host?.uid !== 0 || !desktopRootIsHostRoot(runtime, platform, host)) return;
+  // -h: a link the bot left in its workspace must never hand a host file to uid 1000.
+  await run("chown", ["-R", "-h", `${GUEST_UID}:${GUEST_UID}`, target.workspaceDir], { timeout: 5 * 60_000 }).catch((error: unknown) => {
+    console.warn(`Local VM: could not give uid ${GUEST_UID} the folder ${target.workspaceDir}: ${error instanceof Error ? error.message : error}`);
+  });
 }
 
 function baseImagePullArgs(runtime: Runtime): string[] {
@@ -1088,6 +1024,7 @@ export async function containerComputerAction(
   runner: CommandRunner = sh,
   platform: NodeJS.Platform = process.platform,
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
+  resources: DesktopResources = DEFAULT_DESKTOP_RESOURCES,
 ): Promise<ContainerComputerStatus> {
   if (runner === sh && platform === process.platform) screenshotStatusCache.delete(target.key);
   const before = await containerComputerStatus(runner, platform, target);
@@ -1126,10 +1063,17 @@ export async function containerComputerAction(
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
   } else {
-    if (action === "run") await ensureVmWorkspace(platform, target);
+    if (action === "run") await ensureVmWorkspace(platform, target, runtime);
+    if (action === "start" && runtime !== "container") {
+      await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
+    }
     const args =
       action === "run"
-        ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target)
+        ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target, {
+          platform,
+          resources,
+          hostUser: currentHostUser(platform),
+        })
         : action === "remove"
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];

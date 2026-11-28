@@ -1037,12 +1037,15 @@ describe("setupCommands", () => {
     expect(setupCommands("docker", "linux").start).toBe(`docker start ${CONTAINER}`);
   });
 
-  it("limits resources and retains only the sandbox supervisor's identity-switch caps", () => {
+  it("limits resources and keeps package-install caps with the supervisor identity-switch caps", () => {
     const command = setupCommands("docker", "linux").run!;
     expect(command).toContain("--memory 4g --memory-swap 4g");
-    expect(command).toContain("--cpus 2 --pids-limit 512");
+    expect(command).toContain("--cpus 2 --pids-limit 4096");
     expect(command).toContain("--ipc private --cgroupns private");
-    expect(command).toContain("--cap-drop ALL --cap-add SETUID --cap-add SETGID");
+    expect(command).toContain("--cap-drop ALL");
+    for (const cap of ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETGID", "SETUID"]) {
+      expect(command).toContain(`--cap-add ${cap}`);
+    }
     expect(command).toContain(`--label ${MANAGED_LABEL}=1`);
     expect(command).toContain(`--label ${DRIVER_LABEL}=${CUA_DRIVER_VERSION}`);
     expect(command).toContain(`--label ${WORKSPACE_LABEL}=1`);
@@ -1050,6 +1053,28 @@ describe("setupCommands", () => {
     expect(command).toContain(
       `--mount type=bind,source=${VM_WORKSPACE_DIR},target=${VM_WORKSPACE_GUEST}`,
     );
+  });
+
+  it("honours configured memory and CPU when creating a desktop", () => {
+    const args = containerRunArgs("docker", "secret", SHARED_LOCAL_VM_TARGET, {
+      platform: "linux",
+      resources: { memoryGb: 8, cpus: 4 },
+      hostUser: null,
+    });
+    const command = ["docker", ...args].join(" ");
+    expect(command).toContain("--memory 8g --memory-swap 8g");
+    expect(command).toContain("--cpus 4");
+  });
+
+  it("maps the host uid into the guest when Docker runs under a non-1000 Linux user", () => {
+    const args = containerRunArgs("docker", "secret", SHARED_LOCAL_VM_TARGET, {
+      platform: "linux",
+      resources: { memoryGb: 4, cpus: 2 },
+      hostUser: { uid: 501, gid: 20 },
+    });
+    expect(args).toContain("sagax-desktop");
+    expect(args).toContain("501");
+    expect(args).toContain("20");
   });
 
   it("asks rootless Podman to map and privately relabel the durable workspace", () => {

@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** configStatus (#1388). Pure move from server/index.ts. */
 import * as boat from "../computer/boat.ts";
-import { threadEventLogMaxBytes, threadEventLogRetentionDays, semanticRecallEnabled, vpsSshAlias, openCodeProviderKeys, liveSettingsFor, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, cacheKeepWarmSettings, maxConcurrentBotThreads, maxParallelTasksPerPerson, localVmMode, localVmMaxInstances, localVmIdleTimeoutMinutes, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillsLibraryEnabled, showToolCallsEnabled, routinesInConversationEnabled, templatesEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, dataWindowEnabled, meetingNotetakerEnabled, routineGroupSettingsEnabled, builtInBrowserEnabled, sharedComputersEnabled, claudeUserMcpEnabled, autoRecallEnabled, roomMemoryCaptureEnabled, llmThreadTitlesEnabled } from "../config.ts";
+import { threadEventLogMaxBytes, threadEventLogRetentionDays, semanticRecallEnabled, vpsSshAlias, openCodeProviderKeys, liveSettingsFor, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, cacheKeepWarmSettings, maxConcurrentBotThreads, maxParallelTasksPerPerson, localVmMode, localVmMaxInstances, localVmIdleTimeoutMinutes, localVmResources, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillsLibraryEnabled, showToolCallsEnabled, routinesInConversationEnabled, templatesEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, dataWindowEnabled, meetingNotetakerEnabled, routineGroupSettingsEnabled, builtInBrowserEnabled, sharedComputersEnabled, claudeUserMcpEnabled, autoRecallEnabled, roomMemoryCaptureEnabled, llmThreadTitlesEnabled } from "../config.ts";
 import { describeDecider } from "../decider/index.ts";
 import { decisionRetentionDays } from "../decision-log.ts";
 import { editionStatus, workspaceMembership } from "../enterprise.ts";
@@ -98,7 +98,8 @@ function configStatus() {
     localVm: {
       mode: localVmMode(host.cfg),
       maxInstances: localVmMaxInstances(host.cfg),
-      idleTimeoutMinutes: localVmIdleTimeoutMinutes(host.cfg)
+      idleTimeoutMinutes: localVmIdleTimeoutMinutes(host.cfg),
+      ...localVmResources(host.cfg),
     },
     features: {
       skillAuthoring: skillAuthoringEnabled(host.cfg),

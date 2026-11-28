@@ -1,4 +1,4 @@
-// A coloured dot for native menus, drawn as a PNG without a canvas.
+// A coloured dot drawn as a PNG without a canvas (Windows taskbar unread overlay).
 import { deflateSync } from "node:zlib";
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -25,31 +25,14 @@ export function colorDotPng(hex, size, diameter = size * 0.72) {
   return `data:image/png;base64,${png.toString("base64")}`;
 }
 
-/** Each mascot colour in the default skin (src/lib/mascot.ts MAUS_COLORS), for a bot's dot in a native menu. */
-export const BOT_COLOR_HEX = Object.freeze({ green: "#009957", blue: "#377FE6", red: "#D94B52", orange: "#E78531", purple: "#8057C8", cyan: "#0EA5C6",
-  pink: "#D84F8B", yellow: "#D8A729", teal: "#01A492", coral: "#E5634E", silver: "#A8ADB4", chrome: "#B3BAC4" });
-
-/** A menu dot for each colour named in `hexes` (14 pt, sharp at 2x), drawn once per colour; null where it cannot be drawn. */
-export function dotIcons(nativeImage, hexes = BOT_COLOR_HEX) {
-  const made = new Map();
-  return color => {
-    if (typeof color !== "string" || !Object.hasOwn(hexes, color)) return null;
-    if (!made.has(color)) {
-      try {
-        const image = nativeImage.createEmpty();
-        for (const scaleFactor of [1, 2]) image.addRepresentation({ scaleFactor, dataURL: colorDotPng(hexes[color], 14 * scaleFactor) });
-        made.set(color, image.isEmpty() ? null : image);
-      } catch { made.set(color, null); }
-    }
-    return made.get(color) ?? null;
-  };
-}
+/** Red used by the Windows unread overlay (same hex as MAUS_COLORS.red in src/lib/mascot.ts). */
+const UNREAD_DOT_HEX = "#D94B52";
 
 /** The Windows taskbar's unread overlay: a red dot (16 px, sharp at 2x); null where it cannot be drawn. */
 export function unreadBadgeIcon(nativeImage) {
   try {
     const image = nativeImage.createEmpty();
-    for (const scaleFactor of [1, 2]) image.addRepresentation({ scaleFactor, dataURL: colorDotPng(BOT_COLOR_HEX.red, 16 * scaleFactor, 14 * scaleFactor) });
+    for (const scaleFactor of [1, 2]) image.addRepresentation({ scaleFactor, dataURL: colorDotPng(UNREAD_DOT_HEX, 16 * scaleFactor, 14 * scaleFactor) });
     return image.isEmpty() ? null : image;
   } catch { return null; }
 }

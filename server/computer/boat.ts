@@ -26,7 +26,7 @@ import {
   type BoatCreateRequest,
 } from "./boat-create-idempotency.ts";
 import {
-  boatDeletionSnapshot,
+  BOAT_DELETING, BOAT_DELETION_FINISHED, boatDeletionSnapshot,
   getBoatDeletion,
   hasPendingBoatDeletionForBot,
   markBoatDeletionAccepted,
@@ -35,6 +35,7 @@ import {
   retireBoatDeletion,
   type BoatDeletionRecord,
 } from "./boat-delete-journal.ts";
+import { COMMAND_WALL, runToEnd, type CommandOutcome } from "./boat-command.ts";
 
 const shellQuote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
 
@@ -169,7 +170,7 @@ export const BOAT_HTTP_TIMEOUT_MS = 20_000;
 /** The base URL follows the credential in use (included-services.ts): an own
  * token goes to Boat (SAGAX_BOX_API points it at a stub in tests), Cloud Pro's
  * included token only to its relay. */
-function boatFetch(cfg: AppConfig, path: string, opts: RequestInit = {}) {
+export function boatFetch(cfg: AppConfig, path: string, opts: RequestInit = {}) {
   const account = boatAccount(cfg);
   return fetch(`${account?.api ?? boatProviderApi()}${path}`, {
     ...opts,
@@ -428,19 +429,33 @@ export async function boatNameMatchesBot(botId: string, name: string): Promise<b
   return name === await boatNameFor(botId) || name === legacyBoatNameFor(botId);
 }
 
-export async function runCommand(cfg: AppConfig, boxId: string, command: string, { timeoutMs = 120_000, signal }: { timeoutMs?: number; signal?: AbortSignal } = {}) {
+/** A command given more than COMMAND_WALL.syncSafeMs is started detached and
+ * followed to its end (boat-command.ts). */
+export async function runCommand(
+  cfg: AppConfig,
+  boxId: string,
+  command: string,
+  { timeoutMs = 120_000, signal }: { timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<CommandOutcome> {
   assertBoatNotDeleting(boxId);
+  if (timeoutMs > COMMAND_WALL.syncSafeMs) return runToEnd(cfg, boxId, command, { timeoutMs, signal });
   const res = await boatFetch(cfg, `/boxes/${boxId}/commands`, {
     method: "POST",
     body: JSON.stringify({ command }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   });
   const body: any = await res.json().catch(() => null);
+  const unanswered = res.status === 502 || res.status === 504 || (res.status >= 520 && res.status < 530);
+  if (unanswered) {
+    return { ok: false, exitCode: null, stdout: "", stderr: "", unanswered: true };
+  }
   return {
     ok: res.ok && body?.exitCode === 0,
     exitCode: body?.exitCode ?? null,
     stdout: body?.stdout ?? "",
     stderr: body?.stderr ?? "",
+    ...(body?.timedOut === true ? { timedOut: true as const, providerLimit: true as const } : {}),
+    ...(res.status === 503 ? { busy: true as const } : {}),
   };
 }
 
@@ -469,6 +484,8 @@ async function mintDesktopUrl(cfg: AppConfig, boxId: string, { vncBudgetMs = 60_
   return body?.desktopUrl ?? body?.url ?? null;
 }
 
+const READY_PROBE_MS = 5_000;
+
 async function waitReady(cfg: AppConfig, boxId: string, budgetMs = 90_000) {
   assertBoatNotDeleting(boxId);
   const deadline = Date.now() + budgetMs;
@@ -483,7 +500,20 @@ async function waitReady(cfg: AppConfig, boxId: string, budgetMs = 90_000) {
       assertBoatNotDeleting(boxId);
       const { body } = await boatJson(cfg, `/boxes/${boxId}`, { signal: untilDeadline() });
       const state = body?.box?.state;
-      if (READY.has(state)) return body.box;
+      if (READY.has(state)) {
+        // Ready means it answered a command, not only that the provider said
+        // the state is idle: a just-woken box can report ready before shell works.
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return null;
+        const probe = await runCommand(cfg, boxId, "true", {
+          timeoutMs: Math.min(READY_PROBE_MS, remaining),
+          signal: untilDeadline(),
+        }).catch(() => null);
+        if (probe?.ok) return body.box;
+        if (probe && !probe.unanswered && !probe.busy) return body.box;
+        await new Promise((r) => setTimeout(r, Math.min(3_000, Math.max(0, deadline - Date.now()))));
+        continue;
+      }
       if (state === "error") return null;
       // an archiving boat can't resume until the snapshot lands — nudge after.
       // A refusal (a plan limit, say) is final: report it now. A server error
@@ -845,14 +875,14 @@ function inventoryFailure(inventory: ManagedBoatInventory): Error & { status: nu
   return error;
 }
 
-function deletionFenceError(): Error & { status: number } {
+function deletionFenceError(): Error & { status: number; code: string } {
   return Object.assign(
     new Error("this cloud computer is being deleted — wait for it to finish, or retry Delete if it needs attention"),
-    { status: 409 },
+    { status: 409, code: BOAT_DELETING },
   );
 }
 
-function assertBoatNotDeleting(boxId: string): void {
+export function assertBoatNotDeleting(boxId: string): void {
   if (getBoatDeletion(boxId)) throw deletionFenceError();
 }
 
@@ -1238,7 +1268,7 @@ async function finishPriorDeletionBeforeProvision(cfg: AppConfig, botId: string)
   }
   throw Object.assign(
     new Error("the previous cloud computer deletion finished — retry to create a new computer"),
-    { status: 409 },
+    { status: 409, code: BOAT_DELETION_FINISHED },
   );
 }
 

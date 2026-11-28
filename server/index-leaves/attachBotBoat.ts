@@ -9,7 +9,7 @@ async function attachBotBoat(bot: BotRecord, owner: TurnOwner, start: { budgetMs
   // Claim before any network await so setup itself cannot race another turn.
   await host.bindTurnComputer(owner, `computer:box-bot:${bot.id}`, true);
   start.onSeated();
-  const machine = await host.withinBudget(host.startBotBoat(bot), start.budgetMs, host.CLOUD_COMPUTER_DID_NOT_START);
+  const machine = await host.withinBudget(host.startBotBoat(bot, { budgetMs: start.budgetMs }), start.budgetMs, host.CLOUD_COMPUTER_DID_NOT_START);
   if (!machine) return null;
   await host.bindTurnComputer(owner, `computer:box:${machine.id}`);
   return {

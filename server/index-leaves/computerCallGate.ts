@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** computerCallGate (#1388). Pure move from server/index.ts. */
+import { lazyClaimFailedText } from "../computer/auto-vm-claims.ts";
 import { computerPersonAwayText } from "../computer/computer-wait.ts";
 import { CONTROL_BUSY, CONTROL_HANDED_BACK, CONTROL_WAITED } from "../control-client.ts";
 export type Host = Record<string, any>;
@@ -33,10 +34,7 @@ async function computerCallGate(internalCapability: InternalCapability, signal?:
       // bridge must never forward one onto a desktop this turn never
       // claimed. Turn settle GC clears the slot. Say why, and say not to
       // retry: there is nothing left to wait for.
-      return {
-        held: true, helpOpen: false,
-        blockedReason: `This turn could not claim ${lazyClaim.label ?? "this computer"}${lazyClaim.failure ? ` (${lazyClaim.failure})` : ""}. This call was not performed. Do not retry computer work in this turn; tell the person what you could not do.`
-      };
+      return { held: true, helpOpen: false, blockedReason: lazyClaimFailedText(lazyClaim) };
     } else if (lazyClaim?.lazy && !lazyClaim.claimed) {
       host.startAutoVmClaim(host.autoVmClaims, threadId, generation);
       if (lazyClaim.begin && Date.now() < deadline && !signal?.aborted) {

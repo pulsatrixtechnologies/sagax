@@ -21,6 +21,10 @@ export interface AutoVmClaimSlot {
   /** The rejection's message, so the gate can refuse honestly instead of
    * blaming another thread. */
   failure?: string;
+  /** What went wrong in the computer's own words, when `failure` is the line the person sees. */
+  cause?: string;
+  /** The failure took the conversation's automatic pick off this computer. */
+  backOnAuto?: boolean;
   /** Set when the fired claim resolved: this turn now holds the desktop. */
   claimed?: boolean;
   /** True when dispatch mounted the computer tools without claiming, so
@@ -75,4 +79,15 @@ export function startAutoVmClaim(table: AutoVmClaimTable, threadId: string, gene
       slot.onRejected?.(slot.failure, error);
     },
   );
+}
+
+/** What every screen call hears for the rest of a turn whose computer could not be claimed. */
+export function lazyClaimFailedText(slot: Pick<AutoVmClaimSlot, "label" | "failure" | "cause" | "startsComputer" | "backOnAuto">): string {
+  const label = slot.label ?? "this computer";
+  const why = (slot.cause ?? slot.failure)?.trim().replace(/[\s.]+$/, "");
+  if (!slot.startsComputer) {
+    return `This turn could not claim ${label}${why ? ` (${why})` : ""}. This call was not performed. Do not retry computer work in this turn; tell the person what you could not do.`;
+  }
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)} could not be started${why ? `: ${why}` : ""}. This call was not performed.` +
+    `${slot.backOnAuto ? " This conversation is back on Auto." : ""} Do not retry computer work in this turn; tell the person what you could not do.`;
 }

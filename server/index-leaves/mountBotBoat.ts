@@ -26,6 +26,7 @@ function mountBotBoat(   bot: BotRecord,   owner: TurnOwner,   opts: {     /** W
         });
         if (!attached) throw new Error("the cloud computer could not be created or reached");
       } catch (error) {
+        slot.cause = error instanceof Error ? error.message : String(error);
         throw opts.source ? await host.asPlaceFailure(error, "cloud", opts.source, bot, "box") : error;
       }
       slot.boxId = attached.boxId;

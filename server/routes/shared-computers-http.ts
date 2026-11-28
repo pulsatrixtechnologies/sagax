@@ -34,7 +34,7 @@ export interface SharedComputersRouteDeps {
       owner: { session: string; person: string },
       secret: string,
     ): void;
-    poll(id: string, sessionId: string, secret: string): Promise<unknown>;
+    poll(id: string, sessionId: string, secret: string, gone?: AbortSignal): Promise<unknown>;
     liveJob(id: string, sessionId: string, secret: string, jobId: string): unknown;
     complete(id: string, sessionId: string, secret: string, jobId: string, result: unknown): void;
     disconnect(id: string, sessionId: string, secret: string): void;
@@ -129,7 +129,11 @@ export function createSharedComputersRoutes(deps: SharedComputersRouteDeps): Rou
       const route = /^\/api\/shared-computers\/([\w-]+)\/(poll|lease|result|disconnect)$/.exec(path);
       if (!route) return json(res, 404, { error: "not found" });
       const [, id, action] = route;
-      if (action === "poll") return json(res, 200, { job: await deps.sharedComputers.poll(id, auth.session.id, secret) });
+      if (action === "poll") {
+        const gone = new AbortController();
+        res.once("close", () => { if (!res.writableEnded) gone.abort(); });
+        return json(res, 200, { job: await deps.sharedComputers.poll(id, auth.session.id, secret, gone.signal) });
+      }
       if (action === "lease") return json(res, 200, { active: deps.sharedComputers.liveJob(id, auth.session.id, secret, String(body?.jobId)) });
       if (action === "result") deps.sharedComputers.complete(id, auth.session.id, secret, String(body?.jobId), body?.result);
       if (action === "disconnect") deps.sharedComputers.disconnect(id, auth.session.id, secret);

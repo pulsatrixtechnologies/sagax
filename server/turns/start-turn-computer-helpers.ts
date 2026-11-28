@@ -211,7 +211,8 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
       // A place that failed (mountBotBoat) is already read as its one line
       // and one way on, and never sticks as an Auto-recorded pin.
       const placeFailure: any = error instanceof PlaceUnavailableError ? error : undefined;
-      if (placeFailure) clearFailedAutoPin(state.bot.id, state.threadId, placeFailure.place);
+      const slot = autoVmClaims.get(state.threadId);
+      if (placeFailure && clearFailedAutoPin(state.bot.id, state.threadId, placeFailure.place) && slot?.owner.generation === state.resourceOwner.generation) slot.backOnAuto = true;
       const message = placeFailure?.message ?? `computer unavailable — ${label} could not be claimed for this turn (${failure})`;
       store.appendMessage(state.threadId, {
         role: "bot",

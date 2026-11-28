@@ -29,7 +29,7 @@ export type SharedComputerStatus = {
   scopes: { folders: { id: string; name: string; write: boolean }[]; terminal: boolean; screen: boolean };
 };
 type Job = { id: string; operation: Operation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
-type Computer = { registration: Registration; owner: SharedComputerOwner; secret: string; seen: number; jobs: Map<string, Job>; wake?: () => void };
+type Computer = { registration: Registration; owner: SharedComputerOwner; secret: string; seen: number; jobs: Map<string, Job>; wake?: () => void; polls: number };
 const failure = (message: string, status = 409) => Object.assign(new Error(message), { status });
 /** Bounds memory, not anyone's share: a desktop session holds one entry. */
 const TOTAL = 100;
@@ -105,7 +105,7 @@ export class SharedComputers {
       for (const job of entry.jobs.values()) this.finish(entry, job, failure("This computer's access changed. An in-flight action may have completed; inspect before retrying."));
     }
     if (this.computers.size >= TOTAL) throw failure("Too many shared computers");
-    this.computers.set(key, { registration, owner: { ...owner }, secret, seen: Date.now(), jobs: new Map() });
+    this.computers.set(key, { registration, owner: { ...owner }, secret, seen: Date.now(), jobs: new Map(), polls: 0 });
   }
   /** Forget entries whose session ended or that have been silent too long. */
   private reap() {
@@ -114,6 +114,23 @@ export class SharedComputers {
     }
   }
   private online(entry: Computer) { return this.sessionLive(entry.owner.session) && Date.now() - entry.seen < 40_000; }
+  /** One computer can be registered twice after the desktop pairs again: the old session stays signed in, so its entry
+   * remains, and it is the one inserted first. A request or the status list has to use the entry that is polling. */
+  private prefer(current: Computer | undefined, candidate: Computer): Computer {
+    if (!current) return candidate;
+    const currentOnline = this.online(current);
+    const candidateOnline = this.online(candidate);
+    if (candidateOnline !== currentOnline) return candidateOnline ? candidate : current;
+    return candidate.seen >= current.seen ? candidate : current;
+  }
+  private chosen(principal: string, id: string): Computer | undefined {
+    let best: Computer | undefined;
+    for (const candidate of this.computers.values()) {
+      if (candidate.registration.id !== id || candidate.owner.person !== principal) continue;
+      best = this.prefer(best, candidate);
+    }
+    return best;
+  }
   private authorize(id: string, session: string, secret: string) {
     const entry = this.computers.get(SharedComputers.key(session, id));
     if (!entry || !this.sessionLive(session) || !/^[a-f0-9]{64}$/.test(secret) || !timingSafeEqual(Buffer.from(secret), Buffer.from(entry.secret))) throw failure("Shared computer is disconnected or not authorized", 403);
@@ -132,7 +149,12 @@ export class SharedComputers {
   status(principal: string | null): SharedComputerStatus[] {
     if (!principal) return [];
     this.reap();
-    return [...this.computers.values()].filter(entry => entry.owner.person === principal).map(entry => ({
+    const shown = new Map<string, Computer>();
+    for (const entry of this.computers.values()) {
+      if (entry.owner.person !== principal) continue;
+      shown.set(entry.registration.id, this.prefer(shown.get(entry.registration.id), entry));
+    }
+    return [...shown.values()].map(entry => ({
       id: entry.registration.id, name: entry.registration.name, online: this.online(entry), busy: entry.jobs.size > 0, lastSeenAt: entry.seen,
       scopes: {
         folders: entry.registration.folders.map(({ id, name, write }) => ({ id, name, write })),
@@ -140,11 +162,14 @@ export class SharedComputers {
       },
     }));
   }
-  async poll(id: string, session: string, secret: string) {
+  /** The newest poll wins: one whose client dropped never takes the next job, and the reconnecting desktop is not refused. */
+  async poll(id: string, session: string, secret: string, gone?: AbortSignal) {
     const entry = this.authorize(id, session, secret);
-    if (entry.wake) throw failure("A computer poll is already running");
+    const mine = ++entry.polls;
+    entry.wake?.();
     entry.seen = Date.now();
     const next = () => {
+      if (entry.polls !== mine || gone?.aborted) return null;
       for (const job of entry.jobs.values()) {
         if (!job.active()) { this.finish(entry, job, failure("The requesting turn ended")); continue; }
         if (!job.sent) { job.sent = true; return { id: job.id, operation: job.operation }; }
@@ -154,11 +179,20 @@ export class SharedComputers {
     const queued = next();
     if (queued) return queued;
     await new Promise<void>(resolve => {
-      const timer = setTimeout(() => { entry.wake = undefined; resolve(); }, 20_000);
-      entry.wake = () => { clearTimeout(timer); entry.wake = undefined; resolve(); };
+      const wake = () => {
+        clearTimeout(timer);
+        gone?.removeEventListener("abort", wake);
+        if (entry.wake === wake) entry.wake = undefined;
+        resolve();
+      };
+      const timer = setTimeout(wake, 20_000);
+      gone?.addEventListener("abort", wake, { once: true });
+      entry.wake = wake;
     });
     this.authorize(id, session, secret);
-    entry.seen = Date.now();
+    // A poll whose client already left, or that a newer poll replaced, must not mark this registration
+    // just seen. After a re-pair that would make the old session look like the live one.
+    if (entry.polls === mine && !gone?.aborted) entry.seen = Date.now();
     return next();
   }
   liveJob(id: string, session: string, secret: string, jobId: string) {
@@ -182,8 +216,8 @@ export class SharedComputers {
    * computer answers exactly like one that does not exist. */
   request(operation: Operation, principal: string | null, active: () => boolean): Promise<unknown> {
     if (!principal) return Promise.reject(failure("This conversation cannot use a shared computer: only the person who shared it can, in their own conversation or through a routine of their own bot. A webhook, an email or someone else's routine cannot.", 403));
-    const entry = [...this.computers.values()].find(candidate => candidate.registration.id === operation.computer_id && candidate.owner.person === principal && this.online(candidate));
-    if (!entry) return Promise.reject(failure(OFFLINE));
+    const entry = this.chosen(principal, operation.computer_id);
+    if (!entry || !this.online(entry)) return Promise.reject(failure(OFFLINE));
     const refusal = sharedComputerScopeRefusal(entry.registration, operation);
     if (refusal) return Promise.reject(failure(refusal, 403));
     if (entry.jobs.size >= 1) return Promise.reject(failure("This shared computer is busy. Wait for its current action to finish."));

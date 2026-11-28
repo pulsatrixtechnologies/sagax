@@ -50,6 +50,7 @@ import { loadRoutineActAs, parseRoutineActAs } from "../../shared/routine-act-as
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { watchRepairHint } from "./watch-tool-resolution.ts";
 import { watchNoteBlock } from "./routine-watch.ts";
+import { createRunGate } from "./routine-run-gate.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import { normalizeCronSchedule, nextCronRuns, type RoutineCronSchedule } from "../../shared/routine-schedule.ts";
@@ -892,6 +893,12 @@ export interface RoutineManagerOptions {
    * and that is not the app starting, so startup runs happen once per launch.
    * Without one, as on a standalone server, every process start counts. */
   launchId?: string;
+  /** What a run needs before it starts (its cloud computer awake and answering):
+   * null when nothing, else resolves null when ready or with why the run cannot
+   * start. `preparing` is the run's line meanwhile. Only a run nobody started
+   * by hand is held; the signal aborts once the run no longer waits to start. */
+  prepareRun?: import("./routine-run-gate.ts").RunPreparation<RoutineRun>;
+  preparing?: string;
 }
 
 /** The longest a run's start waits for the memory hint. */
@@ -2161,6 +2168,10 @@ export class RoutineManager {
   private folderOrder = new Map<string, string[]>();
   /** #4098: bot id -> its stored outcomes in the person's order. */
   private outcomesByBot = new Map<string, OutcomeRecord[]>();
+  private readonly gate = createRunGate<RoutineRun>(
+    (run, signal) => this.options.prepareRun?.(cloneRun(run), signal) ?? null,
+    () => this.tickInBackground(),
+  );
 
   constructor(options: RoutineManagerOptions) {
     this.options = options;
@@ -4226,6 +4237,7 @@ export class RoutineManager {
     this.ticking = true;
     try {
       const now = this.now();
+      this.gate.sweep((id) => this.runs.some((run) => run.id === id && run.status === "queued"));
       // Run limit clocks only active work. A run waiting on the person (question,
       // approval) stays waiting; the next occurrence may supersede it later
       // without counting that wait as a failure (#1745).
@@ -4554,6 +4566,20 @@ export class RoutineManager {
         // #3322: the pre-check, admission or readiness above may have been
         // awaited across the shutdown pause: the run stays queued, no task.
         if (this.paused) return;
+        // Scheduled/proactive runs may wait for their cloud computer beside
+        // the pass (prepareRun); a manual Run now starts at once.
+        const gated = triggerSource === "manual" ? false : this.gate.hold(run);
+        if (gated === true) {
+          if (this.options.preparing && run.attention !== this.options.preparing) {
+            run.attention = this.options.preparing;
+            this.emitRun(run);
+          }
+          continue;
+        }
+        if (gated) {
+          this.failRun(run, gated);
+          continue;
+        }
         // Every run works in its own task (a webhook's too, since
         // 2026-10-28) and reports into the conversation it belongs to.
         const startedAt = this.now();

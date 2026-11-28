@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { prepareVpsSsh as prepare, vpsSshConfigText } from "./vps-ssh.ts";
+import { ensureVpsSshMaster, prepareVpsSsh as prepare, vpsSshConfigText } from "./vps-ssh.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -19,10 +19,11 @@ function prepareVpsSsh(...args: Parameters<typeof prepare>) {
 }
 
 describe("VPS SSH connection sharing supplied by the app", () => {
-  it("does nothing on Windows, where OpenSSH has no connection sharing", () => {
+  it("does nothing on Windows, where OpenSSH has no connection sharing", async () => {
     const data = scratch();
     expect(prepareVpsSsh(data, "C:\\Windows\\System32", "win32")).toEqual({ configPath: null, path: "C:\\Windows\\System32" });
     expect(existsSync(join(data, "ssh"))).toBe(false);
+    await expect(ensureVpsSshMaster({ configPath: null, path: "missing-ssh" }, "fixture-vps")).resolves.toBeUndefined();
   });
 });
 

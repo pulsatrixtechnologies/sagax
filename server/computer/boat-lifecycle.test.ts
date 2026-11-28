@@ -59,9 +59,13 @@ describe("cloud computer lifecycle", () => {
     requests.length = 0;
     await execOnBoat({ box: { token: "box_test" } } as any, botId, `printf '%s' "$BOX_TOKEN"`);
 
-    const command = requests.find((request) => request.path.endsWith("/commands"))?.command ?? "";
+    // waitReady probes with `true` first; the owner command is the isolated one.
+    const command = requests.find((request) =>
+      request.path.endsWith("/commands") && typeof request.command === "string" && request.command.includes("exec env -i"),
+    )?.command ?? "";
     expect(command).toContain('exec env -i HOME="$HOME"');
     expect(command).toContain("/bin/bash -c");
+    expect(command).toContain("BOX_TOKEN");
   });
 
   it("rejects an oversized owner-console command before contacting the provider", async () => {

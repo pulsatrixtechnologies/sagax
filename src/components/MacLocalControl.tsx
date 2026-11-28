@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, ChevronDown, Loader2, Shield } from "lucide-react";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
@@ -7,8 +7,33 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { readableError } from "@/lib/plain-error";
 
+let hiddenUntilRelaunch = false;
+const hiddenListeners = new Set<() => void>();
+const subscribeHidden = (listener: () => void) => {
+  hiddenListeners.add(listener);
+  return () => {
+    hiddenListeners.delete(listener);
+  };
+};
+const readHidden = () => hiddenUntilRelaunch;
+
+export function hideMacLocalControlUntilRelaunch() {
+  hiddenUntilRelaunch = true;
+  for (const listener of hiddenListeners) listener();
+}
+
+export async function openMacControlSettings(
+  open: (pane: "accessibility" | "screen") => Promise<void> | undefined = (pane) =>
+    window.ogb?.permOpenSettings?.(pane),
+) {
+  await open("accessibility");
+  if (hiddenUntilRelaunch) return;
+  await open("screen");
+}
+
 export function MacLocalControl() {
   const { capabilities } = useDesktopCapabilities();
+  const hidden = useSyncExternalStore(subscribeHidden, readHidden, readHidden);
   const reason = capabilities.localComputer.available ? null : capabilities.localComputer.message;
   const permissionMessage = macCuaPermissionMessage(missingMacCuaPermissions(reason));
   const [pending, setPending] = useState(false);
@@ -32,8 +57,7 @@ export function MacLocalControl() {
     setError(null);
     setAwaitingGrant(true);
     try {
-      await window.ogb?.permOpenSettings?.("accessibility");
-      await window.ogb?.permOpenSettings?.("screen");
+      await openMacControlSettings();
     } catch (reason) {
       setAwaitingGrant(false);
       setError(readableError(reason));
@@ -41,7 +65,7 @@ export function MacLocalControl() {
   };
 
   useEffect(() => {
-    if (!awaitingGrant) return;
+    if (!awaitingGrant || hidden) return;
     let used = false;
     const onFocus = () => {
       if (used) return;
@@ -56,10 +80,10 @@ export function MacLocalControl() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [awaitingGrant]);
+  }, [awaitingGrant, hidden]);
 
   if (capabilities.host.platform !== "darwin" || capabilities.localComputer.reasonCode === "remote-server") return null;
-  if (capabilities.localComputer.available) return null;
+  if (capabilities.localComputer.available || hidden) return null;
 
   return (
     <section className="mt-4 overflow-hidden rounded-xl border border-hairline/40">
@@ -106,6 +130,15 @@ export function MacLocalControl() {
               {pending && <Loader2 size={13} className="animate-spin" />}
               {t("connectors.action.retry")}
             </button>
+            {!pending && (
+              <button
+                type="button"
+                onClick={hideMacLocalControlUntilRelaunch}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-secondary hover:bg-raised hover:text-ink"
+              >
+                {t("approval.action.notNow")}
+              </button>
+            )}
           </div>
         </div>
       </div>}

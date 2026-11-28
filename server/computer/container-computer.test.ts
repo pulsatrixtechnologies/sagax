@@ -790,7 +790,8 @@ describe("Cua integration", () => {
     expect(dockerfile).toContain("sha256sum -c -");
     expect(dockerfile).toContain(`install -D -m 0755 "$driver_bin" ${CUA_EXECUTABLE}`);
     expect(dockerfile).toContain(`cua-driver ${CUA_DRIVER_VERSION}`);
-    expect(dockerfile).toContain(`serve --socket ${CUA_SOCKET} --permission-mode standard`);
+    // Without the grant every browser_prepare existing_profile is refused (browser_consent_required) and the bot asks the person to authorize it.
+    expect(dockerfile).toContain(`serve --socket ${CUA_SOCKET} --permission-mode standard --grant existing-profile`);
     expect(dockerfile).toContain("CUA_DRIVER_RS_TELEMETRY_ENABLED=0");
     expect(dockerfile).toContain("prepare-openmausbot-workspace.sh");
     expect(dockerfile).toContain('if ! chmod 0700 "$workspace"');
@@ -810,7 +811,7 @@ describe("Cua integration", () => {
     expect(dockerfile).toContain("6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2");
     expect(dockerfile).toContain("/usr/local/share/licenses/noto-cjk/OFL.txt");
     expect(dockerfile).toContain("fc-cache -f");
-    expect(IMAGE_LAYER_VERSION).toBe("6");
+    expect(IMAGE_LAYER_VERSION).toBe("7");
   });
 
   it("ships xdotool and xclip for the phone's remote input and clipboard", () => {

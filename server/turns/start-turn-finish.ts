@@ -20,6 +20,7 @@ export function createFinishStartTurn(host: StartTurnHost) {
     TurnNotStartedError,
     accessCardFor,
     assertWithinBudget,
+    autoVmClaims,
     botRecoveryBackups,
     checkedTaskModelSwitch,
     clearCancelledProviderHandshake,
@@ -169,7 +170,10 @@ let e: any = cause;
       }
       // A failed place never sticks; a person's pin stays, and the message
       // names the composer.
-      if (e instanceof PlaceUnavailableError) clearFailedAutoPin(state.bot.id, state.threadId, e.place);
+      if (e instanceof PlaceUnavailableError) {
+        const slot = autoVmClaims.get(state.threadId);
+        if (clearFailedAutoPin(state.bot.id, state.threadId, e.place) && slot?.owner.generation === state.resourceOwner.generation) slot.backOnAuto = true;
+      }
       let message = e instanceof Error ? e.message : String(e);
       if (inactiveCapability === "retry") {
         // A provider reload retired this turn's bearers while it mounted its

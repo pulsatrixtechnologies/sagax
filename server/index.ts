@@ -10608,12 +10608,12 @@ class ComputerWaitParked extends Error {
 /** A failed place never sticks: a select_computer move to it, or an auto
  * pin an older build left, is the machine's, not a choice, so the next
  * message runs on Auto. A person's pin stays. */
-function clearFailedAutoPin(botId: string, threadId: string, place: Surface): void {
+function clearFailedAutoPin(botId: string, threadId: string, place: Surface): boolean {
   if (computerSelectionMoves.get(threadId) === place) computerSelectionMoves.delete(threadId);
   const pinned = store.taskByThread(botId, threadId);
-  if (pinned?.surface === place && pinned.surfaceSource === "auto") {
-    store.patchTask(botId, threadId, { surface: undefined, surfaceSource: undefined });
-  }
+  if (pinned?.surface !== place || pinned.surfaceSource !== "auto") return false;
+  store.patchTask(botId, threadId, { surface: undefined, surfaceSource: undefined });
+  return true;
 }
 
 /** A place the turn was told to use failed to attach, read as one state of

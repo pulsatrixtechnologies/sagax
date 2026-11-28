@@ -67,6 +67,8 @@ export const registrationSchema = z.object({
   environment: z.enum(["sandbox", "production"]).optional(),
   appVersion: z.string().trim().max(40).default(""),
   deviceName: z.string().trim().max(80).default(""),
+  /** Marketing model (e.g. "iPhone 16 Pro"); preferred for the stored name. */
+  deviceModel: z.string().trim().max(80).optional(),
   settings: z.object({
     sound: z.boolean().optional(),
     badge: z.boolean().optional(),
@@ -181,12 +183,15 @@ export function createPushDeviceStore(dataDir: string, now: () => number = Date.
       removeToken(input.token, key);
       const devices = [...(load().get(key) ?? [])];
       const existing = devices.find((device) => device.token === input.token);
+      const model = typeof input.deviceModel === "string" ? input.deviceModel.trim().slice(0, 80) : "";
       const device: PushDevice = {
         token: input.token,
         platform: "ios",
         environment: input.environment,
         appVersion: input.appVersion,
-        deviceName: input.deviceName,
+        // Prefer marketing model for Manage devices (#5611); keep deviceName
+        // for older phones that only send the custom label.
+        deviceName: model || input.deviceName,
         settings: { ...DEFAULT_DEVICE_SETTINGS, ...existing?.settings, ...input.settings },
         registeredAt: existing?.registeredAt ?? at,
         updatedAt: at,

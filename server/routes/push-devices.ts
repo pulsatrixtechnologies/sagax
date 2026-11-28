@@ -1,8 +1,8 @@
 // The phones that get pushes (server/push/, docs/ios-push.md):
 //
 //   POST   /api/push/devices  { token, platform: "ios", environment?, appVersion?,
-//                              deviceName?, settings? }  register or refresh
-//                              this phone for the signed-in person
+//                              deviceName?, deviceModel?, settings? }  register
+//                              or refresh this phone for the signed-in person
 //                              { token, platform: "android", appVersion?,
 //                              deviceName? }  the same for an Android phone
 //                              (an FCM registration token, 2026-10-26)
@@ -75,7 +75,7 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDeps): RouteHandler 
         return json(res, 200, { ok: true, configured: deps.android.configured(), device: publicAndroidDevice(device) });
       }
       const parsed = registrationSchema.safeParse(body);
-      if (!parsed.success) return json(res, 400, { error: "send { token (hex), platform: \"ios\", environment?: \"sandbox\" | \"production\", appVersion?, deviceName?, settings? }" });
+      if (!parsed.success) return json(res, 400, { error: "send { token (hex), platform: \"ios\", environment?: \"sandbox\" | \"production\", appVersion?, deviceName?, deviceModel?, settings? }" });
       const environment = parsed.data.environment ?? apnsEnvironment(undefined, deps.defaultEnvironment());
       const device = deps.store.register(person, { ...parsed.data, environment });
       return json(res, 200, { ok: true, configured: deps.configured(), device: publicDevice(device) });

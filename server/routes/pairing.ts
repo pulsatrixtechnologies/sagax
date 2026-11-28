@@ -65,7 +65,11 @@ export function createCompanionPairRoutes(deps: CompanionPairRouteDeps): PreAuth
     }
     const body = await readBody(req);
     const credential = typeof body?.credential === "string" ? body.credential : typeof body?.code === "string" ? body.code : "";
-    const label = typeof body?.deviceName === "string" ? body.deviceName : "";
+    // Prefer the marketing model (e.g. "iPhone 16 Pro") when the phone sends
+    // it; else the custom device name / UA fallback (#5611).
+    const deviceModel = typeof body?.deviceModel === "string" ? body.deviceModel.trim().slice(0, 80) : "";
+    const deviceName = typeof body?.deviceName === "string" ? body.deviceName.trim().slice(0, 80) : "";
+    const label = deviceModel || deviceName;
     const attemptId = typeof body?.pairRequestId === "string" ? body.pairRequestId : undefined;
     const paired = deps.sessions.exchange({
       code: credential,

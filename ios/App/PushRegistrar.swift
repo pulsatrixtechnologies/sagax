@@ -58,6 +58,7 @@ final class PushRegistrar {
             environment: Self.environment,
             appVersion: Self.appVersion,
             deviceName: UIDevice.current.name,
+            deviceModel: DeviceMarketingModel.current(uiModel: UIDevice.current.model),
             settings: PushDeviceSettings(AttentionPrefs.settings)
         )
         if registered[active.connectionID] == registration { return }

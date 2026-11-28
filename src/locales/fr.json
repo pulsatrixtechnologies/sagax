@@ -16487,5 +16487,13 @@
   "recordWindow.invoice.client": "Ce client",
   "recordWindow.invoice.clientBalance": "Solde total",
   "recordWindow.invoice.clientLate": "En retard",
-  "recordWindow.invoice.clientPaysIn": "Paie en"
+  "recordWindow.invoice.clientPaysIn": "Paie en",
+  "botProfile.instructions.help": "Âme, règles, docs, compétences et mémoire de ce bot. Une pilule ouvre le fichier.",
+  "botProfile.instructions.pill.soul": "Âme",
+  "botProfile.instructions.pill.rules": "Règles",
+  "botProfile.instructions.pill.docs": "Docs",
+  "botProfile.instructions.pill.skills": "Compétences",
+  "botProfile.instructions.pill.memory": "Mémoire",
+  "botProfile.instructions.sets": "Ensembles :",
+  "botProfile.instructions.budgetBytes": "{bytes} / {maxBytes}"
 }

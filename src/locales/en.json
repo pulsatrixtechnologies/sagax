@@ -16502,5 +16502,13 @@
   "recordWindow.invoice.client": "This company",
   "recordWindow.invoice.clientBalance": "Total balance",
   "recordWindow.invoice.clientLate": "Past due",
-  "recordWindow.invoice.clientPaysIn": "Pays in"
+  "recordWindow.invoice.clientPaysIn": "Pays in",
+  "botProfile.instructions.help": "Soul, rules, docs, skills and memory for this bot. Pick a pill to open the file.",
+  "botProfile.instructions.pill.soul": "Soul",
+  "botProfile.instructions.pill.rules": "Rules",
+  "botProfile.instructions.pill.docs": "Docs",
+  "botProfile.instructions.pill.skills": "Skills",
+  "botProfile.instructions.pill.memory": "Memory",
+  "botProfile.instructions.sets": "Sets:",
+  "botProfile.instructions.budgetBytes": "{bytes} / {maxBytes}"
 }

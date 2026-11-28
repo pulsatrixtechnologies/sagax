@@ -142,6 +142,10 @@ enum PersonaFolderDestination: Hashable {
 /// Bot folder (bot-settings/WorkspaceFilesSection.tsx). `replacesStack`:
 /// true once this view draws the whole page (the window then stops
 /// drawing the phone's file list with the memory under it).
+///
+/// [D-20261128-026]: the Finder tree is replaced by Instructions pills
+/// (Soul / Rules / Docs / Skills / Memory). `PersonaInstructionsPillsPage`
+/// draws that page; this type remains the entry name call sites use.
 struct PersonaBotFolderPage: View {
     static let replacesStack = true
     @Environment(\.desktopTheme) private var theme
@@ -150,19 +154,23 @@ struct PersonaBotFolderPage: View {
     let memory: Bool
 
     var body: some View {
-        ScrollView {
-            PersonaBotFolderBody(bot: bot, memory: memory)
-                .padding(.horizontal, 32)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .background(theme.app)
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationDestination(for: PersonaFolderDestination.self) { destination in
-            PersonaFolderDestinationView(bot: bot, destination: destination)
+        if PersonaBotFolderPage.usesInstructionsPills {
+            PersonaInstructionsPillsPage(bot: bot, slackURL: slackURL, memory: memory)
+        } else {
+            ScrollView {
+                PersonaBotFolderBody(bot: bot, memory: memory)
+                    .padding(.horizontal, 32)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .background(theme.app)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PersonaFolderDestination.self) { destination in
+                PersonaFolderDestinationView(bot: bot, destination: destination)
+            }
         }
     }
 }

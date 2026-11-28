@@ -1,0 +1,906 @@
+// Knowledge > Instructions [D-20261128-026]: one page whose pills switch
+// Soul, Rules, Docs, Skills and Memory. The editor fills the card; there is
+// no Finder tree. Rule sets stay as small pills under the editor with (+).
+// Skills keeps its switches and opens the .md. Docs keep create / upload /
+// rename / delete. Shared components, Grok Bot look.
+import { FilePlus, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+
+import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { formatMemoryBytes, saveMemoryDoc, fetchMemoryDoc, deleteMemoryDoc, topicFileName } from "@/lib/memory";
+import {
+  RULE_SET_MAX_BYTES,
+  RULE_SET_MAX_LINES,
+  RULE_SETS_MAX,
+  createRuleSet,
+  fetchRules,
+  saveRuleSetText,
+  updateRuleSet,
+  type RuleSetWire,
+  type RulesListing,
+} from "@/lib/rule-sets";
+import {
+  DOCS_DIR,
+  deleteWorkspaceDoc,
+  docPathFromName,
+  entryName,
+  fetchWorkspace,
+  fetchWorkspaceDoc,
+  renameWorkspaceDoc,
+  rulesCount,
+  saveWorkspaceDoc,
+  type WorkspaceEntry,
+  type WorkspaceListing,
+  type WorkspaceLoad,
+} from "@/lib/workspace-files";
+import type { Bot, BotSettingsSection } from "@/state/store";
+import { BOT_PROFILE_LIMITS } from "../../../../shared/bot-profile";
+import { utf8Bytes } from "@/lib/soul";
+import { SoulField } from "../../SoulField";
+import { MarkdownEditor } from "../../markdown/MarkdownEditor";
+import { ConfirmDialog } from "../../ConfirmDialog";
+import { PLAIN_CARD, Switch, useSettingsSurface } from "../../SettingsPrimitives";
+import { PaneSection } from "../../bot-settings/PaneSection";
+import { inputCls } from "../../bot-settings/field";
+import { useBotEditor } from "../../bot-settings/BotEditorContext";
+import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH, LOAD_LABEL } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
+import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
+import { RulesCounter } from "../../bot-settings/RulesSection";
+import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
+import { useManagedSkills } from "../../bot-settings/SkillsSection";
+import { MemoryToggleCard, topicTemplate } from "../../bot-settings/MemorySection";
+import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
+
+export type InstructionsPill = "soul" | "rules" | "docs" | "skills" | "memory";
+
+const PILLS: readonly InstructionsPill[] = ["soul", "rules", "docs", "skills", "memory"];
+
+const PILL_LABEL: Record<InstructionsPill, "botProfile.instructions.pill.soul" | "botProfile.instructions.pill.rules" | "botProfile.instructions.pill.docs" | "botProfile.instructions.pill.skills" | "botProfile.instructions.pill.memory"> = {
+  soul: "botProfile.instructions.pill.soul",
+  rules: "botProfile.instructions.pill.rules",
+  docs: "botProfile.instructions.pill.docs",
+  skills: "botProfile.instructions.pill.skills",
+  memory: "botProfile.instructions.pill.memory",
+};
+
+/** Map a deep-link section onto the pill that should open. */
+export function instructionsPillForSection(section: BotSettingsSection | null | undefined): InstructionsPill {
+  if (section === "rules") return "rules";
+  if (section === "skills") return "skills";
+  if (section === "memory") return "memory";
+  if (section === "files") return "docs";
+  if (section === "soul" || section === "summary") return "soul";
+  return "soul";
+}
+
+function pillClass(active: boolean) {
+  return cn(
+    "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[5px] text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70",
+    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:bg-hover hover:text-ink",
+  );
+}
+
+function FileHeader({ file, load, detail }: { file: string; load?: WorkspaceLoad; detail: string }) {
+  return (
+    <div data-instructions-file-header="" className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-secondary">
+      <span className="font-mono text-ink">{file}</span>
+      {load && <LoadBadge load={load} detailed />}
+      <span aria-hidden="true">·</span>
+      <span>{detail}</span>
+    </div>
+  );
+}
+
+export function InstructionsPage({
+  bot,
+  active,
+  initialPill = "soul",
+  memoryEditable = false,
+  memory,
+  patch,
+  folderMenu = [],
+  skillsShown = true,
+  onOpenSection: _onOpenSection,
+  refreshKey = 0,
+}: {
+  bot: Bot;
+  active: boolean;
+  initialPill?: InstructionsPill;
+  memoryEditable?: boolean;
+  memory?: { enabled: boolean; busy: boolean; onToggle: (enabled: boolean) => void };
+  patch: (patch: BotPatch) => void;
+  folderMenu?: readonly WorkspaceMenuItem[];
+  skillsShown?: boolean;
+  onOpenSection: (target: BotSettingsSection) => void;
+  /** Bumps when Upkeep / undo rewrites memory files so the listing reloads. */
+  refreshKey?: number;
+}) {
+  const plain = useSettingsSurface() === "plain";
+  const [pill, setPill] = useState<InstructionsPill>(initialPill);
+  useEffect(() => { setPill(initialPill); }, [initialPill, bot.id]);
+
+  const [listing, setListing] = useState<WorkspaceListing | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = () =>
+    fetchWorkspace(bot.id).then(
+      (next) => { setListing(next); setError(null); },
+      (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)),
+    );
+
+  useEffect(() => {
+    if (!active) return;
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, bot.id, refreshKey]);
+
+  const toolbar = folderMenu.length > 0 ? (
+    <FolderMenu items={[...folderMenu]} buttonClass={cn(iconButtonCls, plain ? "rounded-full p-1.5" : "p-1.5")} />
+  ) : null;
+
+  const body = (
+    <div className="flex flex-col gap-3" data-instructions-page="">
+      <div role="tablist" aria-label={t("persona.group.instructions")} className="flex flex-wrap items-center gap-1" data-instructions-pills="">
+        {PILLS.filter((id) => id !== "skills" || skillsShown).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            data-instructions-pill={id}
+            aria-selected={pill === id}
+            className={pillClass(pill === id)}
+            onClick={() => setPill(id)}
+          >
+            {t(PILL_LABEL[id])}
+          </button>
+        ))}
+        {toolbar && <span className="ml-auto">{toolbar}</span>}
+      </div>
+
+      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+
+      {pill === "soul" && (
+        <SoulPane bot={bot} patch={patch} listing={listing} />
+      )}
+      {pill === "rules" && (
+        <RulesPane bot={bot} active={active && pill === "rules"} listing={listing} />
+      )}
+      {pill === "docs" && (
+        <DocsPane bot={bot} listing={listing} onReload={() => void reload()} />
+      )}
+      {pill === "skills" && skillsShown && (
+        <SkillsPane bot={bot} />
+      )}
+      {pill === "memory" && (
+        <MemoryPane bot={bot} listing={listing} memoryEditable={memoryEditable} memory={memory} onReload={() => void reload()} />
+      )}
+    </div>
+  );
+
+  if (plain) {
+    return (
+      <PaneSection title={t("persona.group.instructions")} help={t("botProfile.instructions.help")} plain data-files-folder="" data-instructions-folder="">
+        <div className={PLAIN_CARD} data-settings-surface="">
+          <div className="flex flex-col gap-3 px-4 py-3">{body}</div>
+        </div>
+      </PaneSection>
+    );
+  }
+
+  return body;
+}
+
+function SoulPane({ bot, patch, listing }: { bot: Bot; patch: (patch: BotPatch) => void; listing: WorkspaceListing | null }) {
+  const draft = bot.soul ?? "";
+  const bytes = utf8Bytes(draft);
+  const limit = listing?.budgets.soul.maxBytes ?? BOT_PROFILE_LIMITS.soul;
+  return (
+    <div className="flex flex-col gap-2" data-instructions-soul="">
+      <FileHeader
+        file="SOUL.md"
+        load="every-turn"
+        detail={t("botProfile.instructions.budgetBytes", { bytes: formatMemoryBytes(bytes), maxBytes: formatMemoryBytes(limit) })}
+      />
+      <SoulField bot={bot} onPatch={patch} />
+    </div>
+  );
+}
+
+function RulesPane({ bot, active, listing }: { bot: Bot; active: boolean; listing: WorkspaceListing | null }) {
+  const [rules, setRules] = useState<RulesListing | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    void fetchRules(bot.id).then(
+      (next) => {
+        setRules(next);
+        setSelected((current) => (current && next.sets.some((set) => set.id === current) ? current : next.sets[0]?.id ?? null));
+        setError(null);
+      },
+      (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)),
+    );
+  }, [active, bot.id]);
+
+  const sets = rules?.sets ?? [];
+  const budgets = rules?.budgets ?? { set: { maxLines: RULE_SET_MAX_LINES, maxBytes: RULE_SET_MAX_BYTES }, total: { maxLines: 200, maxBytes: 16_000 } };
+  const current = sets.find((set) => set.id === selected) ?? null;
+  const startText = (set: RuleSetWire) => (set.exists ? set.text : (listing?.rulesTemplate ?? "# Rules\n"));
+  const draftOf = (set: RuleSetWire) => drafts[set.id] ?? startText(set);
+  const dirtyOf = (set: RuleSetWire) => drafts[set.id] !== undefined && drafts[set.id] !== startText(set);
+  const draft = current ? draftOf(current) : "";
+  const dirty = current ? dirtyOf(current) : false;
+  const starter = current !== null && !current.exists;
+  const count = rulesCount(draft, budgets.set.maxLines, budgets.set.maxBytes);
+  const dropDraft = (id: string) => setDrafts(({ [id]: _d, ...rest }) => rest);
+
+  const save = async (set: RuleSetWire, expectedHash: string | undefined) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await saveRuleSetText(bot.id, set.id, draftOf(set), expectedHash);
+      if (!result.ok) {
+        setError(t("persona.rules.conflict"));
+        return;
+      }
+      dropDraft(set.id);
+      setRules(result.listing);
+      setSaved(set.id);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addSet = () => {
+    const name = newName.trim();
+    if (!name) return;
+    setBusy(true);
+    void createRuleSet(bot.id, name).then(
+      (next) => {
+        setRules(next);
+        setSelected(next.sets[next.sets.length - 1]?.id ?? null);
+        setAdding(false);
+        setNewName("");
+        setBusy(false);
+      },
+      (reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setBusy(false);
+      },
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-3" data-instructions-rules="">
+      <FileHeader
+        file={current?.file ?? "RULES.md"}
+        load="every-turn"
+        detail={t("persona.rules.counter", {
+          lines: count.lines,
+          maxLines: count.maxLines,
+          bytes: formatMemoryBytes(count.bytes),
+          maxBytes: formatMemoryBytes(count.maxBytes),
+        })}
+      />
+      {current && (
+        <MarkdownEditor
+          ariaLabel={t("persona.rules.sets.editorLabel", { name: ruleSetLabel(current), file: current.file })}
+          value={draft}
+          onChange={(next) => {
+            setDrafts((all) => ({ ...all, [current.id]: next }));
+            setSaved(null);
+          }}
+          minHeight={280}
+          fillModal
+          dataField="rules"
+          placeholder={t("persona.rules.placeholder")}
+          invalid={count.over}
+          footer={<RulesCounter text={draft} maxLines={budgets.set.maxLines} maxBytes={budgets.set.maxBytes} />}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-1.5" data-instructions-rule-sets="">
+        <span className="text-[12px] text-ink-secondary">{t("botProfile.instructions.sets")}</span>
+        {sets.map((set) => {
+          const activeSet = set.id === selected;
+          const label = ruleSetLabel(set);
+          return (
+            <button
+              key={set.id}
+              type="button"
+              data-instructions-rule-set={set.id}
+              aria-pressed={activeSet}
+              className={pillClass(activeSet)}
+              onClick={() => { setSelected(set.id); setSaved(null); }}
+            >
+              {label}{dirtyOf(set) ? " *" : ""}{!set.enabled ? ` (${t("persona.rules.sets.off")})` : ""}
+            </button>
+          );
+        })}
+        {adding ? (
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(event) => { event.preventDefault(); addSet(); }}
+          >
+            <input
+              autoFocus
+              className={cn(inputCls, "h-8 max-w-[160px] py-1")}
+              aria-label={t("persona.rules.sets.newName")}
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Escape") setAdding(false); }}
+            />
+            <button type="submit" className={buttonCls} disabled={busy || !newName.trim()}>{t("common.add")}</button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            data-instructions-rule-add=""
+            className={pillClass(false)}
+            disabled={busy || sets.length >= (rules?.maxSets ?? RULE_SETS_MAX)}
+            onClick={() => setAdding(true)}
+            aria-label={t("persona.rules.sets.add")}
+          >
+            <Plus size={13} aria-hidden="true" />
+          </button>
+        )}
+        <span className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            data-rules-save=""
+            className={buttonCls}
+            disabled={busy || !current || (!dirty && !starter)}
+            onClick={() => current && void save(current, current.hash)}
+          >
+            {busy ? t("persona.rules.saving") : t("persona.rules.save")}
+          </button>
+          {dirty && current && (
+            <button
+              type="button"
+              className={buttonCls}
+              disabled={busy}
+              onClick={() => dropDraft(current.id)}
+            >
+              {t("persona.rules.discard")}
+            </button>
+          )}
+          {saved === current?.id && !dirty && <span className="text-[12px] text-ink-secondary">{t("persona.rules.saved")}</span>}
+        </span>
+      </div>
+      {current && (
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={current.enabled}
+            aria-label={t("persona.rules.sets.toggle", { name: ruleSetLabel(current) })}
+            disabled={busy}
+            onClick={() => void updateRuleSet(bot.id, current.id, { enabled: !current.enabled }).then(setRules)}
+          />
+          <span className="text-[12px] text-ink-secondary">{t("persona.rules.sets.toggle", { name: ruleSetLabel(current) })}</span>
+        </div>
+      )}
+      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function DocsPane({ bot, listing, onReload }: {
+  bot: Bot;
+  listing: WorkspaceListing | null;
+  onReload: () => void;
+}) {
+  const docs = useMemo(
+    () => (listing?.entries ?? []).filter((entry) => entry.kind === "file" && entry.path.startsWith(`${DOCS_DIR}/`) && entry.path.split("/").length === 2),
+    [listing],
+  );
+  const [selected, setSelected] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ path: string; text: string; hash: string; dirty: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const uploadRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!selected && docs[0]) setSelected(docs[0].path);
+  }, [docs, selected]);
+
+  const openDoc = (path: string) => {
+    if (open?.dirty && !window.confirm(t("persona.files.dropDraft"))) return;
+    setBusy(true);
+    setError(null);
+    void fetchWorkspaceDoc(bot.id, path).then(
+      (doc) => {
+        setSelected(path);
+        setOpen({ path, text: doc.text, hash: doc.hash, dirty: false });
+        setBusy(false);
+      },
+      (reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setBusy(false);
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (selected && (!open || open.path !== selected)) void openDoc(selected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
+  const save = () => {
+    if (!open) return;
+    setBusy(true);
+    void saveWorkspaceDoc(bot.id, open.path, open.text, open.hash).then(
+      (result) => {
+        if (!result.ok) {
+          setError(t("persona.rules.conflict"));
+          setBusy(false);
+          return;
+        }
+        setOpen({ path: open.path, text: result.doc.text, hash: result.doc.hash, dirty: false });
+        setBusy(false);
+        onReload();
+      },
+      (reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setBusy(false);
+      },
+    );
+  };
+
+  const create = () => {
+    const path = docPathFromName(newName);
+    if (!path) {
+      setError(t("persona.files.badName"));
+      return;
+    }
+    setBusy(true);
+    void saveWorkspaceDoc(bot.id, path, `# ${newName.trim().replace(/\.md$/i, "")}\n`, EMPTY_HASH).then(
+      (result) => {
+        if (!result.ok) {
+          setError(t("persona.files.exists", { path }));
+          setBusy(false);
+          return;
+        }
+        setCreating(false);
+        setNewName("");
+        setSelected(path);
+        setOpen({ path, text: result.doc.text, hash: result.doc.hash, dirty: false });
+        setBusy(false);
+        onReload();
+      },
+      (reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setBusy(false);
+      },
+    );
+  };
+
+  const onUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!/\.(md|markdown)$/i.test(file.name)) {
+      setError(t("persona.files.badName"));
+      return;
+    }
+    void file.text().then((text) => {
+      const path = docPathFromName(file.name.replace(/\.markdown$/i, ".md"));
+      if (!path) {
+        setError(t("persona.files.badName"));
+        return;
+      }
+      setBusy(true);
+      void saveWorkspaceDoc(bot.id, path, text, EMPTY_HASH).then(
+        (result) => {
+          if (!result.ok) {
+            setError(t("persona.files.exists", { path }));
+            setBusy(false);
+            return;
+          }
+          setSelected(path);
+          setOpen({ path, text: result.doc.text, hash: result.doc.hash, dirty: false });
+          setBusy(false);
+          onReload();
+        },
+        (reason: unknown) => {
+          setError(reason instanceof Error ? reason.message : String(reason));
+          setBusy(false);
+        },
+      );
+    });
+  };
+
+  const entry = docs.find((doc) => doc.path === open?.path) ?? docs.find((doc) => doc.path === selected) ?? null;
+  const budget = entry?.budget;
+
+  return (
+    <div className="flex flex-col gap-3" data-instructions-docs="">
+      <FileHeader
+        file={open?.path ?? entry?.path ?? `${DOCS_DIR}/`}
+        load={entry?.load ?? "on-demand"}
+        detail={budget
+          ? t("persona.files.budgetLines", { lines: budget.lines, maxLines: budget.maxLines ?? budget.lines, bytes: formatMemoryBytes(budget.bytes), maxBytes: formatMemoryBytes(budget.maxBytes) })
+          : entry ? formatMemoryBytes(entry.bytes) : t("persona.files.load.onDemand")}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={cn(buttonCls, "inline-flex items-center gap-1.5")} disabled={busy} data-files-new-menu="" onClick={() => setCreating(true)}>
+          <FilePlus size={14} aria-hidden="true" />
+          {t("persona.files.newMenu")}
+        </button>
+        <button type="button" className={cn(buttonCls, "inline-flex items-center gap-1.5")} disabled={busy} data-files-upload="" onClick={() => uploadRef.current?.click()}>
+          <Upload size={14} aria-hidden="true" />
+          {t("persona.files.upload")}
+        </button>
+        <input ref={uploadRef} type="file" accept=".md,.markdown,text/markdown" hidden onChange={onUpload} />
+      </div>
+      {creating && (
+        <div className="flex flex-wrap items-center gap-2" data-files-create="doc">
+          <input
+            autoFocus
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && newName.trim()) { event.preventDefault(); create(); }
+              if (event.key === "Escape") setCreating(false);
+            }}
+            placeholder={t("persona.files.newFilePlaceholder")}
+            aria-label={t("persona.files.newFileLabel")}
+            className={cn(inputCls, "min-w-0 max-w-[240px] flex-1")}
+            data-files-new-name=""
+          />
+          <button type="button" className={buttonCls} disabled={busy || !newName.trim()} onClick={create} data-files-new="">{t("persona.files.create")}</button>
+          <button type="button" className={buttonCls} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5" data-instructions-doc-list="">
+        {docs.map((doc) => (
+          <span key={doc.path} className="inline-flex items-center gap-0.5">
+            {renaming?.path === doc.path ? (
+              <input
+                autoFocus
+                value={renaming.value}
+                onChange={(event) => setRenaming({ path: doc.path, value: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    const target = docPathFromName(renaming.value);
+                    if (!target) return;
+                    void renameWorkspaceDoc(bot.id, doc.path, target).then(() => {
+                      setRenaming(null);
+                      setSelected(target);
+                      if (open?.path === doc.path) setOpen({ ...open, path: target });
+                      onReload();
+                    });
+                  }
+                  if (event.key === "Escape") setRenaming(null);
+                }}
+                aria-label={t("persona.files.renameLabel")}
+                className={cn(inputCls, "h-8 max-w-[140px] py-1")}
+              />
+            ) : (
+              <button
+                type="button"
+                data-instructions-doc={doc.path}
+                aria-pressed={doc.path === selected}
+                className={pillClass(doc.path === selected)}
+                onClick={() => setSelected(doc.path)}
+              >
+                {entryName(doc.path)}
+              </button>
+            )}
+            <button type="button" className={iconButtonCls} aria-label={t("persona.files.rename", { name: entryName(doc.path) })} onClick={() => setRenaming({ path: doc.path, value: entryName(doc.path).replace(/\.md$/, "") })}>
+              <Pencil size={12} aria-hidden="true" />
+            </button>
+            <button type="button" className={iconButtonCls} aria-label={t("persona.files.delete", { name: entryName(doc.path) })} onClick={() => setRemoving(doc.path)}>
+              <Trash2 size={12} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {docs.length === 0 && <span className="text-[12.5px] text-ink-secondary">{t("persona.files.empty")}</span>}
+      </div>
+      {open && (
+        <>
+          <MarkdownEditor
+            ariaLabel={open.path}
+            value={open.text}
+            onChange={(text) => setOpen({ ...open, text, dirty: true })}
+            minHeight={280}
+            fillModal
+            dataField={`workspace-file:${open.path}`}
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" className={buttonCls} disabled={busy || !open.dirty} onClick={save} data-file-save="" data-rules-save="">
+              {t("persona.rules.save")}
+            </button>
+            {open.dirty && (
+              <button type="button" className={buttonCls} disabled={busy} onClick={() => { setOpen(null); setSelected(null); }}>
+                {t("persona.rules.discard")}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+      <ConfirmDialog
+        open={removing !== null}
+        title={t("persona.files.delete", { name: removing ? entryName(removing) : "" })}
+        body={removing ? t("persona.files.confirmDelete", { path: removing }) : ""}
+        confirmLabel={t("common.delete")}
+        tone="danger"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const path = removing;
+          setRemoving(null);
+          if (!path) return;
+          void deleteWorkspaceDoc(bot.id, path).then(() => {
+            if (open?.path === path) setOpen(null);
+            if (selected === path) setSelected(null);
+            onReload();
+          });
+        }}
+      />
+    </div>
+  );
+}
+
+function SkillsPane({ bot }: { bot: Bot }) {
+  const managed = useManagedSkills(bot);
+  const { skills, loading, working, error, toggle } = managed;
+  const { request: api } = useBotEditor();
+  const [open, setOpen] = useState<{ name: string; text: string } | null>(null);
+
+  const openSkill = async (name: string) => {
+    try {
+      const result = await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(name)}`) as { text?: string };
+      setOpen({ name, text: result.text ?? "" });
+    } catch {
+      setOpen({ name, text: "" });
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3" data-instructions-skills="">
+      <FileHeader
+        file={open ? `skills/${open.name}/SKILL.md` : "skills/"}
+        load="on-demand"
+        detail={t(LOAD_LABEL["on-demand"])}
+      />
+      {loading && <p className="text-[12.5px] text-ink-secondary">{t("botPanel.skills.empty")}</p>}
+      <div className="flex flex-col divide-y divide-hairline/40 overflow-clip rounded-xl border-[0.5px] border-border bg-elevated">
+        {skills.map((skill) => (
+          <div key={skill.name} className="flex items-center gap-3 px-3 py-2" data-instructions-skill={skill.name}>
+            <button type="button" className="min-w-0 flex-1 truncate text-left text-[13px] text-ink hover:underline" onClick={() => void openSkill(skill.name)}>
+              {skill.name}
+              <span className="block truncate text-[12px] text-ink-secondary">{skill.description}</span>
+            </button>
+            <Switch
+              checked={skill.enabled}
+              disabled={working === skill.name}
+              aria-label={skill.name}
+              onClick={() => void toggle(skill)}
+            />
+          </div>
+        ))}
+        {!loading && skills.length === 0 && (
+          <div className="px-3 py-3 text-[12.5px] text-ink-secondary">{t("botPanel.skills.empty")}</div>
+        )}
+      </div>
+      {open && (
+        <>
+          <MarkdownEditor
+            ariaLabel={`skills/${open.name}/SKILL.md`}
+            value={open.text}
+            readOnly
+            onChange={() => {}}
+            minHeight={220}
+            fillModal
+            dataField={`skill:${open.name}`}
+          />
+          <div className="flex justify-end">
+            <button type="button" className={buttonCls} onClick={() => setOpen(null)}>{t("common.close")}</button>
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
+  bot: Bot;
+  listing: WorkspaceListing | null;
+  memoryEditable: boolean;
+  memory?: { enabled: boolean; busy: boolean; onToggle: (enabled: boolean) => void };
+  onReload: () => void;
+}) {
+  const topics = useMemo(
+    () => (listing?.entries ?? []).filter((entry) => entry.kind === "file" && entry.path.startsWith("memory/") && entry.path.endsWith(".md")),
+    [listing],
+  );
+  const [path, setPath] = useState("MEMORY.md");
+  const [open, setOpen] = useState<{ path: string; text: string; hash: string; dirty: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+
+  const load = (target: string) => {
+    setBusy(true);
+    void fetchMemoryDoc(bot.id, target).then(
+      (doc) => {
+        setPath(target);
+        setOpen({ path: target, text: doc.text, hash: doc.hash, dirty: false });
+        setBusy(false);
+      },
+      (reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setBusy(false);
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (memoryEditable) load("MEMORY.md");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot.id, memoryEditable]);
+
+  const entry = (listing?.entries ?? []).find((item) => item.path === path) as WorkspaceEntry | undefined;
+  const budget = entry?.budget ?? listing?.budgets.memory;
+  const lines = open ? rulesCount(open.text, typeof budget === "object" && "maxLines" in budget ? budget.maxLines ?? 200 : 200, typeof budget === "object" ? budget.maxBytes : 24_000) : null;
+
+  return (
+    <div className="flex flex-col gap-3" data-instructions-memory="">
+      {memory && <MemoryToggleCard enabled={memory.enabled} busy={memory.busy} onToggle={memory.onToggle} />}
+      <FileHeader
+        file={path}
+        load={path === "MEMORY.md" ? "every-turn" : "on-demand"}
+        detail={lines
+          ? t("persona.rules.counter", { lines: lines.lines, maxLines: lines.maxLines, bytes: formatMemoryBytes(lines.bytes), maxBytes: formatMemoryBytes(lines.maxBytes) })
+          : t(LOAD_LABEL[path === "MEMORY.md" ? "every-turn" : "on-demand"])}
+      />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-instructions-doc="MEMORY.md" aria-pressed={path === "MEMORY.md"} className={pillClass(path === "MEMORY.md")} onClick={() => load("MEMORY.md")}>
+          MEMORY.md
+        </button>
+        {topics.map((topic) => (
+          <button
+            key={topic.path}
+            type="button"
+            data-instructions-doc={topic.path}
+            aria-pressed={path === topic.path}
+            className={pillClass(path === topic.path)}
+            onClick={() => load(topic.path)}
+          >
+            {entryName(topic.path)}
+          </button>
+        ))}
+        {memoryEditable && (
+          <button type="button" className={pillClass(false)} data-files-new-menu="" onClick={() => setCreating(true)}>
+            <Plus size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {creating && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            autoFocus
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            placeholder={t("botPanel.memory.topicPlaceholder")}
+            aria-label={t("botPanel.memory.topicAria")}
+            className={cn(inputCls, "min-w-0 max-w-[240px] flex-1")}
+          />
+          <button
+            type="button"
+            className={buttonCls}
+            disabled={busy || !newName.trim()}
+            onClick={() => {
+              const file = topicFileName(newName);
+              if (!file) {
+                setError(t("botPanel.memory.badTopic"));
+                return;
+              }
+              const target = `memory/${file}`;
+              setBusy(true);
+              void saveMemoryDoc(bot.id, target, topicTemplate(file), EMPTY_HASH).then(
+                (result) => {
+                  if (!result.ok) {
+                    setError(t("persona.files.exists", { path: target }));
+                    setBusy(false);
+                    return;
+                  }
+                  setCreating(false);
+                  setNewName("");
+                  setPath(target);
+                  setOpen({ path: target, text: result.doc.text, hash: result.doc.hash, dirty: false });
+                  setBusy(false);
+                  onReload();
+                },
+                (reason: unknown) => {
+                  setError(reason instanceof Error ? reason.message : String(reason));
+                  setBusy(false);
+                },
+              );
+            }}
+          >
+            {t("persona.files.create")}
+          </button>
+          <button type="button" className={buttonCls} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
+        </div>
+      )}
+      {open && memoryEditable && (
+        <>
+          <MarkdownEditor
+            ariaLabel={open.path}
+            value={open.text}
+            onChange={(text) => setOpen({ ...open, text, dirty: true })}
+            minHeight={280}
+            fillModal
+            dataField={`memory:${open.path}`}
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              className={buttonCls}
+              disabled={busy || !open.dirty}
+              data-rules-save=""
+              onClick={() => {
+                setBusy(true);
+                void saveMemoryDoc(bot.id, open.path, open.text, open.hash).then(
+                  (result) => {
+                    if (!result.ok) {
+                      setError(t("persona.rules.conflict"));
+                      setBusy(false);
+                      return;
+                    }
+                    setOpen({ path: open.path, text: result.doc.text, hash: result.doc.hash, dirty: false });
+                    setBusy(false);
+                    onReload();
+                  },
+                  (reason: unknown) => {
+                    setError(reason instanceof Error ? reason.message : String(reason));
+                    setBusy(false);
+                  },
+                );
+              }}
+            >
+              {t("persona.rules.save")}
+            </button>
+            {open.dirty && (
+              <button type="button" className={buttonCls} disabled={busy} onClick={() => load(open.path)}>
+                {t("persona.rules.discard")}
+              </button>
+            )}
+            {open.path.startsWith("memory/") && (
+              <button
+                type="button"
+                className={cn(buttonCls, "text-danger")}
+                disabled={busy}
+                onClick={() => {
+                  void deleteMemoryDoc(bot.id, open.path).then(() => {
+                    setOpen(null);
+                    setPath("MEMORY.md");
+                    load("MEMORY.md");
+                    onReload();
+                  });
+                }}
+              >
+                {t("common.delete")}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+    </div>
+  );
+}

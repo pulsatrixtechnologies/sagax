@@ -86,60 +86,36 @@ final class DesktopPersonaFolderAccessUITests: XCTestCase {
     @MainActor
     func testBotFolderDrawsTheDesktopPageAndItsControlsSave() throws {
         let id = try XCTUnwrap(try ara()?["id"] as? String)
-        let folder = "parity-notes"
         defer {
-            _ = try? api("DELETE", "/api/bots/\(id)/workspace/entry?path=\(folder)&recursive=1")
             _ = try? api("PATCH", "/api/bots/\(id)", ["memoryEnabled": true])
         }
-        _ = try api("DELETE", "/api/bots/\(id)/workspace/entry?path=\(folder)&recursive=1")
         _ = try api("PATCH", "/api/bots/\(id)", ["memoryEnabled": true])
 
         let app = launch("panel-more-memory")
         XCTAssertTrue(element(app, "desktop-bot-profile-host").waitForExistence(timeout: 30), "folder page fills the main column")
         XCTAssertTrue(element(app, "desktop-persona-window.page.files").waitForExistence(timeout: 30), "the Bot folder page")
         XCTAssertFalse(element(app, "desktop-persona-window").exists, "no centred Edit bot window")
-        XCTAssertTrue(element(app, "persona-folder").waitForExistence(timeout: 10), "the desktop's folder page, not the phone's list")
+        // [D-20261128-026]: Instructions pills replace the Finder tree
+        XCTAssertTrue(element(app, "persona-instructions").waitForExistence(timeout: 10), "Instructions pills page")
         XCTAssertFalse(app.buttons["Done"].exists, "no phone Done button")
-        XCTAssertTrue(element(app, "persona-folder.memory-switch").exists, "Use memory")
-        XCTAssertTrue(element(app, "persona-folder.new").exists, "New")
-        XCTAssertTrue(element(app, "persona-folder.upload").exists, "Upload")
-        XCTAssertTrue(element(app, "persona-folder.options").exists, "the folder's ...")
-        XCTAssertTrue(element(app, "persona-folder.row.SOUL.md").waitForExistence(timeout: 10), "SOUL.md")
-        XCTAssertTrue(element(app, "persona-folder.row.MEMORY.md").exists, "MEMORY.md")
-        XCTAssertTrue(element(app, "persona-folder.row.memory").exists, "memory/")
-        XCTAssertTrue(element(app, "persona-folder.select.memory").exists, "memory/ has its checkbox")
-        XCTAssertFalse(element(app, "persona-folder.select.MEMORY.md").exists, "a core file has none")
-        XCTAssertTrue(element(app, "persona-folder.menu.MEMORY.md").exists, "a row's ...")
+        for pill in ["soul", "rules", "docs", "skills", "memory"] {
+            XCTAssertTrue(element(app, "persona-instructions.pill.\(pill)").exists, "pill \(pill)")
+        }
 
-        // the ... shows upkeep and the change log
-        element(app, "persona-folder.options").tap()
-        XCTAssertTrue(element(app, "persona-folder.options-card").waitForExistence(timeout: 5), "the folder options")
-        element(app, "persona-folder.options").tap()
-
-        // New > Folder lands on the server
-        element(app, "persona-folder.new").tap()
-        let newFolder = element(app, "persona-folder.new.folder")
-        XCTAssertTrue(newFolder.waitForExistence(timeout: 5), "Folder in the New menu")
-        newFolder.tap()
-        let name = element(app, "persona-folder.new-name")
-        XCTAssertTrue(name.waitForExistence(timeout: 5), "the name field")
-        name.tap()
-        name.typeText(folder)
-        element(app, "persona-folder.create").tap()
-        try eventually("the folder exists on the server") { try workspacePaths(id).contains(folder) }
-        XCTAssertTrue(element(app, "persona-folder.row.\(folder)").waitForExistence(timeout: 10), "its row")
-
-        // its checkbox offers the bulk bar
-        element(app, "persona-folder.select.\(folder)").tap()
-        XCTAssertTrue(element(app, "persona-folder.bulk").waitForExistence(timeout: 5), "the bulk bar")
-
-        // the memory switch saves
-        element(app, "persona-folder.memory-switch").tap()
+        // Memory pill: Use memory switch and MEMORY.md
+        element(app, "persona-instructions.pill.memory").tap()
+        XCTAssertTrue(element(app, "persona-instructions.memory").waitForExistence(timeout: 5), "Memory pane")
+        XCTAssertTrue(element(app, "persona-instructions.memory-switch").exists, "Use memory")
+        element(app, "persona-instructions.memory-switch").tap()
         try eventually("memory is off on the server") { (try ara())?["memoryEnabled"] as? Bool == false }
 
-        // MEMORY.md opens in the editor in place
-        element(app, "persona-folder.open.MEMORY.md").tap()
+        element(app, "persona-instructions.memory-open").tap()
         XCTAssertTrue(element(app, "memory-doc-save").waitForExistence(timeout: 10), "the memory editor with its Save")
+
+        // Docs pill keeps create / upload for documents
+        if app.buttons["Back"].exists { app.buttons["Back"].tap() }
+        element(app, "persona-instructions.pill.docs").tap()
+        XCTAssertTrue(element(app, "persona-instructions.docs").waitForExistence(timeout: 5), "Docs pane")
     }
 
     @MainActor

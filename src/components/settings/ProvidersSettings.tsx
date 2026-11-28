@@ -20,6 +20,7 @@ import { PersonalProviderKey, PersonalProviderServerForm } from "./PersonalProvi
 import { HarnessConnectorsSection } from "../HarnessConnectorsSection";
 import { MAIN_KEY_ROWS, MORE_KEY_ROWS, ProviderKeyDialog, ProviderKeyEditor, keyRowName, keyRowSaved, useOpenProviderKey, type KeyRowId } from "./ProviderKeys";
 import { CloudAgentProvidersSettings, useCloudAgentProviders } from "./CloudAgentProvidersSettings";
+import { WhatServesWhat } from "./WhatServesWhat";
 import { ImageGenerationSettings, imageProviderLabel } from "./ImageGenerationSettings";
 import { MemesSettings } from "./MemesSettings";
 import { WebSearchSettings } from "./WebSearchSettings";
@@ -378,6 +379,8 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
             )}
         </SettingsGroup>
       </div>
+      {/* #5180: which form serves which aspect, live, between Accounts and Models */}
+      <WhatServesWhat />
       {/* #4457: the Models and Voice cards, between Accounts and Advanced */}
       {children}
       {/* Advanced (#2295): the person's cloud agent keys and the connectors of

@@ -535,8 +535,12 @@ struct DesktopBackupsAndImportSettings: View {
 /// that pays for a turn or a voice, in one page; API keys are its card.
 struct DesktopProvidersSettings: View {
     var body: some View {
-        // the keys are reached from "Add a provider" (Paste a key, a server)
-        AnyView(DesktopEnginesSettings())
+        // Accounts list, then What serves what (#5180), then cloud agent keys
+        // inside DesktopEnginesSettings.
+        VStack(alignment: .leading, spacing: 24) {
+            AnyView(DesktopEnginesSettings())
+            DesktopWhatServesWhat()
+        }
     }
 }
 

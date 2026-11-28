@@ -1021,7 +1021,9 @@ import { providersOfDriver, providersOfInstance, resolveEngineAccess, resolveGov
 import { auditCredentialDecision } from "./credentials/credential-audit.ts";
 import { confirmPaidKey, paidKeyIsConfirmed } from "./credentials/paid-key-confirm.ts";
 import { createCredentialConfirmRoutes } from "./routes/credential-confirm.ts";
-import type { CredentialDecision, CredentialPolicy } from "../shared/credential-resolver.ts";
+import { createCredentialServesRoutes } from "./routes/credential-serves.ts";
+import { buildCredentialServesFromDeps } from "./credentials/credential-serves.ts";
+import type { CredentialCandidate, CredentialDecision, CredentialPolicy } from "../shared/credential-resolver.ts";
 import { fileKeyConfigured } from "./engines/engine-api-keys.ts";
 import { isLoginDriver, LOGIN_MARKER, loginCliFor, loginSlotOf, PrincipalEngineLogins, secondLoginSupported, separateAccountInstance, type GrokLiveAccess, type LoginDriver, type LoginSlot } from "./engines/principal-engine-logins.ts";
 import { LOGIN_ENGINE_LABEL } from "./engines/engine-reconnect-ahead.ts";
@@ -32486,6 +32488,66 @@ const voiceModeDeps: VoiceModeDeps = {
 };
 const voiceModeRoutes = createVoiceModeRoutes(voiceModeDeps);
 ROUTES.push(voiceModeRoutes);
+
+/** #5180: Settings > Providers > What serves what. Reuses resolveVoiceKeys,
+ * personImageCredentials and the person's Grok sign-in / keys; never a secret. */
+async function credentialServesTextCandidates(principalId: string): Promise<CredentialCandidate[]> {
+  const organization = IDENTITY.kind === "perspicax";
+  const out: CredentialCandidate[] = [];
+  const signedIn = Boolean(principalId && engineLogins?.signedInAny(principalId, "grokAgent"));
+  if (signedIn) {
+    out.push({ form: "personal-account", via: "subscription", present: true, available: true, paid: false });
+  }
+  const owner = organization ? providerAccountOwner(principalId) : undefined;
+  if (owner) {
+    const own = await providerAccounts.resolve(owner, "xai");
+    if (own.ok) out.push({ form: "personal-key", via: "speaker-key", present: true, available: true, paid: true, provider: "xai" });
+  } else if (!organization) {
+    const solo = await providerAccounts.key(undefined, "xai");
+    if (solo?.trim()) out.push({ form: "personal-key", via: "speaker-key", present: true, available: true, paid: true, provider: "xai" });
+  }
+  if (organization) {
+    if (orgGrokAccountHolder()) {
+      out.push({ form: "org-account", via: "org-account", present: true, available: true, paid: false });
+    }
+    if (cfg.xai?.key && serverEngineAllowedFor(principalId, "grok")) {
+      out.push({ form: "org-key", via: "org-key", present: true, available: true, paid: true, provider: "xai" });
+    }
+  }
+  return out;
+}
+ROUTES.push(createCredentialServesRoutes({
+  build: async (auth) => {
+    const principalId = (sessionPrincipal(auth as never) || actorPrincipalId(auth as never) || "").trim();
+    const speaker = voiceSpeakerOf(principalId);
+    const organization = IDENTITY.kind === "perspicax";
+    return buildCredentialServesFromDeps({
+      organization,
+      textCandidates: () => credentialServesTextCandidates(principalId),
+      imageEntries: async () => {
+        const chain = await personImageCredentials(imagePeople, principalId || null);
+        if (!Array.isArray(chain)) return { keys: [], heldForms: [] };
+        const who = principalId || "solo";
+        const ordered = imageKeyRefusals.order(who, chain);
+        return {
+          keys: ordered.map((entry) => ({
+            source: entry.candidate.source,
+            ...(entry.refused ? { refused: entry.refused } : {}),
+          })),
+          heldForms: [],
+        };
+      },
+      voiceEntries: () => voiceModeRoutes.servesVoice(speaker),
+      phoneEntries: () => voiceModeRoutes.servesVoice(speaker, { phoneLine: true }),
+      connectorCandidates: () => {
+        const signedIn = Boolean(principalId && engineLogins?.signedInAny(principalId, "grokAgent"));
+        return signedIn
+          ? [{ form: "personal-account" as const, via: "subscription", present: true, available: true, paid: false }]
+          : [];
+      },
+    });
+  },
+}));
 
 // #4100: listening to a conversation. The person's own sessions, sealed
 // under their conversation's key; one row patched in place and a frame to

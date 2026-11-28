@@ -143,6 +143,48 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       },
     } : {}),
     "/api/me/providers": { keys: params.get("empty") ? [] : [{ provider: "elevenlabs", last4: "demo" }, { provider: "openai", last4: "demo" }], servers: [] },
+    // #5180: Settings > Providers > What serves what (mockup D-20261128-011)
+    "/api/me/credential-serves": {
+      organization: params.has("org") || params.has("providers"),
+      aspects: [
+        { aspect: "text", forms: [
+          { form: "personal-account", via: "subscription", rank: 1, state: "active" },
+          { form: "personal-key", via: "speaker-key", rank: 2, state: "active" },
+          { form: "org-account", via: "org-account", rank: 3, state: "absent" },
+          { form: "org-key", via: "org-key", rank: 4, state: "absent" },
+        ] },
+        { aspect: "image", forms: [
+          { form: "personal-account", via: "grok-account", rank: 1, state: "active" },
+          { form: "personal-key", via: "perspicax-key", rank: 2, state: "absent" },
+          { form: "org-account", via: "org-account", rank: 3, state: "absent" },
+          { form: "org-key", via: "org-key", rank: 4, state: "active" },
+        ] },
+        { aspect: "realtime", forms: [
+          { form: "personal-account", via: "grok-account", rank: 1, state: "out_of_credits" },
+          { form: "personal-key", via: "voice-key", rank: 2, state: "absent" },
+          { form: "org-account", via: "org-account", rank: 3, state: "active" },
+          { form: "org-key", via: "org-key", rank: 4, state: "absent" },
+        ] },
+        { aspect: "speech", forms: [
+          { form: "personal-account", via: "grok-account", rank: 1, state: "active" },
+          { form: "personal-key", via: "voice-key", rank: 2, state: "absent" },
+          { form: "org-account", via: "org-account", rank: 3, state: "absent" },
+          { form: "org-key", via: "org-key", rank: 4, state: "absent" },
+        ] },
+        { aspect: "phone", forms: [
+          { form: "personal-account", via: "grok-account", rank: 1, state: "active" },
+          { form: "personal-key", via: "voice-key", rank: 2, state: "held" },
+          { form: "org-account", via: "org-account", rank: 3, state: "absent" },
+          { form: "org-key", via: "org-key", rank: 4, state: "absent" },
+        ] },
+        { aspect: "connector", forms: [
+          { form: "personal-account", via: "subscription", rank: 1, state: "active" },
+          { form: "personal-key", via: "speaker-key", rank: 2, state: "absent" },
+          { form: "org-account", via: "org-account", rank: 3, state: "absent" },
+          { form: "org-key", via: "org-key", rank: 4, state: "absent" },
+        ] },
+      ],
+    },
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
     "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
     "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "omlx", baseUrl: "http://127.0.0.1:8000/v1", label: "Local server" }], published: [{ id: "omlx", label: "Local server", models: ["local-large", "local-fast"] }], probes: [] } : undefined,

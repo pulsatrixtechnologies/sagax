@@ -1269,6 +1269,104 @@ struct DesktopEnginesSettings: View {
     }
 }
 
+/// Settings > Providers > What serves what (#5180): which credential form
+/// serves each aspect, in try order, with the live state. Reads
+/// GET /api/me/credential-serves.
+struct DesktopWhatServesWhat: View {
+    @Environment(\.desktopTheme) private var theme
+    @EnvironmentObject private var session: Session
+    @State private var view: CredentialServesView?
+    @State private var error: String?
+
+    private static let aspectLabel: [String: String] = [
+        "text": "Text", "image": "Images", "realtime": "Realtime voice",
+        "speech": "Speech", "phone": "Phone", "connector": "Connectors",
+    ]
+    private static let formLabel: [String: String] = [
+        "personal-account": "Your Grok account",
+        "personal-key": "Your API key",
+        "org-account": "The org's account",
+        "org-key": "The org's key",
+    ]
+    private static let stateLabel: [String: String] = [
+        "active": "active",
+        "out_of_credits": "out of credits",
+        "refused": "refused",
+        "absent": "absent",
+        "held": "held",
+    ]
+    private static let stateMark: [String: String] = [
+        "active": "●", "out_of_credits": "▲", "refused": "✕", "absent": "○", "held": "◌",
+    ]
+
+    var body: some View {
+        DesktopSettingsGroup(Text("What serves what"), accessory: AnyView(
+            DesktopHelpTip(help: Text("For each use, the forms Sagax tries for you, in order, with their live state. Never a secret."))
+        ), identifier: "providers.serves") {
+            if let error {
+                DesktopText(verbatim: error, color: \.danger).padding(14)
+            } else if let view {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(view.aspects) { aspect in
+                        VStack(alignment: .leading, spacing: 2) {
+                            DesktopText(verbatim: Self.aspectLabel[aspect.aspect] ?? aspect.aspect, size: 12, line: 16, color: \.inkSecondary)
+                                .padding(.horizontal, 14)
+                            ForEach(aspect.forms) { row in
+                                HStack(spacing: 8) {
+                                    DesktopText(verbatim: "\(row.rank)", size: 13, line: 18, color: \.inkTertiary)
+                                        .frame(width: 16, alignment: .leading)
+                                    DesktopText(verbatim: Self.formLabel[row.form] ?? row.form, size: 13, line: 18)
+                                    Spacer(minLength: 0)
+                                    let mark = Self.stateMark[row.state] ?? "○"
+                                    let label = Self.stateLabel[row.state] ?? row.state
+                                    let hint = row.state == "held" ? " (paid fallback not permitted)" : ""
+                                    DesktopText(verbatim: "\(mark) \(label)\(hint)", size: 13, line: 18, color: stateColor(row.state))
+                                }
+                                .padding(.horizontal, 14)
+                                .accessibilityIdentifier("desktop-settings.serves.\(aspect.aspect).\(row.form)")
+                            }
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        ForEach(["active", "out_of_credits", "refused", "absent"], id: \.self) { state in
+                            DesktopText(
+                                verbatim: "\(Self.stateMark[state] ?? "") \(Self.stateLabel[state] ?? state)",
+                                size: 12, line: 16, color: \.inkSecondary
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+                }
+            } else {
+                ProgressView().controlSize(.small).padding(14)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func stateColor(_ state: String) -> KeyPath<DesktopTheme, Color> {
+        switch state {
+        case "active": return \.success
+        case "out_of_credits": return \.warning
+        case "refused": return \.danger
+        case "held": return \.inkSecondary
+        default: return \.inkTertiary
+        }
+    }
+
+    private func load() async {
+        guard let client = session.settingsClient else { return }
+        do {
+            view = try await client.credentialServes()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// Cloud coding agents (CloudAgentProvidersSettings.tsx): a folding row of
 /// the Providers card, each provider's key saved, tested, replaced or removed.
 struct DesktopCloudAgentKeys: View {

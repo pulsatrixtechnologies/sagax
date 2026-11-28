@@ -679,6 +679,11 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // Lot 5: canonical person capability store (connections stays as alias).
   { methods: ["GET"], path: /^\/api\/me\/capabilities$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/installation\/capabilities$/, feature: "orgDirectory" },
+  // #5180: which credential form serves which aspect (Settings > Providers >
+  // What serves what). The handler answers the session's person only.
+  { methods: ["GET"], path: /^\/api\/me\/credential-serves$/ },
+  // #5180: confirm a paid API key fallback for this conversation
+  { methods: ["POST"], path: /^\/api\/me\/credential-confirm$/ },
   // The person's own credential vault (server/routes/credential-vault.ts):
   // the session's own vault only. Reads are POSTs (a loopback GET needs no
   // desktop capability); no answer carries a value.

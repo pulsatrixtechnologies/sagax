@@ -65,9 +65,9 @@ describe("every shape keeps its approved look", () => {
     expect(body("sprout"), OWNER).toBe("M50 46C40 40 22 34 14 26C6 18 10 6 24 6C38 6 46 22 50 36C54 22 62 6 76 6C90 6 94 18 86 26C78 34 60 40 50 46L68 50C78 52 84 64 82 76L78 94C76 98 62 100 50 100C38 100 24 98 22 94L18 76C16 64 22 52 32 50Z");
   });
 
-  it("the picker draws every shape at 52 px in its cell, five to a row", () => {
-    // [M-20261125-064] the mock-up the owner validated: the mascot picker's grid (#5369), five shapes to a row, in place
-    // of the Shape tab's 40 px drawings in 78 px tiles. The shapes' own look (outline, size in its box, eyes) is untouched.
+  it("the picker draws every shape at 64 px in its cell, four to a row", () => {
+    // [D-20261128-027] compact popover grid: four shapes to a row, larger tiles (was five × 52px under #5369).
+    // The shapes' own look (outline, size in its box, eyes) is untouched.
     resetAchievementsForTests({ unlocks: NOTHING_LOCKED });
     const html = renderToStaticMarkup(
       createElement(MascotPicker, {
@@ -76,13 +76,13 @@ describe("every shape keeps its approved look", () => {
         initialTab: "shapes",
       }),
     );
-    expect(html, OWNER).toContain("grid grid-cols-5");
+    expect(html, OWNER).toContain("grid grid-cols-4");
     for (const shape of MASCOT_SHAPES) {
       const at = html.indexOf(`data-character-shape="${shape}"`);
       expect(at, `${shape} tile`).toBeGreaterThan(0);
       const tile = html.slice(html.lastIndexOf("<button", at), html.indexOf("</button>", at));
       expect(tile, `${shape} tile: ${OWNER}`).toContain('class="mp-cell relative"');
-      expect(tile, `${shape} tile: ${OWNER}`).toMatch(new RegExp(`style="width:52px;height:52px" data-shape="${shape}"`));
+      expect(tile, `${shape} tile: ${OWNER}`).toMatch(new RegExp(`style="width:64px;height:64px" data-shape="${shape}"`));
     }
   });
 

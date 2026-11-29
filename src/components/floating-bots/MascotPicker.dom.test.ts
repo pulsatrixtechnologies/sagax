@@ -15,6 +15,7 @@ import { installHappyWindow } from "@/testing/happy-window";
 import { MAUS_COLORS, MAUS_COLOR_NAMES } from "@/lib/mascot";
 import { setLocale } from "@/lib/i18n";
 import { resetAchievementsForTests } from "@/lib/achievements";
+import { resetMaterialSupport } from "@/components/shape-material";
 import type { Bot } from "@/state/store";
 import { NOTHING_LOCKED, type AchievementSnapshot } from "../../../shared/achievements";
 import { botMascotLook, completeMascotLook, CRAB_SKINS, MASCOT_SHAPES } from "../../../shared/mascot-look";
@@ -114,12 +115,11 @@ describe("the mascot picker's panel", () => {
 
   it("the colours are one row at the foot of the panel, once, whatever the tab (the owner 2026-11-06 asked for one place only)", async () => {
     await mountPicker(makeBot());
-    // [D-20261125-028] [M-20261125-064] the Color tab is gone: the one place is now the row under the
-    // pills, eleven quick colours, the free colour and the way back; no Reset, no Randomize
+    // [D-20261128-027] six quick colours, the free colour and the way back; no Reset, no Randomize
     const row = () => host.querySelectorAll("[data-mascot-picker-colors]");
     expect(row().length).toBe(1);
-    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(11);
-    expect(host.querySelectorAll("[data-mascot-picker-colors] [data-mascot-color]").length).toBe(11);
+    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(6);
+    expect(host.querySelectorAll("[data-mascot-picker-colors] [data-mascot-color]").length).toBe(6);
     expect(inside("[data-mascot-color-custom]", "[data-mascot-picker-colors]")).toBe(true);
     expect(inside("[data-mascot-color-reset]", "[data-mascot-picker-colors]")).toBe(true);
     // the row comes after the grid and the pills, never before the tabs
@@ -129,8 +129,53 @@ describe("the mascot picker's panel", () => {
     // the other tab: the same single row, no colour anywhere else
     await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="shapes"]')!.click());
     expect(row().length).toBe(1);
-    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(11);
+    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(6);
     expect(host.querySelector("[data-appearance-reset], [data-mascot-randomize]")).toBeNull();
+  });
+
+  it("opens as the compact popover mock-up: title, close, 4-col grid, labeled materials, Use [D-20261128-027]", async () => {
+    resetMaterialSupport(true);
+    const onClose = vi.fn();
+    await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onClose });
+    // title Appearance and close (x)
+    expect(host.querySelector("[data-mascot-picker-title]")?.textContent).toBe("Appearance");
+    const close = host.querySelector<HTMLButtonElement>("[data-mascot-picker-close]");
+    expect(close?.getAttribute("aria-label")).toBe("Close");
+    await act(async () => close!.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // four columns, larger tiles
+    expect(host.querySelector("[data-mascot-picker-grid] > div")?.className).toContain("grid-cols-4");
+    // material row shows Flat, Fluffy, Glass, Skins as text
+    const materials = host.querySelector("[data-mascot-material]");
+    expect(materials?.textContent).toMatch(/Flat/);
+    expect(materials?.textContent).toMatch(/Fluffy/);
+    expect(materials?.textContent).toMatch(/Glass/);
+    expect(materials?.textContent).toMatch(/Skins/);
+    // round Use closes the popover (picks already save live)
+    const use = host.querySelector<HTMLButtonElement>("[data-mascot-picker-use]");
+    expect(use?.textContent).toMatch(/Use/);
+    await act(async () => use!.click());
+    expect(onClose).toHaveBeenCalledTimes(2);
+    resetMaterialSupport(null);
+  });
+
+  it("keeps chrome visible and lets only the grid scroll when the window is short [D-20261128-027]", async () => {
+    resetMaterialSupport(true);
+    const onClose = vi.fn();
+    await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onClose });
+    const picker = host.querySelector("[data-mascot-picker]")!;
+    expect(picker.className).toMatch(/\bmin-h-0\b/);
+    expect(picker.className).toMatch(/\bflex-1\b/);
+    expect(picker.className).toMatch(/\boverflow-hidden\b/);
+    const grid = host.querySelector("[data-mascot-picker-grid]")!;
+    expect(grid.className).toMatch(/\bmin-h-0\b/);
+    expect(grid.className).toMatch(/\bflex-1\b/);
+    expect(grid.className).toMatch(/\boverflow-y-auto\b/);
+    for (const chrome of ["title", "tabs", "materials", "colors", "use"]) {
+      expect(host.querySelector(`[data-mascot-picker-chrome="${chrome}"]`)?.className).toMatch(/\bshrink-0\b/);
+    }
+    expect(host.querySelector("[data-mascot-picker-use]")).not.toBeNull();
+    resetMaterialSupport(null);
   });
 
   it("the tabs are single-line pills on ONE row, with the gear at their right (the owner 2026-11-17, save vertical space)", async () => {
@@ -162,26 +207,27 @@ describe("the mascot picker's panel", () => {
 
 describe("the picker's grid and colours", () => {
   it("still shows every bot color a bot may carry: a quick colour pressed, any other kept on the free colour ring", () => {
-    // [D-20261125-028] [M-20261125-061] the palettes of 63 colours left the screen; a bot wearing one keeps it and sees it
-    for (const color of MAUS_COLOR_NAMES) {
+    // [D-20261128-027] six quick colours on the row; a bot wearing any other keeps it on the free ring
+    for (const color of QUICK_COLORS) {
       const html = renderPicker(makeBot({ color }));
-      if ((QUICK_COLORS as readonly string[]).includes(color)) {
-        expect(html, color).toMatch(new RegExp(`data-mascot-color="${color}"[^>]*aria-pressed="true"`));
-        expect(html, color).not.toMatch(/data-on="" data-mascot-color-custom=""/);
-      } else {
-        expect(html, color).not.toMatch(/data-mascot-color="[a-z]+"[^>]*aria-pressed="true"/);
-        expect(html, color).toMatch(/data-on="" data-mascot-color-custom=""/);
-        expect(html.toLowerCase(), color).toContain(`--mp-swatch:${MAUS_COLORS[color].toLowerCase()}`);
-      }
+      expect(html, color).toMatch(new RegExp(`data-mascot-color="${color}"[^>]*aria-pressed="true"`));
+      expect(html, color).not.toMatch(/data-on="" data-mascot-color-custom=""/);
+    }
+    for (const color of ["lavender", "teal", "brown", "amber", "black"] as const) {
+      expect(MAUS_COLOR_NAMES.includes(color), color).toBe(true);
+      const html = renderPicker(makeBot({ color }));
+      expect(html, color).not.toMatch(/data-mascot-color="[a-z]+"[^>]*aria-pressed="true"/);
+      expect(html, color).toMatch(/data-on="" data-mascot-color-custom=""/);
+      expect(html.toLowerCase(), color).toContain(`--mp-swatch:${MAUS_COLORS[color].toLowerCase()}`);
     }
   });
 
   it("keeps black, on the ring, and outlines a colour that would not read on the panel", () => {
-    // [D-20261125-028] black is not one of the eleven: a black bot stays black, shown on the free colour ring
+    // [D-20261128-027] black is not one of the six: a black bot stays black, shown on the free colour ring
     const markup = renderPicker(makeBot({ color: "black" }));
     expect(markup).toMatch(/data-on="" data-mascot-color-custom=""/);
     expect(markup.toLowerCase()).toContain(`value="${MAUS_COLORS.black.toLowerCase()}"`);
-    // the outline: a quick colour too light or too dark for the panel carries an edge (white, of the eleven)
+    // the outline: a quick colour too light or too dark for the panel carries an edge (white, of the six)
     expect(markup).toMatch(/data-mascot-color="white"[^>]*data-edge=""/);
     expect(markup).not.toMatch(/data-mascot-color="green"[^>]*data-edge=""/);
   });

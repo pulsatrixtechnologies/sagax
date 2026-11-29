@@ -97,14 +97,14 @@ describe("skin tabs", () => {
   });
 
   it("has English and French names for the rarities, the owl skins and the picker's colours", () => {
-    // [D-20261125-028] the palettes' names and the rarity tabs' labels left with their tabs; the colour row's eleven names took their place
+    // [D-20261128-027] six quick colours (was eleven); labels stay in the catalogs
     for (const key of [...Object.values(SKIN_TIER_LABEL), ...Object.values(OWL_SKIN_LABEL), ...Object.values(QUICK_COLOR_LABEL), "mascotPicker.color.custom", "mascotPicker.color.reset", "mascot.skin.title"]) {
       expect(en).toHaveProperty([key]);
       expect(fr).toHaveProperty([key]);
     }
     expect(fr["mascot.tier.epic"]).toBe("Épique");
     expect(fr["mascot.tier.legendary"]).toBe("Légendaire");
-    expect(fr["mascotPicker.color.teal"]).toBe("Sarcelle");
+    expect(fr["mascotPicker.color.green"]).toBe("Vert");
   });
 });
 
@@ -131,23 +131,23 @@ describe("color palettes", () => {
   });
 
   it("keeps a color of any palette on the bot and shows it on the free colour ring; a quick colour is pressed", () => {
-    // [D-20261125-028] [M-20261125-061] no palette tab to open on: the 63 colours left the screen for the row of
-    // eleven, the free colour and the way back; a bot wearing one of the older colours keeps it and sees it
+    // [D-20261128-027] six quick colours, the free colour and the way back; a bot wearing one of the
+    // older colours (including teal, once in the eleven) keeps it and sees it on the ring
     expect(mascotColorGroup("mint")).toBe("pastel");
     expect(mascotColorGroup("navy")).toBe("deep");
     expect(mascotColorGroup("volt")).toBe("neon");
     expect(mascotColorGroup("black")).toBe("neutral");
     expect(mascotColorGroup("chartreuse")).toBe("vivid");
     expect(mascotColorGroup(undefined)).toBe("vivid");
-    for (const color of ["lavender", "mint", "navy", "volt", "black"] as const) {
+    for (const color of ["lavender", "mint", "navy", "volt", "black", "teal"] as const) {
       const html = render({ color });
       expect(html, color).toMatch(/data-on="" data-mascot-color-custom=""/);
       expect(html.toLowerCase(), color).toContain(`value="${MASCOT_COLOR_HEX[color].toLowerCase()}"`);
       expect(html, color).not.toMatch(/data-mascot-color="[a-z]+"[^>]*aria-pressed="true"/);
-      expect(html.match(/data-mascot-color="/g), color).toHaveLength(11);
+      expect(html.match(/data-mascot-color="/g), color).toHaveLength(6);
     }
-    const quick = render({ color: "teal" });
-    expect(quick).toMatch(/data-mascot-color="teal"[^>]*aria-label="Teal"[^>]*aria-pressed="true"/);
+    const quick = render({ color: "green" });
+    expect(quick).toMatch(/data-mascot-color="green"[^>]*aria-label="Green"[^>]*aria-pressed="true"/);
     expect(quick).not.toMatch(/data-on="" data-mascot-color-custom=""/);
     expect(quick).not.toContain("data-color-panel");
   });

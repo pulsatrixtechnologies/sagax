@@ -269,7 +269,8 @@ describe("the mascot picker's layout", () => {
     // [M-20261125-064] the mock-up's order, top to bottom
     expect(html).toMatch(/data-mascot-picker-character="shape"[\s\S]*data-mascot-picker-tabs=""[\s\S]*data-mascot-picker-gear=""[\s\S]*data-mascot-picker-grid="shapes"[\s\S]*data-mascot-picker-pills=""[\s\S]*data-mascot-picker-colors=""/);
     // a fixed panel that the window's edge narrows (it was a 210px row from a 34rem pane, by a container query)
-    expect(html).toContain("w-[440px] max-w-[calc(100vw-16px)]");
+    // [D-20261128-027] compact popover under the mascot (was 440px pane)
+    expect(html).toContain("w-[360px] max-w-[calc(100vw-16px)]");
     expect(html).not.toContain("@[34rem]");
     // the stage: the page's hero, the mascot bare over the bot's name, nothing else under it (#4076)
     const hero = renderToStaticMarkup(createElement(MascotHero, { bot: { name: "Ada", color: "blue", mascotSkin: "none", mascotLook: botMascotLook({ character: "shape" }) } }));
@@ -280,7 +281,7 @@ describe("the mascot picker's layout", () => {
   });
 
   it("keeps every grid cell the same box, locked or not, with no stray shadow", () => {
-    // [M-20261125-064] the mock-up's grid, five to a row: one cell class and one thumbnail box for all (they were 112px tiles)
+    // [D-20261128-027] four to a row, larger tiles (was five × 52px)
     resetAchievementsForTests({ unlocks: LOCKED_UNTIL_LOADED });
     const html = render({ character: "crab" });
     const tiles = html.match(/<button[^>]*data-character-option="[^"]+"[^>]*>(<span[^>]*>)/g) ?? [];
@@ -289,9 +290,9 @@ describe("the mascot picker's layout", () => {
     expect(tiles.some((tile) => !tile.includes('data-locked=""'))).toBe(true);
     for (const tile of tiles) {
       expect(tile).toMatch(/class="mp-cell relative"/);
-      expect(tile).toContain('style="width:52px;height:52px"');
+      expect(tile).toContain('style="width:64px;height:64px"');
     }
-    expect(html).toContain("grid grid-cols-5");
+    expect(html).toContain("grid grid-cols-4");
     expect(html).not.toContain("blur-[3px]");
   });
 

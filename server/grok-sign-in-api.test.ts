@@ -65,7 +65,10 @@ describe.skipIf(process.platform === "win32")("Grok Build sign-in over HTTP", ()
     expect(await grok()).toMatchObject({
       driverKind: "grokAgent",
       snapshot: { state: "available", authenticated: false },
-      authentication: { method: "device-code", signOut: false },
+      // #4776 (D-20261115-045, shipped in #5637): Grok can sign out, so the
+      // capability is on. It names what the engine can do, not this state: the
+      // Sign out row needs `authenticated` too (src/components/settings/ProviderPage.tsx).
+      authentication: { method: "device-code", signOut: true },
       install: { signInCommand: "grok login" },
     });
   });

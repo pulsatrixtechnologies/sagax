@@ -41,7 +41,7 @@ import { SoulField } from "../../SoulField";
 import { MarkdownEditor } from "../../markdown/MarkdownEditor";
 import { discardConfirmRequest, useConfirm } from "../../ConfirmProvider";
 import { ConfirmDialog } from "../../ConfirmDialog";
-import { PLAIN_CARD, Switch, useSettingsSurface } from "../../SettingsPrimitives";
+import { PLAIN_CARD, Switch, SwitchRow, useSettingsSurface } from "../../SettingsPrimitives";
 import { PaneSection } from "../../bot-settings/PaneSection";
 import { inputCls } from "../../bot-settings/field";
 import { useBotEditor } from "../../bot-settings/BotEditorContext";
@@ -50,7 +50,7 @@ import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/Workspace
 import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
 import { useManagedSkills } from "../../bot-settings/SkillsSection";
-import { MemoryToggleCard, topicTemplate } from "../../bot-settings/MemorySection";
+import { topicTemplate } from "../../bot-settings/MemorySection";
 import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
 
 export type InstructionsPill = "soul" | "rules" | "docs" | "skills" | "memory";
@@ -675,9 +675,10 @@ function SkillsPane({ bot }: { bot: Bot }) {
         detail={t(LOAD_LABEL["on-demand"])}
       />
       {loading && <p className="text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</p>}
-      <div className="flex flex-col divide-y divide-hairline/40 overflow-clip rounded-xl border-[0.5px] border-border bg-elevated">
+      {/* Flat rows inside the Instructions card: no nested card surface (#2175). */}
+      <div className="-mx-4 flex flex-col divide-y divide-hairline/40" data-instructions-skills-list="">
         {skills.map((skill) => (
-          <div key={skill.name} className="flex items-center gap-3 px-3 py-2" data-instructions-skill={skill.name}>
+          <div key={skill.name} className="flex items-center gap-3 px-4 py-2.5" data-instructions-skill={skill.name}>
             <button type="button" className="min-w-0 flex-1 truncate text-left text-[13px] text-ink hover:underline" onClick={() => void openSkill(skill.name)}>
               {skill.name}
               <span className="block truncate text-[12px] text-ink-secondary">{skill.description}</span>
@@ -691,7 +692,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
           </div>
         ))}
         {!loading && skills.length === 0 && (
-          <div className="px-3 py-3 text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</div>
+          <div className="px-4 py-3 text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</div>
         )}
       </div>
       {open && (
@@ -759,7 +760,17 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
 
   return (
     <div className="flex flex-col gap-3" data-instructions-memory="">
-      {memory && <MemoryToggleCard enabled={memory.enabled} busy={memory.busy} onToggle={memory.onToggle} />}
+      {/* Switch row only: MemoryToggleCard's PaneSection would nest a card (#2175). */}
+      {memory && (
+        <SwitchRow
+          label={t("botPanel.memory.let")}
+          help={t("botPanel.memory.off")}
+          description={memory.busy ? t("botPanel.memory.busy").trim() : undefined}
+          checked={memory.enabled}
+          disabled={memory.busy}
+          onChange={memory.onToggle}
+        />
+      )}
       <FileHeader
         file={path}
         load={path === "MEMORY.md" ? "every-turn" : "on-demand"}

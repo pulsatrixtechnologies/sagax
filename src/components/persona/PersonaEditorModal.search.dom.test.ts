@@ -60,7 +60,15 @@ vi.mock("../bot-settings/SkillsSection", () => ({
     deciding: "", decideError: "", decideStaged: async () => {}, assignmentBusy: { current: false }, putAssignments: async () => {},
   }),
 }));
-vi.mock("../bot-settings/MemorySection", () => ({ MemorySection: page("memory", "Memory", "Topics") }));
+vi.mock("../bot-settings/MemorySection", () => ({
+  MemorySection: page("memory", "Memory", "Topics"),
+  // Instructions / MemoryFolderOptions import these from the same module.
+  MemoryUpkeepCard: () => null,
+  MemoryToggleCard: () => null,
+  LendingReviewNotice: () => null,
+  MemoryJournalList: () => null,
+  topicTemplate: (name: string) => `# ${name}\n`,
+}));
 vi.mock("../bot-settings/RulesSection", () => ({ RulesSection: page("rules", "Rules", "Never") }));
 vi.mock("../bot-settings/WorkspaceFilesSection", () => ({ WorkspaceFilesSection: page("files", "Files", "Upload") }));
 vi.mock("../bot-settings/AccessSection", () => ({ AccessSection: page("access", "Tool selection", "Webhooks") }));

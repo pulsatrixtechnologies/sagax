@@ -8305,7 +8305,6 @@
   "voiceMode.phase.hearing": "Listening to you",
   "voiceMode.phase.held": "On hold",
   "voiceMode.phase.interrupted": "Interrupted",
-  "voiceMode.phase.reconnecting": "Reconnecting",
   "voiceMode.phase.speaking": "Speaking",
   "voiceMode.phase.thinking": "Thinking",
   "voiceMode.preview": "Preview {voice}",

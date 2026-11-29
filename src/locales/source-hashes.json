@@ -9374,7 +9374,6 @@
       "voiceMode.phase.hearing": "0a4a6d09bcdb00c4f15cd919bb05c320149153dab4311d9ec2a113b942c96863",
       "voiceMode.phase.held": "ebe7db36e4959b9bef09afbdf45036543a3c30cd186c7754b26984ee245f95b6",
       "voiceMode.phase.interrupted": "132d124d6bb3d811116f98aa03bc474f5783517d4c82635c031745912e62e1c8",
-      "voiceMode.phase.reconnecting": "afb118fcb16c3727d83bb343ea009c7367ed3c0e6de14a5dcdb3fff5bab6edf5",
       "voiceMode.phase.speaking": "ef98b35ae322faa5f950cf366642f65d4bb5d958d6ed014949da23926137d98d",
       "voiceMode.phase.thinking": "a20d12c5e9c428c398b9d25e4dded1d6d3e599184e38b4d37bcb9d2d595ff8f7",
       "voiceMode.preview": "c32383017f8a602bbc86042c49195a80f37251cb478ef68c7db03454e85e44b3",

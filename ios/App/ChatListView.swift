@@ -168,20 +168,7 @@ struct ChatListView: View {
                 if ProcessInfo.processInfo.arguments.contains("-open-new-section") {
                     showingNewSection = true
                 }
-                if ProcessInfo.processInfo.arguments.contains("-open-first"),
-                   path.isEmpty, let first = chats.first {
-                    path.append(first.chat)
-                }
-                // `-previewOpenBot <id>`: that bot's chat (store preview captures)
-                if path.isEmpty, let id = UserDefaults.standard.string(forKey: "previewOpenBot"),
-                   let bot = session.state.bot(id) {
-                    path.append(Chat.bot(bot))
-                    // `-previewPanelSection <section>`: its panel, then that
-                    // Edit bot page (BotPanelPhone), as the iPad shell does.
-                    if UserDefaults.standard.string(forKey: "previewPanelSection") != nil {
-                        session.requestPanelDoor(.nameCapsule)
-                    }
-                }
+                await openStorePreviewChat()
             }
 #endif
             .sheet(isPresented: $showingUpdates) {
@@ -907,6 +894,35 @@ struct ChatListView: View {
             }
         }
     }
+
+#if DEBUG
+    /// `-open-first` and `-previewOpenBot` open a chat for captures. The
+    /// roster can still be empty on the first pass, so this waits until a
+    /// bot is listed (the iPad shell does the same).
+    private func openStorePreviewChat() async {
+        let arguments = ProcessInfo.processInfo.arguments
+        let openFirst = arguments.contains("-open-first")
+        let previewBot = UserDefaults.standard.string(forKey: "previewOpenBot")
+        guard openFirst || previewBot != nil else { return }
+        for _ in 0..<150 where path.isEmpty {
+            if Task.isCancelled { return }
+            if openFirst, let first = chats.first {
+                path.append(first.chat)
+                return
+            }
+            if let id = previewBot, let bot = session.state.bot(id) {
+                path.append(Chat.bot(bot))
+                // `-previewPanelSection <section>`: its panel, then that
+                // Edit bot page (BotPanelPhone), as the iPad shell does.
+                if UserDefaults.standard.string(forKey: "previewPanelSection") != nil {
+                    session.requestPanelDoor(.nameCapsule)
+                }
+                return
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+#endif
 
     // MARK: - Data
 

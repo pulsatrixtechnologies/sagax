@@ -348,7 +348,7 @@ extension ChatView {
         let instance = instances.first { $0.instanceId == selection.instanceId }
         let modelId = selection.model.isEmpty ? (instance?.models.default ?? "") : selection.model
         let label = instance?.models.options.first { $0.id == modelId }?.label ?? modelId
-        composerModelLabel = label.isEmpty ? nil : label
+        composerModelLabel = ComposerModes.composerChipLabel(of: selection, modelLabel: label, instanceLabel: instance?.displayName)
     }
 
     /// The + at the capsule's leading end: a plain glyph, a filled disc

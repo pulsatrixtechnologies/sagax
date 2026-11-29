@@ -44,6 +44,39 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertFalse(ComposerMode.allCases.contains(where: { $0.rawValue == "build" }))
     }
 
+    /// #5609: a fixture id (`preview`, blank) is never the chip. A real model
+    /// whose catalog label is its id stays. A mode name still wins.
+    func testAPlaceholderIdNeverBecomesTheChip() {
+        let preview = ModelSelection(instanceId: "preview", model: "preview")
+        XCTAssertNil(ComposerModes.chipLabel(of: preview))
+        XCTAssertTrue(ComposerModes.isPlaceholderModelId("preview"))
+        XCTAssertTrue(ComposerModes.isPlaceholderModelId("  "))
+        XCTAssertFalse(ComposerModes.isPlaceholderModelId("opus"))
+        XCTAssertEqual(ComposerModes.composerChipLabel(of: preview, modelLabel: "preview", instanceLabel: nil), "Auto")
+        XCTAssertEqual(ComposerModes.composerChipLabel(of: preview, modelLabel: "preview", instanceLabel: "preview"), "Auto")
+        XCTAssertEqual(ComposerModes.composerChipLabel(of: preview, modelLabel: "preview", instanceLabel: "Grok"), "Grok")
+        XCTAssertEqual(
+            ComposerModes.composerChipLabel(of: ModelSelection(instanceId: "preview", model: ""), modelLabel: nil, instanceLabel: nil),
+            "Auto"
+        )
+        XCTAssertEqual(
+            ComposerModes.composerChipLabel(of: ModelSelection(instanceId: "claude", model: "opus"), modelLabel: "opus", instanceLabel: "Claude"),
+            "opus"
+        )
+        XCTAssertEqual(
+            ComposerModes.composerChipLabel(of: preview, modelLabel: "Grok 4.7", instanceLabel: "Preview"),
+            "Grok 4.7"
+        )
+        XCTAssertEqual(
+            ComposerModes.composerChipLabel(
+                of: ModelSelection(instanceId: "preview", model: "preview", auto: true, mode: "fast"),
+                modelLabel: "preview",
+                instanceLabel: nil
+            ),
+            "Fast"
+        )
+    }
+
     func testAModeKeepsTheBotsEngineAndAutoKeepsItsOptimize() {
         let pinned = ModelSelection(instanceId: "claude", model: "opus", effort: "high", variant: "thinking")
         let expert = ComposerModes.selection(pinned, for: .expert)

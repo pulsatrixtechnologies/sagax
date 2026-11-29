@@ -444,11 +444,12 @@ struct DesktopComposerPill: View {
             modelLabel = label
             return
         }
+        // A fixture id with no catalog name never reaches the chip (#5609).
         let instances = await DesktopModelCatalog.shared.instances(session)
         let instance = instances.first { $0.instanceId == selection.instanceId }
         let modelId = selection.model.isEmpty ? (instance?.models.default ?? "") : selection.model
         let label = instance?.models.options.first { $0.id == modelId }?.label ?? modelId
-        modelLabel = label.isEmpty ? nil : label
+        modelLabel = ComposerModes.composerChipLabel(of: selection, modelLabel: label, instanceLabel: instance?.displayName)
     }
 }
 

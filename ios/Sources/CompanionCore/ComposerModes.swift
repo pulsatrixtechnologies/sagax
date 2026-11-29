@@ -42,6 +42,35 @@ public enum ComposerModes {
         return name
     }
 
+    /// A fixture id with no catalog name. `preview` and a blank id are not
+    /// labels. A real model id stays a label, even when the catalog repeats it.
+    public static func isPlaceholderModelId(_ value: String) -> Bool {
+        let folded = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return folded.isEmpty || folded == "preview"
+    }
+
+    /// The chip after the catalog lookup (#5609). A mode name wins. A pinned
+    /// model uses its catalog label. When that label is only the raw id and
+    /// the id is a placeholder, the chip says Auto, or the instance name when
+    /// that name is a real label.
+    public static func composerChipLabel(of selection: ModelSelection, modelLabel: String?, instanceLabel: String?) -> String {
+        if let named = chipLabel(of: selection) { return named }
+        let shown = (modelLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let modelId = selection.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !shown.isEmpty, shown != modelId, shown.caseInsensitiveCompare(selection.instanceId) != .orderedSame {
+            return shown
+        }
+        let candidate = shown.isEmpty ? modelId : shown
+        if isPlaceholderModelId(candidate) {
+            let instance = (instanceLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !instance.isEmpty, !isPlaceholderModelId(instance), instance.caseInsensitiveCompare(selection.instanceId) != .orderedSame {
+                return instance
+            }
+            return ComposerMode.auto.chipName
+        }
+        return candidate
+    }
+
     /// The selection a mode writes: the bot's engine and fallback model stay,
     /// the Auto flag goes on, the mode is stored for Fast, Expert and Heavy;
     /// a variant goes; plain Auto keeps (or starts) its Optimize choice.

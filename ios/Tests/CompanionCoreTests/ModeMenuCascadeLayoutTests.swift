@@ -91,6 +91,11 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(chat.contains("ModelMenuSheet(bot: bot, close: { showingModelMenu = false })"))
         let modes = try source("Sources/CompanionCore/ComposerModes.swift")
         XCTAssertTrue(modes.contains("func chipLabel(of selection: ModelSelection)"), "shared chip label")
+        XCTAssertTrue(composer.contains("composerChipLabel"), "a raw preview id is not the chip")
         XCTAssertFalse(modes.contains("case build"), "Build is no mode")
+        let desktop = try source("App/Desktop/DesktopComposer.swift")
+        XCTAssertTrue(desktop.contains("composerChipLabel"), "iPad uses the same label rule")
+        let list = try source("App/ChatListView.swift")
+        XCTAssertTrue(list.contains("openStorePreviewChat"), "store preview retries until a bot is listed")
     }
 }

@@ -313,8 +313,11 @@ const DATE_YEARS = { min: 1900, max: 2200 } as const;
 
 const isoDate: Reader = (raw) => {
   if (typeof raw !== "string" || !ISO_DATE.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) return undefined;
-  const year = Number(raw.slice(0, 4));
-  return year >= DATE_YEARS.min && year <= DATE_YEARS.max ? raw : undefined;
+  const [y, m, d] = raw.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  // Reject rolled-over dates: 2026-02-31 parses but becomes 2026-03-03.
+  if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return undefined;
+  return y >= DATE_YEARS.min && y <= DATE_YEARS.max ? raw : undefined;
 };
 
 /** A time of day, "HH:MM" on a 24-hour clock. "9:05" and "09:05:00" are read as 09:05. */

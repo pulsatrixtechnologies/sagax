@@ -24,7 +24,7 @@ import { downloadBlob } from "@/lib/diagram-view";
 import { t } from "@/lib/i18n";
 import { FOLDER_TAGS, parseFolderItem, parseFolderView, parseLines, type FolderItem, type FolderPlace, type FolderTag, type FolderView } from "@/lib/record-plugin-views";
 import { AskButton, SectionStatus, type PluginContext } from "./PluginParts";
-import type { PluginWindowSpec } from "./PluginWindow";
+import type { PluginWindowSpec } from "./plugin-windows";
 import { recordMarkdown } from "../../../../shared/record-cards";
 
 type FinderView = "icons" | "list" | "columns";

@@ -2,7 +2,8 @@
 import { localModelSubtext } from "@/lib/local-model-label";
 import { isDesktopModelId, localModelRows, localRowUnavailable } from "@/lib/local-models";
 import { modelOn } from "../../../shared/offered-models";
-import { needsCli, needsSignIn } from "../EngineSetup";
+import { needsCli } from "../EngineSetup";
+import { needsSignIn } from "@/lib/engine-sign-in";
 import type { ModelMenuRow, ModelMenuSection } from "../ModelMenu";
 import type { ModelMenuAccount } from "@/lib/model-menu";
 import { equivalentOfferedModel } from "../../../shared/payable-model";

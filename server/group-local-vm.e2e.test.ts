@@ -1106,12 +1106,18 @@ describe("Group Local VM ownership on the real isolated server", () => {
       // One failure, one incident: the rejection was reported where it
       // happened, and Claude settling the interrupt as exit_before_result
       // must not file the same broken turn a second time.
+      // #2695: a run that could not start is engine and provider noise, not
+      // something the Chief judges: the person was already buzzed with its
+      // "couldn't start". The report is one line in the Chief's "Ops
+      // incidents" thread, and "Team incidents" keeps what needs a decision.
       const incidents = await until(async () => {
         const state = await api("GET", "/api/bots?messages=0");
-        const thread = state.bots.find((b: any) => b.id === chief.id)?.tasks?.find((t: any) => t.title === "Team incidents");
+        const thread = state.bots.find((b: any) => b.id === chief.id)?.tasks?.find((t: any) => t.title === "Ops incidents");
         return thread ? (await api("GET", `/api/threads/${thread.threadId}/messages?limit=100`)).messages : null;
       }, (msgs: any) => Array.isArray(msgs) && msgs.some((m: any) =>
         m.kind === "activity" && String(m.tool?.name ?? "").startsWith("Incident:")));
+      expect((await api("GET", "/api/bots?messages=0")).bots.find((b: any) => b.id === chief.id)?.tasks
+        ?.some((t: any) => t.title === "Team incidents")).toBe(false);
       const chips = incidents.filter((m: any) => m.kind === "activity" && String(m.tool?.name ?? "").startsWith("Incident:"));
       expect(chips).toHaveLength(1);
       expect(String(chips[0]?.tool?.name)).toContain("computer unavailable — the Local VM could not be claimed for this turn");

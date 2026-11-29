@@ -13,9 +13,8 @@ import { RecordName } from "@/components/record-window/ticket/parts";
 import { useSkinScheme } from "@/components/rich-ui";
 import { cn } from "@/lib/cn";
 import { activeLocale, formatNumber, t } from "@/lib/i18n";
-import type { BoardStats, TicketRow, WeekRow } from "@/lib/record-detail";
+import type { BoardOwner, BoardStats, TicketRow, WeekRow } from "@/lib/record-detail";
 import type { ChartSpec } from "@/lib/rich-blocks";
-import type { boardOwners } from "./BoardWindow";
 
 const DAY = 86_400_000;
 export const AGE_BUCKETS = ["fresh", "week", "old"] as const;
@@ -72,7 +71,7 @@ export function BoardData({ rows, weeks, stats, owners, now }: {
   rows: readonly TicketRow[];
   weeks: readonly WeekRow[];
   stats?: BoardStats;
-  owners: ReturnType<typeof boardOwners>;
+  owners: readonly BoardOwner[];
   now: number;
   tz?: string;
 }) {

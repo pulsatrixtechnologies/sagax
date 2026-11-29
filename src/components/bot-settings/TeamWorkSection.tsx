@@ -43,20 +43,8 @@ import { teamStepEnded, teamWorkSettled, TEAM_WORK_STEPS_SHOWN, type TeamWorkCle
 import { BotAvatar } from "../Avatar";
 import { avatarBot } from "../BotExchangeChip";
 import { CodingSessionRow } from "./CodingSessionRow";
-import { SectionHeader } from "./ActivitySection";
-import { stepActivityStatus } from "./open-team-step";
-
-/** What a click on a step opens. */
-export interface TeamOpenStep {
-  botId: string;
-  threadId: string;
-  name: string;
-  work?: string;
-  index?: number;
-  total?: number;
-  status?: TeamWorkStep["status"];
-  startedAt?: number;
-}
+import { SectionHeader } from "./SectionHeader";
+import { stepActivityStatus, type TeamOpenStep } from "./open-team-step";
 
 export interface TeamWorkSectionProps {
   work: TeamWork;

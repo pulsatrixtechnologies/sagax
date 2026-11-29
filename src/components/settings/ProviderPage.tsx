@@ -45,7 +45,7 @@ import { AddAnotherAccount, EngineRow } from "../EnginesSettings";
 import { EngineApiKeyField } from "../EngineApiKeyField";
 import { engineReady } from "../EngineLibrary";
 import { EngineSetup } from "../EngineSetup";
-import { signOutMyEngine } from "../EngineConnect";
+import { signOutMyEngine } from "@/lib/perspicax-org";
 import { useConfirm, type ConfirmRequest } from "../ConfirmProvider";
 import { InstanceProviderMark, PresetProviderMark } from "../ProviderIcons";
 import { PROVIDER_ICON_PRESETS, type ProviderIconPreset } from "../../../shared/provider-icon";

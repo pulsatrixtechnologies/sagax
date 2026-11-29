@@ -11,7 +11,7 @@ import { ExternalLink } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { perspicaxKeysUrl, reloadMyEngines, type MyEngine } from "@/lib/perspicax-org";
 import { engineUnavailable } from "@/lib/model-payers";
-import { signOutMyEngine } from "../EngineConnect";
+import { signOutMyEngine } from "@/lib/perspicax-org";
 import { AccountSignIn, signInWay } from "./AccountSignIn";
 
 /** The name on the Connect button: the account people sign in with. */

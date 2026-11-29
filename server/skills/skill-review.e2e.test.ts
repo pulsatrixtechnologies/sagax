@@ -57,6 +57,11 @@ it("reviews a conversation in the background once its tool steps reach the thres
     const config = await api("/api/config", "PATCH", { features: { skillReview: true, skillReviewSteps: 3 } });
     expect(config.features).toMatchObject({ skillAuthoring: true, skillReview: true, skillReviewSteps: 3 });
     const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Reporter" }, 201);
+    // Full access (the level a local server starts a fresh bot at) applies a
+    // learned skill at once, with its receipt. This case is the card the
+    // person keeps, so it pins a level that asks first.
+    await api(`/api/bots/${bot.id}`, "PATCH", { approvalMode: "auto" });
+    await api(`/api/bots/${bot.id}/tasks/${bot.threadId}`, "PATCH", { approvalMode: "auto" });
 
     // Two tool steps: below the threshold, nothing is reviewed yet.
     await turn(bot, "Write the weekly report from the notes.");
@@ -122,6 +127,9 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
     const { instances } = await api<{ instances: Array<{ instanceId: string; models: { default: string } }> }>("/api/instances");
     const model = instances.find((instance) => instance.instanceId === "codex")!.models.default;
     const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Reporter", modelSelection: { instanceId: "codex", model } }, 201);
+    // Same as above: at Full access the learned skill applies without a card.
+    await api(`/api/bots/${bot.id}`, "PATCH", { approvalMode: "auto" });
+    await api(`/api/bots/${bot.id}/tasks/${bot.threadId}`, "PATCH", { approvalMode: "auto" });
 
     // Each fake Codex turn runs a command and a web search: two tool steps.
     await turn(bot, "Write the weekly report from the notes.");

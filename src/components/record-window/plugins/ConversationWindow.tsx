@@ -23,7 +23,7 @@ import { t } from "@/lib/i18n";
 import { parseCall, parseConversationView, parseLines, parseMessage, parseNumberView, smsSegments, type CallRow, type SmsMessage } from "@/lib/record-plugin-views";
 import { RECORD_MESSAGE_MAX } from "../../../../shared/record-actions";
 import { AskButton, FactList, PluginFiles, SectionStatus, StatePill, Steps, TONE_TEXT, tabCount, type PluginContext } from "./PluginParts";
-import type { PluginWindowSpec } from "./PluginWindow";
+import type { PluginWindowSpec } from "./plugin-windows";
 
 /** Twilio's word for a message's state, as its glyph. */
 function StateGlyph({ message }: { message: SmsMessage }) {

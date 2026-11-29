@@ -2,7 +2,8 @@
 import { isDesktopModelId } from "@/lib/local-models";
 import { t } from "@/lib/i18n";
 import { effortLabel } from "@/lib/effort-label";
-import { needsCli, needsSignIn, hasSavedApiKey } from "../EngineSetup";
+import { needsCli, hasSavedApiKey } from "../EngineSetup";
+import { needsSignIn } from "@/lib/engine-sign-in";
 import { saveViewerBotOverride } from "@/lib/viewer-bot-overrides";
 import type { ViewerBotOverridePatch } from "../../../shared/viewer-bot-overrides";
 import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";

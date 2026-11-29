@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "@/state/store";
-import { chatgptPlanLink, codexDeviceLink, deviceFlowUnavailable, deviceSignInProvider, type DeviceSignInStatus } from "./DeviceSignIn";
+import { codexDeviceLink } from "./DeviceSignIn";
+import { chatgptPlanLink, deviceFlowUnavailable, deviceSignInProvider, type DeviceSignInStatus } from "@/lib/engine-sign-in";
 import { SignInSteps, type AccountSignInFlow, type SignInWay } from "./settings/AccountSignIn";
 
 afterEach(() => vi.unstubAllGlobals());

@@ -3,28 +3,13 @@
 // one-time code, Grok Build the same way, the ChatGPT plan (a browser page,
 // no code), and Cursor (its own page, no code). The flow and its look are the
 // provider page's own (settings/AccountSignIn.tsx, #4415).
-import { ApiError, useStore } from "@/state/store";
+import { useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { deviceSignInLink, type DeviceSignInProvider } from "../../shared/device-sign-in";
+import type { DeviceSignInStatus } from "@/lib/engine-sign-in";
 import { AccountSignIn, type SignInWay } from "./settings/AccountSignIn";
 
-export interface DeviceSignInStatus {
-  phase: "waiting" | "succeeded" | "failed" | "expired" | "cancelled";
-  flowId: string | null;
-  authorizationUrl: string | null;
-  userCode?: string;
-  expiresAt: string | null;
-  message?: string;
-}
-
-/** Whose page an engine's device code is entered at. Cursor is a page
- * without a code (`open-link`); it is not mapped here. */
-export function deviceSignInProvider(driverKind: string): DeviceSignInProvider {
-  if (driverKind === "grokAgent") return "grok";
-  if (driverKind === "kimiAgent") return "kimi";
-  return "codex";
-}
 
 export type SetupSignInProvider = DeviceSignInProvider | "cursor";
 
@@ -52,23 +37,10 @@ export const DEVICE_SIGN_IN_COPY: Record<SetupSignInProvider, Record<"descriptio
   },
 };
 
-export function deviceFlowUnavailable(cause: unknown): boolean {
-  return cause instanceof ApiError && [401, 403, 404, 410].includes(cause.status);
-}
-
 /** Never turn arbitrary process output into a sign-in link. The server also
  * validates this address before returning a device challenge. */
 export function codexDeviceLink(value: string | null): string | null {
   return deviceSignInLink("codex", value);
-}
-
-export function chatgptPlanLink(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.origin === "https://auth.openai.com" && url.pathname === "/api/accounts/authorize" &&
-      !url.username && !url.password && !url.hash ? url.href : null;
-  } catch { return null; }
 }
 
 /** The device-code hint shows only once a sign-in failed, and not when the

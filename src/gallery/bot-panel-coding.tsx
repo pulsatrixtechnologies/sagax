@@ -13,7 +13,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { PANEL_LABEL } from "../lib/grouped-card";
-import { CodeWorkList, SectionHeader } from "../components/bot-settings/ActivitySection";
+import { CodeWorkList } from "../components/bot-settings/ActivitySection";
+import { SectionHeader } from "../components/bot-settings/SectionHeader";
 import { AgentRows } from "../components/bot-settings/AgentRows";
 import type { BotActivityItem, BotLaunchedAgentItem } from "../lib/bot-activity";
 import { RoutineList } from "../components/routines/RoutineList";

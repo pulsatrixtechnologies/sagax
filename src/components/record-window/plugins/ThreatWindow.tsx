@@ -18,7 +18,7 @@ import { t } from "@/lib/i18n";
 import { parseExclusion, parseLines, parseSteps, parseThreatView, type ThreatExclusion, type ViewStep } from "@/lib/record-plugin-views";
 import type { RecordCard as Card } from "../../../../shared/record-cards";
 import { AskButton, FactList, PluginNotes, SectionStatus, StatePill, Steps, TONE_TEXT, ToneDot, Tiles, WriteButton, tabCount, type PluginContext } from "./PluginParts";
-import type { PluginWindowSpec } from "./PluginWindow";
+import type { PluginWindowSpec } from "./plugin-windows";
 
 /** The card's own list as a timeline (a console that serves no `timeline` section). */
 function cardSteps(card: Card): ViewStep[] {

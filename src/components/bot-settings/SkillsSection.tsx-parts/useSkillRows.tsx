@@ -12,15 +12,12 @@ import { viewerBotsReadOnly } from "@/lib/viewer";
 import { useStore, type Bot } from "@/state/store";
 import { useBotEditor } from "../BotEditorContext";
 import { SkillEditorPage, type SkillEditorTarget } from "../SkillEditorPage";
-import type { useManagedSkills } from "../SkillsSection";
 import { SkillReviewDialog } from "./reviewDialog";
 import { SkillDetailActions, SkillDetails } from "./plainParts";
 import { removeSkill } from "./removeSkill";
-import type { ManagedSkill, SkillRowActions } from "./types";
+import type { ManagedSkill, ManagedSkills, SkillRowActions } from "./types";
 
-type Managed = ReturnType<typeof useManagedSkills>;
-
-export function useSkillRows(bot: Bot, managed: Managed, { plain }: { plain: boolean }): {
+export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plain: boolean }): {
   rowActions: SkillRowActions;
   /** the open skill and the review before a skill is switched on */
   overlays: ReactNode;

@@ -28,7 +28,7 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { moveMenuFocus } from "@/lib/menu-keys";
 import { cn } from "@/lib/cn";
 import { activeLocale, formatNumber, t } from "@/lib/i18n";
-import type { TicketRow } from "@/lib/record-detail";
+import type { BoardOwner, TicketRow } from "@/lib/record-detail";
 import type { RecordCard as Card } from "../../../../shared/record-cards";
 import { BoardData } from "./BoardData";
 
@@ -105,8 +105,8 @@ export function boardKnown(rows: readonly TicketRow[]): Set<BoardQuick> {
 }
 
 /** The owners of the rows, most tickets first, nobody last. */
-export function boardOwners(rows: readonly TicketRow[]): Array<{ key: string; name: string; row: TicketRow; count: number }> {
-  const all = new Map<string, { key: string; name: string; row: TicketRow; count: number }>();
+export function boardOwners(rows: readonly TicketRow[]): BoardOwner[] {
+  const all = new Map<string, BoardOwner>();
   for (const row of rows) {
     const key = ownerKey(row);
     const known = all.get(key);
@@ -137,7 +137,7 @@ export function boardWindow(props: BoardWindowProps): RecordWindowLayout {
   };
 }
 
-function OwnerMenu({ owners, value, onChange }: { owners: ReturnType<typeof boardOwners>; value: string; onChange: (key: string) => void }) {
+function OwnerMenu({ owners, value, onChange }: { owners: readonly BoardOwner[]; value: string; onChange: (key: string) => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
   const menu = useRef<HTMLSpanElement>(null);

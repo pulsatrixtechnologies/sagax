@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { parseBackupView, parseLines, parseRestorePoint, type BackupVolume, type RestorePoint } from "@/lib/record-plugin-views";
 import { AskButton, FactList, SectionStatus, ShareValue, Tiles, WriteButton, tabCount, type PluginContext } from "./PluginParts";
-import type { PluginWindowSpec } from "./PluginWindow";
+import type { PluginWindowSpec } from "./plugin-windows";
 
 function Volume({ volume, big = false }: { volume: BackupVolume; big?: boolean }) {
   if (big) {

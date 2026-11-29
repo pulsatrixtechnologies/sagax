@@ -43,3 +43,21 @@ export function stripSignInSecrets(output: string): string {
     .replace(/\b[A-Z0-9]{4,12}(?:-[A-Z0-9]{2,12}){1,3}\b/g, "")
     .replace(/[A-Za-z0-9+/=_-]{20,}/g, "");
 }
+
+const CLAUDE_HOSTS = ["claude.com", "claude.ai", "console.anthropic.com", "platform.claude.com"];
+
+/** Claude's own sign-in page, or null for anything else: Anthropic's hosts
+ * over https, no credentials in the URL. The server applies the same rule
+ * first (server/drivers/claude-login-auth.ts), the app checks it again
+ * before it opens the page. */
+export function claudeSignInLink(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const trusted = CLAUDE_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+    return url.protocol === "https:" && trusted && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}

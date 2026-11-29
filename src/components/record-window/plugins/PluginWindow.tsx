@@ -8,8 +8,8 @@
 // nothing more than the card (or refuses the kind's main section), the frame
 // draws its own view of the card (its facts, its people, its dates, its
 // notes): the window never fills a part the console did not send.
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { RecordWindowTabs, type RecordTab } from "@/components/record-window/RecordBlocks";
+import { useEffect, useId, useState } from "react";
+import { RecordWindowTabs } from "@/components/record-window/RecordBlocks";
 import type { RecordWindowLayout } from "@/components/RecordCard";
 import { t } from "@/lib/i18n";
 import { recordWindowType } from "@/lib/record-window-layout";
@@ -19,27 +19,10 @@ import { CONVERSATION_WINDOW } from "./ConversationWindow";
 import { FOLDER_WINDOW } from "./FolderWindow";
 import { PAGE_WINDOW } from "./PageWindow";
 import type { PluginContext } from "./PluginParts";
-import { pluginWindowOf, type PluginWindowKind } from "./plugin-windows";
+import { pluginWindowOf, type PluginWindowKind, type PluginWindowSpec } from "./plugin-windows";
 import { POST_WINDOW } from "./PostWindow";
 import { THREAT_WINDOW } from "./ThreatWindow";
 import { usePluginDetail } from "./usePluginDetail";
-
-/** One window of another plugin: its tabs, what each reads, and its body. */
-export interface PluginWindowSpec {
-  /** the tab open first */
-  first: string;
-  /** the sections read when the window opens (the tabs' counts, the first tab) */
-  open: readonly string[];
-  /** the kind's main section: refused, the window is the frame's own view of the card */
-  core: string;
-  /** the sections a tab reads */
-  reads: Readonly<Record<string, readonly string[]>>;
-  /** the tabs, their counts and whether the person can add to them (none: the window has no tabs) */
-  tabs: (ctx: PluginContext) => RecordTab<string>[];
-  /** whether a tab lays its own sides out (each scrolling on its own); else it scrolls as one */
-  sides?: (tab: string) => boolean;
-  body: (ctx: PluginContext, tab: string, setTab: (tab: string) => void) => ReactNode;
-}
 
 const SPECS: Record<PluginWindowKind, PluginWindowSpec> = {
   threat: THREAT_WINDOW,

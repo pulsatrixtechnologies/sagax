@@ -43,7 +43,7 @@ import { useConversationGallery } from "./conversation-gallery-context";
 import { isInlineRasterDataUrl } from "@/lib/rich-blocks";
 import { TableFileButton } from "./TableFilePreview";
 import { ImageLoading } from "./ImageLoading";
-import { revealLabel } from "./ChatFileLink";
+import { revealLabel } from "@/lib/chat-files";
 import { useOnScreen } from "@/lib/on-screen";
 
 import {

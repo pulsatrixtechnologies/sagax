@@ -309,6 +309,14 @@ function loadMyEngines(): Promise<MyEngine[] | null> {
   return enginesPending;
 }
 
+/** The person's own subscription on an engine signs out (Disconnect, on the
+ * engine row and on the model window's provider row); `account` "second" is
+ * their second sign-in on it (2026-10-29), and `move` first hands the bots
+ * on that account to another engine, as the confirmation showed (2026-11-18). */
+export async function signOutMyEngine(instanceId: string, account?: "second", options: { move?: boolean } = {}): Promise<void> {
+  await api(`/api/me/engines/${encodeURIComponent(instanceId)}/login/sign-out${account ? `?account=${account}` : ""}`, { method: "POST", body: JSON.stringify(options.move ? { move: true } : {}) });
+}
+
 /** Ask the server again (after a personal sign-in or sign-out) and update
  * every useMyEngines on the page. */
 export function reloadMyEngines(): Promise<MyEngine[] | null> {

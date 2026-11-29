@@ -2012,6 +2012,8 @@ export type ServerFrame =
   /** An approval was answered or expired: take its notification down. */
   | { kind: "notify-withdraw"; threadId: string; requestId: string }
   | { kind: "group.deleted"; groupId: string }
+  /** Sidebar room order for every client (PUT /api/groups/order). */
+  | { kind: "groups.order"; groupIds: string[] }
   /** #1480: the viewer left this group; only their own streams get it
    * (server/groups/group-leave.ts). `roomId`, not `groupId`: the group's own frame
    * filters would drop it, since they no longer see the group. */

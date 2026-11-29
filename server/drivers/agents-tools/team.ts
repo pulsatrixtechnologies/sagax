@@ -40,13 +40,14 @@ export const DEF_START_THREAD = {
 export const DEF_CREATE_BOT = {
     name: "create_bot",
     description:
-      "Create a specialist bot in your section. Primary Bot only. Below Full Access the user approves a card first, except on Approve for me when the user asked for it in their own message. instructions become its soul. Omit modelSelection to use the workspace default, or choose exact IDs from list_team_setup. MCP servers and automatic approvals start disabled. Assign work through delegate_bot. Maximum fifteen new bots per turn.",
+      "Create a specialist bot in your section. Primary Bot only. Below Full Access the user approves a card first, except on Approve for me when the user asked for it in their own message. instructions become its soul. copy_from_bot_id copies soul, role and model (instructions append). Omit modelSelection to use the workspace default, or choose exact IDs from list_team_setup. MCP servers and automatic approvals start disabled. Assign work through delegate_bot. Maximum fifteen new bots per turn.",
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "Short, unique display name for the specialist." },
         role: { type: "string", description: "The specialist's job title or role." },
         instructions: { type: "string", description: "What this specialist is responsible for and how it should work." },
+        copy_from_bot_id: { type: "string", description: "Id of a bot to copy soul, role and model from; instructions append." },
         modelSelection: { type: "object", additionalProperties: false, properties: {
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
@@ -58,7 +59,7 @@ export const DEF_CREATE_BOT = {
         },
         suggestion: { type: "boolean", description: "True if the user did not ask for this bot." },
       },
-      required: ["name", "role", "instructions"],
+      required: ["name"],
     },
   };
 
@@ -70,13 +71,13 @@ export const DEF_LIST_TEAM_SETUP = {
 
 export const DEF_PROPOSE_TEAM_SETUP = {
     name: "propose_team_setup",
-    description: "Primary Bot only: submit all requested specialist creation, profile/model configuration, and authorized team moves in ONE combined plan. Use catalog engine/model IDs from list_team_setup. Combine all fields per bot. New teams must be named in newTeams and have a specialist in this plan; access is granted only to those teams. Models change bot defaults: threads following the bot move at their next turn. If review is pending, the decision resumes you once: do not ask again, poll, or repeat." + PROPOSAL_OUTCOME,
+    description: "Primary Bot only: submit all requested specialist creation, profile/model configuration, and authorized team moves in ONE combined plan. Use catalog engine/model IDs from list_team_setup. At most 40 bots (8 new); soulAppend appends a rule. New teams must be named in newTeams and have a specialist in this plan; access is granted only to those teams. Models change bot defaults: threads following the bot move at their next turn. If review is pending, the decision resumes you once: do not ask again, poll, or repeat." + PROPOSAL_OUTCOME,
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
         reason: { type: "string", minLength: 1, maxLength: 500 },
         newTeams: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 60 } },
-        operations: { type: "array", minItems: 1, maxItems: 24, items: {
+        operations: { type: "array", minItems: 1, maxItems: 40, items: {
           type: "object", additionalProperties: false,
           properties: {
             action: { type: "string", enum: ["create", "update"] },
@@ -86,6 +87,7 @@ export const DEF_PROPOSE_TEAM_SETUP = {
               name: { type: "string", maxLength: 100 }, title: { type: "string", maxLength: 200 },
               chiefOfStaff: { type: "boolean", description: "Give or remove the Primary Bot role. One per person: step the current one down in the same plan when replacing it. Grants no team access or permissions." },
               description: { type: "string", maxLength: 4000 }, soul: { type: "string", description: "Identity, persona and voice; required with name/title/modelSelection for every new bot." },
+              soulAppend: { type: "string", description: "update: text to append instead of rewriting soul." },
               cwd: { type: "string", maxLength: 1024, description: "Create only: absolute path of an existing folder its tools use; omit for a private workspace." },
               section: { type: "string", maxLength: 60, description: "Exact authorized existing team, or a team explicitly named in newTeams. Empty string means General." },
               modelSelection: { type: "object", additionalProperties: false, properties: {
@@ -487,8 +489,9 @@ export async function callTeamTool(name: string, args: Json, context: ToolCallCo
     const botName = String(args.name ?? "").trim();
     const role = String(args.role ?? "").trim();
     const instructions = String(args.instructions ?? "").trim();
-    if (!botName || !role || !instructions) {
-      return { text: "create_bot needs name, role, and instructions.", isError: true };
+    const copyFrom = typeof args.copy_from_bot_id === "string" ? args.copy_from_bot_id.trim() : "";
+    if (!botName || (!copyFrom && (!role || !instructions))) {
+      return { text: "create_bot needs name, role, and instructions, or name and copy_from_bot_id.", isError: true };
     }
     const r = await api(`/api/internal/create-bot`, {
       method: "POST",
@@ -498,6 +501,7 @@ export async function callTeamTool(name: string, args: Json, context: ToolCallCo
         name: botName,
         role,
         instructions,
+        ...(copyFrom ? { copyFromBotId: copyFrom } : {}),
         ...(args.modelSelection !== undefined ? { modelSelection: args.modelSelection } : {}),
         ...(typeof args.cwd === "string" ? { cwd: args.cwd.trim() } : {}),
         ...(args.suggestion === true ? { suggestion: true } : {}),

@@ -2,6 +2,7 @@
 import { fitsOnOneLine } from "../../shared/bot-profile.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import { createdByBotMark } from "../bots/bot-creation.ts";
+import { createBotFields } from "../bots/create-bot-fields.ts";
 import { validateBotCwd } from "../bots/bot-cwd.ts";
 import { recordedBotOwner } from "../bots/bot-owner.ts";
 import { appendDecision } from "../decision-log.ts";
@@ -59,10 +60,10 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
   if (store.bots.length >= MAX_WORKSPACE_BOTS) {
     return json(res, 409, { error: `this workspace is limited to ${MAX_WORKSPACE_BOTS} bots` });
   }
-  const name = String(body.name ?? "").trim();
-  const role = String(body.role ?? "").trim();
-  const instructions = String(body.instructions ?? "").trim();
-  if (!name || !role || !instructions) {
+  const fields = createBotFields(body, chief, store.bots);
+  if ("error" in fields) return json(res, fields.status, { error: fields.error });
+  const { name, role, instructions, soul } = fields;
+  if (!name || !role || !soul) {
     return json(res, 400, { error: "name, role, and instructions are required" });
   }
   if (name.length > 80) return json(res, 400, { error: "name must be at most 80 characters" });
@@ -76,7 +77,9 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
   }
   let selection: ModelSelection;
   if (body.modelSelection === undefined) {
-    selection = await defaultSelection();
+    // Prefer the copied model when it can still run; otherwise the workspace default.
+    const copied = fields.modelSelection ? checkedModelSelection(fields.modelSelection, undefined, true, effectiveBotOwner(chief)) : null;
+    selection = copied && copied.ok ? copied.selection : await defaultSelection();
     // A Primary Bot on Auto makes specialists on Auto too.
     const chiefSelection = store.projectBotForTask(chief.id, fromThreadId)?.modelSelection ?? chief.modelSelection;
     if (chiefSelection.auto === true && selection.instanceId) selection = { ...selection, auto: true };
@@ -110,6 +113,8 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
     return json(res, 429, { error: `You can create at most ${MAX_CREATED_BOTS_PER_TURN} bots in one turn that your person did not ask for directly. Use the team you have before adding more.` });
   }
   if (store.bots.length >= MAX_WORKSPACE_BOTS) return json(res, 409, { error: `this workspace is limited to ${MAX_WORKSPACE_BOTS} bots` });
+  const recheck = body.copyFromBotId === undefined ? fields : createBotFields(body, chief, store.bots);
+  if ("error" in recheck) return json(res, recheck.status, { error: recheck.error });
   const duplicate = store.bots.find(
     (candidate) =>
       !candidate.hidden &&
@@ -128,7 +133,8 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
       {
         name,
         title: role,
-        description: instructions,
+        description: soul.split("\n").find((line) => line.trim())?.trim() ?? "",
+        soul,
         modelSelection: selection,
         section: chief.section,
         // The request is the agents proxy on loopback: auth is not the
@@ -169,7 +175,7 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
   // specialist's standing instructions (soul).
   // A suggestion (nobody asked for this bot) always waits on the card.
   const suggestion = body.suggestion === true;
-  const summary = instructions.split("\n").find((line) => line.trim())?.trim() ?? "";
+  const summary = soul.split("\n").find((line) => line.trim())?.trim() ?? "";
   const setup = {
     botId: chief.id,
     threadId: fromThreadId,
@@ -184,7 +190,7 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
           name,
           title: role,
           description: summary.length > 200 ? `${summary.slice(0, 199).trimEnd()}…` : summary,
-          soul: instructions,
+          soul,
           modelSelection: selection,
           ...(cwd !== undefined ? { cwd } : {}),
         },

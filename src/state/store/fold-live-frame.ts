@@ -227,6 +227,9 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
         case "group.deleted":
           rawDispatch({ type: "groupDeleted", groupId: frame.groupId });
           break;
+        case "groups.order":
+          rawDispatch({ type: "groupsOrdered", groupIds: frame.groupIds as string[] });
+          break;
         case "group.left":
           rawDispatch({ type: "groupDeleted", groupId: frame.roomId });
           break;

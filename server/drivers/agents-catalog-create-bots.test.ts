@@ -16,7 +16,7 @@ describe("create_bot for a bot that is not a Primary Bot (2026-10-17)", () => {
     expect(tool!.description).toContain("A bot you create cannot create bots itself");
     // a suggestion nobody asked for stays the Primary Bot's
     expect(tool!.inputSchema.properties).not.toHaveProperty("suggestion");
-    expect(Object.keys(tool!.inputSchema.properties)).toEqual(["name", "role", "instructions", "modelSelection", "cwd"]);
+    expect(Object.keys(tool!.inputSchema.properties)).toEqual(["name", "role", "instructions", "copy_from_bot_id", "modelSelection", "cwd"]);
   });
 
   it("is not shown without the switch, and the other Primary-Bot-only tools never are", () => {

@@ -1573,6 +1573,7 @@ import { resolveAndSendPhoneCallConsent as resolvePhoneCallConsentCard } from ".
 import { createUploadsRoutes, encryptionOwnerForUpload } from "./routes/uploads.ts";
 import { createSearchRoutes } from "./routes/search.ts";
 import { createGroupsHttpRoutes } from "./routes/groups-http.ts";
+import { createGroupOrderRoutes } from "./routes/group-order.ts";
 import { createBotsCoreRoutes } from "./routes/bots-core.ts";
 import { createLocalComputerRoutes } from "./routes/local-computer.ts";
 import { createComputersRoutes } from "./routes/computers.ts";
@@ -15290,6 +15291,9 @@ store.onChange((change) => {
       if (group) settleRoomFloor(group);
       break;
     }
+    case "groups.order":
+      broadcast({ kind: "groups.order", groupIds: store.groups.map((group) => group.id) });
+      break;
     case "group.deleted":
       sentThreads.delete(change.groupId);
       broadcast({ kind: "group.deleted", groupId: change.groupId });
@@ -37156,6 +37160,10 @@ ROUTES.push(createSearchRoutes({
   hitVisibleNow: (threadId, viewerId) => !isSurfaceBot(store.botByThread(threadId)) && searchHitVisibleNow(threadId, viewerId),
   privateRowHidden,
   viewerForApproval
+}));
+ROUTES.push(createGroupOrderRoutes({
+  store,
+  visibleFor: (auth) => visibleTo(viewerFor(auth, "/api/groups/order")),
 }));
 ROUTES.push(createGroupsHttpRoutes({
   store,

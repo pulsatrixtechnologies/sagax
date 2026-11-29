@@ -776,3 +776,45 @@ describe("import_plugin_team", () => {
     await expect(h.service.submitPluginImport({ botId: h.peer.id, threadId: h.peer.threadId, reason: "", plugin })).rejects.toThrow(/Primary Bot/);
   });
 });
+
+describe("bulk team setup (40 bots) and soulAppend", () => {
+  it("switches the model of 40 existing bots in one setup, while still reviewing at most eight new bots", async () => {
+    const h = harness();
+    const team = Array.from({ length: 39 }, (_, index) => h.bot(`Worker${index}`));
+    const switchModel = (bot: BotRecord) => ({ action: "update", botId: bot.id, fields: { modelSelection: { instanceId: "claude", model: "opus" } } });
+    const card = h.propose([h.peer, ...team].map(switchModel));
+    expect(card.title).toBe("Apply setup for 40 bots?");
+    expect((await h.resolve(card.requestId))?.result.state).toBe("applied");
+    expect([h.peer, ...team].every((bot) => bot.modelSelection.model === "opus")).toBe(true);
+    expect(() => h.propose([h.peer, ...team, h.bot("Extra")].map(switchModel))).toThrow(/at most 40 bots/);
+    expect(() => h.propose(Array.from({ length: 9 }, (_, index) => specialist(`New${index}`, "Work")))).toThrow(/at most 8 new bots/);
+  });
+
+  it("adds a rule to the end of each bot's instructions without restating them", async () => {
+    const h = harness(); h.autoApply.mockReturnValue(true);
+    h.peer.soul = "Verify sources.\n"; const blank = h.bot("Blank");
+    const add = (bot: BotRecord) => ({ action: "update", botId: bot.id, fields: { soulAppend: "Reply in English." } });
+    const preview = h.propose([add(h.peer), add(blank)]);
+    expect(preview.detail).toContain(" Verify sources.");
+    expect(preview.detail).toContain("+Reply in English.");
+    const response = await h.submit([add(h.peer), add(blank)]);
+    expect(response).toMatchObject({ state: "applied", applied: true });
+    expect(h.peer.soul).toBe("Verify sources.\n\nReply in English.");
+    expect(blank.soul).toBe("Reply in English.");
+    const twice = h.propose([{ action: "update", botId: blank.id, fields: { soulAppend: "Be brief." } }, { action: "update", botId: blank.id, fields: { soulAppend: "Cite sources." } }]);
+    expect(twice.detail).toContain("+Be brief.");
+    expect(twice.detail).toContain("+Cite sources.");
+  });
+
+  it("refuses an added rule on a new bot, beside replacement instructions, or where re-saving would redact existing text", () => {
+    const h = harness();
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soul: "New.", soulAppend: "More." } }])).toThrow(/either soul or soulAppend/);
+    expect(() => h.propose([{ ...specialist("Mira", "Work"), fields: { ...specialist("Mira", "Work").fields, soul: undefined, soulAppend: "More." } }])).toThrow(/soulAppend only adds to an existing bot/);
+    const outsider = h.bot("Outsider", { section: "Private", soul: `Use key sk-${"b".repeat(24)} for the API.` });
+    expect(() => h.propose([{ action: "update", botId: outsider.id, fields: { soulAppend: "More." } }])).toThrow(/Private|authorized/);
+    h.peer.soul = `Use key sk-${"a".repeat(24)} for the API.`;
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "More." } }])).toThrow(/credential-like text/);
+    h.peer.soul = "Paste keys after -----BEGIN RSA PRIVATE KEY----- and keep them out of chat.";
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "Stop at -----END RSA PRIVATE KEY-----." } }])).toThrow(/credential-like text/);
+  });
+});

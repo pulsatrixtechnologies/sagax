@@ -50,6 +50,7 @@ import type { ProfileRequestChanges } from "../shared/profile-request.ts";
 import type { TaskParallelOf } from "../shared/parallel-tasks.ts";
 import type { SelectedComputer } from "../shared/execution-target.ts";
 import type { SegmentDigest } from "./streams/single-stream.ts";
+import { reorderInPlace } from "../shared/bot-order.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
 import { isMentionBoundary, isMentionNameContinuation } from "../shared/mention-boundary.ts";
@@ -476,7 +477,8 @@ export type StoreChange =
   | { type: "bot"; botId: string }
   | { type: "bot.deleted"; botId: string }
   | { type: "group"; groupId: string }
-  | { type: "group.deleted"; groupId: string };
+  | { type: "group.deleted"; groupId: string }
+  | { type: "groups.order" };
 
 import { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage } from "./store-titles.ts";
 export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titleFromLlm } from "./store-titles.ts";
@@ -3912,6 +3914,16 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
 
   reorderGroupProjects(groupId: string, projectIds: string[]): BotProjectRecord[] | null {
     return this.reorderOwnerFolders({ groupId }, projectIds);
+  }
+
+  /** Sidebar room order for every client. Saves before the live list changes so a failed write leaves rooms as they were. */
+  reorderGroups(groupIds: string[]): GroupRecord[] | null {
+    const next = [...this.groups];
+    if (!reorderInPlace(next, groupIds)) return null;
+    this.saveGroups(next, false);
+    this.groups.splice(0, this.groups.length, ...next);
+    this.emit({ type: "groups.order" });
+    return this.groups;
   }
 
   deleteGroupProject(groupId: string, projectId: string): GroupRecord | null {

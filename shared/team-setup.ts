@@ -5,6 +5,8 @@ export interface TeamSetupFields {
   title?: string;
   description?: string;
   soul?: string;
+  /** Update only: text appended to the bot's existing instructions instead of rewriting them. */
+  soulAppend?: string;
   /** Create only: the folder the new bot's tools work in. "" = private workspace. */
   cwd?: string;
   section?: string;

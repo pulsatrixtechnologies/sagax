@@ -1,6 +1,7 @@
 import type { SidebarState } from "./types";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { Bot, Group } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
@@ -21,6 +22,7 @@ import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { GENERAL_SECTION_ID, isAutomaticSidebarSection, sectionLabel } from "./helpers";
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
 import { UiMovable } from "@/components/ui-customize";
+import { useSidebarRoomDrag } from "../SidebarRoomDrag";
 
 type BotRowProps = {
   bot: Bot;
@@ -132,9 +134,18 @@ export function SidebarSectionList({
     layoutInteractive,
   } = drag;
   const botOrder = useSectionBotOrder();
+  const dispatch = useStoreDispatch();
+  const [roomAnnounce, setRoomAnnounce] = useState("");
+  const roomDrag = useSidebarRoomDrag({
+    dispatch,
+    announce: setRoomAnnounce,
+    enabled: layoutInteractive && !q,
+    groups: state.groups ?? visibleGroups,
+  });
 
   return (
     <div className="flex flex-col gap-1">
+      <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
@@ -144,14 +155,15 @@ export function SidebarSectionList({
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
         const savedOrder = team?.key ? botOrder[team.name] : undefined;
         const sectionChiefItems = orderedBots((team?.chiefs ?? []).filter((bot) => !inTopGrid(bot)), savedOrder);
-        const sectionGroupItems =
+        const sectionGroupItems = roomDrag.list(
           id === BOT_CHATS_SECTION_ID
             ? botChats
             : id === PEOPLE_SECTION_ID
               ? peopleDms
               : team
                 ? (team.key ? sectionedRooms.filter((group) => group.section === team.name) : unsectionedRooms)
-                : [];
+                : [],
+        );
         const sectionBotItems = orderedBots((team?.members ?? []).filter((bot) => !inTopGrid(bot)), savedOrder);
         // A sub-team (#2045) sits under its parent, one step in, and folds
         // away with it.
@@ -256,8 +268,9 @@ export function SidebarSectionList({
                     })}
                   </div>
                 ))}
-                {sectionGroupItems.map((group) => (
-                  <div key={group.id} {...(group.dm ? {} : itemDragProps("group", group.id))}>
+                {sectionGroupItems.map((group) => roomDrag.wrap(
+                  group.id,
+                  <div key={group.id} {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
                     {renderGroup({
                       group,
                       density,
@@ -265,7 +278,7 @@ export function SidebarSectionList({
                       query: q,
                       onMenu: setRoomMenu,
                     })}
-                  </div>
+                  </div>,
                 ))}
                 {sectionBotItems.map((bot) => (
                   <div key={bot.id} {...itemDragProps("bot", bot.id)}>

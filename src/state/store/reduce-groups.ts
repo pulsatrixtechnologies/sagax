@@ -4,6 +4,7 @@ import type {Action, AppState} from "./model";
 import {bumpThreadUpdatedAt, bumpTranscriptGeneration, clearThreadReturnIfHome, mergeTaskStamps, optimisticUserMessage, personThreadKept, visibleMessages, type Group, type GroupTask} from "./model";
 import {placeUnreadDivider} from "@/lib/unread-divider";
 import {fallbackSelection, selectionNewlyHidden} from "@/lib/selection-fallback";
+import { reorderIfMoved } from "../../../shared/bot-order";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
 
@@ -39,6 +40,10 @@ export function reduceGroups(state: AppState, action: Action, _reduce: ReduceFn)
       const groups = state.groups.filter((g) => g.id !== action.groupId);
       const selectedId = state.selectedId === action.groupId ? fallbackSelection(state.bots, groups, state.sidebarHiddenKeys) : state.selectedId;
       return { ...state, groups, selectedId };
+    }
+    case "groupsOrdered": {
+      const groups = reorderIfMoved(state.groups, action.groupIds);
+      return groups ? { ...state, groups } : state;
     }
     case "sidebarHidden": {
       const next = { ...state, sidebarHiddenKeys: action.keys };

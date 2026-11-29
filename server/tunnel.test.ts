@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLOUDFLARED_VERSION } from "../scripts/prepare-cloudflared.mjs";
+import { CLOUDFLARED_VERSION } from "./cloudflared-pin.ts";
 import { runLogin, runLogout, runStatus, type CliIo, type CliOptions } from "./cli.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startControlPlaneStub, type ControlPlaneStub } from "./testing/control-plane-stub.ts";
@@ -218,6 +218,16 @@ describe("where the pieces are", () => {
     }
     // a checkout: the source files
     expect(guardianEntry()).toMatch(/managed-companion-guardian-main\.mjs$/);
+  });
+
+  it("reads the cloudflared pin from the server's own tree, never from scripts/", () => {
+    // A packaged app or image ships only what scripts/bundle-server.mjs inlines
+    // around the server entries, so a runtime import out of the server tree is a
+    // file missing at startup (the 0.8.177 lesson). The prepare script stays a
+    // process the server spawns, never a module it imports.
+    const source = readFileSync(new URL("./tunnel.ts", import.meta.url), "utf8");
+    expect(source).toMatch(/from "\.\/cloudflared-pin\.ts"/);
+    expect(source).not.toMatch(/from "\.\.\/?scripts\//);
   });
 
   it("describes tunnel states in one line each", () => {

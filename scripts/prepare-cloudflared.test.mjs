@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 
 import {
   CLOUDFLARED_ASSETS,
-  CLOUDFLARED_VERSION,
   executableTarget,
   parsePrepareCloudflaredArgs,
   releaseBytes,
@@ -14,6 +13,7 @@ import {
   verifyPinnedBinary,
   verifySha256,
 } from "./prepare-cloudflared.mjs";
+import { CLOUDFLARED_VERSION } from "../server/cloudflared-pin.ts";
 
 describe("cloudflared download retries", () => {
   afterEach(() => {

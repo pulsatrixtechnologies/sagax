@@ -27,8 +27,6 @@ import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CLOUDFLARED_VERSION } from "../scripts/prepare-cloudflared.mjs";
-
 import {
   COMPANION_ACCOUNT_EMAIL_FIELD,
   COMPANION_INSTALLATION_ID_FIELD,
@@ -54,6 +52,7 @@ import {
 } from "../electron/managed-companion-tunnel.mjs";
 import { createSecureCredentialState } from "../electron/secure-credential-state.mjs";
 import { writeFileAtomic } from "./atomic.ts";
+import { CLOUDFLARED_VERSION } from "./cloudflared-pin.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 

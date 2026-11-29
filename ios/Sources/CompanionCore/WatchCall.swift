@@ -21,6 +21,21 @@ public enum WatchCall {
     public static let minSpeechSeconds: Double = 0.35
     /// How often the recorder's levels are sampled (VoiceNoteRecorder tick).
     public static let levelInterval: TimeInterval = 0.08
+    /// Phone-connected calls leave "Connected" on the watch when no phone
+    /// signal arrives for this long (the hang-up was lost off WCSession).
+    /// A live call resets the window with `phoneAliveInterval` heartbeats.
+    public static let phoneConnectedStaleSeconds: TimeInterval = 60
+    /// How often the phone tells the watch a relayed call is still up.
+    public static let phoneAliveInterval: TimeInterval = 20
+
+    /// True when a phone-connected call has had no signal for `stale` seconds.
+    public static func phoneConnectedExpired(
+        lastHeard: Date,
+        now: Date,
+        stale: TimeInterval = phoneConnectedStaleSeconds
+    ) -> Bool {
+        now.timeIntervalSince(lastHeard) >= stale
+    }
 
     /// Continuous call is offered when the phone's live call would run on the
     /// realtime voice (`realtimeCallReady`). Hold-to-talk stays on
@@ -60,6 +75,8 @@ public enum WatchCallRelay {
     public static let startKey = "sagax.watch.call.start"
     public static let endKey = "sagax.watch.call.end"
     public static let endedKey = "sagax.watch.call.ended"
+    /// Unix time (seconds) of the last "call still up" heartbeat.
+    public static let aliveKey = "sagax.watch.call.alive"
     public static let botIdKey = "botId"
     public static let threadIdKey = "threadId"
     public static let okKey = "ok"
@@ -85,5 +102,47 @@ public enum WatchCallRelay {
 
     public static func isEndedNotice(_ message: [String: Any]) -> Bool {
         message[endedKey] as? Bool == true
+    }
+
+    /// Unix time of a phone heartbeat, if this payload carries one.
+    /// WCSession may deliver the number as Double or NSNumber.
+    public static func aliveStamp(_ message: [String: Any]) -> TimeInterval? {
+        if let stamp = message[aliveKey] as? Double { return stamp }
+        if let stamp = message[aliveKey] as? NSNumber { return stamp.doubleValue }
+        return nil
+    }
+
+    /// Application context with the hang-up flag set. Pairing keys stay.
+    /// A pending heartbeat is dropped so the watch cannot treat the hang-up
+    /// as a fresh signal.
+    public static func contextMarkingEnded(_ existing: [String: Any]) -> [String: Any] {
+        var context = existing
+        context[endedKey] = true
+        context.removeValue(forKey: aliveKey)
+        return context
+    }
+
+    /// Application context with the hang-up flag cleared (a new call started).
+    public static func contextClearingEnded(_ existing: [String: Any]) -> [String: Any] {
+        var context = existing
+        context.removeValue(forKey: endedKey)
+        return context
+    }
+
+    /// Application context stamped alive. Nil when a hang-up is already
+    /// pending, so a late heartbeat cannot wipe the ended flag.
+    public static func contextMarkingAlive(_ existing: [String: Any], at stamp: TimeInterval) -> [String: Any]? {
+        guard !isEndedNotice(existing) else { return nil }
+        var context = existing
+        context[aliveKey] = stamp
+        return context
+    }
+
+    /// Call keys a pairing refresh must copy so it does not drop a hang-up
+    /// or the latest heartbeat. An ended flag wins over a heartbeat.
+    public static func callKeys(from existing: [String: Any]) -> [String: Any] {
+        if isEndedNotice(existing) { return [endedKey: true] }
+        if let stamp = aliveStamp(existing) { return [aliveKey: stamp] }
+        return [:]
     }
 }

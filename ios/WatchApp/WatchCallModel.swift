@@ -36,6 +36,10 @@ final class WatchCallModel: ObservableObject {
     private var voicesClient: CompanionClient?
     private var work: Task<Void, Never>?
     private var forward: AnyCancellable?
+    private var phoneSignals = Set<AnyCancellable>()
+    private var phoneExpiry: Task<Void, Never>?
+    /// Last time the phone showed the relayed call was still up.
+    private var lastPhoneSignal = Date.distantPast
     private var turnContinues = false
     private weak var session: WatchSession?
 
@@ -76,6 +80,7 @@ final class WatchCallModel: ObservableObject {
         guard !isActive else { return }
         guard offered || session.client != nil else { return }
         self.session = session
+        stopPhoneWatch()
         botId = bot.id
         problem = nil
         MessageSpeaker.shared.stop()
@@ -90,6 +95,9 @@ final class WatchCallModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 self.path = .phone
                 self.phase = .phoneConnected
+                self.lastPhoneSignal = Date()
+                self.watchPhoneSignals()
+                self.armPhoneExpiry()
                 WKInterfaceDevice.current().play(.start)
                 return
             }
@@ -106,6 +114,7 @@ final class WatchCallModel: ObservableObject {
     func hangUp() {
         work?.cancel()
         work = nil
+        stopPhoneWatch()
         recorder.cancel()
         MessageSpeaker.shared.stop()
         if path == .phone {
@@ -119,16 +128,56 @@ final class WatchCallModel: ObservableObject {
         WKInterfaceDevice.current().play(.stop)
     }
 
-    /// The phone hung up on its side (WCSession ended notice).
+    /// The phone hung up on its side, or the connected call went stale
+    /// (no heartbeat / ended notice within `WatchCall.phoneConnectedStaleSeconds`).
+    /// Does not ask the phone to hang up: a lost radio must not end a live call.
     func phoneEnded() {
         guard path == .phone, isActive else { return }
         work?.cancel()
         work = nil
+        stopPhoneWatch()
         path = nil
         callId = nil
         botId = nil
         phase = .idle
         WKInterfaceDevice.current().play(.stop)
+    }
+
+    /// While "Connected", leave the call if the phone stays silent past the
+    /// stale window. Heartbeats and an ended notice cancel or replace this.
+    private func armPhoneExpiry() {
+        phoneExpiry?.cancel()
+        let heard = lastPhoneSignal
+        phoneExpiry = Task { [weak self] in
+            let wait = heard.addingTimeInterval(WatchCall.phoneConnectedStaleSeconds).timeIntervalSinceNow
+            if wait > 0 {
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            guard self.phase == .phoneConnected, self.path == .phone else { return }
+            guard WatchCall.phoneConnectedExpired(lastHeard: self.lastPhoneSignal, now: Date()) else { return }
+            self.phoneEnded()
+        }
+    }
+
+    private func watchPhoneSignals() {
+        phoneSignals.removeAll()
+        guard let session else { return }
+        session.$phoneCallAliveAt
+            .sink { [weak self] at in
+                guard let self else { return }
+                guard self.path == .phone, self.phase == .phoneConnected else { return }
+                guard at > self.lastPhoneSignal else { return }
+                self.lastPhoneSignal = at
+                self.armPhoneExpiry()
+            }
+            .store(in: &phoneSignals)
+    }
+
+    private func stopPhoneWatch() {
+        phoneExpiry?.cancel()
+        phoneExpiry = nil
+        phoneSignals.removeAll()
     }
 
     // MARK: - Watch-alone continuous turns
@@ -223,6 +272,7 @@ final class WatchCallModel: ObservableObject {
     }
 
     private func fail(_ why: LocalizedStringKey) {
+        stopPhoneWatch()
         problem = why
         path = nil
         callId = nil

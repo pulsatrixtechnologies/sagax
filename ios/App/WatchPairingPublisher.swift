@@ -55,6 +55,11 @@ final class WatchPairingPublisher: NSObject, WCSessionDelegate {
             if (existing[WatchPairing.revisionKey] as? NSNumber)?.int64Value != snapshot.revision || connection != advertised {
                 var context: [String: Any] = [WatchPairing.revisionKey: snapshot.revision]
                 if let connection { context[WatchPairing.connectionKey] = try? JSONEncoder().encode(connection) }
+                // Keep a queued hang-up or heartbeat. Replacing the whole
+                // context would drop it before the watch came back in range.
+                for (key, value) in WatchCallRelay.callKeys(from: existing) {
+                    context[key] = value
+                }
                 try? session.updateApplicationContext(context)
             }
         }

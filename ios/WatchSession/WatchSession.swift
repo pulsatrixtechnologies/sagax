@@ -11,6 +11,8 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var identity = UUID()
     /// The paired iPhone ended a continuous call the watch had started (#5649).
     @Published private(set) var phoneCallEndedAt = Date.distantPast
+    /// Last heartbeat (or other alive signal) from the phone during that call.
+    @Published private(set) var phoneCallAliveAt = Date.distantPast
 
     private var activation: Task<Void, Never>?
     private var revision: Int64 = 0
@@ -186,7 +188,10 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        Task { @MainActor in refresh() }
+        Task { @MainActor in
+            self.applyCallRelay(applicationContext)
+            self.refresh()
+        }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -194,14 +199,13 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        guard WatchCallRelay.isEndedNotice(message) else { return }
-        Task { @MainActor in self.phoneCallEndedAt = Date() }
+        Task { @MainActor in self.applyCallRelay(message) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
-        if WatchCallRelay.isEndedNotice(message) {
-            Task { @MainActor in self.phoneCallEndedAt = Date() }
+        if WatchCallRelay.isEndedNotice(message) || WatchCallRelay.aliveStamp(message) != nil {
+            Task { @MainActor in self.applyCallRelay(message) }
             replyHandler([WatchCallRelay.okKey: true])
             return
         }
@@ -209,7 +213,17 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard WatchCallRelay.isEndedNotice(userInfo) else { return }
-        Task { @MainActor in self.phoneCallEndedAt = Date() }
+        Task { @MainActor in self.applyCallRelay(userInfo) }
+    }
+
+    /// Hang-up wins over a heartbeat carried in the same payload.
+    private func applyCallRelay(_ payload: [String: Any]) {
+        if WatchCallRelay.isEndedNotice(payload) {
+            phoneCallEndedAt = Date()
+            return
+        }
+        if WatchCallRelay.aliveStamp(payload) != nil {
+            phoneCallAliveAt = Date()
+        }
     }
 }

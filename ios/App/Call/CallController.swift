@@ -98,8 +98,11 @@ final class CallController: ObservableObject {
     private(set) var threadId = ""
     private weak var session: Session?
     private var engine: LiveCallEngine?
+    /// Realtime speech-to-speech call (desktop RealtimeVoiceCall). Nil on demo/room.
+    private var realtime: RealtimeVoiceCall?
     private var io: CallAudioIO?
     private var player: CallSpeechPlayer?
+    private var realtimePlayConverter: AVAudioConverter?
     private var recognizer: CallRecognizer?
     private var callKit: CallKitBridge?
     private var conversation = CallConversation(existing: [])
@@ -186,8 +189,8 @@ final class CallController: ObservableObject {
         demoLanguage = demo ? DemoLaunch.language.rawValue : nil
 
         // the server decides, every time (desktop VoiceModeCallButton):
-        // asked twice, and a server that cannot answer is said, never a
-        // silent fall to Apple's ears (2026-10-28)
+        // asked twice; a one-to-one bot call is realtime only (2026-11-02),
+        // never a silent fall to Apple's ears or text to speech
         var status: VoiceModeStatus?
         var statusError: String?
         if !demo, case let .bot(bot) = chat { (status, statusError) = await Self.askVoiceStatus(client, botId: bot.id) }
@@ -198,13 +201,6 @@ final class CallController: ObservableObject {
         }
         voiceKey = status?.key
         appleReason = nil
-        if !demo, !isRoom, status?.available != true {
-            if let statusError {
-                appleReason = String(localized: "The server could not say whether xAI voice is available (\(statusError)).")
-            } else if let refusal = status?.refusal {
-                appleReason = VoiceWords.refusalLines(cause: refusal.cause, admin: refusal.admin == true).joined(separator: " ")
-            }
-        }
         if !demo, isRoom, session.connection?.pairedWithServer == true, await roomOnOrganization(session: session, client: client) {
             unavailable = Unavailable(
                 title: String(localized: "Voice mode unavailable"),
@@ -213,10 +209,27 @@ final class CallController: ObservableObject {
             )
             return
         }
+        // bot call without realtime: refuse with the same words as desktop
+        // voiceMode.realtimeNeeded (never Apple/TTS to pretend)
+        if CallStartGate.mustRefuse(status: status, demo: demo, room: isRoom) {
+            var lines = [String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.")]
+            if let statusError {
+                lines.append(String(localized: "The server could not say whether xAI voice is available (\(statusError))."))
+            } else if let refusal = status?.refusal {
+                lines.append(contentsOf: VoiceWords.refusalLines(cause: refusal.cause, admin: refusal.admin == true))
+            }
+            unavailable = Unavailable(
+                title: String(localized: "Calls need a realtime voice"),
+                lines: lines,
+                keysUrl: status?.refusal?.keysUrl.flatMap(URL.init(string:))
+            )
+            return
+        }
         voiceModeAvailable = status?.available == true
         provider = CallProvider.choose(voiceMode: status, room: isRoom, demo: demo)
         let config = demo ? nil : await session.configStatus()
         if organization { await seedVoiceSettings(client) }
+        let useRealtime = CallStartGate.realtimeReady(status: status, demo: demo, room: isRoom)
 
         target = chat
         threadId = chat.threadId
@@ -233,8 +246,6 @@ final class CallController: ObservableObject {
         voicesError = nil
         startedAt = Date()
         callId = "call-" + UUID().uuidString.lowercased()
-        // Apple's ears and voice although xAI was wanted: said at the start
-        if let appleReason { notice = String(localized: "\(appleReason) This call hears and speaks with Apple on this iPhone.") }
         noteCallClockRunning()
         devicesStarted = false
         lastBusy = nil
@@ -245,16 +256,6 @@ final class CallController: ObservableObject {
         if injecting { CallDebug.shared.reset() }
         #endif
 
-        // the ears
-        let recognizer = CallRecognizer()
-        recognizer.onPartial = { [weak self] text in
-            self?.heard = text
-            // the words so far move the endpoint: an unfinished clause waits longer
-            self?.engine?.partial(text)
-        }
-        #if DEBUG
-        if injecting { recognizer.useScript { CallDebug.shared.currentScript } }
-        #endif
         if !injecting {
             guard await MicrophonePermission.request() else {
                 var lines = [String(localized: "Allow microphone access for Sagax in Settings, then try again.")]
@@ -265,6 +266,138 @@ final class CallController: ObservableObject {
                 target = nil
                 return
             }
+        }
+
+        if useRealtime, case let .bot(bot) = chat {
+            await startRealtime(bot: bot, chat: chat, client: client)
+        } else {
+            await startCascade(chat: chat, client: client, status: status, config: config, demo: demo, isRoom: isRoom)
+        }
+        guard target?.id == chat.id else { return }
+
+        // the call itself: CallKit, or the audio session directly
+        let bridge = CallKitBridge()
+        bridge.onActivate = { [weak self] in self?.activateDevices() }
+        bridge.onEnd = { [weak self] in self?.end(fromSystem: true) }
+        bridge.onMute = { [weak self] muted in
+            self?.engine?.setMuted(muted)
+            self?.realtime?.setMuted(muted)
+        }
+        bridge.onHold = { [weak self] held in
+            if held {
+                self?.engine?.hold()
+                self?.realtime?.hold()
+            } else {
+                self?.engine?.resume()
+                self?.realtime?.resume()
+            }
+        }
+        callKit = bridge
+        let handle: String = switch chat {
+        case let .bot(bot): CarCallHandle.value(kind: .bot, id: bot.id)
+        case let .room(room): CarCallHandle.value(kind: .room, id: room.id)
+        }
+        let placed = injecting || demo ? false : await bridge.start(name: chat.name, handle: handle)
+        // Siri ("call Scout with Sagax", a reply to an announced message):
+        // asked once, after the person chose to call a bot
+        if !demo { SiriAccess.askOnce() }
+        guard target?.id == chat.id else { return }
+        if placed {
+            // the system activates the session for the call; if it never says
+            // so (a busy route), start anyway
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, self.target?.id == chat.id, !self.devicesStarted else { return }
+                try? AVAudioSession.sharedInstance().setActive(true)
+                self.activateDevices()
+            }
+        } else {
+            callKit = nil
+            if !injecting {
+                do {
+                    try CallAudioIO.configureSession()
+                    try AVAudioSession.sharedInstance().setActive(true)
+                } catch {
+                    note = String(localized: "No microphone could be opened. Check that one is connected and not in use.")
+                }
+            }
+            activateDevices()
+        }
+    }
+
+    /// One-to-one bot call on `/voice/realtime` (never STT + chat + TTS).
+    private func startRealtime(bot: Bot, chat: Chat, client: CompanionClient) async {
+        let io = CallAudioIO()
+        let settings = callVoiceSettings.forBot(bot.id)
+        let locale = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+        let call = RealtimeVoiceCall(
+            openSocket: {
+                guard let request = try? client.voiceModeRealtimeRequest(
+                    botId: bot.id,
+                    voice: settings.voice,
+                    language: settings.language,
+                    threadId: chat.threadId,
+                    locale: locale
+                ) else { return nil }
+                let socket = URLSessionRealtimeSocket(request: request)
+                return (socket, socket.events)
+            },
+            probeStatus: {
+                (try? await client.voiceModeStatus(botId: bot.id)) == nil ? nil : 200
+            }
+        )
+        call.setPushToTalk(callSettings.input == .push)
+        call.setCallbacks(RealtimeCallCallbacks(
+            onState: { [weak self] next in self?.state = next },
+            onTranscript: { [weak self] line in
+                guard let self else { return }
+                if line.who == "you" { self.heard = line.text }
+                else { self.caption = line.text }
+            },
+            onNote: { [weak self] text, _ in
+                self?.note = text
+                self?.notice = text
+            },
+            onKeyOutcome: { [weak self] outcome in self?.noteKeyOutcome(outcome) },
+            onPlay: { [weak self] pcm in self?.playRealtime(pcm) },
+            onClear: { [weak self] in self?.clearRealtimePlayback() },
+            onEnded: { [weak self] _ in self?.end() }
+        ))
+        io.onFrame = { [weak call] frame in
+            call?.push(frame, rate: CallAudio.sampleRate)
+        }
+        self.io = io
+        self.realtime = call
+        self.player = nil
+        self.engine = nil
+        self.recognizer = nil
+        recognizerName = "realtime"
+        VoiceNoteCenter.shared.beginInputOwnership(.call)
+        observeAudioSession()
+        let opened = await call.connect()
+        if !opened {
+            note = String(localized: "The realtime voice could not start. Try again in a moment.")
+        }
+        // realtime turns live on the server: no local progress tick / call session
+        // alive still helps older servers that track the thread
+        let alive = (callId: callId, threadId: threadId, language: voiceSettings.language)
+        callAlive = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { _ in
+            Task { await client.voiceCallSession(botId: bot.id, state: .alive, callId: alive.callId, threadId: alive.threadId, language: alive.language) }
+        }
+        callEnd = { Task { await client.voiceCallSession(botId: bot.id, state: .end, callId: alive.callId, threadId: alive.threadId, language: alive.language) } }
+        _ = await client.voiceCallStart(botId: bot.id, callId: callId, threadId: threadId, language: voiceSettings.language)
+    }
+
+    /// Demo and room only: local recognition + spoken answers (never a bot call).
+    private func startCascade(chat: Chat, client: CompanionClient, status: VoiceModeStatus?, config: ConfigStatus?, demo: Bool, isRoom: Bool) async {
+        let recognizer = CallRecognizer()
+        recognizer.onPartial = { [weak self] text in
+            self?.heard = text
+            self?.engine?.partial(text)
+        }
+        #if DEBUG
+        if injecting { recognizer.useScript { CallDebug.shared.currentScript } }
+        #endif
+        if !injecting {
             let upload: (([Float]) async throws -> String)? = voiceModeAvailable && !isRoom ? { [weak self] samples in
                 guard let self, case let .bot(bot)? = self.target else { return "" }
                 let heard = try await client.voiceModeTranscription(botId: bot.id, wav: CallWav.encode(samples), language: self.voiceSettings.language, threadId: self.threadId)
@@ -272,18 +405,16 @@ final class CallController: ObservableObject {
                 return heard.text
             } : nil
             recognizer.onUploadFailed = { [weak self] error in
-            guard let self, self.target != nil else { return }
-            // the reason and the key it is about (VoiceWords), never a
-            // silent "did not get through" when the server said why
-            if let failure = error as? VoiceFailure {
-                self.notice = VoiceWords.line(failure)
-                self.voiceNotice = self.notice
-            } else {
-                self.notice = String(localized: "That did not get through. Could you say it again?")
+                guard let self, self.target != nil else { return }
+                if let failure = error as? VoiceFailure {
+                    self.notice = VoiceWords.line(failure)
+                    self.voiceNotice = self.notice
+                } else {
+                    self.notice = String(localized: "That did not get through. Could you say it again?")
+                }
+                Task { await self.engine?.say(String(localized: "That did not get through. Could you say it again?")) }
             }
-            Task { await self.engine?.say(String(localized: "That did not get through. Could you say it again?")) }
-        }
-        let ready = await recognizer.prepare(locales: callVoiceSettings.recognitionLocales(), upload: upload, onDeviceOnly: demo, preferServer: provider.recognizesOnServer)
+            let ready = await recognizer.prepare(locales: callVoiceSettings.recognitionLocales(), upload: upload, onDeviceOnly: demo, preferServer: provider.recognizesOnServer)
             guard target?.id == chat.id else { return }
             if !ready, demo, !recognizer.speechAuthorized {
                 note = String(localized: "Allow Speech Recognition for Sagax in Settings to talk. Meanwhile, type your message: \(chat.name) answers out loud.")
@@ -295,17 +426,17 @@ final class CallController: ObservableObject {
         }
         recognizerName = recognizer.engine.rawValue
 
-        // the voice
         let io = CallAudioIO()
         let botVoice: String? = if case let .bot(bot) = chat { bot.voice } else { nil }
         let route: (CallSpeaker?) -> [CallVoiceSource] = { speaker in
-            // the demo speaks with the phone's voice only: nothing to fetch
             if demo { return [.device] }
+            // room / legacy path: never invent Apple for a bot that should be realtime
             return CallVoiceSource.route(
                 voiceMode: isRoom ? nil : status,
                 config: config,
                 agentVoice: speaker?.voice ?? botVoice,
-                phoneKey: WalkieVoiceKey.read() != nil
+                phoneKey: WalkieVoiceKey.read() != nil,
+                deviceFallback: demo || isRoom
             )
         }
         let source: CallSpeechSourcing
@@ -339,8 +470,6 @@ final class CallController: ObservableObject {
         }
         player.onError = { [weak self] error in
             guard let self else { return }
-            // the server's reason when it gave one, and the key it is about
-            // (xAI has no credits left for your voice key ···Wez8...)
             if let failure = error as? VoiceFailure {
                 self.notice = VoiceWords.line(failure)
             } else if case let APIError.status(_, message) = error, let message, !message.isEmpty {
@@ -350,7 +479,6 @@ final class CallController: ObservableObject {
             }
             self.voiceNotice = self.notice
         }
-        // the voice is heard again: a voice failure line is over
         let started = player.onSentenceStart
         player.onSentenceStart = { [weak self] text, speaker in
             started(text, speaker)
@@ -363,22 +491,16 @@ final class CallController: ObservableObject {
         self.player = player
         self.engine = engine
         self.recognizer = recognizer
+        self.realtime = nil
         VoiceNoteCenter.shared.beginInputOwnership(.call)
         observeAudioSession()
 
-        // the call only needs the thread's latest words and busy flag: take
-        // the newest state at most ten times a second instead of rebuilding
-        // the transcript on every frame (#3017, L13)
-        stateSink = session.statePublisher
+        stateSink = session?.statePublisher
             .throttle(for: .milliseconds(100), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] state in self?.observe(state) }
 
-        // the server knows the thread is on a call: every send to it while
-        // the call lasts is a call turn (typed words, a queued line, a retry)
         if case let .bot(bot) = chat {
             let call = (callId: callId, threadId: threadId, language: voiceSettings.language)
-            // the reply carries the words to expect (names, the thread's proper
-            // nouns): recognition starts now and uses them from the next turn
             if !demo {
                 Task { [weak self, weak recognizer] in
                     guard let terms = await client.voiceCallStart(botId: bot.id, callId: call.callId, threadId: call.threadId, language: call.language),
@@ -390,51 +512,28 @@ final class CallController: ObservableObject {
             progressTick = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
                 DispatchQueue.main.async { self?.tickProgress() }
             }
-        }
-        if !demo, case let .bot(bot) = chat {
-            let call = (callId: callId, threadId: threadId, language: voiceSettings.language)
-            callAlive = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { _ in
-                Task { await client.voiceCallSession(botId: bot.id, state: .alive, callId: call.callId, threadId: call.threadId, language: call.language) }
-            }
-            callEnd = { Task { await client.voiceCallSession(botId: bot.id, state: .end, callId: call.callId, threadId: call.threadId, language: call.language) } }
-        }
-
-        // the call itself: CallKit, or the audio session directly
-        let bridge = CallKitBridge()
-        bridge.onActivate = { [weak self] in self?.activateDevices() }
-        bridge.onEnd = { [weak self] in self?.end(fromSystem: true) }
-        bridge.onMute = { [weak self] muted in self?.engine?.setMuted(muted) }
-        bridge.onHold = { [weak self] held in held ? self?.engine?.hold() : self?.engine?.resume() }
-        callKit = bridge
-        let handle: String = switch chat {
-        case let .bot(bot): CarCallHandle.value(kind: .bot, id: bot.id)
-        case let .room(room): CarCallHandle.value(kind: .room, id: room.id)
-        }
-        let placed = injecting || demo ? false : await bridge.start(name: chat.name, handle: handle)
-        // Siri ("call Scout with Sagax", a reply to an announced message):
-        // asked once, after the person chose to call a bot
-        if !demo { SiriAccess.askOnce() }
-        guard target?.id == chat.id else { return }
-        if placed {
-            // the system activates the session for the call; if it never says
-            // so (a busy route), start anyway
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                guard let self, self.target?.id == chat.id, !self.devicesStarted else { return }
-                try? AVAudioSession.sharedInstance().setActive(true)
-                self.activateDevices()
-            }
-        } else {
-            callKit = nil
-            if !injecting {
-                do {
-                    try CallAudioIO.configureSession()
-                    try AVAudioSession.sharedInstance().setActive(true)
-                } catch {
-                    note = String(localized: "No microphone could be opened. Check that one is connected and not in use.")
+            if !demo {
+                callAlive = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { _ in
+                    Task { await client.voiceCallSession(botId: bot.id, state: .alive, callId: call.callId, threadId: call.threadId, language: call.language) }
                 }
+                callEnd = { Task { await client.voiceCallSession(botId: bot.id, state: .end, callId: call.callId, threadId: call.threadId, language: call.language) } }
             }
-            activateDevices()
         }
+    }
+
+    private func playRealtime(_ pcm: Data) {
+        guard let io, io.running,
+              let buffer = AVAudioPCMBuffer.pcm16(pcm, sampleRate: REALTIME_RATE),
+              let out = io.converted(buffer, using: &realtimePlayConverter) else { return }
+        if !io.voice.isPlaying { io.voice.play() }
+        io.voice.scheduleBuffer(out, completionHandler: nil)
+    }
+
+    private func clearRealtimePlayback() {
+        guard let io else { return }
+        io.voice.stop()
+        if io.running { io.voice.play() }
+        realtimePlayConverter = nil
     }
 
     private func routedSource(client: CompanionClient, chat: Chat, route: @escaping (CallSpeaker?) -> [CallVoiceSource]) -> CallSpeechSourcing {
@@ -470,7 +569,7 @@ final class CallController: ObservableObject {
     }
 
     private func activateDevices() {
-        guard let io, let engine, !devicesStarted, target != nil else { return }
+        guard let io, !devicesStarted, target != nil else { return }
         devicesStarted = true
         do {
             // a test call (recordings in, voice captured) renders offline:
@@ -478,15 +577,19 @@ final class CallController: ObservableObject {
             try io.start(capture: !injecting, offline: injecting)
         } catch {
             note = String(localized: "No microphone could be opened. Check that one is connected and not in use.")
-            engine.failed()
+            engine?.failed()
+            realtime?.hangUp()
             return
         }
-        engine.connected()
+        engine?.connected()
+        if realtime != nil, state.phase == .connecting {
+            state = CallState(phase: .listening, duplex: true)
+        }
         callKit?.connected()
         #if DEBUG
         if injecting { CallDebug.shared.startFeeding(io) }
         #endif
-        if let session { observe(session.state) }
+        if let session, engine != nil { observe(session.state) }
     }
 
     private func noteCallClockRunning() {
@@ -518,6 +621,7 @@ final class CallController: ObservableObject {
         callEnd?()
         callEnd = nil
         engine?.end()
+        realtime?.hangUp()
         if case .recording = enrollment { enrollment = CallVoiceprint.read() == nil ? .none : .enrolled }
         if !fromSystem { callKit?.end() }
         callKit = nil
@@ -538,6 +642,8 @@ final class CallController: ObservableObject {
             VoiceNoteCenter.shared.endInputOwnership(.call)
         }
         engine = nil
+        realtime = nil
+        realtimePlayConverter = nil
         player = nil
         recognizer = nil
         self.io = nil
@@ -552,11 +658,13 @@ final class CallController: ObservableObject {
 
     func setMuted(_ muted: Bool) {
         engine?.setMuted(muted)
+        realtime?.setMuted(muted)
         callKit?.setMuted(muted)
     }
 
     func hold() {
         engine?.hold()
+        realtime?.hold()
         callKit?.setHeld(true)
     }
 
@@ -566,6 +674,7 @@ final class CallController: ObservableObject {
             return
         }
         engine?.resume()
+        realtime?.resume()
         callKit?.setHeld(false)
     }
 
@@ -585,6 +694,7 @@ final class CallController: ObservableObject {
         notice = nil
         io?.restart()
         engine?.resume()
+        realtime?.resume()
         callKit?.setHeld(false)
     }
 
@@ -601,12 +711,16 @@ final class CallController: ObservableObject {
         } catch {
             notice = String(localized: "No microphone could be opened. Check that one is connected and not in use.")
             engine?.hold()
+            realtime?.hold()
             interruptionPending = true
         }
     }
 
     /// The avatar while the bot speaks: it stops talking.
-    func interrupt() { engine?.interrupt() }
+    func interrupt() {
+        engine?.interrupt()
+        realtime?.interrupt()
+    }
 
     /// "Record my voice": a few seconds of the person's speech on this call
     /// become the print "Only my voice" checks turns against. It stays on
@@ -640,7 +754,10 @@ final class CallController: ObservableObject {
         enrollment = .none
     }
 
-    func pushToTalk(_ down: Bool) { engine?.pushToTalk(down) }
+    func pushToTalk(_ down: Bool) {
+        engine?.pushToTalk(down)
+        realtime?.pushToTalkDown(down)
+    }
 
     func retry() {
         note = nil
@@ -1089,6 +1206,7 @@ final class CallController: ObservableObject {
                 guard let self, self.callKit == nil else { return } // CallKit sends its own hold
                 if raw == AVAudioSession.InterruptionType.began.rawValue {
                     self.engine?.hold()
+                    self.realtime?.hold()
                 } else if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
                     self.interruptionPending = true
                     self.resumeAfterInterruption()

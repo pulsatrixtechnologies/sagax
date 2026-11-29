@@ -13,6 +13,7 @@ import { setLocale } from "@/lib/i18n";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { PLUGIN_PRODUCTS, pluginConsole, type PluginScene } from "@/lib/record-plugin-fixtures";
 import { resetRecordCards } from "@/lib/record-cards";
+import { resetRecordDetail } from "@/components/useRecordDetail";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { parsePersonProduct, type PersonProduct } from "../../../../shared/person-products";
 
@@ -54,6 +55,7 @@ beforeEach(() => {
   setLocale("en");
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
+  resetRecordDetail();
   resetPersonProducts();
   calls = [];
   override = () => undefined;

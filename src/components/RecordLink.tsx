@@ -8,11 +8,11 @@
 // Nothing here navigates, and the chip is a button with no address: the link's
 // own scheme is never handed to the shell, shown in a status bar, copied as a
 // link address or opened by a middle click (a thread reference is the same).
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { FileText } from "lucide-react";
 
 import { RecordCard, RecordProductMark } from "@/components/RecordCard";
-import { useRecordDetail } from "@/components/useRecordDetail";
+import { prefetchRecordDetail, useRecordDetail, WINDOW_OPEN_SECTIONS } from "@/components/useRecordDetail";
 import { cn } from "@/lib/cn";
 import { HoverCard } from "@/components/LinkHoverCard";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
@@ -83,7 +83,14 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
       place={placeRecordWindow}
       label={t("recordCard.dialogName", { kind: kindName, number: text })}
       disabled={plain}
-      onIntent={() => prefetchRecordCard(record)}
+      // the pointer resting on the chip warms what the window opens with: its card, and,
+      // for a kind that opens a window, its counts and its first tab (M-20261129-031)
+      onIntent={() => {
+        prefetchRecordCard(record);
+        // the card on hand says whether what was read of the record still answers
+        const kept = peekRecordCard(record).answer;
+        prefetchRecordDetail(record, kept && "card" in kept ? kept.card.dates?.updated : undefined);
+      }}
       card={({ pinned, close, pin }) => (
         <OpenRecordCard
           record={record}
@@ -167,8 +174,19 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
   const refKind = current.ref.kind;
   const account = refKind === "company" || refKind === "contact" ? refKind : null;
   const kindWindow = refKind === "ticket" || refKind === "board" || refKind === "invoice" || account !== null;
-  const detail = useRecordDetail(current.ref, kindWindow && Boolean(read.card), refreshCard);
+  // the window's reads start with the window, not once its card came back: the counts and the
+  // first tab are on their way while the head fills in (M-20261129-031). The card's own change
+  // stamp is the light check that says whether what the session kept of the record still answers
+  // (M-20261129-035), so a record that did not move is shown from what was read and costs no request.
+  const detail = useRecordDetail(current.ref, kindWindow, refreshCard, read.card?.dates?.updated);
   const { refresh: refreshDetail } = detail;
+  // what a window of this kind reads when it opens goes out with the click, while its card is still
+  // on its way: the body shows once the card is there, its reads do not wait for it (M-20261129-031)
+  const wantOpen = detail.detail?.want;
+  useEffect(() => {
+    const open = WINDOW_OPEN_SECTIONS[refKind];
+    if (kindWindow && open) wantOpen?.(open);
+  }, [kindWindow, refKind, wantOpen]);
   // each record of the way keeps the tab the person chose, back and forth
   const [tabs, setTabs] = useState<Record<string, AccountTab>>({});
   const key = recordKey(current.ref);

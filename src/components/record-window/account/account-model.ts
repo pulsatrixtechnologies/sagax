@@ -68,10 +68,17 @@ export function cardTicketRows(card: RecordCard): { rows: TicketRow[]; total: nu
  * counts came, with its count, hidden when it holds nothing and nothing can
  * be added (M-20261127-143). A console with no sections for this kind (or
  * none yet) leaves the Profile and the card's open tickets.
+ *
+ * While the counts are on their way the kind's whole row of tabs is drawn with
+ * no number (M-20261129-031): the tabs are what the person reads first, and a
+ * count arriving after them changes nothing they could act on.
  */
 export function accountTabs(kind: AccountKind, card: RecordCard, detail: RecordDetail | undefined): RecordTab<AccountTab>[] {
   const list = kind === "company" ? COMPANY_TABS : CONTACT_TABS;
   const fromCard = cardTicketRows(card);
+  if (detail && !detail.known) {
+    return list.map((tab) => ({ id: tab, label: tabLabel(kind, tab) }));
+  }
   if (!detail?.known) {
     return [
       { id: "sheet", label: tabLabel(kind, "sheet") },

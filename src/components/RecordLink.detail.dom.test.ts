@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { agreementCard, answer, companyCard, nimbusProduct, ticketCard } from "@/lib/record-card-fixtures";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
-import { resetRecordCards } from "@/lib/record-cards";
+import { RECORD_CARD_TTL_MS, resetRecordCards } from "@/lib/record-cards";
+import { resetRecordDetail, seedRecordCounts } from "@/components/useRecordDetail";
+import { seedDetailSection } from "@/components/record-window/useDetailSections";
+import { parseDetailPage, type DetailSection } from "@/lib/record-detail";
+import { HOVER_INTENT_MS } from "./LinkHoverCard";
 import { ChatMarkdown } from "./ChatMarkdown";
 
 vi.mock("@/lib/app-links", async (original) => ({ ...(await original<typeof import("@/lib/app-links")>()), openExternalLink: vi.fn(async () => {}) }));
@@ -39,6 +43,19 @@ const setValue = (node: HTMLInputElement | HTMLTextAreaElement | HTMLSelectEleme
   node.dispatchEvent(new Event(node instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 };
 const detailCalls = (section: string) => calls.filter((call) => call.url.includes("/detail") && call.url.includes(`section=${section}`));
+/** every read of the detail route, as its section and page: what opening the record costs */
+const detailReads = () => calls.filter((call) => call.url.includes("/detail")).map((call) => {
+  const url = new URL(call.url, "http://console.test");
+  return `${url.searchParams.get("section") ?? "?"}${url.searchParams.get("page") ?? ""}`;
+});
+const fire = (target: EventTarget, type: string) => act(() => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" })); });
+const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+const closeWindow = async () => {
+  await act(async () => { card()!.querySelector<HTMLButtonElement>("[aria-label=Close]")!.click(); });
+  await settle();
+};
+/** a section as the read path keeps it: parsed from the payload the console would have sent */
+const pageOf = (section: DetailSection, raw: unknown) => parseDetailPage(section, raw, () => () => {}).page;
 
 async function open(link = LINK, label = "#481516") {
   await act(async () => root.render(createElement(ChatMarkdown, { text: `[${label}](${link})`, botId: "bot-1", draftId: "bot:bot-1:t-1", message: { threadId: "t-1", messageId: "m-1" } })));
@@ -51,6 +68,7 @@ beforeEach(() => {
   setLocale("en");
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
+  resetRecordDetail();
   resetPersonProducts();
   seedPersonProducts([nimbusProduct()]);
   calls = [];
@@ -98,7 +116,8 @@ describe("the ticket window through its chip", () => {
   it("shows its tabs in their order with their counts, follows every page and reads a tab once", async () => {
     await open();
     // a console that lists no actions takes what it takes: every tab is offered, a count it does not send is no number
-    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule0", "Time & expenses3", "Configurations", "Attachments1", "Data"]);
+    // the plan's rows are not read for the window's open, so its tab has no number yet (M-20261129-031)
+    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule", "Time & expenses3", "Configurations", "Attachments1", "Data"]);
     expect(tab("notes").getAttribute("aria-selected")).toBe("true");
     // no Overview tab, no "Mark done" in the head, no "Customer notified"
     expect(card()!.textContent).not.toMatch(/Overview|Customer notified/);
@@ -107,6 +126,12 @@ describe("the ticket window through its chip", () => {
     await settle();
     expect(detailCalls("time").map((call) => new URL(call.url, "http://x").searchParams.get("page"))).toEqual(["1", "2"]);
     expect(document.querySelectorAll("[data-record-entry]")).toHaveLength(3);
+    // the plan's rows are read when its tab opens, and its count arrives with them
+    await act(async () => tab("plan").click());
+    await settle();
+    expect(detailCalls("schedule")).toHaveLength(1);
+    expect(detailCalls("activities")).toHaveLength(1);
+    expect(windowTabs().map((one) => one.textContent)).toContain("Schedule0");
     await act(async () => tab("attachments").click());
     await settle();
     await act(async () => tab("time").click());
@@ -116,7 +141,7 @@ describe("the ticket window through its chip", () => {
 
   it("hides an empty tab where nothing can be added, and shows it where something can (M-20261127-143)", async () => {
     detail = ((base) => (url, method, body) => url.searchParams.get("section") === "counts"
-      ? json({ counts: { time: 0, configurations: 0, attachments: 0, stats: 0 }, fields: FIELDS, actions: ["note.add", "configuration.add"] })
+      ? json({ counts: { time: 0, schedule: 0, activities: 0, configurations: 0, attachments: 0, stats: 0 }, fields: FIELDS, actions: ["note.add", "configuration.add"] })
       : base(url, method, body))(detail);
     await open();
     expect(windowTabs().map((one) => one.dataset.recordTab)).toEqual(["notes", "configurations"]);
@@ -219,9 +244,11 @@ describe("the ticket window through its chip", () => {
       return base(url, method, body);
     })(detail);
     await open();
-    expect(tab("plan").textContent).toBe("Schedule3");
+    // the plan's rows are read when its tab opens, so its tab carries no number before that (M-20261129-031)
+    expect(tab("plan").textContent).toBe("Schedule");
     await act(async () => tab("plan").click());
     await settle();
+    expect(tab("plan").textContent).toBe("Schedule3");
     const rows = () => [...card()!.querySelectorAll<HTMLElement>("[data-plan-row]")];
     expect(rows().map((row) => row.dataset.planRow)).toEqual(["meeting", "activity", "resource"]);
     expect(rows().map((row) => row.querySelector("[data-schedule-kind]")!.textContent)).toEqual(["Meeting", "Activity", "Resource"]);
@@ -531,5 +558,62 @@ describe("the ticket window through its chip", () => {
     await open("sagax://record/nimbus_desk/agreement/412", "Managed services");
     expect(card()).not.toBeNull();
     expect(calls.some((call) => call.url.includes("/detail"))).toBe(false);
+  });
+});
+
+describe("what opening a record costs (M-20261129-031, M-20261129-035)", () => {
+  it("warms the counts, the first tab and the hours on the chip's hover, so the click asks for nothing more", async () => {
+    await act(async () => root.render(createElement(ChatMarkdown, { text: `[#481516](${LINK})`, botId: "bot-1", draftId: "bot:bot-1:t-1", message: { threadId: "t-1", messageId: "m-1" } })));
+    await fire(chip(), "pointerover");
+    await advance(HOVER_INTENT_MS + 1);
+    await settle();
+    // the counts, then what the window opens with: its first tab (Notes) and the hours its fields column shows (Time)
+    expect(detailReads()).toEqual(["counts", "notes1", "time1", "time2"]);
+    await act(async () => { chip().click(); });
+    await settle();
+    expect(detailReads()).toEqual(["counts", "notes1", "time1", "time2"]);
+    expect(tab("notes")).not.toBeNull();
+    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule", "Time & expenses3", "Configurations", "Attachments1", "Data"]);
+  });
+
+  it("opens a record it already read from what it has, and reads it again once its card says it moved", async () => {
+    await open();
+    const first = detailReads();
+    await closeWindow();
+    await act(async () => { chip().click(); });
+    await settle();
+    // the same record, its card saying the same thing: shown at once, nothing asked
+    expect(detailReads()).toEqual(first);
+    expect(tab("notes")).not.toBeNull();
+    await closeWindow();
+    // past the card's time to live the card is read again, and it says a later hour: only then does the window read again
+    await advance(RECORD_CARD_TTL_MS + 1000);
+    await act(async () => { chip().click(); });
+    await settle();
+    expect(detailReads().length).toBeGreaterThan(first.length);
+  });
+
+  it("opens a record the bot already read with its own tool with no read of the detail route at all (M-20261129-035)", async () => {
+    const record = { product: "nimbus_desk", kind: "ticket", id: "481516" };
+    const scope = { record, lang: "en" };
+    seedRecordCounts(scope, { counts: { notes: 0, time: 3, attachments: 1 }, floors: new Set(), fields: ["status", "priority"], title: true, actions: null });
+    seedDetailSection({ ...scope, space: "console" }, "notes", pageOf("notes", { lines: [], next: null }));
+    seedDetailSection({ ...scope, space: "console" }, "expenses", pageOf("expenses", { lines: [], next: null }));
+    seedDetailSection({ ...scope, space: "console" }, "time", pageOf("time", {
+      lines: [
+        { date: "Nov 18", member: "Support", hours: "1 h", note: "First page" },
+        { date: "Nov 17", member: "Support", hours: "1 h", note: "Also first" },
+        { date: "Nov 16", member: "Support", hours: "1 h", note: "Second page" },
+      ],
+      next: null, totalHours: "3 h",
+    }));
+    await open();
+    expect(detailReads()).toEqual([]);
+    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule", "Time & expenses3", "Configurations", "Attachments1", "Data"]);
+    // the tab its count came from shows the rows the bot's own read carried
+    await act(async () => tab("time").click());
+    await settle();
+    expect(detailReads()).toEqual([]);
+    expect(document.querySelectorAll("[data-record-entry]")).toHaveLength(3);
   });
 });

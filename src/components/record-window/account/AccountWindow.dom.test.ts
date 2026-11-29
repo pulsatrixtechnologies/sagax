@@ -14,6 +14,7 @@ import { answer, nimbusProduct, ticketCard } from "@/lib/record-card-fixtures";
 import { ACME_ID, accountCompanyCard, accountConsole, accountContactCard } from "@/lib/record-account-fixtures";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { resetRecordCards } from "@/lib/record-cards";
+import { resetRecordDetail } from "@/components/useRecordDetail";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 
 vi.mock("@/lib/app-links", async (original) => ({ ...(await original<typeof import("@/lib/app-links")>()), openExternalLink: vi.fn(async () => {}) }));
@@ -54,6 +55,7 @@ beforeEach(() => {
   setLocale("en");
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
+  resetRecordDetail();
   resetPersonProducts();
   seedPersonProducts([nimbusProduct()]);
   calls = [];

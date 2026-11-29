@@ -62,11 +62,14 @@ function AccountBody(props: AccountWindowProps) {
     if (!detail || current === "sheet") {
       const state = detail?.section("sheet");
       const loading = Boolean(detail && !state?.page && !state?.error);
+      // the Profile draws from the card the moment the card is on hand, and the sheet's own
+      // parts come behind it as skeletons: the window is never an empty box while it is read,
+      // and its quick actions (call, write, the site) are usable at once (M-20261129-031)
       const profile = profileView(kind, card, state?.page?.sheet, activeLocale());
       const view = { ...profile, tiles: flooredTiles(profile.tiles, detail) };
       return (
         <AccountProfile kind={kind} when={when} shown={new Set(tabs.map((one) => one.id))} contacts={detail?.counts.contacts} contactsFloor={detail?.floors?.has("contacts")} onTab={onTab}
-          view={loading ? { ...view, reach: [], tiles: [], upcoming: [], feed: [], people: [], prefs: [], facts: [] } : view}
+          view={view} loading={loading}
           notice={loading ? t("recordCard.loading") : state?.error || undefined} />
       );
     }

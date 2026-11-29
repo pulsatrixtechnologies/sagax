@@ -1,7 +1,8 @@
 // The detail of one open record window of another plugin (M-20261127-141,
 // M-20261127-146): its counts and the writes the console takes, the sections
 // its tabs read (the window's shared core, useDetailSections.ts: on demand,
-// kept for the card's time to live), a file's or a recording's bytes (the
+// kept for the session and read again only when the record moved), a file's or
+// a recording's bytes (the
 // one reader, `readDetailBytes`), and its writes (shared/record-actions.ts).
 // The same route as a ticket's tabs (src/lib/record-detail.ts): the console
 // reads the record as the person.
@@ -84,7 +85,8 @@ async function readSection(ref: RecordRef, name: string, fresh: boolean): Promis
 export function usePluginDetail(ref: RecordRef, enabled: boolean, onChanged: () => void): PluginDetail | undefined {
   const { product, kind, id } = ref;
   const lang = recordCardLanguage();
-  const source = useMemo(() => (enabled ? { token: {}, record: { product, kind, id } as RecordRef } : undefined),
+  // the product is the space of this reader: its sections are kept apart of the console's own kinds
+  const source = useMemo(() => (enabled ? { token: {}, record: { product, kind, id } as RecordRef, space: product, lang } : undefined),
     // the language is part of the key: a language change reads again
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [enabled, product, kind, id, lang]);

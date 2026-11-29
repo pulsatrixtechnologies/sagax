@@ -866,6 +866,14 @@ function CopyNumber({ text, className = BUTTON, label, first }: { text: string; 
   );
 }
 
+/** What the chip already says about the record: its words are a title when they are not just its
+ * number, so the window opens with something to read while the card is on its way (M-20261129-031). */
+export function chipTitle(label: string): string | undefined {
+  const words = label.trim();
+  if (!words || isGuid(words) || /^#?\d+[a-z0-9-]*$/i.test(words)) return undefined;
+  return words;
+}
+
 /** The number copied: the label without its `#`, and never a GUID's. */
 export function numberToCopy(card: Card | null, record: RecordRef, label: string): string {
   const raw = card?.number ?? label;
@@ -1064,13 +1072,19 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
         />
       );
     })();
+    // while the card is on its way the head still says what the chip already says: its words when
+    // they are a title, a skeleton only when the chip gives just a number (M-20261129-031)
+    const words = chipTitle(label);
+    const loadingTitle = words
+      ? <p dir="auto" className="shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7" title={words}>{words}</p>
+      : <div className="shrink-0 px-6 pb-5 pt-2.5"><Bar className="h-7 w-3/5" /></div>;
     return providers(
         <RecordWindow
           type={type}
           frameRef={wrap}
           data={data}
           busy={card ? loading : !miss}
-          head={<>{head(!card && !miss, narrowHead ? chips.slice(0, 1) : chips)}{title ?? (!card && !miss ? <div className="shrink-0 px-6 pb-5 pt-2.5"><Bar className="h-7 w-3/5" /></div> : <div className="pb-4" />)}</>}
+          head={<>{head(!card && !miss, narrowHead ? chips.slice(0, 1) : chips)}{title ?? (!card && !miss ? loadingTitle : <div className="pb-4" />)}</>}
           tabs={card ? layout?.tabs : undefined}
           foot={card ? <Actions card={card} read={read} copy={copy} onAsk={onAsk} split={split} roomy loading={loading} /> : undefined}
         >

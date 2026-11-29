@@ -1,9 +1,9 @@
 import CompanionCore
 import SwiftUI
 
-/// The meeting screen of a bot (#5130, D-20261120-005): start listening to
-/// the meeting around the person, the red pill while the watch listens,
-/// the parts still to send, Stop. The notes come in the bot's chat.
+/// Listen mode on the watch (#5650, D-20261128-032; pipeline #5130): start
+/// and stop recording around the person, the red Listening pill with elapsed
+/// time, then the bot writes the notes in chat. History is #5651.
 struct WatchMeetingView: View {
     let bot: Bot
     let threadId: String
@@ -23,7 +23,7 @@ struct WatchMeetingView: View {
                     startButton
                 } else {
                     startButton
-                    Text("The watch listens to the meeting around you until you stop. The red pill shows the people in the room that it listens.")
+                    Text("The watch listens around you until you stop. The red pill shows how long it has been listening.")
                         .font(.footnote)
                     Text("Then \(bot.name) writes the summary, the decisions and the follow-ups, and keeps them in its memory.")
                         .font(.footnote)
@@ -37,14 +37,14 @@ struct WatchMeetingView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Meeting")
+        .navigationTitle(WatchListen.Copy.title)
     }
 
     private var startButton: some View {
         Button {
             Task { await meeting.start(bot: bot, threadId: threadId, session: session) }
         } label: {
-            Label("Listen to the meeting", systemImage: "record.circle")
+            Label(WatchListen.Copy.start, systemImage: "record.circle")
         }
         .tint(.red)
     }
@@ -56,7 +56,7 @@ struct WatchMeetingView: View {
                 progress
             }
             Button(role: .destructive) { meeting.stop() } label: {
-                Label("Stop", systemImage: "stop.fill")
+                Label(WatchListen.Copy.stop, systemImage: "stop.fill")
             }
         }
         .frame(maxWidth: .infinity)
@@ -91,7 +91,7 @@ struct WatchMeetingView: View {
 }
 
 /// The red pill that says the watch is listening, with how long: on the
-/// meeting screen, and at the top of the bot list while a meeting runs.
+/// Listen screen, and at the top of the bot list while Listen runs.
 struct WatchMeetingPill: View {
     var compact: Bool
     var botName: String?
@@ -110,12 +110,12 @@ struct WatchMeetingPill: View {
                         .fill(Color.white)
                         .frame(width: 8, height: 8)
                         .accessibilityHidden(true)
-                    Text("Listening")
+                    Text(LocalizedStringKey(WatchListen.Copy.listening))
                         .font(compact ? .caption.weight(.semibold) : .headline)
                         .lineLimit(1)
                         .fixedSize()
                     Spacer(minLength: 4)
-                    Text(verbatim: VoiceNoteRecording.clock(elapsed(at: context.date)))
+                    Text(verbatim: VoiceNoteRecording.clock(WatchListen.elapsedSeconds(startedAt: meeting.startedAt, now: context.date)))
                         .font(compact ? .caption.monospacedDigit() : .headline.monospacedDigit())
                         .lineLimit(1)
                         .fixedSize()
@@ -134,10 +134,5 @@ struct WatchMeetingPill: View {
             .background(RoundedRectangle(cornerRadius: 16).fill(Color.red))
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func elapsed(at now: Date) -> Double {
-        guard let start = meeting.startedAt else { return 0 }
-        return max(0, now.timeIntervalSince(start))
     }
 }

@@ -881,6 +881,22 @@
         }
       }
     },
+    "The watch listens around you until you stop. The red pill shows how long it has been listening.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The watch listens around you until you stop. The red pill shows how long it has been listening."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La montre écoute autour de toi jusqu’à ce que tu arrêtes. La pastille rouge montre depuis combien de temps elle écoute."
+          }
+        }
+      }
+    },
     "The watch listens to the meeting around you until you stop. The red pill shows the people in the room that it listens.": {
       "localizations": {
         "en": {

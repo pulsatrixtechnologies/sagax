@@ -47,7 +47,7 @@ struct WatchBotHubView: View {
                     if meeting.isLive(botId: row.id) {
                         WatchMeetingPill(compact: true)
                     } else {
-                        Label("Listen", systemImage: "record.circle")
+                        Label(WatchListen.Copy.title, systemImage: "record.circle")
                     }
                 }
                 NavigationLink(value: WatchDestination.waiting) {

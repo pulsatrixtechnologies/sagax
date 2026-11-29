@@ -143,14 +143,17 @@ private struct WatchHome: View {
                     choose(pixel.id)
                 } else if WatchDemo.screen == "pick" {
                     picking = true
-                } else if WatchDemo.screen == "meeting-start" {
+                } else if WatchDemo.screen == "meeting-start" || WatchDemo.screen == "listen-start" {
                     choose("demo-pixel")
                     path = [.meeting("demo-pixel")]
-                } else if WatchDemo.screen?.hasPrefix("meeting") == true, rows.contains(where: { $0.id == "demo-pixel" }) {
+                } else if let screen = WatchDemo.screen,
+                          (screen.hasPrefix("meeting") || screen.hasPrefix("listen")),
+                          rows.contains(where: { $0.id == "demo-pixel" }) {
+                    // meeting* kept; listen* is the #5650 alias for the same fixtures
                     choose("demo-pixel")
                     meeting.demo(botId: "demo-pixel")
-                    if WatchDemo.screen == "meeting" { path = [.meeting("demo-pixel")] }
-                    if WatchDemo.screen == "meeting-chat" { path = [.chat("demo-pixel")] }
+                    if screen == "meeting" || screen == "listen" { path = [.meeting("demo-pixel")] }
+                    if screen == "meeting-chat" || screen == "listen-chat" { path = [.chat("demo-pixel")] }
                 }
             }
             #endif

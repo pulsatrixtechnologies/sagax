@@ -80,8 +80,8 @@ struct WatchChat: View {
                                 Label(call.isActive ? "On a call" : "Call", systemImage: "phone.fill")
                             }
                         }
-                        // #5130: listen to an in-person meeting; it needs the
-                        // same speech to text as holding to talk
+                        // #5650 / #5130: Listen mode; needs the same speech
+                        // to text as holding to talk
                         if talk.available || meeting.isLive(botId: bot.id) {
                             if meeting.isLive(botId: bot.id) {
                                 NavigationLink {
@@ -94,7 +94,7 @@ struct WatchChat: View {
                                 NavigationLink {
                                     WatchMeetingView(bot: bot, threadId: threadId, session: session)
                                 } label: {
-                                    Label("Meeting", systemImage: "record.circle")
+                                    Label(WatchListen.Copy.title, systemImage: "record.circle")
                                 }
                             }
                         }

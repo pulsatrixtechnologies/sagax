@@ -1,4 +1,11 @@
 import type { GroupDefaultResponder } from "../store.ts";
+import {
+  formatLedgersForInstructions,
+  ledgerLines,
+  TASK_LEDGER_LIMITS,
+  type GroupGoalLedgers,
+} from "./group-goal-ledgers.ts";
+
 
 // Odd by design: coordinator/worker alternation must always leave the final
 // bounded turn to the coordinator for an honest completion decision.
@@ -8,8 +15,11 @@ export const GROUP_GOAL_CONTROL_CLOSE = "</openmaus-goal>";
 /** A close tag the model sometimes escapes; it ends an envelope exactly like the plain one. */
 const ESCAPED_GOAL_CONTROL_CLOSE = "<\\/openmaus-goal>";
 
+/** The lead's decision for one round. `plan` and `facts` are its own task
+ * ledger lines (#5656): optional, read tolerantly, and never able to fail the
+ * decision by themselves. */
 export type GroupGoalDecision =
-  | { status: "continue"; next: string; instruction: string; detail?: string }
+  | { status: "continue"; next: string; instruction: string; detail?: string; plan?: string[]; facts?: string[] }
   | { status: "completed" | "needs-input" | "blocked"; detail: string };
 
 export interface GoalRunMember {
@@ -117,7 +127,18 @@ function parseDecisionPayload(payload: string): GroupGoalDecision | null {
     const next = bounded(raw.next, 100);
     const instruction = bounded(raw.instruction, 2_000);
     if (!next || !instruction) return null;
-    return { status, next, instruction, ...(detail ? { detail } : {}) };
+    // The task ledger rides the same envelope: optional, and a malformed list
+    // costs the ledger a line, never the round (#5656).
+    const plan = ledgerLines(raw.plan, TASK_LEDGER_LIMITS.step, TASK_LEDGER_LIMITS.plan);
+    const facts = ledgerLines(raw.facts, TASK_LEDGER_LIMITS.fact, TASK_LEDGER_LIMITS.facts);
+    return {
+      status,
+      next,
+      instruction,
+      ...(detail ? { detail } : {}),
+      ...(plan.length ? { plan } : {}),
+      ...(facts.length ? { facts } : {}),
+    };
   }
   if (status === "completed" || status === "needs-input" || status === "blocked") {
     if (!detail) return null;
@@ -204,6 +225,11 @@ export function groupGoalCoordinatorInstructions(args: {
    * teammate stayed busy past the wait cap. Returned as data rather than
    * ending the run, so the lead can reassign or report blocked itself. */
   note?: string;
+  /** Magentic-style task + progress ledgers for this round (#5656). Left out,
+   * the lead falls back to the conversation as its ledger. */
+  ledgers?: GroupGoalLedgers;
+  /** True when the harness dropped a repeated assignment and wants a new plan. */
+  replan?: boolean;
 }): string {
   const roster = args.members
     .filter((member) => !member.hidden)
@@ -215,11 +241,15 @@ export function groupGoalCoordinatorInstructions(args: {
     `Available room members: ${roster}.`,
     `This is team turn ${args.turn} of ${args.maxTurns}; ${args.remainingTurns} turn(s) remain after this one.`,
     ...(args.note ? [`Harness note: ${args.note}`] : []),
-    "Use the conversation as the progress ledger. Decide whether the goal is genuinely complete, needs the human, is blocked, or needs one named teammate next.",
-    "Do not continue merely to generate discussion. Do not claim completion unless the requested deliverable or answer is present in the conversation.",
+    args.ledgers
+      ? formatLedgersForInstructions(args.ledgers, { replan: args.replan })
+      : "Use the conversation as the progress ledger.",
+    "Decide whether the goal is genuinely complete, needs the human, is blocked, or needs one named teammate next.",
+    "Do not continue merely to generate discussion. Do not claim completion unless the requested deliverable or answer is present in the conversation or in the facts.",
     "Write a brief human-facing update or final answer, then end with exactly one private control envelope on its own line.",
-    `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"Exact member id from the roster","instruction":"Concrete next assignment","detail":"Short progress note"}${GROUP_GOAL_CONTROL_CLOSE}`,
-    `Or use status "completed", "needs-input", or "blocked" with a non-empty "detail" and omit next/instruction.`,
+    `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"Exact member id from the roster","instruction":"Concrete next assignment","detail":"Short progress note","plan":["Your ordered steps"],"facts":["What you or a teammate has established"]}${GROUP_GOAL_CONTROL_CLOSE}`,
+    `"plan" and "facts" are optional: send "plan" whenever your plan changes, "facts" whenever something new is established. Never list a step as covered what the team did not verify.`,
+    `Or use status "completed", "needs-input", or "blocked" with a non-empty "detail" and omit next/instruction/plan/facts.`,
     "Never mention, quote, or explain the control envelope in your human-facing text.",
   ].join("\n");
 }

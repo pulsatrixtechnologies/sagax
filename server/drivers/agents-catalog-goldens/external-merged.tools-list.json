@@ -32,6 +32,26 @@
             "minLength": 1,
             "maxLength": 500,
             "description": "Harness-checked criterion: tool:ask_choice and/or first_line:PASS|FAIL (join with \"; \"). Free text is advisory. Unmet or a work-mode ack-only reply ends failed(incomplete)."
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional objective for this hand-off."
+          },
+          "output_format": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional expected answer shape."
+          },
+          "sources": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional sources or paths to use."
+          },
+          "boundaries": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional limits on what not to do."
           }
         },
         "required": [

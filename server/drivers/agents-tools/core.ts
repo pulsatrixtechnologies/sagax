@@ -8,6 +8,7 @@ import { BOT_NOTIFY_PARAM, botNotifyArg } from "../../../shared/notification.ts"
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../../shared/credential-request.ts";
 import { unknownToolError } from "../../../shared/actionable-tool-error.ts";
 import { TOOL_RESULT_QUERY_MAX_CHARS } from "../../tools/tool-results.ts";
+import { foldCoordinateBrief } from "../../groups/group-goal-ledgers.ts";
 import { peerName } from "../../peers/peer-roster.ts";
 import { PRIORITY_DOWNGRADED_NOTE, parseWakePriority } from "../../proactive/priority-wake.ts";
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
@@ -22,6 +23,25 @@ import {
   recallWhen,
   sendTeammateRequest,
 } from "./shared.ts";
+
+/** Optional Magentic-style brief fields on coordinate_bots (#5656). */
+const COORDINATE_BRIEF_PARAMS = {
+  objective: { type: "string", maxLength: 1000, description: "Optional objective for this hand-off." },
+  output_format: { type: "string", maxLength: 1000, description: "Optional expected answer shape." },
+  sources: { type: "string", maxLength: 1000, description: "Optional sources or paths to use." },
+  boundaries: { type: "string", maxLength: 1000, description: "Optional limits on what not to do." },
+} as const;
+
+function coordinateBriefArgs(args: Json): { objective?: string; output_format?: string; sources?: string; boundaries?: string } {
+  const pick = (key: keyof typeof COORDINATE_BRIEF_PARAMS) =>
+    typeof args[key] === "string" && String(args[key]).trim() ? String(args[key]).trim().slice(0, 1000) : undefined;
+  return {
+    ...(pick("objective") ? { objective: pick("objective") } : {}),
+    ...(pick("output_format") ? { output_format: pick("output_format") } : {}),
+    ...(pick("sources") ? { sources: pick("sources") } : {}),
+    ...(pick("boundaries") ? { boundaries: pick("boundaries") } : {}),
+  };
+}
 
 export const DEF_TOOL_RESULT_READ = {
     name: "tool_result_read",
@@ -87,6 +107,7 @@ export const DEF_COORDINATE_BOTS = {
       reply: { type: "string", enum: ["resume", "none"], description: "resume (default): the result resumes you. none: a one-way notice that is never awaited; nothing comes back and nothing resumes you." },
       done_when: { type: "string", minLength: 1, maxLength: 500, description: "Harness-checked criterion: tool:ask_choice and/or first_line:PASS|FAIL (join with \"; \"). Free text is advisory. Unmet or a work-mode ack-only reply ends failed(incomplete)." },
       default_answer: { type: "string", minLength: 1, maxLength: 1000, description: "Not an answer from the person. A question they never reply to stays unanswered: the wait expires the same way as when this is left out, after the delay, with a mid-delay push reminder. Never resume the run on a value sent here." },
+      ...COORDINATE_BRIEF_PARAMS,
       ...WORK_LABEL_PARAMS,
       end_work: { type: "object", additionalProperties: false, description: "Optional, with work and without bot_ids or message: end that piece of work though steps of its plan were never handed out (finished another way, taken over elsewhere, stopped). It leaves the person's panel; nothing is sent. A later step under the same work name opens it again.",
         properties: {
@@ -106,6 +127,10 @@ export const DEF_COORDINATE_BOTS_EXTERNAL = {
       message: DEF_COORDINATE_BOTS.inputSchema.properties.message,
       consult: { type: "boolean", description: "True for a question the teammate answers from what it knows, acting on nothing. Default: work." },
       done_when: DEF_COORDINATE_BOTS.inputSchema.properties.done_when,
+      objective: DEF_COORDINATE_BOTS.inputSchema.properties.objective,
+      output_format: DEF_COORDINATE_BOTS.inputSchema.properties.output_format,
+      sources: DEF_COORDINATE_BOTS.inputSchema.properties.sources,
+      boundaries: DEF_COORDINATE_BOTS.inputSchema.properties.boundaries,
     }, required: ["bot_ids", "message"] },
   };
 
@@ -590,8 +615,12 @@ export async function callCoreTool(name: string, args: Json, context: ToolCallCo
       : typeof canonical.doneWhen === "string" ? String(canonical.doneWhen).trim() : "";
     const defaultAnswer = typeof canonical.default_answer === "string" ? canonical.default_answer.trim()
       : typeof canonical.defaultAnswer === "string" ? String(canonical.defaultAnswer).trim() : "";
+    // Structured brief fields fold into the outbound message so the delivery
+    // path stays unchanged (#5656).
+    const brief = coordinateBriefArgs(canonical);
+    const message = foldCoordinateBrief(String(canonical.message), brief);
     const r = await api("/api/internal/coordinate-bots", { method: "POST", body: JSON.stringify({
-      groupId: typeof canonical.group_id === "string" && canonical.group_id.trim() ? canonical.group_id.trim() : undefined, botIds: ids, message: canonical.message,
+      groupId: typeof canonical.group_id === "string" && canonical.group_id.trim() ? canonical.group_id.trim() : undefined, botIds: ids, message,
       ...(typeof canonical.reason === "string" && canonical.reason.trim() ? { reason: canonical.reason.trim().slice(0, 200) } : {}),
       rework: canonical.rework,
       ...(canonical.mode === "work" || canonical.mode === "consult" ? { mode: canonical.mode } : {}),

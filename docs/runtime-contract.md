@@ -124,7 +124,7 @@ Engine drivers declare capabilities (`server/runtime/capabilities.ts`): `resume`
 
 Every turn that may hand work on, whatever started it, gets the same tools:
 
-- `coordinate_bots(bot_ids, message, reason?, rework?, thread?: "standing" | "new", reply?: "resume" | "none", consult?: true, done_when?)`. `thread: "new"` opens a new thread on the teammate; `reply: "none"` is a one-way notice that is never awaited; `consult: true` asks a question that the teammate answers from what it knows, acting on nothing, and the asker is resumed with the answer.
+- `coordinate_bots(bot_ids, message, reason?, rework?, thread?: "standing" | "new", reply?: "resume" | "none", consult?: true, done_when?, objective?, output_format?, sources?, boundaries?)`. `thread: "new"` opens a new thread on the teammate; `reply: "none"` is a one-way notice that is never awaited; `consult: true` asks a question that the teammate answers from what it knows, acting on nothing, and the asker is resumed with the answer. The four optional brief fields (2026-11-29, #5656) say the objective, the answer shape wanted, what to work from and what not to touch: the caller folds them into `message` as leading lines, sharing that field's 16,000-character limit (a request that already fills it keeps its words and the brief is left out), so the runtime still receives exactly one brief and nothing about admission, levels or outcomes changes.
 - `assignment_status(id?)`: read-only; one assignment's status, outcome and result, or everything this conversation still waits on. External runtimes long-poll it; it never blocks a bot.
 - `list_bots`, `start_thread` (on yourself), `list_threads`, `close_thread`, `post_to_room`, `list_rooms`, the Chief tools and `retry_thread` are unchanged.
 

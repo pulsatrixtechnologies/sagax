@@ -351,7 +351,11 @@ public enum CallVoiceSource: Equatable, Sendable {
     /// voice provider is set up: with voice mode (xAI, the person's key or
     /// the organization's) a failed sentence is retried on xAI and the
     /// answer stays in the chat, never read by another voice in silence.
-    public static func route(voiceMode: VoiceModeStatus?, config: ConfigStatus?, agentVoice: String?, phoneKey: Bool) -> [CallVoiceSource] {
+    ///
+    /// A one-to-one bot call never uses this list (it is realtime, never
+    /// text to speech). `deviceFallback` false keeps `.device` out so a call
+    /// path cannot pretend with Apple when realtime is missing.
+    public static func route(voiceMode: VoiceModeStatus?, config: ConfigStatus?, agentVoice: String?, phoneKey: Bool, deviceFallback: Bool = true) -> [CallVoiceSource] {
         var out: [CallVoiceSource] = []
         if voiceMode?.available == true { out.append(.xai) }
         if let config, config.canSpeak(agentVoice: agentVoice) {
@@ -359,7 +363,7 @@ public enum CallVoiceSource: Equatable, Sendable {
             out.append(.server(voiceId: voice?.isEmpty == false ? voice : nil))
         }
         if phoneKey { out.append(.phoneElevenLabs(voiceId: config?.walkieAgentVoice(agentVoice))) }
-        if out.isEmpty { out.append(.device) }
+        if out.isEmpty, deviceFallback { out.append(.device) }
         return out
     }
 }
@@ -373,10 +377,11 @@ public enum CallProvider: Equatable, Sendable {
     case xai(via: String?)
     case apple
 
-    /// The desktop's choice for the same person: voice mode when the server
-    /// says it is available for this bot, Apple only otherwise.
+    /// A one-to-one bot call is realtime xAI only (decision 2026-11-02): never
+    /// Apple to pretend. Demo and room stay on the phone's own path. When
+    /// realtime is not ready, `CallController` refuses before devices start.
     public static func choose(voiceMode: VoiceModeStatus?, room: Bool, demo: Bool) -> CallProvider {
-        guard !demo, !room, voiceMode?.available == true else { return .apple }
+        if demo || room { return .apple }
         return .xai(via: voiceMode?.via)
     }
 
@@ -597,6 +602,35 @@ extension CompanionClient {
             query.append(URLQueryItem(name: "threadId", value: threadId))
         }
         var request = try makeRequest("GET", "\(Self.voiceBase(botId))/listen", query: query)
+        guard var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false) else { throw APIError.badURL }
+        if components.scheme == "https" { components.scheme = "wss" }
+        else { components.scheme = "ws" }
+        request.url = components.url
+        return request
+    }
+
+    /// Native WebSocket to `GET /api/bots/<id>/voice/realtime` (desktop
+    /// `voiceModeRealtimeUrl`): PCM16 24 kHz duplex. `language` is spoken;
+    /// `locale` is the language of refusal sentences (#5222).
+    public func voiceModeRealtimeRequest(
+        botId: String,
+        voice: String?,
+        language: String,
+        threadId: String?,
+        locale: String? = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+    ) throws -> URLRequest {
+        let lang = VoiceModeSettings.isLanguage(language) ? language : "auto"
+        var query = [URLQueryItem(name: "language", value: lang)]
+        if let voice, !voice.isEmpty, voice.range(of: #"^[A-Za-z][\w-]{0,39}$"#, options: .regularExpression) != nil {
+            query.append(URLQueryItem(name: "voice", value: voice))
+        }
+        if let locale, !locale.isEmpty {
+            query.append(URLQueryItem(name: "locale", value: locale))
+        }
+        if let threadId, Self.validRouteID(threadId) {
+            query.append(URLQueryItem(name: "threadId", value: threadId))
+        }
+        var request = try makeRequest("GET", "\(Self.voiceBase(botId))/realtime", query: query)
         guard var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false) else { throw APIError.badURL }
         if components.scheme == "https" { components.scheme = "wss" }
         else { components.scheme = "ws" }

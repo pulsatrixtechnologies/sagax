@@ -936,15 +936,15 @@ final class VoiceModeWireTests: XCTestCase {
         XCTAssertEqual(CallVoiceSource.route(voiceMode: VoiceModeStatus(available: false), config: nil, agentVoice: nil, phoneKey: false), [.device])
     }
 
-    func testACallUsesXaiWithThePersonsKeyAndAppleOnlyWithoutAProvider() {
-        // the person's own xAI key (or the organization's): xAI hears and speaks, on the server
+    func testACallUsesXaiWithThePersonsKeyAndAppleOnlyForDemoOrRoom() {
+        // a one-to-one bot call is realtime xAI only (never Apple to pretend)
         let own = CallProvider.choose(voiceMode: VoiceModeStatus(available: true, organization: true, via: "speaker-key"), room: false, demo: false)
         XCTAssertEqual(own, .xai(via: "speaker-key"))
         XCTAssertTrue(own.recognizesOnServer)
         XCTAssertEqual(CallProvider.choose(voiceMode: VoiceModeStatus(available: true, via: "org-key"), room: false, demo: false), .xai(via: "org-key"))
-        // no provider for this person, a group call, the demo, or no answer: Apple on the phone
-        XCTAssertEqual(CallProvider.choose(voiceMode: VoiceModeStatus(available: false), room: false, demo: false), .apple)
-        XCTAssertEqual(CallProvider.choose(voiceMode: nil, room: false, demo: false), .apple)
+        XCTAssertEqual(CallProvider.choose(voiceMode: VoiceModeStatus(available: false), room: false, demo: false), .xai(via: nil))
+        XCTAssertEqual(CallProvider.choose(voiceMode: nil, room: false, demo: false), .xai(via: nil))
+        // group call and demo stay on the phone's own path
         XCTAssertEqual(CallProvider.choose(voiceMode: VoiceModeStatus(available: true), room: true, demo: false), .apple)
         XCTAssertEqual(CallProvider.choose(voiceMode: VoiceModeStatus(available: true), room: false, demo: true), .apple)
         XCTAssertFalse(CallProvider.apple.recognizesOnServer)

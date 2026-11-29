@@ -22,6 +22,11 @@ struct WatchCallView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                // The watch gives this line one line of height, which cut the
+                // caption mid-word ("Connecté sur l'iPhone. Ra…"). Two lines,
+                // and the height the text actually needs.
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             if let problem = call.problem, !call.isActive {
                 Text(problem)
                     .font(.caption2)

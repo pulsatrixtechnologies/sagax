@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ToolResults, TOOL_RESULT_MAX_CHARS, TOOL_RESULT_PREVIEW_CHARS, TOOL_RESULT_TTL_MS } from "./tool-results.ts";
+import { ToolResults, TOOL_RESULT_MAX_CHARS, TOOL_RESULT_PREVIEW_CHARS, TOOL_RESULT_QUERY_MAX_CHARS } from "./tool-results.ts";
 
 const owner = { botId: "a", threadId: "chat" };
 
@@ -34,14 +34,23 @@ describe("temporary agent tool results", () => {
     for (const offset of [-1, 0.5, Infinity, NaN, 10_000]) expect(results.read(owner, saved.id, offset)).toBeNull();
   });
 
-  it("expires without extending retention on read, and restart starts empty", () => {
-    let now = 100;
-    const results = new ToolResults(() => now);
-    const saved = results.save(owner, "temporary");
-    now += TOOL_RESULT_TTL_MS - 1;
-    expect(results.read(owner, saved.id, 0)).not.toBeNull();
-    now++;
+  it("keeps a result for the life of its thread, not for an hour (#5657)", () => {
+    const results = new ToolResults();
+    const saved = results.save(owner, "held while the conversation lives");
+    // Nothing on the entry can expire: retention is the thread, not a clock,
+    // and a read renews nothing because there is nothing to renew.
+    const second = results.save(owner, "second");
+    expect(results.read(owner, saved.id, 0)?.text).toBe("held while the conversation lives");
+    expect(results.read(owner, second.id, 0)?.text).toBe("second");
+    expect(results.read(owner, saved.id, 0)).not.toHaveProperty("expiresAt");
+    // The thread ends: what was held for it goes, its neighbours stay.
+    const sibling = { ...owner, threadId: "other" };
+    const neighbour = results.save(sibling, "sibling thread");
+    expect(results.dropThread(owner.threadId)).toEqual({ dropped: 2 });
     expect(results.read(owner, saved.id, 0)).toBeNull();
+    expect(results.read(sibling, neighbour.id, 0)?.text).toBe("sibling thread");
+    expect(results.dropThread(owner.threadId)).toEqual({ dropped: 0 });
+    // A restart starts empty: this was never another history store.
     expect(new ToolResults().read(owner, saved.id, 0)).toBeNull();
   });
 
@@ -74,5 +83,84 @@ describe("temporary agent tool results", () => {
     const oldest = results.save({ botId: "global", threadId: "old" }, text);
     for (let i = 0; i < 43; i++) results.save({ botId: "global", threadId: String(i) }, text);
     expect(results.read({ botId: "global", threadId: "old" }, oldest.id, 0)).toBeNull();
+  });
+});
+
+/** #5657: the model queries the held result instead of paging it blind. */
+describe("querying a saved result (#5657)", () => {
+  /** Wide enough that one answer needs two pages: 70 x 303 characters. */
+  const roster = { bots: Array.from({ length: 70 }, (_, i) => ({ id: `bot-${i}`, name: `Roster-${i}`, title: "t".repeat(300) })), total: 70 };
+
+  /** An answer, or a test failure naming its refusal. */
+  const asked = (results: ToolResults, id: string, expression: string, offset?: number) => {
+    const out = results.query(owner, id, expression, offset);
+    if (!out) throw new Error(`saved result ${id} was not held for this owner`);
+    if ("refusal" in out) throw new Error(`query refused: ${out.refusal}`);
+    return out;
+  };
+  /** A refusal, or a test failure naming the answer that came instead. */
+  const refused = (results: ToolResults, id: string, expression: string, offset?: number) => {
+    const out = results.query(owner, id, expression, offset);
+    if (!out || !("refusal" in out)) throw new Error(`query answered: ${JSON.stringify(out).slice(0, 160)}`);
+    return out.refusal;
+  };
+
+  it("answers a JMESPath selection with only the part it selected", () => {
+    const results = new ToolResults();
+    const saved = results.save(owner, JSON.stringify(roster));
+    const page = asked(results, saved.id, "bots[0:3].{id: id, name: name}");
+    expect(JSON.parse(page.text)).toEqual([{ id: "bot-0", name: "Roster-0" }, { id: "bot-1", name: "Roster-1" }, { id: "bot-2", name: "Roster-2" }]);
+    expect(page).toMatchObject({ id: saved.id, query: "bots[0:3].{id: id, name: name}", offset: 0, truncated: false });
+    expect(JSON.parse(asked(results, saved.id, "length(bots)").text)).toBe(70);
+    // One narrow query costs the model far less than the preview it replaced.
+    expect(page.text.length).toBeLessThan(results.read(owner, saved.id, 0)!.text.length);
+  });
+
+  it("pages an answer wider than a preview, naming where the next page starts", () => {
+    const results = new ToolResults();
+    const saved = results.save(owner, JSON.stringify(roster));
+    const first = asked(results, saved.id, "bots[].title");
+    expect(first.length).toBeGreaterThan(TOOL_RESULT_PREVIEW_CHARS);
+    expect(first.text.length).toBe(TOOL_RESULT_PREVIEW_CHARS);
+    const rest = asked(results, saved.id, "bots[].title", first.nextOffset);
+    expect(rest.offset).toBe(first.nextOffset);
+    expect(JSON.parse(first.text + rest.text)).toEqual(roster.bots.map((bot) => bot.title));
+    expect(rest.nextOffset).toBe(rest.length);
+    expect(asked(results, saved.id, "bots[].title", rest.length).text).toBe("");
+  });
+
+  it("refuses in words the model can act on", () => {
+    const results = new ToolResults();
+    const json = results.save(owner, JSON.stringify(roster));
+    const prose = results.save(owner, "total 4\ndrwxr-xr-x  12 root root 3840 Nov 29 06:00 work");
+    expect(refused(results, json.id, "bots[?name")).toContain("Invalid JMESPath query");
+    expect(refused(results, json.id, "bots[?name")).toMatch(/is object\{bots, total\}; bots: 70 items\{id, name, title\}/);
+    expect(refused(results, json.id, "missing[].id")).toContain("selected nothing");
+    expect(refused(results, prose.id, "bots[0]")).toContain("is not JSON");
+    expect(refused(results, prose.id, "bots[0]")).toContain("offset");
+    expect(refused(results, json.id, "   ")).toContain("keys(@)");
+    expect(refused(results, json.id, `"${"q".repeat(TOOL_RESULT_QUERY_MAX_CHARS + 1)}"`)).toContain(`${TOOL_RESULT_QUERY_MAX_CHARS} characters`);
+    const wide = asked(results, json.id, "bots[].title");
+    expect(refused(results, json.id, "bots[].title", wide.length + 1)).toContain("past its end");
+  });
+
+  it("scopes a query to the owning bot and conversation, and cannot return a redacted secret", () => {
+    const results = new ToolResults();
+    const secret = `sk-test-${"s".repeat(30)}`;
+    const saved = results.save(owner, JSON.stringify({ token: secret, items: [{ id: 1 }, { id: 2 }] }));
+    expect(results.query({ ...owner, botId: "peer" }, saved.id, "items")).toBeNull();
+    expect(results.query({ ...owner, threadId: "sibling" }, saved.id, "items")).toBeNull();
+    expect(results.query(owner, "r-00000000-0000-4000-8000-000000000009", "items")).toBeNull();
+    const token = asked(results, saved.id, "token");
+    expect(token.text).not.toContain(secret);
+    expect(token.text).toContain("redacted");
+    expect(asked(results, saved.id, "items[].id").text).toBe("[1,2]");
+  });
+
+  it("stops answering a query once its thread is gone", () => {
+    const results = new ToolResults();
+    const saved = results.save(owner, JSON.stringify(roster));
+    expect(results.dropThread(owner.threadId)).toEqual({ dropped: 1 });
+    expect(results.query(owner, saved.id, "length(bots)")).toBeNull();
   });
 });

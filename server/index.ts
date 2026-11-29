@@ -25169,6 +25169,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     ingestHook: (capability, body) => ingestEngineHook(capability as InternalCapability, body),
     saveToolResult: (capability, text, truncated) => toolResults.save(capability, text, truncated),
     readToolResult: (capability, id, offset) => toolResults.read(capability, id, offset),
+    queryToolResult: (capability, id, expression, offset) => toolResults.query(capability, id, expression, offset),
     checkWidget: (turnKey, body) => checkWidgetForTurn(widgetRenderer, widgetCheckAttempts, turnKey, body),
     createCard: ({ bot, threadId, body, authored, proposePage }) => {
       const confidential = store.isConfidentialThread(threadId);
@@ -38002,6 +38003,11 @@ ROUTES.push(createSharedComputersRoutes({
 }));
 
 const toolResults = new ToolResults();
+// A saved result lives for the life of its conversation (D-20261128-017), so
+// the conversation ending is what frees it. Task, room and bot deletion all
+// funnel through the store's own record deletion, so this one listener covers
+// every path; no caller has to remember to clear the cache.
+store.onChange((change) => { if (change.type === "thread.deleted") toolResults.dropThread(change.threadId); });
 // check_widget (server/widgets/widget-check.ts): one warm headless browser for every
 // bot, never started while memory is high, the OOM killer's first pick.
 const widgetRenderer = new WidgetRenderer({

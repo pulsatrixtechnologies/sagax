@@ -21,7 +21,7 @@
 //   - Tool count: 128 (Grok, OpenAI-compat, Groq, Mistral, Cerebras, MiniMax;
 //     same bound as server/drivers/chat-mcp-tools.ts DEFAULT_TOOL_LIMIT)
 //   - Per-server MCP catalog bytes: 1 MiB (CATALOG_BYTES there)
-//   - Agents soft ceiling: 161_000 UTF-8 bytes for a tools/list result.
+//   - Agents soft ceiling: 162_000 UTF-8 bytes for a tools/list result.
 //     Deliberate raise above the ~97 KB baselines that forced description
 //     cuts in #1655, #1649 and #1689. Still far under 1 MiB.
 //     2026-11-06: raised to 160_000 on purpose. message_user / message_person
@@ -30,6 +30,10 @@
 //     to 153_616 bytes; no tool was added without a use. The other profiles
 //     stay under 105 KB and groups mode still lists far less.
 //     2026-11-28 (#5597): 161_000 after same_conversation / webhook_payload_filter.
+//     2026-11-29 (#5657): 162_000 for the query (JMESPath) argument of
+//     tool_result_read, its description trimmed to 592 bytes of the 719 first
+//     drafted. The widest profile sits at 160,953; a big result then costs one
+//     narrow query instead of pages, which is the saving this buys.
 import { COMPACT_CORE_AGENT_TOOL_NAMES } from "./agents-catalog.ts";
 import { isOpenApiTool } from "../mcp/openapi-tools.ts";
 import { BRIDGE_USE_TOOL } from "../../shared/searched-tool-call.ts";
@@ -39,8 +43,10 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
 
 /** Soft UTF-8 byte ceiling for an agents tools/list result (#1703).
  * 2026-11-28 (#5597): raised to 161_000 for same_conversation /
- * webhook_payload_filter on the routine tools (trimmed descriptions first). */
-export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 161_000;
+ * webhook_payload_filter on the routine tools (trimmed descriptions first).
+ * 2026-11-29 (#5657): 162_000 for the query argument of tool_result_read,
+ * description trimmed first, widest profile measured at 160,953. */
+export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 162_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
 export const AGENTS_CATALOG_BUDGET_TOLERANCE = 0.02;

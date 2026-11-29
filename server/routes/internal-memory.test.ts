@@ -28,6 +28,7 @@ function deps(over: Partial<InternalMemoryDeps> = {}): InternalMemoryDeps {
     ingestHook: () => ({ ok: true }),
     saveToolResult: () => ({ id: "r-00000000-0000-4000-8000-000000000001", length: 3 }),
     readToolResult: () => ({ id: "r-1", text: "hi" }),
+    queryToolResult: () => ({ id: "r-1", query: "keys(@)", text: '["bots"]' }),
     checkWidget: async () => ({ status: 200, body: { ok: true } }),
     createCard: () => ({ ok: true, messageId: "m1" }),
     authored: () => undefined,
@@ -160,6 +161,25 @@ describe("createInternalMemoryRoutes", () => {
     });
     await ok.run();
     expect(ok.sent[0]).toEqual({ status: 200, body: { text: "chunk" } });
+  });
+
+  it("GET /api/internal/tool-result queries by JMESPath when query is set (#5657)", async () => {
+    const id = "r-00000000-0000-4000-8000-000000000001";
+    const asked = call(createInternalMemoryRoutes(deps()), { path: "/api/internal/tool-result", method: "GET",
+      url: new URL(`http://local/api/internal/tool-result?id=${id}&offset=0&query=${encodeURIComponent("keys(@)")}`) });
+    await asked.run();
+    expect(asked.sent[0]).toEqual({ status: 200, body: { id: "r-1", query: "keys(@)", text: '["bots"]' } });
+    const refused = createInternalMemoryRoutes(deps({ queryToolResult: () => ({ refusal: "Invalid JMESPath query." }) }));
+    const badRun = call(refused, { path: "/api/internal/tool-result", method: "GET",
+      url: new URL(`http://local/api/internal/tool-result?id=${id}&query=${encodeURIComponent("bots[?name")}`) });
+    await badRun.run();
+    expect(badRun.sent[0]).toEqual({ status: 400, body: { error: "Invalid JMESPath query." } });
+    const gone = createInternalMemoryRoutes(deps({ queryToolResult: () => null }));
+    const goneRun = call(gone, { path: "/api/internal/tool-result", method: "GET",
+      url: new URL(`http://local/api/internal/tool-result?id=${id}&query=keys(@)`) });
+    await goneRun.run();
+    expect(goneRun.sent[0]?.status).toBe(404);
+    expect(JSON.stringify(goneRun.sent[0]?.body)).not.toContain("expired");
   });
 
   it("POST /api/internal/widget-check requires an active turn (401)", async () => {

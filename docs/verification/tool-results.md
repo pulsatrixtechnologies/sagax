@@ -19,14 +19,18 @@ The assertions cover:
 - `list_bots` returns a bounded preview and a real saved-result id.
 - `tool_result_read` pages the missing text without repeating the original
   operation; every fixture profile remains present across the pages.
+- `tool_result_read query` (JMESPath) answers only what it selected: a narrow
+  selection, a `length(...)` count, a paged long answer, and refusals that name
+  the shape of the saved result and a query that would work.
 - The saved result belongs to both the bot and conversation. Another bot or
   sibling thread cannot read it, even with a valid capability of its own.
 - Spoofed conversation ids, unauthenticated requests, oversized writes and
   invalid offsets are refused. Stop revokes the old capability; a fresh turn
-  on the same conversation can still read its unexpired result.
-- Unit/transport checks cover Unicode boundaries, redaction, expiry, cache
-  pressure, missing handles and storage failure. Oversized errors remain
-  errors; success is not turned into failure when caching is unavailable.
+  on the same conversation can still read its retained result.
+- Unit/transport checks cover Unicode boundaries, redaction, retention with the
+  conversation, cache pressure, missing handles and storage failure. Oversized
+  errors remain errors; success is not turned into failure when caching is
+  unavailable.
 
 The test prints a persistent `*.tool-results.json` evidence path next to the
 server log, containing the control commands, preview and read outcome. Raw
@@ -44,12 +48,22 @@ by that timeout. Tool errors keep their error status.
 Saved text uses the existing secret-redaction rules and is capped at 128 Ki
 UTF-16 code units; omitted tails are explicitly marked, never described as
 fully saved. Redaction is best-effort, not a guarantee that arbitrary sensitive
-prose can be recognized. Results expire after one hour without read-based
-renewal, on app restart, or earlier under cache pressure. They are ephemeral,
-not another persistent history/backup store. The cache holds at most 128
-entries and 16 MiB of UTF-8 text total, with at most 16 entries and 2 MiB per
-bot/conversation; expired entries are swept on access. JavaScript string memory
-and bookkeeping can exceed the UTF-8 accounting size, but remain bounded.
+prose can be recognized. A saved result lives for the life of the conversation
+that made it (D-20261128-017): no clock expiry, and nothing to renew. It goes
+when that conversation is deleted or made confidential, on app restart, or
+earlier under cache pressure. They are ephemeral, not another persistent
+history/backup store. The cache holds at most 128 entries and 16 MiB of UTF-8
+text total, with at most 16 entries and 2 MiB per bot/conversation; entries
+past those bounds go oldest-first. JavaScript string memory and bookkeeping can
+exceed the UTF-8 accounting size, but remain bounded.
+
+A saved result that reads as JSON answers a JMESPath query (`tool_result_read`
+with `query`), the same query language that reads a connector's result handle
+(`server/mcp/mcp-shape.ts`). The query is re-run against the saved text on each
+call, so only the saved text is held and an answer wider than one page is
+walked with `offset`. A text that is not JSON says so and points back at
+`offset`. Query text is bounded at 2,000 characters, like the saved text bound
+above an input limit rather than a limit on what can be expressed.
 
 External MCP trimming, structured shared-computer results, shell command
 semantics, automatic retries, provider fallback, model/account selection and

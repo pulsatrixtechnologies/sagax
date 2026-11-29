@@ -33,6 +33,9 @@ function makeThreadConfidential(botId: string, threadId: string) {
   // words held for routing keep no copy once the thread is confidential
   host.routableSteers.forgetThread(threadId);
   host.memoryUpkeep.dropThread(threadId);
+  // and what this cache still held of its oversized tool results (the thread
+  // stays, its words do not): server/tools/tool-results.ts
+  host.toolResults.dropThread(threadId);
   void host.scrubThreadDecisions(DATA_DIR, threadId).catch(host.reportBackgroundError);
   // its settled teammate work (runtime.db) keeps no words of it
   host.forgetConfidentialCoordination(threadId);

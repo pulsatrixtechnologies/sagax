@@ -31,6 +31,25 @@ it("redacts before both preview and retention, and admits when the tail is omitt
   expect(save.mock.calls[0]![1]).toBe(true);
 });
 
+it("offers the query route for a whole JSON result, offset for the rest (#5657)", async () => {
+  const roster = JSON.stringify({ bots: Array.from({ length: 300 }, (_, i) => ({ id: `bot-${i}`, title: "t".repeat(120) })) });
+  expect(roster.length).toBeGreaterThan(24_000);
+  const reply = await boundedAgentResult(roster, vi.fn().mockResolvedValue({ id }));
+  expect(reply).toContain("JMESPath");
+  expect(reply).toContain(`tool_result_read with id "${id}" and a JMESPath query`);
+  expect(reply).toContain(`offset ${16_000} pages its raw text`);
+  expect(reply).toContain("stays available for this conversation");
+  expect(reply).not.toContain("expire after one hour");
+  // Plain text is still only pageable, and says so in the same words as before.
+  const shell = await boundedAgentResult(`${"total 4\n"}${"x".repeat(30_000)}`, vi.fn().mockResolvedValue({ id }));
+  expect(shell).not.toContain("JMESPath");
+  expect(shell).toContain(`id "${id}" and offset 16000`);
+  // A document cut at the storage limit is not JSON any more: no query promised.
+  const cut = await boundedAgentResult(`[{"a":"${"y".repeat(TOOL_RESULT_MAX_CHARS * 3)}"}]`, vi.fn().mockResolvedValue({ id }));
+  expect(cut).toContain("remaining tail was omitted");
+  expect(cut).not.toContain("JMESPath");
+});
+
 it.each([null, {}, { id: "bad" }])("does not advertise a missing cache handle: %j", async saved => {
   expect(await boundedAgentResult("x".repeat(30_000), async () => saved)).toContain("could not be saved");
 });

@@ -106,6 +106,29 @@ describe("parseWidgetInput", () => {
     expect(fine).toMatchObject({ min: "2026-01-01", max: "2026-12-31", defaultValue: "2026-06-01" });
   });
 
+  it("rejects rolled-over dates in DatePicker fields (upstream #5091)", () => {
+    // 2026-02-31 rolls to 2026-03-03: should be rejected
+    let root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "bad", defaultValue: "2026-02-31" }] });
+    expect("defaultValue" in root.children![0]).toBe(false);
+    // 2026-04-31 rolls to 2026-05-01: should be rejected
+    root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "bad", defaultValue: "2026-04-31" }] });
+    expect("defaultValue" in root.children![0]).toBe(false);
+    // 2023-02-29 (non-leap year) rolls to 2023-03-01: should be rejected
+    root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "bad", defaultValue: "2023-02-29" }] });
+    expect("defaultValue" in root.children![0]).toBe(false);
+    // 2024-02-29 (leap year) is valid: should be kept
+    root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "good", defaultValue: "2024-02-29" }] });
+    expect(root.children![0]).toMatchObject({ name: "good", defaultValue: "2024-02-29" });
+    // 2026-02-28 is fine: should be kept
+    root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "fine", defaultValue: "2026-02-28" }] });
+    expect(root.children![0]).toMatchObject({ name: "fine", defaultValue: "2026-02-28" });
+    // min/max also reject rolled-over dates
+    root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "min", min: "2026-02-31", defaultValue: "2026-06-01" }] });
+    expect("min" in root.children![0]).toBe(false);
+    root = parsed({ type: "Card", children: [{ type: "DatePicker", name: "max", max: "2026-02-31", defaultValue: "2026-06-01" }] });
+    expect("max" in root.children![0]).toBe(false);
+  });
+
   it("refuses with the path of the problem", () => {
     expect(refusal(null)).toBe("widget: must be an object with a type.");
     expect(refusal("not json")).toBe("widget: must be a JSON object, not text.");

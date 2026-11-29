@@ -23,6 +23,7 @@ import { cacheUntilConfigChanges,
   localVmIdleTimeoutMinutes,
   localVmMaxInstances,
   localVmMode,
+  localVmResources,
   parseConfigPatch,
   parseStoredConfig,
   persistableInstanceConfigs,
@@ -747,6 +748,21 @@ describe("configuration boundaries", () => {
 
   it.each(["one-per-bot", "windows", 1, null])("rejects an invalid Local VM mode: %j", (mode) => {
     expect(() => parseConfigPatch({ localVm: { mode } })).toThrow("localVm.mode");
+  });
+
+  it("defaults Local VM memory and CPUs, and accepts a bounded override", () => {
+    expect(localVmResources({})).toEqual({ memoryGb: 4, cpus: 2 });
+    expect(localVmResources({ localVm: { mode: "shared" } })).toEqual({ memoryGb: 4, cpus: 2 });
+    expect(parseConfigPatch({ localVm: { memoryGb: 8, cpus: 4 } })).toEqual({ localVm: { memoryGb: 8, cpus: 4 } });
+    expect(localVmResources({ localVm: { memoryGb: 8, cpus: 4 } })).toEqual({ memoryGb: 8, cpus: 4 });
+  });
+
+  it.each([1, 129, 2.5, "4", null])("rejects an invalid Local VM memoryGb: %j", (memoryGb) => {
+    expect(() => parseConfigPatch({ localVm: { memoryGb } })).toThrow("localVm.memoryGb");
+  });
+
+  it.each([0, 65, 2.5, "2", null])("rejects an invalid Local VM cpus: %j", (cpus) => {
+    expect(() => parseConfigPatch({ localVm: { cpus } })).toThrow("localVm.cpus");
   });
 });
 

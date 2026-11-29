@@ -20089,7 +20089,16 @@
       "botProfile.instructions.pill.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
       "botProfile.instructions.pill.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
       "botProfile.instructions.sets": "99235fc7d64ad65cc8c99cf083ef30238e2124a1fa4ae000c60be41156c8d747",
-      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77"
+      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77",
+      "chat.watchScreen": "a71e757324467ccfe2ae90f483fd759eff5378e6afcfcce4c620de929b3f2dd8",
+      "chat.watchScreenHint": "68f4bf62848c8540e13fc9618af386d2d5b00cd77555ef8c8e39e0babffc3a65",
+      "vm.resources.detail": "ddce53f1f5a16f928d2862a2d57e4ac73d48e6caeb3e9d88abbb31fe63a638d3",
+      "vm.resources.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
+      "vm.resources.cpus": "c3f194159e0a6ae44841c52fd013c05f77f462e218c859ee015aafbc61cd97dc",
+      "vm.resources.gb": "b4043b0b8297e379bc559ab33b6ae9c7a9b4ef6519d3baee53270f0c0dd3d960",
+      "vm.resources.cores": "f664a2d346d8cfef90e3f4819a5c2454f03a68993f28f2bb4773039f6f08762e",
+      "vm.resources.range": "55ba5243fb6e37b6d58d7ff163186967d1e4121fd2d93b5feb8dc0906645b4ed",
+      "vm.resources.error": "21cf4ba9b59d4e8c4ee24e9da519e87e2fb7f3b89e222ac1bceba148dc79fa75"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

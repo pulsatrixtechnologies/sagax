@@ -17,6 +17,14 @@ import { settledFileCache, settledFileStamp } from "./settled-file.ts";
 import { applyStoredEngineEnv } from "./engines/engine-api-keys.ts";
 import { migrateConfigPlaintextKeys, readOnboardingEngineKey } from "./engines/onboarding-engine-key.ts";
 import { withoutComputerEngine } from "./computer/computer-engine-removal.ts";
+import {
+  DEFAULT_DESKTOP_RESOURCES,
+  MAX_DESKTOP_CPUS,
+  MAX_DESKTOP_MEMORY_GB,
+  MIN_DESKTOP_CPUS,
+  MIN_DESKTOP_MEMORY_GB,
+  type DesktopResources,
+} from "./computer/container-limits.ts";
 import { newBotDefaultsSchema, type NewBotDefaults } from "./bots/new-bot-defaults.ts";
 import { loopDetectorConfigSchema, type LoopDetectorConfig } from "./safety/loop-detector.ts";
 import { loopGuardConfigSchema, type LoopGuardConfig } from "./host/loop-guard.ts";
@@ -71,6 +79,15 @@ export const MAX_LOCAL_VM_MAX_INSTANCES = 8;
 export const DEFAULT_LOCAL_VM_IDLE_TIMEOUT_MINUTES = 10;
 export const MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES = 5;
 export const MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES = 1_440;
+
+export {
+  DEFAULT_DESKTOP_RESOURCES,
+  MAX_DESKTOP_CPUS,
+  MAX_DESKTOP_MEMORY_GB,
+  MIN_DESKTOP_CPUS,
+  MIN_DESKTOP_MEMORY_GB,
+  type DesktopResources,
+};
 
 export function isValidSshAlias(value: unknown): value is string {
   return typeof value === "string" && SSH_ALIAS.test(value);
@@ -160,6 +177,10 @@ const localVmConfigSchema = z.object({
     .min(MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES)
     .max(MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES)
     .optional(),
+  /** Each desktop's memory limit in GiB, with no swap beyond it; 4 when unset. New desktops take a change; on Docker and Podman a stopped one takes it when it next starts. */
+  memoryGb: z.number().int().min(MIN_DESKTOP_MEMORY_GB).max(MAX_DESKTOP_MEMORY_GB).optional(),
+  /** Each desktop's CPU limit; 2 when unset. Docker refuses more CPUs than its engine has. */
+  cpus: z.number().int().min(MIN_DESKTOP_CPUS).max(MAX_DESKTOP_CPUS).optional(),
 });
 /** A named, shareable browser session ("Work", "Client A"). The id names a
  * durable Electron partition; user-controlled characters never reach it. */
@@ -988,7 +1009,7 @@ export interface AppConfig extends HelperConfig {
   /** Shared preserves the historical singleton. Per-bot gives every bot a
    * separate container, durable workspace, viewer and lease. Pool runs N
    * seats shared by all conversations, with per-thread affinity (#1654). */
-  localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number };
+  localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; memoryGb?: number; cpus?: number };
   /** Opt-in product experiments. Every flag defaults to disabled. */
   features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; autoRecall?: boolean; routinesInConversation?: boolean; templates?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; roomMemoryCapture?: boolean; connectedApps?: boolean };
   /** First-run progress; see onboardingConfigSchema. */
@@ -1255,6 +1276,13 @@ export function localVmMaxInstances(cfg: AppConfig): number {
 
 export function localVmIdleTimeoutMinutes(cfg: AppConfig): number {
   return cfg.localVm?.idleTimeoutMinutes ?? DEFAULT_LOCAL_VM_IDLE_TIMEOUT_MINUTES;
+}
+
+export function localVmResources(cfg: AppConfig): DesktopResources {
+  return {
+    memoryGb: cfg.localVm?.memoryGb ?? DEFAULT_DESKTOP_RESOURCES.memoryGb,
+    cpus: cfg.localVm?.cpus ?? DEFAULT_DESKTOP_RESOURCES.cpus,
+  };
 }
 
 /** On by default; only an explicit `false` (the Settings toggle, or a legacy

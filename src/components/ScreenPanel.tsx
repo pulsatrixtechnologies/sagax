@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { CIRCLE_ICON } from "@/lib/circle-button";
 import { activePlace, type ScreenPlace } from "@/lib/screen-places";
-import { setScreenPanelOpen, SCREEN_PANEL_DEFAULT_WIDTH, SCREEN_PANEL_MAX_WIDTH, SCREEN_PANEL_MIN_WIDTH, SCREEN_PANEL_WIDTH_KEY } from "@/lib/screen-panel";
+import { setScreenPanelOpen, takeScreenPanelPlace, SCREEN_PANEL_DEFAULT_WIDTH, SCREEN_PANEL_MAX_WIDTH, SCREEN_PANEL_MIN_WIDTH, SCREEN_PANEL_WIDTH_KEY } from "@/lib/screen-panel";
 import { useStore, type Bot } from "@/state/store";
 import { BrowserPanel, type BrowserDescriber } from "./BrowserPanel";
 import { ScreenMarksBar, ScreenMarksOverlay, useScreenMarks } from "./ScreenMarks";
@@ -54,7 +54,8 @@ const loose = (target: EventTarget | null) => !(target instanceof Element) || ta
 export function ScreenPanel({ bot, artifact }: { bot: Bot; artifact?: ScreenPanelArtifactSlot | null }) {
   const panel = useDockedPanelWidth(SCREEN_BOUNDS);
   const found = useScreenPlaces(bot);
-  const [picked, setPicked] = useState<ScreenPlace | null>(null);
+  // Watch (and similar openers) may ask for a tab once; take it on first paint.
+  const [picked, setPicked] = useState<ScreenPlace | null>(() => takeScreenPanelPlace());
   const place = activePlace(found.places, picked);
   const [control, setControl] = useState(false);
   const title = artifact ? artifact.title : t(PLACE_TITLE[place], { name: bot.name });

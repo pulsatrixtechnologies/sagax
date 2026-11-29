@@ -284,6 +284,7 @@ import {
   localVmIdleTimeoutMinutes,
   localVmMaxInstances,
   localVmMode,
+  localVmResources,
   parseConfigPatch,
   roomTurnTimeoutMinutes,
   mcpCallTimeoutMinutes,
@@ -3686,7 +3687,10 @@ bindLeafHost({
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
   get connectorPrincipalFor() { return connectorPrincipalFor; },
-  get containerComputerAction() { return containerComputerAction; },
+  get containerComputerAction() {
+    return ((action, runner, platform, target) =>
+      containerComputerAction(action, runner, platform, target, localVmResources(cfg))) as typeof containerComputerAction;
+  },
   get containerComputerExists() { return containerComputerExists; },
   get containerComputerFrame() { return containerComputerFrame; },
   get containerComputerMcp() { return containerComputerMcp; },
@@ -19426,7 +19430,7 @@ const localVmAuto = DESKTOP_MANAGED && IDENTITY.kind !== "perspicax" && !process
     prepareImage: async () => {
       if (localVmImageBusy || localVmModeChangeBusy) throw new Error("another Local VM setup action is still running");
       localVmImageBusy = true;
-      try { return await containerComputerAction("pull", undefined, undefined, SHARED_LOCAL_VM_TARGET); } finally { localVmImageBusy = false; }
+      try { return await containerComputerAction("pull", undefined, undefined, SHARED_LOCAL_VM_TARGET, localVmResources(cfg)); } finally { localVmImageBusy = false; }
     },
     create: () => localVmAutoLifecycle("run"),
     start: () => localVmAutoLifecycle("start"),
@@ -26848,7 +26852,7 @@ ROUTES.push(createLocalComputerAutoRoutes({
     const status = await containerComputerStatus(undefined, undefined, target);
     // A container Sagax did not create is left alone.
     if (status.container === "missing" || !status.managed) return;
-    await containerComputerAction("remove", undefined, undefined, target);
+    await containerComputerAction("remove", undefined, undefined, target, localVmResources(cfg));
     localVmIdleFor(target).cancel();
   },
   sharedPayload: (auth) => localVmPayload(SHARED_LOCAL_VM_TARGET, auth)
@@ -37514,7 +37518,7 @@ ROUTES.push(createLocalComputerRoutes({
     if (action === "pull") localVmImageBusy = true;
     else localVmLifecycleBusy.add(SHARED_LOCAL_VM_TARGET.key);
     try {
-      const status = await containerComputerAction(action, undefined, undefined, SHARED_LOCAL_VM_TARGET);
+      const status = await containerComputerAction(action, undefined, undefined, SHARED_LOCAL_VM_TARGET, localVmResources(cfg));
       if (action === "run" || action === "start") {
         localVmSeen.add(SHARED_LOCAL_VM_TARGET.key);
       }
@@ -37571,7 +37575,7 @@ ROUTES.push(createLocalComputerRoutes({
           }
         }
       }
-      const status = await containerComputerAction(action, undefined, undefined, target);
+      const status = await containerComputerAction(action, undefined, undefined, target, localVmResources(cfg));
       if (action === "run" || action === "start") {
         localVmSeen.add(target.key);
       }

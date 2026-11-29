@@ -269,7 +269,7 @@ final class DesktopSidebarUITests: XCTestCase {
         XCTAssertTrue(tools.waitForExistence(timeout: 10), "Tools in the account menu")
         tools.tap()
         XCTAssertTrue(app.buttons["Team map"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Automations"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Routines"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Browse Bots"].firstMatch.exists, "Templates is experimental")
 
         try api("PUT", "/api/config", ["features": ["connectedApps": true, "templates": true]])

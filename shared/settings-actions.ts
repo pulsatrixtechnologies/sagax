@@ -610,7 +610,7 @@ add({
   write: (ids, v) => v === false ? { method: "POST", path: `/api/bots/${enc(ids.botId!)}/interrupt`, body: { threadId: ids.target } } : "value is false: it stops the running turn. A turn starts with a message, never from here.",
 });
 
-// ── routine (PATCH /api/routines/:id, Automations) ────────────────────
+// ── routine (PATCH /api/routines/:id, Routines) ────────────────────
 function routineField(key: string, field: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
   add({
     key, family: "routine", target: "routine", label, where, value,
@@ -619,20 +619,20 @@ function routineField(key: string, field: string, value: SettingValue, label: st
     ...(classes ? { classes } : {}),
   });
 }
-routineField("routine.name", "name", "string", "Name", "Automations > routine");
-routineField("routine.prompt", "prompt", "text", "Instructions", "Automations > routine");
-routineField("routine.schedule", "schedule", "object", "Schedule ({type: once|daily|cron|interval, ...})", "Automations > routine > Schedule");
-routineField("routine.model", "model", "string?", "Model for routine runs (null follows the bot)", "Automations > routine > Model");
-routineField("routine.effort", "effort", "string?", "Reasoning effort for routine runs (null follows the bot)", "Automations > routine > Effort");
-routineField("routine.enabled", "enabled", "boolean", "On or off", "Bot panel > Details > Routines; Automations");
-routineField("routine.engine", "runOn", "enum:maus|cloud", "Where it runs", "Automations > routine > Runs on");
-routineField("routine.bot", "botId", "string", "Bot that runs it", "Automations > routine > Bot");
-routineField("routine.room", "groupId", "string?", "Room of a room routine", "Automations > routine > Target");
-routineField("routine.timeoutMinutes", "timeoutMinutes", "number?", "Time limit", "Automations > routine > Advanced");
-routineField("routine.overlap", "overlap", "enum:skip|queue", "When a run is still going", "Automations > routine > Advanced");
-routineField("routine.onlyWhenPresent", "onlyWhenPresent", "boolean", "Only when present", "Automations > routine > Advanced");
-routineField("routine.deleteWhenFinished", "deleteWhenFinished", "boolean", "Delete once finished", "Automations > routine > Advanced");
-routineField("routine.autoPauseAfter", "autoPauseAfter", "number?", "Pause after this many failures in a row (0 never, null the default 5)", "Automations > routine > Advanced");
+routineField("routine.name", "name", "string", "Name", "Routines > routine");
+routineField("routine.prompt", "prompt", "text", "Instructions", "Routines > routine");
+routineField("routine.schedule", "schedule", "object", "Schedule ({type: once|daily|cron|interval, ...})", "Routines > routine > Schedule");
+routineField("routine.model", "model", "string?", "Model for routine runs (null follows the bot)", "Routines > routine > Model");
+routineField("routine.effort", "effort", "string?", "Reasoning effort for routine runs (null follows the bot)", "Routines > routine > Effort");
+routineField("routine.enabled", "enabled", "boolean", "On or off", "Bot panel > Details > Routines; Routines");
+routineField("routine.engine", "runOn", "enum:maus|cloud", "Where it runs", "Routines > routine > Runs on");
+routineField("routine.bot", "botId", "string", "Bot that runs it", "Routines > routine > Bot");
+routineField("routine.room", "groupId", "string?", "Room of a room routine", "Routines > routine > Target");
+routineField("routine.timeoutMinutes", "timeoutMinutes", "number?", "Time limit", "Routines > routine > Advanced");
+routineField("routine.overlap", "overlap", "enum:skip|queue", "When a run is still going", "Routines > routine > Advanced");
+routineField("routine.onlyWhenPresent", "onlyWhenPresent", "boolean", "Only when present", "Routines > routine > Advanced");
+routineField("routine.deleteWhenFinished", "deleteWhenFinished", "boolean", "Delete once finished", "Routines > routine > Advanced");
+routineField("routine.autoPauseAfter", "autoPauseAfter", "number?", "Pause after this many failures in a row (0 never, null the default 5)", "Routines > routine > Advanced");
 // 2026-10-28 the folder of its bot's Routines list (shared/routine-folders.ts).
 routineField("routine.folder", "folder", "string?", "Folder in the bot's Routines list (null: no folder)", "Bot panel > Details > Routines > row menu > Move to folder");
 // #1996: the Requirements "Needs its computer" box; the handler keeps the
@@ -640,20 +640,20 @@ routineField("routine.folder", "folder", "string?", "Folder in the bot's Routine
 add({
   key: "routine.requiresComputer", family: "routine", target: "routine", value: "boolean",
   label: "Needs its computer: the pre-run check waits for the bot's computer to be online (true), or not (false); skills and MCP requirements stay",
-  where: "Automations > routine > Requirements",
+  where: "Routines > routine > Requirements",
   read: () => ({ path: "/api/routines", list: "routines", match: "id", field: "requires" }),
   write: (ids) => ({ method: "PATCH", path: `/api/routines/${enc(ids.target!)}`, body: { requires: null } }),
 });
-routineField("routine.runAs", "runAs", "string", "Runs as (a person)", "Automations > routine > Runs as", always("others"));
+routineField("routine.runAs", "runAs", "string", "Runs as (a person)", "Routines > routine > Runs as", always("others"));
 // 2026-10-26 run only when something changes (shared/routine-watch.ts). A
 // watch command runs on each check with no card: what runs without asking
 // grows (rule-change), so it follows the speaking bot's own level.
 const watchCommandClasses = (v: unknown): SettingClass[] =>
   (v as { kind?: unknown; source?: { type?: unknown } } | null)?.kind === "watch" && (v as { source?: { type?: unknown } }).source?.type === "command" ? ["rule-change"] : ["own"];
-routineField("routine.precheck", "precheck", "object?", "Run only when something changes ({kind: watch, source: {type: files, path} | {type: command, command} | {type: tool, tool, args}, condition?, wakeOn?, track?, firstRun?, whenAsleep?}; null: every due time)", "Automations > routine > Only when something changes", watchCommandClasses);
+routineField("routine.precheck", "precheck", "object?", "Run only when something changes ({kind: watch, source: {type: files, path} | {type: command, command} | {type: tool, tool, args}, condition?, wakeOn?, track?, firstRun?, whenAsleep?}; null: every due time)", "Routines > routine > Only when something changes", watchCommandClasses);
 add({
   key: "routine.create", family: "routine", target: "none", value: "object",
-  label: "New routine ({name, prompt, botId, schedule, ...})", where: "Automations > New routine",
+  label: "New routine ({name, prompt, botId, schedule, ...})", where: "Routines > New routine",
   write: (_ids, v) => ({ method: "POST", path: "/api/routines", body: v }),
   classes: (v) => (v as { runAs?: unknown } | null)?.runAs !== undefined ? ["others"] : watchCommandClasses((v as { precheck?: unknown } | null)?.precheck),
 });
@@ -682,20 +682,20 @@ add({
   classes: always("secret"),
 });
 add({
-  key: "routine.run", family: "routine", target: "routine", value: "boolean", label: "Run now (true)", where: "Automations > routine > Run now",
+  key: "routine.run", family: "routine", target: "routine", value: "boolean", label: "Run now (true)", where: "Routines > routine > Run now",
   write: (ids, v) => v === true ? { method: "POST", path: `/api/routines/${enc(ids.target!)}/run` } : "value is true.",
 });
 // 2026-10-29: every routine of a bot, a page at a time (a bot read back 3 of
 // its 23 routines: shared/routine-listing.ts), and several at once
 add({
   key: "routine.list", family: "routine", target: "bot", value: "object",
-  label: "A bot's routines, a page at a time (get; value {offset?, limit?, folder?}; nextOffset gives the next page; routine.prompt reads one whole)", where: "Bot panel > Details > Routines; Automations",
+  label: "A bot's routines, a page at a time (get; value {offset?, limit?, folder?}; nextOffset gives the next page; routine.prompt reads one whole)", where: "Bot panel > Details > Routines; Routines",
   read: (ids, arg) => ({ path: "/api/routines", query: { botId: ids.target! }, field: "routines", shape: (v) => Array.isArray(v) ? pageRoutines(v, arg) : v }),
   write: () => "routine.list is read only: routine.bulk turns several on or off or deletes them, routine.<setting> changes one.",
 });
 add({
   key: "routine.bulk", family: "routine", target: "bot", value: "object",
-  label: "Several routines of a bot at once ({ids: [routine ids] or \"all\", enabled: true|false} or {ids, delete: true})", where: "Bot panel > Details > Routines; Automations",
+  label: "Several routines of a bot at once ({ids: [routine ids] or \"all\", enabled: true|false} or {ids, delete: true})", where: "Bot panel > Details > Routines; Routines",
   // get: the same pages as routine.list, to pick the ids
   read: (ids, arg) => ({ path: "/api/routines", query: { botId: ids.target! }, field: "routines", shape: (v) => Array.isArray(v) ? pageRoutines(v, arg) : v }),
   write: (ids, v) => {

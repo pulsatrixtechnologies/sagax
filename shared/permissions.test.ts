@@ -68,6 +68,19 @@ describe("the permission catalogue", () => {
     }
   });
 
+  // D-20261117-092: the page and sidebar say Routines, never Automations / Automatisations.
+  it("names the routines page Routines in every permission description (D-20261117-092)", () => {
+    for (const entry of PERMISSIONS.filter((row) => row.group === "routines")) {
+      expect(entry.description.en, entry.key).not.toMatch(/Automations/i);
+      expect(entry.description.fr, entry.key).not.toMatch(/Automatisations/i);
+      if (/page/i.test(entry.description.en) || /page/i.test(entry.description.fr)) {
+        expect(entry.description.en, entry.key).toMatch(/Routines page/);
+        expect(entry.description.fr, entry.key).toMatch(/page Routines/);
+      }
+    }
+    expect(PERMISSION_GROUPS.find((group) => group.id === "routines")?.label).toEqual({ en: "Routines", fr: "Routines" });
+  });
+
   it("has the routine scope keys: read side off by default, never admin-only, an older list without them still reads", () => {
     for (const key of ["routines.viewTeam", "routines.viewAll", "routines.runNowAny", "routines.runAsAnyone"] as const) {
       expect(isPermissionKey(key), key).toBe(true);

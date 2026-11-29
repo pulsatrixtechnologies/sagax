@@ -7491,18 +7491,18 @@
         }
       }
     },
-    "A routine’s webhook is managed in that routine; a webhook of its own, in Automations.": {
+    "A routine’s webhook is managed in that routine; a webhook of its own, in Routines.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A routine’s webhook is managed in that routine; a webhook of its own, in Automations."
+            "value": "A routine’s webhook is managed in that routine; a webhook of its own, in Routines."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le webhook d’une routine se gère dans cette routine ; un webhook autonome, dans Automatisations."
+            "value": "Le webhook d’une routine se gère dans cette routine ; un webhook autonome, dans Routines."
           }
         },
         "pt-BR": {
@@ -15174,13 +15174,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automations"
+            "value": "Routines"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisations"
+            "value": "Routines"
           }
         },
         "pt-BR": {
@@ -15191,12 +15191,12 @@
         }
       }
     },
-    "Automations. Bots that run on a schedule, or when a webhook calls. Let's open it.": {
+    "Routines. Bots that run on a schedule, or when a webhook calls. Let's open it.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisations. Des bots qui s'exécutent à l'horaire, ou quand un webhook les appelle. Ouvrons-les."
+            "value": "Routines. Des bots qui s'exécutent à l'horaire, ou quand un webhook les appelle. Ouvrons-les."
           }
         }
       }
@@ -56097,12 +56097,12 @@
         }
       }
     },
-    "The foot of the sidebar: your avatar opens Team map, Automations, Browse Bots and your settings. The Connect Apps pill sits right beside it.": {
+    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le pied de la barre latérale : ton avatar ouvre la Carte de l’équipe, les Automatisations, Parcourir les bots et tes réglages. La pilule Connecter des apps est juste à côté."
+            "value": "Le pied de la barre latérale : ton avatar ouvre la Carte de l’équipe, les Routines, Parcourir les bots et tes réglages. La pilule Connecter des apps est juste à côté."
           }
         }
       }
@@ -59299,13 +59299,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open in Automations"
+            "value": "Open in Routines"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir dans Automatisations"
+            "value": "Ouvrir dans Routines"
           }
         },
         "pt-BR": {

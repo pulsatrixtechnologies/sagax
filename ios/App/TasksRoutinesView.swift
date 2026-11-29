@@ -247,12 +247,12 @@ struct TasksRoutinesView: View {
         }
     }
 
-    /// One row: "Automations" (› Run logs), List | Calendar and, in the
+    /// One row: "Routines" (› Run logs), List | Calendar and, in the
     /// calendar, ‹ Today › and the range; on the right Filters, ☰ and New.
     private var desktopHeader: some View {
         DesktopContentPageHeader(
             icon: .calendarDays,
-            title: "Automations",
+            title: "Routines",
             section: section == .logs ? "Run logs" : nil,
             primary: { fit in AnyView(desktopPrimary(fit)) },
             actions: { fit in AnyView(desktopActions(fit)) },
@@ -642,7 +642,7 @@ struct TasksRoutinesView: View {
                 .transition(.move(edge: .trailing))
             }
         }
-        .navigationTitle(automations ? "Automations" : "Threads & Routines")
+        .navigationTitle(automations ? "Routines" : "Threads & Routines")
         .toolbar(desktop ? .hidden : .automatic, for: .navigationBar)
         .modifier(LogsSearch(active: section == .logs && !desktop, query: $query, limit: $logLimit))
         .toolbar {

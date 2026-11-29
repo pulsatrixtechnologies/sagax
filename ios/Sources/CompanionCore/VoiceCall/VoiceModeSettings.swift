@@ -13,8 +13,8 @@ public struct VoiceModeLanguage: Hashable, Sendable {
 }
 
 public struct VoiceModeSettings: Codable, Equatable, Sendable {
-    /// An xAI voice id; "" is Not set (xAI's default voice). In a view for
-    /// one bot (`forBot`), the voice of that bot's provider.
+    /// An xAI voice id; "" is Not set (falls back to ara on the wire). In a
+    /// view for one bot (`forBot`), the voice of that bot's provider.
     public var voice: String
     public var speed: Double
     public var language: String
@@ -28,7 +28,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
     /// The bot this view was made for (`forBot`), never stored.
     public var resolvedFor: String?
 
-    public init(voice: String = "", speed: Double = 1, language: String = "auto", extraJSON: String = "") {
+    public init(voice: String = "ara", speed: Double = 1, language: String = "auto", extraJSON: String = "") {
         self.voice = voice
         self.speed = speed
         self.language = language
@@ -158,9 +158,9 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
 
     public static let storageKey = "omb.voiceMode.v1"
     public static let `default` = VoiceModeSettings()
-    public static let speeds: [Double] = [0.75, 1, 1.25, 1.5]
+    public static let speeds: [Double] = [0.75, 1, 1.25, 1.5, 2]
     public static let minSpeed = 0.7
-    public static let maxSpeed = 1.5
+    public static let maxSpeed = 2.0
 
     /// The languages the panel offers, in the desktop's order.
     public static let languages: [VoiceModeLanguage] = [

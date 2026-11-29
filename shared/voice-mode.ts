@@ -31,10 +31,10 @@ import {
  * (shared/user-preferences.ts). */
 export const VOICE_MODE_STORAGE_KEY = "omb.voiceMode.v1";
 
-/** xAI accepts a speed multiplier from 0.7 to 1.5 (TTS `speed`). */
-export const VOICE_MODE_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+/** Call speed picker (reference voice UX): 0.75x … 2x. TTS providers may clamp. */
+export const VOICE_MODE_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 export const VOICE_MODE_MIN_SPEED = 0.7;
-export const VOICE_MODE_MAX_SPEED = 1.5;
+export const VOICE_MODE_MAX_SPEED = 2;
 
 /** The longest text one speak request takes (the client sends utterances). */
 export const VOICE_MODE_MAX_TEXT = 500;
@@ -160,7 +160,7 @@ export function stripFillers(text: string): string {
 }
 
 export interface VoiceModeSettings {
-  /** An xAI voice id; "" is Not set (xAI's default voice). */
+  /** An xAI voice id; "" is Not set (falls back to ara on the wire). */
   voice: string;
   speed: number;
   language: string;
@@ -174,7 +174,8 @@ export interface VoiceModeSettings {
   bots?: Record<string, BotVoiceChoice>;
 }
 
-export const DEFAULT_VOICE_MODE_SETTINGS: VoiceModeSettings = { voice: "", speed: 1, language: "auto" };
+/** Default voice is ara when the xAI catalogue applies (reference voice UX). */
+export const DEFAULT_VOICE_MODE_SETTINGS: VoiceModeSettings = { voice: "ara", speed: 1, language: "auto" };
 
 /** One-time seed for an installation's older voice choice. A saved personal
  * preference always wins. Keys stay in the provider store. */

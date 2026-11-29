@@ -328,6 +328,45 @@ function checkSpec(spec: OmbChartSpec): void {
  * y, an optional series. A categorical x folds to the top N; a numeric x
  * bins; a temporal x buckets — or, for a line/area of a raw numeric y with
  * neither agg nor timeUnit, M4-downsamples instead of aggregating. */
+/** The kept CTE (the top N categories by the chart's own measure) and the
+ * label of the folded tail. A real category can be called "other", so the
+ * tail takes the first label of that family nothing else uses: "other", else
+ * "other (2)", "other (3)". At most n labels are kept, so n + 1 candidates
+ * always leave one free. */
+function topNCtes(xExpr: string, measureExpr: string, n: number): Cte[] {
+  return [
+    {
+      name: "kept",
+      body: `
+  SELECT ${xExpr} AS x
+  FROM src
+  GROUP BY ALL
+  ORDER BY ${measureExpr} DESC NULLS LAST, x
+  LIMIT ${n}
+`,
+    },
+    {
+      name: "other_bucket",
+      body: `
+  SELECT label
+  FROM (
+    SELECT i, CASE WHEN i = 0 THEN 'other' ELSE 'other (' || CAST(i + 1 AS VARCHAR) || ')' END AS label
+    FROM range(${n + 1}) candidates(i)
+  ) labels
+  WHERE NOT EXISTS (SELECT 1 FROM kept WHERE x = label)
+  ORDER BY i
+  LIMIT 1
+`,
+    },
+  ];
+}
+
+/** Fold everything outside the kept ones onto the tail's label. `IN
+ * (subquery)` is NULL for a NULL category, so NULL joins the tail. */
+function foldToOther(xExpr: string): string {
+  return `CASE WHEN ${xExpr} IN (SELECT x FROM kept) THEN ${xExpr} ELSE (SELECT label FROM other_bucket) END`;
+}
+
 function planCartesian(spec: OmbChartSpec, x: Resolved, y: Resolved | undefined, color: Resolved | undefined): Plan {
   const bars = spec.type === "bar" || spec.type === "histogram";
   const mark = bars ? "bar" : spec.type;
@@ -342,21 +381,11 @@ function planCartesian(spec: OmbChartSpec, x: Resolved, y: Resolved | undefined,
   let xExpr = dim.expr;
   let reduction = dim.reduction;
   if (x.cls === "categorical" || x.cls === "boolean") {
-    // Top N by the measure, the rest (and NULL) as "other". `IN (subquery)`
-    // is NULL for a NULL category, so NULL lands in "other" with the tail.
+    // Top N by the measure; the rest (and NULL) fold onto one spare label.
     const n = spec.limit ?? TOP_N_DEFAULT;
-    ctes.push({
-      name: "kept",
-      body: `
-  SELECT ${xExpr} AS x
-  FROM src
-  GROUP BY ALL
-  ORDER BY ${m.expr} DESC NULLS LAST, x
-  LIMIT ${n}
-`,
-    });
-    xExpr = `CASE WHEN ${xExpr} IN (SELECT x FROM kept) THEN ${xExpr} ELSE 'other' END`;
-    reduction = { method: "topN", note: `top ${n} of ${x.column.name} by ${m.title}, the rest as "other"` };
+    ctes.push(...topNCtes(xExpr, m.expr, n));
+    xExpr = foldToOther(xExpr);
+    reduction = { method: "topN", note: `top ${n} of ${x.column.name} by ${m.title}, the rest folded together` };
   }
 
   const selects = [`${xExpr} AS x`];
@@ -443,19 +472,8 @@ function planPie(spec: OmbChartSpec, x: Resolved, y: Resolved | undefined): Plan
   const m = measure(spec, y);
   const n = spec.limit ?? TOP_N_DEFAULT;
   const xExpr = `CAST(${x.id} AS VARCHAR)`;
-  const ctes: Cte[] = [
-    {
-      name: "kept",
-      body: `
-  SELECT ${xExpr} AS x
-  FROM src
-  GROUP BY ALL
-  ORDER BY ${m.expr} DESC NULLS LAST, x
-  LIMIT ${n}
-`,
-    },
-  ];
-  const folded = `CASE WHEN ${xExpr} IN (SELECT x FROM kept) THEN ${xExpr} ELSE 'other' END`;
+  const ctes = topNCtes(xExpr, m.expr, n);
+  const folded = foldToOther(xExpr);
   const orderBy = spec.sort === "y" ? "y" : spec.sort === "-x" ? "x DESC" : spec.sort === "x" ? "x" : "y DESC";
   const body = `SELECT ${folded} AS x,\n       ${m.expr} AS y\nFROM src\nGROUP BY ALL\nORDER BY ${orderBy}`;
   const encoding: Encoding = {
@@ -468,7 +486,7 @@ function planPie(spec: OmbChartSpec, x: Resolved, y: Resolved | undefined): Plan
     { field: "x", type: "nominal", title: x.column.name },
     { field: "y", type: "quantitative", title: m.title, format: money },
   ];
-  return { ctes, body, vegaLite: vegaLiteSpec("arc", encoding, tooltip), reduction: { method: "topN", note: `top ${n} of ${x.column.name} by ${m.title}, the rest as "other"` } };
+  return { ctes, body, vegaLite: vegaLiteSpec("arc", encoding, tooltip), reduction: { method: "topN", note: `top ${n} of ${x.column.name} by ${m.title}, the rest folded together` } };
 }
 
 /** Points straight from the source through a repeatable reservoir sample of

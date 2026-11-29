@@ -28,6 +28,7 @@ import { t } from "@/lib/i18n";
 import { keepWarmLine } from "@/lib/cache-keepwarm";
 import { formatTaskTokens, headlineTokens, usageDetail } from "@/lib/usage";
 import { nextRename } from "@/lib/rename";
+import { imeComposing } from "@/lib/send-key";
 import { FolderActions, FolderIcon, FolderRenameField, NewThreadButton } from "./BotProjects";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { threadsOffReturnTarget } from "./thread-home";
@@ -380,6 +381,9 @@ function ConversationTaskPicker({
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 onKeyDown={(e) => {
+                  // a composing Enter or Escape is the input method's own
+                  // candidate pick: it switches nothing and closes nothing
+                  if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
                   if (e.key === "Escape") {
                     e.preventDefault();
                     e.stopPropagation();
@@ -387,7 +391,7 @@ function ConversationTaskPicker({
                     else closeMenu();
                     return;
                   }
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  if (e.key === "Enter") {
                     e.preventDefault();
                     const first = visible[0];
                     if (!first) return;
@@ -447,7 +451,9 @@ function ConversationTaskPicker({
                       onMouseDown={(e) => e.stopPropagation()}
                       onBlur={() => commitRename(task.threadId, true)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        // the rename field does the same for the input method
+                        if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
+                        if (e.key === "Enter") {
                           e.preventDefault();
                           e.stopPropagation();
                           commitRename(task.threadId, true);

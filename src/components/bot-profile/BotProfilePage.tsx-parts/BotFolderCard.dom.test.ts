@@ -31,10 +31,23 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
 vi.mock("@/lib/workspace-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/workspace-files")>()),
   fetchWorkspace: fixture.fetchWorkspace,
+  fetchWorkspaceDoc: vi.fn(async () => ({ text: "# Doc\n", hash: "h" })),
+}));
+vi.mock("@/lib/rule-sets", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/rule-sets")>()),
+  fetchRules: vi.fn(async () => ({
+    sets: [{ id: "rules", name: null, file: "RULES.md", enabled: true, exists: true, text: "# Rules\n", hash: "a".repeat(64), order: 0 }],
+    budgets: { set: { maxLines: 100, maxBytes: 8000 }, total: { maxLines: 200, maxBytes: 16000 } },
+    maxSets: 8,
+    maxNameLength: 40,
+  })),
+}));
+vi.mock("../../SoulField", () => ({
+  SoulField: () => createElement("div", { "data-soul-field": "" }),
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
-  useStore: () => ({ state: { bots: [], config: fixture.config }, dispatch: fixture.dispatch, flushBotPatches: () => Promise.resolve() }),
+  useStore: () => ({ state: { bots: [], config: fixture.config, instances: [] }, dispatch: fixture.dispatch, flushBotPatches: () => Promise.resolve() }),
 }));
 
 const { BotFolderCard, skillOfEntry } = await import("./BotFolderCard");
@@ -132,7 +145,7 @@ describe("Knowledge: To review, then the Bot folder (M-20261119-081)", () => {
     expect(skillOfEntry("skills/unknown", skills)).toBeNull();
   });
 
-  it("draws To review then the folder, with no Skills card and no Write a command card", async () => {
+  it("draws To review then the Instructions pills page, with no Skills card and no Write a command card", async () => {
     // one learning waits, so the To review card is drawn (M-20261125-066)
     skillsAnswer = {
       ...SKILLS,
@@ -142,9 +155,14 @@ describe("Knowledge: To review, then the Bot folder (M-20261119-081)", () => {
     await flush();
     const review = q('[data-settings-group="bot-profile-review"]')!;
     const folder = q("[data-files-folder]")!;
+    const page = q("[data-instructions-page]")!;
     expect(review).not.toBeNull();
     expect(folder).not.toBeNull();
+    expect(page).not.toBeNull();
     expect(review.compareDocumentPosition(folder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...page.querySelectorAll("[data-instructions-pill]")].map((el) => el.getAttribute("data-instructions-pill")))
+      .toEqual(["soul", "rules", "docs", "skills", "memory"]);
+    expect(q("[data-files-list]"), "no Finder tree").toBeNull();
     expect(q("[data-skills-section]"), "no Skills card").toBeNull();
     expect(q("[data-write-command]"), "no Write a command card").toBeNull();
     expect(container.textContent).not.toContain("Its work");
@@ -154,6 +172,7 @@ describe("Knowledge: To review, then the Bot folder (M-20261119-081)", () => {
     render();
     await flush();
     expect(q("[data-files-folder]")).not.toBeNull();
+    expect(q("[data-instructions-page]")).not.toBeNull();
     expect(q('[data-settings-group="bot-profile-review"]')).toBeNull();
     expect(container.textContent).not.toContain("You're all caught up");
   });
@@ -176,29 +195,13 @@ describe("Knowledge: To review, then the Bot folder (M-20261119-081)", () => {
     }
   });
 
-  it("a skill's folder says its state and carries its actions; skills/ says what waits", async () => {
-    render({ });
+  it("Skills pill keeps switches for each skill [D-20261128-026]", async () => {
+    render({ initialPill: "skills" });
     await flush();
-    await press(q('[data-folder-toggle="skills"]'), "open skills/");
-    const waiting = q('[data-file-note="skills"]')!;
-    expect(waiting.textContent).toBe("1 to review");
-    const intake = q('[data-file-note="skills/intake"]')!;
-    expect(intake.textContent).toContain("Needs review");
-    expect(intake.textContent).toContain("Off");
-    expect(intake.textContent).toContain("Sorts new requests.");
-    expect(q('[data-file-note="skills/weekly-report"]')!.textContent).toContain("Writes the weekly report.");
-    // the skill's own actions first in its "..." menu, then the folder's own
-    await press(q('[data-file-menu="skills/intake"]'), "the menu of skills/intake");
-    const items = menuItems();
-    expect(items.slice(0, 4)).toEqual(["skill-open", "skill-review", "skill-edit", "skill-toggle"]);
-    expect(items).toContain("skill-share");
-    expect(items).toContain("skill-remove");
-    expect(document.querySelector('[data-files-menu-item="skill-review"]')!.textContent).toContain("Review changes");
-    expect(document.querySelector('[data-files-menu-item="skill-share"]')!.textContent).toContain("Share");
-    // skills/ itself: Skills, then the folder's own items
-    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
-    await press(q('[data-file-menu="skills"]'), "the menu of skills/");
-    expect(menuItems()).toEqual(["skills"]);
+    expect(q('[data-instructions-pill="skills"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q('[data-instructions-skill="weekly-report"]')).not.toBeNull();
+    expect(q('[data-instructions-skill="intake"]')).not.toBeNull();
+    expect(q("[data-files-list]"), "no Finder tree").toBeNull();
   });
 
   it("a folder this viewer may not change says why and keeps its ... menu (the skills, the Memory page)", async () => {

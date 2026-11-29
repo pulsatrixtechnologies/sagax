@@ -64,6 +64,46 @@ const MEMORY = [
   "- Sam owns the vendor comparison; Jordan owns the market notes.",
 ].join("\n");
 
+const ONBOARDING = [
+  "# Onboarding",
+  "",
+  "Welcome to Scout.",
+  "",
+  "## First week",
+  "- Read the vendor brief before the Monday standup.",
+  "- Prefer primary sources; date every link.",
+  "- Save durable findings to memory with a one line source.",
+  "",
+  "## Who to ask",
+  "- Sam owns the vendor comparison.",
+  "- Jordan owns the market notes.",
+].join("\n");
+
+const VENDORS_MD = [
+  "# Vendors",
+  "",
+  "- Northwind Supplies: preferred for paper goods.",
+  "- Acme Parts: quote before each order.",
+].join("\n");
+
+const MARKET_NOTES_MD = [
+  "# Market notes",
+  "",
+  "- Demand for research briefs rose in Q4.",
+  "- Keep summaries under 200 words unless asked for more.",
+].join("\n");
+
+/** File bodies GET /workspace/file serves for Instructions captures [D-20261128-026]. */
+const WORKSPACE_FILE_TEXT: Record<string, string> = {
+  "RULES.md": RULES,
+  "MEMORY.md": MEMORY,
+  "docs/onboarding.md": ONBOARDING,
+  "rules/sources.md": "- Prefer primary sources.\n- Date every link.",
+  "rules/tone.md": "- Plain words, short sentences.",
+  "memory/vendors.md": VENDORS_MD,
+  "memory/market-notes.md": MARKET_NOTES_MD,
+};
+
 const bot = {
   id: BOT_ID, threadId: "t-scout", name: "Scout", title: "Research", description: "Finds sources and summarizes them.",
   notifications: true, speakReplies: false, color: "green", unread: false, messages: [], tasks: [
@@ -436,7 +476,7 @@ const memory = {
   logs: [memoryFile("logs/2026-11-04.md", 920, 2 * DAY), memoryFile("logs/2026-11-05.md", 1210, 1 * DAY)],
 };
 
-const workspaceEntry = (path: string, bytes: number, extra: Record<string, unknown> = {}) => ({ path, kind: "file", bytes, load: "always", editable: true, markdown: true, forgotten: false, createdAt: NOW - 20 * DAY, modifiedAt: NOW - 2 * DAY, ...extra });
+const workspaceEntry = (path: string, bytes: number, extra: Record<string, unknown> = {}) => ({ path, kind: "file", bytes, load: "every-turn", editable: true, markdown: true, forgotten: false, createdAt: NOW - 20 * DAY, modifiedAt: NOW - 2 * DAY, ...extra });
 const workspaceDir = (path: string) => ({ path, kind: "dir", bytes: 0, load: "never", editable: false, markdown: false, forgotten: false });
 
 /** #2698: the Proactivity group of the Analytics tab. */
@@ -510,15 +550,15 @@ function answer(method: string, path: string, search: URLSearchParams, body: unk
   if (path === `${bots}/rules`) return json(rulesListing);
   if (path === `${bots}/memory`) return json(memory);
   if (path === `${bots}/workspace`) return json({
-    workspacePath: "/workspace/bots/scout", now: NOW, forgottenAfterDays: 30,
-    budgets: { rules: { maxLines: 200, maxBytes: 20000 }, memory: { maxLines: 200, maxBytes: 20000 }, soul: { maxBytes: 8000 } }, rulesTemplate: "",
+    workspacePath: "/workspace/bots/scout", now: NOW, forgottenAfterDays: 30, uploadMaxBytes: 250 * 1024 * 1024,
+    budgets: { rules: { maxLines: 200, maxBytes: 20000 }, memory: { maxLines: 200, maxBytes: 20000 }, soul: { maxBytes: 8000 } }, rulesTemplate: "# Rules\n",
     soul: { ...workspaceEntry("SOUL.md", SOUL.length), virtual: "soul" },
     // the folder as a real bot has it: the standing files, then docs/, inbox/, memory/, rules/ and skills/ (one folder per skill)
     entries: [
       workspaceEntry("MEMORY.md", MEMORY.length, { load: "every-turn" }), workspaceEntry("RULES.md", RULES.length, { load: "every-turn" }),
-      workspaceDir("docs"), workspaceEntry("docs/onboarding.md", 2210, { load: "on-demand" }),
+      workspaceDir("docs"), workspaceEntry("docs/onboarding.md", ONBOARDING.length, { load: "on-demand", budget: { maxLines: 200, maxBytes: 20_000, lines: ONBOARDING.split("\n").length, bytes: ONBOARDING.length, over: false } }),
       workspaceDir("inbox"), workspaceEntry("inbox/quote-2026-11.pdf", 48_200, { load: "never", editable: false, markdown: false }),
-      workspaceDir("memory"), workspaceEntry("memory/vendors.md", 1840, { load: "on-demand" }), workspaceEntry("memory/market-notes.md", 3120, { load: "on-demand" }),
+      workspaceDir("memory"), workspaceEntry("memory/vendors.md", VENDORS_MD.length, { load: "on-demand" }), workspaceEntry("memory/market-notes.md", MARKET_NOTES_MD.length, { load: "on-demand" }),
       workspaceDir("rules"), workspaceEntry("rules/sources.md", 44, { load: "every-turn" }),
       workspaceDir("skills"),
       ...(skillList() as Array<{ name: string; origin?: string }>).filter((skill) => skill.origin !== "library" && skill.origin !== "me").flatMap((skill) => [
@@ -527,6 +567,14 @@ function answer(method: string, path: string, search: URLSearchParams, body: unk
       ]),
     ], truncated: false,
   });
+  // Instructions Docs / Memory open the file body through this route; without it the
+  // gallery showed the English stand-in "not in this gallery" under the Docs pill.
+  if (method === "GET" && path === `${bots}/workspace/file`) {
+    const filePath = search.get("path") ?? "";
+    const text = WORKSPACE_FILE_TEXT[filePath];
+    if (text === undefined) return json({ error: "not in this gallery" }, 404);
+    return json({ path: filePath, text, hash: `h-${filePath}`, exists: true });
+  }
   if (path === `${bots}/capabilities` && ACCOUNTS) return json({ botId: BOT_ID, engine: { kind: "claude", label: "Claude" }, items: accessItems(ACCOUNTS) });
   if (path === `${bots}/capabilities`) return json({ botId: BOT_ID, engine: { kind: "claude", label: "Claude" }, items: [
     capabilityItem("connector:account:github", "connector", "GitHub", "Example account"), capabilityItem("mcp:installation:calendar", "mcp", "Calendar", "Example account"),

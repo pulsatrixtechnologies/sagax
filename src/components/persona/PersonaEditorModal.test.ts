@@ -71,7 +71,15 @@ vi.mock("../bot-settings/SkillsSection", () => ({
     deciding: "", decideError: "", decideStaged: async () => {}, assignmentBusy: { current: false }, putAssignments: async () => {},
   }),
 }));
-vi.mock("../bot-settings/MemorySection", () => ({ MemorySection: marker("memory") }));
+vi.mock("../bot-settings/MemorySection", () => ({
+  MemorySection: marker("memory"),
+  // Instructions / MemoryFolderOptions import these from the same module.
+  MemoryUpkeepCard: marker("memory-upkeep"),
+  MemoryToggleCard: marker("memory-toggle"),
+  LendingReviewNotice: () => null,
+  MemoryJournalList: () => null,
+  topicTemplate: (name: string) => `# ${name}\n`,
+}));
 vi.mock("../bot-settings/RulesSection", () => ({ RulesSection: marker("rules") }));
 vi.mock("../bot-settings/WorkspaceFilesSection", () => ({ WorkspaceFilesSection: marker("files") }));
 vi.mock("../bot-settings/AccessSection", () => ({ AccessSection: marker("access") }));
@@ -689,7 +697,7 @@ describe("General cards and sub-pages", () => {
 
 describe("Knowledge", () => {
   // M-20261119-081: To review, then the Bot folder in place; no Skills card, no Write a command, no Its work
-  it("draws To review and the Bot folder in place; no Skills card, no Routines or Folder and memory row", () => {
+  it("draws To review and the Instructions pills page in place; no Skills card, no Routines or Folder and memory row", () => {
     expect(KNOWLEDGE_SECTIONS).toEqual(["skills", "files"]);
     for (const id of KNOWLEDGE_SECTIONS) {
       const html = render(id);
@@ -699,7 +707,11 @@ describe("Knowledge", () => {
       // (M-20261125-066); with a learning staged it comes first, as
       // BotFolderCard.dom.test.ts checks
       expect(html).not.toContain('data-settings-group="bot-profile-review"');
-      expect(bodiesOf(sectionHtml(html, "files").html), id).toEqual(["files"]);
+      // D-20261128-026: Instructions pills replace the WorkspaceFiles Finder body
+      const files = sectionHtml(html, "files").html;
+      expect(files, id).toContain('data-instructions-page=""');
+      expect(files, id).toContain('data-instructions-pills=""');
+      expect(bodiesOf(files), id).toEqual([]);
       expect(html).not.toContain('data-bot-profile-row="page-routines"');
       expect(html).not.toContain('data-bot-profile-row="page-folder"');
       expect(html).not.toContain('data-bot-profile-row="page-skills"');
@@ -757,12 +769,15 @@ describe("Stats and Simple mode", () => {
 });
 
 describe("bot profile for an organization member", () => {
-  it("opens Rules and the Bot folder on a bot she owns, like the Soul", () => {
+  it("opens Rules and the Instructions page on a bot she owns, like the Soul", () => {
     const owned = { ...bot, ownerUserId: "pr_me" } as Bot;
     const state = { config: memberConfig, bots: [owned, other] };
     expect(bodiesOf(sectionHtml(render("soul", state), "soul").html)).toEqual(["soul"]);
     expect(bodiesOf(sectionHtml(render("rules", state), "rules").html)).toEqual(["rules"]);
-    expect(bodiesOf(sectionHtml(render("files", state), "files").html)).toEqual(["files"]);
+    // D-20261128-026: files is Instructions pills (no WorkspaceFilesSection marker)
+    const files = sectionHtml(render("files", state), "files").html;
+    expect(files).toContain('data-instructions-page=""');
+    expect(bodiesOf(files)).toEqual([]);
     expect(render("overview", state)).toContain("Private to you<");
   });
 

@@ -1,24 +1,14 @@
-// Knowledge on the bot page (M-20261119-081): To review, then the Bot folder
-// in place (the owner: the Skills, Write a command and Its work sections are
-// gone, the folder takes their place). Nothing those sections offered is
-// lost; each function moved into a "..." menu of the folder or of its entry,
-// with no new section:
+// Knowledge on the bot page (M-20261119-081, D-20261128-026): To review, then
+// Instructions with pills (Soul / Rules / Docs / Skills / Memory). The Finder
+// tree is gone; nothing it offered is lost. The folder's "..." still holds
+// Skills, Learn from use, Write a command, the Memory page, then Upkeep and
+// changes. Skills keep switches and open the .md; docs keep create / upload /
+// rename / delete; rule sets stay as pills under the editor.
 //
-// - the folder's "...": Skills (the whole Skills card in a modal: every skill,
-//   the shared ones too, + Add from the library, a file, a link or the
-//   organization), Learn from use, Write a command, the Memory page, then
-//   the memory's Upkeep and changes;
-// - a skill's own folder, skills/<name>/: its state under its name (Needs
-//   review, Off, what it does, who it is shared with) and its actions in its
-//   "..." (Open, Review changes, Edit, Turn on or off, Share with my bots,
-//   Stop sharing, Remove), the very list the Skills card's rows use;
-// - skills/ itself: what needs review under its name, and Skills in its "...".
-//
-// The skills are read once here (useManagedSkills) for To review and the
-// folder; the Skills modal reads its own and this card reads again when it
-// closes (refreshKey).
-import { useEffect, useRef } from "react";
-import { BookOpen, Brain, GraduationCap, SquareSlash } from "lucide-react";
+// The skills are read once here (useManagedSkills) for To review; the Skills
+// modal reads its own and this card reads again when it closes (refreshKey).
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, Brain, GraduationCap, History, SquareSlash } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -27,13 +17,14 @@ import { viewerBotsReadOnly } from "@/lib/viewer";
 import { useStore, type Bot, type BotSettingsSection } from "@/state/store";
 import { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { useSkillRows } from "../../bot-settings/SkillsSection.tsx-parts/useSkillRows";
-import { skillActions } from "../../bot-settings/SkillsSection.tsx-parts/actions";
-import { sharedLabel, skillNeedsPerson, skillStateLine } from "../../bot-settings/SkillsSection.tsx-parts/plainParts";
 import type { ManagedSkill } from "../../bot-settings/SkillsSection.tsx-parts/types";
-import { WorkspaceFilesSection, type WorkspaceEntryExtras, type WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection";
+import type { WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection";
 import { FolderMenu } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
-import { Note, ProfileCard, sectionLabel } from "./cards";
+import { MemoryFolderOptions } from "../../bot-settings/MemoryFolderOptions";
+import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
+import { Note, ProfileCard } from "./cards";
 import { ReviewCard, type ReviewEntry } from "./ReviewCard";
+import { InstructionsPage, instructionsPillForSection, type InstructionsPill } from "./InstructionsPage";
 
 /** The skill a folder of skills/ holds, by its name (skills/<name>). */
 export function skillOfEntry(path: string, skills: readonly ManagedSkill[]): ManagedSkill | null {
@@ -41,7 +32,7 @@ export function skillOfEntry(path: string, skills: readonly ManagedSkill[]): Man
   return match ? skills.find((skill) => skill.name === match[1]) ?? null : null;
 }
 
-export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skillsShown, refreshKey, onOpenSection, onOpenChat, onOpenSkills, onWriteCommand, onOpenMemory }: {
+export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skillsShown, refreshKey, onOpenSection, onOpenChat, onOpenSkills, onWriteCommand, onOpenMemory, initialPill }: {
   bot: Bot;
   /** the Knowledge tab is on screen: the folder reads its list */
   active: boolean;
@@ -59,14 +50,19 @@ export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skill
   onOpenSkills: () => void;
   onWriteCommand: () => void;
   onOpenMemory: () => void;
+  /** Deep link onto a pill (soul / rules / docs / skills / memory). */
+  initialPill?: InstructionsPill;
 }) {
   const { state, dispatch } = useStore();
+  const patch = (p: BotPatch) => dispatch({ type: "updateBot", botId: bot.id, patch: p });
   const managed = useManagedSkills(bot);
-  const { skills, staged, loading, deciding, decideError, decideStaged, refresh } = managed;
-  const { rowActions, overlays } = useSkillRows(bot, managed, { plain: true });
+  const { staged, loading, deciding, decideError, decideStaged, refresh } = managed;
+  const { overlays } = useSkillRows(bot, managed, { plain: true });
   const skillWrites = !viewerBotsReadOnly(state.config);
   const learningOffered = skillAuthoringEnabled(state.config);
   const learningOn = bot.skillLearning !== false;
+  const [showOptions, setShowOptions] = useState(false);
+  const [optionsTick, setOptionsTick] = useState(0);
 
   const readKey = useRef(refreshKey);
   useEffect(() => {
@@ -88,26 +84,35 @@ export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skill
       ...(skillWrites ? [{ id: "command", icon: <SquareSlash size={14} />, label: t("skills.write.title"), run: onWriteCommand }] : []),
     ] : []),
     { id: "memory", icon: <Brain size={14} />, label: t("botProfile.memoryPage"), divider: true, run: onOpenMemory },
+    ...(memoryEditable && !lock ? [{
+      id: "options", icon: <History size={14} />, label: t("persona.files.upkeepAndChanges"), checked: showOptions, divider: true as const,
+      run: () => setShowOptions((shown) => !shown),
+    }] : []),
   ];
 
-  const waiting = skills.filter(skillNeedsPerson).length;
-  const entryExtras = (entry: { path: string; kind: "file" | "dir" }): WorkspaceEntryExtras | null => {
-    if (!skillsShown || entry.kind !== "dir") return null;
-    if (entry.path === "skills") {
-      return {
-        menu: [openSkills],
-        ...(waiting > 0 ? { note: <span className="text-warning" data-skills-waiting={String(waiting)}>{t("botProfile.folder.skillsWaiting", { count: waiting })}</span> } : {}),
-      };
-    }
-    const skill = skillOfEntry(entry.path, skills);
-    if (!skill) return null;
-    const shared = sharedLabel(rowActions, skill);
-    return {
-      menu: skillActions(rowActions, skill).map((item) => ({ id: `skill-${item.id}`, icon: item.icon, label: item.label, disabled: item.disabled, run: item.run })),
-      note: <span data-skill-entry={skill.name}>{skillStateLine(skill)}{shared ? <> · {shared}</> : null}</span>,
-      muted: !skill.enabled && skill.origin !== "native",
-    };
-  };
+  const instructions = lock ? (
+    // A folder this viewer may not change: the reason as a row of its card, its "..." menu still at the label's right
+    <ProfileCard
+      title={t("persona.group.instructions")}
+      groupId="bot-profile-locked-files"
+      accessory={<FolderMenu items={folderMenu} buttonClass="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink" />}
+    >
+      <Note>{t(lock)}</Note>
+    </ProfileCard>
+  ) : (
+    <InstructionsPage
+      bot={bot}
+      active={active}
+      initialPill={initialPill ?? instructionsPillForSection("files")}
+      memoryEditable={memoryEditable}
+      memory={memory}
+      patch={patch}
+      folderMenu={folderMenu}
+      skillsShown={skillsShown}
+      onOpenSection={onOpenSection}
+      refreshKey={optionsTick}
+    />
+  );
 
   return (
     <>
@@ -122,25 +127,24 @@ export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skill
           onOpenChat={onOpenChat}
         />
       )}
-      {lock ? (
-        // A folder this viewer may not change: the reason as a row of its card, its "..." menu still at the label's right
-        <ProfileCard
-          title={sectionLabel("files")}
-          groupId="bot-profile-locked-files"
-          accessory={<FolderMenu items={folderMenu} buttonClass="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink" />}
-        >
-          <Note>{t(lock)}</Note>
-        </ProfileCard>
-      ) : (
-        <WorkspaceFilesSection
+      {memoryEditable && !lock ? (
+        <MemoryFolderOptions
           bot={bot}
           active={active}
-          memoryEditable={memoryEditable}
-          memory={memory}
-          onOpenSection={onOpenSection}
-          folderMenu={folderMenu}
-          entryExtras={entryExtras}
-        />
+          showOptions={showOptions}
+          onChanged={() => setOptionsTick((n) => n + 1)}
+        >
+          {(parts) => (
+            <div className="flex flex-col gap-5">
+              {instructions}
+              {parts.notice}
+              {parts.status}
+              {parts.options}
+            </div>
+          )}
+        </MemoryFolderOptions>
+      ) : (
+        instructions
       )}
       {skillsShown && overlays}
     </>

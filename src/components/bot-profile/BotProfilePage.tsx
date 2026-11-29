@@ -108,6 +108,7 @@ import { DeveloperLink } from "../settings/DeveloperLink";
 import { botSectionLock, useBotSectionAvailability, useBotSectionContent } from "../bot-settings/useBotSectionContent";
 import { AccountsCard, Block, ChannelsCard, Note, ProfileCard, sectionLabel, type Channel } from "./BotProfilePage.tsx-parts/cards";
 import { BotFolderCard } from "./BotProfilePage.tsx-parts/BotFolderCard";
+import { instructionsPillForSection } from "./BotProfilePage.tsx-parts/InstructionsPage";
 import { BotNotificationsCard } from "./BotProfilePage.tsx-parts/BotNotificationsCard";
 import { BotProfileHeader, useBotProfileHero } from "./BotProfilePage.tsx-parts/BotProfileHeader";
 import { BotProfileTabBar, useBotProfileSearch } from "./BotProfilePage.tsx-parts/BotProfileTabs";
@@ -454,6 +455,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
           onOpenSkills={() => openKnowledgeModal("skills")}
           onWriteCommand={() => openKnowledgeModal("command")}
           onOpenMemory={() => openKnowledgeModal("memory")}
+          initialPill={instructionsPillForSection(section)}
         />
       );
     }

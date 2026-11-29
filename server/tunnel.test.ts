@@ -1,9 +1,10 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CLOUDFLARED_VERSION } from "../scripts/prepare-cloudflared.mjs";
 import { runLogin, runLogout, runStatus, type CliIo, type CliOptions } from "./cli.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startControlPlaneStub, type ControlPlaneStub } from "./testing/control-plane-stub.ts";
@@ -27,6 +28,19 @@ import {
   type ManagedTunnelAccess,
   type RunningTunnel,
 } from "./tunnel.ts";
+
+function stagedCloudflaredDir(root: string): string {
+  return join(root, "dist-native", "cloudflared", process.platform === "win32" ? "win32-x64" : `${process.platform}-${process.arch}`);
+}
+
+function writeFakeCloudflared(file: string, version: string): void {
+  if (process.platform === "win32") {
+    writeFileSync(file, `@echo off\r\necho cloudflared version ${version} (test)\r\n`);
+  } else {
+    writeFileSync(file, `#!/bin/sh\necho "cloudflared version ${version} (test)"\n`);
+    chmodSync(file, 0o755);
+  }
+}
 
 const posix = process.platform !== "win32";
 
@@ -308,27 +322,14 @@ describe("a fleet's credential in the environment", () => {
 });
 
 describe("#3655 cloudflared staged check in ensureCloudflared", () => {
-  it("prefers the staged cloudflared over a PATH binary in the data folder", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-"));
+  it("keeps the found staged binary when --version matches the pin", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-ok-"));
     try {
-      const distNative = join(dir, "dist-native", "cloudflared", process.platform === "win32" ? "win32-x64" : `${process.platform}-${process.arch}`);
+      const distNative = stagedCloudflaredDir(dir);
       mkdirSync(distNative, { recursive: true });
       const stagedFile = join(distNative, process.platform === "win32" ? "cloudflared.exe" : "cloudflared");
-      writeFileSync(stagedFile, "staged");
-      // Update mtime so checkStagedVersion considers it current
-      const now = Date.now();
-      // Touch the file
-      const fd = openSync(stagedFile, "r+");
-      const times = [now, now];
-      futimesSync(fd, times[0], times[1]);
-      closeSync(fd);
+      writeFakeCloudflared(stagedFile, CLOUDFLARED_VERSION);
 
-      // Verify the staged file is within 24h
-      const stat = statSync(stagedFile);
-      expect(Date.now() - stat.mtimeMs).toBeLessThan(24 * 60 * 60 * 1000);
-
-      // When there's no SAGAX_CLOUDFLARED_PATH set and a staged binary exists,
-      // ensureCloudflared should return the staged path.
       const log: string[] = [];
       const result = await ensureCloudflared({
         dataDir: dir,
@@ -337,28 +338,74 @@ describe("#3655 cloudflared staged check in ensureCloudflared", () => {
       });
 
       expect(result).toBe(stagedFile);
+      expect(log).toEqual([]);
     } finally {
       await removeTempDir(dir);
     }
   });
 
-  it("falls back to the found copy when staged is absent", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-no-staged-"));
+  it("re-copies when the staged --version does not match the pin", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-stale-"));
+    const here = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-here-"));
     try {
-      // No dist-native/staged cloudflared; rely on PATH
+      const distNative = stagedCloudflaredDir(dir);
+      mkdirSync(distNative, { recursive: true });
+      const stagedFile = join(distNative, process.platform === "win32" ? "cloudflared.exe" : "cloudflared");
+      writeFakeCloudflared(stagedFile, "1999.1.1");
+
+      // Fake prepare: rewrite the staged binary to the pinned version and exit 0.
+      writeFileSync(
+        join(here, "prepare-cloudflared.js"),
+        [
+          'import { chmodSync, mkdirSync, writeFileSync } from "node:fs";',
+          'import { join } from "node:path";',
+          `const root = process.argv[process.argv.indexOf("--root") + 1];`,
+          `const dir = join(root, "dist-native", "cloudflared", process.platform === "win32" ? "win32-x64" : \`\${process.platform}-\${process.arch}\`);`,
+          "mkdirSync(dir, { recursive: true });",
+          `const file = join(dir, process.platform === "win32" ? "cloudflared.exe" : "cloudflared");`,
+          `writeFileSync(file, process.platform === "win32"`,
+          `  ? "@echo off\\r\\necho cloudflared version ${CLOUDFLARED_VERSION} (refreshed)\\r\\n"`,
+          `  : "#!/bin/sh\\necho \\"cloudflared version ${CLOUDFLARED_VERSION} (refreshed)\\"\\n");`,
+          'if (process.platform !== "win32") chmodSync(file, 0o755);',
+        ].join("\n"),
+      );
+
       const log: string[] = [];
       const result = await ensureCloudflared({
         dataDir: dir,
-        env: { PATH: process.env.PATH },
+        env: {},
+        log: (line) => log.push(line),
+        here,
+      });
+
+      expect(result).toBe(stagedFile);
+      expect(log.some((line) => line.includes("checking staged cloudflared"))).toBe(true);
+    } finally {
+      await removeTempDir(dir);
+      await removeTempDir(here);
+    }
+  });
+
+  it("keeps a SAGAX_CLOUDFLARED_PATH found binary without preferring staged", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-path-"));
+    try {
+      const foundFile = join(dir, process.platform === "win32" ? "path-cloudflared.exe" : "path-cloudflared");
+      writeFakeCloudflared(foundFile, "1.0.0");
+      const distNative = stagedCloudflaredDir(dir);
+      mkdirSync(distNative, { recursive: true });
+      writeFakeCloudflared(join(distNative, process.platform === "win32" ? "cloudflared.exe" : "cloudflared"), CLOUDFLARED_VERSION);
+
+      const log: string[] = [];
+      const result = await ensureCloudflared({
+        dataDir: dir,
+        env: { SAGAX_CLOUDFLARED_PATH: foundFile },
         log: (line) => log.push(line),
       });
 
-      // Should return a non-null path (either staged or PATH)
-      expect(result).toBeTruthy();
+      expect(result).toBe(foundFile);
+      expect(log).toEqual([]);
     } finally {
       await removeTempDir(dir);
     }
   });
 });
-
-import { closeSync, mkdirSync, openSync, futimesSync } from "node:fs";

@@ -20,12 +20,14 @@
 // (electron/control-plane-client.mjs, companion-account-service.mjs,
 // managed-companion-tunnel.mjs and the connector guardian): one
 // implementation, so a fix lands in both.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { CLOUDFLARED_VERSION } from "../scripts/prepare-cloudflared.mjs";
 
 import {
   COMPANION_ACCOUNT_EMAIL_FIELD,
@@ -261,10 +263,18 @@ export function guardianEntry(here = HERE): string | null {
   return existsSync(source) ? source : null;
 }
 
-/** Whether a staged cloudflared is current enough to use without re-checking. */
+/** Whether the deposited cloudflared binary reports the pinned version (#3655). */
 function checkStagedVersion(staged: string): boolean {
-  const stat = statSync(staged);
-  return (Date.now() - stat.mtimeMs) < 24 * 60 * 60 * 1000;
+  try {
+    const result = spawnSync(staged, ["--version"], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 10_000,
+    });
+    return result.status === 0 && `${result.stdout ?? ""}\n${result.stderr ?? ""}`.includes(CLOUDFLARED_VERSION);
+  } catch {
+    return false;
+  }
 }
 
 export async function ensureCloudflared(options: {
@@ -277,14 +287,10 @@ export async function ensureCloudflared(options: {
   const found = cloudflaredPath(options.dataDir, env);
   const staged = stagedCloudflaredPath({ appPath: options.dataDir });
   const refreshStaged = !env.SAGAX_CLOUDFLARED_PATH?.trim() && found === staged;
-  if (found && !refreshStaged) {
-    const stagedExists = existsSync(staged);
-    const stagedCurrent = stagedExists
-      ? checkStagedVersion(staged)
-      : false;
-    if (stagedCurrent) return staged;
-    return found;
-  }
+  // Keep a found binary unless the staged copy is the one we found and its
+  // version is wrong (then re-copy via prepare below).
+  if (found && !refreshStaged) return found;
+  if (found && refreshStaged && checkStagedVersion(found)) return found;
   options.log(refreshStaged
     ? `checking staged cloudflared (pinned version and digest) in ${options.dataDir}`
     : `downloading cloudflared once (pinned version and digest, about 40 MB) into ${options.dataDir}`);

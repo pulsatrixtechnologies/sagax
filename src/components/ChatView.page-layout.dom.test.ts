@@ -239,7 +239,16 @@ describe("exchange sheet stays on the chat column", () => {
     expect(sheet).not.toBeNull();
     expect(chatColumn.contains(sheet)).toBe(true);
     expect(pagePanel.contains(sheet)).toBe(false);
-    expect(sheet.className).toContain("absolute inset-x-0 top-0");
+    // The sheet chrome (#3245, PR #3247) fills its host column with inset-0;
+    // only the window chrome (routine runs) keeps "inset-x-0 top-0" so the
+    // chat composer stays free under it. What this file guards is the host:
+    // the column, never the whole page host, so inset-0 stops at the page
+    // panel. Same wording as the sheet chrome test (BotExchangeChip.sheet).
+    expect(sheet.getAttribute("data-exchange-chrome")).toBe("sheet");
+    expect(sheet.className).toContain("absolute");
+    expect(sheet.className).toContain("inset-0");
+    expect(sheet.className).not.toContain("fixed");
+    expect(sheet.className).not.toContain("inset-x-0 top-0");
     expect(pagePanel.querySelector("[data-page-close]")).not.toBeNull();
     expect(pagePanel.querySelector("[data-page-body]")?.textContent).toBe("Page body");
   });

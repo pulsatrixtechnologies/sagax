@@ -82,18 +82,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "src/components/ChatView.page-layout.dom.test.ts",
-      "test": "exchange sheet stays on the chat column > portals into the chat column and leaves the page panel reachable",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "src/components/Composer.openQuestion.test.ts",
       "test": "sending while a question waits > sends the message and leaves the question open, with no answer sent for the person",
       "platforms": [

@@ -288,6 +288,13 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   organization server's bundled origin the microphone only
   (`microphoneOrigins`). The bundled page has no dictation bridge: call
   `window.ogb?.speechStop?.()`, never assume it.
+- A saved server at a plain http address on a network the person runs is an
+  insecure origin to Chromium, which hides `navigator.mediaDevices` from its
+  page, so a Live call there never starts. The desktop vouches for those origins
+  on the Chromium command line while `main.mjs` still runs, before Electron is
+  ready (`electron/plain-http-servers.mjs`), which is why a server saved later
+  counts from the next launch. Loopback needs no vouch, and a plain http address
+  on the open internet never gets one.
 - Voice, Speed and Language live in `omb.voiceMode.v1` and travel with the
   person (`shared/user-preferences.ts`). The call's settings and the "Only my
   voice" voiceprint stay on the computer (`omb.voiceCall.v1`,

@@ -17,7 +17,17 @@ export function createBotFields(body: Record<string, unknown>, creator: RosterMe
   const name = String(body.name ?? "").trim();
   const role = String(body.role ?? "").trim();
   const instructions = String(body.instructions ?? "").trim();
-  if (body.copyFromBotId === undefined) return { name, role, instructions, soul: instructions };
+  if (body.copyFromBotId === undefined) {
+    // Schema required is only ["name"] so copy_from_bot_id can omit role/instructions;
+    // without a copy, both must still arrive non-empty.
+    if (!role || !instructions) {
+      return {
+        status: 400,
+        error: "without copy_from_bot_id, send a non-empty role and instructions; or send copy_from_bot_id with a bot id from list_bots",
+      };
+    }
+    return { name, role, instructions, soul: instructions };
+  }
   const id = typeof body.copyFromBotId === "string" ? body.copyFromBotId.trim() : "";
   const source = bots.find((bot) => bot.id === id);
   if (!source || source.hidden || archivedAgent(source) || !sameOwnerBots(creator, source)) {

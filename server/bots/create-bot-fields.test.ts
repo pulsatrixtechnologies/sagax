@@ -12,6 +12,20 @@ describe("createBotFields", () => {
       .toEqual({ name: "Scout", role: "Ops", instructions: "Work.", soul: "Work." });
   });
 
+  it("refuses an empty role or instructions without copy_from_bot_id and says what to send", () => {
+    for (const body of [
+      { name: "Scout", role: "", instructions: "Work." },
+      { name: "Scout", role: "Ops", instructions: "" },
+      { name: "Scout", role: "  ", instructions: "  " },
+      { name: "Scout" },
+    ]) {
+      expect(createBotFields(body, chief, [chief])).toEqual({
+        status: 400,
+        error: "without copy_from_bot_id, send a non-empty role and instructions; or send copy_from_bot_id with a bot id from list_bots",
+      });
+    }
+  });
+
   it("copies the soul, role and model of a bot of the same person, then adds the handover", () => {
     const old = bot("old", "Work");
     expect(createBotFields({ name: "New", copyFromBotId: "old", instructions: "Start with PR 12." }, chief, [chief, old]))

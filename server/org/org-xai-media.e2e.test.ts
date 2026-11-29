@@ -5,6 +5,11 @@
 // fake-oidc-provider.ts) and the fake xAI voice (server/testing/
 // fake-xai-voice.ts):
 //
+// The fake Perspicax turns on its admin switch `voice_allow_org_for_members`
+// (#5698, M-20261128-331/332/333): off, which is the default, no
+// organization's means serve anyone, an admin included, and every case below
+// would be refused. Each person is still gated by their own list.
+//
 //   - a member whose list lacks the id is refused with
 //     server_engine_not_allowed, nothing reaches xAI, the key never shows
 //   - an admin is served
@@ -120,6 +125,10 @@ posixOnly("the organization's xAI key for speech and images, per person (2026-10
     chmodSync(FAKE_CLAUDE, 0o755);
     xai = await startFakeXaiVoice();
     idp = await startFakeOidcProvider({ user: ALICE });
+    // the Perspicax admin allows the organization's means for members; off by
+    // default since #5698 (M-20261128-331/332/333), and this test is about
+    // those means. The per-person grant below still decides who is served.
+    idp.voiceAllowOrgForMembers = true;
     idp.directoryPeople = [ALICE, BOB].map((user) => idp.personOf(user));
     // bob is given an engine, never the voice or the images
     setBob(["codex"]);

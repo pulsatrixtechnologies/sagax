@@ -211,6 +211,11 @@ export interface FakeOidcProvider {
    * invalid_target to a person who holds no profile, as a Perspicax that
    * gives such a person no MCP access does. Off: anyone signed in gets it. */
   accountNeedsProfile?: boolean;
+  /** #5698 (M-20261128-331/332/333): what a Perspicax admin sets in its own
+   * interface to let a member's voice and images run on the organization's
+   * means (directory root `voice_allow_org_for_members`). Off, like an older
+   * Perspicax: the directory says nothing and each person's own means only. */
+  voiceAllowOrgForMembers?: boolean;
   exchanges: Array<{ sub: string | null; profile: string | null; ok: boolean; error?: string; token?: string }>;
   exchangeRevoked: string[];
   mcpRequests: FakeMcpRequest[];
@@ -454,6 +459,7 @@ export async function startFakeOidcProvider(options: { clientId?: string; user?:
       if (headers.authorization !== `Bearer ${provider.linkToken}`) return send(res, 401, { error: "unauthorized" });
       const body = JSON.stringify({
         server_id: provider.serverId,
+        ...(provider.voiceAllowOrgForMembers === true ? { voice_allow_org_for_members: true } : {}),
         people: [...provider.directoryPeople].sort((a, b) => a.sub.localeCompare(b.sub)).map(({ omitRoutineDelegation, sagax_server_engines, ...person }) => ({
           ...person,
           ...(sagax_server_engines === null ? {} : { sagax_server_engines: sagax_server_engines ?? ["*"] }),

@@ -51,10 +51,12 @@ private enum WatchDemo {
 }
 #endif
 
-/// Navigation destinations shared by the picker, the hub, and chat (#5648).
+/// Navigation destinations shared by the picker, the hub, chat and history (#5648, #5651).
 enum WatchDestination: Hashable {
-    case chat(String)
+    /// Live Talk when `threadId` is nil; a past conversation when set (#5651).
+    case chat(String, threadId: String?)
     case call(String)
+    case history(String)
     case waiting
     case meeting(String)
     case pickBot
@@ -99,9 +101,13 @@ private struct WatchHome: View {
                 switch destination {
                 case .waiting:
                     WatchWaitingInbox(session: session)
-                case .chat(let id):
+                case .chat(let id, let threadId):
                     if let bot = rows.first(where: { $0.id == id })?.bot {
-                        WatchChat(bot: bot, session: session)
+                        WatchChat(bot: bot, threadId: threadId, session: session)
+                    }
+                case .history(let id):
+                    if let bot = rows.first(where: { $0.id == id })?.bot {
+                        WatchHistoryView(bot: bot, session: session)
                     }
                 case .call(let id):
                     if let bot = rows.first(where: { $0.id == id })?.bot {
@@ -132,11 +138,14 @@ private struct WatchHome: View {
             if path.isEmpty {
                 if WatchDemo.screen == "chat", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
-                    path = [.chat(pixel.id)]
+                    path = [.chat(pixel.id, threadId: nil)]
                 } else if WatchDemo.screen == "call", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
                     WatchCallModel.shared.demoConnected()
                     path = [.call(pixel.id)]
+                } else if WatchDemo.screen == "history", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
+                    choose(pixel.id)
+                    path = [.history(pixel.id)]
                 } else if WatchDemo.screen == "inbox" {
                     path = [.waiting]
                 } else if WatchDemo.screen == "hub", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
@@ -153,7 +162,9 @@ private struct WatchHome: View {
                     choose("demo-pixel")
                     meeting.demo(botId: "demo-pixel")
                     if screen == "meeting" || screen == "listen" { path = [.meeting("demo-pixel")] }
-                    if screen == "meeting-chat" || screen == "listen-chat" { path = [.chat("demo-pixel")] }
+                    if screen == "meeting-chat" || screen == "listen-chat" {
+                        path = [.chat("demo-pixel", threadId: nil)]
+                    }
                 }
             }
             #endif

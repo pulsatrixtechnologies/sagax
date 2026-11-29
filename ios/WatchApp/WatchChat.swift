@@ -4,6 +4,8 @@ import WatchKit
 
 struct WatchChat: View {
     let bot: Bot
+    /// Past conversation to open (#5651); nil opens the bot's live home.
+    var threadId: String? = nil
     @ObservedObject var session: WatchSession
     @Environment(\.scenePhase) private var phase
     private struct Line: Identifiable {
@@ -31,7 +33,10 @@ struct WatchChat: View {
     @ObservedObject private var meeting = WatchMeeting.shared
     @ObservedObject private var call = WatchCallModel.shared
 
-    private var threadId: String { Self.home(of: bot) }
+    /// Thread replies and loads use: the opened past one, else live home.
+    private var activeThreadId: String { threadId ?? Self.home(of: bot) }
+    /// Live home folds earlier segments into one chat; a past open stays alone.
+    private var isLiveHome: Bool { threadId == nil || threadId == Self.home(of: bot) }
 
     /// The bot's conversation on the watch, as on the phone's single stream.
     static func home(of bot: Bot) -> String { SingleStream.home(of: bot) ?? bot.mainThreadId ?? bot.threadId }
@@ -70,32 +75,30 @@ struct WatchChat: View {
                                 String(localized: "Thanks!"), String(localized: "Continue"), String(localized: "Tell me more")
                             ]) }
                             WatchTalkButton(talk: talk, dictate: { compose(suggestions: nil) }, release: {
-                                talk.release(bot: bot, threadId: threadId, client: session.client) { await refresh() }
+                                talk.release(bot: bot, threadId: activeThreadId, client: session.client) { await refresh() }
                             })
                         }
                         WatchTalkStatus(talk: talk)
-                        // #5649: continuous call beside hold-to-talk
-                        if call.offered || call.isActive {
+                        // #5649: continuous call beside hold-to-talk (live home)
+                        if isLiveHome, call.offered || call.isActive {
                             NavigationLink(value: WatchDestination.call(bot.id)) {
                                 Label(call.isActive ? "On a call" : "Call", systemImage: "phone.fill")
                             }
                         }
-                        // #5650 / #5130: Listen mode; needs the same speech
-                        // to text as holding to talk
-                        if talk.available || meeting.isLive(botId: bot.id) {
-                            if meeting.isLive(botId: bot.id) {
-                                NavigationLink {
-                                    WatchMeetingView(bot: bot, threadId: threadId, session: session)
-                                } label: {
-                                    WatchMeetingPill(compact: true)
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                NavigationLink {
-                                    WatchMeetingView(bot: bot, threadId: threadId, session: session)
-                                } label: {
-                                    Label(WatchListen.Copy.title, systemImage: "record.circle")
-                                }
+                        // #5650 / #5130: Listen. Start only on live home; a
+                        // live meeting stays reachable from a past open.
+                        if meeting.isLive(botId: bot.id) {
+                            NavigationLink {
+                                WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? activeThreadId, session: session)
+                            } label: {
+                                WatchMeetingPill(compact: true)
+                            }
+                            .buttonStyle(.plain)
+                        } else if isLiveHome, talk.available {
+                            NavigationLink {
+                                WatchMeetingView(bot: bot, threadId: activeThreadId, session: session)
+                            } label: {
+                                Label(WatchListen.Copy.title, systemImage: "record.circle")
                             }
                         }
                     }
@@ -124,7 +127,7 @@ struct WatchChat: View {
         }
         .onChange(of: session.phoneCallEndedAt) { _, _ in call.phoneEnded() }
         .onDisappear { talk.cancel(); talk.stopSpeaking() }
-        .task(id: phase == .active ? threadId : nil) {
+        .task(id: phase == .active ? activeThreadId : nil) {
             guard phase == .active else { return }
             repeat {
                 await refresh()
@@ -154,28 +157,32 @@ struct WatchChat: View {
         guard let client = session.client else { return }
         let request = UUID()
         refreshId = request
+        let open = activeThreadId
         do {
-            var rows = try await latest(in: threadId, client: client)
+            var rows = try await latest(in: open, client: client)
             guard !Task.isCancelled, refreshId == request else { return }
             readFailed = false
             if !loaded && !rows.isEmpty {
                 messages = rows
                 loaded = true
             }
-            // A fresh segment can be empty. The bot's previous conversation
-            // segments are history in this same chat, as on the phone.
-            for segment in SingleStream.earlierSegments(bot.tasks, before: threadId).reversed() {
-                if rows.count >= 35 { break }
-                let previous: [Line]
-                if let cached = history[segment.threadId] {
-                    previous = cached
-                } else {
-                    guard let page = try? await latest(in: segment.threadId, client: client) else { break }
-                    guard !Task.isCancelled, refreshId == request else { return }
-                    previous = page
-                    history[segment.threadId] = previous
+            // Live home: a fresh segment can be empty. Earlier segments are
+            // history in this same chat, as on the phone. A past open from
+            // History (#5651) stays that thread alone.
+            if isLiveHome {
+                for segment in SingleStream.earlierSegments(bot.tasks, before: open).reversed() {
+                    if rows.count >= 35 { break }
+                    let previous: [Line]
+                    if let cached = history[segment.threadId] {
+                        previous = cached
+                    } else {
+                        guard let page = try? await latest(in: segment.threadId, client: client) else { break }
+                        guard !Task.isCancelled, refreshId == request else { return }
+                        previous = page
+                        history[segment.threadId] = previous
+                    }
+                    rows.insert(contentsOf: previous.suffix(35 - rows.count), at: 0)
                 }
-                rows.insert(contentsOf: previous.suffix(35 - rows.count), at: 0)
             }
             guard !Task.isCancelled, refreshId == request else { return }
             messages = rows
@@ -204,7 +211,7 @@ struct WatchChat: View {
             return
         }
         let identity = session.identity
-        let destination = threadId
+        let destination = activeThreadId
         controller.presentTextInputController(withSuggestions: suggestions, allowedInputMode: .plain) { result in
             guard let text = (result?.first as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty else { return }
@@ -219,7 +226,7 @@ struct WatchChat: View {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         showTextInput = false
-        let draft = Draft(text: text, threadId: threadId)
+        let draft = Draft(text: text, threadId: activeThreadId)
         let identity = session.identity
         Task { @MainActor in
             guard session.identity == identity else { return }

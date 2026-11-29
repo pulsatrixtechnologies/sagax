@@ -1,8 +1,8 @@
 import CompanionCore
 import SwiftUI
 
-/// Hub for the kept bot (#5648): Talk, Call, Listen, and Change bot. History
-/// (#5651) lands on this same screen later.
+/// Hub for the kept bot (#5648): Talk, Call (#5649), Listen (#5650), History
+/// (#5651), and Change bot.
 struct WatchBotHubView: View {
     let row: WatchBotRow
     @ObservedObject var session: WatchSession
@@ -31,7 +31,7 @@ struct WatchBotHubView: View {
                 .accessibilityElement(children: .combine)
             }
             Section {
-                NavigationLink(value: WatchDestination.chat(row.id)) {
+                NavigationLink(value: WatchDestination.chat(row.id, threadId: nil)) {
                     Label("Talk", systemImage: "bubble.left.and.bubble.right")
                 }
                 if call.offered || call.isActive {
@@ -49,6 +49,9 @@ struct WatchBotHubView: View {
                     } else {
                         Label(WatchListen.Copy.title, systemImage: "record.circle")
                     }
+                }
+                NavigationLink(value: WatchDestination.history(row.id)) {
+                    Label("History", systemImage: "clock")
                 }
                 NavigationLink(value: WatchDestination.waiting) {
                     Label("To answer", systemImage: "tray")

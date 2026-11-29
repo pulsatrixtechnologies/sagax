@@ -353,6 +353,22 @@
         }
       }
     },
+    "History": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historique"
+          }
+        }
+      }
+    },
     "Hold to talk to my bot": {
       "localizations": {
         "en": {
@@ -525,6 +541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu n’as pas encore de bot."
+          }
+        }
+      }
+    },
+    "No past conversations.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No past conversations."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune conversation passée."
           }
         }
       }

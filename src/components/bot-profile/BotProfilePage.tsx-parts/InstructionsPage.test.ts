@@ -182,6 +182,16 @@ describe("Instructions pills page [D-20261128-026]", () => {
     expect(q('[data-instructions-doc="docs/onboarding.md"]')).not.toBeNull();
   });
 
+  it("Docs pill opens the editor on docs/onboarding.md without a gallery stand-in error [D-20261128-026]", async () => {
+    render({ initialPill: "docs" });
+    await flush();
+    await flush();
+    expect(q("[data-instructions-docs] [data-markdown-editor='workspace-file:docs/onboarding.md']")).not.toBeNull();
+    expect(q("[data-instructions-page] [role='alert']")).toBeNull();
+    expect(q("[data-instructions-docs] [role='alert']")).toBeNull();
+    expect(container.textContent).not.toMatch(/not in this gallery/i);
+  });
+
   it("Skills pill keeps switches for each skill", async () => {
     render({ initialPill: "skills" });
     await flush();

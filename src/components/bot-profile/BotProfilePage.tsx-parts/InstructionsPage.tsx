@@ -300,7 +300,7 @@ function RulesPane({ bot, active, listing }: { bot: Bot; active: boolean; listin
             setDrafts((all) => ({ ...all, [current.id]: next }));
             setSaved(null);
           }}
-          minHeight={280}
+          minHeight={360}
           fillModal
           dataField="rules"
           placeholder={t("persona.rules.placeholder")}
@@ -613,7 +613,7 @@ function DocsPane({ bot, listing, onReload }: {
             ariaLabel={open.path}
             value={open.text}
             onChange={(text) => setOpen({ ...open, text, dirty: true })}
-            minHeight={280}
+            minHeight={360}
             fillModal
             dataField={`workspace-file:${open.path}`}
           />

@@ -61,6 +61,14 @@ const TRANSIENT_PATTERNS: Array<{ pattern: RegExp; reason: TransientReason }> = 
 import { USAGE_LIMIT } from "../../shared/engine-limit-words.ts";
 export { USAGE_LIMIT };
 
+/** An engine that cannot run the model it was given, whatever the turn: OpenCode 2.2.5 answers session/prompt for a
+ * model it has no route to with `{code: -32603, message: "Internal error: Unsupported package for <provider>/<model>: …",
+ * data: {service: "session", errorName: "provider.no-route"}}` (upstream #5460). A fresh process dies the same way,
+ * so the turn goes to a backup engine instead of retrying this one. */
+export const MODEL_NO_ROUTE = /\bunsupported package for\b|\bprovider\.no-route\b/i;
+/** The same failure in the plain words a person is shown, which stay as final as the raw ones. */
+const MODEL_NO_ROUTE_PLAIN = /\bcan't use (?:the|this bot's) model\b/i;
+
 /** A provider or model that is not enabled for this account. Mentions of
  * billing here only say it will not be used (#1758); that is config/auth,
  * never a spent usage limit. */
@@ -115,6 +123,11 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; reason: TerminalReason }> = [
   // "subscription" alone is config or prose, not a spent limit (#1758).
   { pattern: /\b402\b|\bquota\b|\bbilling (?:hard )?limit\b|\b(?:subscription|billing) (?:limit|exhausted|exceeded|reached)\b/i, reason: "quota" },
   { pattern: /\bmodel not found\b|\bunknown model\b|\bdoes not exist for model\b|\bunsupported model\b/i, reason: "unknown_model" },
+  // upstream #5460: OpenCode 2.2.5 takes a typed model it cannot route, then refuses every prompt to it
+  // ("Unsupported package for …", provider.no-route). Nothing a retry could change; the plain sentence a
+  // person is shown reads the same way, so a second turn does not retry it either.
+  { pattern: MODEL_NO_ROUTE, reason: "unknown_model" },
+  { pattern: MODEL_NO_ROUTE_PLAIN, reason: "unknown_model" },
   // "unexpected status" alone is not a reason: its code decides (upstream #5273).
   { pattern: /\b400\b|\b422\b|\binvalid request\b|\bmalformed\b/i, reason: "invalid_request" },
   { pattern: /\b404\b|\bno such thread\b|\bthread gone\b/i, reason: "not_found" },

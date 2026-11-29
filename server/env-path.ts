@@ -269,6 +269,10 @@ export function findCliCandidates(name: string): string[] {
 export interface ResolvedSpawn {
   command: string;
   args: string[];
+  /** Environment a launcher needs that argv cannot carry: the DeepSeek desktop
+   * `.cmd` runs its own `.exe` as Node through `ELECTRON_RUN_AS_NODE=1`
+   * (upstream #5697). Merged into the child's env by spawnCli and execCli. */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** Split a `cli` string into [command, ...fixedArgs] on unquoted whitespace —
@@ -345,6 +349,23 @@ function parseCmdShim(shim: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | nu
     return null;
   }
   const dir = dirname(shim);
+  // upstream #5697: the DeepSeek Harness desktop install ships a `dsh.cmd` that runs the app's own Electron binary as
+  // Node, on the CLI inside its app.asar. That only works with ELECTRON_RUN_AS_NODE set, and a `.cmd`'s `set` never
+  // reaches a spawn we make ourselves, so the shim's need travels with the resolved command.
+  if (basename(shim).toLowerCase() === "dsh.cmd" && /^set "ELECTRON_RUN_AS_NODE=1"\r?$/im.test(text)) {
+    const desktop = /^"%~dp0([^"\r\n]+\.exe)" --expose-internals "%~dp0((?:[^"\r\n]+\\)?app\.asar)\\([^"\r\n]+\.js)" %\*\r?$/im.exec(text);
+    if (desktop) {
+      // The shim writes its paths with backslashes; they are path segments, so they join for the platform we run on.
+      const command = join(dir, ...desktop[1].split("\\"));
+      const archive = join(dir, ...desktop[2].split("\\"));
+      const script = join(archive, ...desktop[3].split("\\"));
+      if (isFile(command) && isFile(archive)) {
+        return { command, args: ["--expose-internals", script], env: { ELECTRON_RUN_AS_NODE: "1" } };
+      }
+    }
+    // A dsh.cmd this does not recognize stays unspawnable rather than running cmd.exe with a shell.
+    return null;
+  }
   // npm's own npm.cmd / npx.cmd, installed beside node.exe, name their entry
   // in a variable next to a helper script that is not the CLI:
   // SET "NPX_CLI_JS=%~dp0\node_modules\npm\bin\npx-cli.js". The launcher's
@@ -401,7 +422,7 @@ function resolveWord(cli: string, args: string[], env?: NodeJS.ProcessEnv): Reso
   const ext = extname(file).toLowerCase();
   if (ext === ".cmd" || ext === ".bat") {
     const direct = parseCmdShim(file, env);
-    return direct ? { command: direct.command, args: [...direct.args, ...args] } : { command: file, args };
+    return direct ? { ...direct, args: [...direct.args, ...args] } : { command: file, args };
   }
   if (ext === ".exe" || ext === ".com") return { command: file, args };
   const viaNode = parseNodeShebang(file, env);

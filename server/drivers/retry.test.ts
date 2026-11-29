@@ -106,6 +106,18 @@ describe("classifyError", () => {
     });
   });
 
+  it("never retries a model the engine has no route to (upstream #5460)", () => {
+    const noRoute = "Internal error: Unsupported package for ollama-cloud/deepseek-v4.1-flash:1017: no package for this model "
+      + "(session/prompt, service: session, provider.no-route)";
+    expect(classifyError({ text: noRoute })).toEqual({ transient: false, reason: "unknown_model" });
+    expect(classifyError(new Error("Internal error: provider.no-route (session/prompt)"))).toEqual({ transient: false, reason: "unknown_model" });
+    // the plain sentence the person is shown stays as final as the raw one
+    expect(classifyError(new Error("OpenCode can't use the model ollama-cloud/deepseek-v4.1-flash here, so choose another model for this bot.")))
+      .toEqual({ transient: false, reason: "unknown_model" });
+    expect(classifyError(new Error("OpenCode can't use this bot's model here, so choose another model for this bot.")))
+      .toEqual({ transient: false, reason: "unknown_model" });
+  });
+
   it("treats a bare nonzero CLI exit as terminal", () => {
     expect(classifyError({ exitCode: 3 })).toEqual({ transient: false, reason: "terminal_exit" });
   });

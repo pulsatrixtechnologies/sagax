@@ -26,8 +26,10 @@ import { join } from "node:path";
 
 import type { ModelCatalog, TextGenerationOptions, TextGenerationUsage } from "../contracts.ts";
 import type { killCliTree, spawnCli } from "../procs.ts";
+import { codexConfigProviderArgs } from "./codex-config-provider.ts";
 import { decodeCodexSelection, OFFICIAL_CODEX_PROVIDER } from "./codex-catalog.ts";
 import { codexToolSurfaceArgs } from "./codex-tool-surface.ts";
+import { codexLocalProviderArgs } from "./local-inject.ts";
 
 export const CODEX_BACKGROUND_TIMEOUT_MS = 120_000;
 /** More than any capture, organize, contradiction or review answer needs. */
@@ -44,16 +46,71 @@ export const CODEX_BACKGROUND_MODELS = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.4-m
 export const CODEX_BACKGROUND_EFFORT = "low";
 const SMALL_MODEL = /(?:^|[-.])(?:luna|mini|nano)(?:$|[-.])/i;
 
-/** The model a background call uses: a listed small model on the official
- * provider, else the catalog's own default (a Company's first approved model,
- * or whatever the account offers). Null when the catalog lists nothing. */
-export function codexBackgroundModel(catalog: ModelCatalog): string | null {
-  const listed = catalog.options.filter((option) => !option.custom);
-  const official = listed.filter((option) => decodeCodexSelection(option.id).modelProvider === OFFICIAL_CODEX_PROVIDER);
-  for (const id of CODEX_BACKGROUND_MODELS) if (official.some((option) => option.id === id)) return id;
-  const small = official.find((option) => SMALL_MODEL.test(option.id));
+const providerOf = (id: string) => decodeCodexSelection(id).modelProvider ?? OFFICIAL_CODEX_PROVIDER;
+
+/** The model a background call uses: a listed small model on `provider`, which
+ * is the provider the bot's own model runs on (upstream #4833), never OpenAI's
+ * small rows reached across a gateway. On OpenAI that is the documented order,
+ * then any small row, then the catalog's own default (a Company's first
+ * approved model, or whatever the account offers); on the person's own provider
+ * a small row by name or nothing, because only its own rows are known to work.
+ * Null when this provider lists nothing to write on. */
+export function codexBackgroundModel(catalog: ModelCatalog, provider: string = OFFICIAL_CODEX_PROVIDER): string | null {
+  const official = provider === OFFICIAL_CODEX_PROVIDER;
+  const listed = catalog.options.filter((option) => !(official && option.custom)
+    && decodeCodexSelection(option.id).modelProvider === provider);
+  if (official) for (const id of CODEX_BACKGROUND_MODELS) if (listed.some((option) => option.id === id)) return id;
+  const small = listed.find((option) => SMALL_MODEL.test(decodeCodexSelection(option.id).model ?? option.id));
   if (small) return small.id;
+  if (!official) return null;
   return catalog.default || listed[0]?.id || catalog.options[0]?.id || null;
+}
+
+export interface CodexBackgroundRoute {
+  model: string;
+  /** Run once more on this when OpenAI is blocked or unreachable from here. */
+  retry?: string;
+}
+
+/** Background text stays on the provider the bot's own model runs on (a person's
+ * gateway when OpenAI is blocked where they are). A sign-in with no small model
+ * on that provider, or one OpenAI already turned away from this machine, writes
+ * on the bot's own model, or the account's default without one. */
+export function codexBackgroundRoute(catalog: ModelCatalog, ownModel?: string, openaiUnreachable = false): CodexBackgroundRoute | null {
+  const own = ownModel || catalog.default || null;
+  const provider = own ? providerOf(own) : OFFICIAL_CODEX_PROVIDER;
+  const small = !(openaiUnreachable && provider === OFFICIAL_CODEX_PROVIDER);
+  const model = (small ? codexBackgroundModel(catalog, provider) : null) ?? own;
+  if (!model) return null;
+  return own && own !== model ? { model, retry: own } : { model };
+}
+
+/** OpenAI refusing this region (403 unsupported_country_region_territory), or no connection to it at all. */
+const OPENAI_UNREACHABLE = /country, region,? or territory|unsupported_country|\b403\b|forbidden|error sending request|connection refused|dns error|failed to lookup address|network is unreachable/i;
+
+/** One background call, once more on `route.retry` when OpenAI blocked or could
+ * not be reached from here; `onOpenaiUnreachable` lets the instance remember it. */
+export async function runCodexBackgroundRoute(
+  route: CodexBackgroundRoute,
+  run: (model: string) => Promise<string>,
+  /** Told once OpenAI is blocked or unreachable here; later routes then skip its small models. */
+  onOpenaiUnreachable?: () => void,
+): Promise<string> {
+  try {
+    return await run(route.model);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!route.retry) throw error;
+    if (onOpenaiUnreachable && providerOf(route.model) === OFFICIAL_CODEX_PROVIDER && OPENAI_UNREACHABLE.test(message)) onOpenaiUnreachable();
+    else throw error;
+    return run(route.retry);
+  }
+}
+
+/** `--ignore-user-config` drops the person's own providers: a local host's or config.toml's comes along as overrides. */
+export function codexBackgroundProviderArgs(env: Record<string, string | undefined>, modelId: string): string[] {
+  const local = codexLocalProviderArgs(env, modelId);
+  return local.length ? local : codexConfigProviderArgs(env, modelId);
 }
 
 /** Codex features off for a background call (codex-cli 0.160.1 `codex

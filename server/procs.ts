@@ -253,12 +253,16 @@ export function spawnCli(
 ): ChildProcessByStdio<Writable, Readable, Readable> {
   const resolved = resolveCli(cli, args);
   assertSafeCliArgv(resolved);
+  // What a launcher needs beyond argv (upstream #5697: the DeepSeek desktop .cmd runs its Electron binary as Node
+  // through ELECTRON_RUN_AS_NODE). It rides on top of the caller's env, never in place of it.
+  const shimEnv = resolved.env ? { ...(opts.env ?? process.env), ...resolved.env } : null;
   // #3680: on the hosted server the process is created by the spawn helper
   // (server/process/spawn-helper.ts), so the fork is of a small process and
   // not of this one: the pid then comes a moment later, and what needs it
   // runs once it is there.
   const child = spawnChild(resolved.command, resolved.args, {
     ...opts,
+    ...(shimEnv ? { env: shimEnv } : {}),
     // posix: own process group so kill(-pid) reaps child MCP servers;
     // win32: taskkill /T does the reaping instead (see killCliTree)
     ...(process.platform === "win32" ? { windowsHide: true } : { detached: true }),
@@ -333,10 +337,12 @@ export function execCli(
     queueMicrotask(() => cb(error instanceof Error ? error : new Error(String(error)), "", ""));
     return;
   }
+  // What a launcher needs beyond argv, as in spawnCli (upstream #5697).
+  const shimEnv = resolved.env ? { ...(opts.env ?? process.env), ...resolved.env } : null;
   const run = (done: () => void = () => {}) => {
     let escalate: NodeJS.Timeout | undefined;
     // #3680: created by the spawn helper like every other child, never by a fork of this process.
-    const child = execChild(resolved.command, resolved.args, { ...opts, windowsHide: true, encoding: "utf8" }, (err, stdout, stderr) => {
+    const child = execChild(resolved.command, resolved.args, { ...opts, ...(shimEnv ? { env: shimEnv } : {}), windowsHide: true, encoding: "utf8" }, (err, stdout, stderr) => {
       clearTimeout(escalate);
       done();
       cb(err, stdout, stderr);

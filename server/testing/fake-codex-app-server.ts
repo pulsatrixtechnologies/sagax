@@ -87,6 +87,7 @@
 //     FAKE_CODEX_TEXT_MODE    ok (default) | fail (turn.failed) | exit (exit 1, stderr only) |
 //                             hang (never answer) | tool (a command_execution item first) |
 //                             noisy (a non-JSON line, a non-fatal error item, reasoning)
+//     FAKE_CODEX_TEXT_BLOCK   comma-separated models answered with the 403 OpenAI sends a region it does not serve
 //   FAKE_CODEX_LUNA   "1": model/list also offers gpt-6-luna (the background calls' model)
 //   FAKE_CODEX_MCP_START  "1": on thread/start, start every `-c mcp_servers.*` mount
 //                         the way codex-cli 0.160.1 does (a command with only PATH,
@@ -184,6 +185,9 @@ if (process.argv[2] === "exec") {
     process.stdin.on("end", () => resolve(input));
   });
   const textMode = process.env.FAKE_CODEX_TEXT_MODE ?? "ok";
+  const execArgv = process.argv.slice(2);
+  const modelAt = execArgv.indexOf("--model");
+  const model = modelAt >= 0 ? execArgv[modelAt + 1] ?? "" : "";
   if (process.env.FAKE_CODEX_TEXT_LOG) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(?:HOME|CODEX_HOME|OPENAI_API_KEY|SAGAX_.*)$/.test(key)));
     appendFileSync(process.env.FAKE_CODEX_TEXT_LOG, `${JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), prompt, env })}\n`);
@@ -200,6 +204,14 @@ if (process.argv[2] === "exec") {
   }
   event({ type: "thread.started", thread_id: "fake-exec-thread" });
   event({ type: "turn.started" });
+  if (process.env.FAKE_CODEX_TEXT_BLOCK?.split(",").includes(model)) {
+    // OpenAI's refusal of a region it does not serve, as codex-cli reports the status line.
+    const message = 'unexpected status 403 Forbidden: {"error":{"code":"unsupported_country_region_territory",'
+      + '"message":"Country, region, or territory not supported","param":null,"type":"request_forbidden"}}';
+    event({ type: "error", message });
+    event({ type: "turn.failed", error: { message } });
+    process.exit(1);
+  }
   if (textMode === "fail") {
     event({ type: "error", message: "unexpected status 401 Unauthorized" });
     event({ type: "turn.failed", error: { message: "unexpected status 401 Unauthorized" } });

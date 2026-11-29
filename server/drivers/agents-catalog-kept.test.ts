@@ -7,7 +7,9 @@
 // agents-catalog-wire.test.ts measures the whole list.
 //
 // A change on purpose: move KEPT_BASELINE by hand (the 2% band below fails
-// both ways, so a saving cannot creep back either).
+// both ways, so a saving cannot creep back either). A lot that moves the wire
+// goldens and BUDGET_BASELINE moves KEPT_BASELINE in the same PR: this file has
+// no update run, and its band is the tightest of the two (#5646).
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,15 +79,24 @@ async function wireBytes(env: Record<string, string>): Promise<{ bytes: number; 
   }
 }
 
-/** Bytes of agents tool definitions per model request, measured 2026-11-17:
- * 54 tools left out. The tools the chat prompt names (threads, artifacts,
- * pages, routines, profile, skills) stay listed by the rule, so the saving
- * is about 42 KB (about 10,700 tokens) per request, not the whole rare set. */
+/** Bytes of agents tool definitions per model request, measured 2026-11-29:
+ * 55 tools left out (45 stay listed), so a chat turn ships 43,302 B less than
+ * the whole list it replaced (about 11,000 tokens), not the whole rare set:
+ * the tools the chat prompt names (threads, artifacts, pages, routines,
+ * profile, skills) stay listed by the rule.
+ * 2026-11-17: baseline set. By 2026-11-29 the whole catalog had grown 2,227 B
+ * past it and this listing 1,613 B: eight lots moved the catalog wire after it
+ * (+1,620 B on this profile: #4846, #4754, #4935, #4999, #5030, #5145, #5485,
+ * #5597), and the other 607 B was drift the number already carried when typed
+ * (its own commit listed 103,363). #5638 (#5597, same_conversation and
+ * webhook_payload_filter on the routine tools) took it past the 2% band here,
+ * in the PR that moved the wire goldens and BUDGET_BASELINE. Moved to the
+ * measured wire the same way, by hand, never by an update run. */
 const KEPT_BASELINE = {
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 102756, after: 60068 },
+  plain: { before: 104983, after: 61681 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 100533, after: 60061 },
+  merged: { before: 102760, after: 61674 },
 } as const;
 
 let leftOut: string[] = [];

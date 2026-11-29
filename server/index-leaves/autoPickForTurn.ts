@@ -41,13 +41,24 @@ function autoPickForTurn(input: {
   const open = offered.filter((engine) => !limited.has(engine.instanceId));
   const engines = open.length ? open : offered;
   const allLimited = offered.length > 0 && open.length === 0;
+  // M-20261129-006 / D-20261126-018: autoEnginesFor keeps the bot's own
+  // engine when the organization hid it (already on). Forced modes and the
+  // menu's preview must never treat that engine as a new choice: picking it
+  // surfaced ORG_ENGINE_HIDDEN (#5417 / #5351) instead of answering. A mode
+  // only runs what is offered now (not hidden, with a usable account; the
+  // account filter is autoEnginesFor's). Plain Auto may still continue on the
+  // hidden base below.
+  const modeEngines = engines.filter((engine) => !host.orgEngineHidden?.(engine.instanceId));
   // #4329 lot 5: the engines the owner chose to run with come right after the bot's own
   const request = { base: bot.modelSelection, engines, catalog: host.autoCatalogLookup, skip, ...(host.autoHarnessesFor ? { harness: host.autoHarnessesFor(bot) } : {}), ...(host.autoModeModelsFor ? { modeModels: host.autoModeModelsFor(bot) } : {}) };
+  const modeRequest = { ...request, engines: modeEngines };
   // #5014: among the accounts of the picked model's provider that offer it,
   // the person's account strategy says which one runs it (its chain follows)
-  const onAccount = (pick: AutoPick): AutoPick => {
-    const account = host.autoAccountFor?.({ botId: bot.id, threadId: input.threadId, payer, selection: pick.selection, engines });
+  const onAccount = (pick: AutoPick, pool: typeof engines = engines): AutoPick => {
+    const account = host.autoAccountFor?.({ botId: bot.id, threadId: input.threadId, payer, selection: pick.selection, engines: pool });
     if (!account) return pick;
+    // a mode never lands on a hidden account the strategy might still name
+    if (pool !== engines && host.orgEngineHidden?.(account.instanceId)) return pick;
     if (account.instanceId === pick.selection.instanceId) return { ...pick, account };
     const to = account.instanceId;
     const from = pick.selection;
@@ -101,19 +112,20 @@ function autoPickForTurn(input: {
   // mode's rule picks among the engines they can use (never a pinned model's
   // own engine rule: a call turn takes the pick as a typed turn does, #4888).
   // With nothing usable for the mode the bot's Auto reads the request as before.
-  const modes = input.withModes ? { modes: allLimited ? modesAtLimit(resolveModes(request), host.limitFailover.limitedUntil(payer, offered)) : resolveModes(request) } : {};
+  // M-20261129-006: modes resolve and pick only on modeEngines (never a hidden provider).
+  const modes = input.withModes ? { modes: allLimited ? modesAtLimit(resolveModes(modeRequest), host.limitFailover.limitedUntil(payer, offered)) : resolveModes(modeRequest) } : {};
   // D-20261126-005: Build is no mode (shared/model-mode.ts); a selection that
   // still names it is no forced mode, so the turn runs as Auto (the request is read)
   if (isForcedModelMode(bot.modelSelection.mode)) {
-    const picked = pickModeModel(request, bot.modelSelection.mode);
-    if (picked) return { payer, pick: onAccount(picked), ...modes };
+    const picked = pickModeModel(modeRequest, bot.modelSelection.mode);
+    if (picked) return { payer, pick: onAccount(picked, modeEngines), ...modes };
   }
   // D-20261119-086: plain Auto takes Heavy on a big or risky request (the
   // team's row says so in one line); the bot's choice stays Auto
   const why = input.role === "orchestration" ? heavyWorthy(input.text) : null;
   if (why) {
-    const heavy = pickModeModel(request, "heavy");
-    if (heavy?.team?.length) return { payer, pick: held(onAccount({ ...heavy, autoHeavy: why })), ...modes };
+    const heavy = pickModeModel(modeRequest, "heavy");
+    if (heavy?.team?.length) return { payer, pick: held(onAccount({ ...heavy, autoHeavy: why }, modeEngines)), ...modes };
   }
   const quick = host.parsedQuickTask(input.text);
   return { payer, pick: held(onAccount(pickOrchestrationModel(request, quick))), ...modes };

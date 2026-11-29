@@ -368,13 +368,18 @@ Covered by `src/components/SettingsModal.orgCleanup.test.ts`,
   pool (`autoEnginesFor`), `run_with_engine` (`relayEnginesFor`) and the
   startup recovery's backups (`start-turn-finish.ts`), the bot's own engine
   kept each time; turns and `allowedEngines` never read it, so no bot
-  moves. The app gets `hiddenEngines` in its config and
-  `offeredEngines` (`shared/offered-engines.ts`) leaves it out of every list
-  but the one of a bot already on it (`keep`). On a managed workspace the
-  rows say `removable: false` and `takesKey: false`; an engine not here is
+  moves. Forced modes (Fast, Expert, Heavy) and Auto's Heavy hand-off still
+  leave the hidden base out of their pick (`modeEngines` in
+  `autoPickForTurn`, M-20261129-006): `ORG_ENGINE_HIDDEN` is only for an
+  explicit pick by the person, never for a mode's choice. The app gets
+  `hiddenEngines` in its config and `offeredEngines`
+  (`shared/offered-engines.ts`) leaves it out of every list but the one of
+  a bot already on it (`keep`). On a managed workspace the rows say
+  `removable: false` and `takesKey: false`; an engine not here is
   `404 engine_not_found`. A person's own account, server and keys are not
   in these routes. Tests: `server/org/org-admin-engines.test.ts`,
   `shared/offered-engines.test.ts`, `src/components/ModelPicker.interaction.test.ts`,
+  `server/index-leaves/autoPickForTurn.available.test.ts`,
   C5 in `server/org/org-admin-console.e2e.test.ts`.
 - Sharing in the organization is one compact row per bot (avatar, owner,
   sharing count, running or idle from `/api/org/bots` `look`/`running`);

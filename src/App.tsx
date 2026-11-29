@@ -10,7 +10,7 @@ import { WorkspaceBackupRecovery } from "@/components/workspace-backup-recovery"
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { DataWindowViewSync } from "@/components/DataWindowButton";
-import { UiCustomizeChrome, UiCustomizeProvider } from "@/components/ui-customize";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } from "@/components/ui-customize";
 import { MAUS_COLORS } from "@/lib/mascot";
 import { botSwitchActive, useBotAccent, useBotAccentEnabled, useBotSwitch } from "@/lib/bot-accent";
 import { usePageLookSync } from "@/lib/page-look-sync";
@@ -106,6 +106,7 @@ function Application() {
               <Shell />
             </ThreadRefsProvider>
             <UiCustomizeChrome />
+            <UiCustomizeContextMenu />
             <WelcomeGate viewer={viewer} />
             <GuidedTour />
             <OpenAtLoginOffer />

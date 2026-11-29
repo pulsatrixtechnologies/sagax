@@ -1,5 +1,8 @@
 // Movable wrapper for customize mode (D-20261127-004, #5443).
 // Grip handle, jiggle class, optional Hide, keyboard arrows within the zone.
+// Outside the mode it draws no box (display: contents) but keeps the element's
+// two ids on the node, so the gesture that opens the mode can tell which element
+// was clicked (M-20261129-029).
 import {
   type CSSProperties,
   type DragEvent,
@@ -37,7 +40,21 @@ export function UiMovable({
   allowHide?: boolean;
 }) {
   const api = useUiCustomize();
-  if (!api.active) return <span className={className}>{children}</span>;
+  const selected = api.selected?.zoneId === zoneId && api.selected.id === id;
+  if (!api.active) {
+    // No box of its own: the children lay out exactly as they did before the
+    // mode opened, while the ids stay readable by the context-menu gesture.
+    return (
+      <span
+        data-ui-movable={id}
+        data-ui-zone={zoneId}
+        className={className}
+        style={{ display: "contents" }}
+      >
+        {children}
+      </span>
+    );
+  }
 
   const grabbed = api.dragging?.zoneId === zoneId && api.dragging.id === id;
   const canHide = allowHide && isHideable(zoneId, id);
@@ -90,6 +107,7 @@ export function UiMovable({
     <span
       data-ui-movable={id}
       data-ui-zone={zoneId}
+      data-ui-selected={selected ? "" : undefined}
       tabIndex={0}
       role="button"
       aria-grabbed={grabbed ? "true" : "false"}

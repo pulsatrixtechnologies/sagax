@@ -18,7 +18,7 @@ import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { useWebPanels } from "@/lib/web-panel-preferences";
-import { UiMovable, useUiCustomize } from "@/components/ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import {
   conversationHeaderControlOrder,
@@ -95,9 +95,9 @@ export function ChatViewHeader({
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
 
+  const headerZoneProps = useUiZoneProps("conversationHeader");
   const wrapControl = (id: string, node: ReactNode): ReactNode => {
     if (!node) return null;
-    if (!uiCustomize.active) return <span key={id}>{node}</span>;
     return (
       <UiMovable
         key={id}
@@ -200,6 +200,9 @@ export function ChatViewHeader({
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
+        // The zone a right-click menu names (M-20261129-029). After the drag
+        // props, so the header's drag contract reads exactly as it did.
+        {...headerZoneProps}
       >
         <div
           data-chathead-controls

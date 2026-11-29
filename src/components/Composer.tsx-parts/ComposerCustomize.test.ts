@@ -55,11 +55,17 @@ describe("composer customize behaviours (D-20261126-014, D-20261127-001)", () =>
     expect(src).toMatch(/ui\.begin\(\)/);
   });
 
-  it("places the Customize context menu with useMenuInWindow so it stays in the window (D-20261127-005)", async () => {
+  it("the Customize menu is the app's one shared menu, placed with useMenuInWindow (D-20261127-005, M-20261129-029)", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
+    const shared = readFileSync(join(import.meta.dirname, "../ui-customize/UiCustomizeMenu.tsx"), "utf8");
+    expect(shared).toMatch(/useMenuInWindow\(menuRef,\s*menu\)/);
+    expect(shared).toMatch(/from "\.\.\/menu-look"/);
+    // Never a second context menu component: the message bar's own one retired
+    // with the account-menu row, and the shared menu answers every zone.
     const src = readFileSync(join(import.meta.dirname, "ComposerCustomize.tsx"), "utf8");
-    expect(src).toMatch(/useMenuInWindow\(menuRef,\s*at\)/);
-    expect(src).toMatch(/from "\.\.\/menu-look"/);
-  });
+    expect(src).not.toMatch(/createPortal|ComposerBarContextMenu/);
+    const shell = readFileSync(join(import.meta.dirname, "ComposerShell.tsx"), "utf8");
+    expect(shell).not.toMatch(/ComposerBarContextMenu/);
+});
 });

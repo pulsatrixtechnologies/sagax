@@ -3482,6 +3482,24 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 :root[data-reduced-motion="true"] [data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable {
   transform: none;
 }
+/* The element the gesture pointed at (M-20261129-029): it holds the selection
+   with a solid accent edge while the rest of its zone keeps the soft tremble.
+   Written after the reduced-motion rules so it wins there too: a person who
+   turned motion off still sees which element they clicked. */
+[data-composer-customize="1"] .composer-movable[data-ui-selected=""],
+[data-ui-customize="1"] .ui-movable[data-ui-selected=""] {
+  animation: none;
+  transform: none;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+/* The gesture landed on a zone's own surface, not on one of its elements: the
+   zone takes the same edge, drawn inside so a full-page zone never overflows. */
+[data-ui-customize="1"] [data-ui-customize-zone][data-ui-zone-selected=""] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
 /* Drop zones above/below while rearranging the usage pill. */
 [data-composer-drop] {
   transition: border-color 120ms ease, background-color 120ms ease;

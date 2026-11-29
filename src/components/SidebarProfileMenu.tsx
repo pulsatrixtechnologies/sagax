@@ -56,7 +56,6 @@ import {
   Smartphone,
   Trophy,
   Wrench,
-  LayoutTemplate,
 } from "lucide-react";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -273,7 +272,6 @@ export interface ProfileMenuHandlers {
   onTeamMap: () => void;
   onRemoteSessions: () => void;
   onSettings: () => void;
-  onCustomize: () => void;
   onAchievements: () => void;
   onShortcuts: () => void;
   onReleaseNotes: () => void;
@@ -518,12 +516,6 @@ export function profileMenuItems(input: {
       label: t("sidebar.menu.settings"),
       icon: <SettingsIcon size={18} />,
       onSelect: input.handlers.onSettings,
-    },
-    {
-      key: "customize",
-      label: t("ui.customize.action"),
-      icon: <LayoutTemplate size={18} />,
-      onSelect: input.handlers.onCustomize,
     },
     ...(tools.length > 0 ? [{
       key: "tools",
@@ -799,7 +791,6 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       onTeamMap: () => dispatch({ type: "showTeamMap" }),
       onRemoteSessions: () => dispatch({ type: "showRemoteSessions" }),
       onSettings: () => dispatch({ type: "toggleAppSettings" }),
-      onCustomize: () => uiCustomize.begin(),
       onAchievements: openAchievements,
       onShortcuts: () => {
         // The menu item unmounts; let the dialog restore the profile button.

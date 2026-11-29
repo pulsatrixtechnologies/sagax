@@ -29,7 +29,8 @@ import {
   type ComposerCustomizeApi,
 } from "../components/Composer.tsx-parts/ComposerCustomize";
 import { UiCustomizeChrome } from "../components/ui-customize/UiCustomizeChrome";
-import { UiCustomizeProvider, useUiCustomize } from "../components/ui-customize/UiCustomizeMode";
+import { UiCustomizeContextMenu } from "../components/ui-customize/UiCustomizeMenu";
+import { UiCustomizeProvider, useUiCustomize, useUiZoneProps } from "../components/ui-customize/UiCustomizeMode";
 import { UiMovable } from "../components/ui-customize/UiMovable";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { ChatHeaderBar } from "../components/ChatHeaderBar";
@@ -201,7 +202,7 @@ function ComposerZone({ customizing }: { customizing: boolean }) {
     );
   };
   return (
-    <div data-gallery-zone="composerBar" className="w-[720px]">
+    <div data-gallery-zone="composerBar" className="w-[720px]" {...useUiZoneProps("composerBar")}>
       <ComposerCustomizeChrome
         customizing={customizing}
         jiggleFrame={jiggleFrame}
@@ -241,7 +242,7 @@ function SidebarZone({ customizing }: { customizing: boolean }) {
     { id: "new", node: <button type="button" className="flex size-9 items-center justify-center rounded-full border border-hairline" aria-label={t("ui.customize.item.new")}><Plus {...CIRCLE_ICON} /></button> },
   ];
   return (
-    <div data-gallery-zone="sidebar" className="w-[280px] rounded-2xl border border-hairline bg-sidebar p-3 text-sidebar-ink">
+    <div data-gallery-zone="sidebar" {...useUiZoneProps("sidebar")} className="w-[280px] rounded-2xl border border-hairline bg-sidebar p-3 text-sidebar-ink">
       <div className="mb-3 flex items-center justify-end gap-2" data-sidebar-head="">
         {head.map(({ id, node }) => {
           if (hidden.has(id)) return null;
@@ -314,7 +315,7 @@ function HeaderZone({ customizing }: { customizing: boolean }) {
     </div>
   );
   return (
-    <div data-gallery-zone="conversationHeader" className="relative h-[120px] w-[720px] overflow-hidden rounded-2xl border border-hairline bg-app">
+    <div data-gallery-zone="conversationHeader" {...useUiZoneProps("conversationHeader")} className="relative h-[120px] w-[720px] overflow-hidden rounded-2xl border border-hairline bg-app">
       <ChatHeaderBar
         align="center"
         center={titleVisible
@@ -356,7 +357,7 @@ function BotPageZone({ customizing }: { customizing: boolean }) {
     "card:more": "ui.customize.item.card.more",
   };
   return (
-    <div data-gallery-zone="botPage" className="flex w-[720px] flex-col gap-4">
+    <div data-gallery-zone="botPage" {...useUiZoneProps("botPage")} className="flex w-[720px] flex-col gap-4">
       <div data-bot-profile-page="" className="rounded-2xl border border-hairline bg-app p-4">
         <div className="mb-3 text-[15px] font-medium">Ada</div>
         {tabs.length > 0 ? (
@@ -425,6 +426,7 @@ function Gallery() {
           : zone === "conversationHeader" ? <HeaderZone customizing={customizing} />
             : <BotPageZone customizing={customizing} />}
       {showChrome && customizing ? <UiCustomizeChrome jiggleFrame={jiggleFrame} /> : null}
+      <UiCustomizeContextMenu />
     </div>
   );
 }
@@ -434,7 +436,7 @@ createRoot(document.getElementById("root")!).render(
     <ConfirmProvider>
       <UiCustomizeProvider>
         <div className="min-h-screen bg-app p-8 text-ink">
-          <p className="mb-4 text-[13px] text-ink-secondary">{t("ui.customize.action")}</p>
+          <p className="mb-4 text-[13px] text-ink-secondary">{t("ui.customize.gallery.title")}</p>
           <Gallery />
         </div>
       </UiCustomizeProvider>

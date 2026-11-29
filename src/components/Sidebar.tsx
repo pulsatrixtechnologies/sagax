@@ -2,7 +2,6 @@ import { equalRows, peerBots, peerGroups } from "@/state/view-slices";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useThreadPrefetch, type ThreadPrefetchIntent } from "@/state/thread-prefetch";
 import {
-  Fragment,
   memo,
   useEffect,
   useId,
@@ -204,7 +203,7 @@ import { SidebarOverlays } from "./Sidebar.tsx-parts/SidebarOverlays";
 import { SidebarResizeHandle } from "./Sidebar.tsx-parts/SidebarResizeHandle";
 import { SidebarUnreadPillAbove, SidebarUnreadPillBelow } from "./Sidebar.tsx-parts/SidebarUnreadPills";
 import { routineRunsWaiting } from "./parallel-approvals";
-import { UiMovable, useUiCustomize } from "@/components/ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import {
   mergeSidebarSections,
@@ -2595,10 +2594,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const sidebarZone = uiCustomize.active
     ? mergeSidebarSections(uiCustomize.draft.zones.sidebar, roster.sectionIds)
     : mergeSidebarSections(storedLayout.zones.sidebar, roster.sectionIds);
+  const sidebarZoneProps = useUiZoneProps("sidebar");
   const wrapHead = (id: string, node: ReactNode) => {
     if (!node) return null;
     if (sidebarComponentHidden(sidebarZone, id)) return null;
-    if (!uiCustomize.active) return <Fragment key={id}>{node}</Fragment>;
     return (
       <UiMovable
         key={id}
@@ -2638,6 +2637,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       aria-label={t("sidebar.aria")}
       data-native-view-overlay
       data-sidebar
+      {...sidebarZoneProps}
       // drawer below 640px, the automatic rail up to 768px, the person's own
       // density above (src/lib/sidebar-preferences.ts)
       data-sidebar-layout={viewport === "phone" ? "drawer" : autoRail ? "auto-rail" : "own"}

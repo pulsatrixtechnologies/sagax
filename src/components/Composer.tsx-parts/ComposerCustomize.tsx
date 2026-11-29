@@ -3,22 +3,16 @@
 // global customize mode; drag or arrow keys reorder +, model, usage, voice
 // inside the composerBar zone; Escape or Cancel discard; Save persists.
 // Dragging usage above or below the bar updates usagePlacement on the draft.
-import { createPortal } from "react-dom";
 import {
   useCallback,
-  useEffect,
-  useId,
   useRef,
-  useState,
   type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { EyeOff, GripVertical } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, useMenuInWindow } from "../menu-look";
 import {
   type ComposerBarItem,
   type ComposerBarLayout,
@@ -184,74 +178,6 @@ export function useComposerCustomize(): ComposerCustomizeApi {
   return { customizing, dragging, begin, end, reset, onItemKeyDown, dragProps, dropZoneProps, hideItem };
 }
 
-/** Right-click menu on the composer box: Customize (opens global mode). */
-export function ComposerBarContextMenu({
-  anchorRef,
-  onCustomize,
-}: {
-  anchorRef: RefObject<HTMLElement | null>;
-  onCustomize: () => void;
-}) {
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const labelId = useId();
-  // Same placement as every other context menu: stay in the window, flip up
-  // near the bottom (D-20261127-005).
-  useMenuInWindow(menuRef, at);
-
-  useEffect(() => {
-    const node = anchorRef.current;
-    if (!node) return;
-    const open = (event: MouseEvent) => {
-      event.preventDefault();
-      setAt({ left: event.clientX, top: event.clientY });
-    };
-    node.addEventListener("contextmenu", open);
-    return () => node.removeEventListener("contextmenu", open);
-  }, [anchorRef]);
-
-  useEffect(() => {
-    if (!at) return;
-    const close = (event: MouseEvent) => {
-      if (menuRef.current?.contains(event.target as Node)) return;
-      setAt(null);
-    };
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setAt(null); }
-    };
-    window.addEventListener("mousedown", close, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("mousedown", close, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [at]);
-
-  if (!at) return null;
-  return createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      id={labelId}
-      aria-label={t("composer.customize.menuAria")}
-      data-composer-bar-menu=""
-      style={{ left: at.left, top: at.top }}
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50")}
-    >
-      <button
-        type="button"
-        role="menuitem"
-        className={MENU_ROW}
-        data-composer-customize-menu=""
-        onClick={() => { setAt(null); onCustomize(); }}
-      >
-        {t("composer.customize.action")}
-      </button>
-    </div>,
-    document.body,
-  );
-}
-
 /** Strip shown while customizing: no-op when the global chrome owns Save/Cancel/Reset. */
 export function ComposerCustomizeChrome({
   customizing,
@@ -306,7 +232,9 @@ export function ComposerCustomizeChrome({
   );
 }
 
-/** Wraps a movable control while customizing (jiggle + drag handle + hide + keyboard). */
+/** Wraps a movable control while customizing (jiggle + drag handle + hide + keyboard).
+ * Outside the mode it keeps only the element's two ids, so a right click or a
+ * long press on the message bar knows which control it pointed at (M-20261129-029). */
 export function ComposerMovable({
   id,
   customizing,
@@ -320,7 +248,22 @@ export function ComposerMovable({
   className?: string;
   children: ReactNode;
 }) {
-  if (!customizing) return <span className={className}>{children}</span>;
+  const ui = useUiCustomize();
+  const selected = ui.selected?.zoneId === "composerBar" && ui.selected.id === id;
+  if (!customizing) {
+    // The two ids stay on the node outside the mode, with no box of its own, so
+    // the gesture that opens the mode knows which control was pointed at.
+    return (
+      <span
+        data-ui-movable={id}
+        data-ui-zone="composerBar"
+        className={className}
+        style={{ display: "contents" }}
+      >
+        {children}
+      </span>
+    );
+  }
   const grabbed = api.dragging === id;
   const canHide = isHideable("composerBar", id);
   return (
@@ -328,6 +271,7 @@ export function ComposerMovable({
       data-composer-movable={id}
       data-ui-movable={id}
       data-ui-zone="composerBar"
+      data-ui-selected={selected ? "" : undefined}
       tabIndex={0}
       role="button"
       aria-grabbed={grabbed ? "true" : "false"}

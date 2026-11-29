@@ -13,8 +13,9 @@ export type ComposerBarComponentId = (typeof COMPOSER_BAR_COMPONENT_IDS)[number]
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
 export type UsagePlacement = (typeof USAGE_PLACEMENTS)[number];
 
-/** Fixed sidebar chrome that never hides (account menu trigger + Customize entry). */
-export const SIDEBAR_FIXED_IDS = ["accountMenu", "customizeEntry"] as const;
+/** Fixed sidebar chrome that never hides (the account menu trigger; the
+ * Customize row left the menu for the right-click entry, M-20261129-029). */
+export const SIDEBAR_FIXED_IDS = ["accountMenu"] as const;
 
 /** Known movable/hideable sidebar components (sections use their existing ids). */
 export const SIDEBAR_KNOWN_COMPONENT_IDS = [

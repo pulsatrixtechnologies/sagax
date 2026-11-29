@@ -16,9 +16,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { LICENSE_FILES } from "../../cua-linux-release.mjs";
+import { CLOUDFLARED_VERSION } from "../../../server/cloudflared-pin.ts";
 import {
   CLOUDFLARED_ASSETS,
-  CLOUDFLARED_VERSION,
   executableTarget,
 } from "../../prepare-cloudflared.mjs";
 

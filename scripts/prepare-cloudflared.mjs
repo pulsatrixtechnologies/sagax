@@ -22,7 +22,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const CLOUDFLARED_VERSION = "2026.10.3";
+// The pin lives in the server tree so the headless server can re-check a
+// staged binary without importing this script (which runs itself when
+// executed directly and is not part of the packaged server's import graph).
+import { CLOUDFLARED_VERSION } from "../server/cloudflared-pin.ts";
 
 export const CLOUDFLARED_ASSETS = Object.freeze({
   "darwin-arm64": Object.freeze({

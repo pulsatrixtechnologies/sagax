@@ -1,5 +1,5 @@
 // Composer modes (#4900): what Fast, Expert and Heavy run for a person
-// with one provider, several providers, and only local models.
+// with one provider, several providers, and (D-20261119-027) never locals.
 import { describe, expect, it } from "vitest";
 
 import { HEAVY_MAX_EXPERTS } from "../../shared/heavy-team.ts";
@@ -210,7 +210,7 @@ describe("modes with several providers", () => {
   });
 });
 
-describe("modes with only local models", () => {
+describe("modes with only local models (D-20261119-027)", () => {
   const onlyLocal = request([server()], { instanceId: "px-own-incoai", model: "incoai--Qwen3.6-27B", auto: true });
 
   it("reads a row's size from its name", () => {
@@ -219,25 +219,26 @@ describe("modes with only local models", () => {
     expect(localSize({ id: "mystery", label: "Mystery" })).toEqual({ context: 0 });
   });
 
-  it("Expert is the largest model", () => {
-    expect(pickModeModel(onlyLocal, "expert")!.selection.model).toBe("incoai--Qwen3.5-122B-A10B");
+  it("Expert returns null when only locals are usable", () => {
+    expect(pickModeModel(onlyLocal, "expert")).toBeNull();
   });
 
-  it("Fast is the lightest model that is still good, never a tiny one", () => {
-    expect(pickModeModel(onlyLocal, "fast")!.selection.model).toBe("incoai--Qwen3-Coder-30B-A3B");
+  it("Fast returns null when only locals are usable", () => {
+    expect(pickModeModel(onlyLocal, "fast")).toBeNull();
   });
 
-
-  it("Heavy with only local models seats the strongest one (the experts share it)", () => {
-    const pick = pickModeModel(onlyLocal, "heavy")!;
-    expect(models(pick.team)).toEqual(["incoai--Qwen3.5-122B-A10B"]);
+  it("Heavy with only local models has empty seats", () => {
+    expect(heavySeats(onlyLocal)).toEqual([]);
+    expect(pickModeModel(onlyLocal, "heavy")).toBeNull();
   });
 
-  it("a local model never outranks a model the catalogue knows", () => {
+  it("a local model never outranks a catalogue model, and never takes a Heavy seat", () => {
     const mixed = request([claudeOpus(), server()]);
     expect(pickModeModel(mixed, "expert")!.selection.model).toBe("claude-opus-5-5");
-    // ranked models seat first; a local one only when nothing ranked is usable
-    expect(models(pickModeModel(mixed, "heavy")!.team)[0]).toBe("claude-opus-5-5");
+    expect(pickModeModel(mixed, "fast")!.selection.model).toBe("claude-haiku-4-5");
+    const heavy = models(pickModeModel(mixed, "heavy")!.team);
+    expect(heavy[0]).toBe("claude-opus-5-5");
+    expect(heavy.some((id) => id.startsWith("incoai--"))).toBe(false);
   });
 
   it("a mode with nothing usable returns null so Auto reads the request as before", () => {

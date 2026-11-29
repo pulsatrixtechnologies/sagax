@@ -70,9 +70,9 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
       ? instance.models.options.find((option) => option.id === bot.modelSelection.fast?.model && modelOn(switches, instance.instanceId, option.id) &&
         (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
       : undefined;
-    // #4900: what the catalogue never ranks (a local model, a model server's
-    // row, a custom id) is not Auto's to pick, but a composer mode falls back
-    // on it when nothing ranked is usable.
+    // #4900 / D-20261119-027: what the catalogue never ranks (a local model, a
+    // model server's row, a custom id) is never Auto's or a mode's to pick.
+    // Locals stay listed for a hand pick in All models only.
     const unranked = instance.models.options.filter((option) => modelOn(switches, instance.instanceId, option.id) &&
       (option.custom || !host.autoCatalogLookup(instance.driverKind, option.id)) &&
       (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))

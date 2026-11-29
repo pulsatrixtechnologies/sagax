@@ -244,7 +244,7 @@ describe("the Automations header (Owner, 2026-10-27: one row, secondary controls
     expect(html).toContain(">Today</button>");
     expect(html).toContain("data-automations-range");
     expect(html).toContain("data-automations-create");
-    expect(html).toContain('aria-label="Create an automation"');
+    expect(html).toContain('aria-label="Create a routine"');
     // the bot and range selects sit inside the Filters popover, not on the row
     const filters = html.slice(html.indexOf("data-automations-filters"));
     expect(filters).toContain('aria-label="Filter schedule by bot"');
@@ -279,10 +279,43 @@ describe("the Automations header (Owner, 2026-10-27: one row, secondary controls
   it("labels every icon-only control and clears the Windows caption buttons", () => {
     fixture.state = { ...fixture.state!, routinesFocus: { section: "schedule", view: "calendar", nonce: 4 } };
     const html = header();
-    for (const label of ["Previous dates", "Next dates", "Create an automation", "Filters"]) expect(html).toContain(`title="${label}"`);
+    for (const label of ["Previous dates", "Next dates", "Create a routine", "Filters"]) expect(html).toContain(`title="${label}"`);
     expect(html).toContain("@container/page-header");
     const routinesPageView = readFileSync(join(process.cwd(), "src/components/RoutineCalendarPage.tsx-parts/RoutinesPageView.tsx"), "utf8");
     expect(routinesPageView).toMatch(/actionsStyle=\{[^\n]*controlsShiftStyle/);
+  });
+});
+
+// D-20261117-092: the page and its entry are Routines. Its own labels, on the
+// web and on the iPad, never say automation / automatisation.
+describe("the page says routines (D-20261117-092)", () => {
+  const keys = [
+    "routineCalendar.createAutomation", "routineCalendar.newAutomation",
+    "limits.dueOne", "limits.dueMany", "limits.markerDrop", "limits.callNotOnReset",
+  ];
+  it("names every page label a routine, in English and in French", () => {
+    for (const lang of ["en", "fr"] as const) {
+      const pack = JSON.parse(readFileSync(join(process.cwd(), "src/locales", `${lang}.json`), "utf8")) as Record<string, string>;
+      for (const key of keys) {
+        expect(pack[key], `${lang} ${key}`).toMatch(/routine/i);
+        expect(pack[key], `${lang} ${key}`).not.toMatch(/automation|automatisation/i);
+      }
+    }
+  });
+
+  it("keeps the iPad catalog on the same words", () => {
+    const catalog = JSON.parse(readFileSync(join(process.cwd(), "ios/App/Localizable.xcstrings"), "utf8")) as {
+      strings: Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
+    };
+    for (const key of ["Create an automation", "Automation menu", "Automations"]) {
+      const entry = catalog.strings[key];
+      expect(entry, key).toBeDefined();
+      for (const lang of ["en", "fr"] as const) {
+        const value = entry!.localizations?.[lang]?.stringUnit?.value ?? "";
+        expect(value, `${key} (${lang})`).toMatch(/routine/i);
+        expect(value, `${key} (${lang})`).not.toMatch(/automation|automatisation/i);
+      }
+    }
   });
 });
 

@@ -10,10 +10,10 @@
 //   - the best model of EACH provider (an engine that serves several vendors,
 //     pi or OpenCode, is split by vendor first), then the providers ranked
 //     against each other by what the catalogue says a model costs, the one
-//     measure that compares a Claude, an OpenAI and a Grok model;
-//   - the rows the catalogue never lists (a local model, a model server's
-//     row), ranked by their own size, after everything the catalogue knows.
-// Pure: the engines, their rows and the catalogue are passed in, as for Auto.
+//     measure that compares a Claude, an OpenAI and a Grok model.
+// D-20261119-027: a mode never picks a local or unranked row; only catalogue-
+// ranked models. Locals stay in All models for a hand pick. Pure: the engines,
+// their rows and the catalogue are passed in, as for Auto.
 import type { EffortLevel, ModelSelection } from "../../shared/model-selection.ts";
 import type { ModeModelChoice } from "../../shared/mode-models.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
@@ -88,32 +88,19 @@ export function localSize(row: { id: string; label: string; contextWindow?: numb
   };
 }
 
-function localOrder(tier: Tier): (a: Contender, b: Contender) => number {
-  const total = (c: Contender) => c.size?.total ?? 0;
-  const speed = (c: Contender) => c.size?.active ?? c.size?.total ?? Number.POSITIVE_INFINITY;
-  // a model under 7B is quick but rarely good: it only leads when nothing larger exists
-  const good = (c: Contender) => (c.size?.total ?? Number.POSITIVE_INFINITY) >= 7;
-  const byId = (a: Contender, b: Contender) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  const strongest = (a: Contender, b: Contender) => total(b) - total(a) || (b.size?.context ?? 0) - (a.size?.context ?? 0) || byId(a, b);
-  if (tier === "fast") return (a, b) => Number(good(b)) - Number(good(a)) || speed(a) - speed(b) || strongest(a, b);
-  return strongest;
-}
-
 const engineRank = (engine: AutoEngine, baseInstanceId: string): number => {
   if (engine.instanceId === baseInstanceId) return -1;
   const index = ENGINE_ORDER.indexOf(engine.driverKind);
   return index >= 0 ? index : ENGINE_ORDER.length;
 };
 
-/** The best model of each provider for one tier: the catalogue's pick on the
- * provider's best engine, else (a provider with no ranked model) its best
- * local or server row. Unordered between providers. */
+/** The best catalogue-ranked model of each provider for one tier.
+ * D-20261119-027: unranked local or server rows never enter a mode pick.
+ * Unordered between providers. */
 export function bestPerProvider(request: AutoRequest, tier: Tier): Contender[] {
   const skip = request.skip ?? [];
-  const skipped = (engine: AutoEngine, id: string) => skip.some((entry: AutoChainEntry) => entry.instanceId === engine.instanceId && entry.model === id);
   const engines = orderEngines(request.engines, request.base.instanceId);
   const ranked = new Map<string, Contender>();
-  const unranked = new Map<string, Contender>();
   for (const engine of engines) {
     for (const slice of sliceByProvider(engine, engine.models.options, false)) {
       const candidate = modelForTier(slice.engine, tier, request.catalog, skip);
@@ -122,31 +109,21 @@ export function bestPerProvider(request: AutoRequest, tier: Tier): Contender[] {
         ranked.set(slice.providerId, { engine, id: candidate.id, label: candidate.label, providerId: slice.providerId, candidate });
       }
     }
-    const rows: Row[] = (engine.unranked ?? [])
-      .filter((row) => !skipped(engine, row.id) && !/unverified/i.test(row.label))
-      .map((row) => ({ id: row.id, label: row.label, ...(row.contextWindow ? { contextWindow: row.contextWindow } : {}) }));
-    for (const slice of sliceByProvider(engine, rows, true)) {
-      const found = slice.rows.map((row): Contender => ({ engine, id: row.id, label: row.label, providerId: slice.providerId, size: localSize(row) }));
-      const kept = unranked.get(slice.providerId);
-      const best = [...(kept ? [kept] : []), ...found].toSorted(localOrder(tier))[0];
-      if (best) unranked.set(slice.providerId, best);
-    }
   }
-  return [...ranked.values(), ...[...unranked].filter(([providerId]) => !ranked.has(providerId)).map(([, contender]) => contender)];
+  return [...ranked.values()];
 }
 
 // ── ranking the providers against each other ─────────────────────────────
 
 /** Strongest first: what the catalogue says the model costs, then how new it
- * is, then the engine order. Everything the catalogue ranks leads a local row. */
+ * is, then the engine order. */
 function strongerFirst(base: string): (a: Contender, b: Contender) => number {
   return (a, b) => {
-    if (Boolean(a.candidate) !== Boolean(b.candidate)) return a.candidate ? -1 : 1;
     if (a.candidate && b.candidate) {
       return candidatePrice(b.candidate) - candidatePrice(a.candidate) || newestFirst(a.candidate, b.candidate)
         || engineRank(a.engine, base) - engineRank(b.engine, base);
     }
-    return localOrder("top")(a, b);
+    return engineRank(a.engine, base) - engineRank(b.engine, base) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   };
 }
 
@@ -154,8 +131,9 @@ function strongerFirst(base: string): (a: Contender, b: Contender) => number {
 function fasterFirst(base: string): (a: Contender, b: Contender) => number {
   const price = (c: Contender) => (c.candidate ? candidatePrice(c.candidate) || Number.POSITIVE_INFINITY : Number.POSITIVE_INFINITY);
   return (a, b) => {
-    if (Boolean(a.candidate) !== Boolean(b.candidate)) return a.candidate ? -1 : 1;
-    if (!a.candidate || !b.candidate) return localOrder("fast")(a, b);
+    if (!a.candidate || !b.candidate) {
+      return engineRank(a.engine, base) - engineRank(b.engine, base) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    }
     const left = price(a);
     const right = price(b);
     if (left !== right) return left < right ? -1 : 1;
@@ -185,8 +163,8 @@ const toModel = (contender: Contender): ModeModel => ({
  * here (autoEnginesFor), and an account at its usage limit is already out
  * of the request (limit failover, #5031). The leader (the turn itself, on
  * Expert's pick) chooses how many experts sit (server/heavy-team.ts
- * assignSeats); with one seat they share it. Nothing ranked: the best local
- * or server row of each provider. */
+ * assignSeats); with one seat they share it. D-20261119-027: nothing
+ * ranked means empty seats (locals are never a Heavy fallback). */
 export function heavySeats(request: AutoRequest): ModeModel[] {
   const base = request.base.instanceId;
   const skip = request.skip ?? [];
@@ -202,8 +180,7 @@ export function heavySeats(request: AutoRequest): ModeModel[] {
     }
   }
   const order = strongerFirst(base);
-  const ranked = [...firsts.toSorted(order), ...seconds.toSorted(order)];
-  const seats = ranked.length ? ranked : rankForMode(request, "heavy");
+  const seats = [...firsts.toSorted(order), ...seconds.toSorted(order)];
   const seen = new Set<string>();
   return seats.filter((seat) => {
     const key = `${seat.engine.instanceId}\u0000${seat.id}`;

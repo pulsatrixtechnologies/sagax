@@ -262,7 +262,7 @@ export function guardianEntry(here = HERE): string | null {
 }
 
 /** Whether a staged cloudflared is current enough to use without re-checking. */
-function checkStagedVersion(staged: string, dataDir: string, env: NodeJS.ProcessEnv): boolean {
+function checkStagedVersion(staged: string): boolean {
   const stat = statSync(staged);
   return (Date.now() - stat.mtimeMs) < 24 * 60 * 60 * 1000;
 }
@@ -280,7 +280,7 @@ export async function ensureCloudflared(options: {
   if (found && !refreshStaged) {
     const stagedExists = existsSync(staged);
     const stagedCurrent = stagedExists
-      ? checkStagedVersion(staged, options.dataDir, env)
+      ? checkStagedVersion(staged)
       : false;
     if (stagedCurrent) return staged;
     return found;

@@ -10,7 +10,6 @@ import { startControlPlaneStub, type ControlPlaneStub } from "./testing/control-
 import { freePortBlock } from "./testing/ports.ts";
 import {
   cleanupTunnelOrigin,
-  cloudflaredPath,
   ensureCloudflared,
   createTunnelAccount,
   createTunnelOrigin,
@@ -28,7 +27,6 @@ import {
   type ManagedTunnelAccess,
   type RunningTunnel,
 } from "./tunnel.ts";
-import { stagedCloudflaredPath } from "../electron/managed-companion-tunnel.mjs";
 
 const posix = process.platform !== "win32";
 

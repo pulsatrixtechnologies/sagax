@@ -15152,19 +15152,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automation menu"
+            "value": "Routines menu"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menu des automatisations"
+            "value": "Menu des routines"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menu de automações"
+            "value": "Menu de rotinas"
           }
         }
       }
@@ -26116,19 +26116,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create an automation"
+            "value": "Create a routine"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Créer une automatisation"
+            "value": "Créer une routine"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Criar uma automação"
+            "value": "Criar uma rotina"
           }
         }
       }

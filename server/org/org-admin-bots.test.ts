@@ -118,9 +118,9 @@ describe("bots", () => {
     // the manager's own bot answers the manager's own voice and provider
     add("m", "pr_mona");
     expect((await console.call("GET", "bots/m", MANAGER)).body.bot.speech).toEqual({ xaiVoice: "rex", provider: "elevenlabs", voice: "abcdefghij0123456789", language: "es-MX" });
-    // an owner who never saved a voice: xAI with its default voice, the language detected
+    // an owner who never saved a voice: xAI with ara (reference default), language detected
     add("n", "pr_bob2");
-    expect((await console.call("GET", "bots/n")).body.bot.speech).toEqual({ provider: "xai" });
+    expect((await console.call("GET", "bots/n")).body.bot.speech).toEqual({ xaiVoice: "ara", provider: "xai", voice: "ara" });
     // the owner's own read under the own-bot grant; another person's bot stays out of reach
     const own = { role: "employee" as const, principalId: "pr_alice", reach: ["pr_alice"], ownOnly: true };
     expect((await console.call("GET", "bots/a", own)).body.bot.speech).toMatchObject({ provider: "openai", voice: "cedar" });

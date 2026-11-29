@@ -5,7 +5,7 @@
 import CompanionCore
 import SwiftUI
 
-private enum InstructionsPillKind: String, CaseIterable, Identifiable {
+enum InstructionsPillKind: String, CaseIterable, Identifiable {
     case soul, rules, docs, skills, memory
     var id: String { rawValue }
 

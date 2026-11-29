@@ -23,6 +23,7 @@ The principle: evaluate the harness, never the models. A scripted engine replays
 - `golden/` — tier 2: the redaction pipeline (raw samples in, synthetic scenarios out), behavior-trace extraction, and replay against committed trace baselines.
 - `live/` — tier 3: opt-in live-model smoke scenarios, thresholds, and reporting; live baselines are gitignored.
 - `blind-pair/` : offline blind-pair protocol (#5533 / #2644): frozen sha256 rubric, two scripted assistants, anonymized sides, deterministic fixture judge (`pnpm eval:blind-pair`).
+- `night/` : night agent quality suite (#5654): 30-50 real tasks, pass^3 per engine (`pnpm eval:night`). Offline seeds on any machine; live runs only on the Azure build VM (see `evals/night/README.md`).
 
 ## Scenario anatomy
 

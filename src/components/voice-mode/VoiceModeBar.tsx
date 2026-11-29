@@ -472,8 +472,8 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
           <button
             ref={bubble}
             type="button"
-            aria-label={t("voiceMode.transcript")}
-            title={t("voiceMode.transcript")}
+            aria-label={transcriptOpen ? t("voiceMode.hideTranscript") : t("voiceMode.showTranscript")}
+            title={transcriptOpen ? t("voiceMode.hideTranscript") : t("voiceMode.transcript")}
             aria-expanded={transcriptOpen}
             aria-controls={transcriptOpen ? cardId : undefined}
             data-voice-transcript-toggle

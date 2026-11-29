@@ -62,7 +62,9 @@ describe("VoiceModeSettingsPanel", () => {
   });
 
   it("offers the speeds and the languages of the reference design", () => {
-    expect(html(props({ open: "speed" }))).toContain(">1.25x<");
+    const speeds = html(props({ open: "speed" }));
+    expect(speeds).toContain(">1.25x<");
+    expect(speeds).toContain(">2x<");
     const languages = html(props({ open: "language" }));
     for (const label of ["Auto-detect", "English", "Arabic (Egypt)", "Arabic (Saudi Arabia)", "Arabic (UAE)", "Bengali", "Catalan", "Chinese (Simplified)", "Danish", "Dutch", "Finnish", "French"]) {
       expect(languages).toContain(`>${label}<`);

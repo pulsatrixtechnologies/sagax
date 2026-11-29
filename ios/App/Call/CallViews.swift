@@ -323,7 +323,7 @@ struct CallBar: View {
             round("gearshape", color: open ? CallTheme.ink : CallTheme.inkSecondary, ring: open)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(String(localized: "Voice settings")))
+        .accessibilityLabel(Text(String(localized: "Voice chat settings")))
         .accessibilityAddTraits(open ? .isSelected : [])
         .accessibilityIdentifier("call-settings")
     }
@@ -334,7 +334,7 @@ struct CallBar: View {
             round("text.bubble", color: open ? CallTheme.elevated : CallTheme.inkSecondary, fill: open ? CallTheme.ink : CallTheme.raised)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(String(localized: "Transcript")))
+        .accessibilityLabel(Text(String(localized: open ? "Hide transcript" : "View transcript")))
         .accessibilityAddTraits(open ? .isSelected : [])
         .accessibilityIdentifier("call-transcript-toggle")
     }
@@ -348,7 +348,7 @@ struct CallBar: View {
             round(muted ? "mic.slash" : "mic", color: muted ? CallTheme.danger : CallTheme.inkSecondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(muted ? Text(String(localized: "Unmute microphone")) : Text(String(localized: "Mute microphone")))
+        .accessibilityLabel(muted ? Text(String(localized: "Unmute")) : Text(String(localized: "Mute")))
         .accessibilityAddTraits(muted ? .isSelected : [])
         .accessibilityIdentifier("call-mute")
     }
@@ -361,7 +361,7 @@ struct CallBar: View {
             round("xmark", color: .white, fill: CallTheme.danger, weight: .bold)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(String(localized: "End voice mode")))
+        .accessibilityLabel(Text(String(localized: "Hang up")))
         .accessibilityIdentifier("call-end")
     }
 

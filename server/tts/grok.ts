@@ -286,10 +286,19 @@ export async function listVoices(key: string): Promise<Voice[]> {
 }
 
 /** Voice mode's choices for one utterance (shared/voice-mode.ts): xAI
- * takes `speed` from 0.7 to 1.5 and a BCP-47 `language` or "auto". */
+ * TTS takes `speed` from 0.7 to 1.5 (the call picker goes to 2x; clamp here). */
 export interface SynthesizeOptions {
   speed?: number;
   language?: string;
+}
+
+const XAI_TTS_MIN_SPEED = 0.7;
+const XAI_TTS_MAX_SPEED = 1.5;
+
+/** Clamp a call-picker speed to what xAI TTS accepts. */
+export function xaiTtsSpeed(speed: number | undefined): number | undefined {
+  if (typeof speed !== "number" || !Number.isFinite(speed) || speed === 1) return undefined;
+  return Math.min(XAI_TTS_MAX_SPEED, Math.max(XAI_TTS_MIN_SPEED, speed));
 }
 
 export async function synthesize(text: string, voiceId: string | undefined, key: string, options: SynthesizeOptions = {}): Promise<Audio> {
@@ -297,7 +306,8 @@ export async function synthesize(text: string, voiceId: string | undefined, key:
   // Undefined leaves xAI's own default. An empty id is a real voice (#5179).
   const voice = voiceId === undefined ? undefined : (voiceId.trim() || XAI_DEFAULT_VOICE);
   if (voice) body.voice_id = voice;
-  if (typeof options.speed === "number" && options.speed !== 1) body.speed = options.speed;
+  const speed = xaiTtsSpeed(options.speed);
+  if (speed !== undefined) body.speed = speed;
   const response = await request("/tts", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "audio/mpeg" },
@@ -368,7 +378,8 @@ export async function synthesizeStream(
   };
   const streamVoice = voiceId === undefined ? undefined : (voiceId.trim() || XAI_DEFAULT_VOICE);
   if (streamVoice) body.voice_id = streamVoice;
-  if (typeof options.speed === "number" && options.speed !== 1) body.speed = options.speed;
+  const streamSpeed = xaiTtsSpeed(options.speed);
+  if (streamSpeed !== undefined) body.speed = streamSpeed;
   const timeout = AbortSignal.timeout(60_000);
   const response = await request("/tts", {
     method: "POST",
@@ -625,7 +636,8 @@ export function openSpeechStream(
   });
   const speechVoice = options.voice === undefined ? undefined : (options.voice.trim() || XAI_DEFAULT_VOICE);
   if (speechVoice) query.set("voice", speechVoice);
-  if (typeof options.speed === "number" && options.speed !== 1) query.set("speed", String(options.speed));
+  const speechSpeed = xaiTtsSpeed(options.speed);
+  if (speechSpeed !== undefined) query.set("speed", String(speechSpeed));
   const url = `${wsBase()}/tts?${query}`;
   let socket: WebSocket;
   let closed = false;

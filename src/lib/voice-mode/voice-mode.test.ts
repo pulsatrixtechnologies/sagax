@@ -16,8 +16,8 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("voice mode settings", () => {
-  it("defaults to Not set, 1x, Auto-detect", () => {
-    expect(readVoiceModeSettings(memoryStorage())).toEqual({ voice: "", speed: 1, language: "auto" });
+  it("defaults to ara, 1x, Auto-detect", () => {
+    expect(readVoiceModeSettings(memoryStorage())).toEqual({ voice: "ara", speed: 1, language: "auto" });
   });
 
   it("persists a change under the key that travels with the person", () => {

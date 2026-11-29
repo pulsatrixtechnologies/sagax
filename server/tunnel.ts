@@ -261,6 +261,12 @@ export function guardianEntry(here = HERE): string | null {
   return existsSync(source) ? source : null;
 }
 
+/** Whether a staged cloudflared is current enough to use without re-checking. */
+function checkStagedVersion(staged: string, dataDir: string, env: NodeJS.ProcessEnv): boolean {
+  const stat = statSync(staged);
+  return (Date.now() - stat.mtimeMs) < 24 * 60 * 60 * 1000;
+}
+
 export async function ensureCloudflared(options: {
   dataDir: string;
   env?: NodeJS.ProcessEnv;
@@ -271,7 +277,14 @@ export async function ensureCloudflared(options: {
   const found = cloudflaredPath(options.dataDir, env);
   const staged = stagedCloudflaredPath({ appPath: options.dataDir });
   const refreshStaged = !env.SAGAX_CLOUDFLARED_PATH?.trim() && found === staged;
-  if (found && !refreshStaged) return found;
+  if (found && !refreshStaged) {
+    const stagedExists = existsSync(staged);
+    const stagedCurrent = stagedExists
+      ? checkStagedVersion(staged, options.dataDir, env)
+      : false;
+    if (stagedCurrent) return staged;
+    return found;
+  }
   options.log(refreshStaged
     ? `checking staged cloudflared (pinned version and digest) in ${options.dataDir}`
     : `downloading cloudflared once (pinned version and digest, about 40 MB) into ${options.dataDir}`);

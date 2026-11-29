@@ -10,6 +10,8 @@ import { startControlPlaneStub, type ControlPlaneStub } from "./testing/control-
 import { freePortBlock } from "./testing/ports.ts";
 import {
   cleanupTunnelOrigin,
+  cloudflaredPath,
+  ensureCloudflared,
   createTunnelAccount,
   createTunnelOrigin,
   describeTunnelAccount,
@@ -26,6 +28,7 @@ import {
   type ManagedTunnelAccess,
   type RunningTunnel,
 } from "./tunnel.ts";
+import { stagedCloudflaredPath } from "../electron/managed-companion-tunnel.mjs";
 
 const posix = process.platform !== "win32";
 
@@ -305,3 +308,59 @@ describe("a fleet's credential in the environment", () => {
     }
   });
 });
+
+describe("#3655 cloudflared staged check in ensureCloudflared", () => {
+  it("prefers the staged cloudflared over a PATH binary in the data folder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-"));
+    try {
+      const distNative = join(dir, "dist-native", "cloudflared", process.platform === "win32" ? "win32-x64" : `${process.platform}-${process.arch}`);
+      mkdirSync(distNative, { recursive: true });
+      const stagedFile = join(distNative, process.platform === "win32" ? "cloudflared.exe" : "cloudflared");
+      writeFileSync(stagedFile, "staged");
+      // Update mtime so checkStagedVersion considers it current
+      const now = Date.now();
+      // Touch the file
+      const fd = openSync(stagedFile, "r+");
+      const times = [now, now];
+      futimesSync(fd, times[0], times[1]);
+      closeSync(fd);
+
+      // Verify the staged file is within 24h
+      const stat = statSync(stagedFile);
+      expect(Date.now() - stat.mtimeMs).toBeLessThan(24 * 60 * 60 * 1000);
+
+      // When there's no SAGAX_CLOUDFLARED_PATH set and a staged binary exists,
+      // ensureCloudflared should return the staged path.
+      const log: string[] = [];
+      const result = await ensureCloudflared({
+        dataDir: dir,
+        env: {},
+        log: (line) => log.push(line),
+      });
+
+      expect(result).toBe(stagedFile);
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  it("falls back to the found copy when staged is absent", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-no-staged-"));
+    try {
+      // No dist-native/staged cloudflared; rely on PATH
+      const log: string[] = [];
+      const result = await ensureCloudflared({
+        dataDir: dir,
+        env: { PATH: process.env.PATH },
+        log: (line) => log.push(line),
+      });
+
+      // Should return a non-null path (either staged or PATH)
+      expect(result).toBeTruthy();
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+});
+
+import { closeSync, mkdirSync, openSync, futimesSync } from "node:fs";

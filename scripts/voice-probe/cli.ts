@@ -2,24 +2,39 @@
 //
 //   pnpm voice:probe -- --dry-run
 //   pnpm voice:probe -- --base http://127.0.0.1:8799 --bot <id> [--interrupt]
+//   pnpm voice:probe -- --base https://<host> --bot <id> --keychain sagax-voice-probe
 //
-// Auth: SAGAX_VOICE_PROBE_TOKEN (or --token path/value), or
-// SAGAX_VOICE_PROBE_COOKIE_FILE / --cookie-file. Secrets are never printed.
-// Against a remote hosted base: skip with a clear message when the test env
-// is absent. Read-only: the probe never POSTs /voice/speak or /voice/stream.
+// Auth, in order of winning: --cookie-file (or SAGAX_VOICE_PROBE_COOKIE_FILE),
+// an explicit token (--token / SAGAX_VOICE_PROBE_TOKEN, a value, a file path or
+// `keychain:<service>`), then the keychain item of a probe bot of its own
+// (--keychain <service>[/<account>], SAGAX_VOICE_PROBE_KEYCHAIN), read by
+// `security find-generic-password`. Secrets are never printed nor reported.
+//
+// Exit codes: 0 the realtime call was seen, 1 it was reached and did not hold,
+// 2 nothing was proven, printed as `NON PROUVÉ : <raison>` and written in the
+// JSON report as `outcome: "unproven"`. A run that proved nothing never exits
+// 0. Read-only: the probe never POSTs /voice/speak or /voice/stream.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { isRemoteBase, resolveProbeAuth } from "./auth.ts";
+import { isRemoteBase, resolveProbeAuth, type KeychainRef } from "./auth.ts";
 import { startFakeRealtimeServer } from "./fake-ws.ts";
-import { probePassed, runVoiceProbe, type VoiceProbeResult } from "./probe.ts";
+import {
+  probeExitCode,
+  probeOutcome,
+  runVoiceProbe,
+  unprovenResult,
+  type VoiceProbeResult,
+} from "./probe.ts";
 
 export interface VoiceProbeArgs {
   base?: string;
   bot?: string;
   token?: string;
   cookieFile?: string;
+  keychain?: string;
+  keychainAccount?: string;
   audio?: string;
   language: string;
   voice?: string;
@@ -49,6 +64,8 @@ export function parseVoiceProbeArgs(argv: readonly string[]): VoiceProbeArgs {
     else if (token === "--bot") args.bot = next();
     else if (token === "--token") args.token = next();
     else if (token === "--cookie-file") args.cookieFile = next();
+    else if (token === "--keychain") args.keychain = next();
+    else if (token === "--keychain-account") args.keychainAccount = next();
     else if (token === "--audio") args.audio = next();
     else if (token === "--language") args.language = next();
     else if (token === "--voice") args.voice = next();
@@ -77,116 +94,152 @@ export function redactProbeResult(result: VoiceProbeResult): VoiceProbeResult {
   };
 }
 
-export async function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
-  const args = parseVoiceProbeArgs(argv);
+export interface VoiceProbeCliDeps {
+  /** Keychain reader, injected in tests so no `security` call is needed. */
+  readKeychain?: (ref: KeychainRef) => string;
+}
+
+export async function main(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  deps: VoiceProbeCliDeps = {},
+): Promise<number> {
+  let args: VoiceProbeArgs;
+  try {
+    args = parseVoiceProbeArgs(argv);
+  } catch (error) {
+    return nothingProven(`la sonde n'a pas pu démarrer: ${messageOf(error)}`, undefined, argv.includes("--dry-run"), "");
+  }
   let stopFake: (() => Promise<void>) | undefined;
+  let host = "";
+
+  /** One writer of the verdict: the JSON report and the exit code agree. */
+  const settle = (result: VoiceProbeResult, dryRun: boolean): number => {
+    const final = provedNothing(result) ? withoutProof(result) : result;
+    if (probeOutcome(final) === "unproven") {
+      return nothingProven(final.unprovenReason ?? "rien n'a été tenté", args.out, dryRun, final.urlHost);
+    }
+    writeReport(args.out, final, dryRun);
+    process.stderr.write(
+      `[voice-probe] ${dryRun ? "dry-run " : ""}${probeOutcome(final) === "proven" ? "OK" : "FAIL"} path=${final.path} ready=${final.ready} chunks=${final.binaryChunks} latencyMs=${final.latencyMs ?? "?"}${final.interruptSent ? ` clear=${final.clearReceived}` : ""}${final.error ? ` error=${final.error}` : ""}\n`,
+    );
+    return probeExitCode(final);
+  };
 
   try {
     if (args.dryRun) {
       const fake = await startFakeRealtimeServer({ botId: args.bot ?? "b-probe" });
       stopFake = () => fake.stop();
-      const result = await runVoiceProbe({
-        base: fake.base,
-        botId: fake.botId,
-        auth: { kind: "none" },
-        language: args.language,
-        voice: args.voice,
-        threadId: args.threadId ?? "t-probe",
-        locale: args.locale ?? "fr-CA",
-        audioPath: args.audio,
-        interrupt: args.interrupt,
-        timeoutMs: args.timeoutMs,
-      });
-      const passed = probePassed(result);
-      writeReport(args.out, result, { dryRun: true, passed });
-      process.stderr.write(
-        `[voice-probe] dry-run ${passed ? "OK" : "FAIL"} ready=${result.ready} chunks=${result.binaryChunks} latencyMs=${result.latencyMs ?? "?"} clear=${result.clearReceived}\n`,
+      return settle(
+        await runVoiceProbe({
+          base: fake.base,
+          botId: fake.botId,
+          auth: { kind: "none" },
+          language: args.language,
+          voice: args.voice,
+          threadId: args.threadId ?? "t-probe",
+          locale: args.locale ?? "fr-CA",
+          audioPath: args.audio,
+          interrupt: args.interrupt,
+          timeoutMs: args.timeoutMs,
+        }),
+        true,
       );
-      return passed ? 0 : 1;
     }
 
     const base = (args.base || env.SAGAX_URL || `http://127.0.0.1:${env.SAGAX_PORT || 8799}`).replace(/\/+$/, "");
+    try {
+      host = new URL(base).host;
+    } catch {
+      /* the probe reports the host it could not read as empty */
+    }
     const botId = args.bot || env.SAGAX_VOICE_PROBE_BOT || env.SAGAX_BOT_ID;
-    const auth = resolveProbeAuth({ tokenOrPath: args.token, cookieFile: args.cookieFile, env });
+    const auth = resolveProbeAuth({
+      tokenOrPath: args.token,
+      cookieFile: args.cookieFile,
+      keychain: args.keychain,
+      keychainAccount: args.keychainAccount,
+      env,
+      readKeychain: deps.readKeychain,
+    });
 
     if (isRemoteBase(base) && auth.kind === "none") {
-      const skipped: VoiceProbeResult = {
-        ok: true,
-        skipped: true,
-        skipReason: "remote base without SAGAX_VOICE_PROBE_TOKEN / cookie file: skip (no remote hit without test env)",
-        path: "none",
-        ready: false,
-        binaryChunks: 0,
-        binaryBytes: 0,
-        clearReceived: false,
-        interruptSent: false,
-        frames: [],
-        urlHost: new URL(base).host,
-      };
-      writeReport(args.out, skipped, { dryRun: false, passed: true, skipped: true });
-      process.stderr.write(`[voice-probe] SKIP ${skipped.skipReason}\n`);
-      return 0;
+      return nothingProven(
+        `base distante ${host} sans jeton ni cookie: la sonde n'a rien tenté. Donne --keychain <service> (le jeton d'un bot de sonde rangé dans le trousseau), SAGAX_VOICE_PROBE_TOKEN ou --cookie-file.`,
+        args.out,
+        false,
+        host,
+      );
     }
 
     if (!botId) {
-      process.stderr.write("[voice-probe] --bot (or SAGAX_VOICE_PROBE_BOT) is required unless --dry-run\n");
-      return 2;
+      return nothingProven(
+        "aucun bot de sonde: donne --bot <id> ou SAGAX_VOICE_PROBE_BOT (--dry-run roule le faux socket local).",
+        args.out,
+        false,
+        host,
+      );
     }
 
-    const result = await runVoiceProbe({
-      base,
-      botId,
-      auth,
-      language: args.language,
-      voice: args.voice,
-      threadId: args.threadId,
-      locale: args.locale,
-      audioPath: args.audio,
-      interrupt: args.interrupt,
-      timeoutMs: args.timeoutMs,
-    });
-    const passed = probePassed(result);
-    writeReport(args.out, result, { dryRun: false, passed });
-    process.stderr.write(
-      `[voice-probe] ${passed ? "OK" : "FAIL"} path=${result.path} ready=${result.ready} chunks=${result.binaryChunks} latencyMs=${result.latencyMs ?? "?"}${result.error ? ` error=${result.error}` : ""}\n`,
+    return settle(
+      await runVoiceProbe({
+        base,
+        botId,
+        auth,
+        language: args.language,
+        voice: args.voice,
+        threadId: args.threadId,
+        locale: args.locale,
+        audioPath: args.audio,
+        interrupt: args.interrupt,
+        timeoutMs: args.timeoutMs,
+      }),
+      false,
     );
-    return passed ? 0 : 1;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`[voice-probe] ${message}\n`);
-    if (args.out) {
-      writeReport(args.out, {
-        ok: false,
-        path: "none",
-        ready: false,
-        binaryChunks: 0,
-        binaryBytes: 0,
-        clearReceived: false,
-        interruptSent: false,
-        frames: [],
-        urlHost: "",
-        error: message,
-      }, { dryRun: args.dryRun, passed: false });
-    }
-    return 2;
+    return nothingProven(`la sonde n'a pas pu tourner: ${messageOf(error)}`, args.out, args.dryRun, host);
   } finally {
     if (stopFake) await stopFake();
   }
 }
 
-function writeReport(
-  out: string | undefined,
-  result: VoiceProbeResult,
-  meta: { dryRun: boolean; passed: boolean; skipped?: boolean },
-): void {
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** True when the run never spoke the voice protocol: no `ready`, no `refused`
+ * frame, no path. Nothing separates "no realtime voice" from a bad credential,
+ * so the run proves neither way. */
+function provedNothing(result: VoiceProbeResult): boolean {
+  return !result.unproven && !result.ready && !result.refused && result.path === "none";
+}
+
+function withoutProof(result: VoiceProbeResult): VoiceProbeResult {
+  const reason = `aucun handshake de voix avec ${result.urlHost || "la base"}${result.error ? ` (${result.error})` : ""}: rien ne prouve ni l'appel realtime ni son absence.`;
+  return { ...result, unproven: true, unprovenReason: result.unprovenReason ?? reason };
+}
+
+/** A probe that proved nothing exits 2, never 0, and says why in the report. */
+function nothingProven(reason: string, out: string | undefined, dryRun: boolean, urlHost: string): number {
+  writeReport(out, unprovenResult(urlHost, reason), dryRun);
+  process.stderr.write(`[voice-probe] NON PROUVÉ : ${reason}\n`);
+  return 2;
+}
+
+function writeReport(out: string | undefined, result: VoiceProbeResult, dryRun: boolean): void {
   if (!out) return;
   mkdirSync(dirname(out), { recursive: true });
+  const outcome = probeOutcome(result);
   const body = {
-    version: 1,
+    version: 2,
     at: new Date().toISOString(),
-    dryRun: meta.dryRun,
-    passed: meta.passed,
-    skipped: meta.skipped === true || result.skipped === true,
+    dryRun,
+    outcome,
+    proven: outcome === "proven",
+    // Kept for readers of the first report shape: true only when proven.
+    passed: outcome === "proven",
+    unproven: outcome === "unproven",
+    unprovenReason: outcome === "unproven" ? result.unprovenReason : undefined,
     result: redactProbeResult(result),
   };
   writeFileSync(out, `${JSON.stringify(body, null, 2)}\n`);

@@ -422,6 +422,40 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
 
 A change to `server/voice/voice-mode.ts` needs the server image redeployed.
 
+## The realtime probe runs as its own bot (2026-11-29, #5688)
+
+`scripts/voice-probe` (`pnpm voice:probe`) opens the same socket the page opens
+(`GET /api/bots/<id>/voice/realtime`, `scripts/voice-probe/url.ts` mirrors
+`voiceModeRealtimeUrl`), feeds PCM16 at 24 kHz and reads `ready`, the binary
+reply, `first-audio`, and with `--interrupt` the `clear` frame. It never calls
+`speak` or `stream`, so it proves the realtime path and nothing else. `--dry-run`
+runs it against `scripts/voice-probe/fake-ws.ts` (loopback fake of the protocol).
+
+The exit code is the verdict, and the same verdict is written in the JSON
+report (`--out`) as `outcome`, `proven` and `unprovenReason`: `0` the realtime
+path was seen, `1` it was reached and did not hold (a `refused` frame, no reply
+audio, an interrupt with no `clear`), `2` nothing was proven, printed as
+`NON PROUVÉ : <raison>`. Nothing proven is never `0`: a remote base with no
+credential, no probe bot, a missing keychain item, a socket that never opened
+and a bad flag all exit 2 (2026-11-29, #5688).
+
+Without the owner at the keyboard it runs as a probe bot of its own on the
+hosted organization server: that bot has its own session bearer (`sgx_sess_`,
+legacy `omb_sess_`), stored once in the login keychain by
+`security add-generic-password -a sagax-voice-probe -s sagax-voice-probe -w`
+(asks the value twice, never echoes it). `security find-generic-password -s
+<service> -a <account> -w` is the only reader (`keychainToken` in
+`scripts/voice-probe/auth.ts`): the value never rides in the command line,
+never prints, never enters the report, and the command runs with stdin ignored
+and a 10 s timeout. `--keychain <service>[/<account>]`, `--keychain-account`,
+`SAGAX_VOICE_PROBE_KEYCHAIN` and `SAGAX_VOICE_PROBE_KEYCHAIN_ACCOUNT` choose the
+item (account default `sagax-voice-probe`); an explicit token wins over the
+keychain, a cookie file wins over both. The run is
+`pnpm voice:probe -- --base https://<host> --bot <probe bot id> --keychain
+sagax-voice-probe` (`SAGAX_VOICE_PROBE_BOT` can hold the bot id).
+`requiredScope` keeps `GET /voice/realtime` a `client` route, so a probe bot
+needs no admin right. Tests: `scripts/voice-probe/probe.test.ts`.
+
 ## Voice notes, microphone choice, logs and feedback (2026-10-16)
 
 - Voice notes (+ > Record a voice note, `src/components/useVoiceNoteRecorder.ts`,

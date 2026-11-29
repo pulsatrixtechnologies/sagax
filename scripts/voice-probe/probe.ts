@@ -31,8 +31,10 @@ export interface VoiceProbeOptions {
 
 export interface VoiceProbeResult {
   ok: boolean;
-  skipped?: boolean;
-  skipReason?: string;
+  /** Nothing was attempted or nothing could be decided (no credential, no
+   * probe bot, a crash before any handshake). Never read as a pass. */
+  unproven?: boolean;
+  unprovenReason?: string;
   path: "realtime" | "refused" | "none";
   ready: boolean;
   refused?: { code?: string; error?: string };
@@ -272,12 +274,46 @@ export async function runVoiceProbe(options: VoiceProbeOptions): Promise<VoicePr
   }
 }
 
-/** Final ok for interrupt runs: clear required when interrupt was requested. */
+/** Final ok for interrupt runs: clear required when interrupt was requested.
+ * A run that proved nothing is not ok either (see `probeOutcome`). */
 export function probePassed(result: VoiceProbeResult): boolean {
-  if (result.skipped) return true;
+  if (result.unproven) return false;
   if (!result.ok) return false;
   if (result.path !== "realtime" || !result.ready) return false;
   if (result.binaryChunks < 1 && result.firstAudioMs == null) return false;
   if (result.interruptSent && !result.clearReceived) return false;
   return !result.error;
+}
+
+export type ProbeOutcome = "proven" | "failed" | "unproven";
+
+/** What a result says about the claim. `unproven` is its own answer: the probe
+ * never reached a call, so it proved neither way (an empty run is not a proof). */
+export function probeOutcome(result: VoiceProbeResult): ProbeOutcome {
+  if (result.unproven) return "unproven";
+  return probePassed(result) ? "proven" : "failed";
+}
+
+/** Exit code for an outcome: 0 proven, 1 the call failed, 2 nothing proven. */
+export function probeExitCode(result: VoiceProbeResult): number {
+  const outcome = probeOutcome(result);
+  return outcome === "proven" ? 0 : outcome === "unproven" ? 2 : 1;
+}
+
+/** A result for a run that never got to a call: never a pass, and it carries
+ * the reason the operator has to fix. */
+export function unprovenResult(urlHost: string, reason: string): VoiceProbeResult {
+  return {
+    ok: false,
+    unproven: true,
+    unprovenReason: reason,
+    path: "none",
+    ready: false,
+    binaryChunks: 0,
+    binaryBytes: 0,
+    clearReceived: false,
+    interruptSent: false,
+    frames: [],
+    urlHost,
+  };
 }

@@ -3261,18 +3261,36 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   .overlay-scrollbar-thumb::before { background: CanvasText; }
 }
 
-/* Customize mode jiggle (D-20261126-014 message bar; D-20261127-004 whole-app).
+/* Customize mode jiggle (D-20261126-014 message bar; D-20261127-004 whole-app;
+   softened to the iPhone home-screen edit pose, M-20261129-027).
    Shared .ui-movable / .composer-movable path. Text field, Send, account menu
-   stay outside these classes so they never tremble. */
+   stay outside these classes so they never tremble.
+   The pose is small and organic: about one degree, a half-pixel lift, a cycle
+   under 0.3 s, never a hard shake. Each element runs its own phase and its own
+   period through --jiggle-phase (0 to 5): the negative delay starts it partway
+   through its cycle, the longer period makes neighbours slip out of step, so
+   the set never beats as one block. UiMovable sets the phase inline from the
+   item's place in its zone order; the table below covers the message-bar items,
+   whose phase follows the item and so survives a reorder. */
 @keyframes composer-movable-jiggle {
-  0%, 100% { transform: rotate(-2.8deg) translateX(-0.5px); }
-  50% { transform: rotate(2.8deg) translateX(0.5px); }
+  0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
+  50% { transform: rotate(1.1deg) translateY(0.5px); }
 }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
   position: relative;
   cursor: grab;
-  animation: composer-movable-jiggle 0.32s ease-in-out infinite;
+  --jiggle-phase: 0;
+  /* The lift of the held element, reused by every pose below. */
+  --jiggle-hold-shadow:
+    0 1px 2px color-mix(in srgb, black 14%, transparent),
+    0 10px 24px -8px color-mix(in srgb, black 32%, transparent);
+  animation-name: composer-movable-jiggle;
+  /* 268 ms to 298 ms across the six phases: soft, and never in lockstep. */
+  animation-duration: calc(268ms + (var(--jiggle-phase) * 6ms));
+  animation-delay: calc(var(--jiggle-phase) * -47ms);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
 }
 [data-composer-customize="1"] .composer-movable:active,
 [data-composer-customize="1"] .composer-movable[aria-grabbed="true"],
@@ -3281,27 +3299,30 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   cursor: grabbing;
   animation: none;
   opacity: 0.85;
-  transform: scale(1.04) rotate(2.8deg);
+  /* The element in hand stops trembling and stops leaning: it only lifts,
+     bigger by a hair, on a soft shadow (M-20261129-027). */
+  transform: scale(1.04);
+  box-shadow: var(--jiggle-hold-shadow);
   z-index: 2;
 }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="plus"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="plus"] { animation-delay: 0ms; }
+[data-ui-customize="1"] .ui-movable[data-ui-movable="plus"] { --jiggle-phase: 0; }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="model"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="model"] { animation-delay: 50ms; }
+[data-ui-customize="1"] .ui-movable[data-ui-movable="model"] { --jiggle-phase: 3; }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="usage"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="usage"] { animation-delay: 100ms; }
+[data-ui-customize="1"] .ui-movable[data-ui-movable="usage"] { --jiggle-phase: 1; }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="voice"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="voice"] { animation-delay: 150ms; }
+[data-ui-customize="1"] .ui-movable[data-ui-movable="voice"] { --jiggle-phase: 4; }
 /* Headless capture freeze: mid-jiggle pose so a still PNG shows the tremble. */
 [data-composer-customize="1"][data-composer-jiggle-frame="1"] .composer-movable,
 [data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable,
 [data-ui-customize="1"][data-composer-jiggle-frame="1"] .ui-movable {
   animation: none;
-  transform: rotate(2.8deg) translateX(0.5px);
+  transform: rotate(1.1deg) translateY(0.5px);
 }
 [data-composer-customize="1"][data-composer-jiggle-frame="1"] .composer-movable[aria-grabbed="true"],
 [data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable[aria-grabbed="true"] {
-  transform: scale(1.04) rotate(2.8deg);
+  transform: scale(1.04);
 }
 .composer-movable-handle,
 .ui-movable-handle {

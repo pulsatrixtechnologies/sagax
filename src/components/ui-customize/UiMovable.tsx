@@ -1,6 +1,7 @@
 // Movable wrapper for customize mode (D-20261127-004, #5443).
 // Grip handle, jiggle class, optional Hide, keyboard arrows within the zone.
 import {
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -12,6 +13,11 @@ import { cn } from "@/lib/cn";
 import { isHideable } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize } from "./UiCustomizeMode";
+
+/** The six tremble phases, ordered so two neighbours never share a beat: the
+ * place an item holds in its zone picks one, and styles.css turns it into a
+ * negative delay and a slightly longer period (M-20261129-027). */
+const JIGGLE_PHASES = [0, 3, 1, 4, 2, 5] as const;
 
 export function UiMovable({
   zoneId,
@@ -35,6 +41,9 @@ export function UiMovable({
 
   const grabbed = api.dragging?.zoneId === zoneId && api.dragging.id === id;
   const canHide = allowHide && isHideable(zoneId, id);
+  // An item outside any order (a zone the host renders by hand) takes phase 0.
+  const slot = api.draft.zones[zoneId].order.indexOf(id);
+  const phase = JIGGLE_PHASES[Math.max(0, slot) % JIGGLE_PHASES.length] ?? 0;
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
@@ -85,6 +94,7 @@ export function UiMovable({
       role="button"
       aria-grabbed={grabbed ? "true" : "false"}
       aria-label={label ?? id}
+      style={{ "--jiggle-phase": phase } as CSSProperties}
       className={cn(
         "ui-movable composer-movable inline-flex items-center rounded-full outline-none ring-offset-1 focus-visible:ring-2 focus-visible:ring-accent",
         className,

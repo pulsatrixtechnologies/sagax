@@ -131,6 +131,11 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    CLI pins of `engines.lock.json`, which turns red at a pin bump until the
    connector shapes are captured again; see
    `docs/design/connectors-across-engines.md`, section 6),
+   `node --test electron/packaged-imports.node-test.mjs` (every relative
+   import from the desktop entry points exists, sits under
+   `electron-builder.yml` `files:`, and never ends in `.ts`; always run by
+   `pnpm verify:merge`; 0.8.177 died at start on a `.ts` import outside
+   `electron/**`),
    `scripts/smoke-browser-bundle.mjs`
    (live on the host arch, `--check-only` for the others) and
    `SAGAX_SMOKE_DIST=<resources>/server node scripts/smoke-packaged-server.mjs`
@@ -388,8 +393,11 @@ hand-cut releases (0.1.15–0.1.25): stale build output breaking the code
 signature, a bare import killing the packaged server on launch while every
 check stayed green, helper paths resolving outside the app after bundling,
 stapling silently invalidating every published hash, and a finished release
-sitting invisible as a draft. Don't remove a gate without reading the comment
-above it.
+sitting invisible as a draft. `electron/packaged-imports.node-test.mjs` (also
+in `pnpm verify:merge`) is the same class of gate for the desktop main
+process: 0.8.177 imported a `.ts` file under `shared/`, which
+`electron-builder.yml` does not ship, so the app died at start on macOS and
+Windows. Don't remove a gate without reading the comment above it.
 
 ## Bundled browser gates
 

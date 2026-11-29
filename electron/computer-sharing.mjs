@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createSharedCua, executeSharedOperation, personalSecretPaths, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeSharedOperation } from "./lending-activity.mjs";
 import { ENVIRONMENT_PATH, LEGACY_ENVIRONMENT_PATH } from "./legacy-names.mjs";
-import { migrateFolderGrantToExecutionAccess } from "../shared/paired-workspace-access.ts";
+import { migrateFolderGrantToExecutionAccess } from "./paired-workspace-access.mjs";
 
 const uuid = value => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 export async function validateSharedFolders(folders) {

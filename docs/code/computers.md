@@ -637,7 +637,10 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   folders stay a distinct read setting, and a previous read-only folder grant
   never becomes Always allow for commands. Tests:
   `server/desktop/desktop-bridge-devices*.test.ts`,
-  `shared/paired-workspace-access.test.ts`,
+  `electron/paired-workspace-access.node-test.mjs` (module under
+  `electron/paired-workspace-access.mjs` so the packaged desktop can load it;
+  `electron/packaged-imports.node-test.mjs` keeps every desktop import inside
+  the `files:` globs),
   `src/components/remote-session/MyDevicesList.dom.test.ts`,
   `src/lib/desktop-bridge.test.ts`.
 

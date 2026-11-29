@@ -12,9 +12,11 @@
 // Tool definitions and per-family handlers live under ./agents-tools/.
 import { readFileSync } from "node:fs";
 import { currentAgentToolName } from "../../shared/agent-tool-renames.ts";
+import { missingFieldsError, unknownToolError } from "../../shared/actionable-tool-error.ts";
 import { withoutRecordLinksIn } from "../../shared/record-cards.ts";
 import { appToolWordsLeave } from "../../shared/record-link-tools.ts";
 import { isOpenApiTool } from "../mcp/openapi-tools.ts";
+import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
 import { callHealthTool, callPhoneTool, PHONE_TOOL_NAME } from "./agents-phone-tools.ts";
 import { isHealthTool } from "../../shared/phone-tools.ts";
@@ -30,7 +32,7 @@ import { WEB_SEARCH_TOOL_NAMES } from "./agents-web-search-tools.ts";
 import { SETTINGS_TOOL_NAMES } from "./agents-settings-tools.ts";
 import { APPROVALS_TOOL_NAMES } from "./agents-approvals-tools.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
-import { catalogProfileFromEnv } from "./agents-catalog.ts";
+import { catalogProfileFromEnv, everyAgentToolName } from "./agents-catalog.ts";
 import { harnessClientFromEnv } from "./agents-client.ts";
 import type { Json } from "./agents-client.ts";
 import type { ToolCallContext, ToolCallResult } from "./agents-call-types.ts";
@@ -114,14 +116,30 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
   if (ARTIFACT_TOOL_NAMES.has(name)) return callArtifactTool(name, args, context);
   if (TASK_LIST_TOOL_NAMES.has(name)) return callTaskListTool(name, args, context);
   if (HELP_TOOL_NAMES.has(name)) {
-    if (typeof args.question !== "string" || !args.question.trim()) return { text: "question: what the person wants to know about Sagax or Perspicax.", isError: true };
+    if (typeof args.question !== "string" || !args.question.trim()) {
+      return {
+        text: missingFieldsError(name, ["question"], {
+          hints: { question: "what the person wants to know about Sagax or Perspicax" },
+          input: "{ question: string }",
+        }),
+        isError: true,
+      };
+    }
     const { ok, body } = await apiResponse("/api/internal/self-knowledge", { method: "POST", body: JSON.stringify({ question: args.question }) });
     if (!ok) return { text: String(body.error ?? "The knowledge base is unavailable; check your own tool list before you answer."), isError: true };
     return { text: String(body.text ?? "") };
   }
   if (WEB_SEARCH_TOOL_NAMES.has(name)) {
-    if (EXTERNAL_RUNTIME) return { text: `Unknown tool: ${name}`, isError: true };
-    if (typeof args.query !== "string" || !args.query.trim()) return { text: "query: what to search for.", isError: true };
+    if (EXTERNAL_RUNTIME) return { text: unknownToolError(name, { howToFind: "This runtime cannot search the web." }), isError: true };
+    if (typeof args.query !== "string" || !args.query.trim()) {
+      return {
+        text: missingFieldsError(WEB_SEARCH_TOOL_NAME, ["query"], {
+          hints: { query: "what to search for" },
+          input: "{ query: string; count?: integer }",
+        }),
+        isError: true,
+      };
+    }
     const { ok, body } = await apiResponse("/api/internal/web-search", {
       method: "POST",
       body: JSON.stringify({ query: args.query, ...(typeof args.count === "number" ? { count: args.count } : {}) }),
@@ -130,14 +148,14 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
     return { text: String(body.text ?? "") };
   }
   if (SETTINGS_TOOL_NAMES.has(name)) {
-    if (EXTERNAL_RUNTIME) return { text: `Unknown tool: ${name}`, isError: true };
+    if (EXTERNAL_RUNTIME) return { text: unknownToolError(name, { howToFind: "This runtime cannot change settings." }), isError: true };
     const { status, body } = await apiResponse("/api/internal/settings", { method: "POST", body: JSON.stringify(args ?? {}) });
     const text = String(body.text ?? body.error ?? "").slice(0, 12000);
     if (status >= 400 || body.error) return { text: text || "The change was refused.", isError: true };
     return { text: text || "Done." };
   }
   if (APPROVALS_TOOL_NAMES.has(name)) {
-    if (EXTERNAL_RUNTIME) return { text: `Unknown tool: ${name}`, isError: true };
+    if (EXTERNAL_RUNTIME) return { text: unknownToolError(name, { howToFind: "This runtime cannot answer approvals." }), isError: true };
     const { status, body } = await apiResponse("/api/internal/approvals", { method: "POST", body: JSON.stringify(args ?? {}) });
     const text = String(body.text ?? body.error ?? "").slice(0, 8000);
     if (status >= 400 || body.error) return { text: text || "The answer was refused.", isError: true };
@@ -148,7 +166,7 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
   // Wrapper tools that stand for /api/internal/act (answer_approval, nudge_person,
   // manage_pairing, manage_settings). Perspicax and claims are in their family.
   if (name === "answer_approval" || name === "nudge_person" || name === "manage_pairing" || name === "manage_settings") {
-    if (EXTERNAL_RUNTIME) return { text: `Unknown tool: ${name}`, isError: true };
+    if (EXTERNAL_RUNTIME) return { text: unknownToolError(name, { howToFind: "This runtime cannot run that action." }), isError: true };
     const act = wrapperAct(name, args);
     if ("error" in act) return { text: String(act.error), isError: true };
     const { status, body } = await apiResponse("/api/internal/act", { method: "POST", body: JSON.stringify(act) });
@@ -178,7 +196,7 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
   }
 
   if (isOpenApiTool(name)) {
-    if (EXTERNAL_RUNTIME) return { text: `Unknown tool: ${name}`, isError: true };
+    if (EXTERNAL_RUNTIME) return { text: unknownToolError(name, { howToFind: "This runtime cannot call OpenAPI tools." }), isError: true };
     const { ok, body } = await apiResponse("/api/internal/openapi", {
       method: "POST",
       body: JSON.stringify({ name, arguments: args ?? {} }),
@@ -186,5 +204,11 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
     if (!ok) return { text: String(body.error ?? "The API call failed."), isError: true };
     return { text: String(body.text ?? "") };
   }
-  return { text: `Unknown tool: ${name}`, isError: true };
+  return {
+    text: unknownToolError(name, {
+      known: everyAgentToolName(),
+      howToFind: "Use a tool name from your own list, or search deferred tools first.",
+    }),
+    isError: true,
+  };
 }

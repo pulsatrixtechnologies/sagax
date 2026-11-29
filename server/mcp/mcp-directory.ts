@@ -31,6 +31,8 @@
 // use directoryCallTarget to see which tool a call really runs, for tool
 // selections and approval cards.
 
+import { closestToolNames, formatActionableToolError } from "../../shared/actionable-tool-error.ts";
+
 type Json = Record<string, unknown>;
 
 /** One upstream tool definition, as the server sent it. */
@@ -660,7 +662,7 @@ export class ToolDirectory {
     if (typeof name !== "string") return guidance(`${DESCRIBE_TOOL} needs { "name": "the tool's exact name" }. ${HOW_TO_SEARCH}`);
     if (this.withheld.has(name)) return excluded();
     const tool = this.index.get(name);
-    if (!tool) return guidance(unknownTool(name));
+    if (!tool) return guidance(unknownTool(name, this.index.keys()));
     const definition = {
       name: tool.name,
       ...(tool.title !== undefined ? { title: tool.title } : {}),
@@ -698,10 +700,11 @@ export class ToolDirectory {
     }
     if (this.withheld.has(name)) return { answer: excluded() };
     const tool = this.index.get(name);
-    if (!tool) return { answer: guidance(unknownTool(name)) };
+    if (!tool) return { answer: guidance(unknownTool(name, this.index.keys())) };
     const problems = this.check?.(tool, input ?? {});
     if (problems?.length) {
       return { answer: result({
+        problem: `${name}: arguments do not fit.`,
         problems,
         input: inputSignature(tool.inputSchema),
         next: `Nothing was run. Call ${CALL_TOOL} again with arguments that fit, or ask ${DESCRIBE_TOOL} for the exact schema.`,
@@ -711,6 +714,16 @@ export class ToolDirectory {
   }
 }
 
-function unknownTool(name: string): string {
-  return `No tool named ${JSON.stringify(oneLine(name, 100))} on this server. ${HOW_TO_SEARCH}`;
+function unknownTool(name: string, known: Iterable<string> = []): string {
+  // Actionable miss (#5652): closest catalog names + how to search, same
+  // JSON shape as shared/actionable-tool-error.ts.
+  const closeNames = closestToolNames(name, known, 3);
+  const shown = oneLine(name, 100);
+  return formatActionableToolError({
+    problem: `No tool named ${JSON.stringify(shown)} on this server.`,
+    ...(closeNames.length ? { closeNames } : {}),
+    next: closeNames.length
+      ? `Nothing was run. Call ${CALL_TOOL} with one of: ${closeNames.map((n) => JSON.stringify(n)).join(", ")}. Or ${HOW_TO_SEARCH}`
+      : `Nothing was run. ${HOW_TO_SEARCH}`,
+  });
 }

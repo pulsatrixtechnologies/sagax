@@ -33,8 +33,29 @@ describe("act", () => {
         },
       },
     }));
-    expect(result).toEqual({ text: "Unknown tool: act", isError: true });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("Unknown tool");
+    expect(result.text).toContain("act");
+    expect(result.text).toContain("Nothing was run");
     expect(called).toBe(false);
+  });
+
+  it("turns a missing web search query into an actionable retry (#5652)", async () => {
+    const result = await callTool("sagax_web_search", {}, context());
+    expect(result.isError).toBe(true);
+    const body = JSON.parse(result.text);
+    expect(body.missing).toEqual(["query"]);
+    expect(body.next).toContain("sagax_web_search");
+    expect(body.next).toContain("Nothing was run");
+  });
+
+  it("suggests close tool names when the called name is unknown (#5652)", async () => {
+    const result = await callTool("memory_updat", {}, context());
+    expect(result.isError).toBe(true);
+    const body = JSON.parse(result.text);
+    expect(body.problem).toContain("memory_updat");
+    expect(body.closeNames?.some((name: string) => name.includes("memory"))).toBe(true);
+    expect(body.next).toContain("Nothing was run");
   });
 
   it("returns a held write as text and a refused route as an error", async () => {

@@ -77,15 +77,16 @@ async function wireBytes(env: Record<string, string>): Promise<{ bytes: number; 
   }
 }
 
-/** Bytes of agents tool definitions per model request, measured 2026-11-17:
- * 54 tools left out. The tools the chat prompt names (threads, artifacts,
+/** Bytes of agents tool definitions per model request, measured 2026-11-28:
+ * 55 tools left out. The tools the chat prompt names (threads, artifacts,
  * pages, routines, profile, skills) stay listed by the rule, so the saving
- * is about 42 KB (about 10,700 tokens) per request, not the whole rare set. */
+ * is about 43 KB (about 10,800 tokens) per request, not the whole rare set.
+ * Baseline moved on purpose: catalog grew past the 2% band of 2026-11-17. */
 const KEPT_BASELINE = {
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 102756, after: 60068 },
+  plain: { before: 104983, after: 61681 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 100533, after: 60061 },
+  merged: { before: 102760, after: 61674 },
 } as const;
 
 let leftOut: string[] = [];

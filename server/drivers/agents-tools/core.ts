@@ -6,6 +6,7 @@ import { BOT_REACTIONS } from "../../../shared/reactions.ts";
 import { COORDINATE_MESSAGE_MAX_CHARS } from "../../../shared/turn-limits.ts";
 import { BOT_NOTIFY_PARAM, botNotifyArg } from "../../../shared/notification.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../../shared/credential-request.ts";
+import { unknownToolError } from "../../../shared/actionable-tool-error.ts";
 import { peerName } from "../../peers/peer-roster.ts";
 import { PRIORITY_DOWNGRADED_NOTE, parseWakePriority } from "../../proactive/priority-wake.ts";
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
@@ -487,7 +488,12 @@ export async function callCoreTool(name: string, args: Json, context: ToolCallCo
     return { text: String(body.text ?? "Sent a meme.") };
   }
   if (name === "act") {
-    if (EXTERNAL_RUNTIME) return { text: "Unknown tool: act", isError: true };
+    if (EXTERNAL_RUNTIME) {
+      return {
+        text: unknownToolError("act", { howToFind: "This runtime cannot call act; use the tools listed for this turn." }),
+        isError: true,
+      };
+    }
     const { status, body } = await apiResponse("/api/internal/act", {
       method: "POST",
       body: JSON.stringify(args),

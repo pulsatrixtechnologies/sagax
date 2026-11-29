@@ -7,6 +7,7 @@ import { COORDINATE_MESSAGE_MAX_CHARS } from "../../../shared/turn-limits.ts";
 import { BOT_NOTIFY_PARAM, botNotifyArg } from "../../../shared/notification.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../../shared/credential-request.ts";
 import { unknownToolError } from "../../../shared/actionable-tool-error.ts";
+import { TOOL_RESULT_QUERY_MAX_CHARS } from "../../tools/tool-results.ts";
 import { peerName } from "../../peers/peer-roster.ts";
 import { PRIORITY_DOWNGRADED_NOTE, parseWakePriority } from "../../proactive/priority-wake.ts";
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
@@ -24,12 +25,16 @@ import {
 
 export const DEF_TOOL_RESULT_READ = {
     name: "tool_result_read",
-    description: "Read a missing portion of an oversized agents-tool result using the saved id (r- and a UUID) and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure. This never reruns the original action. A connector's handle (\"server:r1.tag\" or res_…) is read by that connector's query tool, not here.",
+    description: "Read part of an oversized agents-tool result with the saved id (r- and a UUID) from its notice, for the life of this conversation. Prefer query (JMESPath) over offset: on text that reads as JSON it returns only what you select, e.g. keys(@), items[0:20].{id: id, title: title}; offset pages raw text or a longer answer. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. This never reruns the original action. A connector's handle (\"server:r1.tag\" or res_…) is read by that connector's query tool, not here.",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
         id: { type: "string" },
-        offset: { type: "integer", minimum: 0, description: "Default 0." },
+        // #5657: the same JMESPath a connector's query_result answers, so one
+        // syntax covers both result families. The bound is the server's
+        // (TOOL_RESULT_QUERY_MAX_CHARS, server/tools/tool-results.ts).
+        query: { type: "string", maxLength: TOOL_RESULT_QUERY_MAX_CHARS, description: "A JMESPath expression over the saved result, e.g. \"keys(@)\", \"items[0:20].{id: id, title: title}\". Only what it selects comes back; text that is not JSON is read with offset." },
+        offset: { type: "integer", minimum: 0, description: "Default 0. The offset its notice named, into the saved text or a query answer." },
       },
       required: ["id"],
     },
@@ -456,7 +461,7 @@ export function savedResultMisuse(id: unknown): string {
     if (shaped) return `"${id}" is a result handle of the "${shaped[1]}" server, not a saved result id: read it with that server's query_result tool, {"result": "${id}", "query": "<JMESPath>"}.`;
     if (/^res_[0-9a-f]{16}$/.test(id)) return `"${id}" is a handle the connector returned itself, not a saved result id: read it with that connector's api_result_query tool, {"handle": "${id}", "expression": "<JMESPath>"}.`;
   }
-  return "Use the saved result id (r- and a UUID) and a non-negative integer offset from its notice.";
+  return 'Use the saved result id (r- and a UUID) from its notice, with a JMESPath query (e.g. "keys(@)") or a non-negative integer offset.';
 }
 
 /** Handle a tool of this family, or return null when the name is not ours. */
@@ -503,15 +508,27 @@ export async function callCoreTool(name: string, args: Json, context: ToolCallCo
     return { text: text || "Done." };
   }
   if (name === "tool_result_read") {
+    // #5657: a query costs the model only what it selected. Checked here, in
+    // this tool's own words, before the round trip; the server checks again.
+    if (args.query !== undefined && (typeof args.query !== "string" || !args.query.trim())) {
+      return { text: 'query: a JMESPath expression over the saved result, e.g. "keys(@)" or "length(items)". Pass no query to page the text with offset.', isError: true };
+    }
+    if (typeof args.query === "string" && args.query.length > TOOL_RESULT_QUERY_MAX_CHARS) {
+      return { text: `A query is at most ${TOOL_RESULT_QUERY_MAX_CHARS} characters; this one is ${args.query.length}. Narrow it.`, isError: true };
+    }
     if (typeof args.id !== "string" || !/^r-[0-9a-f-]{36}$/.test(args.id) ||
       (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || Number(args.offset) < 0))) {
       return { text: savedResultMisuse(args.id), isError: true };
     }
-    const r = await api(`/api/internal/tool-result?id=${encodeURIComponent(args.id)}&offset=${args.offset ?? 0}`, { signal: AbortSignal.timeout(3_000) });
+    const searching = typeof args.query === "string" ? args.query.trim() : "";
+    const search = new URLSearchParams({ id: args.id, offset: String(args.offset ?? 0) });
+    if (searching) search.set("query", searching);
+    const r = await api(`/api/internal/tool-result?${search.toString()}`, { signal: AbortSignal.timeout(3_000) });
     const text = String(r.text ?? "");
+    const passOn = searching ? ` query ${JSON.stringify(searching)}` : "";
     return { text: `${text}\n\n[${Number(r.nextOffset) < Number(r.length)
-      ? `Read more with tool_result_read id "${args.id}" and offset ${r.nextOffset}.`
-      : `End of retained result.${r.truncated ? " The original tail exceeded the storage limit and was omitted." : ""}`}]` };
+      ? `Read more with tool_result_read id "${args.id}"${passOn} and offset ${r.nextOffset}.`
+      : `End of ${searching ? "this query's answer" : "retained result"}.${r.truncated ? " The original tail exceeded the storage limit and was omitted." : ""}`}]` };
   }
   if (name === "list_room_targets") {
     const r = await api("/api/internal/room-targets");

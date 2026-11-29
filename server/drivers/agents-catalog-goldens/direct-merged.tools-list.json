@@ -233,7 +233,7 @@
     },
     {
       "name": "tool_result_read",
-      "description": "Read a missing portion of an oversized agents-tool result using the saved id (r- and a UUID) and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure. This never reruns the original action. A connector's handle (\"server:r1.tag\" or res_…) is read by that connector's query tool, not here.",
+      "description": "Read part of an oversized agents-tool result with the saved id (r- and a UUID) from its notice, for the life of this conversation. Prefer query (JMESPath) over offset: on text that reads as JSON it returns only what you select, e.g. keys(@), items[0:20].{id: id, title: title}; offset pages raw text or a longer answer. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. This never reruns the original action. A connector's handle (\"server:r1.tag\" or res_…) is read by that connector's query tool, not here.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -241,10 +241,15 @@
           "id": {
             "type": "string"
           },
+          "query": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A JMESPath expression over the saved result, e.g. \"keys(@)\", \"items[0:20].{id: id, title: title}\". Only what it selects comes back; text that is not JSON is read with offset."
+          },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "Default 0."
+            "description": "Default 0. The offset its notice named, into the saved text or a query answer."
           }
         },
         "required": [

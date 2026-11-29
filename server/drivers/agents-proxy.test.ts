@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { childEnv } from "../testing/omb-env.ts";
-import { ToolResults } from "../tools/tool-results.ts";
+import { ToolResults, TOOL_RESULT_QUERY_MAX_CHARS } from "../tools/tool-results.ts";
 import { waitForExit } from "../testing/cleanup.ts";
 import type { PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
 
@@ -204,10 +204,28 @@ beforeAll(async () => {
       return;
     }
     if (req.method === "GET" && req.url?.startsWith("/api/internal/tool-result?")) {
+      // The same shape as server/routes/internal-memory.ts: a query walks the
+      // part it selected, and a refusal of the query itself is a 400 naming
+      // what to pass instead (#5657).
       const url = new URL(req.url, "http://fixture");
-      const result = savedToolResults.read(savedOwner, url.searchParams.get("id") ?? "", Number(url.searchParams.get("offset")));
-      res.writeHead(result ? 200 : 404, { "content-type": "application/json" });
-      return res.end(JSON.stringify(result ?? { error: "saved result unavailable" }));
+      const id = url.searchParams.get("id") ?? "";
+      const offset = Number(url.searchParams.get("offset"));
+      const expression = url.searchParams.get("query") ?? "";
+      const answer = expression.trim()
+        ? savedToolResults.query(savedOwner, id, expression, offset)
+        : savedToolResults.read(savedOwner, id, offset);
+      if (answer && "refusal" in answer) {
+        res.writeHead(400, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: answer.refusal }));
+      }
+      res.writeHead(answer ? 200 : 404, { "content-type": "application/json" });
+      return res.end(JSON.stringify(answer ?? { error: "saved result unavailable" }));
+    }
+    if (req.method === "GET" && req.url === "/api/internal/shared-computers") {
+      // #5657: a JSON answer large enough to be cut, so the notice has to say
+      // how to read it back (a roster of machines, not a formatted roster).
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ id: `host-${i}`, name: `Machine-${i}`, note: "n".repeat(400) }))));
     }
     if (req.method === "GET" && req.url?.startsWith("/api/internal/agents")) {
       res.writeHead(200, { "content-type": "application/json" });
@@ -689,6 +707,36 @@ describe("agents-proxy MCP surface", () => {
       expect(withoutCache.result.content[0].text).toContain("could not be saved");
       expect(savedResultWrites).toBe(writes + 1);
     } finally { agentsResponse = original; }
+  });
+
+  it("queries a retained JSON result through MCP and answers only what was selected (#5657)", async () => {
+    const preview = (await callTool("list_shared_computers", {})).result.content[0].text;
+    expect(preview.length).toBeLessThan(17_000);
+    expect(preview).toContain("and a JMESPath query");
+    const id = /id "(r-[0-9a-f-]{36})"/.exec(preview)![1];
+    const asked = async (args: Record<string, unknown>) => (await callTool("tool_result_read", args)).result;
+    const narrow = await asked({ id, query: "[0:2].{id: id, name: name}" });
+    expect(narrow.isError).toBeFalsy();
+    expect(narrow.content[0].text).toContain('[{"id":"host-0","name":"Machine-0"}');
+    expect(narrow.content[0].text.length).toBeLessThan(500);
+    expect(narrow.content[0].text).toContain("End of this query's answer");
+    expect((await asked({ id, query: "length(@)" })).content[0].text).toContain("60");
+    // A wide answer still pages, and its next page carries the query with it.
+    const wide = await asked({ id, query: "[].note" });
+    expect(wide.isError).toBeFalsy();
+    expect(wide.content[0].text.length).toBeLessThan(17_000);
+    expect(wide.content[0].text).toContain('query "[].note" and offset 16000');
+    // A query that cannot run says what to pass, in the tool's own words.
+    const bad = await asked({ id, query: "[?name" });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0].text).toContain("Invalid JMESPath query");
+    expect(bad.content[0].text).toContain("60 items");
+    const empty = await asked({ id, query: "  " });
+    expect(empty.isError).toBe(true);
+    expect(empty.content[0].text).toContain("keys(@)");
+    const tooLong = await asked({ id, query: `"${"q".repeat(TOOL_RESULT_QUERY_MAX_CHARS + 1)}"` });
+    expect(tooLong.isError).toBe(true);
+    expect(tooLong.content[0].text).toContain(`${TOOL_RESULT_QUERY_MAX_CHARS} characters`);
   });
 
   it("preserves a large refusal's error status even when its text is capped", async () => {

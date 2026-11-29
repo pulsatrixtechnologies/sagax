@@ -154,7 +154,7 @@ export class ResultStore {
       return `Result "${handle}" is held by the "${named[1]}" server, not this one ("${this.#server}"): call the ${QUERY_TOOL_NAME} tool of the "${named[1]}" server with it.`;
     }
     if (SAVED_RESULT_ID.test(handle)) {
-      return `"${handle}" is a saved result id, not a shaped result: read it with the tool_result_read tool of the agents server, with that id and the offset its notice named.`;
+      return `"${handle}" is a saved result id, not a shaped result: read it with the tool_result_read tool of the agents server, with that id and either a JMESPath query or the offset its notice named.`;
     }
     if (UPSTREAM_HANDLE.test(handle)) {
       return `"${handle}" is a handle the server returned itself: read it with that server's ${UPSTREAM_QUERY_TOOL_NAME} tool, {"handle": "${handle}", "expression": "<JMESPath>"}.`;

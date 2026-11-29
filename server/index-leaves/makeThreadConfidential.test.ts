@@ -47,6 +47,8 @@ function hostWith(tasks: Task[], groups: Array<{ threadId: string; memberIds: st
     },
     routableSteers: { forgetThread: vi.fn() },
     memoryUpkeep: { dropThread: vi.fn() },
+    // #5657: what the tool-result cache held of this thread's tool answers
+    toolResults: { dropThread: vi.fn() },
     scrubThreadDecisions: vi.fn(async () => undefined),
     reportBackgroundError: vi.fn(),
     forgetConfidentialCoordination: vi.fn(),
@@ -96,6 +98,8 @@ describe("makeThreadConfidential (#4407)", () => {
     for (const threadId of ["topic-1", "topic-2", "older"]) expect(host.releaseThreadEngines).toHaveBeenCalledWith(threadId);
     expect(host.releaseThreadEngines).not.toHaveBeenCalledWith("elsewhere");
     expect(tasks.find((t) => t.threadId === "elsewhere")!.resumeCursors).toEqual({ claude: "s-e" });
+    // a held tool result of this conversation is its words too (#5657)
+    expect(host.toolResults.dropThread).toHaveBeenCalledWith("topic-1");
   });
 
   it("closes the idle engines of the rooms the bot is in, and only those", () => {

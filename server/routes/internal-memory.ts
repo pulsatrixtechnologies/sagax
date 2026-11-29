@@ -82,6 +82,9 @@ export interface InternalMemoryDeps {
   ingestHook(capability: InternalCapabilityView, body: unknown): unknown;
   saveToolResult(capability: InternalCapabilityView, text: string, truncated?: boolean): unknown;
   readToolResult(capability: InternalCapabilityView, id: string, offset: number): unknown | null;
+  /** JMESPath over a saved result (#5657). Null when it is not held for this
+   * bot in this conversation; `{ refusal }` when the query itself is the problem. */
+  queryToolResult(capability: InternalCapabilityView, id: string, expression: string, offset: number): unknown | null;
   checkWidget(turnKey: string, body: unknown): Promise<{ status: number; body: unknown }>;
   createCard(input: {
     bot: InternalMemoryBot;
@@ -200,11 +203,23 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
     if (method === "GET" && path === "/api/internal/tool-result") {
       const id = url?.searchParams.get("id") ?? "";
       const offset = Number(url?.searchParams.get("offset") ?? "0");
+      // #5657: a query answers from the part it selected; offset then walks
+      // that answer. Without one, offset walks the saved text itself.
+      const expression = url?.searchParams.get("query") ?? "";
       if (!/^r-[0-9a-f-]{36}$/.test(id) || !Number.isSafeInteger(offset) || offset < 0) {
         return json(res, 400, { error: "Expected a saved result id and a non-negative integer offset." });
       }
+      const unreadable = "Saved result unavailable in this bot's conversation: it was never saved here, its conversation has ended, or the offset is past its end. Do not repeat an action to retrieve its output.";
+      if (expression.trim()) {
+        const answer = deps.queryToolResult(capability, id, expression, offset);
+        if (!answer) return json(res, 404, { error: unreadable });
+        if (typeof answer === "object" && answer !== null && typeof (answer as { refusal?: unknown }).refusal === "string") {
+          return json(res, 400, { error: (answer as { refusal: string }).refusal });
+        }
+        return json(res, 200, answer);
+      }
       const result = deps.readToolResult(capability, id, offset);
-      return result ? json(res, 200, result) : json(res, 404, { error: "Saved result unavailable in this bot's conversation, expired, or offset out of range. Do not repeat an action to retrieve its output." });
+      return result ? json(res, 200, result) : json(res, 404, { error: unreadable });
     }
     if (method === "POST" && path === "/api/internal/widget-check") {
       const body = await readBody();

@@ -883,6 +883,21 @@ private struct DesktopShellRouting: ViewModifier {
     /// threads (off except main-threads, as the references' localStorage),
     /// the pointer over Aurora, or a menu open where the desktop opened it.
     private func applyParityLaunch() async {
+        let arguments = ProcessInfo.processInfo.arguments
+        // #5608: `-form-cards-wizard-step` (or `-open-first` with the form
+        // fixture) opens Scout on that card. Same wait as the phone roster:
+        // the bots may not be in the snapshot on the first pass.
+        if ParityLaunch.current == nil, arguments.contains("-form-cards-preview"), previewAsksToOpenChat(arguments) {
+            for _ in 0..<150 {
+                if let bot = session.state.bots.first(where: { $0.id == "preview-scout" })
+                    ?? session.state.bots.first(where: { $0.hidden != true }) {
+                    model.open(.bot(bot))
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            return
+        }
         // Store preview: `-previewOpenBot <id> -previewPanelSection <section>`
         // opens that bot's Edit bot page on the section (lock notes captures).
         if ParityLaunch.current == nil,

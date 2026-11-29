@@ -727,13 +727,19 @@ final class Session: ObservableObject {
                 state.bots[index].busy = false
                 waitingLists["preview-scout"] = preview.waiting
             }
-            // #4490 captures: the form cards chat up to one of its rows
-            if let at = arguments.firstIndex(of: "-form-cards-until"), arguments.indices.contains(at + 1),
+            // #4490 captures: the form cards chat up to one of its rows.
+            // #5608: `-form-cards-wizard-step` with no `-form-cards-until`
+            // still lands on f-kinds (one wizard step), not the fixture tail.
+            let formUntil = arguments.firstIndex(of: "-form-cards-until").flatMap { at -> String? in
+                arguments.indices.contains(at + 1) ? arguments[at + 1] : nil
+            } ?? (formCardsWizardStepArgument(arguments) != nil ? "f-kinds" : nil)
+            let formAlone = arguments.contains("-form-cards-alone") || (formUntil == "f-kinds" && formCardsWizardStepArgument(arguments) != nil && !arguments.contains("-form-cards-until"))
+            if let formUntil,
                let index = state.bots.firstIndex(where: { $0.id == "preview-scout" }),
                let rows = state.messages[state.bots[index].threadId],
-               let end = rows.firstIndex(where: { $0.id == arguments[at + 1] }) {
+               let end = rows.firstIndex(where: { $0.id == formUntil }) {
                 // `-form-cards-alone`: just that card under the first message
-                state.messages[state.bots[index].threadId] = arguments.contains("-form-cards-alone")
+                state.messages[state.bots[index].threadId] = formAlone
                     ? [rows[0], rows[end]] : Array(rows[...end])
                 state.bots[index].activeLeafId = rows[end].id
                 state.activeLeafIds[state.bots[index].threadId] = rows[end].id

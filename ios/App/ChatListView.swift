@@ -164,25 +164,7 @@ struct ChatListView: View {
 #if DEBUG
             // Preview-only routes let the screenshot harness reach screens
             // that normally require a paired computer and a tap.
-            .task {
-                if ProcessInfo.processInfo.arguments.contains("-open-new-section") {
-                    showingNewSection = true
-                }
-                if ProcessInfo.processInfo.arguments.contains("-open-first"),
-                   path.isEmpty, let first = chats.first {
-                    path.append(first.chat)
-                }
-                // `-previewOpenBot <id>`: that bot's chat (store preview captures)
-                if path.isEmpty, let id = UserDefaults.standard.string(forKey: "previewOpenBot"),
-                   let bot = session.state.bot(id) {
-                    path.append(Chat.bot(bot))
-                    // `-previewPanelSection <section>`: its panel, then that
-                    // Edit bot page (BotPanelPhone), as the iPad shell does.
-                    if UserDefaults.standard.string(forKey: "previewPanelSection") != nil {
-                        session.requestPanelDoor(.nameCapsule)
-                    }
-                }
-            }
+            .task { await openPreviewRoute() }
 #endif
             .sheet(isPresented: $showingUpdates) {
                 UpdatesSheet { chat in
@@ -907,6 +889,36 @@ struct ChatListView: View {
             }
         }
     }
+
+    #if DEBUG
+    /// Screenshot routes. `-open-first` used to read `chats` once: an empty
+    /// roster at that instant left the capture on the home (#5608).
+    /// `-form-cards-wizard-step` opens the same way, onto one wizard step.
+    private func openPreviewRoute() async {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-open-new-section") { showingNewSection = true }
+        let openChat = previewAsksToOpenChat(arguments)
+        let named = UserDefaults.standard.string(forKey: "previewOpenBot")
+        guard openChat || named != nil else { return }
+        for _ in 0..<150 where path.isEmpty {
+            if openChat, let first = chats.first {
+                path.append(first.chat)
+                return
+            }
+            // `-previewOpenBot <id>`: that bot's chat (store preview captures).
+            // `-previewPanelSection <section>`: its panel, then that Edit bot
+            // page (BotPanelPhone), as the iPad shell does.
+            if let named, let bot = session.state.bot(named) {
+                path.append(Chat.bot(bot))
+                if UserDefaults.standard.string(forKey: "previewPanelSection") != nil {
+                    session.requestPanelDoor(.nameCapsule)
+                }
+                return
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+    #endif
 
     // MARK: - Data
 

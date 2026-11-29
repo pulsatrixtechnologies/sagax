@@ -49,6 +49,10 @@ struct FormCardView: View {
                                 FormChecklistItem(state: state, index: position)
                             }
                         }
+                    } else if state.usesWizard {
+                        FormSegment(first: false, last: false) {
+                            FormWizardBody(state: state)
+                        }
                     } else {
                         ForEach(Array(questions.indices), id: \.self) { index in
                             FormRowPiece(state: state, index: index)

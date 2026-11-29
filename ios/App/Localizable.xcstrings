@@ -19139,6 +19139,22 @@
         }
       }
     },
+    "Check your answers, then submit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your answers, then submit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifie tes réponses, puis envoie."
+          }
+        }
+      }
+    },
     "Check status": {
       "localizations": {
         "en": {
@@ -117751,6 +117767,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "… %lld lignes inchangées"
+          }
+        }
+      }
+    },
+    "Question %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question %lld"
           }
         }
       }

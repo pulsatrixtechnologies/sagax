@@ -146,6 +146,9 @@ const __BUILD_DATE__: string;
     };
     ogb?: {
       platform: NodeJS.Platform;
+      /** This window draws without a GPU (Linux, or "Use hardware acceleration"
+       * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
+      softwareRendering?: boolean;
       /** This Mac only: open the app when the person signs in. Unset until they choose. */
       openAtLogin?: {
         get(): Promise<{ choice: "unset" | "on" | "off"; platform: string }>;

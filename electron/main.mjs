@@ -91,6 +91,8 @@ import {
   withDesktopCompanionAccess,
   withoutDesktopCompanionAccess,
 } from "./desktop-companion-client.mjs";
+import { SOFTWARE_RENDERING_ARG, rendersWithoutGpu } from "./software-rendering.mjs";
+import { unreachableServerDetail } from "./unreachable-server.mjs";
 import { isKnownSkin, skinChrome } from "./skin-overlay.cjs";
 import { createRetroAssistantWindow, DETACHED_QUERY } from "./retro-assistant-window.mjs";
 import { createFloatingBotWindows, FLOATING_QUERY, waitForPage as waitForFloatingPage } from "./floating-bot-window.mjs";
@@ -359,17 +361,20 @@ function applyUnreadBadge(win = mainWindow) {
 // uses Chromium's software renderer: the supported machine reproduced two
 // NVIDIA/libGLES GPU-process crashes that left an invisible focused window
 // intercepting input. This app is not graphics-heavy, so reliability wins.
-if (process.platform === "linux") {
-  app.disableHardwareAcceleration();
-  app.setDesktopName("com.openmausbot.app.desktop");
-}
 // Settings > Appearance > Desktop: "Use hardware acceleration" (on by
 // default). It can only be decided before ready, so a change made in the app
 // is kept in userData (desktop-shell-preferences.mjs) and applies at the
-// next launch.
+// next launch. A missing key keeps the default.
+let shellHardwareAcceleration = true;
 try {
-  if (!readShellPreferences(app.getPath("userData")).hardwareAcceleration) app.disableHardwareAcceleration();
+  shellHardwareAcceleration = readShellPreferences(app.getPath("userData")).hardwareAcceleration;
 } catch { /* the default stays */ }
+// Both ways in are one decision (electron/software-rendering.mjs): turning the
+// GPU off here, and telling the page about it so its glass pop-ups go solid
+// instead of having their blur redrawn on the CPU.
+const softwareRendering = rendersWithoutGpu({ platform: process.platform, hardwareAcceleration: shellHardwareAcceleration });
+if (softwareRendering) app.disableHardwareAcceleration();
+if (process.platform === "linux") app.setDesktopName("com.openmausbot.app.desktop");
 
 // One instance per user: without this lock a second launch forks a second
 // harness server on a fallback port and splits data dirs in two. The loser
@@ -3860,7 +3865,7 @@ function wireAccountPage(win, contents) {
     void dialog.showMessageBox({
       type: "warning",
       message: `${remote.name} is not reachable`,
-      detail: `${errorDescription}. Showing the local server instead; choose it again from the Server menu when it is back.`,
+      detail: unreachableServerDetail({ errorDescription, origin: validatedURL }),
     });
     void workspaceMenuAction(() => switchEnvironment(LOCAL_ID));
   });
@@ -3899,7 +3904,9 @@ function mainPageWebPreferences() {
     // renderer's remote-only feature gates. Keep the two facts independent:
     // upstream's origin boundary must not erase the client-mode marker.
     additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
-      ...(app.isPackaged && !desktopRemoteAccess ? ["--omb-company-desktop=1"] : [])],
+      ...(app.isPackaged && !desktopRemoteAccess ? ["--omb-company-desktop=1"] : []),
+      // The page drops its backdrop blurs when this window has no GPU.
+      ...(softwareRendering ? [SOFTWARE_RENDERING_ARG] : [])],
   };
 }
 

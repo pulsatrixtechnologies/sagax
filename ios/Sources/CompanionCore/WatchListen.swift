@@ -3,18 +3,23 @@
 // listening session purpose stays MeetingRecording.purpose ("meeting");
 // notes after stop use that same pipeline (#5130). History is #5651.
 import Foundation
+import SwiftUI
 
 public enum WatchListen {
-    /// English source strings for titles and buttons (Localizable.xcstrings).
+    /// Catalog keys for the titles and buttons of the mode
+    /// (`WatchApp/Localizable.xcstrings`). They are `LocalizedStringKey`, not
+    /// plain `String`: SwiftUI only looks a word up in the catalog when it
+    /// arrives as a key, so a `String` draws English words in French
+    /// (review of #5670). Every key here carries its French words.
     public enum Copy {
-        /// Navigation title and the hub / chat entry when idle.
-        public static let title = "Listen"
-        /// Start button on the Listen screen.
-        public static let start = "Listen"
-        /// Stop button while recording.
-        public static let stop = "Stop"
-        /// Red pill while the watch is recording.
-        public static let listening = "Listening"
+        /// Navigation title and the hub / chat entry when idle. French: Écoute.
+        public static let title: LocalizedStringKey = "Listen"
+        /// Start button on the Listen screen. French: Écoute.
+        public static let start: LocalizedStringKey = "Listen"
+        /// Stop button while recording. French: Arrêter.
+        public static let stop: LocalizedStringKey = "Stop"
+        /// Red pill while the watch is recording. French: Écoute.
+        public static let listening: LocalizedStringKey = "Listening"
     }
 
     /// WKInterfaceDevice haptic name at start (`.start`).

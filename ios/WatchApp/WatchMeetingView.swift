@@ -110,7 +110,7 @@ struct WatchMeetingPill: View {
                         .fill(Color.white)
                         .frame(width: 8, height: 8)
                         .accessibilityHidden(true)
-                    Text(LocalizedStringKey(WatchListen.Copy.listening))
+                    Text(WatchListen.Copy.listening)
                         .font(compact ? .caption.weight(.semibold) : .headline)
                         .lineLimit(1)
                         .fixedSize()

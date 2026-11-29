@@ -100,8 +100,8 @@ final class WatchMeeting: ObservableObject {
     }
 
     #if DEBUG
-    /// `-watch-demo meeting`: a meeting drawn as it runs, 12 minutes in, two
-    /// parts waiting, with no microphone and no network (captures).
+    /// `-watch-demo meeting` or `-watch-demo listen`: Listen drawn as it runs,
+    /// 12 minutes in, two parts waiting, with no microphone and no network.
     func demo(botId: String) {
         var shown = MeetingQueue(botId: botId, threadId: "demo", startedAt: (Date().timeIntervalSince1970 - 754) * 1000)
         shown.sessionId = "demo"

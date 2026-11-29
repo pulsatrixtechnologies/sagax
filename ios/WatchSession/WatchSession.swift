@@ -9,6 +9,10 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = WatchSession()
     @Published private(set) var client: CompanionClient?
     @Published private(set) var identity = UUID()
+    /// The paired iPhone ended a continuous call the watch had started (#5649).
+    @Published private(set) var phoneCallEndedAt = Date.distantPast
+    /// Last heartbeat (or other alive signal) from the phone during that call.
+    @Published private(set) var phoneCallAliveAt = Date.distantPast
 
     private var activation: Task<Void, Never>?
     private var revision: Int64 = 0
@@ -16,6 +20,9 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     private var requesting = false
     private var recovering: Int64?
     private let connectivity: WCSession?
+
+    /// Paired iPhone is reachable for an interactive WCSession message (continuous call relay).
+    var phoneReachable: Bool { connectivity?.isReachable == true }
 
     override init() {
         connectivity = WCSession.isSupported() ? .default : nil
@@ -151,15 +158,72 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
         clear(revision: checked)
     }
 
+    /// Ask the paired iPhone to start CallController for this bot+thread (#5649).
+    func startPhoneCall(botId: String, threadId: String) async -> Bool {
+        guard let connectivity, connectivity.activationState == .activated, connectivity.isReachable else { return false }
+        return await withCheckedContinuation { cont in
+            connectivity.sendMessage(WatchCallRelay.startMessage(botId: botId, threadId: threadId)) { response in
+                let ok = response[WatchCallRelay.okKey] as? Bool == true
+                cont.resume(returning: ok)
+            } errorHandler: { _ in
+                cont.resume(returning: false)
+            }
+        }
+    }
+
+    /// Tell the paired iPhone to hang up the continuous call the watch started.
+    func endPhoneCall() async {
+        guard let connectivity, connectivity.activationState == .activated, connectivity.isReachable else { return }
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            connectivity.sendMessage(WatchCallRelay.endMessage()) { _ in
+                cont.resume()
+            } errorHandler: { _ in
+                cont.resume()
+            }
+        }
+    }
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in refresh() }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        Task { @MainActor in refresh() }
+        Task { @MainActor in
+            self.applyCallRelay(applicationContext)
+            self.refresh()
+        }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in refresh() }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        Task { @MainActor in self.applyCallRelay(message) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        if WatchCallRelay.isEndedNotice(message) || WatchCallRelay.aliveStamp(message) != nil {
+            Task { @MainActor in self.applyCallRelay(message) }
+            replyHandler([WatchCallRelay.okKey: true])
+            return
+        }
+        replyHandler([:])
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Task { @MainActor in self.applyCallRelay(userInfo) }
+    }
+
+    /// Hang-up wins over a heartbeat carried in the same payload.
+    private func applyCallRelay(_ payload: [String: Any]) {
+        if WatchCallRelay.isEndedNotice(payload) {
+            phoneCallEndedAt = Date()
+            return
+        }
+        if WatchCallRelay.aliveStamp(payload) != nil {
+            phoneCallAliveAt = Date()
+        }
     }
 }

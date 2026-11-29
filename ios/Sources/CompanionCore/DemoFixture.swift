@@ -89,7 +89,15 @@ struct DemoFixture {
                 ] as [String: Any],
             ],
         ])
-        let pixel = bot("pixel", "Pixel", t("Designer", "Designer"), t("Shapes polished product experiences.", "Façonne des expériences produit soignées."), color: "purple", section: launch, task: t("Onboarding screens", "Écrans d'accueil"), messages: [
+        // Earlier stream segments give the watch History demo (#5651) rows;
+        // live home stays demo-thread-pixel (newest createdAt).
+        let pixel = bot("pixel", "Pixel", t("Designer", "Designer"), t("Shapes polished product experiences.", "Façonne des expériences produit soignées."), color: "purple", section: launch, extra: [
+            "tasks": [
+                ["threadId": "demo-thread-pixel-welcome", "title": t("Welcome polish", "Accueil soigné"), "createdAt": ago(60 * 24 * 7)],
+                ["threadId": "demo-thread-pixel-icons", "title": t("App icons", "Icônes de l'app"), "createdAt": ago(60 * 24 * 3)],
+                ["threadId": "demo-thread-pixel", "title": t("Onboarding screens", "Écrans d'accueil"), "createdAt": ago(60 * 24)],
+            ] as [[String: Any]],
+        ], task: t("Onboarding screens", "Écrans d'accueil"), messages: [
             text("pixel-1", "user", 240, t("Can you tighten the welcome screen?", "Peux-tu resserrer l'écran d'accueil?")),
             text("pixel-2", "bot", 238, t(
                 "Done. One owl, three clear choices, and the demo is one tap away. I kept the dark theme and the 16 pt card corners.",

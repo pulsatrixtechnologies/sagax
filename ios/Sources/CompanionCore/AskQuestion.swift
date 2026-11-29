@@ -233,6 +233,23 @@ public func formWizardClamp(_ at: Int, stepCount: Int) -> Int {
     max(0, min(max(0, stepCount), at))
 }
 
+/// #5608: `-form-cards-wizard-step <n>` (0-based). The flag alone is step 0.
+/// A following token that is not an integer is the next flag, not a step.
+/// Nil when the flag is absent.
+public func formCardsWizardStepArgument(_ arguments: [String]) -> Int? {
+    guard let at = arguments.firstIndex(of: "-form-cards-wizard-step") else { return nil }
+    if arguments.indices.contains(at + 1), let step = Int(arguments[at + 1]) {
+        return max(0, step)
+    }
+    return 0
+}
+
+/// #5608: the screenshot harness should push a chat without a tap.
+/// `-open-first`, or `-form-cards-wizard-step` (one FormCard wizard step).
+public func previewAsksToOpenChat(_ arguments: [String]) -> Bool {
+    arguments.contains("-open-first") || formCardsWizardStepArgument(arguments) != nil
+}
+
 /// #4490: what one form row holds while it is being filled in: the picks of
 /// a choice, or the words, date, time or number typed, or a duration's hours
 /// and minutes (as typed).

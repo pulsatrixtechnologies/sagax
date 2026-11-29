@@ -41,6 +41,10 @@ now means the section of that title in one of the files of `docs/code/`.
   a choice row hangs under it, always shown, and a row its answer never asked is not sent); a
   long list scrolls inside the card; Esc folds the pinned card; the settled card shows each row's answer and the button
   pressed. Gallery `src/gallery/question-forms.html`, captures `scripts/capture/question-forms.mjs`; the wizard: `src/gallery/pinned-card.html?case=form-wizard` (and `form-wizard-old`), captures `scripts/capture/question-wizard.mjs`.
+  iOS FormCard wizard captures (#5608): `-store-preview -form-cards-preview -form-cards-wizard-step 0`.
+  The index is 0-based (`1` is the second step). With no `-form-cards-until`, the chat opens on `f-kinds`,
+  one step, not the stacked form and not the roster. `-open-first` still opens the first bot and waits
+  until the roster has one. A checklist stays stacked. Another card: add `-form-cards-until <id> -form-cards-alone`.
 - The two cards the owner was shown are rebuilt in `shared/card-rules.fixtures.ts` (invented words).
 
 ## Background threads stay out of thread mode (#2015, 2026-11-05)

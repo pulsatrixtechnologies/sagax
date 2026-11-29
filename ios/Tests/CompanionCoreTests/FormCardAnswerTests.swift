@@ -237,4 +237,37 @@ final class FormCardAnswerTests: XCTestCase {
         XCTAssertEqual(formWizardClamp(99, stepCount: steps.count), steps.count)
         XCTAssertTrue(formWizardClamp(steps.count, stepCount: steps.count) >= steps.count)
     }
+
+    /// `f-kinds` in FormCardsPreview: a form, not a checklist, so the card
+    /// walks `formSteps` (one visible head) instead of every row at once.
+    func testKindsFormIsWizardStepsNotAChecklist() {
+        let form = [
+            row("Which day should the report cover?", .date),
+            row("When should it go out?", .time),
+            row("How many reviewers?", .number),
+            row("Which channels?", .multi, options: ["Email", "Chat", "Newsletter", "Blog"]),
+            row("Anything the reviewers should know?", .longText, optional: true),
+        ]
+        XCTAssertTrue(isFormCard(form))
+        XCTAssertFalse(form.contains(where: \.isChecklist))
+        let steps = formSteps(form)
+        XCTAssertGreaterThan(steps.count, 1)
+        XCTAssertNotEqual(steps.map(\.head), Array(form.indices))
+        let shown = formRowsShown(form) { _ in [] }
+        XCTAssertEqual(formStepVisibleIndexes(steps[0], shown: shown), [0])
+        XCTAssertEqual(formWizardClamp(1, stepCount: steps.count), 1)
+        XCTAssertFalse(Set(formStepVisibleIndexes(steps[0], shown: shown)) == Set(form.indices))
+    }
+
+    func testFormCardsWizardStepArgumentOpensAChat() {
+        XCTAssertNil(formCardsWizardStepArgument([]))
+        XCTAssertNil(formCardsWizardStepArgument(["-open-first", "-form-cards-until", "f-kinds"]))
+        XCTAssertEqual(formCardsWizardStepArgument(["-form-cards-wizard-step"]), 0)
+        XCTAssertEqual(formCardsWizardStepArgument(["-form-cards-wizard-step", "1", "-form-cards-alone"]), 1)
+        XCTAssertEqual(formCardsWizardStepArgument(["-form-cards-wizard-step", "-open-first"]), 0)
+        XCTAssertEqual(formCardsWizardStepArgument(["-form-cards-wizard-step", "-3"]), 0)
+        XCTAssertTrue(previewAsksToOpenChat(["-open-first"]))
+        XCTAssertTrue(previewAsksToOpenChat(["-store-preview", "-form-cards-preview", "-form-cards-wizard-step", "0"]))
+        XCTAssertFalse(previewAsksToOpenChat(["-store-preview", "-form-cards-preview"]))
+    }
 }

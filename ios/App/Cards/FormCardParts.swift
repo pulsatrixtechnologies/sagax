@@ -156,8 +156,15 @@ final class FormCardStore: ObservableObject {
     #if DEBUG
     /// `-form-cards-fill`: a form half filled in (every row but the last
     /// answered), so a capture shows each control with a value.
+    /// `-form-cards-wizard-step <n>`: that step (0 is the first), not the
+    /// stacked form. Capture: `-store-preview -form-cards-preview -form-cards-wizard-step 0`
+    /// (opens `f-kinds` on one step; add `-form-cards-until <id> -form-cards-alone` for another card).
     private static func seedPreview(_ state: FormCardState) {
-        guard ProcessInfo.processInfo.arguments.contains("-form-cards-fill"), !state.checklist else { return }
+        let arguments = ProcessInfo.processInfo.arguments
+        if let step = formCardsWizardStepArgument(arguments), state.usesWizard {
+            state.stepIndex = formWizardClamp(step, stepCount: state.steps.count)
+        }
+        guard arguments.contains("-form-cards-fill"), !state.checklist else { return }
         for (index, question) in state.questions.enumerated().dropLast() {
             switch question.kind ?? .text {
             case .choice, .yesNo: state.drafts[index] = FormDraft(picked: question.options.first.map { [question.key($0)] } ?? [])

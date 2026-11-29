@@ -65,7 +65,10 @@ describe.skipIf(process.platform === "win32")("Grok Build sign-in over HTTP", ()
     expect(await grok()).toMatchObject({
       driverKind: "grokAgent",
       snapshot: { state: "available", authenticated: false },
-      authentication: { method: "device-code", signOut: false },
+      // Grok answers a real `grok logout` (grok.ts, #4776), so the app may
+      // remove the stored sign-in to switch accounts. Before that port it
+      // could only start a sign-in here, which is what this row pinned.
+      authentication: { method: "device-code", signOut: true },
       install: { signInCommand: "grok login" },
     });
   });

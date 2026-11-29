@@ -27,7 +27,7 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/RoutineCalendarPage.tsx", snippet: "cursor-ns-resize", why: "mouse drag-resize handle for call events" },
   { file: "components/TipBubble.tsx", snippet: "group-hover/tip:opacity-100", why: "tooltip of an always-visible trigger (aria-describedby); the trigger itself is the tap target (the nudge bell #239, a row's state icon)" },
   { file: "components/SeenBy.tsx", snippet: "group-hover/seen:opacity-100", why: "aria-hidden name tooltip; the seen-by avatars are always visible and carry the same words as their aria-label" },
-  { file: "components/bot-settings/ActivitySection.tsx", snippet: "group-focus-visible:opacity-100", why: "aria-hidden chevron hint; the whole heading button is the tap target" },
+  { file: "components/bot-settings/SectionHeader.tsx", snippet: "group-focus-visible:opacity-100", why: "aria-hidden chevron hint; the whole heading button is the tap target" },
   { file: "components/settings/OwnAvatarField.tsx", snippet: "group-focus-visible:opacity-100", why: "aria-hidden camera hint; the whole avatar button is the tap target" },
 ];
 

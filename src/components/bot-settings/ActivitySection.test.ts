@@ -14,7 +14,8 @@ vi.mock("../DesktopCapabilities", () => ({
 }));
 
 import type { BotActivityDetail, BotActivityItem } from "../../../shared/bot-activity";
-import { ActivityList, ActivitySection, CodeWorkList, PanelSections, panelSections, SectionHeader } from "./ActivitySection";
+import { ActivityList, ActivitySection, CodeWorkList, PanelSections, panelSections } from "./ActivitySection";
+import { SectionHeader } from "./SectionHeader";
 import { LaunchedAgentsList } from "./LaunchedAgentsList";
 import type { BotLaunchedAgentItem } from "../../../shared/bot-launched-agents.ts";
 import { ActivityDetailBody, ActivityDetailModal, activityViews } from "./ActivityDetailModal";

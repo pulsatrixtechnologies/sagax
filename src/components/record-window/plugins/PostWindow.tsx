@@ -21,7 +21,7 @@ import { t } from "@/lib/i18n";
 import { parseLines, parsePostStats, parsePostView, parseReply, type PostView } from "@/lib/record-plugin-views";
 import { RECORD_REPLY_MAX } from "../../../../shared/record-actions";
 import { AskButton, SectionStatus, Tiles, WriteButton, tabCount, type PluginContext } from "./PluginParts";
-import type { PluginWindowSpec } from "./PluginWindow";
+import type { PluginWindowSpec } from "./plugin-windows";
 
 function ReplyForm({ ctx, to, onDone }: { ctx: PluginContext; to?: string; onDone: () => void }) {
   return (

@@ -112,21 +112,40 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
     // absolute CLI retained access to the user's discovered runtime directory.
     expect(dump.env.PATH.split(":")).toContain(bin);
     expect(dump.env.PATH).toContain(FINDER_PATH);
-    // Browser work now passes through the turn-scoped hold gate. The Codex
-    // process receives no shared profile key or direct browser command.
+    // Browser work passes through the turn-scoped hold gate: Codex mounts
+    // mcp-gate, and the gate reaches the harness proxy through its own
+    // private record. The Codex process still receives no shared profile key
+    // and no direct browser command.
+    const mounted = (server: string) => {
+      const args = JSON.parse(dump.argv.find((arg: string) => arg.startsWith(`mcp_servers.${server}.args=`))?.split("=").slice(1).join("=") ?? "[]") as string[];
+      expect(args[1]).toBe("--config-env");
+      expect(args[2]).toMatch(/^SAGAX_GATE_CONFIG_[a-f0-9]{64}$/);
+      const record = JSON.parse(dump.env[args[2]] ?? "{}") as Record<string, string>;
+      return { gate: args[0], config: args[2], upstream: JSON.parse(record.SAGAX_GATE_UPSTREAM ?? "{}") as { args?: string[]; env?: Record<string, string> } };
+    };
     expect(dump.argv).toContain(`mcp_servers.browser.command=${JSON.stringify(process.execPath)}`);
-    expect(dump.argv.some((arg: string) => arg.startsWith("mcp_servers.browser.args=") && arg.includes("harness-mcp-proxy.ts") && arg.includes('"browser"'))).toBe(true);
+    const browser = mounted("browser");
+    const data = mounted("data");
+    expect(browser.gate).toMatch(/(^|[\\/])mcp-gate\.[cm]?[jt]s$/);
+    // the gate stands in front of the harness proxy, which picks the harness
+    // server with its last argument
+    const proxy = expect.stringMatching(/(^|[\\/])harness-mcp-proxy\.[cm]?[jt]s$/);
+    expect(browser.upstream.args).toEqual([proxy, "browser"]);
+    expect(data.upstream.args).toEqual([proxy, "data"]);
     // Codex starts every MCP server from one shared environment and passes
     // each only the names in its env_vars. A token name two servers share
     // holds the last mount's value, and the browser was refused (#2544).
-    const envVars = (server: string) => JSON.parse(dump.argv.find((arg: string) => arg.startsWith(`mcp_servers.${server}.env_vars=`))?.split("=").slice(1).join("=") ?? "[]") as string[];
-    const browserToken = envVars("browser").filter((name) => name.startsWith("SAGAX_MCP_TOKEN"));
-    const dataToken = envVars("data").filter((name) => name.startsWith("SAGAX_MCP_TOKEN"));
-    expect(browserToken).toHaveLength(1);
-    expect(dataToken).toHaveLength(1);
-    expect(browserToken[0]).not.toBe(dataToken[0]);
-    expect(dump.env[browserToken[0]]).toBeTruthy();
-    expect(dump.env[browserToken[0]]).not.toBe(dump.env[dataToken[0]]);
+    // Each gate now keeps its bearer inside its own private record, so the
+    // shared environment carries neither the name nor the value.
+    const bearers = (upstream: { env?: Record<string, string> }) => Object.keys(upstream.env ?? {}).filter((name) => name.startsWith("SAGAX_MCP_TOKEN"));
+    const browserBearer = bearers(browser.upstream), dataBearer = bearers(data.upstream);
+    expect(browserBearer).toHaveLength(1);
+    expect(dataBearer).toHaveLength(1);
+    expect(browser.config).not.toBe(data.config);
+    expect(browserBearer[0]).not.toBe(dataBearer[0]);
+    expect(browser.upstream.env?.[browserBearer[0]]).toBeTruthy();
+    expect(browser.upstream.env?.[browserBearer[0]]).not.toBe(data.upstream.env?.[dataBearer[0]]);
+    for (const name of [...browserBearer, ...dataBearer]) expect(dump.env[name], name).toBeUndefined();
     expect(dump.env.AGENT_BROWSER_SESSION).toBeUndefined();
     expect(dump.env.AGENT_BROWSER_ENCRYPTION_KEY).toBeUndefined();
     expect(dump.calls.some((call: any) => call.method === "turn/start")).toBe(true);

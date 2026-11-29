@@ -4,9 +4,11 @@
 // instead, fetched once the launch is idle (preloadScreens).
 import { lazyScreen } from "./lazy-screen";
 import { NewBotDialog } from "./lazy-new-bot";
+import { MemoryManagerPanel, PluginsPanel } from "./lazy-panels";
 
 export { lazyScreen, type LazyScreen } from "./lazy-screen";
 export { NewBotDialog };
+export { MemoryManagerPanel, PluginsPanel };
 
 export const AchievementsScreen = lazyScreen("AchievementsScreen", async () => (await import("./achievements/AchievementsScreen")).AchievementsScreen);
 export const ArtifactsHost = lazyScreen("ArtifactsHost", async () => (await import("./artifacts/ArtifactsHost")).ArtifactsHost);
@@ -25,12 +27,10 @@ export const RemoteSessionsAdminPage = lazyScreen("RemoteSessionsAdminPage", asy
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 export const KeyboardShortcutsModal = lazyScreen("KeyboardShortcutsModal", async () => (await import("./KeyboardShortcutsModal")).KeyboardShortcutsModal);
 export const LocalVmWorkspace = lazyScreen("LocalVmWorkspace", async () => (await import("./LocalVmWorkspace")).LocalVmWorkspace);
-export const MemoryManagerPanel = lazyScreen("MemoryManagerPanel", async () => (await import("./memory-manager/MemoryManagerPanel")).MemoryManagerPanel);
 export const OrgImportDialog = lazyScreen("OrgImportDialog", async () => (await import("./OrgImportDialog")).OrgImportDialog);
 export const StagedOrgImport = lazyScreen("StagedOrgImport", async () => (await import("./OrgImportDialog")).StagedOrgImport);
 export const PersonaEditorModal = lazyScreen("PersonaEditorModal", async () => (await import("./persona/PersonaEditorModal")).PersonaEditorModal);
 export const PersonPanel = lazyScreen("PersonPanel", async () => (await import("./PersonPanel")).PersonPanel);
-export const PluginsPanel = lazyScreen("PluginsPanel", async () => (await import("./PluginsPanel")).PluginsPanel);
 export const RemoteAgentSettingsPanel = lazyScreen("RemoteAgentSettingsPanel", async () => (await import("./RemoteAgentSettingsPanel")).RemoteAgentSettingsPanel);
 export const RemoteDesktopPanel = lazyScreen("RemoteDesktopPanel", async () => (await import("./remote-desktop-panel")).RemoteDesktopPanel);
 export const RoutinesPage = lazyScreen("RoutinesPage", async () => (await import("./RoutinesPage")).RoutinesPage);

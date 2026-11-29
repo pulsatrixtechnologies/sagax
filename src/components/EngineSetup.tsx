@@ -8,7 +8,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { SettingsText } from "./SettingsLink";
 import { copyText } from "@/lib/copy-text";
-import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider, type SetupSignInProvider } from "./DeviceSignIn";
+import { DEVICE_SIGN_IN_COPY, DeviceSignIn, type SetupSignInProvider } from "./DeviceSignIn";
+import { deviceSignInProvider, needsSignIn } from "@/lib/engine-sign-in";
 import { ClaudeSignIn } from "./ClaudeSignIn";
 import { keyRowForEngine, openProviderKeyDialog } from "./settings/ProviderKeys";
 import { EngineApiKeyField } from "./EngineApiKeyField";
@@ -30,11 +31,6 @@ function hostPlatform(): Platform {
  * here (a GUI download, or a POSIX-only installer viewed on Windows). */
 export function installCommandFor(install: EngineInstall | undefined): string | null {
   return install?.command?.[install.platform ?? hostPlatform()] ?? null;
-}
-
-/** Installed but missing the cloud account session. */
-export function needsSignIn(instance: InstanceInfo | undefined): boolean {
-  return instance?.snapshot.state === "available" && instance.snapshot.authenticated === false;
 }
 
 /** The card EngineSetup shows for this engine is its sign-in: not an API

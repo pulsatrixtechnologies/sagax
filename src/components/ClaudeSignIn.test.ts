@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { claudeSignInLink } from "./ClaudeSignIn";
+import { claudeSignInLink } from "../../shared/cli-sign-in";
 
 describe("the Claude sign-in link shown in Settings", () => {
   it("is only ever Anthropic's own page over https", () => {

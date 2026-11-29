@@ -122,7 +122,7 @@ import { appearanceRowValue, useBotRowValues } from "./BotProfilePage.tsx-parts/
 import { SETTINGS_SWITCH_SEARCH_WORDS, personaSubPageForQuery, settingsSwitchForQuery, type BotProfileSettingsSwitch } from "@/lib/persona-search";
 import { BotUsageBreakdownSection } from "../bot-settings/BotUsageBreakdown";
 import { OutcomesCard, useOutcomes } from "./BotProfilePage.tsx-parts/Outcomes";
-import { MemoryManagerPanel, PluginsPanel } from "../lazy-screens";
+import { MemoryManagerPanel, PluginsPanel } from "../lazy-panels";
 import { PageHostProvider } from "../page-host";
 
 /** General's Settings card (collaborators switch, #3398). */

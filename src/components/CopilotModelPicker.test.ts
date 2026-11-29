@@ -30,6 +30,13 @@ vi.mock("@/state/store", async (original) => ({
     refreshModels: vi.fn(() => Promise.resolve()),
   }),
 }));
+// The menu opens on the provider of the model in use; the models of every
+// provider are in its "All models" list (#4329). Static markup cannot click
+// that row, so these cases read the long list, as ModelPicker.simple does.
+vi.mock("./ModelPanel", async (original) => {
+  const real = await original<typeof import("./ModelPanel")>();
+  return { ...real, ModelPanel: function ModelPanel(props: import("./ModelPanel").ModelPanelProps) { return real.ModelPanel({ ...props, view: "all" }); } };
+});
 const { ModelPicker, ModelVariantRow, modelSelectionForPick } = await import("./ModelPicker");
 
 let home: string;
@@ -71,8 +78,8 @@ const bot = (instanceId: string, model: string): Bot => ({
 });
 
 it("lists the models Copilot advertised in the picker", () => {
-  // #3117: with more than one provider the menu opens on the providers,
-  // Copilot among them; a provider's models are its second step.
+  // #3117: with more than one provider the long list names both, Copilot
+  // among them, and Copilot's advertised models are in that same list.
   fixture.instances = [claude(), copilot()];
   const selected = bot("githubCopilot", "auto");
   const providers = renderToStaticMarkup(createElement(ModelPicker, { bot: selected, threadId: selected.threadId }));

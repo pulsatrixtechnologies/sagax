@@ -20,7 +20,7 @@ import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { parseLines, parsePageView, parseRevision, type PageBookEntry } from "@/lib/record-plugin-views";
 import { FactList, PluginFiles, SectionStatus, Steps, tabCount, type PluginContext } from "./PluginParts";
-import type { PluginWindowSpec } from "./PluginWindow";
+import type { PluginWindowSpec } from "./plugin-windows";
 
 function BookEntry({ entry }: { entry: PageBookEntry }) {
   const open = useOpenRef(entry.ref);

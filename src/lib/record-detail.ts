@@ -211,6 +211,10 @@ export interface TicketRow {
   /** an instant: when it was entered */
   opened?: string;
 }
+/** One owner of the board's rows: an example row, and how many they hold.
+ * The board's quick filter and its data rows both read this shape, so it
+ * sits with the row it names, not inside either component. */
+export interface BoardOwner { key: string; name: string; row: TicketRow; count: number }
 export interface ProjectRow { id?: string; name: string; ref?: RecordRef; status: string; tone?: RecordTone; share?: number; manager: string; managerRef?: RecordRef; period: string; hours: string }
 export interface OpportunityRow { id?: string; name: string; ref?: RecordRef; amount: string; stage: string; step?: number; steps?: number; probability?: number; close: string; owner: string; ownerRef?: RecordRef; tone?: RecordTone }
 export interface AgreementRow {

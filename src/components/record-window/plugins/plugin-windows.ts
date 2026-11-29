@@ -9,7 +9,10 @@
 // of BookStack, a message of Twilio (its conversation), a post of X, and a
 // folder of any plugin that serves files: the Finder's look whatever the
 // plugin. Any other record keeps the card's facts in the frame.
+import type { RecordTab } from "@/components/record-window/RecordBlocks";
+import type { ReactNode } from "react";
 import type { RecordRef } from "../../../../shared/record-cards";
+import type { PluginContext } from "./PluginParts";
 
 export const PLUGIN_WINDOWS = ["threat", "backup", "page", "conversation", "post", "folder"] as const;
 export type PluginWindowKind = (typeof PLUGIN_WINDOWS)[number];
@@ -31,4 +34,21 @@ const WINDOWS: ReadonlyArray<{ window: PluginWindowKind; kind: string; product?:
 
 export function pluginWindowOf(ref: Pick<RecordRef, "product" | "kind">): PluginWindowKind | undefined {
   return WINDOWS.find((one) => one.kind === ref.kind && (!one.product || one.product.test(ref.product)))?.window;
+}
+
+/** One window of another plugin: its tabs, what each reads, and its body. */
+export interface PluginWindowSpec {
+  /** the tab open first */
+  first: string;
+  /** the sections read when the window opens (the tabs' counts, the first tab) */
+  open: readonly string[];
+  /** the kind's main section: refused, the window is the frame's own view of the card */
+  core: string;
+  /** the sections a tab reads */
+  reads: Readonly<Record<string, readonly string[]>>;
+  /** the tabs, their counts and whether the person can add to them (none: the window has no tabs) */
+  tabs: (ctx: PluginContext) => RecordTab<string>[];
+  /** whether a tab lays its own sides out (each scrolling on its own); else it scrolls as one */
+  sides?: (tab: string) => boolean;
+  body: (ctx: PluginContext, tab: string, setTab: (tab: string) => void) => ReactNode;
 }

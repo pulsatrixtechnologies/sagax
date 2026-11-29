@@ -18103,7 +18103,15 @@ const watchdog = new TurnWatchdog({
   // #3300: a parked turn whose engine has no process left waits on nothing.
   parkedStallMs: COMPUTER_WAIT_MAX_MS + TURN_STALL_MS,
   checkMs: 60_000,
-  engineGone: (turn) => engineProcessGone(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId),
+  // Only the engine a turn actually runs on can say its process is gone. A
+  // turn parked before its engine ever ran (admitted, waiting its turn on
+  // another thread's computer, #1651) has no process that could be gone, and
+  // its own bounded wait is what ends it; the bot's configured instance must
+  // not stand in for it there, or the wait dies at the parked ceiling.
+  engineGone: (turn) => {
+    const engine = runningTurnEngines.get(turn.threadId);
+    return engine ? engineProcessGone(engine.adapter, turn.threadId) : false;
+  },
   // port of OpenMausBot #5967: a turn whose engine process exited waits two minutes, not the tool limit
   engineExitStallMs: ENGINE_EXIT_STALL_MS,
   engineExited: (turn) => engineProcessExited(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId),

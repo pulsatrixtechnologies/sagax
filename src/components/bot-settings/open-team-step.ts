@@ -3,7 +3,20 @@
 import type { Action } from "@/state/store";
 import type { TeamWorkStep } from "@/lib/team-work";
 import type { BotActivityStatus } from "../../../shared/bot-activity-status";
-import type { TeamOpenStep } from "./TeamWorkSection";
+
+/** What a click on a step opens. Its own module: the section that draws the
+ * rows and the chat this click opens both read it, and neither may import
+ * the other. */
+export interface TeamOpenStep {
+  botId: string;
+  threadId: string;
+  name: string;
+  work?: string;
+  index?: number;
+  total?: number;
+  status?: TeamWorkStep["status"];
+  startedAt?: number;
+}
 
 /** The runtime status of a step, as the coding chat's header reads it. */
 export function stepActivityStatus(status: TeamWorkStep["status"] | undefined): BotActivityStatus {

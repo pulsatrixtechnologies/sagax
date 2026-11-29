@@ -51,7 +51,8 @@ describe("ChatErrorBanner", () => {
     expect(markup).toContain("Clipboard has no image");
     expect(markup).toContain('aria-label="Dismiss"');
     expect(markup).toContain('type="button"');
-    expect(markup).toContain("border-danger/30");
+    // the banner's calm skin (#2789): panel and ink with a danger border
+    expect(markup).toContain("border-danger/40");
   });
 
   it("reads a machine's words as one plain line and keeps them under Details", () => {

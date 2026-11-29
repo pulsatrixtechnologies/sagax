@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+
 // The Files tab's model: what a conversation's file is (as the server lists
 // it), what kind of file it is, and the filtering and sorting the tab offers.
 // One place decides the kind so a chip count and the list under it agree.
@@ -212,4 +214,11 @@ export function threadFileThumbUrl(threadId: string, fileId: string): string {
 
 export function threadFileUrl(threadId: string, fileId: string, preview = false): string {
   return `/api/threads/${encodeURIComponent(threadId)}/files/${encodeURIComponent(fileId)}${preview ? "?preview=1" : ""}`;
+}
+
+/** The platform's name for its file manager: the chat's file chip, an
+ * attachment's row and the outside-workspace chip all say the same words. */
+export function revealLabel(): string {
+  const platform = typeof window === "undefined" ? undefined : window.ogb?.platform;
+  return t(platform === "darwin" ? "fileLink.showInFinder" : platform === "win32" ? "fileLink.showInExplorer" : "fileLink.showInFolder");
 }

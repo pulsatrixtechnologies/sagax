@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { Copy, Download, ExternalLink, FileText, FolderOpen } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { revealLabel } from "@/lib/chat-files";
 import { copyText } from "@/lib/copy-text";
 import { useLocalAbsoluteFileLink, useThreadFileLink, type ThreadFileLink } from "@/lib/thread-file-links";
 import { wrapCodeChildren } from "@/lib/code-wrap";
@@ -21,12 +22,6 @@ import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, useMenuInWindow } from "./menu-lo
 function localBridge() {
   const ogb = window.ogb;
   return ogb && !ogb.remoteClient?.active ? ogb : undefined;
-}
-
-/** The platform's name for its file manager, shared with the outside-workspace chip. */
-export function revealLabel(): string {
-  const platform = window.ogb?.platform;
-  return t(platform === "darwin" ? "fileLink.showInFinder" : platform === "win32" ? "fileLink.showInExplorer" : "fileLink.showInFolder");
 }
 
 export function ChatFileLink({ link, children, code = true }: { link: ThreadFileLink; children: ReactNode; code?: boolean }) {

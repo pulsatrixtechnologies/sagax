@@ -10,7 +10,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ExchangeColumnProvider, useExchangeColumn } from "../components/BotExchangeChip";
 import { ChatWindowProvider } from "../components/BotHeaderPill";
-import { SectionHeader } from "../components/bot-settings/ActivitySection";
+import { SectionHeader } from "../components/bot-settings/SectionHeader";
 import { AgentRows } from "../components/bot-settings/AgentRows";
 import { TeamWorkSection } from "../components/bot-settings/TeamWorkSection";
 import { CodingChatSheet } from "../components/coding/CodingChat";

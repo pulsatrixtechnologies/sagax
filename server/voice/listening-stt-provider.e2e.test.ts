@@ -113,6 +113,8 @@ beforeAll(async () => {
   const viewer = createDesktopViewer({ target: () => undefined, live: () => true, acceptsUpgrade: voiceMode.isVoiceSocketPath });
   const route = voiceMode.createVoiceModeRoutes({
     organization: true,
+    // These cases exercise org means when the admin has allowed them (#5675).
+    orgMeansForMembers: () => true,
     speaker: () => ({ principalId: person, sub: `sub-${person}` }),
     target: (_auth, botId, threadId) => ({ botId, botName: "Quasar", threadId: threadId ?? "t-1" }),
     // the organization's xAI key, given to everyone

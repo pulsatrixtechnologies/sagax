@@ -419,6 +419,7 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
         resolved.push(principalId);
         return resolveVoiceKeys({
           organization: true,
+          orgMeansForMembers: () => true,
           serverKey: () => w.orgKey,
           hasOwnKey: () => true,
           resolveOwnKey: async (sub) => (w.perspicaxDown ? { ok: false, error: "unreachable" } : w.perspicaxKeys[sub] ? { ok: true, key: w.perspicaxKeys[sub]!, fingerprint: "fp" } : { ok: false, error: "no_key" }),

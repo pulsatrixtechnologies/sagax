@@ -32342,6 +32342,9 @@ const voiceModeDeps: VoiceModeDeps = {
   // 2026-10-16 the organization's xAI key gives voice only to the
   // people Perspicax lists it for (an admin always).
   serverKeyAllowed: (speaker) => serverEngineAllowedFor(speaker.principalId, VOICE_SERVER_ENGINE),
+  // #5675: org voice means for members only when Perspicax admin allowed
+  // (directory voice_allow_org_for_members; default off).
+  orgMeansForMembers: () => (IDENTITY.kind === "perspicax" ? perspicaxDirectory?.voiceAllowOrgForMembers() === true : false),
   // #4567: the person's own connected Grok account, before any API key.
   // A disabled person has none. The token is never logged.
   credentialPolicy: (speaker, threadId) => credentialPolicyFor(threadId, speaker.principalId),

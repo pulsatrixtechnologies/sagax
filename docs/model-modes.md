@@ -304,6 +304,12 @@ window the person's usage report shows used up with no extra usage left
   them has room, and the person's account strategy picks among those.
 - Auto, Fast and Expert take the next available model. Heavy seats only
   available models: with fewer left the team is smaller.
+- A provider the organization hid (`orgEngineHidden`, D-20261126-018) is
+  never a mode's new choice, even when `autoEnginesFor` still keeps it as
+  the bot's own engine for plain Auto. Fast, Expert, Heavy and Auto's own
+  Heavy hand-off pick only on engines that are offered now
+  (`modeEngines` in `autoPickForTurn`); `ORG_ENGINE_HIDDEN` stays for an
+  explicit pick by the person (#5417 / #5351 gap, M-20261129-006).
 - A model the person set for a mode (Settings > Modes) is skipped the same
   way for the turn; the setting is kept and runs again once the limit resets.
 - With every account at its limit the turn's pick keeps its list, as before:

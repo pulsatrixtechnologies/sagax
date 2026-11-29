@@ -107,6 +107,7 @@ import {
 } from "./companion-account-service.mjs";
 import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
+import { vouchForPlainHttpServers } from "./plain-http-servers.mjs";
 import bundledUiModule from "./bundled-ui.cjs";
 import oidcSignInModule from "./oidc-system-sign-in.cjs";
 import localOriginModule from "./local-origin.cjs";
@@ -2891,6 +2892,15 @@ function writeEnvironments(state) {
     throw new Error("Could not save server connections on this computer. Please try again.");
   }
 }
+
+// A saved server at a plain http address on this person's own network is an
+// insecure origin to Chromium, which hides the microphone from its page: a Live
+// call there never starts (electron/plain-http-servers.mjs). The vouch is a
+// Chromium launch switch, so it is taken from the saved registry here, while
+// this file still runs, and never from the ready handler further down: a
+// server saved later counts from the next launch. https and loopback need no
+// vouch.
+vouchForPlainHttpServers(app.commandLine, readEnvironments().environments);
 
 /** Where the main window should be: the active remote server, else Local. */
 function activeOrigin() {

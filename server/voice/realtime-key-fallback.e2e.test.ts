@@ -114,6 +114,8 @@ beforeAll(async () => {
   const unused = async () => { throw new Error("not used by a realtime call"); };
   const route = createVoiceModeRoutes({
     organization: true,
+    // These cases exercise org means when the admin has allowed them (#5675).
+    orgMeansForMembers: () => true,
     speaker: (auth) => (auth.kind === "session" && auth.session.principalId ? { principalId: auth.session.principalId, sub: `sub-${auth.session.principalId.slice(2)}` } : { principalId: "" }),
     target: (_auth, botId, threadId) => ({ botId, botName: "Quasar", threadId: threadId ?? "t-1", ownerPrincipalId: "p-ada" }),
     serverKey: () => orgKey,

@@ -40,6 +40,8 @@ function deps(over: {
   };
   const base: VoiceModeDeps = {
     organization: true,
+    // Org xAI under Auto when the admin has allowed org means (#5675).
+    orgMeansForMembers: () => true,
     speaker: () => speaker,
     target: () => target,
     serverKey: () => (over.noXai ? undefined : ORG_XAI),

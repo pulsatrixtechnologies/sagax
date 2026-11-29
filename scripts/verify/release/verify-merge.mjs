@@ -222,6 +222,14 @@ const isElectronTest = (file) => file.endsWith(".node-test.mjs");
 const isTest = (file) => /\.(test|e2e\.test)\.[cm]?[jt]sx?$/.test(file) || isElectronTest(file);
 const isVitestFile = (file) => /^(evals|server|electron|src|shared|companion|scripts)\//.test(file) && /\.test\.(ts|mjs)$/.test(file) && !isElectronTest(file);
 
+/** Electron node tests that always run in verify:merge (not only when the
+ * sibling source changed). packaged-imports: every relative import from the
+ * desktop entry points must exist, sit under electron-builder.yml `files:`,
+ * and never end in `.ts` (0.8.177 start crash). */
+export const ALWAYS_ELECTRON_TESTS = [
+  "electron/packaged-imports.node-test.mjs",
+];
+
 /** The tests beside a changed source: same folder, same stem. */
 function siblingTests(file) {
   const dir = join(ROOT, dirname(file));
@@ -258,6 +266,9 @@ function plan(options) {
   const changed = changedFiles(options.base);
   const tests = new Set();
   const electronTests = new Set();
+  for (const test of ALWAYS_ELECTRON_TESTS) {
+    if (existsSync(join(ROOT, test))) electronTests.add(test);
+  }
   for (const file of changed) {
     if (!existsSync(join(ROOT, file))) continue;
     const candidates = isTest(file) ? [file] : siblingTests(file);

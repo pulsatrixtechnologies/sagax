@@ -34,6 +34,10 @@ final class VoiceNoteRecorder: ObservableObject {
     @Published private(set) var mode: Mode = .toggle
     @Published private(set) var seconds: Double = 0
     @Published private(set) var bars: [Double] = Array(repeating: 0, count: VoiceNoteRecording.bars)
+    /// Recent metering (VoiceNoteRecording.level 0...1). The watch's continuous
+    /// call (#5649) reads this for silence-gated turns; the composer strip
+    /// keeps using `bars`.
+    @Published private(set) var levels: [Double] = []
     /// A hold slid far enough left that letting go cancels.
     @Published var cancelArmed = false
     @Published var error: LocalizedStringKey?
@@ -44,7 +48,6 @@ final class VoiceNoteRecorder: ObservableObject {
     private var recorder: AVAudioRecorder?
     private var fileURL: URL?
     private var ticker: Timer?
-    private var levels: [Double] = []
     /// Bumped on every start and stop, so a permission answer that lands
     /// after the person let go never opens the microphone.
     private var generation = 0

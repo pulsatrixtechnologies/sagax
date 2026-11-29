@@ -9,6 +9,8 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = WatchSession()
     @Published private(set) var client: CompanionClient?
     @Published private(set) var identity = UUID()
+    /// The paired iPhone ended a continuous call the watch had started (#5649).
+    @Published private(set) var phoneCallEndedAt = Date.distantPast
 
     private var activation: Task<Void, Never>?
     private var revision: Int64 = 0
@@ -16,6 +18,9 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     private var requesting = false
     private var recovering: Int64?
     private let connectivity: WCSession?
+
+    /// Paired iPhone is reachable for an interactive WCSession message (continuous call relay).
+    var phoneReachable: Bool { connectivity?.isReachable == true }
 
     override init() {
         connectivity = WCSession.isSupported() ? .default : nil
@@ -151,6 +156,31 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
         clear(revision: checked)
     }
 
+    /// Ask the paired iPhone to start CallController for this bot+thread (#5649).
+    func startPhoneCall(botId: String, threadId: String) async -> Bool {
+        guard let connectivity, connectivity.activationState == .activated, connectivity.isReachable else { return false }
+        return await withCheckedContinuation { cont in
+            connectivity.sendMessage(WatchCallRelay.startMessage(botId: botId, threadId: threadId)) { response in
+                let ok = response[WatchCallRelay.okKey] as? Bool == true
+                cont.resume(returning: ok)
+            } errorHandler: { _ in
+                cont.resume(returning: false)
+            }
+        }
+    }
+
+    /// Tell the paired iPhone to hang up the continuous call the watch started.
+    func endPhoneCall() async {
+        guard let connectivity, connectivity.activationState == .activated, connectivity.isReachable else { return }
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            connectivity.sendMessage(WatchCallRelay.endMessage()) { _ in
+                cont.resume()
+            } errorHandler: { _ in
+                cont.resume()
+            }
+        }
+    }
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in refresh() }
     }
@@ -161,5 +191,25 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in refresh() }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard WatchCallRelay.isEndedNotice(message) else { return }
+        Task { @MainActor in self.phoneCallEndedAt = Date() }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        if WatchCallRelay.isEndedNotice(message) {
+            Task { @MainActor in self.phoneCallEndedAt = Date() }
+            replyHandler([WatchCallRelay.okKey: true])
+            return
+        }
+        replyHandler([:])
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard WatchCallRelay.isEndedNotice(userInfo) else { return }
+        Task { @MainActor in self.phoneCallEndedAt = Date() }
     }
 }

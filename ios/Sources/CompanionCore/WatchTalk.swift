@@ -4,6 +4,8 @@
 // call turn (`voiceCall`, like the phone's Push to Talk, so the bot answers
 // in its spoken register), and the answer is shown in the watch's chat and
 // read aloud by the app's own reader (MessageSpeaker) in the bot's voice.
+// Continuous call (Call button) is WatchCall (#5649): same STT / voiceCall /
+// speak path when the watch is alone; the phone's CallController when near.
 //
 // What is decided here, apart from the microphone and the speaker: the call
 // id, when the bot's turn still runs, and which voice settings apply.

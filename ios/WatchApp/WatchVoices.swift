@@ -12,6 +12,7 @@ import Foundation
 final class WatchVoices: ReadAloudVoices {
     private let client: CompanionClient
     private var status: [String: (available: Bool, at: Date)] = [:]
+    private var continuous: [String: (available: Bool, at: Date)] = [:]
     private var settings: VoiceModeSettings?
 
     init(client: CompanionClient) {
@@ -23,9 +24,22 @@ final class WatchVoices: ReadAloudVoices {
     /// Asked again after a minute, like the phone's cache.
     func voiceMode(botId: String) async -> Bool {
         if let cached = status[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.available }
-        let available = WatchTalk.offersHold(try? await client.voiceModeStatus(botId: botId))
+        let voice = try? await client.voiceModeStatus(botId: botId)
+        let available = WatchTalk.offersHold(voice)
         status[botId] = (available, Date())
+        continuous[botId] = (WatchCall.offersContinuous(voice), Date())
         return available
+    }
+
+    /// Continuous call for this bot: the phone's live-call gate
+    /// (`realtimeCallReady`, WatchCall.offersContinuous). Same cache window.
+    func continuousCall(botId: String) async -> Bool {
+        if let cached = continuous[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.available }
+        let voice = try? await client.voiceModeStatus(botId: botId)
+        let offered = WatchCall.offersContinuous(voice)
+        continuous[botId] = (offered, Date())
+        status[botId] = (WatchTalk.offersHold(voice), Date())
+        return offered
     }
 
     func readAloudVoice(botId: String?) async -> MessageSpeaker.VoiceModeVoice? {

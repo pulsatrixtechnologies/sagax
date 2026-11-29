@@ -77,13 +77,34 @@ final class WatchPairingPublisher: NSObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
-        guard message[WatchPairing.requestKey] as? Bool == true else { replyHandler([:]); return }
-        Task { @MainActor in
-            guard let reply = publish(), let data = try? JSONEncoder().encode(reply) else {
-                replyHandler([:])
-                return
+        if message[WatchPairing.requestKey] as? Bool == true {
+            Task { @MainActor in
+                guard let reply = publish(), let data = try? JSONEncoder().encode(reply) else {
+                    replyHandler([:])
+                    return
+                }
+                replyHandler([WatchPairing.requestKey: data])
             }
-            replyHandler([WatchPairing.requestKey: data])
+            return
         }
+        // Continuous call from the watch (#5649): start or hang up CallController.
+        if let start = WatchCallRelay.parseStart(message) {
+            Task { @MainActor in
+                if let error = await WatchPhoneCall.start(botId: start.botId, threadId: start.threadId) {
+                    replyHandler([WatchCallRelay.okKey: false, WatchCallRelay.errorKey: error])
+                } else {
+                    replyHandler([WatchCallRelay.okKey: true])
+                }
+            }
+            return
+        }
+        if WatchCallRelay.isEnd(message) {
+            Task { @MainActor in
+                WatchPhoneCall.end()
+                replyHandler([WatchCallRelay.okKey: true])
+            }
+            return
+        }
+        replyHandler([:])
     }
 }

@@ -54,6 +54,7 @@ private enum WatchDemo {
 /// Navigation destinations shared by the picker, the hub, and chat (#5648).
 enum WatchDestination: Hashable {
     case chat(String)
+    case call(String)
     case waiting
     case meeting(String)
     case pickBot
@@ -63,6 +64,7 @@ private struct WatchHome: View {
     @ObservedObject var session: WatchSession
     @ObservedObject private var notifications = WatchNotificationHandler.shared
     @ObservedObject private var meeting = WatchMeeting.shared
+    @ObservedObject private var call = WatchCallModel.shared
     @Environment(\.scenePhase) private var phase
     @AppStorage(WatchChosenBot.storageKey) private var chosenBotId = ""
     @State private var path: [WatchDestination] = []
@@ -101,6 +103,16 @@ private struct WatchHome: View {
                     if let bot = rows.first(where: { $0.id == id })?.bot {
                         WatchChat(bot: bot, session: session)
                     }
+                case .call(let id):
+                    if let bot = rows.first(where: { $0.id == id })?.bot {
+                        WatchCallView(
+                            bot: bot,
+                            threadId: WatchChat.home(of: bot),
+                            session: session,
+                            call: WatchCallModel.shared,
+                            refresh: { await loadBots() }
+                        )
+                    }
                 case .meeting(let id):
                     if let bot = rows.first(where: { $0.id == id })?.bot {
                         WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? WatchChat.home(of: bot), session: session)
@@ -121,6 +133,10 @@ private struct WatchHome: View {
                 if WatchDemo.screen == "chat", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
                     path = [.chat(pixel.id)]
+                } else if WatchDemo.screen == "call", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
+                    choose(pixel.id)
+                    WatchCallModel.shared.demoConnected()
+                    path = [.call(pixel.id)]
                 } else if WatchDemo.screen == "inbox" {
                     path = [.waiting]
                 } else if WatchDemo.screen == "hub", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
@@ -150,6 +166,9 @@ private struct WatchHome: View {
             guard open, session.client != nil else { return }
             path = [.waiting]
             notifications.openInbox = false
+        }
+        .onChange(of: session.phoneCallEndedAt) { _, _ in
+            call.phoneEnded()
         }
     }
 

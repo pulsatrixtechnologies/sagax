@@ -29,6 +29,7 @@ struct WatchChat: View {
     @State private var fallbackSuggestions: [String] = []
     @StateObject private var talk = WatchTalkModel()
     @ObservedObject private var meeting = WatchMeeting.shared
+    @ObservedObject private var call = WatchCallModel.shared
 
     private var threadId: String { Self.home(of: bot) }
 
@@ -73,6 +74,12 @@ struct WatchChat: View {
                             })
                         }
                         WatchTalkStatus(talk: talk)
+                        // #5649: continuous call beside hold-to-talk
+                        if call.offered || call.isActive {
+                            NavigationLink(value: WatchDestination.call(bot.id)) {
+                                Label(call.isActive ? "On a call" : "Call", systemImage: "phone.fill")
+                            }
+                        }
                         // #5130: listen to an in-person meeting; it needs the
                         // same speech to text as holding to talk
                         if talk.available || meeting.isLive(botId: bot.id) {
@@ -111,7 +118,11 @@ struct WatchChat: View {
         }
         .navigationTitle(bot.name)
         .tint(watchColor(palette.accentText))
-        .task(id: session.identity) { await talk.check(bot: bot, client: session.client) }
+        .task(id: session.identity) {
+            await talk.check(bot: bot, client: session.client)
+            await call.check(bot: bot, client: session.client)
+        }
+        .onChange(of: session.phoneCallEndedAt) { _, _ in call.phoneEnded() }
         .onDisappear { talk.cancel(); talk.stopSpeaking() }
         .task(id: phase == .active ? threadId : nil) {
             guard phase == .active else { return }

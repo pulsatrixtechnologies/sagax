@@ -293,7 +293,12 @@ describe("chat rooms wait for a member busy elsewhere", { timeout: 45_000 }, () 
         waitChipOk: true,
         waitChips: 1,
         skipped: false,
-        speakers: ["Ace", "Bee"],
+        // The round kept its order: Ace summoned Bee, Bee waited, then answered.
+        // The patient fixture's closing reply echoes the prompt it was shown, so
+        // it carries the room's own @mentions back out, and a member who spoke
+        // earlier answers a fresh direct mention of itself once more: Ace takes a
+        // third turn on the second hop of the same round (#5011).
+        speakers: ["Ace", "Bee", "Ace"],
       });
 
       expect(await directReply(bee.id, "Bee, finish this first")).toBe(true);

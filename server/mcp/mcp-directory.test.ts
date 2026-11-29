@@ -317,10 +317,21 @@ describe("the directory's three tools", () => {
     if (!("answer" in planned)) throw new Error("expected an answer instead of a call");
     expect(planned.answer.isError).toBeUndefined();
     expect(JSON.parse(text(planned.answer))).toMatchObject({
+      problem: "payments_list: arguments do not fit.",
       problems: ["must have required property 'company_id'"],
       input: expect.stringContaining("company_id: string"),
       next: expect.stringContaining("Nothing was run"),
     });
+  });
+
+  it("suggests close catalog names when call_tool misses (#5652)", () => {
+    const planned = directory.call({ name: "payments_lis" });
+    if (!("answer" in planned)) throw new Error("expected an answer instead of a call");
+    const body = JSON.parse(text(planned.answer));
+    expect(body.problem).toContain("payments_lis");
+    expect(body.closeNames).toContain("payments_list");
+    expect(body.next).toContain("Nothing was run");
+    expect(body.next).toContain(SEARCH_TOOL);
   });
 
   it("ranks through a replaceable seam, and only ever returns catalog tools", async () => {

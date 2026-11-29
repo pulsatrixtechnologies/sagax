@@ -74,7 +74,10 @@ const isLocalPage = !localOrigin || location.origin === localOrigin;
 // windowControls stays on every remote page: a Windows window with a hidden
 // title bar draws its own caption buttons, including when the page is not
 // this app's bundled UI (electron/window-controls-remote.node-test.mjs).
-const REMOTE_SAFE = new Set(["platform", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
+// softwareRendering is a fact about this window's own drawing, not about the
+// computer behind the page: a server's page shown here is still drawn on this
+// window's CPU, so its glass pop-ups drop their blur too.
+const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
 // An organization server's page drawn from THIS app's bundle
 // (electron/bundled-ui.cjs) is the desktop's own UI on that server, so it
 // also gets the desktop-UI parts that hold no local data: floating bots and
@@ -146,6 +149,9 @@ let desktopLanguageCache;
 const bridge = {
   /** Host platform ("darwin" | "win32" | "linux") — for platform-aware UI. */
   platform: process.platform,
+  /** This window draws without a GPU (electron/software-rendering.mjs): the page
+   * makes its glass pop-ups solid, because the CPU redraws a backdrop blur. */
+  softwareRendering: process.argv.includes("--omb-software-rendering=1"),
   // Safe even on a cloud page: the user chooses in a native menu owned by
   // Electron. No direct switching, saved-list reads, host files or secrets.
   workspaces: {

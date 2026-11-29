@@ -2935,6 +2935,16 @@ body {
     0 24px 64px -12px color-mix(in srgb, black 45%, transparent),
     0 2px 8px color-mix(in srgb, black 12%, transparent);
 }
+/* The same pane in a desktop window that draws without a GPU (Linux, or
+   Settings > Appearance > Desktop > "Use hardware acceleration" off): a
+   backdrop-filter over live content is recomputed on the CPU there, which made
+   the Apps and Settings pop-ups lag. Solid menu colour, no blur, like the
+   reduced-transparency case below. Set from lib/software-rendering.ts. */
+:root[data-software-rendering] .glass-surface {
+  background: var(--color-menu);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* Where a glass pop-up sits: inside the window less a safe area. The top
    inset clears the macOS traffic lights and the Windows caption buttons
    (--glass-popup-top, set from lib/glass-popup.ts); 24px elsewhere. The pane

@@ -12,6 +12,7 @@ import { holdWrites, releaseWrites, writesHeld } from "./lib/write-gate";
 import { applySkin, applySkinDepth, applySkinTexture, installSkinAutoFollow, readSkin, readSkinDepth, readSkinTexture } from "./lib/skins";
 import { applyFont, readFont } from "./lib/fonts";
 import { applyAccessibility, installAccessibility } from "./lib/accessibility-preferences";
+import { applySoftwareRendering } from "./lib/software-rendering";
 import { installDesktopShellPreferences } from "./lib/desktop-shell-preferences";
 import { installMenuBarUsage } from "./lib/menu-bar-usage";
 import { migrateInterfaceModeToAdvancedOnce, retireLegacyInterfaceMode } from "./lib/interface-mode";
@@ -58,6 +59,9 @@ rememberOpenThreadHash();
 
 // The old always-on key is not a choice. Drop it before the first paint.
 retireLegacyInterfaceMode();
+// A desktop window drawing without a GPU marks the page, so its glass pop-ups
+// go solid before the first paint instead of blurring on the CPU.
+applySoftwareRendering();
 applySkin(readSkin());
 applySkinDepth(readSkinDepth());
 applySkinTexture(readSkinTexture());

@@ -51,10 +51,12 @@ private enum WatchDemo {
 }
 #endif
 
-private enum WatchDestination: Hashable {
+/// Navigation destinations shared by the picker, the hub, and chat (#5648).
+enum WatchDestination: Hashable {
     case chat(String)
     case waiting
     case meeting(String)
+    case pickBot
 }
 
 private struct WatchHome: View {
@@ -62,48 +64,35 @@ private struct WatchHome: View {
     @ObservedObject private var notifications = WatchNotificationHandler.shared
     @ObservedObject private var meeting = WatchMeeting.shared
     @Environment(\.scenePhase) private var phase
+    @AppStorage(WatchChosenBot.storageKey) private var chosenBotId = ""
     @State private var path: [WatchDestination] = []
     @State private var rows: [WatchBotRow] = []
     @State private var loaded = false
     @State private var failed = false
+    @State private var picking = false
+
+    /// The kept bot among the current roster, when one is still there.
+    private var chosen: WatchBotRow? {
+        WatchChosenBot.resolve(storedId: chosenBotId, rows: rows)
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollViewReader { scroller in
-                List {
-                    if session.client != nil {
-                        // #5130: while the watch listens to a meeting, the red pill leads the list
-                        if meeting.recording, let botId = meeting.queue?.botId {
-                            NavigationLink(value: WatchDestination.meeting(botId)) {
-                                WatchMeetingPill(compact: true, botName: rows.first(where: { $0.id == botId })?.bot.name)
-                            }
-                            .listRowBackground(Color.clear)
-                        }
-                        NavigationLink(value: WatchDestination.waiting) {
-                            Label("To answer", systemImage: "tray")
-                        }
-                        ForEach(rows) { row in
-                            NavigationLink(value: WatchDestination.chat(row.id)) {
-                                WatchBotRowView(row: row)
-                            }
-                        }
-                        if failed {
-                            Label("Couldn’t load your bots.", systemImage: "wifi.exclamationmark")
-                            Button("Retry") { Task { await loadBots() } }
-                        } else if rows.isEmpty {
-                            if loaded { Text("No bots yet.") } else { ProgressView() }
-                        }
-                    } else {
+            Group {
+                if session.client == nil {
+                    List {
                         Label("Open Sagax on your paired iPhone.", systemImage: "iphone")
                     }
+                    .navigationTitle("Sagax")
+                } else if let chosen, !picking {
+                    WatchBotHubView(row: chosen, session: session) {
+                        path = []
+                        picking = true
+                    }
+                } else {
+                    picker
                 }
-                #if DEBUG
-                .onChange(of: rows.count) {
-                    if let target = WatchDemo.scrollTo, rows.contains(where: { $0.id == target }) { scroller.scrollTo(target, anchor: .top) }
-                }
-                #endif
             }
-            .navigationTitle("Sagax")
             .navigationDestination(for: WatchDestination.self) { destination in
                 switch destination {
                 case .waiting:
@@ -116,6 +105,9 @@ private struct WatchHome: View {
                     if let bot = rows.first(where: { $0.id == id })?.bot {
                         WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? WatchChat.home(of: bot), session: session)
                     }
+                case .pickBot:
+                    picker
+                        .navigationTitle("Choose a bot")
                 }
             }
         }
@@ -123,18 +115,23 @@ private struct WatchHome: View {
             guard phase == .active else { return }
             session.refresh()
             await loadBots()
-            // a meeting left on the watch (relaunch, lost connection) carries on
             meeting.resume(session: session)
             #if DEBUG
             if path.isEmpty {
                 if WatchDemo.screen == "chat", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
+                    choose(pixel.id)
                     path = [.chat(pixel.id)]
                 } else if WatchDemo.screen == "inbox" {
                     path = [.waiting]
+                } else if WatchDemo.screen == "hub", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
+                    choose(pixel.id)
+                } else if WatchDemo.screen == "pick" {
+                    picking = true
                 } else if WatchDemo.screen == "meeting-start" {
+                    choose("demo-pixel")
                     path = [.meeting("demo-pixel")]
                 } else if WatchDemo.screen?.hasPrefix("meeting") == true, rows.contains(where: { $0.id == "demo-pixel" }) {
-                    // meeting, meeting-list, meeting-chat: one drawn as it runs
+                    choose("demo-pixel")
                     meeting.demo(botId: "demo-pixel")
                     if WatchDemo.screen == "meeting" { path = [.meeting("demo-pixel")] }
                     if WatchDemo.screen == "meeting-chat" { path = [.chat("demo-pixel")] }
@@ -156,16 +153,54 @@ private struct WatchHome: View {
         }
     }
 
+    /// The person's bots: tap one to keep it and open its hub (#5648).
+    private var picker: some View {
+        ScrollViewReader { scroller in
+            List {
+                if meeting.recording, let botId = meeting.queue?.botId {
+                    NavigationLink(value: WatchDestination.meeting(botId)) {
+                        WatchMeetingPill(compact: true, botName: rows.first(where: { $0.id == botId })?.bot.name)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                NavigationLink(value: WatchDestination.waiting) {
+                    Label("To answer", systemImage: "tray")
+                }
+                ForEach(rows) { row in
+                    Button {
+                        choose(row.id)
+                        picking = false
+                        path.removeAll { $0 == .pickBot }
+                    } label: {
+                        WatchBotRowView(row: row)
+                    }
+                }
+                if failed {
+                    Label("Couldn’t load your bots.", systemImage: "wifi.exclamationmark")
+                    Button("Retry") { Task { await loadBots() } }
+                } else if rows.isEmpty {
+                    if loaded { Text("No bots yet.") } else { ProgressView() }
+                }
+            }
+            #if DEBUG
+            .onChange(of: rows.count) {
+                if let target = WatchDemo.scrollTo, rows.contains(where: { $0.id == target }) { scroller.scrollTo(target, anchor: .top) }
+            }
+            #endif
+        }
+        .navigationTitle(picking || chosen == nil ? "Choose a bot" : "Sagax")
+    }
+
+    private func choose(_ id: String) {
+        chosenBotId = id
+        picking = false
+    }
+
     @MainActor private func loadBots() async {
         guard let client = session.client else { return }
         do {
-            // The newest few messages of each bot: its last words, read by
-            // the phone's roster rules (WatchRoster).
             async let fleet = client.fleet(messages: WatchRoster.messagesPerBot)
-            // The cards waiting on the person, the same list "To answer" shows.
             async let waiting = try? WatchWaitingList.read(using: client)
-            // The desktop sidecar has no organization viewer. Ownerless and local
-            // bots remain visible there, using the same ownership rule as iOS.
             let person = client.connection.serverEnvironmentId == nil ? nil : try await client.authSession().principalId
             let snapshot = try await fleet
             let mine = OrgJoin.offered(snapshot.bots, principalId: person)
@@ -174,6 +209,13 @@ private struct WatchHome: View {
             let cardBots = Set((await waiting)?.waiting.map(\.botId) ?? [])
             try Task.checkCancellation()
             rows = WatchRoster.rows(mine, transcripts: transcripts, cardBots: cardBots)
+            // A bot that left the person's list clears the kept choice.
+            if let kept = WatchChosenBot.retainedId(storedId: chosenBotId, rows: rows) {
+                chosenBotId = kept
+            } else if !chosenBotId.isEmpty {
+                chosenBotId = ""
+                picking = false
+            }
             failed = false
             loaded = true
         } catch {

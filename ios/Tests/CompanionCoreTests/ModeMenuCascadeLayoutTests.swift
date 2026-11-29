@@ -84,4 +84,25 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(shell.contains("DesktopModelMenu("), "shell hosts the 280 px menu")
         XCTAssertFalse(shell.contains("DesktopModelPicker("), "old dialog is gone from the shell")
     }
+
+    /// #5610 captures: `-model-menu-open` shows the mode sheet (Custom, Effort)
+    /// with no tap. `-open-first` retries until the roster push sticks (#5608).
+    func testModelMenuPreviewOpensWithoutATap() throws {
+        let chat = try source("App/ChatView.swift")
+        XCTAssertTrue(chat.contains("-model-menu-open"), "launch argument")
+        XCTAssertTrue(chat.contains("showingModelMenu = true"), "the sheet opens")
+        XCTAssertTrue(chat.contains("ModelMenuSheet("), "the phone mode sheet")
+        let list = try source("App/ChatListView.swift")
+        XCTAssertTrue(list.contains("-model-menu-open"), "the argument also opens the first chat")
+        XCTAssertTrue(list.contains("100_000_000"), "open-first retries while the roster is empty")
+        XCTAssertTrue(list.contains("400_000_000"), "the push has to stick, not land on the first tick")
+        let shell = try source("App/Desktop/DesktopShell.swift")
+        XCTAssertTrue(shell.contains("-model-menu-open"), "iPad uses the same argument")
+        XCTAssertTrue(shell.contains("modelPickerOpen = true"), "the 280 pt menu opens")
+        let catalog = try source("App/Localizable.xcstrings")
+        let key = try XCTUnwrap(catalog.range(of: "\"Custom\": {"))
+        let window = catalog[key.lowerBound...].prefix(420)
+        XCTAssertTrue(window.contains("\"value\": \"Personnalisé\""), "Custom in French is Personnalisé, not Sur mesure")
+        XCTAssertFalse(String(window).contains("Sur mesure"))
+    }
 }

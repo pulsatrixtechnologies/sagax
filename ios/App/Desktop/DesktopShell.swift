@@ -809,6 +809,13 @@ private struct DesktopShellRouting: ViewModifier {
                 await applyParityLaunch()
                 #endif
                 await openDefault()
+                #if DEBUG
+                // `-model-menu-open`: the 280 pt mode menu (Custom, Effort), no tap (#5610).
+                if ProcessInfo.processInfo.arguments.contains("-model-menu-open"),
+                   case .bot = model.selected {
+                    model.modelPickerOpen = true
+                }
+                #endif
             }
             .task(id: session.connection?.id) {
                 await session.loadAccount()

@@ -151,6 +151,9 @@ struct ChatView: View {
     @State var showingEngineSettings = false
     /// "Switch engine" on a composer locked by an engine's limit or credit.
     @State var choosingEngineForLimit = false
+    /// The mode menu (Custom and Effort). DEBUG `-model-menu-open` sets it
+    /// for a capture with no tap (#5610).
+    @State var showingModelMenu = false
     /// A Fix on the composer's advisory line (#2013) that did not hold.
     @State var sendBlockFixError: String?
     @State var attachmentError: String?
@@ -612,6 +615,20 @@ struct ChatView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingModelMenu) {
+            if case let .bot(bot) = current {
+                NavigationStack {
+                    ModelMenuSheet(
+                        bot: bot,
+                        close: { showingModelMenu = false },
+                        openProviders: {
+                            showingModelMenu = false
+                            showingEngineSettings = true
+                        }
+                    )
+                }
+            }
+        }
         .fullScreenCover(isPresented: $showingEngineSettings) {
             SettingsView(close: { showingEngineSettings = false })
                 .background(Theme.bg.ignoresSafeArea())
@@ -699,6 +716,13 @@ struct ChatView: View {
 #if DEBUG
             // `-open-plus`: the + sheet up, for the screenshot harness
             if ProcessInfo.processInfo.arguments.contains("-open-plus") { showingPlus = true }
+            // `-model-menu-open`: the mode sheet (Custom, Effort), iPhone only.
+            // The iPad shell draws DesktopModelMenu. A sheet in the same turn
+            // as the chat push is dropped, so wait until that push has settled.
+            if ProcessInfo.processInfo.arguments.contains("-model-menu-open"), desktopChat == nil, case .bot = current {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if case .bot = current { showingModelMenu = true }
+            }
             // `-fresh-topic`: the chat as a return after the threshold draws it
             // (Session+FreshTopic.swift), for the screenshot harness
             if ProcessInfo.processInfo.arguments.contains("-fresh-topic"), case let .bot(bot) = openedChat {

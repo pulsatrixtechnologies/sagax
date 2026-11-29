@@ -146,6 +146,14 @@ private struct WatchHome: View {
                 } else if WatchDemo.screen == "history", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
                     path = [.history(pixel.id)]
+                } else if WatchDemo.screen == "history-open",
+                          let pixel = rows.first(where: { $0.id == "demo-pixel" }),
+                          let past = WatchHistory.rows(of: pixel.bot).first {
+                    // `-watch-demo history-open`: the screen a tap on a History
+                    // row reaches, so a capture shows a past conversation open
+                    // instead of only the list (#5651).
+                    choose(pixel.id)
+                    path = [.history(pixel.id), .chat(pixel.id, threadId: past.threadId)]
                 } else if WatchDemo.screen == "inbox" {
                     path = [.waiting]
                 } else if WatchDemo.screen == "hub", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {

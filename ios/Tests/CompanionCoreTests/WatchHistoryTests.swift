@@ -63,4 +63,20 @@ final class WatchHistoryTests: XCTestCase {
         bot.mainThreadId = "b"
         XCTAssertEqual(WatchHistory.rows(of: bot).map(\.threadId), ["a"])
     }
+
+    /// The History fixtures stay capturable, in both screens: the demo Pixel
+    /// keeps past conversations, and the one `-watch-demo history-open` opens
+    /// is a past thread, never the live home (#5651).
+    func testTheDemoPixelKeepsAPastConversationToOpen() async throws {
+        let server = DemoServer(chunkDelay: 0)
+        defer { server.stop() }
+        let fleet = try await server.makeClient().fleet()
+        guard let pixel = fleet.bots.first(where: { $0.id == "demo-pixel" }) else {
+            return XCTFail("the demo fixture lost its Pixel bot")
+        }
+        let rows = WatchHistory.rows(of: pixel)
+        XCTAssertEqual(rows.map(\.threadId), ["demo-thread-pixel-icons", "demo-thread-pixel-welcome"])
+        XCTAssertEqual(rows.first?.threadId, "demo-thread-pixel-icons")
+        XCTAssertNotEqual(rows.first?.threadId, SingleStream.home(of: pixel))
+    }
 }

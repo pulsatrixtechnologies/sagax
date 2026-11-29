@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "targetTasks": 40,
+  "tasks": [
+    {
+      "id": "seed-unfinished-giveup",
+      "title": "Textual give-up after a tool miss must not end the work",
+      "engines": ["scripted"],
+      "trials": 3,
+      "scenario": "seed-unfinished-giveup",
+      "source": "#4830 / unfinished-turn textual abandon"
+    },
+    {
+      "id": "seed-actionable-retry",
+      "title": "Missing tool field is retried from the actionable error",
+      "engines": ["scripted"],
+      "trials": 3,
+      "scenario": "seed-actionable-retry",
+      "source": "#5652 actionable tool errors"
+    },
+    {
+      "id": "seed-compaction-decision",
+      "title": "Person decision survives graduated compaction",
+      "engines": ["scripted"],
+      "trials": 3,
+      "scenario": "seed-compaction-decision",
+      "source": "#5653 graduated compaction"
+    }
+  ]
+}

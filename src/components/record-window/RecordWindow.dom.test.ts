@@ -102,6 +102,27 @@ describe("the record window's size and place (M-20261127-147)", () => {
     expect(resizedBox({ left: 100, top: 20, width: 600, height: 400 }, "sw", -500, 900, { width: 1000, height: 700 })).toEqual({ left: 16, top: 20, width: 684, height: 664 });
   });
 
+  it("opens its four corners to the pointer, the top ones moving the top edge (M-20261129-030)", () => {
+    show({ raw: ticketCard(NOW, "fr") });
+    expect(box()).toEqual([100, 32, 1240, 852]);
+    // the bottom right corner is the one a person reaches for
+    drag(edge("se"), -140, -120);
+    expect(box()).toEqual([100, 32, 1100, 732]);
+    // the top right: the bottom edge stays where it is, the top one moves
+    drag(edge("ne"), 60, -50);
+    expect(box()).toEqual([100, 16, 1160, 748]);
+    drag(edge("nw"), 40, 30);
+    expect(box()).toEqual([140, 46, 1120, 718]);
+    expect(kept()["nimbus_desk/ticket"]).toEqual({ w: 1120, h: 718, x: 140, y: 46 });
+    for (const corner of ["nw", "ne", "sw", "se"]) {
+      expect(edge(corner).getAttribute("data-resize-corner")).toBe(corner);
+      // no handle sits outside the frame, which clips it: styles.css keeps them in
+      expect(edge(corner).className).toBe("app-resize-handle");
+    }
+    // pure: a corner of a window with no room above keeps its bottom edge
+    expect(resizedBox({ left: 100, top: 20, width: 600, height: 400 }, "ne", 100, -900, { width: 1000, height: 700 })).toEqual({ left: 100, top: 16, width: 700, height: 404 });
+  });
+
   it("is moved by its head and stays whole inside the window; a double-click on the head puts it back in the middle", () => {
     show({ raw: ticketCard(NOW, "fr") });
     drag(edge("e"), -400);

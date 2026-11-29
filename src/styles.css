@@ -2609,9 +2609,14 @@
 .app-resize-handle:focus-visible {
   outline: none;
 }
-/* The same handle on a box that floats (the record card, #5053): its bottom
-   edge is a row-resize line across it, and a bottom corner is a 14px square
-   that moves both sizes and draws no line of its own. */
+/* The same handle on a box that floats (the record window, and the opened card
+   before it, #5053): its bottom edge is a row-resize line across it, and a
+   bottom corner is a 14px square that moves both sizes and draws no line of
+   its own. A corner clears `left` as well as `right`: the bar's `left: 0`
+   would else keep the bottom right corner on the left, stacked over the other
+   one, and the box would answer to no corner at the place everyone reaches for
+   (M-20261129-030). The record window, whose frame clips, keeps its own
+   handles wholly inside that frame, in the rules that follow. */
 .app-resize-handle[aria-orientation="horizontal"] {
   top: auto;
   bottom: -3px;
@@ -2632,6 +2637,7 @@
 .app-resize-handle[data-resize-corner] {
   top: auto;
   bottom: -3px;
+  left: auto;
   right: -3px;
   z-index: 11;
   width: 14px;
@@ -2645,6 +2651,102 @@
 }
 .app-resize-handle[data-resize-corner]::after {
   content: none;
+}
+/* The record window's own handles live wholly inside the frame, which clips
+   with `overflow: hidden`: the 3px that stuck past an edge
+   were cut there, never reachable, and left a 3px band to hunt for on a window
+   that fills the app (M-20261129-030). So its band is 10px wide on each side
+   and along the bottom, and each of its four corners a 16px square, the top
+   edge's middle staying the head that moves the window (M-20261127-147). The
+   kept box never comes closer than 16px to the app's window (M-20261127-124),
+   so a corner is always clear of the app's own edge and can be seized. */
+[data-record-window] .app-resize-handle[data-record-window-edge="w"] {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: auto;
+  width: 10px;
+  height: auto;
+}
+[data-record-window] .app-resize-handle[data-record-window-edge="e"] {
+  top: 0;
+  bottom: 0;
+  left: auto;
+  right: 0;
+  width: 10px;
+  height: auto;
+}
+[data-record-window] .app-resize-handle[data-record-window-edge="s"] {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 10px;
+}
+[data-record-window] .app-resize-handle[data-resize-corner] {
+  z-index: 12;
+  width: 16px;
+  height: 16px;
+}
+[data-record-window] .app-resize-handle[data-resize-corner="se"] {
+  top: auto;
+  bottom: 0;
+  left: auto;
+  right: 0;
+}
+[data-record-window] .app-resize-handle[data-resize-corner="sw"] {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: auto;
+}
+/* the two top corners: the head keeps the middle of the top edge */
+[data-record-window] .app-resize-handle[data-resize-corner="ne"] {
+  bottom: auto;
+  top: 0;
+  left: auto;
+  right: 0;
+  cursor: nesw-resize;
+}
+[data-record-window] .app-resize-handle[data-resize-corner="nw"] {
+  bottom: auto;
+  top: 0;
+  left: 0;
+  right: auto;
+  cursor: nwse-resize;
+}
+/* the accent line that shows the edge stays flush with the frame, whichever
+   side it draws */
+[data-record-window] .app-resize-handle[data-record-window-edge="e"]::after {
+  left: auto;
+  right: 2px;
+}
+[data-record-window] .app-resize-handle[data-record-window-edge="s"]::after {
+  top: auto;
+  bottom: 2px;
+}
+/* The small grip at the bottom right corner, where a person looks for the
+   resize (M-20261129-030): strokes along the corner, quiet at rest, the
+   accent once the pointer is on it or while the window is resized. The foot's
+   actions stop 16px from the corner, so the grip covers no button of them. */
+[data-record-window] .app-resize-handle[data-resize-corner="se"]::after {
+  content: "";
+  top: auto;
+  bottom: 5px;
+  left: auto;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(to bottom right, color-mix(in srgb, var(--color-popover-ink) 34%, transparent) 0 1px, transparent 1px 4px);
+}
+[data-record-window] .app-resize-handle[data-resize-corner="se"]:hover::after,
+[data-record-window] .app-resize-handle[data-resize-corner="se"]:active::after,
+[data-record-window] .app-resize-handle[data-resize-corner="se"][data-resizing]::after {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(to bottom right, color-mix(in srgb, var(--color-accent) 80%, transparent) 0 1px, transparent 1px 4px);
 }
 
 /* The Perspicax mark shows the file that reads on the sidebar's ground

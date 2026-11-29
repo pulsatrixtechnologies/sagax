@@ -15870,6 +15870,7 @@
   "recordCard.resize.width": "Resize the card's width",
   "recordCard.resize.height": "Resize the card's height",
   "recordCard.resize.hint": "Drag to resize. Double-click for the default size.",
+  "recordCard.resize.corner": "Resize the record",
   "recordCard.openWeb": "Open on the web",
   "recordCard.trail": "Records opened",
   "recordCard.title.edit": "Edit the title",

@@ -34,6 +34,30 @@ describe("resize handles", () => {
     expect(rule(".app-resize-handle:focus-visible")).toContain("outline: none");
   });
 
+  // The record window clips its own frame, so a handle that stuck 3px past an
+  // edge was cut there and never reached (M-20261129-030): its band is 10px
+  // inside the frame, its four corners 16px squares, the bottom right one with
+  // a grip. Nothing of it sits outside, and a corner clears `left` as well.
+  it("keep the record window's handles inside the frame that clips them", () => {
+    expect(rule(".app-resize-handle[data-resize-corner]")).toContain("left: auto");
+    const band = (edge: string) => rule(`[data-record-window] .app-resize-handle[data-record-window-edge="${edge}"]`);
+    expect(band("w")).toContain("left: 0");
+    expect(band("w")).toContain("width: 10px");
+    expect(band("e")).toContain("right: 0");
+    expect(band("s")).toContain("bottom: 0");
+    for (const edge of ["w", "e", "s"]) expect(band(edge)).not.toMatch(/-3px/);
+    for (const corner of ["nw", "ne", "sw", "se"]) {
+      expect(css, `the ${corner} corner of the record window`).toContain(`[data-record-window] .app-resize-handle[data-resize-corner="${corner}"] {`);
+    }
+    const corner = rule("[data-record-window] .app-resize-handle[data-resize-corner]");
+    expect(corner).toContain("width: 16px");
+    expect(corner).toContain("height: 16px");
+    expect(css).toContain('[data-record-window] .app-resize-handle[data-resize-corner="se"]::after {\n  content: "";');
+    // and no handle of the window is pushed outside its frame by a class
+    const frame = readFileSync(join(here, "record-window", "RecordWindow.tsx"), "utf8");
+    expect(frame).not.toMatch(/-(left|right|bottom|top)-\[3px\]/);
+  });
+
   it.each(["Sidebar.tsx-parts/SidebarResizeHandle.tsx", "DockedPanelResize.tsx"])(
     "%s uses the shared handle, not a bright bar of its own",
     (file) => {

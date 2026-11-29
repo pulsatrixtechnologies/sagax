@@ -15855,6 +15855,7 @@
   "recordCard.resize.width": "Redimensionner la largeur de la fiche",
   "recordCard.resize.height": "Redimensionner la hauteur de la fiche",
   "recordCard.resize.hint": "Glisse pour redimensionner. Double-clic pour la taille par défaut.",
+  "recordCard.resize.corner": "Redimensionner la fiche",
   "recordCard.openWeb": "Ouvrir sur le Web",
   "recordCard.trail": "Fiches ouvertes",
   "recordCard.title.edit": "Modifier le titre",

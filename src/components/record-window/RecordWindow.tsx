@@ -6,11 +6,16 @@
 // the web, ask, copy, "up to date at", refresh).
 //
 // It is moved by its head and resized by its sides, its bottom edge and its
-// bottom corners (the app's one handle look, `.app-resize-handle`); its size
-// and place are kept per person and per type of window
-// (src/lib/record-window-layout.ts, M-20261127-147). It never goes past the
-// app's window: what is kept is bounded by the window of now, 16 px from each
-// side (M-20261127-124). The body never scrolls as a whole: each side scrolls
+// four corners (the app's one handle look, `.app-resize-handle`); its size and
+// place are kept per person and per type of window
+// (src/lib/record-window-layout.ts, M-20261127-147). The handles live wholly
+// inside the frame, which clips: a handle that stuck past the frame was cut
+// there, never reachable, and left 3 px of band to hunt for on a window that
+// fills the app (M-20261129-030). The top edge between its two corners stays
+// the head, which moves the window. It never goes past the app's window: what
+// is kept is bounded by the window of now, 16 px from each side
+// (M-20261127-124), so there is always room to seize a corner. The body never
+// scrolls as a whole: each side scrolls
 // on its own (RecordSplit.tsx) and the tabs stay out of what scrolls
 // (M-20261127-134).
 //
@@ -29,22 +34,30 @@ const KEY_STEP = 24;
 /** What a press on the head never drags: the head's own controls. */
 const NO_DRAG = "button, a, input, textarea, select, label, [role=button], [role=tab], [role=combobox], [contenteditable=true], [data-record-window-nodrag]";
 
-type Edge = "e" | "w" | "s" | "se" | "sw";
+/** An edge or a corner of the frame; the corner's name is its two sides. The
+ * top edge has none of its own: its middle is the head, which moves the window. */
+type Edge = "e" | "s" | "w" | "ne" | "nw" | "se" | "sw";
 
-/** The box after a travel of the pointer on one edge, bounded by the window (its minimum readable size too, when the window has room for it). */
+/** The box after a travel of the pointer on one edge or corner, bounded by the window (its minimum readable size too, when the window has room for it). */
 export function resizedBox(start: RecordWindowBox, edge: Edge, dx: number, dy: number, view: { width: number; height: number }): RecordWindowBox {
   const m = RECORD_CARD_MARGIN;
   const right = start.left + start.width;
+  const bottom = start.top + start.height;
   const bounded = (size: number, most: number, least: number) => Math.min(most, Math.max(Math.min(least, most), size));
-  let { left, width, height } = start;
-  if (edge === "e" || edge === "se") width = bounded(start.width + dx, view.width - m - start.left, RECORD_CARD_MIN.width);
-  if (edge === "w" || edge === "sw") {
+  let { left, top, width, height } = start;
+  if (edge === "e" || edge === "ne" || edge === "se") width = bounded(start.width + dx, view.width - m - start.left, RECORD_CARD_MIN.width);
+  if (edge === "w" || edge === "nw" || edge === "sw") {
     // the right edge stays where it is
     width = bounded(start.width - dx, right - m, RECORD_CARD_MIN.width);
     left = right - width;
   }
   if (edge === "s" || edge === "se" || edge === "sw") height = bounded(start.height + dy, view.height - m - start.top, RECORD_CARD_MIN.height);
-  return { left: Math.round(left), top: start.top, width: Math.round(width), height: Math.round(height) };
+  if (edge === "ne" || edge === "nw") {
+    // the bottom edge stays where it is
+    height = bounded(start.height - dy, bottom - m, RECORD_CARD_MIN.height);
+    top = bottom - height;
+  }
+  return { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
 }
 
 /** The box after the head was dragged, kept whole inside the window. */
@@ -63,7 +76,8 @@ function Handle({ edge, label, title, box, view, onLive, onDone, onReset }: {
 }) {
   const gesture = useRef<{ pointer: number; x: number; y: number; start: RecordWindowBox; last: RecordWindowBox } | null>(null);
   const [resizing, setResizing] = useState(false);
-  const corner = edge === "se" || edge === "sw";
+  // a corner's name is its two sides: it moves both sizes at once
+  const corner = edge.length === 2;
   const vertical = edge === "e" || edge === "w";
   const keyboard = edge === "e" || edge === "s";
   return (
@@ -79,7 +93,7 @@ function Handle({ edge, label, title, box, view, onLive, onDone, onReset }: {
       data-record-window-edge={edge}
       data-resizing={resizing || undefined}
       data-resize-corner={corner ? edge : undefined}
-      className={cn("app-resize-handle", edge === "w" && "-left-[3px] my-3", edge === "e" && "-right-[3px] my-3", edge === "s" && "mx-3")}
+      className="app-resize-handle"
       onPointerDown={(event) => {
         if (event.button > 0) return;
         event.preventDefault();
@@ -159,7 +173,10 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
     setLive(null);
   };
   const style: CSSProperties = { left: box.left, top: box.top, width: box.width, height: box.height };
-  const edges: Array<[Edge, string]> = [["w", t("recordCard.resize.width")], ["e", t("recordCard.resize.width")], ["s", t("recordCard.resize.height")], ["sw", t("recordCard.resize.height")], ["se", t("recordCard.resize.height")]];
+  // every side but the top, whose middle is the head that moves the window, and
+  // a handle at each of the four corners (M-20261129-030)
+  const cornerLabel = t("recordCard.resize.corner");
+  const edges: Array<[Edge, string]> = [["w", t("recordCard.resize.width")], ["e", t("recordCard.resize.width")], ["s", t("recordCard.resize.height")], ["nw", cornerLabel], ["ne", cornerLabel], ["sw", cornerLabel], ["se", cornerLabel]];
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button > 0 || (event.target as Element).closest?.(NO_DRAG)) return;
     drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, start: box, last: box };

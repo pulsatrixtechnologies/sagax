@@ -261,6 +261,10 @@ export interface VoiceModeDeps {
   /** Organization server, 2026-10-16: whether the organization's xAI key
    * may serve this speaker's voice (`sagax_server_engines`). Absent: yes. */
   serverKeyAllowed?(speaker: VoiceSpeaker): boolean;
+  /** #5675: org-wide, whether org voice means (org-account, org-key) may
+   * serve a member's personal voice. True only when Perspicax admin set
+   * `voice_allow_org_for_members`. Absent: off (person means only). */
+  orgMeansForMembers?(): boolean;
   resolveOwnKey(sub: string): Promise<ProviderKeyResult>;
   /** An organization admin: their access card also names the organization's key. */
   isAdmin?(auth: RequestAuth): boolean;
@@ -344,7 +348,7 @@ export interface VoiceModeDeps {
   now?: () => number;
 }
 
-type KeyDeps = Pick<VoiceModeDeps, "organization" | "serverKey" | "hasOwnKey" | "resolveOwnKey" | "serverKeyAllowed" | "personalKey" | "grokAccount" | "orgAccount" | "credentialPolicy" | "auditCredential">;
+type KeyDeps = Pick<VoiceModeDeps, "organization" | "serverKey" | "hasOwnKey" | "resolveOwnKey" | "serverKeyAllowed" | "orgMeansForMembers" | "personalKey" | "grokAccount" | "orgAccount" | "credentialPolicy" | "auditCredential">;
 
 function voiceCredentialForm(source: string): CredentialForm | null {
   if (source === "grok-account") return "personal-account";
@@ -482,11 +486,13 @@ export async function resolveVoiceKeys(deps: KeyDeps, speaker: VoiceSpeaker, thr
     else if (own.error === "user_inactive") return { ok: false, cause: "payer_disabled" };
     else if (own.error !== "no_key") perspicax = "perspicax_unreachable";
   }
-  // 2026-10-16: the organization's xAI key serves voice only for the
-  // people it was given to (`sagax_server_engines` lists VOICE_SERVER_ENGINE).
-  const orgAllowed = !deps.serverKeyAllowed || deps.serverKeyAllowed(speaker);
+  // #5675: org means for a member's voice only when Perspicax admin allowed
+  // them (`voice_allow_org_for_members`, default off). Then also the
+  // per-person grant (`sagax_server_engines` / `serverKeyAllowed`).
+  const orgMeansOk = deps.orgMeansForMembers?.() === true;
+  const orgAllowed = orgMeansOk && (!deps.serverKeyAllowed || deps.serverKeyAllowed(speaker));
   // #5200: the organization's Grok account, under the same grant as its key
-  // (one verdict, `serverKeyAllowed`): an account before a key at each level.
+  // (one verdict with #5675): an account before a key at each level.
   // The organization pays (`via`), and a sign-in that renews shows no last
   // four. The person's own sign-in is never listed twice when it is the one
   // the organization named.

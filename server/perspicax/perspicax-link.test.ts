@@ -398,6 +398,23 @@ describe("PerspicaxDirectory, slice 4: teams and owner keys", () => {
     expect(bad.sync.directory()?.people).toHaveLength(1);
   });
 
+  it("reads voice_allow_org_for_members: true only when the directory says so (#5675)", async () => {
+    const on = harness({ ...withTeams([person("ALICE")], []), voice_allow_org_for_members: true });
+    expect(on.sync.voiceAllowOrgForMembers()).toBe(false);
+    await on.sync.refresh();
+    expect(on.sync.voiceAllowOrgForMembers()).toBe(true);
+    const off = harness({ ...withTeams([person("ALICE")], []), voice_allow_org_for_members: false });
+    await off.sync.refresh();
+    expect(off.sync.voiceAllowOrgForMembers()).toBe(false);
+    const absent = harness(withTeams([person("ALICE")], []));
+    await absent.sync.refresh();
+    expect(absent.sync.voiceAllowOrgForMembers()).toBe(false);
+    const bad = harness({ ...withTeams([person("ALICE")], []), voice_allow_org_for_members: "yes" as never });
+    await bad.sync.refresh();
+    expect(bad.sync.voiceAllowOrgForMembers()).toBe(false);
+    expect(bad.sync.directory()?.people).toHaveLength(1);
+  });
+
   it("reads sagax_server_engines per person: the list, [] for none, null when not sent (Perspicax 0063)", async () => {
     const h = harness(withTeams([
       person("ALICE", { sagax_server_engines: ["grok", "xaiVoice"] }),

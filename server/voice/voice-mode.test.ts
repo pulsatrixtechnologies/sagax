@@ -47,6 +47,8 @@ function harness(options: Options = {}) {
   let clock = 1_000_000;
   const route = createVoiceModeRoutes({
     organization: true,
+    // harness scenarios that expect the org chain: admin allowed org means
+    orgMeansForMembers: () => true,
     speaker: (auth) => (auth.kind === "session" ? people[auth.session.principalId ?? ""] ?? { principalId: "" } : auth.kind === "loopback" && auth.trust === "service" ? null : { principalId: "p-op" }),
     target: (_auth, botId, threadId) => (botId === "b-quasar" ? { botId, botName: "Quasar", threadId: threadId ?? "t-ada", ownerPrincipalId: "p-owner" } : { status: 404, error: "no such bot" }),
     serverKey: () => ORG_KEY,
@@ -96,7 +98,7 @@ function leaks(value: unknown): boolean {
 }
 
 describe("voice mode key order", () => {
-  const base = { organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }) };
+  const base = { organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }) };
 
   it("uses the speaker's own xAI key first, then the organization's", async () => {
     const own = await resolveVoiceKey({ ...base, hasOwnKey: () => true, resolveOwnKey: async () => ({ ok: true, key: OWN_KEY, fingerprint: "fp" }) }, { principalId: "p-ada", sub: "sub-ada" });
@@ -135,7 +137,7 @@ describe("voice mode key order", () => {
 });
 
 describe("voice mode with the person's own voice key (My voice keys)", () => {
-  const base = { organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => true, resolveOwnKey: async () => ({ ok: true as const, key: OWN_KEY, fingerprint: "fp" }) };
+  const base = { organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true, resolveOwnKey: async () => ({ ok: true as const, key: OWN_KEY, fingerprint: "fp" }) };
 
   it("uses the xAI key the person saved in Sagax before Perspicax's and the organization's", async () => {
     const out = await resolveVoiceKey({ ...base, personalKey: (speaker) => (speaker.principalId === "p-ada" ? ` ${MINE_KEY} ` : undefined) }, { principalId: "p-ada", sub: "sub-ada" });
@@ -485,7 +487,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("lists every key in order, the person's voice key first", async () => {
     const out = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
       resolveOwnKey: async () => ({ ok: true, key: OWN_KEY, fingerprint: "fp" }), personalKey: () => MINE_KEY,
     }, { principalId: "p-ada", sub: "sub-ada" });
     expect(out).toEqual({ ok: true, keys: [
@@ -499,31 +501,31 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     const account = "grok-account-token-fixture";
     const policy = { aspect: "voice" as const, personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false };
     const withAccount = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
       grokAccount: async () => account, credentialPolicy: () => policy,
     }, { principalId: "p-ada" });
     expect(withAccount).toMatchObject({ ok: true, keys: [{ source: "grok-account" }] });
     const withKey = await resolveVoiceKeys({
-      organization: true, serverKey: () => undefined, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      organization: true, orgMeansForMembers: () => true, serverKey: () => undefined, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
       personalKey: () => MINE_KEY, credentialPolicy: () => policy,
     }, { principalId: "p-ada" });
     expect(withKey).toMatchObject({ ok: true, keys: [{ source: "voice-key" }] });
     const asked = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
       resolveOwnKey: async () => ({ ok: true, key: OWN_KEY, fingerprint: "fp" }),
       credentialPolicy: () => policy,
     }, { principalId: "p-ada", sub: "sub-ada" });
     // no account, so the personal key is the first form, not a fallback
     expect(asked).toMatchObject({ ok: true, keys: [{ source: "perspicax-key" }] });
     const acting = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
       resolveOwnKey: async () => ({ ok: true, key: OWN_KEY, fingerprint: "fp" }),
       personalKey: () => MINE_KEY,
       credentialPolicy: () => ({ ...policy, actingAs: "service-desk" }),
     }, { principalId: "p-ada", sub: "sub-ada" });
     expect(acting).toMatchObject({ ok: true, keys: [{ source: "org-key" }] });
     const blocked = await resolveVoiceKeys({
-      organization: true, serverKey: () => undefined, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      organization: true, orgMeansForMembers: () => true, serverKey: () => undefined, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
       personalKey: () => MINE_KEY,
       credentialPolicy: () => ({ ...policy, actingAs: "service-desk" }),
     }, { principalId: "p-ada" });
@@ -531,7 +533,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   });
 
   it("still serves with the person's voice key when Perspicax cannot be reached", async () => {
-    const deps = { organization: true, serverKey: () => undefined, hasOwnKey: () => true, resolveOwnKey: async () => ({ ok: false as const, error: "unreachable" as const }) };
+    const deps = { organization: true, orgMeansForMembers: () => true, serverKey: () => undefined, hasOwnKey: () => true, resolveOwnKey: async () => ({ ok: false as const, error: "unreachable" as const }) };
     expect(await resolveVoiceKeys({ ...deps, personalKey: () => MINE_KEY }, { principalId: "p-ada", sub: "sub-ada" })).toMatchObject({ ok: true, keys: [{ source: "voice-key" }] });
     expect(await resolveVoiceKeys(deps, { principalId: "p-ada", sub: "sub-ada" })).toEqual({ ok: false, cause: "perspicax_unreachable" });
   });
@@ -623,7 +625,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("tries the connected Grok account before any API key", async () => {
     const out = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
       resolveOwnKey: async () => ({ ok: true, key: OWN_KEY, fingerprint: "fp" }), personalKey: () => MINE_KEY,
       grokAccount: async () => ACCOUNT,
     }, { principalId: "p-ada", sub: "sub-ada" });
@@ -635,7 +637,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("places the organization's Grok account after the person's own forms and before the organization's key (#5200)", async () => {
     const out = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true,
       resolveOwnKey: async () => ({ ok: true, key: OWN_KEY, fingerprint: "fp" }), personalKey: () => MINE_KEY,
       grokAccount: async () => ACCOUNT, orgAccount: async () => ORG_ACCOUNT,
     }, { principalId: "p-ada", sub: "sub-ada" });
@@ -655,7 +657,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   });
 
   it("gives the organization's Grok account only to the people the organization's voice was given to, like its key (#5200)", async () => {
-    const base = { organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }), orgAccount: async () => ORG_ACCOUNT };
+    const base = { organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }), orgAccount: async () => ORG_ACCOUNT };
     const refused = await resolveVoiceKeys({ ...base, serverKeyAllowed: () => false }, { principalId: "p-ada" });
     expect(refused).toEqual({ ok: false, cause: "server_engine_not_allowed" });
     // the account alone, refused the same way: never "no credentials" when one exists
@@ -667,14 +669,14 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("never lists the same sign-in twice when the person's own account is the organization's (#5200)", async () => {
     const out = await resolveVoiceKeys({
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
       grokAccount: async () => ACCOUNT, orgAccount: async () => ACCOUNT,
     }, { principalId: "p-ada" });
     expect(out.ok && out.keys.map((key) => key.source)).toEqual(["grok-account", "org-key"]);
   });
 
   it("reads the organization's Grok account once per resolution, given or refused (#5200)", async () => {
-    const base = { organization: true, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }) };
+    const base = { organization: true, orgMeansForMembers: () => true, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }) };
     for (const serverKey of [() => ORG_KEY, () => undefined]) {
       for (const allowed of [true, false]) {
         for (const value of [ORG_ACCOUNT, undefined]) {
@@ -688,7 +690,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("a disabled person and a solo server get no organization account (#5200)", async () => {
     const base = { serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }), orgAccount: vi.fn(async () => ORG_ACCOUNT) };
-    expect(await resolveVoiceKeys({ ...base, organization: true }, { principalId: "p-ada", disabled: true })).toEqual({ ok: false, cause: "payer_disabled" });
+    expect(await resolveVoiceKeys({ ...base, organization: true, orgMeansForMembers: () => true }, { principalId: "p-ada", disabled: true })).toEqual({ ok: false, cause: "payer_disabled" });
     const solo = await resolveVoiceKeys({ ...base, organization: false }, { principalId: "" });
     expect(solo.ok && solo.keys.map((key) => key.source)).toEqual(["server"]);
     expect(base.orgAccount).not.toHaveBeenCalled();
@@ -696,7 +698,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("under a policy, moves from the person's account to the organization's account without asking, and asks only before the paid key (#5200)", async () => {
     const policy = { aspect: "voice" as const, personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false };
-    const base = { organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }), orgAccount: async () => ORG_ACCOUNT };
+    const base = { organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => false, resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }), orgAccount: async () => ORG_ACCOUNT };
     const both = await resolveVoiceKeys({ ...base, grokAccount: async () => ACCOUNT, credentialPolicy: () => policy }, { principalId: "p-ada" });
     expect(both.ok && both.keys.map((key) => key.source)).toEqual(["grok-account", "org-account"]);
     expect(both).toMatchObject({ confirm: { from: "personal-account", to: "org-key", form: "org-key", via: "org-key", aspect: "voice" } });
@@ -715,7 +717,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     const policy = { aspect: "voice" as const, personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false };
     const BEN = "grk-BEN-other-person-99998888";
     const deps = {
-      organization: true, serverKey: () => ORG_KEY, hasOwnKey: (sub: string) => sub === "sub-ada",
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: (sub: string) => sub === "sub-ada",
       resolveOwnKey: async (sub: string) => (sub === "sub-ada" ? { ok: true as const, key: OWN_KEY, fingerprint: "fp" } : { ok: false as const, error: "no_key" as const }),
       personalKey: (speaker: { principalId: string }) => (speaker.principalId === "p-ada" ? MINE_KEY : undefined),
       grokAccount: async (speaker: { principalId: string }) => (speaker.principalId === "p-ada" ? ACCOUNT : BEN),
@@ -880,6 +882,69 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     );
     expect(leaks(out.body) || leaks(english.body) || leaks(lines)).toBe(false);
     for (const secret of [ACCOUNT, OPENAI_ORG, ELEVEN_ORG]) expect(JSON.stringify([out.body, english.body, lines])).not.toContain(secret.slice(4, 14));
+  });
+
+  // #5675 / M-20261128-331: a person's voice uses their Grok account first;
+  // org means only when Perspicax admin allowed (default off).
+  it("with grok-account, org means stay out when orgMeansForMembers is off or absent (#5675)", async () => {
+    const orgAccount = vi.fn(async () => ORG_ACCOUNT);
+    const base = {
+      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false,
+      resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      grokAccount: async () => ACCOUNT, orgAccount, serverKeyAllowed: () => true,
+    };
+    for (const orgMeans of [undefined, () => false] as const) {
+      const deps = orgMeans ? { ...base, orgMeansForMembers: orgMeans } : base;
+      const out = await resolveVoiceKeys(deps, { principalId: "p-ada", sub: "sub-ada" });
+      expect(out.ok && out.keys.map((key) => key.source)).toEqual(["grok-account"]);
+      const line = await resolveVoiceKeys(deps, { principalId: "p-ada", sub: "sub-ada" }, undefined, { phoneLine: true });
+      expect(line.ok && line.keys.map((key) => key.source)).toEqual(["grok-account"]);
+    }
+    expect(orgAccount).not.toHaveBeenCalled();
+  });
+
+  it("paidKeyConfirmed adds the personal voice key after grok-account, still without org (#5675)", async () => {
+    const policy = { aspect: "voice" as const, personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: true };
+    const out = await resolveVoiceKeys({
+      organization: true, serverKey: () => ORG_KEY, hasOwnKey: () => false,
+      resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      grokAccount: async () => ACCOUNT, personalKey: () => MINE_KEY, orgAccount: async () => ORG_ACCOUNT,
+      orgMeansForMembers: () => false, credentialPolicy: () => policy,
+    }, { principalId: "p-ada", sub: "sub-ada" }, undefined, { phoneLine: true });
+    expect(out.ok && out.keys.map((key) => key.source)).toEqual(["grok-account", "voice-key"]);
+  });
+
+  it("when admin allows org means, org comes after the person's own (#5675)", async () => {
+    const out = await resolveVoiceKeys({
+      organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => false,
+      resolveOwnKey: async () => ({ ok: false as const, error: "no_key" as const }),
+      grokAccount: async () => ACCOUNT, orgAccount: async () => ORG_ACCOUNT, serverKeyAllowed: () => true,
+    }, { principalId: "p-ada", sub: "sub-ada" });
+    expect(out.ok && out.keys.map((key) => key.source)).toEqual(["grok-account", "org-account", "org-key"]);
+  });
+
+  it("with grok-account and org means off, a dry org key is never tried and no org credits message (#5675)", async () => {
+    const { call, xai } = harness({
+      grokAccount: async () => ACCOUNT,
+      orgMeansForMembers: () => false,
+      orgAccount: async () => ORG_ACCOUNT,
+    });
+    xai.synthesize.mockImplementation(async (_text, _voice, key) => {
+      if (key === ACCOUNT) throw new Error(CREDITS);
+      if (key === ORG_KEY || key === ORG_ACCOUNT) throw new Error(CREDITS);
+      return { bytes: new Uint8Array([1]), mime: "audio/mpeg" as const };
+    });
+    const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak?locale=en", body: { text: "Hello." } });
+    expect(out.status).toBe(502);
+    expect(xai.synthesize.mock.calls.map((args) => args[2])).toEqual([ACCOUNT]);
+    // one credential only: tried stays off the body (length > 1), key names the account
+    expect(out.body.tried).toBeUndefined();
+    expect(out.body.key).toEqual({ source: "grok-account", last4: "c4Dd" });
+    expect(String(out.body.error)).not.toMatch(/organization|organisation/i);
+    expect(String(out.body.error)).toMatch(/connected Grok account is out of credits/i);
+    const status = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
+    expect(status.body.keys?.map((entry: { source: string }) => entry.source)).toEqual(["grok-account"]);
+    expect(JSON.stringify(status.body)).not.toMatch(/org-key|org-account/);
   });
 });
 

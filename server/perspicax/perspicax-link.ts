@@ -270,6 +270,10 @@ export const directorySchema = z.object({
    * sign-in on this server is the organization's (never a token). Absent:
    * none named, or an older Perspicax; malformed is read as absent. */
   voice_org_account: z.object({ sub: z.string().min(1).max(255) }).optional().catch(undefined),
+  /** #5675: Perspicax admin may allow org voice means (org-account, org-key)
+   * for members' personal voice. Absent or older Perspicax: off. Malformed
+   * is read as absent. */
+  voice_allow_org_for_members: z.boolean().optional().catch(undefined),
 });
 export type DirectoryProfile = z.infer<typeof profileSchema>;
 export type DirectoryPerson = z.infer<typeof personSchema>;
@@ -709,6 +713,13 @@ export class PerspicaxDirectory {
    * organization named nobody (server/voice/org-grok-account.ts). */
   voiceOrgAccount(): string | undefined {
     return this.data?.voice_org_account?.sub;
+  }
+
+  /** #5675: whether org voice means may serve a member's personal voice.
+   * True only when the directory says so explicitly; absent or an older
+   * Perspicax is off (M-20261128-331). */
+  voiceAllowOrgForMembers(): boolean {
+    return this.data?.voice_allow_org_for_members === true;
   }
 
   /** 2026-10-16: the engine instance ids this subject may run on the

@@ -94,6 +94,7 @@ describe("credential matrix (#5180)", () => {
     const policy = { aspect: "voice" as const, personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false };
     const deps = {
       organization: true,
+      orgMeansForMembers: () => true,
       serverKey: () => "xai-ORG-matrix-0004",
       hasOwnKey: (sub: string) => sub === "sub-ada",
       resolveOwnKey: async (sub: string) => (sub === "sub-ada" ? { ok: true as const, key: "xai-ADA-perspicax-0003", fingerprint: "fp" } : { ok: false as const, error: "no_key" as const }),

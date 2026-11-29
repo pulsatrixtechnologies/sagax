@@ -159,6 +159,25 @@ describe("the mascot picker's panel", () => {
     resetMaterialSupport(null);
   });
 
+  it("keeps chrome visible and lets only the grid scroll when the window is short [D-20261128-027]", async () => {
+    resetMaterialSupport(true);
+    const onClose = vi.fn();
+    await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onClose });
+    const picker = host.querySelector("[data-mascot-picker]")!;
+    expect(picker.className).toMatch(/\bmin-h-0\b/);
+    expect(picker.className).toMatch(/\bflex-1\b/);
+    expect(picker.className).toMatch(/\boverflow-hidden\b/);
+    const grid = host.querySelector("[data-mascot-picker-grid]")!;
+    expect(grid.className).toMatch(/\bmin-h-0\b/);
+    expect(grid.className).toMatch(/\bflex-1\b/);
+    expect(grid.className).toMatch(/\boverflow-y-auto\b/);
+    for (const chrome of ["title", "tabs", "materials", "colors", "use"]) {
+      expect(host.querySelector(`[data-mascot-picker-chrome="${chrome}"]`)?.className).toMatch(/\bshrink-0\b/);
+    }
+    expect(host.querySelector("[data-mascot-picker-use]")).not.toBeNull();
+    resetMaterialSupport(null);
+  });
+
   it("the tabs are single-line pills on ONE row, with the gear at their right (the owner 2026-11-17, save vertical space)", async () => {
     await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }));
     // [D-20261125-030] two tabs, Shapes and Characters, in place of the seven with their value inline;

@@ -692,9 +692,11 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     : t(settings.motion === "reduced" ? "mascotPicker.motion.hint.reduced" : "mascotPicker.motion.hint.full");
 
   return (
-    <div className="mascot-picker flex w-[360px] max-w-[calc(100vw-16px)] flex-col" data-mascot-picker="" data-mascot-picker-character={character}>
+    // min-h-0: when the popover's height is capped by the window, the grid
+    // shrinks and scrolls; title, materials, colours and Use stay visible [D-20261128-027].
+    <div className="mascot-picker flex min-h-0 w-[360px] max-w-[calc(100vw-16px)] flex-1 flex-col overflow-hidden" data-mascot-picker="" data-mascot-picker-character={character}>
       {/* title + close [D-20261128-027] */}
-      <div className="flex items-center gap-2 px-3 pb-1 pt-2.5">
+      <div className="flex shrink-0 items-center gap-2 px-3 pb-1 pt-2.5" data-mascot-picker-chrome="title">
         <span data-mascot-picker-title="" className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 text-ink">{t("botProfile.tab.appearance")}</span>
         {onClose && (
           <button
@@ -710,7 +712,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
         )}
       </div>
       {/* the tabs, and the gear at their right */}
-      <div className="flex items-center justify-between gap-2 px-2 pb-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-2" data-mascot-picker-chrome="tabs">
         <PillTabs
           tabs={PICKER_TABS}
           tab={tab}
@@ -738,10 +740,10 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
           </button>
         )}
       </div>
-      <div className="menu-divider h-px w-full" aria-hidden="true" />
+      <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
 
       {/* the grid: only it scrolls; four larger tiles per row [D-20261128-027] */}
-      <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="max-h-[300px] overflow-y-auto px-3 py-2.5">
+      <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="min-h-0 max-h-[300px] flex-1 overflow-y-auto px-3 py-2.5">
         <div className="grid grid-cols-4">
           {tab === "shapes" && SHAPE_CHOICES.map((shape) => {
             const on = wearsShape && !ownShape && look.shape === shape;
@@ -797,8 +799,8 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
       </div>
 
       {/* the pills: labeled materials + Skins [D-20261128-027]; mood stays as icons */}
-      <div className="menu-divider h-px w-full" aria-hidden="true" />
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-mascot-picker-pills="">
+      <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2" data-mascot-picker-pills="" data-mascot-picker-chrome="materials">
         <IconPill
           label={t("appearance.tab.material")}
           data="data-mascot-material"
@@ -824,8 +826,8 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
       {/* the colours: six quick ones, the free colour, the way back [D-20261128-027] */}
       {controls.colors && (
         <>
-          <div className="menu-divider h-px w-full" aria-hidden="true" />
-          <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 px-3 pb-2 pt-3" role="group" aria-label={t("mascotPicker.color.group", { name: bot.name ?? "" })} data-mascot-picker-colors="" style={{ "--mp-rainbow": RAINBOW } as CSSProperties}>
+          <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-2 px-3 pb-2 pt-3" role="group" aria-label={t("mascotPicker.color.group", { name: bot.name ?? "" })} data-mascot-picker-colors="" data-mascot-picker-chrome="colors" style={{ "--mp-rainbow": RAINBOW } as CSSProperties}>
             {QUICK_COLORS.map((name) => (
               <button
                 key={name}
@@ -861,7 +863,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
       )}
 
       {/* Use closes the popover; picks already saved live [D-20261128-027] */}
-      <div className="flex justify-center px-3 pb-3.5 pt-1">
+      <div className="flex shrink-0 justify-center px-3 pb-3.5 pt-1" data-mascot-picker-chrome="use">
         <button
           type="button"
           data-mascot-picker-use=""

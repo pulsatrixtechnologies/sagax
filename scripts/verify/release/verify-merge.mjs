@@ -47,6 +47,9 @@
 // a tracked file differs from HEAD (staged or not) or while a file of the diff
 // imports an untracked file, naming them. Ignored files and untracked scratch
 // files nothing imports never block. So the OK stamp, keyed on HEAD, means HEAD.
+// The HEAD it started on (#5908): it refuses to start on another commit than
+// the one the pre-push hook names (SAGAX_VERIFY_SHA), and a HEAD that moved
+// by the end fails the gate with no stamp; the report names that same commit.
 //
 // On OK, writes a stamp under the common git dir (`sagax-verify-merge/ok-<sha>`;
 // its first line is "ok <time>", the rest names any stage skipped on the host)
@@ -133,12 +136,31 @@ function git(args, cwd = ROOT) {
 
 const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
-function writeOkStamp(notes = []) {
+/** HEAD's sha, or "" when git cannot say. */
+function headSha() {
+  try {
+    return git(["rev-parse", "HEAD"]);
+  } catch {
+    return "";
+  }
+}
+
+/** The commit the gate runs on (#5908). The pre-push hook names it in
+ * SAGAX_VERIFY_SHA (its HEAD when the push started); the gate reads HEAD once
+ * at its start, refuses to start on another commit than the one asked for,
+ * and reads HEAD again before the stamp. Null while HEAD is `expected`, else
+ * why the gate refuses: a commit that lands during the gate was never gated,
+ * and an OK stamped for it would let its push through without one. */
+export function headMoved(expected, head) {
+  if (!expected || expected === head) return null;
+  return `HEAD is ${head ? head.slice(0, 10) : "unknown"}, not ${expected.slice(0, 10)}: a commit landed while the gate waited or ran. No stamp: push again, the gate runs on the new commit`;
+}
+
+/** The OK stamp for `sha`, the commit the gate started on. */
+function writeOkStamp(sha, notes = []) {
   let common;
-  let sha;
   try {
     common = git(["rev-parse", "--git-common-dir"]);
-    sha = git(["rev-parse", "HEAD"]);
   } catch {
     return;
   }
@@ -466,11 +488,12 @@ function pullRequest() {
 }
 
 /** Writes the result on the branch's pull request: one comment, updated in
- * place. Never fails the gate: no gh, no PR or no network only prints why. */
-function report(outcome) {
+ * place, naming `sha`, the commit the gate ran on. Never fails the gate: no
+ * gh, no PR or no network only prints why. */
+function report(outcome, sha) {
   const pr = pullRequest();
   if (!pr) { console.log("verify:merge: no open pull request for this branch, nothing to report"); return; }
-  const head = git(["rev-parse", "--short", "HEAD"]);
+  const head = git(["rev-parse", "--short", sha || "HEAD"]);
   const when = new Date().toISOString().replace(/\.\d+Z$/, "Z");
   const body = reportBody(outcome, head, when);
   const api = (method, path, data) => spawnSync("gh", ["api", "-X", method, path, ...(data ? ["-f", `body=${data}`] : [])], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -491,6 +514,8 @@ function main() {
   sanitizeGitEnv(process.env);
   pruneTestTemps();
   const options = parseArgs(process.argv.slice(2));
+  const startSha = headSha();
+  const moved = headMoved((process.env.SAGAX_VERIFY_SHA ?? "").trim(), startSha);
   const { changed, tests, related: relatedAll, cut, dependentNotes, electronTests, ios } = plan(options);
   const guards = existingGuardTests(ROOT);
   const diffTests = tests.filter((file) => !guards.includes(file));
@@ -512,10 +537,15 @@ function main() {
   const refusal = driftMessage(commitDrift(ROOT, [...changed, ...tests, ...electronTests]));
   if (options.list) {
     if (refusal) console.log(`\n${refusal}`);
+    if (moved) console.log(`\nverify:merge: ${moved}`);
     return;
   }
   if (refusal) {
     console.error(`\n${refusal}`);
+    process.exit(1);
+  }
+  if (moved) {
+    console.error(`\nverify:merge: ${moved}`);
     process.exit(1);
   }
 
@@ -526,7 +556,7 @@ function main() {
     if (!result.ok) {
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
       console.log(`\nverify:merge FAILED at "${result.label}" after ${seconds}s`);
-      if (options.report) report({ ok: false, failed: result.label, seconds, stages: results });
+      if (options.report) report({ ok: false, failed: result.label, seconds, stages: results }, startSha);
       process.exit(1);
     }
   };
@@ -551,10 +581,16 @@ function main() {
   for (const test of electronTests) stop(run(`electron ${test}`, [process.execPath, "--test", test]));
   const notes = ios ? runIosStage({ iosDir: join(ROOT, "ios"), selection: ios, stop }) : [];
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
+  const movedDuring = headMoved(startSha, headSha());
+  if (movedDuring) {
+    console.log(`\nverify:merge FAILED after ${seconds}s: ${movedDuring}`);
+    if (options.report) report({ ok: false, failed: "HEAD moved during the gate", seconds, stages: results }, startSha);
+    process.exit(1);
+  }
   console.log(`\nverify:merge OK in ${seconds}s: ${results.map((r) => `${r.label} ${r.seconds}s`).join("; ")}`);
   for (const note of notes) console.log(`verify:merge NOTE: ${note}`);
-  writeOkStamp(notes);
-  if (options.report) report({ ok: true, seconds, stages: results, notes });
+  writeOkStamp(startSha, notes);
+  if (options.report) report({ ok: true, seconds, stages: results, notes }, startSha);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -13,3 +13,13 @@ const ENDPOINT_SUFFIX = /\/(?:chat\/completions|completions|responses|models)\/*
 export function stripOpenAiEndpointSuffix(url: string): string {
   return url.trim().replace(/\/+$/u, "").replace(ENDPOINT_SUFFIX, "").replace(/\/+$/u, "");
 }
+
+/** Whether a connection sits at the workspace's own OpenAI-compatible server,
+ * or names no address of its own. Only that one may inherit the workspace's
+ * pinned model and provider: another server cannot serve them, and a model
+ * the person added at its own address would be read against the wrong upstream
+ * (port de OpenMausBot #7618). */
+export function atWorkspaceServer(url: unknown, workspaceUrl: string | undefined): boolean {
+  if (typeof url !== "string" || !url.trim()) return true;
+  return stripOpenAiEndpointSuffix(url) === stripOpenAiEndpointSuffix(workspaceUrl || "https://openrouter.ai/api/v1");
+}

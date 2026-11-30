@@ -15,7 +15,7 @@ import {
   looksLikeAzureUrl,
   type ModelListIssue,
 } from "../../shared/azure-openai.ts";
-import { stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
+import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
 import { announcedModels, chatCapable, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -131,8 +131,10 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
   if (config.managedModels !== undefined && (!Array.isArray(config.managedModels) || !config.managedModels.length || config.managedModels.some(model => typeof model !== "string" || !model.trim()))) throw new Error("Invalid managed models.");
   const ownKey = typeof config.apiKeyEnv === "string" && OWN_KEY_ENVS.has(config.apiKeyEnv);
   if (config.catalog !== undefined && config.catalog !== "openai") throw new Error("catalog must be \"openai\"");
-  // Workspace defaults belong to the shared OpenAI-compatible connection only.
+  // Workspace defaults belong to the shared OpenAI-compatible connection only:
+  // a server added at its own address serves its own models, not the pinned one.
   const envUrl = ownKey ? undefined : process.env.OPENAI_COMPAT_URL;
+  const inherits = !ownKey && atWorkspaceServer(config.url, envUrl);
   return {
     ...(config.tools !== undefined ? { tools: config.tools as boolean } : {}),
     ...(config.protocol === "anthropic" ? { protocol: "anthropic" as const } : {}),
@@ -152,12 +154,13 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
     key: typeof config.key === "string" && config.key ? config.key : undefined,
     model: typeof config.model === "string" && config.model
       ? config.model
-      : ownKey ? undefined : process.env.OPENAI_COMPAT_MODEL || undefined,
+      : inherits ? process.env.OPENAI_COMPAT_MODEL || undefined : undefined,
     // An explicit empty override disables inherited routing for an isolated
-    // connection (CLI setup uses this). Absent still inherits the global pin.
+    // connection (CLI setup uses this). Absent still inherits the global pin,
+    // at the workspace server's address only.
     provider: typeof config.provider === "string"
       ? config.provider || undefined
-      : ownKey ? undefined : process.env.OPENAI_COMPAT_PROVIDER || undefined,
+      : inherits ? process.env.OPENAI_COMPAT_PROVIDER || undefined : undefined,
   };
 }
 

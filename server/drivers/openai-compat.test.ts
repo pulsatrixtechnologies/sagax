@@ -101,6 +101,34 @@ describe("OpenAICompatDriver", () => {
     }
   });
 
+  // Port de OpenMausBot #7618: a server added at its own address keeps the
+  // models it serves, even when it signs in with the workspace key.
+  it("keeps the workspace model and provider off a server at another address", () => {
+    const saved = {
+      OPENAI_COMPAT_URL: process.env.OPENAI_COMPAT_URL,
+      OPENAI_COMPAT_MODEL: process.env.OPENAI_COMPAT_MODEL,
+      OPENAI_COMPAT_PROVIDER: process.env.OPENAI_COMPAT_PROVIDER,
+    };
+    process.env.OPENAI_COMPAT_URL = "https://openrouter.ai/api/v1";
+    process.env.OPENAI_COMPAT_MODEL = "meta-llama/llama-3.3-70b-instruct";
+    process.env.OPENAI_COMPAT_PROVIDER = "fixture-upstream";
+    try {
+      const added = OpenAICompatDriver.decodeConfig({ url: "https://llama.example.test/v1" });
+      expect(added.url).toBe("https://llama.example.test/v1");
+      expect(added.model, "the pinned model belongs to the workspace server").toBeUndefined();
+      expect(added.provider).toBeUndefined();
+      // The workspace connection, and one that names no address of its own,
+      // still inherit both.
+      expect(OpenAICompatDriver.decodeConfig({}).model).toBe("meta-llama/llama-3.3-70b-instruct");
+      expect(OpenAICompatDriver.decodeConfig({ url: "https://openrouter.ai/api/v1/" }).provider).toBe("fixture-upstream");
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   it("keeps a provider's own instance off the workspace key, URL and model", async () => {
     process.env.OPENAI_COMPAT_API_KEY = "workspace-key";
     process.env.OPENAI_COMPAT_URL = "https://openrouter.ai/api/v1";

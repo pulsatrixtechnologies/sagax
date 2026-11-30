@@ -1179,6 +1179,24 @@ describe("default fleet", () => {
     });
   });
 
+  // Port de OpenMausBot #7618: a connection added at its own address answers
+  // for the models it serves. The workspace pin must not follow it there.
+  it("keeps the workspace model and provider off a server added at its own address", () => {
+    const map = instanceConfigs({
+      openaiCompat: { url: "https://workspace.example.test/v1", model: "workspace/model", provider: "workspace-provider" },
+      instances: {
+        added: { driver: "openai-compat", config: { url: "https://added.example.test/v1" } },
+        shared: { driver: "openai-compat" },
+      },
+    });
+    expect(map.added.config).toEqual({ url: "https://added.example.test/v1" });
+    expect(map.shared.config).toEqual({
+      url: "https://workspace.example.test/v1",
+      model: "workspace/model",
+      provider: "workspace-provider",
+    });
+  });
+
   it("keeps an explicit empty routing provider while other instances inherit the workspace pin", () => {
     const config: AppConfig = {
       openaiCompat: { provider: "workspace-provider" },

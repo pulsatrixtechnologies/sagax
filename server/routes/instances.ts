@@ -141,8 +141,11 @@ function sameProviderAccounts(cfg: AppConfig, instanceId: string): string[] {
   return Object.keys(instances).filter((id) => id !== instanceId && instances[id]?.driver === entry.driver && instances[id]?.access !== "api");
 }
 
-/** Selections of engines that currently have a turn in flight. */
-function busyProviderSelections(deps: Pick<InstancesRouteDeps, "bots" | "tasks" | "threadBusy" | "botForThread" | "activeGroupTurnForBot">): ModelSelection[] {
+/** Selections of engines that currently have a turn in flight. The page's
+ * Claude update refuses while one of them names its instance, and the
+ * automatic tested-version update refuses while one of them names its
+ * executable (server/engines/engine-tested-update.ts, #5699). */
+export function busyProviderSelections(deps: Pick<InstancesRouteDeps, "bots" | "tasks" | "threadBusy" | "botForThread" | "activeGroupTurnForBot">): ModelSelection[] {
   return deps.bots().flatMap((bot) => {
     const busyTasks = deps.tasks(bot.id).filter((task) => deps.threadBusy(bot.id, task.threadId));
     const selections = busyTasks.map((task) => deps.botForThread(bot.id, task.threadId)!.modelSelection);

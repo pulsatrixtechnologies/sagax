@@ -4,14 +4,15 @@
 // driver's own install descriptor and never from a request, npm runs with
 // a fixed argument list, and the binary is found on the engines' PATH
 // afterwards because that directory is registered ahead of everything else.
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall } from "../contracts.ts";
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCache } from "../env-path.ts";
 import { execCli, killCliTree, spawnCli } from "../procs.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { testedVersionOfPackage } from "./engine-lock.ts";
 
 const MAX_OUTPUT = 64 * 1024;
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
@@ -30,6 +31,26 @@ export function enginesBinDir(baseDir = DATA_DIR, platform: NodeJS.Platform = pr
 /** Called once at boot: engines installed here win over any other copy on PATH. */
 export function registerEnginesBinDir(baseDir = DATA_DIR): void {
   registerPathDir(enginesBinDir(baseDir));
+}
+
+/** True when `cli` resolves to the copy the app installed into its own prefix.
+ * That copy shadows every other one on PATH, so it is the copy the app owns:
+ * the one it may update on its own (server/engines/engine-tested-update.ts) and
+ * the one an engine's own updater cannot update. A configured path, a wrapper
+ * or the copy the server image carries is never the app's copy. */
+export function isAppInstalledCli(cli: string, binDir: string = enginesBinDir()): boolean {
+  const resolved = findCliCandidates(cli)[0];
+  return resolved !== undefined && realpathOrSelf(dirname(resolved)) === realpathOrSelf(binDir);
+}
+
+/** Symbolic links are how npm's global `bin` directory is often reached: the
+ * same directory can be spelled two ways, so both sides are compared real. */
+function realpathOrSelf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
 }
 
 /** The npm package a driver's own install one-liner names, when it is one. */
@@ -60,6 +81,10 @@ interface InstallOptions {
   env?: NodeJS.ProcessEnv;
   /** PATH for finding npm; the engines' augmented PATH by default. */
   path?: string;
+  /** Which version of the package to install. By default the version this
+   * release of the app was tested with (`engines.lock.json`, #5699), and
+   * npm's `latest` for a package the lock does not name. */
+  version?: string;
 }
 
 const running = new Map<string, Promise<void>>();
@@ -91,7 +116,11 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   // here; the engines that need one (Claude Code) are exactly these.
   // Engines like Codex ship their native binary as a platform optional
   // dependency, so a user-level `omit=optional` must not leave it out.
-  const args = ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, `${pkg}@latest`];
+  // The version this release was tested with, so an engine the app installs
+  // runs what this build of the app was tested against (#5699, D-20261115-054);
+  // a package the lock does not name follows its source, as before.
+  const wanted = `${pkg}@${options.version ?? testedVersionOfPackage(pkg) ?? "latest"}`;
+  const args = ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, wanted];
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   await runInstall(pkg, args, env, prefix, timeoutMs);
   // Whatever the boot registration did, the directory we just filled must

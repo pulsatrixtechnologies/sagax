@@ -117,6 +117,12 @@ extraResources:
     to: companion
   - from: skills
     to: skills
+  # The engine versions this release was tested with. The server compares the
+  # engines it installed itself against this file and updates them to it
+  # (#5699); the compiled server runs from Resources/server, so the path the
+  # server resolves two levels up is this copy.
+  - from: engines.lock.json
+    to: engines.lock.json
   - from: dist-native/android-platform-tools
     to: android-platform-tools
 

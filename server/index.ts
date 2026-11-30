@@ -328,8 +328,9 @@ import { claudeUserSkillsEnabled } from "./turn-settings.ts";
 import { sweepThreadEventLogsPaced } from "./threads/thread-retention.ts";
 import { ComputerControl } from "./computer/computer-control.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
-import { registerEnginesBinDir } from "./engines/engine-install.ts";
-import { EngineSelfCheck, readEngineManifest, runEngineSelfCheck, type EngineCheck } from "./engines/engines-self-check.ts";
+import { installNpmEngine, isAppInstalledCli, registerEnginesBinDir } from "./engines/engine-install.ts";
+import { startEngineTestedUpdates } from "./engines/engine-tested-update.ts";
+import { EngineSelfCheck, probeVersion, readEngineManifest, runEngineSelfCheck, type EngineCheck } from "./engines/engines-self-check.ts";
 import { engineStartGate, routineEngineGate, type EngineSlot } from "./engines/engine-start-gate.ts";
 import { IdleEnginePool, markOomVictim, MemoryWatch, memoryGuardSettings } from "./memory/engine-memory-guard.ts";
 import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widgets/widget-check.ts";
@@ -1585,7 +1586,7 @@ import { createPlanHistoryStore } from "./usage/plan-history.ts";
 import { createKeysTestRoutes } from "./routes/keys-test.ts";
 import { createDecisionsRoutes } from "./routes/decisions.ts";
 import { createAdminActivityRoutes } from "./routes/admin-activity.ts";
-import { createInstancesRoutes, instancesInView, removeAccountMovingBots, removeAddedAccount, saveOrgEngineKey, type AddedAccountRemovalDeps } from "./routes/instances.ts";
+import { busyProviderSelections, createInstancesRoutes, instancesInView, removeAccountMovingBots, removeAddedAccount, saveOrgEngineKey, type AddedAccountRemovalDeps } from "./routes/instances.ts";
 import { accountOwnedBy, accountOwnerOf, allowedWithOwnedAccounts, describeUnownedAccount, unownedAddedAccounts } from "./engines/account-owner.ts";
 import { accountWords } from "../shared/model-accounts.ts";
 import { providerOfInstance } from "../shared/model-provider.ts";
@@ -12990,6 +12991,9 @@ let marketplaceBackgroundRefresh: MarketplaceBackgroundRefresh | null = null;
 /** Outside an organization: every official catalog added on its own, in the background. */
 let officialCatalogsAuto: OfficialCatalogsAuto | null = null;
 let capabilityUpdateChecks: { stop(): void } | null = null;
+/** Engines the app installed itself, kept at the versions this release was
+ * tested with (#5699): its own idle pass, started with the other checks. */
+let engineTestedUpdateChecks: { stop(): void } | null = null;
 // The linked installation downloads its signed Flow pack independently of
 // member sign-ins and engine availability. Every engine reads the same copy.
 const orgFlowPlugins = new OrgFlowPlugins({
@@ -37717,6 +37721,20 @@ const addedAccountRemoval: AddedAccountRemovalDeps = {
   botForThread,
   activeGroupTurnForBot: (botId) => Boolean(activeGroupTurnForBot(botId))
 };
+
+/** Which executables a running turn holds right now (#5699). The automatic
+ * tested-version update waits for these, exactly as the page's own Claude
+ * update does. One busy selection whose executable cannot be resolved holds
+ * every engine: nothing is known about what it is running, so nothing moves. */
+function busyEngineExecutables(): { all: boolean; clis: Set<string> } {
+  const clis = new Set<string>();
+  for (const selection of busyProviderSelections(addedAccountRemoval)) {
+    const cli = registry.cliTarget(selection.instanceId)?.cli?.trim();
+    if (!cli) return { all: true, clis };
+    clis.add(cli);
+  }
+  return { all: false, clis };
+}
 ROUTES.push(createInstancesRoutes({
   ...addedAccountRemoval,
   accountMoves: accountMovesHost(),
@@ -39509,6 +39527,37 @@ const onListening = async () => {
   // #4504: the sources of every installed skill, plugin and connector,
   // checked on their own (past five minutes, then every six hours)
   if (!companyShutdown && !capabilityUpdateChecks) capabilityUpdateChecks = capabilityUpdates.start();
+  // #5699 (D-20261115-054): an engine this app installed from Settings is kept
+  // at the version this release was tested with (engines.lock.json), between
+  // turns, and the version that ran before goes back when the new one does not
+  // start. An engine this server's image owns stays pinned, which is what the
+  // page's own Update already answers (engine_pinned). The first pass is ten
+  // minutes in, so no test server and no boot ever waits on npm.
+  if (!companyShutdown && !engineTestedUpdateChecks) {
+    engineTestedUpdateChecks = startEngineTestedUpdates({
+      targets: () => registry.entries().flatMap((entry) => {
+        const target = registry.cliTarget(entry.instanceId);
+        return target?.cli ? [{ instanceId: entry.instanceId, driverKind: target.driverKind, cli: target.cli }] : [];
+      }),
+      pinned: (instanceId) => selfCheckedEngine(instanceId) !== null,
+      appCopy: (cli) => isAppInstalledCli(cli),
+      busy: (cli) => {
+        const held = busyEngineExecutables();
+        return held.all || held.clis.has(cli);
+      },
+      settingsBusy: () => providerConfigBusy || providerInstancesChanging.size > 0,
+      env: cliProbeEnvironment,
+      install: (engine, version, cli, env) => installNpmEngine(engine.package!, version, { cli, env }),
+      probe: (cliPath, env) => probeVersion(cliPath, env),
+      // the page's Update and this pass share one set per executable
+      inFlight: claudeUpdatesInFlight,
+      slot: (label, run) => engineStartGate.run("probe", label, run),
+      // the copy on disk changed: the next Settings read or turn reads the new
+      // one, as the page's own Update leaves it (no probe burst of our own)
+      afterUpdate: () => registry.forgetSnapshots(),
+      log: (line) => console.log(line),
+    });
+  }
 };
 // connector gateway on this machine forwards public traffic to this IPC path.
 // Nothing changes about the loopback bind above. Requests arriving here have
@@ -39603,6 +39652,7 @@ const gracefulShutdown = createGracefulShutdown({
       marketplaceBackgroundRefresh?.stop();
       officialCatalogsAuto?.stop();
       capabilityUpdateChecks?.stop();
+      engineTestedUpdateChecks?.stop();
       skillReview.stop();
       limitReset.stop();
       cacheKeepWarm.dispose();

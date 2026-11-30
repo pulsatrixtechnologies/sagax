@@ -1328,6 +1328,52 @@ kernel OOM-killed engine children within two minutes of each start.
   `SAGAX_ROUTINE_ENGINE_SLOTS`, default 3 on a Linux server, 0 = off, off
   on the desktop app). Same rules, no window.
 
+## Engines the app installed keep the tested version (2026-11-29, #5699)
+
+D-20261115-054: an engine this app installed from Settings is updated by the
+app itself, to the version this release was tested with, only while nothing
+rolls on it, and with the version that worked put back when the new one does
+not start. `server/engines/engine-lock.ts` and
+`server/engines/engine-tested-update.ts`:
+
+- `engines.lock.json` is the one source of the tested version. The desktop app
+  ships it as an app resource beside `server/` (electron-builder.yml),
+  `enginesLockPath()` resolves it two levels up from `server/engines/`, and
+  `SAGAX_ENGINES_LOCK` overrides it. A server image needs it nowhere: that
+  image installs its engines from it at build time
+  (scripts/install-engines.mjs) and records the result in its manifest. With
+  no lock there is no tested version and an install follows its source
+  (`pkg@latest`, as before).
+- `installNpmEngine(pkg, { version })` installs `pkg@<tested version>` by
+  default for a package the lock names, `@latest` for one it does not. Settings'
+  Install and Update, the rollback and the pass all go through it, so one rule
+  decides which version lands on the machine.
+- The pass starts with the other background checks (first past 10 minutes, then
+  hourly, spread) and touches an instance only when: this server's image does
+  not own the engine (`selfCheckedEngine`, the same instances the page refuses
+  with `engine_pinned`); the executable resolves inside the app's own npm
+  prefix (`isAppInstalledCli`); the lock names an npm engine for that driver;
+  no running turn holds that executable (`busyProviderSelections`, and one
+  busy selection whose executable cannot be resolved holds every engine);
+  Settings is not changing the engines. Two accounts on one install are
+  decided once.
+- A version this process already tried (updated, restored or failed) is not
+  tried again until the app itself moves the tested version (`tried`).
+- The new copy is proved with `--version` before the pass calls it done. When
+  it does not start, the version the engine reported before is installed back;
+  when that does not start either, the pass says so plainly. Its probes and
+  installs take a probe slot on `engineStartGate`, and it shares
+  `claudeUpdatesInFlight` with the page's Update: one updater per executable.
+  `afterUpdate` forgets the snapshots and re-reads the engines, so Settings
+  shows the version that is really on disk.
+- A copy newer than the tested version is left alone: the app never takes a
+  person's engine down a version by itself. Native and Python engines (grok,
+  cursor, hermes) keep their driver's own installer, and an engine the lock
+  does not name is left to Settings' Install as before.
+- Covered by `server/engines/engine-tested-update.test.ts`,
+  `server/engines/engine-lock.test.ts` and the version cases of
+  `server/engines/engine-install.test.ts`.
+
 ## Engine memory guard (2026-10-19)
 
 A production organization server (5 GiB container) was OOM-killed four times on 2026-10-19:

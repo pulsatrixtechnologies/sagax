@@ -10,24 +10,28 @@
 // key, and the kinds themselves are found by stepping the same index.
 import type { DatabaseSync } from "node:sqlite";
 
+import { isOneSegment, UnsafeIdPathError } from "../store-id.ts";
+
 /** Each of these tables holds a thread's rows under `thread_id` (its key or an index on it). */
 const THREAD_TABLES = ["chat_followups", "messages", "thread_state", "thread_reads", "thread_keys"] as const;
 /** A thread's receipts of one kind: a range of the primary key (kind, key). */
-export const THREAD_RECEIPTS_DELETE = "DELETE FROM command_receipts WHERE kind = ? AND key >= ? AND key < ?";
+const THREAD_RECEIPTS_DELETE = "DELETE FROM command_receipts WHERE kind = ? AND key >= ? AND key < ?";
 
 /** Every receipt kind present, one step of the primary key each: never a scan of the table. */
 export function receiptKinds(db: DatabaseSync): string[] {
-  const next = db.prepare("SELECT kind FROM command_receipts WHERE kind > ? ORDER BY kind LIMIT 1");
+  const step = (from: "kind >= ?" | "kind > ?") => db.prepare(`SELECT kind FROM command_receipts WHERE ${from} ORDER BY kind LIMIT 1`);
+  const next = step("kind > ?");
   const kinds: string[] = [];
-  let row = db.prepare("SELECT kind FROM command_receipts ORDER BY kind LIMIT 1").get() as { kind: string } | undefined;
-  for (; row; row = next.get(row.kind) as { kind: string } | undefined) kinds.push(row.kind);
+  for (let row = step("kind >= ?").get("") as { kind: string } | undefined; row; row = next.get(row.kind) as { kind: string } | undefined) kinds.push(row.kind);
   return kinds;
 }
 
 /** Delete these threads' rows: messages (their search rows go with them, by
  * trigger), follow-ups, active leaf, read positions, key binding, and their
- * receipts keyed "<thread>:...". A key range, so no other thread's id matches. */
+ * receipts keyed "<thread>:...". A key range, so no other thread's id matches;
+ * an empty id, or one with a separator, throws before any row goes. */
 export function deleteThreadRows(db: DatabaseSync, threadIds: readonly string[]): void {
+  if (!threadIds.every(isOneSegment)) throw new UnsafeIdPathError();
   if (!threadIds.length) return;
   const tables = THREAD_TABLES.map((table) => db.prepare(`DELETE FROM ${table} WHERE thread_id = ?`));
   const receipts = db.prepare(THREAD_RECEIPTS_DELETE);

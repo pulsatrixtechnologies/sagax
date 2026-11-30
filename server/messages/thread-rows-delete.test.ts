@@ -3,11 +3,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
-import { closeMessageDb, deleteThreads, putCommandReceipt, readCommandReceipt } from "./message-db.ts";
-import { receiptKinds, THREAD_RECEIPTS_DELETE } from "./thread-rows-delete.ts";
+import { closeMessageDb, deleteThreads, putCommandReceipt, readCommandReceipt, writeThreadRead } from "./message-db.ts";
+import { receiptKinds } from "./thread-rows-delete.ts";
+
+/** The tables that grow with a server's history: a statement that scans one, once per thread, held a server for minutes. */
+const GROWING = /\bSCAN (command_receipts|messages|chat_followups|thread_state|thread_reads|thread_keys)\b/;
 
 describe("a thread's rows (#5949)", () => {
   beforeEach(() => {
@@ -16,15 +19,36 @@ describe("a thread's rows (#5949)", () => {
     mkdirSync(DATA_DIR, { recursive: true });
   });
 
-  it("deletes a thread's receipts by a range of the primary key, never a scan", () => {
+  it("runs only index lookups: every statement prepared to delete a thread, planned, never a scan", () => {
     putCommandReceipt("digest.append", "t1:turn-1", "{}", 1);
+    putCommandReceipt("agent.send_prompt", "person:ana|s-1", "{}", 1);
+    writeThreadRead("t1", "person:ana", "m-1", 1);
+    // the statements prepared while deleteThreads runs, on its own connection (a fresh one: nothing cached)
+    closeMessageDb();
+    readCommandReceipt("digest.append", "t1:turn-1");
+    const prepared: string[] = [];
+    const prepare = DatabaseSync.prototype.prepare;
+    const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (this: DatabaseSync, sql: string) {
+      prepared.push(sql);
+      return prepare.call(this, sql);
+    });
+    try {
+      deleteThreads(["t1"]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(readCommandReceipt("digest.append", "t1:turn-1")).toBeNull();
     closeMessageDb();
     const db = new DatabaseSync(join(DATA_DIR, "messages.db"));
     try {
-      const plan = (db.prepare(`EXPLAIN QUERY PLAN ${THREAD_RECEIPTS_DELETE}`).all("digest.append", "t1:", "t1;") as Array<{ detail: string }>)
-        .map((row) => row.detail).join("; ");
-      expect(plan).toMatch(/^SEARCH command_receipts USING (COVERING )?INDEX sqlite_autoindex_command_receipts_1 \(kind=\? AND key>\? AND key<\?\)/);
-      expect(plan).not.toMatch(/SCAN/);
+      const plans = prepared.filter((sql) => /^\s*(DELETE|SELECT|UPDATE)\b/i.test(sql)).map((sql) => ({
+        sql,
+        plan: (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>).map((row) => row.detail).join("; "),
+      }));
+      const receipts = plans.filter(({ sql }) => /DELETE FROM command_receipts/i.test(sql));
+      expect(receipts).not.toEqual([]);
+      for (const { plan } of receipts) expect(plan).toMatch(/^SEARCH command_receipts USING (COVERING )?INDEX sqlite_autoindex_command_receipts_1 \(kind=\? AND key>\? AND key<\?\)/);
+      for (const { sql, plan } of plans) expect(plan, sql).not.toMatch(GROWING);
     } finally {
       db.close();
     }

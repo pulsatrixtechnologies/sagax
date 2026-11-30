@@ -76,14 +76,39 @@ export function expireCommandReceipts(kind: string, ttlMs: number, now: () => nu
   return purgeCommandReceipts(kind, now() - ttlMs);
 }
 
+const sendReceiptThread = (result: unknown): string | null => {
+  const threadId = (result as { thread_id?: unknown } | null)?.thread_id;
+  return typeof threadId === "string" ? threadId : null;
+};
+
 /** Erase pending and final send receipts inside the conversation deletion
- * transaction: one thread, or a batch of them in one pass (#5949). */
-export function forgetConversationSendReceipts(threadIds: string | ReadonlySet<string>): number {
+ * transaction: one thread, or a batch of them in one pass (#5949). With
+ * `known` (conversationSendReceipts, read once for a whole bot), only the
+ * keys it lists for them go: no read of the kind. */
+export function forgetConversationSendReceipts(threadIds: string | ReadonlySet<string>, known?: ReadonlyMap<string, readonly string[]>): number {
   const gone = typeof threadIds === "string" ? new Set([threadIds]) : threadIds;
+  if (known) {
+    const keys = [...gone].flatMap((threadId) => known.get(threadId) ?? []);
+    for (const key of keys) deleteCommandReceipt("agent.send_prompt", key);
+    return keys.length;
+  }
   return dropCommandReceiptsWhere("agent.send_prompt", (_key, result) => {
-    const threadId = (result as { thread_id?: unknown } | null)?.thread_id;
-    return typeof threadId === "string" && gone.has(threadId);
+    const threadId = sendReceiptThread(result);
+    return threadId !== null && gone.has(threadId);
   });
+}
+
+/** #5949: the keys of these conversations' send receipts, by conversation, in
+ * one read of the kind. A bot's deletion reads them once for all its
+ * conversations and each slice drops its own inside its transaction, never
+ * a read of every receipt per slice. */
+export function conversationSendReceipts(threadIds: ReadonlySet<string>): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const { key, result } of commandReceiptsOf("agent.send_prompt")) {
+    const threadId = sendReceiptThread(JSON.parse(result));
+    if (threadId !== null && threadIds.has(threadId)) found.set(threadId, [...(found.get(threadId) ?? []), key]);
+  }
+  return found;
 }
 
 export function forgetCallerSendReceipts(person: string, botIds: ReadonlySet<string>): number {

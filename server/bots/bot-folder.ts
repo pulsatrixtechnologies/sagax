@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
+import { idPathInside } from "../store-id.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 
 export const BOTS_DIR = join(DATA_DIR, "bots");
@@ -79,9 +80,11 @@ export function checkSoulDrift(botId: string, soul: string, hash: string): SoulD
   try { return readSoulDrift(botId, soul, hash); } catch { return { drift: false }; }
 }
 
+/** Throws, before anything is removed, for an id that could name BOTS_DIR or above it (#5949). */
 export function removeBotFolder(botId: string): void {
+  const folder = idPathInside(BOTS_DIR, botId, botFolder(botId));
   try {
-    rmSync(botFolder(botId), { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   } catch {}
 }
 

@@ -18,7 +18,7 @@ import { routinesAfterThreadsDeleted } from "../routines/routine-threads-deleted
 import { RoutineManager } from "../routines/routines.ts";
 import { Store, type BotRecord, type StoreChange, type TaskRecord } from "../store.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
-import { notePendingBotDeletion, pendingBotDeletions } from "./bot-deletion.ts";
+import { eraseInSlices, notePendingBotDeletion, pendingBotDeletions, SLICE_BUDGET_MS } from "./bot-deletion.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 /** The longest the event loop may be held while one bot is deleted, on this data. */
@@ -33,7 +33,7 @@ const HISTORY_RECEIPTS = 150_000;
  * (the routine store keeps 2,000), each reporting into one of the first fifty
  * conversations of its bot. Around them, the receipts of 150,000 turns of
  * earlier conversations: a server with a long history. */
-function bigBots(threads: number) {
+function bigBots(threads: number, sendHistory = 0) {
   const store = new Store(selection);
   const helper = store.createBot({ name: "Helper" }, { seedMessages: false });
   const other = store.createBot({ name: "Other" }, { seedMessages: false });
@@ -69,6 +69,9 @@ function bigBots(threads: number) {
   raw.exec("BEGIN");
   const receipt = raw.prepare("INSERT INTO command_receipts(kind, key, at, result) VALUES (?, ?, 1, '{\"ok\":true}')");
   for (let i = 0; i < HISTORY_RECEIPTS; i++) receipt.run(["digest.append", "digest.files", "hook.ingest", "compaction.append"][i % 4]!, `past-${Math.floor(i / 12)}:turn-${i % 12}`);
+  // the send_prompt receipts of earlier conversations, read whole to find a deleted conversation's own
+  const send = raw.prepare("INSERT INTO command_receipts(kind, key, at, result) VALUES ('agent.send_prompt', ?, 1, ?)");
+  for (let i = 0; i < sendHistory; i++) send.run(`person:ana|past-${i}`, JSON.stringify({ thread_id: `past-${i}`, state: "done" }));
   raw.exec("COMMIT");
   raw.close();
   const file = join(DATA_DIR, "routines.json");
@@ -164,6 +167,41 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     expect(routines.routineRequestReceipt("request-o")).not.toBeNull();
     expect(pendingBotDeletions()).toEqual([]);
   }, 180_000);
+
+  it("does not fall to one conversation a slice when every slice has a fixed cost (50,000 send receipts)", async () => {
+    // the shape of the review of #5958: 401 conversations, 50,000 send_prompt receipts on the server
+    const threads = 400;
+    const { store, helper, changes } = bigBots(threads, 50_000);
+    const started = performance.now();
+    const longest = await longestBlockMs(() => store.deleteBotInSlices(helper.id));
+    const took = performance.now() - started;
+    const batches = changes.filter((change) => change.type === "threads.deleted").length;
+    console.log(`[#5949] deleted a bot with ${threads + 1} conversations among 50,000 send receipts in ${Math.round(took)} ms, ${batches} slices, longest block ${Math.round(longest)} ms`);
+    expect(longest).toBeLessThan(LONGEST_BLOCK_MS);
+    expect(took).toBeLessThan(5_000);
+    expect(batches).toBeLessThan(40);
+    expect(rowsOf("h")).toEqual({ messages: 0, receipts: 0, sendReceipts: 0, followups: 0, reads: 0, leaves: 0 });
+    // the other conversations' send receipts stay
+    mdb.closeMessageDb();
+    const db = new DatabaseSync(join(DATA_DIR, "messages.db"));
+    try {
+      expect(Number((db.prepare("SELECT count(*) AS n FROM command_receipts WHERE kind = 'agent.send_prompt' AND key LIKE 'person:ana|past-%'").get() as { n: number }).n)).toBe(50_000);
+    } finally {
+      db.close();
+    }
+  }, 120_000);
+
+  it("sizes a slice on the cost of one conversation, whatever every slice costs on top", async () => {
+    const ids = Array.from({ length: 401 }, (_, i) => `t-${i}`);
+    const slices: number[] = [];
+    const spin = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;) { /* a slice's work */ } };
+    // 60 ms every slice pays whatever its size (more than the budget alone), 0.1 ms a conversation
+    await eraseInSlices(ids, (slice) => { slices.push(slice.length); spin(60 + slice.length * 0.1); });
+    expect(slices.reduce((sum, size) => sum + size, 0)).toBe(ids.length);
+    expect(slices.length).toBeLessThan(20);
+    // the part a slice's size decides stays within the budget
+    expect(Math.max(...slices) * 0.1).toBeLessThanOrEqual(SLICE_BUDGET_MS);
+  });
 
   it("finishes at the next start a deletion that stopped in the middle", async () => {
     const threads = 300;

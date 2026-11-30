@@ -1,0 +1,83 @@
+# Masks private details in the text published here (#5911): issues, pull
+# requests, reviews and comments, on creation and on edit, by a person, a bot or
+# an app. scripts/ci/leak-guard.py holds the generic patterns; the private words
+# and patterns come from the FORBIDDEN_TERMS and LEAK_GUARD_TERMS secrets
+# (term-guard format), never from this repository.
+#
+# Two passes:
+# - on each event (`mask`). An event made with a workflow's own GITHUB_TOKEN
+#   starts no workflow, so scripts/testing/known-failures.mjs masks the
+#   regression issues it opens itself;
+# - every 30 minutes (`sweep`), over the last two hours, in the default branch's
+#   context with a write token: it fixes what an event cannot (a review or review
+#   comment on a pull request from a fork gets a read-only token) and what a
+#   missed run left.
+#
+# The job checks out the DEFAULT branch (trusted) for the scripts only, never code
+# from a pull request, does not persist credentials, and reads the event only as
+# data. Edits made with this workflow's token do not trigger it again.
+name: leak-guard
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  pull_request_target:
+    types: [opened, edited]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: leak-guard-${{ github.event_name == 'schedule' && 'sweep' || github.event_name == 'workflow_dispatch' && 'sweep' || format('{0}-{1}', github.event.issue.number || github.event.pull_request.number, github.event.comment.id || github.event.review.id || 'text') }}
+  cancel-in-progress: false
+
+jobs:
+  mask:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.actor != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the default branch (trusted scripts only)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci/term-guard.py
+            scripts/ci/leak-guard.py
+          sparse-checkout-cone-mode: false
+
+      - name: Mask terms in the logs
+        env:
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          LEAK_GUARD_TERMS: ${{ secrets.LEAK_GUARD_TERMS }}
+        run: |
+          printf '%s\n%s\n' "$FORBIDDEN_TERMS" "$LEAK_GUARD_TERMS" | while IFS= read -r t; do
+            t="$(printf '%s' "$t" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            [ -n "$t" ] && echo "::add-mask::$t"
+          done
+          true
+
+      - name: Mask private details
+        env:
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          LEAK_GUARD_TERMS: ${{ secrets.LEAK_GUARD_TERMS }}
+          GH_TOKEN: ${{ github.token }}
+          SWEEP: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ "$SWEEP" = "true" ]; then
+            python3 scripts/ci/leak-guard.py --sweep
+          else
+            python3 scripts/ci/leak-guard.py
+          fi

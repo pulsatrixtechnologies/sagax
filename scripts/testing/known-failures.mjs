@@ -81,6 +81,105 @@ export function extractResults(report, root, exitCode) {
   return results;
 }
 
+// Private details never reach a public regression issue (#5911). The regression
+// issues are written with the workflow's GITHUB_TOKEN, which starts no workflow,
+// so leak-guard.yml cannot fix them afterwards: every title and body this file
+// sends to an issue goes through maskPrivateDetails in `github` below. The
+// patterns are scripts/ci/leak-guard.py's (a parity test runs both on the same
+// cases); the private words and patterns come from the FORBIDDEN_TERMS and
+// LEAK_GUARD_TERMS secrets (term-guard format) in the step's environment. The
+// `<!-- known-failures... -->` markers stay exact: they find an issue again.
+const KEEP_MARKER = /<!-- known-failures(?:-run|: (?:(?!<!-- known-failures).)*?) -->/g;
+// The placeholders written here are never masked again (a private word that a
+// placeholder contains would make each pass rewrite the text once more).
+const KEEP_ALL = new RegExp(`${KEEP_MARKER.source}|\\[(?:address|tailnet-host|home|email|redacted)\\]`, "g");
+const PRIVATE_V4 = "10(?:\\.\\d{1,3}){3}|192\\.168(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}";
+const FILE_EXT = "(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)";
+const NOT_A_NAME = "(?![Ss]hared\\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\\d+)?\\b|\\[)";
+const NAME = "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff/\\\\:*?\"<>|[\\]`'(),;]+";
+const HOME = new RegExp(
+  `(?:\\\\?/|%2[Ff])(?:Users|home)(?:\\\\?/|%2[Ff])${NOT_A_NAME}${NAME}` +
+    `|(?:[A-Za-z]:(?:\\\\+|/)|(?<!\\\\)\\\\+)[Uu][Ss][Ee][Rr][Ss](?:\\\\+|/)${NOT_A_NAME}(?:[^\\\\/:*?"<>|\\r\\n]{1,40}(?=[\\\\/*?"<>|'\`),;\\]}\\r\\n]|:(?![\\\\/])|(?<![^A-Za-z0-9\\u00c0-\\u024f][A-Za-z]):|[^A-Za-z0-9\\u00c0-\\u024f\\ud800-\\udfff\\\\/:*?"<>|\\r\\n]+[A-Za-z]:[\\\\/]|$)|${NAME})`,
+  "g",
+);
+const PRIVATE_DETAILS = [
+  [new RegExp(`(?<![\\w.])(?:${PRIVATE_V4})(?:/\\d{1,2})?(?![\\w]|\\.\\d)`, "g"), (m) => (m.includes("/") && m.split("/")[0].endsWith(".0") ? m : "[address]")],
+  [/\bfd7a:115c:a1e0:[0-9a-f:]{4,}/gi, "[address]"],
+  [/(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b/gi, "[tailnet-host]"],
+  [HOME, "[home]"],
+  [new RegExp(`(?<![\\w.+%\\u00c0-\\u024f-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\\u00c0-\\u024f-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
+];
+
+/** The secret terms, term-guard's way: plain terms longest first, then `re:`
+ * patterns. Read once per secret text, so a refused pattern is said once. */
+const termCache = new Map();
+function privateTerms(env) {
+  const key = `${env.FORBIDDEN_TERMS ?? ""}\n${env.LEAK_GUARD_TERMS ?? ""}`;
+  if (!termCache.has(key)) termCache.set(key, readTerms(env));
+  return termCache.get(key);
+}
+
+function readTerms(env) {
+  const plain = new Set();
+  const patterns = [];
+  let bad = 0;
+  for (const raw of `${env.FORBIDDEN_TERMS ?? ""}\n${env.LEAK_GUARD_TERMS ?? ""}`.split(/\r?\n/)) {
+    const term = raw.trim();
+    if (!term || term.startsWith("#")) continue;
+    if (term.toLowerCase().startsWith("re:")) {
+      try {
+        patterns.push(new RegExp(term.slice(3).trim(), "gi"));
+      } catch {
+        bad += 1;
+      }
+    } else plain.add(term.toLowerCase());
+  }
+  if (bad) console.warn(`::warning::${bad} pattern(s) of the term secrets could not be compiled and were skipped.`);
+  const escaped = [...plain].sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0)).map((t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"));
+  return [...escaped, ...patterns];
+}
+
+/** `fix` applied to the text between the matches of `keep`, which stay as they are. */
+function outside(keep, text, fix) {
+  let out = "";
+  let last = 0;
+  for (const m of text.matchAll(keep)) {
+    out += fix(text.slice(last, m.index)) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + fix(text.slice(last));
+}
+
+function maskGeneric(text) {
+  let out = text;
+  for (const [rx, place] of PRIVATE_DETAILS) out = out.replace(rx, place);
+  return out;
+}
+
+/** `text` with private details masked, for a public issue; masking the result
+ * again changes nothing. @param {string} text */
+export function maskPrivateDetails(text, env = process.env) {
+  const terms = privateTerms(env);
+  let out = String(text ?? "");
+  // A detail glued to a term (10.1.2.3widget) shows once the term is masked.
+  for (let pass = 0; pass < 4; pass += 1) {
+    let next = outside(KEEP_MARKER, out, maskGeneric);
+    for (const rx of terms) next = outside(KEEP_ALL, next, (part) => part.replace(rx, "[redacted]"));
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/** A title and body bound for a public issue or comment, masked. */
+function publicPayload(method, path, body) {
+  if (!body || (method !== "POST" && method !== "PATCH") || !/\/issues(?:\/|$)/.test(path)) return body;
+  const out = { ...body };
+  if (typeof out.title === "string") out.title = maskPrivateDetails(out.title);
+  if (typeof out.body === "string") out.body = maskPrivateDetails(out.body);
+  return out;
+}
+
 /** The first lines of a failure's error, short enough for an issue. */
 function failureMessage(state, text) {
   if (state !== "fail") return {};
@@ -343,6 +442,7 @@ const GITHUB_RETRY_MS = 1_000;
  * and died with "other side closed" (#4315). A network error or a 5xx answer
  * is tried again, GITHUB_ATTEMPTS times in all, after a short wait. */
 export async function github(fetchImpl, apiUrl, token, method, path, body, { attempts = GITHUB_ATTEMPTS, retryMs = GITHUB_RETRY_MS } = {}) {
+  body = publicPayload(method, path, body);
   for (let attempt = 1; ; attempt += 1) {
     let response;
     try {

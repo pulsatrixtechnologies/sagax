@@ -3,6 +3,7 @@
 import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
+import { personSignInState } from "../routes/me-engines.ts";
 export type Host = Record<string, any>;
 
 export function createInstancesForViewer(getHost: () => Host): any {
@@ -44,9 +45,17 @@ async function instancesForViewer(person: string | null) {
     : instance);
   const served = host.overlayModelServers(keyed, await host.piModelServersForViewer(person).catch(() => []));
   // #4376: the name the person gave one of their accounts, wherever it shows to them
+  // M-20261129-085: the server's own sign-in serves no turn here
+  // (engine-credentials.ts): an engine's sign-in state is the person's own
+  // verdict, the one GET /api/me/engines words, so Providers and the model
+  // menu never disagree (a manager reads `authenticated`; a member's copy drops it)
+  const entries = person && host.myEngineAccess ? host.registry.entries() : [];
   return host.desktopLocalModels.overlay(served, person).map((instance) => {
     const own = host.accountNames?.get(person, instance.instanceId);
-    return own ? { ...instance, displayName: own } : instance;
+    const entry = entries.find((candidate) => candidate.instanceId === instance.instanceId);
+    const authenticated = entry ? personSignInState(host.myEngineAccess(person, entry)) : undefined;
+    const named = own ? { ...instance, displayName: own } : instance;
+    return authenticated === undefined ? named : { ...named, snapshot: { ...named.snapshot, authenticated } };
   });
 
 }

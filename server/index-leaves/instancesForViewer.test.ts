@@ -50,3 +50,53 @@ describe("instancesForViewer account names (#4376)", () => {
     expect((await instancesForViewer("pr_bob")).map((entry: { displayName: string }) => entry.displayName)).toEqual(["Codex", "Claude"]);
   });
 });
+
+// M-20261129-085: a manager's list carried the server's own sign-in
+// (signed out) while their own accounts were connected: the model menu said
+// "Sign-in required" and Settings > Providers said "Connected".
+describe("instancesForViewer sign-in state (M-20261129-085)", () => {
+  const host = (identity: "perspicax" | "solo", turns: Record<string, { supported: boolean; myTurns: string }>) => ({
+    IDENTITY: { kind: identity },
+    providerAccountOwner: () => null,
+    describeInstances: async () => [
+      { instanceId: "claude", displayName: "Claude", snapshot: { state: "available", authenticated: false } },
+      { instanceId: "claude-2", displayName: "Claude 2", snapshot: { state: "available", authenticated: false } },
+      { instanceId: "codex", displayName: "Codex", snapshot: { state: "available", authenticated: true } },
+      { instanceId: "openai-key", displayName: "OpenAI", snapshot: { state: "available", authenticated: false } },
+    ],
+    refusedModelsFor: () => [],
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    compatServerVisible: () => true,
+    orgOfferedEngines: (instances: unknown[]) => instances,
+    piKeyProviders: { forViewer: () => [] },
+    overlayModelServers: (instances: unknown[]) => instances,
+    piModelServersForViewer: async () => [],
+    desktopLocalModels: { overlay: (instances: unknown[]) => instances },
+    registry: { entries: () => Object.keys(turns).map((instanceId) => ({ instanceId })) },
+    myEngineAccess: (_person: string, entry: { instanceId: string }) => turns[entry.instanceId],
+  });
+  const states = async (identity: "perspicax" | "solo", person: string | null) => {
+    const list = await createInstancesForViewer(() => host(identity, {
+      claude: { supported: true, myTurns: "subscription" },
+      "claude-2": { supported: true, myTurns: "key" },
+      codex: { supported: true, myTurns: "none" },
+      "openai-key": { supported: false, myTurns: "none" },
+    }))(person);
+    return Object.fromEntries(list.map((entry: { instanceId: string; snapshot: { authenticated?: boolean } }) => [entry.instanceId, entry.snapshot.authenticated]));
+  };
+
+  it("answers a person with their own access on an organization server, never the server's own sign-in", async () => {
+    expect(await states("perspicax", "pr_alice")).toEqual({
+      // their sign-in, or their key, pays: connected although the server's own is not
+      claude: true, "claude-2": true,
+      // nothing of theirs pays: signed out although the server's own is signed in
+      codex: false,
+      // a key engine with no key: no sign-in to speak of, the engine's answer stands
+      "openai-key": false,
+    });
+  });
+
+  it("leaves a solo server's own sign-in as it is", async () => {
+    expect(await states("solo", null)).toEqual({ claude: false, "claude-2": false, codex: true, "openai-key": false });
+  });
+});

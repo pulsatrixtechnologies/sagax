@@ -190,3 +190,52 @@ describe("a person's Claude accounts in the menu (M-20261119-015)", () => {
     expect(section(menuSections, "openai").rows.every((row) => row.account === undefined && row.badge === undefined)).toBe(true);
   });
 });
+
+// M-20261129-085: "Sign-in required" on the Models page and the model menu
+// while Settings > Providers said the person's accounts were connected. The
+// note read the server's own sign-in; it now reads the person's own access.
+describe("sign-in required has one source: the person's own accounts (M-20261129-085)", () => {
+  const signedOutOnServer = (instance: InstanceInfo): InstanceInfo => ({ ...instance, snapshot: { state: "available", authenticated: false } } as InstanceInfo);
+  const mine = (instanceId: string, driver: string, signedIn: boolean) => ({
+    instanceId, driver, displayName: instanceId, installed: true,
+    subscription: { supported: true, signedIn }, myKey: false, orgKey: false,
+    myTurns: signedIn ? "subscription" as const : "none" as const,
+  });
+  const claudeC = engine("claude-c", "claudeAgent", "Team", claudeModels);
+  const accounts = [claudeA, claudeB, claudeC, codex].map(signedOutOnServer);
+  const org = (myEngines: ReturnType<typeof mine>[]): ModelPickerSectionsInput => ({
+    ...input(accounts, { instanceId: "claude-a", model: "claude-sonnet-5" }),
+    orgMode: true, health: { orgMode: true, myEngines }, myEngines,
+  });
+
+  it("three connected Claude accounts and a connected OpenAI one: no note, whatever the server's own sign-in says", () => {
+    const { menuSections } = buildModelPickerSections(org([
+      mine("claude-a", "claudeAgent", true), mine("claude-b", "claudeAgent", true), mine("claude-c", "claudeAgent", true), mine("codex", "codex", true),
+    ]));
+    expect(section(menuSections, "anthropic").note).toBeUndefined();
+    expect(section(menuSections, "openai").note).toBeUndefined();
+    expect(section(menuSections, "anthropic").accounts?.some((account) => account.state)).toBe(false);
+    expect(section(menuSections, "anthropic").rows.map((row) => row.label)).toEqual(["Claude Sonnet 5", "Claude Opus 5"]);
+  });
+
+  it("one connected account of the three is enough: the provider is connected, the others say they are signed out", () => {
+    const { menuSections } = buildModelPickerSections(org([
+      mine("claude-a", "claudeAgent", true), mine("claude-b", "claudeAgent", false), mine("claude-c", "claudeAgent", false), mine("codex", "codex", true),
+    ]));
+    expect(section(menuSections, "anthropic").note).toBeUndefined();
+  });
+
+  it("no connected account: the note is there", () => {
+    const { menuSections } = buildModelPickerSections(org([
+      mine("claude-a", "claudeAgent", false), mine("claude-b", "claudeAgent", false), mine("claude-c", "claudeAgent", false), mine("codex", "codex", false),
+    ]));
+    // the bot's own engine stays listed, with its state
+    expect(section(menuSections, "anthropic").note).toBe("Sign-in required");
+    expect(section(menuSections, "anthropic").accounts?.[0]?.state).toBe("Signed out");
+  });
+
+  it("a solo server still reads the engine's own sign-in", () => {
+    const { menuSections } = buildModelPickerSections(input([signedOutOnServer(claudeA)], { instanceId: "claude-a", model: "claude-sonnet-5" }));
+    expect(section(menuSections, "anthropic").note).toBe("Sign-in required");
+  });
+});

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MyEngine } from "@/lib/perspicax-org";
 import type { InstanceInfo } from "@/state/store";
-import { HEALTH_TTL_MS, engineRuns, modelUsable, refreshModelHealth, resetModelHealthClock, startingModel, usableModels } from "./model-health";
+import { HEALTH_TTL_MS, engineRuns, modelUsable, refreshModelHealth, resetModelHealthClock, signInRequired, startingModel, usableModels } from "./model-health";
 
 const solo = { orgMode: false };
 const engine = (instanceId: string, extra: Partial<InstanceInfo> = {}, snapshot: Partial<InstanceInfo["snapshot"]> = {}): InstanceInfo => ({
@@ -104,5 +104,42 @@ describe("the background check", () => {
 
   it("swallows a failed check: the list on hand stays", async () => {
     await expect(refreshModelHealth(() => Promise.reject(new Error("offline")), 10 * HEALTH_TTL_MS)).resolves.toBeUndefined();
+  });
+});
+
+// M-20261129-085: the Models page said "Sign-in required" for Claude and
+// OpenAI while the person's three Claude accounts were connected: it read the
+// server's own sign-in, which serves no turn on an organization server.
+describe("sign-in required, one source (M-20261129-085)", () => {
+  const account = (instanceId: string, signedIn: boolean): MyEngine => ({
+    instanceId, driver: "claudeAgent", displayName: instanceId, installed: true,
+    subscription: { supported: true, signedIn }, myKey: false, orgKey: false, myTurns: signedIn ? "subscription" : "none",
+  });
+  const claude = (instanceId: string) => engine(instanceId, { driverKind: "claudeAgent", access: "subscription" }, { authenticated: false });
+  const three = [claude("claude"), claude("claude-2"), claude("claude-3")];
+
+  it("three connected accounts, the server's own sign-in missing: nothing asks for a sign-in and Auto starts on Claude", () => {
+    const context = { orgMode: true, myEngines: three.map((instance) => account(instance.instanceId, true)) };
+    expect(three.map((instance) => signInRequired(instance, context))).toEqual([false, false, false]);
+    expect(usableModels(three, context).map((row) => row.instance.instanceId)).toContain("claude");
+    expect(startingModel({ instanceId: "gone", model: "gone" }, three, context)).toEqual({ kind: "auto", selection: { instanceId: "claude", model: "claude-big", auto: true } });
+  });
+
+  it("no connected account: every one asks for a sign-in, and none is usable", () => {
+    const context = { orgMode: true, myEngines: three.map((instance) => account(instance.instanceId, false)) };
+    expect(three.map((instance) => signInRequired(instance, context))).toEqual([true, true, true]);
+    expect(usableModels(three, context)).toEqual([]);
+  });
+
+  it("an expired sign-in asks again; a key of theirs or the organization's does not", () => {
+    const expired: MyEngine = { ...account("claude", true), subscription: { supported: true, signedIn: true, expired: true }, myTurns: "expired" };
+    expect(signInRequired(three[0], { orgMode: true, myEngines: [expired] })).toBe(true);
+    expect(signInRequired(three[0], { orgMode: true, myEngines: [{ ...account("claude", false), orgKey: true, myTurns: "org-key" }] })).toBe(false);
+  });
+
+  it("makes no claim while the person's engines load, and reads the engine itself on a solo server", () => {
+    expect(signInRequired(three[0], { orgMode: true, myEngines: null })).toBe(false);
+    expect(signInRequired(three[0], solo)).toBe(true);
+    expect(signInRequired(engine("claude"), solo)).toBe(false);
   });
 });

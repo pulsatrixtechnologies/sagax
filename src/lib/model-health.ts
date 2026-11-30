@@ -16,6 +16,7 @@
 // organization server a connected engine), and, for a local model, the
 // engine can run it. A signed-out engine keeps its local models.
 import { isModelServerOption } from "../../shared/model-server-option";
+import { needsSignIn } from "@/lib/engine-sign-in";
 import { orgEngineState } from "@/lib/model-payers";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { localModelRows, localRowUnavailable } from "@/lib/local-models";
@@ -41,6 +42,24 @@ export function engineRuns(instance: InstanceInfo, context: HealthContext): bool
   return !engine || orgEngineState(engine) === "connected";
 }
 
+/** The engine's own answer: installed, and its sign-in is missing (the one
+ * rule of lib/engine-sign-in.ts). A solo server's sign-in is the person's; on
+ * an organization server ask `signInRequired`, never this alone. */
+export const engineSignedOut: (instance: InstanceInfo | undefined) => boolean = needsSignIn;
+
+/** M-20261129-085: "Sign-in required" has one source. On an organization
+ * server it is the person's own access to the engine (GET /api/me/engines,
+ * what Settings > Providers says): connected as soon as one of their
+ * accounts, their key or the organization's key given to them pays, whatever
+ * the server's own sign-in says (it serves no turn there). Their engines
+ * not loaded yet, or an engine their list does not carry: no claim. */
+export function signInRequired(instance: InstanceInfo | undefined, context: HealthContext): boolean {
+  if (!instance) return false;
+  if (!context.orgMode) return engineSignedOut(instance);
+  const engine = context.myEngines?.find((candidate) => candidate.instanceId === instance.instanceId);
+  return engine !== undefined && orgEngineState(engine) === "signInRequired";
+}
+
 function isLocalOption(option: Option, orgMode: boolean, localIds: ReadonlySet<string>): boolean {
   return localIds.has(option.id) || Boolean(option.custom && option.id.includes("::") && !orgMode);
 }
@@ -64,7 +83,7 @@ export function modelUsable(instance: InstanceInfo, modelId: string, context: He
   }
   // a cloud model needs a sign-in or a key (an organization's connected
   // engine pays with the person's or the organization's credentials)
-  return context.orgMode || instance.snapshot.authenticated !== false;
+  return !signInRequired(instance, context);
 }
 
 /** Every usable model, engines in the server's order, each engine's

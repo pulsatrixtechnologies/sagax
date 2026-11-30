@@ -253,10 +253,10 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         (phase == "planning" || phase == "agents") && busy && !agents.isEmpty
     }
 
-    /// How long the team thought, in seconds.
-    public func thoughtSeconds(now: Double, running: Bool) -> Int {
+    /// How long the team thought, in milliseconds (worded by `ParallelCardState.elapsed(ms:)`).
+    public func thoughtMs(now: Double, running: Bool) -> Double {
         let end = thoughtEndedAt ?? (running ? now : updatedAt)
-        return Swift.max(0, Int(((end - startedAt) / 1000).rounded()))
+        return Swift.max(0, end - startedAt)
     }
 }
 

@@ -681,22 +681,6 @@
         }
       }
     },
-    "%llds": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%llds"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld s"
-          }
-        }
-      }
-    },
     "Stopped after %@": {
       "localizations": {
         "en": {

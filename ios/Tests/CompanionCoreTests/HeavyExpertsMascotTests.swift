@@ -7,6 +7,7 @@
 // sources, as BotProfileAppearanceRowTests and ModeMenuCascadeLayoutTests do.
 import Foundation
 import XCTest
+@testable import CompanionCore
 
 final class HeavyExpertsMascotTests: XCTestCase {
     private func source(_ path: String) throws -> String {
@@ -111,7 +112,7 @@ final class HeavyExpertsMascotTests: XCTestCase {
         XCTAssertEqual(pile.components(separatedBy: "pileRow {").count - 1, 2, "the discs and the avatars share one row")
         // the avatars pile at the step the division's cells end at, so the swap from cells to avatars never moves them
         XCTAssertTrue(row.contains("HStack(spacing: CGFloat(divisionGeometry(Double(heavyAvatarSize)).stack) - heavyAvatarSize)"))
-        XCTAssertFalse(row.contains("HStack(spacing: -6)"), "-6 of 18 is not the desktop's 6 of 22")
+        XCTAssertFalse(row.contains("HStack(spacing: -6)"), "-6 of 22 is not the step the cells end at")
     }
 
     func testTheHeaderAndThePreviewSayTheDesktopsWordsInEnglishAndFrench() throws {
@@ -142,16 +143,35 @@ final class HeavyExpertsMascotTests: XCTestCase {
         }
         // the desktop's placeholders as the phone's catalog writes them
         let round = [("{round}", "%1$lld"), ("{max}", "%2$lld"), ("{elapsed}", "%3$@")]
+        let elapsedOnly = [("{elapsed}", "%@")]
         let pairs: [(desktop: String, phone: String, placeholders: [(String, String)])] = [
             ("heavy.runningPropose", "Experts proposing · round %lld of %lld · %@", round),
             ("heavy.runningCritique", "Experts critiquing · round %lld of %lld · %@", round),
             ("heavy.runningRound", "Experts thinking · round %lld of %lld · %@", round),
+            ("heavy.running", "Experts thinking · %@", elapsedOnly),
+            ("heavy.thought", "Thought for %@", elapsedOnly),
+            ("heavy.stopped", "Stopped after %@", elapsedOnly),
+            ("heavy.planning", "Leader picking the team · %@", elapsedOnly),
+            ("heavy.agent.failedPreview", "%@ · %@", [("{status}", "%@"), ("{said}", "%@")]),
             ("heavy.agent.working", "heavy.agent.working", []),
             ("heavy.agent.failed", "Did not finish", []),
             ("heavy.agent.timeout", "No answer in time", []),
             ("heavy.agent.nothing", "Nothing written", []),
             ("heavy.agent.stopped", "Stopped", []),
         ]
+        // the elapsed time is the desktop's formatElapsed in every language: rounds down, "1m 35s", never "26 s"
+        XCTAssertEqual(ParallelCardState.elapsed(ms: 25_600), "25s")
+        XCTAssertEqual(ParallelCardState.elapsed(ms: 95_000), "1m 35s")
+        XCTAssertNil(catalog["%llds"], "no second, rounded and spaced in French, beside the desktop's")
+        let rowSource = try source("App/Features/Chat/HeavyTeamRowView.swift")
+        XCTAssertFalse(rowSource.contains("thoughtSeconds"))
+        XCTAssertTrue(rowSource.contains("ParallelCardState.elapsed(ms: line.thoughtMs("))
+        XCTAssertTrue(rowSource.contains("ParallelCardState.elapsed(ms: step.at - line.startedAt)"))
+        // the desktop's sizes: 13 px header, gap-2, 22 px pile, w-[132px] names
+        XCTAssertTrue(rowSource.contains("private let heavyAvatarSize: CGFloat = 22"))
+        XCTAssertTrue(rowSource.contains("HStack(spacing: 8) {\n                        if running"))
+        XCTAssertTrue(rowSource.contains(".font(.footnote)\n                    .contentShape"))
+        XCTAssertEqual(rowSource.components(separatedBy: "width: 132, alignment: .leading").count - 1, 2)
         for language in ["en", "fr"] {
             let words = try desktop(language)
             for pair in pairs {

@@ -12,8 +12,9 @@ import XCTest
 @testable import CompanionCore
 
 final class HeavyDivisionPaintTests: XCTestCase {
-    /// The phone's row avatar, 18 pt.
-    private let size = 18.0
+    /// The phone's row avatar, 22 pt (the desktop's 22 px).
+    private let size = 22.0
+    private let half = 11.0
     /// A body in the engine's 0..100 box, its eyes a little above its middle.
     private let body = DivisionBody(centre: CGPoint(x: 50, y: 50), span: 84, eyeCentre: CGPoint(x: 50, y: 45))
 
@@ -23,7 +24,7 @@ final class HeavyDivisionPaintTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    private func paint(x: Double = 9, r: Double = 9, face: Double = 1, tint: Double = 1, failed: Bool = false,
+    private func paint(x: Double = 11, r: Double = 11, face: Double = 1, tint: Double = 1, failed: Bool = false,
                        shaded: Bool = false, alive: Bool = false, seconds: Double = 0, phase: Double = 0) -> DivisionCellPaint {
         HeavyDivisionPaint.cell(x: x, r: r, face: face, tint: tint, phase: phase, failed: failed, shaded: shaded,
                                 alive: alive, seconds: seconds, size: size, body: body)
@@ -33,11 +34,11 @@ final class HeavyDivisionPaintTests: XCTestCase {
 
     func testTheEyesCloseTowardTheirMiddleInsideTheCell() {
         let cell = paint(face: 0.5)
-        let k = (size / 84 * 9) / 9
+        let k = (size / 84 * half) / half
         // an eye's point of the body's box, half closed toward the eyes' middle, then placed with the cell
         let eye = CGPoint(x: 40, y: 45).applying(cell.eyes)
-        XCTAssertEqual(eye.x, 9 + (45 - 50) * k, accuracy: 0.0001)
-        XCTAssertEqual(eye.y, 9 + (45 - 50) * k, accuracy: 0.0001)
+        XCTAssertEqual(eye.x, half + (45 - 50) * k, accuracy: 0.0001)
+        XCTAssertEqual(eye.y, half + (45 - 50) * k, accuracy: 0.0001)
         // the eyes' middle never moves as they close: it is where the cell puts it
         let middle = body.eyeCentre.applying(cell.eyes)
         let placed = body.eyeCentre.applying(cell.at)
@@ -54,13 +55,13 @@ final class HeavyDivisionPaintTests: XCTestCase {
         // the eyes' corners in the body's box, around their middle
         let corners = [CGPoint(x: 34, y: 38), CGPoint(x: 66, y: 38), CGPoint(x: 34, y: 52), CGPoint(x: 66, y: 52)]
         // three cells of the pile, the eyes from closed to open, still and blinking (seconds where sin(0.9 t) > 0.985)
-        for x in [9.0, 9 + size * 16 / 22, 9 + 2 * size * 16 / 22] {
+        for x in [half, half + size * 16 / 22, half + 2 * size * 16 / 22] {
             for face in stride(from: 0.05, through: 1.0, by: 0.05) {
                 for (alive, seconds) in [(false, 0.0), (true, 1.9)] {
                     let cell = paint(x: x, face: face, alive: alive, seconds: seconds)
                     for corner in corners {
                         let point = corner.applying(cell.eyes)
-                        XCTAssertTrue(point.x > x - 9 && point.x < x + 9, "an eye left its cell sideways at face \(face): \(point)")
+                        XCTAssertTrue(point.x > x - half && point.x < x + half, "an eye left its cell sideways at face \(face): \(point)")
                         XCTAssertTrue(point.y > 0 && point.y < size, "an eye left the row at face \(face): \(point)")
                     }
                 }
@@ -166,7 +167,7 @@ final class HeavyDivisionPaintTests: XCTestCase {
         XCTAssertTrue(desktop.contains(#"const shaded = settings.material !== "flat";"#))
         XCTAssertTrue(desktop.contains(#"cx="34%" cy="26%" r="82%""#))
         XCTAssertTrue(desktop.contains("const sigma = sim.melt < 0.004 ? 0 : Math.round(sim.melt * GOO * (size / 2) * 100) / 100;"))
-        XCTAssertEqual(HeavyDivisionPaint.blur(melt: 1, size: size), 0.21 * 9, accuracy: 0.0001)
+        XCTAssertEqual(HeavyDivisionPaint.blur(melt: 1, size: size), 0.21 * half, accuracy: 0.0001)
         XCTAssertEqual(HeavyDivisionPaint.blur(melt: 0.003, size: size), 0)
         // the ring: two points each side of the outline at the row's scale
         XCTAssertEqual(HeavyDivisionPaint.ringWidth(size: size, span: 84), 4 / (size / 84), accuracy: 0.0001)

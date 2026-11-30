@@ -250,7 +250,10 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(line.currentRound?.n, 2)
         XCTAssertTrue(line.isRunning(busy: true))
         XCTAssertFalse(line.isRunning(busy: false))
-        XCTAssertEqual(line.thoughtSeconds(now: 7000, running: true), 6)
+        XCTAssertEqual(line.thoughtMs(now: 7000, running: true), 6000)
+        XCTAssertEqual(ParallelCardState.elapsed(ms: line.thoughtMs(now: 7000, running: true)), "6s")
+        XCTAssertEqual(ParallelCardState.elapsed(ms: 25_600), "25s", "rounds down, as the desktop's formatElapsed")
+        XCTAssertEqual(ParallelCardState.elapsed(ms: 95_000), "1m 35s")
         // the leader's steps ride the row: the live line reads the last one
         XCTAssertEqual(line.leader.steps, [.init(kind: "planned", at: 1000)])
         XCTAssertEqual(line.leaderNow.kind, "planned")

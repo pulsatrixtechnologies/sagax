@@ -83,8 +83,8 @@ private func refusalText(_ refusal: HeavyTeamLine.Refusal) -> String {
     return String(localized: "\(refusal.modelLabel) on \(refusal.engineLabel) refused: \(cause)\(code). No other model was free, so \(expert) left the team.")
 }
 
-/// A Heavy run's own avatar size in the row (the desktop's 22 px, the phone's 18 pt).
-private let heavyAvatarSize: CGFloat = 18
+/// A Heavy run's own avatar size in the row (the desktop's 22 px, 22 pt on the phone).
+private let heavyAvatarSize: CGFloat = 22
 /// A failed expert, dimmed (the desktop's HEAVY_FAILED_OPACITY).
 private let heavyFailedOpacity = HeavyDivisionPaint.failedOpacity
 /// The ring that cuts an expert of the pile out of the one before it (the desktop's `ring-2`).
@@ -245,7 +245,7 @@ struct HeavyTeamRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let auto = autoText { Text(auto).font(.footnote).foregroundStyle(Theme.textSecondary).accessibilityIdentifier("heavy-auto") }
                 Button { thoughtsOpen = true } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         if running || !line.agents.isEmpty {
                             ExpertsDivisionView(line: line, chat: chat, runId: runId, running: running, settled: settled)
                         }
@@ -257,7 +257,7 @@ struct HeavyTeamRowView: View {
                         }
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.textTertiary)
                     }
-                    .font(.subheadline)
+                    .font(.footnote)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -284,7 +284,7 @@ struct HeavyTeamRowView: View {
                                 // a failed expert's name is dimmed, the one speaking reads first (the desktop's ink-tertiary, ink, ink-secondary)
                                 Text(expertName(n: expert.n, persona: expert.persona))
                                     .foregroundStyle(expert.status == "failed" ? Theme.textTertiary : expert.speaking == true ? Theme.textPrimary : Theme.textSecondary)
-                                    .lineLimit(1).frame(width: 128, alignment: .leading)
+                                    .lineLimit(1).frame(width: 132, alignment: .leading)
                                 // a failed expert says so first, its last words after it; it and "Thinking…" are dimmed
                                 Text(verbatim: previewText(expert.preview))
                                     .foregroundStyle(expert.previewDimmed ? Theme.textTertiary : Theme.textPrimary)
@@ -295,7 +295,7 @@ struct HeavyTeamRowView: View {
                         }
                         // the leader's step, under the experts (the desktop's data-heavy-leader)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("Leader").foregroundStyle(Theme.textSecondary).lineLimit(1).frame(width: 128, alignment: .leading)
+                            Text("Leader").foregroundStyle(Theme.textSecondary).lineLimit(1).frame(width: 132, alignment: .leading)
                             Text(leaderStepText(line.leaderNow)).foregroundStyle(Theme.textTertiary).lineLimit(1)
                         }
                         .font(.footnote)
@@ -316,8 +316,7 @@ struct HeavyTeamRowView: View {
     /// The header in the person's words (the desktop's heavyHeader): proposing or critiquing by the kind of the
     /// round that runs, `heavy.runningPropose` and `heavy.runningCritique` word for word.
     private func header(now: Double, busy: Bool, running: Bool) -> String {
-        let seconds = line.thoughtSeconds(now: now, running: running)
-        let elapsed = String(localized: "\(seconds)s")
+        let elapsed = ParallelCardState.elapsed(ms: line.thoughtMs(now: now, running: running))
         switch line.header(busy: busy) {
         case .stopped: return String(localized: "Stopped after \(elapsed)")
         case .planning: return String(localized: "Leader picking the team · \(elapsed)")
@@ -388,7 +387,7 @@ struct HeavyThoughtsSheet: View {
                     // its steps, each at its second of the run (ThoughtsPanel.tsx)
                     ForEach(Array(line.leader.steps.enumerated()), id: \.offset) { _, step in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(String(localized: "\(Swift.max(0, Int(((step.at - line.startedAt) / 1000).rounded())))s"))
+                            Text(verbatim: ParallelCardState.elapsed(ms: step.at - line.startedAt))
                                 .font(.footnote.monospacedDigit())
                                 .foregroundStyle(Theme.textTertiary)
                                 .frame(width: 36, alignment: .leading)

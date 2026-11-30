@@ -250,10 +250,10 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(line.currentRound?.n, 2)
         XCTAssertTrue(line.isRunning(busy: true))
         XCTAssertFalse(line.isRunning(busy: false))
-        // a critique round links every two experts still working
-        XCTAssertEqual(line.critiqueLinks, [[1, 2]])
-        XCTAssertFalse(line.merged)
-        XCTAssertEqual(line.thoughtSeconds(now: 7000, running: true), 6)
+        XCTAssertEqual(line.thoughtMs(now: 7000, running: true), 6000)
+        XCTAssertEqual(ParallelCardState.elapsed(ms: line.thoughtMs(now: 7000, running: true)), "6s")
+        XCTAssertEqual(ParallelCardState.elapsed(ms: 25_600), "25s", "rounds down, as the desktop's formatElapsed")
+        XCTAssertEqual(ParallelCardState.elapsed(ms: 95_000), "1m 35s")
         // the leader's steps ride the row: the live line reads the last one
         XCTAssertEqual(line.leader.steps, [.init(kind: "planned", at: 1000)])
         XCTAssertEqual(line.leaderNow.kind, "planned")
@@ -261,17 +261,86 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(ToolActivity.self, from: JSONEncoder().encode(tool)).team, line)
     }
 
-    func testOnAgreementTheExpertsMergeAndTheyAreEvenlyPlaced() {
-        var line = HeavyTeamLine(phase: "leader", startedAt: 0, updatedAt: 0, agents: [], outcome: "agreed", leader: .init(engineLabel: "", modelLabel: ""))
-        XCTAssertTrue(line.merged)
+    func testTheHeavyRowKeepsItsRefusalsAndReadsWithoutThem() throws {
+        // M-20261123-040: a seat refused (HTTP 403), its expert went on with the next seat
+        let json = #"""
+        {"phase":"done","startedAt":0,"updatedAt":9,"agents":[],"leader":{"engineLabel":"a","modelLabel":"b"},
+         "refusals":[{"n":2,"persona":"Security","engineLabel":"OpenRouter","modelLabel":"Qwen3-Coder","cause":"access","status":403,
+                      "detail":"not on your plan","replacedBy":{"engineLabel":"OpenRouter","modelLabel":"Nemotron 3 Ultra"}},
+                     {"n":3,"engineLabel":"Grok","modelLabel":"Grok 4.7","cause":"timeout"}]}
+        """#
+        let line = try JSONDecoder().decode(HeavyTeamLine.self, from: Data(json.utf8))
+        let refusals = try XCTUnwrap(line.refusals)
+        XCTAssertEqual(refusals.map(\.n), [2, 3])
+        XCTAssertEqual(refusals[0].status, 403)
+        XCTAssertEqual(refusals[0].replacedBy?.modelLabel, "Nemotron 3 Ultra")
+        XCTAssertNil(refusals[1].replacedBy, "no other seat was free: the expert left the team")
+        XCTAssertEqual(try JSONDecoder().decode(HeavyTeamLine.self, from: JSONEncoder().encode(line)), line, "the row goes back out as it came")
+        // a row from before them, or one whose refusals do not read, still reads
+        let broken = #"{"phase":"done","startedAt":0,"agents":[],"leader":{"engineLabel":"a","modelLabel":"b"},"refusals":[{"n":"x"}]}"#
+        XCTAssertNil(try JSONDecoder().decode(HeavyTeamLine.self, from: Data(broken.utf8)).refusals)
+    }
+
+    func testARowFromBeforeTheLeaderStepsReadsAsProcessing() {
+        let line = HeavyTeamLine(phase: "leader", startedAt: 0, updatedAt: 0, agents: [], outcome: "agreed", leader: .init(engineLabel: "", modelLabel: ""))
         // a row from before the steps: the leader reads as processing
         XCTAssertEqual(line.leaderNow.kind, "processing")
+    }
+
+    func testTheHeaderSaysProposingOrCritiquingByTheRoundsKindAsTheDesktopDoes() {
+        // the desktop's heavyHeader (src/lib/heavy-team.ts), review 2 of PR #5767
+        let leader = HeavyTeamLine.Leader(engineLabel: "", modelLabel: "")
+        let expert = HeavyTeamLine.Expert(n: 1, engineLabel: "a", modelLabel: "b", status: "working")
+        var line = HeavyTeamLine(phase: "planning", startedAt: 0, updatedAt: 0, agents: [], leader: leader)
+        XCTAssertEqual(line.header(busy: true), .planning)
         line.phase = "agents"
-        XCTAssertFalse(line.merged)
-        let top = HeavyTeamLine.place(0, of: 4, radius: 10)
-        XCTAssertEqual(top.x, 0, accuracy: 0.001)
-        XCTAssertEqual(top.y, -10, accuracy: 0.001)
-        let right = HeavyTeamLine.place(1, of: 4, radius: 10)
-        XCTAssertEqual(right.x, 10, accuracy: 0.001)
+        line.agents = [expert]
+        XCTAssertEqual(line.header(busy: true), .running, "no round yet")
+        line.rounds = [.init(n: 1, kind: "propose", startedAt: 0)]
+        XCTAssertEqual(line.header(busy: true), .proposing(round: 1))
+        line.rounds = [.init(n: 1, kind: "propose", startedAt: 0, endedAt: 4), .init(n: 2, kind: "critique", startedAt: 4)]
+        XCTAssertEqual(line.header(busy: true), .critiquing(round: 2))
+        line.rounds[1].endedAt = 9
+        XCTAssertEqual(line.header(busy: true), .betweenRounds(round: 2), "between two rounds: the one that just ended")
+        XCTAssertEqual(line.header(busy: false), .stopped, "a run nobody patches any more never reads as thinking")
+        line.phase = "leader"
+        XCTAssertEqual(line.header(busy: true), .thought)
+        line.phase = "stopped"
+        XCTAssertEqual(line.header(busy: true), .stopped)
+    }
+
+    func testThePreviewWaitsForAnExpertAndWordsAFailedOneAsTheDesktopDoes() {
+        let leader = HeavyTeamLine.Leader(engineLabel: "", modelLabel: "")
+        var line = HeavyTeamLine(phase: "planning", startedAt: 0, updatedAt: 0, agents: [], leader: leader)
+        // the desktop's `working && line.agents.length > 0`: never while the leader still picks the team
+        XCTAssertFalse(line.showsPreview(busy: true))
+        line.agents = [.init(n: 1, engineLabel: "a", modelLabel: "b", status: "working")]
+        XCTAssertTrue(line.showsPreview(busy: true))
+        XCTAssertFalse(line.showsPreview(busy: false), "a run nobody patches any more")
+        line.phase = "leader"
+        XCTAssertFalse(line.showsPreview(busy: true), "the experts are done")
+
+        func expert(_ status: String, messages: [String] = [], live: String? = nil, error: String? = nil, cause: String? = nil) -> HeavyTeamLine.Expert {
+            .init(n: 1, engineLabel: "a", modelLabel: "b", status: status, messages: messages, live: live, error: error, cause: cause)
+        }
+        // still thinking with nothing written: "Thinking…", dimmed (the desktop's text-ink-tertiary)
+        XCTAssertEqual(expert("working").preview, .thinking)
+        XCTAssertTrue(expert("working").previewDimmed)
+        XCTAssertTrue(expert("working", live: "").previewDimmed, "an empty live line is nothing written")
+        // what it writes, on one line, in the ink of the text
+        XCTAssertEqual(expert("working", messages: ["first"], live: "Export  the\nrule base ").preview, .said("Export the rule base"))
+        XCTAssertFalse(expert("working", live: "Export").previewDimmed)
+        XCTAssertEqual(expert("done", messages: ["Two waves."]).preview, .said("Two waves."))
+        XCTAssertFalse(expert("done", messages: ["Two waves."]).previewDimmed)
+        XCTAssertEqual(expert("done").preview, .nothing)
+        XCTAssertEqual(expert("stopped").preview, .stopped)
+        // one that failed says so first, then the last it wrote, else why, dimmed
+        XCTAssertEqual(expert("failed", messages: ["Reuse the licence."]).preview, .failed(timeout: false, said: "Reuse the licence."))
+        XCTAssertEqual(expert("failed", error: "HTTP 500").preview, .failed(timeout: false, said: "HTTP 500"))
+        XCTAssertEqual(expert("failed", cause: "timeout").preview, .failed(timeout: true, said: nil))
+        XCTAssertTrue(expert("failed", messages: ["Reuse the licence."]).previewDimmed)
+        // the server's cause rides the row
+        let json = #"{"n":3,"engineLabel":"c","modelLabel":"Grok","status":"failed","messages":[],"cause":"timeout"}"#
+        XCTAssertEqual(try JSONDecoder().decode(HeavyTeamLine.Expert.self, from: Data(json.utf8)).cause, "timeout")
     }
 }

@@ -1,10 +1,10 @@
 // A Heavy run's row (#5091, the desktop's #5089 and #5090), as the server
 // writes it in `tool.team` (shared/heavy-team.ts): the experts, their
 // personas and seats, every round, who speaks, each verdict, the outcome.
-// The phone draws the same orbit as the desktop (HeavyTeamRowView.swift):
-// the experts turn around the bot, the one speaking pulses, lines link them
-// while they critique, they merge into the bot on agreement. The engine is
-// the server's alone.
+// The phone draws the same cell division as the desktop
+// (HeavyTeamRowView.swift, HeavyDivisionView.swift, CompanionCore
+// HeavyDivisionSim): the bot's mascot divides in place into one cell per
+// expert and closes up into the row's pile. The engine is the server's alone.
 import Foundation
 
 public struct HeavyTeamLine: Codable, Hashable, Sendable {
@@ -20,8 +20,10 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         public var speaking: Bool?
         public var agrees: Bool?
         public var error: String?
+        /// Why a failed expert failed (access, credits, limit, model, unavailable, timeout, other): a timeout reads "No answer in time".
+        public var cause: String?
 
-        public init(n: Int, persona: String? = nil, engineLabel: String, modelLabel: String, status: String, messages: [String] = [], live: String? = nil, speaking: Bool? = nil, agrees: Bool? = nil, error: String? = nil) {
+        public init(n: Int, persona: String? = nil, engineLabel: String, modelLabel: String, status: String, messages: [String] = [], live: String? = nil, speaking: Bool? = nil, agrees: Bool? = nil, error: String? = nil, cause: String? = nil) {
             self.n = n
             self.persona = persona
             self.engineLabel = engineLabel
@@ -32,6 +34,34 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
             self.speaking = speaking
             self.agrees = agrees
             self.error = error
+            self.cause = cause
+        }
+
+        /// What the live preview shows for it, before it is worded (the desktop's agentPreview and failedPreview,
+        /// src/lib/heavy-team.ts): one that failed says so first, then the last it wrote or why.
+        public var preview: HeavyExpertPreview {
+            if status == "failed" {
+                let said = Self.oneLine(live ?? messages.last ?? error ?? "")
+                return .failed(timeout: cause == "timeout", said: said.isEmpty ? nil : said)
+            }
+            let text = Self.oneLine(live ?? messages.last ?? "")
+            if !text.isEmpty { return .said(text) }
+            switch status {
+            case "working": return .thinking
+            case "stopped": return .stopped
+            default: return .nothing
+            }
+        }
+
+        /// The preview's words are dimmed (the desktop's text-ink-tertiary): one that failed, or one still thinking
+        /// that has written nothing yet.
+        public var previewDimmed: Bool {
+            status == "failed" || (status == "working" && (live ?? "").isEmpty && messages.isEmpty)
+        }
+
+        /// Every run of white space folded to one space, trimmed: the desktop's `.replace(/\s+/g, " ").trim()`.
+        static func oneLine(_ text: String) -> String {
+            text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         }
     }
 
@@ -90,6 +120,45 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         }
     }
 
+    /// A seat that refused its expert (shared/heavy-team.ts HeavyRefusalLine,
+    /// M-20261123-040): the expert went on with `replacedBy`, or left the team
+    /// when no other seat was free.
+    public struct Refusal: Codable, Hashable, Sendable {
+        public struct Seat: Codable, Hashable, Sendable {
+            public var engineLabel: String
+            public var modelLabel: String
+
+            public init(engineLabel: String, modelLabel: String) {
+                self.engineLabel = engineLabel
+                self.modelLabel = modelLabel
+            }
+        }
+
+        /// The expert that sat there.
+        public var n: Int
+        public var persona: String?
+        public var engineLabel: String
+        public var modelLabel: String
+        /// access, credits, limit, model, unavailable, timeout, other
+        public var cause: String
+        /// The provider's HTTP status, when it gave one.
+        public var status: Int?
+        /// The provider's own short reason, in its words.
+        public var detail: String?
+        public var replacedBy: Seat?
+
+        public init(n: Int, persona: String? = nil, engineLabel: String, modelLabel: String, cause: String, status: Int? = nil, detail: String? = nil, replacedBy: Seat? = nil) {
+            self.n = n
+            self.persona = persona
+            self.engineLabel = engineLabel
+            self.modelLabel = modelLabel
+            self.cause = cause
+            self.status = status
+            self.detail = detail
+            self.replacedBy = replacedBy
+        }
+    }
+
     /// The step the leader is on: the last one (the desktop's leaderNow).
     public var leaderNow: LeaderStep {
         leader.steps.last ?? LeaderStep(kind: "processing", at: startedAt)
@@ -108,13 +177,15 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
     public var disagreements: [String]?
     /// Auto chose Heavy on its own: big, risky.
     public var auto: String?
+    /// The seats that refused, each with its real cause (M-20261123-040).
+    public var refusals: [Refusal]?
     public var leader: Leader
 
     enum CodingKeys: String, CodingKey {
-        case phase, startedAt, thoughtEndedAt, updatedAt, agents, rounds, maxRounds, outcome, disagreements, auto, leader
+        case phase, startedAt, thoughtEndedAt, updatedAt, agents, rounds, maxRounds, outcome, disagreements, auto, refusals, leader
     }
 
-    public init(phase: String, startedAt: Double, thoughtEndedAt: Double? = nil, updatedAt: Double, agents: [Expert], rounds: [Round] = [], maxRounds: Int = 5, outcome: String? = nil, disagreements: [String]? = nil, auto: String? = nil, leader: Leader) {
+    public init(phase: String, startedAt: Double, thoughtEndedAt: Double? = nil, updatedAt: Double, agents: [Expert], rounds: [Round] = [], maxRounds: Int = 5, outcome: String? = nil, disagreements: [String]? = nil, auto: String? = nil, refusals: [Refusal]? = nil, leader: Leader) {
         self.phase = phase
         self.startedAt = startedAt
         self.thoughtEndedAt = thoughtEndedAt
@@ -125,6 +196,7 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         self.outcome = outcome
         self.disagreements = disagreements
         self.auto = auto
+        self.refusals = refusals
         self.leader = leader
     }
 
@@ -141,6 +213,8 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         outcome = try? box.decodeIfPresent(String.self, forKey: .outcome)
         disagreements = try? box.decodeIfPresent([String].self, forKey: .disagreements)
         auto = try? box.decodeIfPresent(String.self, forKey: .auto)
+        // a refusal that does not read leaves the list out, never the row (a row from before them has none)
+        refusals = try? box.decodeIfPresent([Refusal].self, forKey: .refusals)
         leader = (try? box.decode(Leader.self, forKey: .leader)) ?? Leader(engineLabel: "", modelLabel: "")
     }
 
@@ -155,27 +229,65 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         return last
     }
 
-    /// How long the team thought, in seconds.
-    public func thoughtSeconds(now: Double, running: Bool) -> Int {
+    /// What the row's header says, before it is worded (the desktop's heavyHeader, src/lib/heavy-team.ts): the
+    /// leader picking the team, then "Experts proposing" or "Experts critiquing" by the kind of the round that
+    /// runs, the round that just ended between two of them, "Thought for" after. A run nobody patches any more
+    /// (the server restarted, the turn was stopped) never reads as thinking.
+    public func header(busy: Bool) -> HeavyTeamHeader {
+        let working = phase == "planning" || phase == "agents"
+        if phase == "stopped" || (working && !busy) { return .stopped }
+        if phase == "planning" { return .planning }
+        if phase == "agents" {
+            if let current = currentRound {
+                return current.kind == "critique" ? .critiquing(round: current.n) : .proposing(round: current.n)
+            }
+            if let round = rounds.last { return .betweenRounds(round: round.n) }
+            return .running
+        }
+        return .thought
+    }
+
+    /// The live preview under the header shows while the team works, once it has at least one expert (the
+    /// desktop's `working && line.agents.length > 0`): never while the leader still picks the team.
+    public func showsPreview(busy: Bool) -> Bool {
+        (phase == "planning" || phase == "agents") && busy && !agents.isEmpty
+    }
+
+    /// How long the team thought, in milliseconds (worded by `ParallelCardState.elapsed(ms:)`).
+    public func thoughtMs(now: Double, running: Bool) -> Double {
         let end = thoughtEndedAt ?? (running ? now : updatedAt)
-        return Swift.max(0, Int(((end - startedAt) / 1000).rounded()))
+        return Swift.max(0, end - startedAt)
     }
+}
 
-    /// While a critique round runs, every two experts still in it are linked.
-    public var critiqueLinks: [[Int]] {
-        guard phase == "agents", currentRound?.kind == "critique" else { return [] }
-        let live = agents.filter { $0.status == "working" }.map(\.n)
-        var out: [[Int]] = []
-        for a in 0..<live.count { for b in (a + 1)..<live.count { out.append([live[a], live[b]]) } }
-        return out
-    }
+/// The row's header of a Heavy run, before it is worded (HeavyTeamLine.header(busy:)).
+public enum HeavyTeamHeader: Equatable, Sendable {
+    /// "Stopped after 8s"
+    case stopped
+    /// "Leader picking the team · 2s"
+    case planning
+    /// "Experts proposing · round 1 of 5 · 6s"
+    case proposing(round: Int)
+    /// "Experts critiquing · round 2 of 5 · 9s"
+    case critiquing(round: Int)
+    /// Between two rounds, the one that just ended: "Experts thinking · round 2 of 5 · 9s"
+    case betweenRounds(round: Int)
+    /// "Experts thinking · 3s", a run with no round yet
+    case running
+    /// "Thought for 8s"
+    case thought
+}
 
-    /// On agreement the experts merge into the bot, once the rounds are over.
-    public var merged: Bool { outcome == "agreed" && (phase == "leader" || phase == "done") }
-
-    /// Where expert `index` of `count` sits around the bot: evenly, the first at the top.
-    public static func place(_ index: Int, of count: Int, radius: Double) -> (x: Double, y: Double) {
-        let angle = -Double.pi / 2 + Double(index) * 2 * Double.pi / Double(Swift.max(1, count))
-        return (radius * cos(angle), radius * sin(angle))
-    }
+/// What an expert shows in the row's live preview, before it is worded (HeavyTeamLine.Expert.preview).
+public enum HeavyExpertPreview: Equatable, Sendable {
+    /// What it is writing, else its last message, on one line.
+    case said(String)
+    /// It failed: "Did not finish" ("No answer in time" for a timeout), then the last it wrote or why, when any.
+    case failed(timeout: Bool, said: String?)
+    /// "Thinking…": at work, nothing written yet.
+    case thinking
+    /// "Stopped"
+    case stopped
+    /// "Nothing written"
+    case nothing
 }

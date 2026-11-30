@@ -172,6 +172,12 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
       return <PiMark size={size} className={className} />;
     case "copilotAgent":
       return <CopilotMark size={size} className={className} />;
+    // #5700: engines signed in through their own CLI, with no logo here: their
+    // letters, never the key glyph of a pasted key.
+    case "kiroAgent":
+      return <ProviderMonogram label="Kiro" size={size} className={className} />;
+    case "commandCodeAgent":
+      return <ProviderMonogram label="Command Code" size={size} className={className} />;
     default:
       // #2080: a provider with no mark of its own gets its type's generic
       // glyph, never a letter ("o" for an Azure Foundry or a personal

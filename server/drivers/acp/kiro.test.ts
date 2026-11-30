@@ -7,15 +7,16 @@ import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ensureDirs, instanceConfigs } from "../../config.ts";
+import { ensureDirs, instanceConfigs, PROVIDER_CREDENTIAL_ENV } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { HARNESS_TOOL_NAME } from "../../../shared/harness-matrix.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
-import { KiroAgentDriver } from "./kiro.ts";
+import { KIRO_LOGIN_NOTE, KiroAgentDriver, kiroSignedIn } from "./kiro.ts";
+import { VibeAgentDriver } from "./vibe.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
 
@@ -74,11 +75,62 @@ describe("Kiro CLI engine (#5700)", () => {
     expect(launch.env.KIRO_API_KEY).toBe("kiro-fixture-key");
   });
 
-  it("is available with a working CLI, because the login stays the CLI's", async () => {
+  it("is available with a working CLI, and reads its sign-in from the CLI itself", async () => {
     instance = await KiroAgentDriver.create({
       instanceId: "kiro-engine-snapshot", displayName: "Kiro CLI", enabled: true,
       environment: {}, config: { cli: FAKE_CLI, fullAuto: false },
     });
-    expect(await instance.snapshot()).toMatchObject({ state: "available" });
+    expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: true });
+  });
+
+  it("shows a signed-out CLI as signed out, never as ready (review of #5773, point 6)", async () => {
+    instance = await KiroAgentDriver.create({
+      instanceId: "kiro-engine-signed-out", displayName: "Kiro CLI", enabled: true,
+      environment: { FAKE_ACP_AUTH: "0" }, config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: false });
+  });
+
+  it("asks `kiro-cli whoami --format json`, as kiro-cli 3.6.2 answers it", async () => {
+    const calls: string[][] = [];
+    // recorded on 2026-11-30 with an empty HOME: signed out exits 1, an account or a key exits 0
+    const answer = (code: number, stdout: string) => ((cli: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout: string) => void) => {
+      calls.push([cli, ...args]);
+      cb(code ? Object.assign(new Error(`exit ${code}`), { code }) : null, stdout);
+    }) as never;
+    expect(await kiroSignedIn({}, "kiro-cli", answer(1, '{"account":null}\n'))).toBe(false);
+    expect(calls[0]).toEqual(["kiro-cli", "whoami", "--format", "json"]);
+    expect(await kiroSignedIn({}, "", answer(0, '{"accountType":"ApiKey","email":null}\n'))).toBe(true);
+    expect(calls[1]![0], "an unset CLI path is the vendor's binary").toBe("kiro-cli");
+    // a CLI that cannot answer (missing, timed out) is not signed in
+    expect(await kiroSignedIn({}, "kiro-cli", answer(127, ""))).toBe(false);
+    // a key the CLI reads is a sign-in already, with no process to start
+    expect(await kiroSignedIn({ KIRO_API_KEY: "kiro-fixture-key" }, "kiro-cli", answer(1, ""))).toBe(true);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("keeps KIRO_API_KEY to Kiro: another engine never inherits it (review of #5773, point 1)", async () => {
+    expect(PROVIDER_CREDENTIAL_ENV).toContain("KIRO_API_KEY");
+    vi.stubEnv("KIRO_API_KEY", "kiro-operator-key");
+    try {
+      const dump = join(scratch, "other-engine.json");
+      instance = await VibeAgentDriver.create({
+        instanceId: "kiro-key-other-engine", displayName: "Mistral Vibe", enabled: true,
+        environment: { FAKE_ACP_DUMP: dump }, config: { cli: FAKE_CLI, fullAuto: false },
+      });
+      recorder = recordEvents(instance.adapter);
+      const { turnId } = await instance.adapter.sendTurn({ threadId: "kiro-key-chat", text: "hi" });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      const launch = JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> };
+      expect(launch.env.KIRO_API_KEY).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("says its sign-in in French and English, with no dash (review of #5773, point 5)", () => {
+    expect(KIRO_LOGIN_NOTE).toContain("Kiro CLI n'est pas connecté");
+    expect(KIRO_LOGIN_NOTE).toContain("Kiro CLI is not signed in");
+    expect(KIRO_LOGIN_NOTE).not.toMatch(/[\u2013\u2014]/u);
   });
 });

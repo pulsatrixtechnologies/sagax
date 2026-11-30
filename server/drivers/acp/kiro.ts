@@ -1,4 +1,4 @@
-// Kiro CLI — Amazon's agentic CLI (D-20261115-055), plugged in through its own
+// Kiro CLI: Amazon's agentic CLI (D-20261115-055), plugged in through its own
 // ACP server, `kiro-cli acp` (kiro.dev/docs/cli/acp). Like Droid, it has no
 // npm package: the vendor's installer puts the binary on PATH, and the login
 // is the CLI's own, so Settings shows the install line and the terminal
@@ -18,6 +18,7 @@
 // re-opens one and carries the thread), and `images: false`, because its own
 // initialize says it takes neither an image nor an embedded context.
 import type { ModelCatalog } from "../../contracts.ts";
+import { cliSignedIn } from "./cli-sign-in.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { discoverAcpModels } from "./custom-model-catalog.ts";
 
@@ -25,6 +26,10 @@ const EMPTY: ModelCatalog = { default: "", options: [] };
 
 /** The picker row that leaves Kiro on the model its own configuration picked. */
 const KIRO_DEFAULT = { id: "agent-default", label: "Kiro default" };
+
+/** French, then English: the note reaches the chat as the turn's error. */
+export const KIRO_LOGIN_NOTE = "Kiro CLI n'est pas connecté : lance `kiro-cli login` dans un terminal, ou définis KIRO_API_KEY. "
+  + "Kiro CLI is not signed in: run `kiro-cli login` in a terminal, or set KIRO_API_KEY.";
 
 const support: AcpSupport = {
   driverKind: "kiroAgent",
@@ -37,7 +42,7 @@ const support: AcpSupport = {
   nativeSource: "kiro.acp",
   // 3.6.2's initialize advertises neither image nor embeddedContext input.
   images: false,
-  loginNote: "Kiro CLI is not signed in — run `kiro-cli login` in a terminal, or set KIRO_API_KEY",
+  loginNote: KIRO_LOGIN_NOTE,
   install: {
     command: {
       darwin: "curl -fsSL https://cli.kiro.dev/install | bash",
@@ -55,11 +60,18 @@ const support: AcpSupport = {
   // `kiro-login` is a terminal or browser sign-in the person does once; a
   // turn runs on the login the CLI already holds.
   authFailure: "continue",
-  isAuthenticated: () => true,
+  // Its own answer (cli-sign-in.ts): a signed-out CLI is not shown as ready.
+  isAuthenticated: (env, config) => kiroSignedIn(env, config.cli),
   resolveModels: (env, config) => discoverAcpModels(env, config.cli, ["acp"], { passthrough: KIRO_DEFAULT, custom: true }),
   selectModel: { configId: "model", agentDefault: KIRO_DEFAULT.id, allowLegacy: true },
   // House convention for ACP harnesses: the persona rides in the prompt text.
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
 };
+
+/** Signed in: a KIRO_API_KEY, or `kiro-cli whoami` names an account. */
+export function kiroSignedIn(env: Record<string, string | undefined>, cli: string | undefined, run?: Parameters<typeof cliSignedIn>[3]): Promise<boolean> {
+  if (env.KIRO_API_KEY?.trim()) return Promise.resolve(true);
+  return cliSignedIn(cli || "kiro-cli", ["whoami", "--format", "json"], env, run);
+}
 
 export const KiroAgentDriver = createAcpDriver(support);

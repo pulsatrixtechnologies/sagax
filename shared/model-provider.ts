@@ -50,6 +50,7 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   qwen: "Qwen",
   deepseek: "DeepSeek",
   cline: "Cline",
+  vibe: "Mistral Vibe",
   kiro: "Kiro",
   commandcode: "Command Code",
 };
@@ -63,7 +64,10 @@ const TOOL_VENDOR: Readonly<Record<string, string>> = {
   clineAgent: "cline",
   museCode: "meta",
   meta: "meta",
-  vibeAgent: "mistral",
+  // #5700: a provider of its own, beside the Mistral key, not inside it:
+  // Vibe signs in through its own CLI, so Mistral stays a key a person
+  // pastes in one step, as before.
+  vibeAgent: "vibe",
   kiroAgent: "kiro",
   commandCodeAgent: "commandcode",
 };

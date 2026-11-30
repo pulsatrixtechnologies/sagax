@@ -543,7 +543,8 @@ const dumpEnv = Object.fromEntries(
     "MISTRAL_API_KEY",
     // the engines of #5700, whose login stays the CLI's
     "KIRO_API_KEY",
-    "CMD_API_KEY",
+    "COMMAND_CODE_API_KEY",
+    "VIBE_HOME",
     "SAGAX_ANTHROPIC_API_KEY",
     "SAGAX_ACP_BACKGROUND_TEXT",
     "SAGAX_GROK_MODEL_PROBE",

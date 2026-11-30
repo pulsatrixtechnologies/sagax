@@ -37,7 +37,7 @@ import {
   updateSightings,
   VITEST_RUN,
   WHOLE_FILE,
-} from "./known-failures.mjs";
+ maskPrivateDetails } from "./known-failures.mjs";
 
 const script = fileURLToPath(new URL("./known-failures.mjs", import.meta.url));
 const listPath = new URL("./known-failures.json", import.meta.url);
@@ -1079,5 +1079,20 @@ describe("the command line", () => {
     expect(grown.stdout).toContain("a.test.ts > two was added");
     writeFileSync(file, JSON.stringify({ $comment: "c", seeded: "s", tests: [] }));
     expect(spawnSync(process.execPath, [script, "check-shrink", "--base", "HEAD"], { cwd: repo, encoding: "utf8" }).status).toBe(0);
+  });
+});
+
+
+describe("maskPrivateDetails (#5911)", () => {
+  const env = { FORBIDDEN_TERMS: "Widgetco", LEAK_GUARD_TERMS: "myhost-01\nre:-p\\s*2222\\b" };
+  it("masks addresses, tailnet names, home paths, emails and the secret terms", () => {
+    const out = maskPrivateDetails("at /Users/alice/x on myhost-01 for Widgetco 10.9.8.7 box.my-net.ts.net ann@corp.ca ssh -p 2222", env);
+    for (const secret of ["alice", "myhost-01", "Widgetco", "10.9.8.7", "my-net", "ann@corp.ca", "2222"]) expect(out).not.toContain(secret);
+    expect(out).toContain("<home>");
+    expect(out).toContain("<address>");
+  });
+  it("leaves generic text alone", () => {
+    const text = "ranges 100.64.0.0/10, /home/runner/work, noreply@anthropic.com, <host>.<tailnet>.ts.net";
+    expect(maskPrivateDetails(text, {})).toBe(text);
   });
 });

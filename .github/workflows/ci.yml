@@ -482,6 +482,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VITEST_OS: ${{ needs.static.outputs.vitest_os }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Failure messages are masked before they reach a public issue (#5911).
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          LEAK_GUARD_TERMS: ${{ secrets.LEAK_GUARD_TERMS }}
         run: |
           # --platforms: only a run on every platform forgets a sighting whose
           # test passed; a Linux-only push keeps the count.

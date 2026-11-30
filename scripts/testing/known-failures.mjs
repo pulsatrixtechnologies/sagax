@@ -81,6 +81,35 @@ export function extractResults(report, root, exitCode) {
   return results;
 }
 
+// Private details never reach a public regression issue (#5911): the same generic
+// patterns as scripts/ci/leak-guard.py, plus the private words and patterns of the
+// FORBIDDEN_TERMS and LEAK_GUARD_TERMS secrets (term-guard format: one per line,
+// `re:` for a pattern), read from the environment of the step that opens issues.
+const PRIVATE_DETAILS = [
+  [/(?<![\w.])(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?![\w]|\.\d|\/\d)/g, "<address>"],
+  [/\b(?!example\b)[a-z0-9-]+\.(?!example\b)[a-z0-9-]+\.ts\.net\b/gi, "<host>.<tailnet>.ts.net"],
+  [/\/(?:Users|home)\/(?!Shared\b|runner\b|<)[A-Za-z0-9._-]+/g, "<home>"],
+  [/\b(?!(?:no-?reply|noreply\+[\w.-]+)@)[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g, "<email>"],
+];
+
+/** `text` with private details masked, for a public issue. @param {string} text */
+export function maskPrivateDetails(text, env = process.env) {
+  let out = String(text ?? "");
+  for (const [rx, place] of PRIVATE_DETAILS) out = out.replace(rx, place);
+  for (const raw of `${env.FORBIDDEN_TERMS ?? ""}\n${env.LEAK_GUARD_TERMS ?? ""}`.split(/\r?\n/)) {
+    const term = raw.trim();
+    if (!term || term.startsWith("#")) continue;
+    let rx;
+    try {
+      rx = term.toLowerCase().startsWith("re:") ? new RegExp(term.slice(3).trim(), "gi") : new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    } catch {
+      continue;
+    }
+    out = out.replace(rx, "<redacted>");
+  }
+  return out;
+}
+
 /** The first lines of a failure's error, short enough for an issue. */
 function failureMessage(state, text) {
   if (state !== "fail") return {};
@@ -493,7 +522,7 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
     const message = firstMessage.get(file);
     const block = [
       `### \`${file}\` (${tests.length})`,
-      ...(message ? ["", "First failing assertion:", "", "~~~text", message.replace(/~~~/g, "~ ~ ~"), "~~~"] : []),
+      ...(message ? ["", "First failing assertion:", "", "~~~text", maskPrivateDetails(message).replace(/~~~/g, "~ ~ ~"), "~~~"] : []),
       "",
       ...tests.map((entry) => `- [ ] \`${inline(entry.test)}\` ${regressionMarker(entry)}`),
       "",

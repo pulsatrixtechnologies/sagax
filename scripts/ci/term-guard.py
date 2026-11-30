@@ -63,8 +63,9 @@ def cve_allowed(path, globs):
     return any(fnmatch.fnmatchcase(path, g) or fnmatch.fnmatchcase(base, g) for g in globs)
 
 
-def load_terms():
-    raw = os.environ.get("FORBIDDEN_TERMS", "")
+def load_terms(raw=None):
+    """Terms of FORBIDDEN_TERMS, or of `raw` (same format: one per line, `re:` for a pattern)."""
+    raw = os.environ.get("FORBIDDEN_TERMS", "") if raw is None else raw
     terms = []
     for line in raw.splitlines():
         t = line.strip()

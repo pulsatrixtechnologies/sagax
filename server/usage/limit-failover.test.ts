@@ -225,7 +225,8 @@ describe("LimitFailoverStore", () => {
     expect(store.failover("c", "c")?.resetsAt, "another engine's row waits its own reset").toBe(reset);
     expect(store.failover("d", "d")?.resetsAt, "another reset waits").toBe(at.now + 2 * 3_600_000);
     at.now += 1_000;
-    expect(store.takeDue().map((row) => row.messageId), "the waiting message goes again now").toEqual(["m-a"]);
+    const due = store.takeDue().flatMap((row) => (row.kind === "message" ? [row.messageId] : []));
+    expect(due, "the waiting message goes again now").toEqual(["m-a"]);
     expect(store.nextResumeAt()).toBe(1_000_000 + 2 * 3_600_000 + store.afterResetMs);
   });
 

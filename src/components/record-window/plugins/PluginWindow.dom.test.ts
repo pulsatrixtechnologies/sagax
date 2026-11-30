@@ -8,7 +8,9 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadMarkdownEditorCore } from "@/components/markdown/MarkdownEditor";
+import { typeMarkdown } from "@/components/markdown/markdown-editor-test-utils";
 import { setLocale } from "@/lib/i18n";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { PLUGIN_PRODUCTS, pluginConsole, type PluginScene } from "@/lib/record-plugin-fixtures";
@@ -48,6 +50,8 @@ async function open(scene: PluginScene, cardOnly = false) {
   await act(async () => { host.querySelector<HTMLElement>("[data-record-link]")!.click(); });
   await settle();
 }
+
+beforeAll(async () => { await loadMarkdownEditorCore(); });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -155,8 +159,9 @@ describe("an AcmeGuard threat", () => {
     await tab("notes");
     expect(document.querySelector("[data-record-note-form]")).toBeNull();
     await act(async () => document.querySelector<HTMLElement>("[data-record-plugin-notes] [data-record-add]")!.click());
-    setValue(document.querySelector<HTMLTextAreaElement>("[data-record-note-form] textarea")!, "Checked the other mailboxes.");
-    await act(async () => document.querySelector<HTMLElement>("[data-record-note-form] [data-record-form-submit]")!.click());
+    // written in the sheet inside the window, in the app's markdown editor (M-20261129-033)
+    await act(async () => typeMarkdown(document.querySelector<HTMLElement>("[data-record-sheet][data-record-note-form] .cm-content")!, "Checked the other mailboxes."));
+    await act(async () => document.querySelector<HTMLElement>("[data-record-note-form] [data-record-sheet-save]")!.click());
     await settle();
     expect(writes()).toEqual([{ action: "note.add", set: { text: "Checked the other mailboxes.", kind: "discussion" } }]);
     expect(document.querySelectorAll("[data-record-note]")).toHaveLength(2);

@@ -7,7 +7,9 @@
 // the kind drawn from the card alone.
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadMarkdownEditorCore } from "@/components/markdown/MarkdownEditor";
+import { typeMarkdown } from "@/components/markdown/markdown-editor-test-utils";
 import { openExternalLink } from "@/lib/app-links";
 import { setLocale } from "@/lib/i18n";
 import { answer, nimbusProduct, ticketCard } from "@/lib/record-card-fixtures";
@@ -48,6 +50,8 @@ async function open(link = COMPANY, label = "Acme Fabrication") {
   await act(async () => { host.querySelector<HTMLElement>("[data-record-link]")!.click(); });
   await settle();
 }
+
+beforeAll(async () => { await loadMarkdownEditorCore(); });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -220,9 +224,11 @@ describe("a company's window", () => {
     await open();
     await tab("notes");
     await act(async () => win().querySelector<HTMLElement>("[data-record-add-entry=note]")!.click());
-    const form = win().querySelector<HTMLElement>("[data-record-note-form]")!;
-    setValue(form.querySelector("textarea")!, "Renewal talk in January.");
-    await act(async () => form.querySelector<HTMLElement>("[data-record-form-submit]")!.click());
+    // written in the sheet inside the window, in the app's markdown editor (M-20261129-033)
+    const form = win().querySelector<HTMLElement>("[data-record-sheet][data-record-note-form]")!;
+    expect(form.closest("[data-record-sheet-host]")).not.toBeNull();
+    await act(async () => typeMarkdown(form.querySelector<HTMLElement>(".cm-content")!, "Renewal talk in January."));
+    await act(async () => form.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
     expect(writes().at(-1)).toEqual({ action: "note.add", set: { text: "Renewal talk in January." } });
     expect(win().querySelector("[data-record-tab-panel=notes]")!.textContent).toContain("Renewal talk in January.");

@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Activity, CalendarDays, Check, Download, Laptop, Mail, MapPin, Monitor, Network, Phone, Plus, Printer, RotateCcw, Server, Shield, Smartphone, SquareCheck, Users } from "lucide-react";
 import { RecordMarkdown } from "@/components/RecordMarkdown";
 import { RECORD_ACTION, RecordAvatar, RecordEntryForm, RecordPod, RecordRowActions, type RecordFormField, type RecordFormValues } from "@/components/record-window/RecordBlocks";
+import { RecordTextSheet } from "@/components/record-window/RecordSheet";
 import { RecordFilter, RecordList, filterRecordRows, type RecordColumn } from "@/components/record-window/RecordGrid";
 import { RecordName } from "@/components/record-window/ticket/parts";
 import { newestFirst } from "@/components/record-window/ticket/TicketNotesTab";
@@ -19,7 +20,7 @@ import type { DataFilterValue } from "@/components/data/DataFilter";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { attachmentOf, type ActivityKind, type ActivityRow, type AttachmentRow, type ConfigurationKind, type ConfigurationRow, type ContactRow, type HistoryRow, type RecordChoice, type SiteRow, type TicketNote } from "@/lib/record-detail";
-import { RECORD_EMAIL_MAX, RECORD_NAME_MAX, RECORD_NOTE_MAX, RECORD_PHONE_MAX, type RecordActionName } from "../../../../shared/record-actions";
+import { RECORD_EMAIL_MAX, RECORD_NAME_MAX, RECORD_PHONE_MAX, type RecordActionName } from "../../../../shared/record-actions";
 import { DateBlock, whenWords, type When } from "./AccountProfile";
 import type { AccountKind } from "./account-model";
 
@@ -56,15 +57,13 @@ function AccountNote({ note, detail, when }: { note: TicketNote; detail: RecordD
   const [editing, setEditing] = useState(false);
   const name = note.author || t("recordCard.related.unknownAuthor");
   const id = note.id;
-  if (editing && id) {
-    return (
-      <RecordEntryForm data-record-note-edit="" submitLabel={t("recordWindow.save")} onCancel={() => setEditing(false)}
-        fields={[{ key: "text", label: t("recordWindow.notes.text"), kind: "textarea", value: note.body, required: true, max: RECORD_NOTE_MAX }]}
-        onSubmit={async (values) => { await detail.write({ action: "note.update", id, set: { text: String(values.text ?? "") } }); setEditing(false); }} />
-    );
-  }
   return (
     <>
+      {/* edited in the sheet inside the window, the note drawn under it (M-20261129-033) */}
+      {editing && id && (
+        <RecordTextSheet data={{ "data-record-note-edit": "" }} title={t("recordWindow.edit", { name: t("recordWindow.notes.noteOf", { name }) })} initial={note.body}
+          saveLabel={t("recordWindow.save")} save={(text) => detail.write({ action: "note.update", id, set: { text } })} onClose={() => setEditing(false)} />
+      )}
       <div className="flex min-w-0 items-start gap-3">
         <RecordAvatar name={name} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -95,13 +94,12 @@ export function AccountNotesTab({ detail, when }: { detail: RecordDetail; when: 
   return (
     <Panel name="notes">
       {adding && (
-        <RecordEntryForm data-record-note-form="" submitLabel={t("recordWindow.account.addNote")} onCancel={() => setAdding(false)}
-          fields={[{ key: "text", label: t("recordWindow.notes.text"), kind: "textarea", required: true, max: RECORD_NOTE_MAX }]}
-          onSubmit={async (values) => { await detail.write({ action: "note.add", set: { text: String(values.text ?? "") } }); setAdding(false); }} />
+        <RecordTextSheet data={{ "data-record-note-form": "" }} title={t("recordWindow.notes.new")} saveLabel={t("recordWindow.account.addNote")}
+          save={(text) => detail.write({ action: "note.add", set: { text } })} onClose={() => setAdding(false)} />
       )}
       {!state.page ? <SectionStatus state={state} /> : (
         <RecordList layout="stack" label={t("recordWindow.tabs.notes")} columns={columns} rows={newestFirst(state.page.lines)} rowKey={(row) => row.id ?? `${row.timestamp}-${row.author}`}
-          toolbar={canAdd && !adding ? <AddAction name="note" label={t("recordWindow.notes.new")} onAdd={() => setAdding(true)} /> : undefined}
+          toolbar={canAdd ? <AddAction name="note" label={t("recordWindow.notes.new")} onAdd={() => setAdding(true)} /> : undefined}
           empty={t("recordWindow.notes.none")}
           row={(note) => <AccountNote note={note} detail={detail} when={when} />} />
       )}

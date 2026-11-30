@@ -13,11 +13,18 @@
 // question, ConfirmDialogCard): Escape, Cancel and the cross alike. Asked here
 // rather than over the app because the record window is a card that a click
 // outside it closes. Tab stays in the sheet; Cmd or Ctrl + Enter saves.
+//
+// The text is the app's one markdown editor (`RecordSheetEditor`); a note with
+// no control of its own (a company's, a contact's, another plugin's record's)
+// is written whole in `RecordTextSheet`.
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialogCard } from "@/components/ConfirmDialog";
+import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { DialogFrame, PILL, PRIMARY_PILL } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
+import { actionFailure } from "@/lib/record-detail";
+import { RECORD_NOTE_MAX } from "../../../shared/record-actions";
 
 /** Where a record window's sheets open: a node inside its frame (RecordWindow provides it). */
 export const RecordSheetHost = createContext<HTMLElement | null>(null);
@@ -197,4 +204,56 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
     </div>
   );
   return host ? createPortal(sheet, host) : sheet;
+}
+
+/** The text in the sheet: the app's one markdown editor, filling the sheet, its Escape the sheet's. Plain Markdown in,
+ * the same out: the editor adds no escape. */
+export function RecordSheetEditor({ value, onChange, placeholder, readOnly, maxLength = RECORD_NOTE_MAX }: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  readOnly?: boolean;
+  maxLength?: number;
+}) {
+  const { leave, compact } = useRecordSheet();
+  return (
+    <MarkdownEditor value={value} onChange={onChange} onEscape={leave} ariaLabel={t("recordWindow.notes.text")} placeholder={placeholder}
+      maxLength={maxLength} minHeight={64} fillModal compact={compact} autoFocus readOnly={readOnly} dataField="record-note" />
+  );
+}
+
+/** A note with no control of its own (a company's, a contact's, another plugin's record's), edited or written whole
+ * in the sheet: `save` writes it, the sheet goes once it is written and stays, saying why, when it is not. */
+export function RecordTextSheet({ title, initial = "", saveLabel, placeholder, save, onClose, data }: {
+  title: string;
+  initial?: string;
+  saveLabel: string;
+  placeholder?: string;
+  save: (text: string) => Promise<void>;
+  onClose: () => void;
+  data?: Record<`data-${string}`, string>;
+}) {
+  const [text, setText] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ready = text.trim().length > 0;
+  const write = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await save(text);
+      onClose();
+    } catch (failure) {
+      setError(actionFailure(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <RecordSheet title={title} dirty={text !== initial} busy={busy} saveLabel={saveLabel} canSave={ready} onSave={() => { void write(); }} onClose={onClose}
+      status={error ? <span role="alert" className="text-danger">{error}</span> : undefined} data={data}>
+      <RecordSheetEditor value={text} onChange={setText} placeholder={placeholder} />
+    </RecordSheet>
+  );
 }

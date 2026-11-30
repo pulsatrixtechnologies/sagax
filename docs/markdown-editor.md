@@ -85,6 +85,7 @@ so dark, light and every skin apply.
 | Trigger instructions | `TriggersPanel.tsx` |
 | Webhook default instructions | `WebhooksPanel.tsx` (`WebhookEditor`) |
 | A ticket's note in the record window, edited or new, in a sheet inside the window (M-20261129-033) | `record-window/ticket/TicketNotesTab.tsx` (`NoteSheet`, in `record-window/RecordSheet.tsx`) |
+| A company's, a contact's and another plugin's record's note in the record window, in the same sheet | `record-window/account/AccountLists.tsx`, `record-window/plugins/PluginParts.tsx` (`RecordTextSheet`) |
 
 Plain text boxes stay where the text is not markdown: a bot's one-line
 description, image prompts, JSON imports, shell commands, tool and people

@@ -23,10 +23,14 @@
 // window (`placeRecordWindow`) and the frame sits at its own place inside.
 // Painted from the popover tokens and the menu family's surface, as the
 // opened card was; nothing here writes a colour of its own.
+//
+// A sheet (RecordSheet.tsx: a note to edit or write, M-20261129-033) opens in
+// the frame's own sheet host, over the whole window and never past it.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { RECORD_CARD_MARGIN, RECORD_CARD_MIN, keepRecordWindow, recordWindowBox, recordWindowView, useRecordWindow, type RecordWindowBox } from "@/lib/record-window-layout";
+import { RecordSheetHost } from "./RecordSheet";
 
 /** A step of the keyboard on an edge. */
 const KEY_STEP = 24;
@@ -155,6 +159,7 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
   const kept = useRecordWindow(type);
   const [view, setView] = useState(recordWindowView);
   const [live, setLive] = useState<RecordWindowBox | null>(null);
+  const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; start: RecordWindowBox; last: RecordWindowBox } | null>(null);
   useEffect(() => {
     const follow = () => setView(recordWindowView());
@@ -219,11 +224,13 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
         {head}
       </div>
       {tabs && <div className="shrink-0" data-record-window-tabs="">{tabs}</div>}
-      <div className="relative flex min-h-0 flex-1 flex-col border-t border-popover-hairline" data-record-window-body="">{children}</div>
+      <div className="relative flex min-h-0 flex-1 flex-col border-t border-popover-hairline" data-record-window-body=""><RecordSheetHost.Provider value={sheetHost}>{children}</RecordSheetHost.Provider></div>
       {foot}
       {edges.map(([edge, label]) => (
         <Handle key={edge} edge={edge} label={label} title={t("recordCard.resize.hint")} box={box} view={view} onLive={setLive} onDone={keep} onReset={reset} />
       ))}
+      {/* a sheet's layer is placed against the frame: this node draws no box of its own */}
+      <div ref={setSheetHost} className="contents" data-record-sheet-host="" />
     </div>
   );
 }

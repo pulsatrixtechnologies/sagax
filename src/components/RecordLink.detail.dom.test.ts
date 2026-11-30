@@ -6,7 +6,7 @@
 // original card.
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { agreementCard, answer, companyCard, nimbusProduct, ticketCard } from "@/lib/record-card-fixtures";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
@@ -16,6 +16,8 @@ import { seedDetailSection } from "@/components/record-window/useDetailSections"
 import { parseDetailPage, type DetailSection } from "@/lib/record-detail";
 import { HOVER_INTENT_MS } from "./LinkHoverCard";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { loadMarkdownEditorCore } from "./markdown/MarkdownEditor";
+import { markdownText, typeMarkdown } from "./markdown/markdown-editor-test-utils";
 
 vi.mock("@/lib/app-links", async (original) => ({ ...(await original<typeof import("@/lib/app-links")>()), openExternalLink: vi.fn(async () => {}) }));
 vi.mock("@/lib/diagram-view", async (original) => ({ ...(await original<typeof import("@/lib/diagram-view")>()), downloadBlob: vi.fn() }));
@@ -54,6 +56,10 @@ const closeWindow = async () => {
   await act(async () => { card()!.querySelector<HTMLButtonElement>("[aria-label=Close]")!.click(); });
   await settle();
 };
+/** the note's editor in the sheet (the app's markdown editor, its chunk loaded before the tests) */
+const sheetEditor = (scope: ParentNode = document) => scope.querySelector<HTMLElement>("[data-record-sheet] .cm-content")!;
+const typeNote = (text: string, scope?: ParentNode) => act(async () => typeMarkdown(sheetEditor(scope), text));
+const key = (target: EventTarget, name: string, options: KeyboardEventInit = {}) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...options })); });
 /** a section as the read path keeps it: parsed from the payload the console would have sent */
 const pageOf = (section: DetailSection, raw: unknown) => parseDetailPage(section, raw, () => () => {}).page;
 
@@ -62,6 +68,8 @@ async function open(link = LINK, label = "#481516") {
   await act(async () => { chip().click(); });
   await settle();
 }
+
+beforeAll(async () => { await loadMarkdownEditorCore(); });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -242,8 +250,8 @@ describe("the ticket window through its chip", () => {
     await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     const zone = card()!.querySelector<HTMLFormElement>("[data-record-composer]")!;
     await act(async () => setValue(zone.querySelector("select")!, "internal"));
-    await act(async () => setValue(zone.querySelector("textarea")!, "  Roller replaced  "));
-    await act(async () => zone.querySelector<HTMLElement>("[data-record-composer-send]")!.click());
+    await typeNote("  Roller replaced  ");
+    await act(async () => zone.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
     expect(writes()).toEqual([{ action: "note.add", set: { kind: "internal", text: "  Roller replaced  " } }]);
     // the notes are read again, fresh
@@ -330,8 +338,8 @@ describe("the ticket window through its chip", () => {
     await open();
     await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     const zone = card()!.querySelector<HTMLFormElement>("[data-record-composer]")!;
-    await act(async () => setValue(zone.querySelector("textarea")!, "Hello"));
-    await act(async () => zone.querySelector<HTMLElement>("[data-record-composer-send]")!.click());
+    await typeNote("Hello");
+    await act(async () => zone.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
     expect(zone.querySelector('[role="alert"]')!.textContent).toBe("Your console does not take this change yet.");
     expect(card()!.querySelector("[data-record-composer]")).not.toBeNull();
@@ -350,19 +358,90 @@ describe("the ticket window through its chip", () => {
     await open();
     await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     const zone = card()!.querySelector<HTMLFormElement>("[data-record-composer]")!;
-    await act(async () => setValue(zone.querySelector("textarea")!, "Diagnosis"));
+    await typeNote("Diagnosis");
     await act(async () => zone.querySelector<HTMLElement>("[data-record-composer-addtime]")!.click());
     await act(async () => setValue(zone.querySelector<HTMLInputElement>("[data-record-composer-time] input")!, "0.5"));
-    await act(async () => zone.querySelector<HTMLElement>("[data-record-composer-send]")!.click());
+    await act(async () => zone.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
     expect(writes().map((one) => one.action)).toEqual(["note.add", "time.add"]);
     expect(zone.querySelector('[role="alert"]')!.textContent).toBe("Your console does not take this change yet.");
     expect(zone.querySelector("[data-record-composer-partial]")).not.toBeNull();
     refuseTime = false;
-    await act(async () => zone.querySelector<HTMLElement>("[data-record-composer-send]")!.click());
+    await act(async () => zone.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
     expect(writes().map((one) => one.action)).toEqual(["note.add", "time.add", "time.add"]);
     expect(card()!.querySelector("[data-record-composer]")).toBeNull();
+  });
+
+  it("writes and edits a note in a sheet inside the window, in the app's markdown editor, its Markdown kept as typed (M-20261129-033)", async () => {
+    // the product's own Markdown: bold, a list, the rule it escapes, a long link
+    const stored = "Check the grid.\n\n**On my side:**\n1. Compare with 2025.\n\n\\_\\_\\_\n\nGrid: [price-grid-2026-final-version-reviewed.xlsx](https://desk.example/records/tickets/481516/documents/price-grid-2026-final-version-reviewed)";
+    detail = ((base) => (url, method, body) => {
+      if (method === "POST") return json({ updated: true });
+      if (url.searchParams.get("section") === "notes") return json({ lines: [{ id: "1", author: "Support", kind: "internal", timestamp: "2026-10-01T10:00:00Z", text: stored }] });
+      return base(url, method, body);
+    })(detail);
+    await open();
+    await act(async () => card()!.querySelector<HTMLElement>("[data-record-note] [data-record-edit]")!.click());
+    const sheet = card()!.querySelector<HTMLElement>("[data-record-sheet]")!;
+    // in the window, never over the app: the frame's own host, the note still drawn under it
+    expect(sheet.closest("[data-record-sheet-host]")!.parentElement!.hasAttribute("data-record-window")).toBe(true);
+    expect(sheet.getAttribute("role")).toBe("dialog");
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(sheet.querySelector("h2")!.textContent).toBe("Edit the note of Support");
+    expect(card()!.querySelector("[data-record-note]")).not.toBeNull();
+    // the app's one editor: its toolbar and its views; the text as the product stores it
+    expect(sheet.querySelector("[data-markdown-editor='record-note'] [role=toolbar]")).not.toBeNull();
+    expect(markdownText(sheetEditor())).toBe(stored);
+    // the kind stays beside the editor; saved unchanged, the text goes out the same, no escape added
+    const kind = sheet.querySelector<HTMLSelectElement>("[data-record-composer-kind]")!;
+    expect(kind.value).toBe("internal");
+    await act(async () => setValue(kind, "discussion"));
+    await act(async () => sheet.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
+    await settle();
+    expect(writes()).toEqual([{ action: "note.update", id: "1", set: { text: stored, kind: "discussion" } }]);
+    expect(card()!.querySelector("[data-record-sheet]")).toBeNull();
+    // a line added: only that line changes, and Cmd + Enter saves
+    await act(async () => card()!.querySelector<HTMLElement>("[data-record-note] [data-record-edit]")!.click());
+    await typeNote(`${stored}\nDone.`);
+    await key(sheetEditor(), "Enter", { metaKey: true });
+    await settle();
+    expect(writes()[1]).toEqual({ action: "note.update", id: "1", set: { text: `${stored}\nDone.`, kind: "internal" } });
+    expect((writes()[1].set.text as string).split("\\_").length - 1).toBe(3);
+    expect(card()!.querySelector("[data-record-sheet]")).toBeNull();
+  });
+
+  it("asks before dropping a changed note, from Escape, Cancel and the cross, and leaves at once when nothing changed", async () => {
+    detail = ((base) => (url, method, body) => method === "POST" ? json({ updated: true }) : base(url, method, body))(detail);
+    await open();
+    const sheet = () => card()!.querySelector<HTMLElement>("[data-record-sheet]");
+    const question = () => card()!.querySelector<HTMLElement>("[data-record-sheet-discard]");
+    // nothing typed: Escape leaves the sheet, the window stays
+    await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
+    expect(sheet()!.querySelector("h2")!.textContent).toBe("New note");
+    await key(sheet()!.querySelector("[data-record-composer-kind]")!, "Escape");
+    expect(sheet()).toBeNull();
+    expect(card()).not.toBeNull();
+    // something typed: Escape in the editor asks, in the window; Escape again goes back to the text
+    await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
+    await typeNote("Draft");
+    await key(sheetEditor(), "Escape");
+    expect(question()!.querySelector("[role=alertdialog]")!.textContent).toContain("Close without saving?");
+    expect(question()!.closest("[data-record-window]")).not.toBeNull();
+    expect(card()).not.toBeNull();
+    await key(question()!.querySelector("button")!, "Escape");
+    expect(question()).toBeNull();
+    expect(markdownText(sheetEditor())).toBe("Draft");
+    // Cancel asks; the question's Cancel keeps the text
+    await act(async () => sheet()!.querySelector<HTMLElement>("[data-record-sheet-cancel]")!.click());
+    await act(async () => question()!.querySelector<HTMLElement>("button:not([data-confirm-action])")!.click());
+    expect(sheet()).not.toBeNull();
+    expect(markdownText(sheetEditor())).toBe("Draft");
+    // the cross asks too; Discard drops the text and writes nothing
+    await act(async () => sheet()!.querySelector<HTMLElement>("[data-dialog-close]")!.click());
+    await act(async () => question()!.querySelector<HTMLElement>("[data-confirm-action]")!.click());
+    expect(sheet()).toBeNull();
+    expect(writes()).toEqual([]);
   });
 
   it("marks an entry done once at a time and says why when it is refused", async () => {

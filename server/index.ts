@@ -1887,6 +1887,7 @@ import { createResolveSkillRequest } from "./index-leaves/resolveSkillRequest.ts
 import { createReviewHolds } from "./index-leaves/reviewHolds.ts";
 import { createRevokeInternalCapabilityGeneration } from "./index-leaves/revokeInternalCapabilityGeneration.ts";
 import { createRoomSectionMoveRefusal } from "./index-leaves/roomSectionMoveRefusal.ts";
+import { createRoomSpeakers } from "./index-leaves/roomSpeakers.ts";
 import { createRoutineAdmission } from "./index-leaves/routineAdmission.ts";
 import { createRoutineRunAccessCard } from "./index-leaves/routineRunAccessCard.ts";
 import { createRoutineScopeFacts } from "./index-leaves/routineScopeFacts.ts";
@@ -7884,6 +7885,7 @@ const handleDesktopTrustedApprovalMessage = createHandleDesktopTrustedApprovalMe
 const publicBot = createPublicBot(getLeafHost);
 const groupThreadIsWorking = createGroupThreadIsWorking(getLeafHost);
 const activeGroupSpeaker = createActiveGroupSpeaker(getLeafHost);
+const roomSpeakers = createRoomSpeakers(getLeafHost);
 const queuedStatus = createQueuedStatus(getLeafHost);
 const groupGoalCoordinatorTurnForEvent = createGroupGoalCoordinatorTurnForEvent(getLeafHost);
 const groupIsWorking = createGroupIsWorking(getLeafHost);
@@ -8695,6 +8697,7 @@ function drainQueuedChannelSendsNow(): void {
 }
 
 function drainQueuedSendsNow() {
+  if (roomSpeakers.forgetStale() > 0) drainQueuedChannelSends(); // a freed room may also hold channel messages
   drainSteeredMessages(store, (botId, threadId, prompt, userMessage, excludeIds, unattended, head) =>
     // A plain attended turn — no automationSource, no comms depth: exactly
     // what typing the same words into an idle bot would run. Self-opened
@@ -23169,6 +23172,7 @@ const roomHandoffTimer = setInterval(() => {
       runtimePrunedAt = Date.now();
       coordinator.prune(Date.now() - RUNTIME_KEEP_MS);
     }
+    roomSpeakers.tick(); // upstream #7886: a speaker whose turn never came back stops holding its room
     for (const id of parkedNodesToReconcile) {
       const node = coordinator.node(id);
       if (!node || ENDED.has(node.status)) { parkedNodesToReconcile.delete(id); continue; }

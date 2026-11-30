@@ -9,7 +9,9 @@
 // 2. When the bot's message is final, `finishReply` turns a record link that
 //    does not parse into its text, and links a plain number the
 //    conversation's tool results hold for exactly one kind (records kept
-//    only when the person's product list described their kind).
+//    only when the person's product list described their kind), and the
+//    name of a record a tool result of that same turn named, whatever its
+//    kind (a board, a company, a contact as much as a ticket).
 //
 // The product list is the person's own (read as them, kept 30 s by
 // server/perspicax/person-products.ts); the kinds it last listed are kept
@@ -34,8 +36,9 @@ export interface RecordLinks {
   /** The person's product list as last read: its kinds are what links. */
   noteProducts(principalId: string, products: readonly PersonProduct[]): void;
   /** A bot's final message, its record links checked and its plain numbers
-   * linked from the records the turn's own person read in this conversation. */
-  finishReply(text: string, principalId: string | null | undefined, threadId: string): string;
+   * linked from the records the turn's own person read in this conversation;
+   * with the turn's `generation`, the names of the records that turn read too. */
+  finishReply(text: string, principalId: string | null | undefined, threadId: string, generation?: string): string;
 }
 
 export function createRecordLinks(deps: RecordLinksDeps): RecordLinks {
@@ -59,15 +62,15 @@ export function createRecordLinks(deps: RecordLinksDeps): RecordLinks {
       const isKnown = knows(turn.principalId);
       const kept = groups.filter(isKnown);
       if (!kept.length) return null;
-      deps.seen.add(turn.principalId, turn.threadId, kept);
+      deps.seen.add(turn.principalId, turn.threadId, kept, turn.generation);
       return recordsNote(kept, (group) => deps.seen.firstSeveral(turn.threadId, turn.generation, group), () => deps.seen.firstSentence(turn.threadId, turn.generation));
     },
-    finishReply(text, principalId, threadId) {
+    finishReply(text, principalId, threadId, generation) {
       if (!text) return text;
       // only a link that does not parse becomes its text: one whose product
       // or kind the person's list does not hold still draws, and its card says why
       const checked = unlinkUnknownRecords(text, () => true);
-      const seen = principalId ? deps.seen.of(principalId, threadId) : [];
+      const seen = principalId ? deps.seen.of(principalId, threadId, generation) : [];
       if (!seen.length) return checked;
       const kinds = known.get(principalId!);
       return linkSeenRecords(checked, seen, (product, kind) => {

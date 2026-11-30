@@ -36,7 +36,7 @@ describe("records in a tool result", () => {
 
   it("gives the several-records line once per kind and turn", async () => {
     const h = harness();
-    expect(await h.links.onRecords(turn("g1"), [ticket("1", "2")])).toBe("In your chat reply only (never in a text, mail or message you send), mention one of these as [#<id>](sagax://record/nimbus_desk/ticket/<id>).");
+    expect(await h.links.onRecords(turn("g1"), [ticket("1", "2")])).toBe("In your chat reply only (never in a text, mail or message you send), mention each of these you name as [#<id>](sagax://record/nimbus_desk/ticket/<id>).");
     expect(await h.links.onRecords(turn("g1"), [ticket("3", "4")])).toBeNull();
     expect(await h.links.onRecords(turn("g2"), [ticket("5", "6")])).not.toBeNull();
     expect(h.seen.of("p-ada", "t1").map((item) => item.id)).toEqual(["1", "2", "3", "4", "5", "6"]);
@@ -86,7 +86,7 @@ describe("the end of a bot's turn", () => {
     expect(h.links.finishReply("billet 481516", "p-ada", "t2")).toBe("billet 481516");
   });
 
-  it("links a number-like label seen for exactly one record, never a name or a shared label", async () => {
+  it("links a number-like label seen for exactly one record, never a name of another turn or a shared label", async () => {
     const h = harness();
     const named = (kind: string, id: string, label: string): RecordsMetaGroup => ({ product: "nimbus_desk", kind, records: [{ id, label }], more: 0 });
     await h.links.onRecords(turn(), [named("ticket", "77", "INV-2026-0031"), named("ticket", "78", "Big Job 12"), named("project", "79", "PO-5521"), named("ticket", "80", "PO-5521")]);
@@ -94,6 +94,30 @@ describe("the end of a bot's turn", () => {
     expect(reply).toBe("La [INV-2026-0031](sagax://record/nimbus_desk/ticket/77) est due, pas la INV-2026-00312 ni Big Job 12; PO-5521 aussi. `INV-2026-0031`");
     expect(h.links.finishReply(reply, "p-ada", "t1")).toBe(reply);
     expect(h.links.finishReply("INV-2026-0031", "p-ben", "t1")).toBe("INV-2026-0031");
+  });
+
+  it("gives each board, company and contact the turn listed its chip, and no chip to a number that is no record", async () => {
+    const h = harness(parsePersonProducts([{ id: "nimbus_desk", name: "Nimbus Desk", state: "connected", records: [
+      { kind: "board", name: { en: "Board", fr: "Tableau" } },
+      { kind: "company", name: { en: "Company", fr: "Compagnie" } },
+      { kind: "contact", name: { en: "Contact", fr: "Contact" } },
+    ] }]));
+    const listed = (kind: string, ...records: Array<[string, string]>): RecordsMetaGroup => ({ product: "nimbus_desk", kind, records: records.map(([id, label]) => ({ id, label })), more: 0 });
+    await h.links.onRecords(turn("g1"), [listed("board", ["1", "Help Desk"], ["20", "Projects"])]);
+    await h.links.onRecords(turn("g1"), [listed("company", ["250", "Acme Tools"]), listed("contact", ["77", "Ada Vale"])]);
+    const text = "1: Help Desk (3 open)\n20: Projects\nAcme Tools: Ada Vale, 2 sites, 250 seats";
+    expect(h.links.finishReply(text, "p-ada", "t1", "g1")).toBe([
+      "1: [Help Desk](sagax://record/nimbus_desk/board/1) (3 open)",
+      "20: [Projects](sagax://record/nimbus_desk/board/20)",
+      "[Acme Tools](sagax://record/nimbus_desk/company/250): [Ada Vale](sagax://record/nimbus_desk/contact/77), 2 sites, 250 seats",
+    ].join("\n"));
+    // a later turn that read nothing, another person, or no turn: a name stays text
+    expect(h.links.finishReply(text, "p-ada", "t1", "g2")).toBe(text);
+    expect(h.links.finishReply(text, "p-ada", "t1")).toBe(text);
+    expect(h.links.finishReply(text, "p-ben", "t1", "g1")).toBe(text);
+    // read again in the later turn, it links there
+    await h.links.onRecords(turn("g2"), [listed("board", ["1", "Help Desk"])]);
+    expect(h.links.finishReply("Help Desk, Projects", "p-ada", "t1", "g2")).toBe("[Help Desk](sagax://record/nimbus_desk/board/1), Projects");
   });
 
   it("does not link an id the conversation read for two kinds", async () => {

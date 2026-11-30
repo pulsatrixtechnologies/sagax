@@ -10,6 +10,9 @@
  *   chat2      live chips of an invoice and an agreement: a record named in a card opens in place, Back returns
  *   loading | noaccess | unknown | notconnected | signin | busy | down | orgrefused   one state
  *   neighbour  the link hover card (the conforming neighbour) beside a ticket card
+ *   list       a reply that lists boards, companies and contacts by name, as the server finishes it
+ *              (linkSeenRecords, M-20261129-034): each record its chip, the row numbers and counts plain.
+ *              &linked=0 shows the same reply as the bot wrote it, before the server links the names
  *   chat       live chips in a paragraph, a list and a table: click (pin), Escape; hover opens nothing (#4785)
  *   related    the same chips with the ticket's detail route answered: a rich ticket (six notes of every kind, one
  *              resource, two configurations, its editable fields) and a company with little content (#5053);
@@ -29,7 +32,7 @@ import { loadLocale } from "../lib/i18n";
 import { NIMBUS_MARK, NIMBUS_PRODUCT, agreementCard, companyCard, contactCard, departmentCard, emailCard, guidCard, invoiceCard, nimbusProduct, nimbusProductRaw, projectCard, ticketCard, answer, AGREEMENT_REF, COMPANY_REF, CONTACT_REF, DEPARTMENT_REF, EMAIL_REF, GUID_REF, INVOICE_REF, PROJECT_REF, TICKET_REF, type Lang } from "../lib/record-card-fixtures";
 import { seedPersonProducts } from "../lib/person-products";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
-import { parseRecordCardAnswer, type RecordCardAnswer, type RecordCardMiss, type RecordRef } from "../../shared/record-cards";
+import { linkSeenRecords, parseRecordCardAnswer, type RecordCardAnswer, type RecordCardMiss, type RecordRef, type SeenRecord } from "../../shared/record-cards";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -254,6 +257,38 @@ const CHAT2 = lang === "fr"
   ? `Il reste une facture impayée : [INV-1042](sagax://record/nimbus_desk/invoice/${INVOICE_REF.id}), échue le 5 novembre. Elle est liée à l'entente [Managed services](sagax://record/nimbus_desk/agreement/${AGREEMENT_REF.id}).`
   : `One invoice is still unpaid: [INV-1042](sagax://record/nimbus_desk/invoice/${INVOICE_REF.id}), due on November 5. It belongs to the agreement [Managed services](sagax://record/nimbus_desk/agreement/${AGREEMENT_REF.id}).`;
 
+// the records the turn's tool results named, and the reply the bot wrote from them (names only, no link)
+const named = (kind: string, id: string, label: string): SeenRecord => ({ product: NIMBUS_PRODUCT, kind, id, label, current: true });
+const LIST_SEEN: SeenRecord[] = [
+  named("board", "1", "Help Desk"), named("board", "20", "Projects"), named("board", "31", "Field Service"), named("board", "44", "Onboarding"),
+  named("company", COMPANY_REF.id, "Acme Fabrication"), named("company", "7311", "Globex Marine"),
+  named("contact", CONTACT_REF.id, "Ada Lindqvist"), named("contact", "2205", "Sam Reed"),
+];
+const LIST_WRITTEN = lang === "fr"
+  ? `Voici les boards :
+
+1. Help Desk (12 billets ouverts)
+2. Projects (3 billets ouverts)
+3. Field Service (aucun billet ouvert)
+4. Onboarding (1 billet ouvert)
+
+| Entreprise | Contact | Billets en 2026 |
+| --- | --- | --- |
+| Acme Fabrication | Ada Lindqvist | 250 |
+| Globex Marine | Sam Reed | 31 |`
+  : `Here are the boards:
+
+1. Help Desk (12 open tickets)
+2. Projects (3 open tickets)
+3. Field Service (no open ticket)
+4. Onboarding (1 open ticket)
+
+| Company | Contact | Tickets in 2026 |
+| --- | --- | --- |
+| Acme Fabrication | Ada Lindqvist | 250 |
+| Globex Marine | Sam Reed | 31 |`;
+const LIST = params.get("linked") === "0" ? LIST_WRITTEN : linkSeenRecords(LIST_WRITTEN, LIST_SEEN);
+
 // a stand-in console: the product list and the cards, as the routes answer
 seedPersonProducts([nimbusProduct()]);
 const realFetch = window.fetch.bind(window);
@@ -331,6 +366,15 @@ function Page() {
             <ChatMarkdown text={CHAT} botId="bot-gallery" draftId="bot:bot-gallery:thread-gallery" message={{ threadId: "thread-gallery", messageId: "m-3" }} />
           </div>
           {bubble(filler, true)}{bubble(filler)}{bubble(filler, true)}{bubble(filler)}
+        </div>
+      </Frame>
+    );
+  }
+  if (scene === "list") {
+    return (
+      <Frame>
+        <div className="max-w-[44rem] text-[15px] leading-6" data-gallery-chat>
+          <ChatMarkdown text={LIST} botId="bot-gallery" draftId="bot:bot-gallery:thread-gallery" message={{ threadId: "thread-gallery", messageId: "m-4" }} />
         </div>
       </Frame>
     );

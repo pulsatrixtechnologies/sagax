@@ -24,7 +24,9 @@
 // that holds records with `_meta["pulsatrix/records"]` (`parseRecordsMeta`),
 // the relay appends one line with the ready-made link (`recordsNote`), and
 // at the end of a turn a plain number is linked only when the conversation's
-// tool results hold that id for exactly one kind (`linkSeenRecords`).
+// tool results hold that id for exactly one kind, and a record's name when
+// a tool result of that same reply named it (`linkSeenRecords`). Every kind
+// goes the same way: a ticket's number, a board's or a company's name.
 
 export const RECORD_LINK_PREFIX = "sagax://record/";
 /** Whether a text names the record scheme at all, in any case: a search,
@@ -263,7 +265,7 @@ export function recordsNote(
       const numbered = group.records.every((item) => item.label === `#${item.id}`);
       const href = `${RECORD_LINK_PREFIX}${group.product}/${group.kind}/<id>`;
       const link = `[${numbered ? "#<id>" : "<label>"}](${href})`;
-      part = sentence() ? `${CHAT_ONLY}mention one of these as ${link}.` : `Link: ${link}`;
+      part = sentence() ? `${CHAT_ONLY}mention each of these you name as ${link}.` : `Link: ${link}`;
     }
     if (!part) continue;
     const size = new TextEncoder().encode(part).length + (parts.length ? 1 : 0);
@@ -466,6 +468,9 @@ export function streamRecordText(held: string, delta: string): { ready: string; 
 /** A record a conversation's tool results named. */
 export interface SeenRecord extends RecordRef {
   label?: string;
+  /** A tool result of the reply being finished named it: its name links
+   * too, not only its number. */
+  current?: boolean;
 }
 
 /** Ids shorter than this are linked only after `#` or the kind's name. */
@@ -482,7 +487,9 @@ function escapeRegExp(value: string): string {
  * Never inside code, math, a link, an image or an address; an id of fewer
  * than five digits only when written `#<id>` or right after the kind's name
  * (`kindNames`, either language); the link text keeps what the bot wrote.
- * A second pass changes nothing.
+ * A record's name (a board, a company, a contact) is linked as well when a
+ * tool result of this same reply named it (`current`) and no other record
+ * of the reply has that name. A second pass changes nothing.
  */
 export function linkSeenRecords(text: string, seen: readonly SeenRecord[], kindNames: (product: string, kind: string) => readonly string[] = () => []): string {
   if (!seen.length) return text;
@@ -494,21 +501,30 @@ export function numberLikeLabel(label: string): boolean {
   return label.length >= 4 && label.length <= 96 && /\d/.test(label) && !/\s/.test(label);
 }
 
+/** A label is a name when it is not number-like, has a letter and two
+ * characters at least, and was not cut (`…`). */
+function nameLabel(label: string): boolean {
+  return label.length >= 2 && label.length <= RECORD_LABEL_MAX && /\p{L}/u.test(label) && !label.endsWith("…") && !/[\n\r]/.test(label);
+}
+
 const LABEL_LEAD = String.raw`(?<![\p{L}\p{N}_#/.@$\\-])`;
 const LABEL_TAIL = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}]|[.,:]\d)`;
 
 /**
- * Link a seen label that is a number-like token (an invoice or purchase order
- * number) when it labels exactly one seen record. A label two records share is
- * never linked, nor one that is also the id of another record (the id pass owns
- * it), nor a name with a space. Never inside code, a link or an address.
+ * Link a seen label when it labels exactly one record: a number-like token
+ * (an invoice or purchase order number) of any record the conversation saw,
+ * a name (a board, a company, a contact, with or without spaces) only of a
+ * record the reply's own tool results named. A label two records share is
+ * never linked, nor one that is also the id of another record (the id pass
+ * owns it). Never inside code, a link or an address.
  */
 function linkSeenLabels(text: string, seen: readonly SeenRecord[]): string {
   const ids = new Set(seen.map((item) => item.id));
   const byLabel = new Map<string, Map<string, RecordRef>>();
   for (const item of seen) {
     const label = item.label?.trim();
-    if (!label || !numberLikeLabel(label) || !validRecordRef(item)) continue;
+    if (!label || !validRecordRef(item)) continue;
+    if (!numberLikeLabel(label) && !(item.current && nameLabel(label))) continue;
     // a label that is the record's own id (`481516`, `#481516`) is the id pass's work
     if (label === item.id || label === `#${item.id}` || ids.has(label.replace(/^#/, ""))) continue;
     const refs = byLabel.get(label) ?? new Map<string, RecordRef>();

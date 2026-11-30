@@ -67,6 +67,7 @@ import { OsPermissionChatButton } from "./settings/OsPermissions";
 import type { PreviewImage } from "./AttachmentPreview";
 import { MemeImage } from "./MemeImage";
 import { MarkdownImageContext } from "./markdown-image-context";
+import { provideMarkdownRenderer } from "./markdown-renderer";
 import { AttachmentPreviewDialog, MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, canRevealLocalPath, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { t } from "../lib/i18n";
@@ -1663,6 +1664,9 @@ export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
   && previous.draftId === next.draftId
   && sameDelivered(previous.delivered, next.delivered)
 ));
+
+// The Markdown file preview draws with this renderer without importing it back.
+provideMarkdownRenderer(ChatMarkdown);
 
 function sameDelivered(previous: DeliveredFiles | undefined, next: DeliveredFiles | undefined): boolean {
   if (previous === next) return true;

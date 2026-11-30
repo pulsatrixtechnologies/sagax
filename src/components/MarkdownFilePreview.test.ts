@@ -1,8 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { MARKDOWN_PREVIEW_MAX_BYTES, MarkdownFileView } from "./MarkdownFilePreview";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { markdownRenderer } from "./markdown-renderer";
 import { filePreviewKind, isMarkdownFile } from "./TableFilePreview";
 import { readTableResponse } from "@/lib/table-data";
 
@@ -43,6 +45,18 @@ describe("MarkdownFileView", () => {
     expect(html).toContain("<pre");
     expect(html).toContain("# Weekly report");
     expect(html).not.toContain("<table");
+  });
+
+  it("draws with the chat's own renderer, handed over without an import cycle", () => {
+    expect(markdownRenderer()).toBe(ChatMarkdown);
+  });
+
+  it("shows the raw text before the chat's renderer has loaded", async () => {
+    vi.resetModules();
+    const fresh = await import("./MarkdownFilePreview");
+    const html = renderToStaticMarkup(createElement(fresh.MarkdownFileView, { source, showSource: false }));
+    expect(html).toContain("<pre");
+    expect(html).toContain("# Weekly report");
   });
 
   it("stops a file at its cap", async () => {

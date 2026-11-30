@@ -1,10 +1,11 @@
-// Markdown attachment preview: formatted the way the chat draws a reply.
-// Security: no message context is passed to ChatMarkdown, so paths written
+// Markdown attachment preview: formatted the way the chat draws a reply, by
+// the chat's own renderer (markdown-renderer.ts, no import cycle).
+// Security: no message context is passed to the renderer, so paths written
 // in the file stay plain text instead of becoming links that fetch other files.
 import { useEffect, useState } from "react";
 import { Code2, Download, Eye, LoaderCircle, RotateCcw } from "lucide-react";
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "@/lib/message-file";
-import { ChatMarkdown } from "./ChatMarkdown";
+import { markdownRenderer } from "./markdown-renderer";
 import { TableDialog } from "./RichTable";
 import { readTableResponse } from "@/lib/table-data";
 import { t } from "@/lib/i18n";
@@ -81,13 +82,15 @@ export function MarkdownFileContent({ path, name, message }: { path: string; nam
   );
 }
 
-/** The file itself: drawn as Markdown, or its raw text. */
+/** The file itself: drawn as Markdown, or its raw text (also before the
+ * chat's renderer has loaded, so the file always shows). */
 export function MarkdownFileView({ source, showSource }: { source: string; showSource: boolean }) {
-  return showSource
+  const Renderer = markdownRenderer();
+  return showSource || !Renderer
     ? <pre className="h-[72dvh] overflow-auto rounded-lg border border-hairline/40 bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink">{source}</pre>
     : (
       <div data-markdown-file className="h-[72dvh] overflow-auto rounded-lg border border-hairline/40 bg-panel px-5 py-4 text-[14px] leading-6 text-ink">
-        <ChatMarkdown text={source} />
+        <Renderer text={source} />
       </div>
     );
 }

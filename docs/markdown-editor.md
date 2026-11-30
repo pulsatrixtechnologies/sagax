@@ -84,6 +84,7 @@ so dark, light and every skin apply.
 | Routine instructions, full editor and quick create | `RoutineCalendarPage.tsx` (`EventEditor`, `QuickComposer`) |
 | Trigger instructions | `TriggersPanel.tsx` |
 | Webhook default instructions | `WebhooksPanel.tsx` (`WebhookEditor`) |
+| A ticket's note in the record window, edited or new, in a sheet inside the window (M-20261129-033) | `record-window/ticket/TicketNotesTab.tsx` (`NoteSheet`, in `record-window/RecordSheet.tsx`) |
 
 Plain text boxes stay where the text is not markdown: a bot's one-line
 description, image prompts, JSON imports, shell commands, tool and people

@@ -1,0 +1,200 @@
+// The sheet a record window opens to write (M-20261129-033): a note edited or
+// written in the app's one markdown editor, never in a raw field squeezed
+// between the rows. It opens INSIDE the record window, never over the app: a
+// dimmed layer over the whole window and, centered on it, the frame every
+// window of the app wears (DialogFrame, drawn like Settings) at about 80 % of
+// the window. It does not move; the window keeps its place and size under it.
+// It never goes past the window: at the window's least size (480 x 320) it
+// takes the window less 12 px on each side, its title, its controls and its
+// Cancel and Save stay on screen, and the text scrolls inside the editor,
+// which fills the room the sheet gives it.
+//
+// Leaving with a change asks first, inside the window (the app's discard
+// question, ConfirmDialogCard): Escape, Cancel and the cross alike. Asked here
+// rather than over the app because the record window is a card that a click
+// outside it closes. Tab stays in the sheet; Cmd or Ctrl + Enter saves.
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { ConfirmDialogCard } from "@/components/ConfirmDialog";
+import { DialogFrame, PILL, PRIMARY_PILL } from "@/components/SettingsPrimitives";
+import { t } from "@/lib/i18n";
+
+/** Where a record window's sheets open: a node inside its frame (RecordWindow provides it). */
+export const RecordSheetHost = createContext<HTMLElement | null>(null);
+
+/** What the sheet's editor reads: `leave` goes as Escape does (asked first when something changed), the editor's
+ * own Escape; `compact`, a sheet too narrow for the whole toolbar on one row, takes the everyday buttons (More keeps
+ * the rest), so the text keeps its room. */
+const RecordSheetContext = createContext<{ leave: () => void; compact: boolean }>({ leave: () => {}, compact: false });
+export const useRecordSheet = () => useContext(RecordSheetContext);
+
+/** Under this width the editor's whole toolbar takes two rows. */
+const COMPACT_BELOW = 640;
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/** The editor's writing area fills what the sheet's body gives it: the room of `slot` less the editor's own toolbar
+ * and status line, handed to MarkdownEditor's `fillModal` as `--bot-modal-fill`. No layout (a test): its least height.
+ * Says whether the sheet is narrow (the editor's compact toolbar). */
+function useEditorFill(slot: RefObject<HTMLElement | null>): boolean {
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const node = slot.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      if (node.clientWidth) setCompact(node.clientWidth < COMPACT_BELOW);
+      const editor = node.querySelector<HTMLElement>(".markdown-editor");
+      const content = editor ? [...editor.children].find((child): child is HTMLElement => child instanceof HTMLElement && (child.matches(".markdown-editor-surface, .markdown-editor-preview") || Boolean(child.querySelector(".markdown-editor-surface")))) : undefined;
+      if (!editor || !content) return;
+      const room = Math.max(0, Math.floor(node.clientHeight - (editor.offsetHeight - content.offsetHeight)));
+      if (node.style.getPropertyValue("--bot-modal-fill") !== `${room}px`) node.style.setProperty("--bot-modal-fill", `${room}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    // the editor's toolbar and status line change with it (its chunk arrives, Preview, the count shows)
+    const editor = node.querySelector(".markdown-editor");
+    if (editor) observer.observe(editor);
+    const mutations = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure);
+    mutations?.observe(node, { childList: true, subtree: true });
+    return () => { observer.disconnect(); mutations?.disconnect(); };
+  }, [slot]);
+  return compact;
+}
+
+export interface RecordSheetProps {
+  title: string;
+  /** what was typed differs from what the sheet opened with: leaving asks first */
+  dirty: boolean;
+  /** a write is on its way: nothing closes the sheet */
+  busy?: boolean;
+  saveLabel: string;
+  /** Save can be pressed (the text is there, the time reads) */
+  canSave: boolean;
+  onSave: () => void;
+  /** the sheet goes (asked first when `dirty`) */
+  onClose: () => void;
+  /** at the left of Cancel and Save, as the note's zone had them: the kind of note, a file, time with it */
+  tools?: ReactNode;
+  /** beside the tools: a failure, a write half done */
+  status?: ReactNode;
+  /** the editor, which takes the room the sheet has */
+  children: ReactNode;
+  /** under the editor (the time added with a note) */
+  below?: ReactNode;
+  /** data-* hooks for the frame */
+  data?: Record<`data-${string}`, string>;
+}
+
+export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, onSave, onClose, tools, status, children, below, data }: RecordSheetProps) {
+  const host = useContext(RecordSheetHost);
+  const titleId = useId();
+  const frame = useRef<HTMLDivElement>(null);
+  const question = useRef<HTMLDivElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const compact = useEditorFill(slot);
+  const [asking, setAsking] = useState(false);
+  const latest = useRef({ dirty, busy, onClose });
+  latest.current = { dirty, busy, onClose };
+
+  // the opener (the note's pencil, New note) gets the focus back when the sheet goes: read as the sheet
+  // first draws, before the editor takes the focus
+  const [opener] = useState(() => typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  useEffect(() => () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); }, [opener]);
+  useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
+
+  const requestClose = () => {
+    const now = latest.current;
+    if (now.busy) return;
+    if (now.dirty) setAsking(true);
+    else now.onClose();
+  };
+  const backToText = () => {
+    setAsking(false);
+    requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>(".cm-content, textarea, [data-record-sheet-focus]")?.focus());
+  };
+
+  const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Cmd or Ctrl + Enter saves, before the editor takes it as a new line
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !asking) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (canSave && !busy) onSave();
+    }
+  };
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      // something inside took it (a menu of the sheet closing, a word being composed)
+      if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+      // the window stays open: Escape leaves the question, else the sheet
+      event.preventDefault();
+      event.stopPropagation();
+      if (asking) backToText();
+      else requestClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    // Tab goes round the sheet (or its question), never to the window under it
+    const box = asking ? question.current : frame.current;
+    const items = [...(box?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((item) => item.tabIndex >= 0);
+    event.stopPropagation();
+    if (!items.length) { event.preventDefault(); return; }
+    const first = items[0]!, last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !box?.contains(active))) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (active === last || !box?.contains(active))) { event.preventDefault(); first.focus(); }
+  };
+
+  const sheet = (
+    <div
+      className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-3 transition-opacity duration-base ease-out-quint starting:opacity-0 motion-reduce:transition-none"
+      data-record-sheet-layer=""
+      data-record-window-nodrag=""
+      onKeyDownCapture={onKeyDownCapture}
+      onKeyDown={onKeyDown}
+    >
+      <DialogFrame
+        titleId={titleId}
+        title={title}
+        frameRef={frame}
+        width="xxl"
+        // about 80 % of the window, never past it, never so small the editor has no room
+        className="h-[min(calc(100%-24px),max(80%,300px))] max-h-none w-[min(calc(100%-24px),max(80%,440px))] max-w-none"
+        closeLabel={t("common.close")}
+        onClose={requestClose}
+        closeDisabled={busy}
+        frameProps={{ "data-record-sheet": "", "aria-busy": busy || undefined, ...data }}
+        footerDivider
+        footer={
+          <>
+            {(tools || status) && <span className="me-auto flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]" data-record-sheet-tools="">{tools}{status}</span>}
+            <button type="button" className={PILL} onClick={requestClose} disabled={busy} data-record-sheet-cancel="">{t("recordWindow.cancel")}</button>
+            <button type="button" className={PRIMARY_PILL} onClick={onSave} disabled={!canSave || busy} data-record-sheet-save="">{saveLabel}</button>
+          </>
+        }
+      >
+        <div ref={slot} className="flex min-h-0 flex-1 flex-col" data-record-sheet-editor="">
+          <RecordSheetContext.Provider value={{ leave: requestClose, compact }}>{children}</RecordSheetContext.Provider>
+        </div>
+        {below}
+      </DialogFrame>
+      {asking && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/30 p-3" data-record-sheet-discard=""
+          onMouseDown={(event) => { if (event.target === event.currentTarget) backToText(); }}>
+          <ConfirmDialogCard
+            ref={question}
+            cancelRef={keep}
+            open
+            title={t("confirm.discard.title")}
+            body={t("confirm.discard.body")}
+            confirmLabel={t("confirm.discard.action")}
+            onCancel={backToText}
+            onConfirm={() => { setAsking(false); latest.current.onClose(); }}
+          />
+        </div>
+      )}
+    </div>
+  );
+  return host ? createPortal(sheet, host) : sheet;
+}

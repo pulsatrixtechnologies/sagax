@@ -57,7 +57,11 @@ let title = L("Partenariat Acme Fabrication", "Acme Fabrication partnership");
 let nextId = 900;
 const notes = [
   { id: "71", author: NOOR, timestamp: at("2026-11-27T13:21"), kind: "discussion", text: L("Invitation envoyée pour la rencontre du 14 décembre.", "Invitation sent for the December 14 meeting.") },
-  { id: "70", author: BRUNO, timestamp: at("2026-11-26T16:05"), kind: "internal", text: L("Valider la grille tarifaire avant la rencontre.\n\nÀ faire de mon côté :\n1. Comparer avec l'entente 2025.\n2. Confirmer le taux du bloc d'heures.\n3. Envoyer la version finale à Ada.", "Check the price grid before the meeting.\n\nOn my side:\n1. Compare with the 2025 agreement.\n2. Confirm the block of hours rate.\n3. Send the final version to Ada.") },
+  // the product's own Markdown: bold, a rule it escapes (\_\_\_) and a long link, as a note it stores reads
+  { id: "70", author: BRUNO, timestamp: at("2026-11-26T16:05"), kind: "internal", text: L(
+    "Valider la grille tarifaire avant la rencontre.\n\n**À faire de mon côté :**\n1. Comparer avec l'entente 2025.\n2. Confirmer le taux du bloc d'heures.\n3. Envoyer la version finale à Ada.\n\n\\_\\_\\_\n\nGrille de référence : [grille-tarifaire-2026-version-finale-revue.xlsx](https://desk.example/records/tickets/300124/documents/grille-tarifaire-2026-version-finale-revue)",
+    "Check the price grid before the meeting.\n\n**On my side:**\n1. Compare with the 2025 agreement.\n2. Confirm the block of hours rate.\n3. Send the final version to Ada.\n\n\\_\\_\\_\n\nReference grid: [price-grid-2026-final-version-reviewed.xlsx](https://desk.example/records/tickets/300124/documents/price-grid-2026-final-version-reviewed)",
+  ) },
   { id: "69", author: NOOR, timestamp: at("2026-11-23T15:05"), kind: "discussion", text: L("Merci, on se reparle après la revue du contrat.", "Thanks, we talk again after the contract review.") },
 ];
 const schedule = [

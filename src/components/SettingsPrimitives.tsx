@@ -1050,6 +1050,7 @@ export function DialogFrame({
   toolbar,
   footer,
   footerDivider,
+  className,
   children,
 }: {
   titleId: string;
@@ -1074,6 +1075,8 @@ export function DialogFrame({
   footer?: React.ReactNode;
   /** A hairline above the footer, for a body long enough to scroll. */
   footerDivider?: boolean;
+  /** the frame's own size where the layer it sits in is not the app's window (a record window's sheet) */
+  className?: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -1084,7 +1087,7 @@ export function DialogFrame({
       aria-labelledby={titleId}
       tabIndex={-1}
       {...frameProps}
-      className={cn(DIALOG.frame, DIALOG.width[width])}
+      className={cn(DIALOG.frame, DIALOG.width[width], className)}
     >
       {closeLabel && onClose && <DialogCloseButton label={closeLabel} onClick={onClose} buttonRef={closeRef} disabled={closeDisabled} />}
       <div className={cn(wide ? DIALOG.headerWide : DIALOG.header, !closeLabel && "pr-5")}>

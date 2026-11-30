@@ -1,16 +1,25 @@
 // A ticket's Notes tab (M-20261127-101, M-20261127-137, M-20261127-136): the
 // filters Discussion, Internal, Resolution and All with their counts, on the
-// row of "+ New note" at the right. The writing zone opens only on that click
+// row of "+ New note" at the right. Writing opens only on that click
 // (M-20261127-110): a discussion, an internal note or a resolution, a file
 // attached and time added with it. No "Customer notified". Every note shows
 // its whole text in the chat's Markdown with its images, newest first; a long
 // one folds on "Less"; one the console lets the person change has edit and
 // remove at its right.
+//
+// A note is written and edited in a sheet inside the window (RecordSheet,
+// M-20261129-033), in the app's one markdown editor (MarkdownEditor: its
+// toolbar, Write, Preview and Side by side), the kind of note beside it. The
+// text goes out as it was typed: the editor adds no escape, so a note saved
+// again unchanged is the same text.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Clock, Paperclip, Plus } from "lucide-react";
+import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { RecordMarkdown } from "@/components/RecordMarkdown";
-import { RECORD_ACTION, RECORD_PRIMARY, RecordAvatar, RecordEntryForm, RecordRowActions } from "@/components/record-window/RecordBlocks";
+import { PILL } from "@/components/SettingsPrimitives";
+import { RECORD_ACTION, RecordAvatar, RecordRowActions } from "@/components/record-window/RecordBlocks";
+import { RecordSheet, useRecordSheet } from "@/components/record-window/RecordSheet";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { actionFailure, attachmentOf, type TicketNote } from "@/lib/record-detail";
@@ -54,29 +63,10 @@ function Note({ note, detail }: { note: TicketNote; detail: RecordDetail }) {
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(node);
     return () => observer?.disconnect();
-  }, [expanded, note.body, editing]);
+  }, [expanded, note.body]);
   const name = note.author || t("recordCard.related.unknownAuthor");
   const kind = noteKind(note);
   const id = note.id;
-  if (editing && id) {
-    return (
-      <li className="min-w-0">
-      <RecordEntryForm
-        data-record-note-edit=""
-        fields={[
-          { key: "text", label: t("recordWindow.notes.text"), kind: "textarea", value: note.body, required: true, max: RECORD_NOTE_MAX },
-          { key: "kind", label: t("recordWindow.notes.kind"), kind: "choice", value: kind ?? "discussion", required: true, choices: RECORD_NOTE_KINDS.map((value) => ({ value, label: t(`recordWindow.notes.${value}` as "recordWindow.notes.internal") })) },
-        ]}
-        submitLabel={t("recordWindow.save")}
-        onCancel={() => setEditing(false)}
-        onSubmit={async (values) => {
-          await detail.write({ action: "note.update", id, set: { text: String(values.text ?? ""), kind: String(values.kind ?? "discussion") } });
-          setEditing(false);
-        }}
-      />
-      </li>
-    );
-  }
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-xl bg-popover-field p-3.5" data-record-note="" data-note-kind={kind ?? undefined}>
       <div className="flex min-w-0 items-start gap-3">
@@ -94,14 +84,34 @@ function Note({ note, detail }: { note: TicketNote; detail: RecordDetail }) {
       </div>
       <div ref={body} data-record-note-body="" className={expanded ? "" : "line-clamp-3"}><RecordMarkdown text={note.body} readImage={detail.readImage} /></div>
       {(!expanded || long) && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="self-start text-[13px] leading-[18px] text-popover-accent hover:underline">{t(expanded ? "recordCard.related.less" : "recordCard.related.more")}</button>}
+      {editing && id && <NoteSheet detail={detail} edit={{ id, text: note.body, kind: kind ?? "discussion", author: name }} onDone={() => setEditing(false)} />}
     </li>
   );
 }
 
-/** The writing zone: the words, then its kind, a file, time with it, and Send at the right. */
-function Composer({ initial, detail, onDone }: { initial: RecordNoteKind; detail: RecordDetail; onDone: () => void }) {
-  const [kind, setKind] = useState<RecordNoteKind>(initial);
-  const [text, setText] = useState("");
+/** A file and time with a note, in a narrow window: their icon alone (named for a screen reader), so the sheet's
+ * actions keep one row. */
+const NARROW_LABEL = "@max-[40rem]:sr-only";
+
+/** The editor of a note, in the sheet: its own Escape leaves the sheet (asked first when the text changed). */
+function NoteEditor({ text, onText, placeholder, readOnly }: { text: string; onText: (text: string) => void; placeholder: string; readOnly?: boolean }) {
+  const { leave, compact } = useRecordSheet();
+  return (
+    <MarkdownEditor value={text} onChange={onText} onEscape={leave} ariaLabel={t("recordWindow.notes.text")} placeholder={placeholder}
+      maxLength={RECORD_NOTE_MAX} minHeight={64} fillModal compact={compact} autoFocus readOnly={readOnly} dataField="record-note" />
+  );
+}
+
+/** A note in the sheet: the one to edit (its text and kind), or a new one, written with its kind, a file and
+ * time with it. A new note, once written, is never written again: a retry after a failed file or time sends the rest. */
+function NoteSheet({ detail, edit, initial = "discussion", onDone }: {
+  detail: RecordDetail;
+  edit?: { id: string; text: string; kind: RecordNoteKind; author: string };
+  initial?: RecordNoteKind;
+  onDone: () => void;
+}) {
+  const [kind, setKind] = useState<RecordNoteKind>(edit?.kind ?? initial);
+  const [text, setText] = useState(edit?.text ?? "");
   const [file, setFile] = useState<File>();
   const [withTime, setWithTime] = useState(false);
   const [hours, setHours] = useState("");
@@ -112,13 +122,19 @@ function Composer({ initial, detail, onDone }: { initial: RecordNoteKind; detail
   const id = useId();
   const hoursValue = Number(hours.replace(",", "."));
   const ready = text.trim().length > 0 && (!withTime || (Number.isFinite(hoursValue) && hoursValue > 0 && hoursValue <= 24));
-  // what this zone already wrote: a retry after a failed file or time never writes the note again
+  // what this sheet already wrote: a retry after a failed file or time never writes the note again
   const [written, setWritten] = useState<{ note?: boolean; file?: boolean; time?: boolean }>({});
-  const send = async () => {
+  const dirty = edit ? text !== edit.text || kind !== edit.kind : text.trim().length > 0 || Boolean(file) || (withTime && hours.trim().length > 0);
+  const save = async () => {
     if (!ready || busy) return;
     setBusy(true);
     setError("");
     try {
+      if (edit) {
+        await detail.write({ action: "note.update", id: edit.id, set: { text, kind } });
+        onDone();
+        return;
+      }
       // the file is read and checked before anything is written
       const attachment = file && !written.file ? await attachmentOf(file) : undefined;
       if (!written.note) {
@@ -142,47 +158,51 @@ function Composer({ initial, detail, onDone }: { initial: RecordNoteKind; detail
     }
   };
   const placeholder = t(kind === "internal" ? "recordWindow.notes.writeInternal" : kind === "resolution" ? "recordWindow.notes.writeResolution" : "recordWindow.notes.writeDiscussion");
-  const pill = "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] leading-[18px] text-popover-ink hover:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  const tools = (
+    <>
+      <label className="sr-only" htmlFor={`${id}-kind`}>{t("recordWindow.notes.kind")}</label>
+      <select id={`${id}-kind`} value={kind} disabled={written.note} onChange={(event) => setKind(event.target.value as RecordNoteKind)} className={cn(PILL, "pe-2")} data-record-composer-kind="">
+        {RECORD_NOTE_KINDS.map((value) => <option key={value} value={value}>{t(`recordWindow.notes.${value}` as "recordWindow.notes.internal")}</option>)}
+      </select>
+      {!edit && detail.can("attachment.add") && (
+        <>
+          <input ref={fileInput} type="file" className="hidden" onChange={(event) => setFile(event.target.files?.[0])} aria-hidden="true" tabIndex={-1} />
+          <button type="button" className={PILL} onClick={() => fileInput.current?.click()} data-record-composer-attach="" title={t("recordWindow.notes.attach")}><Paperclip size={14} aria-hidden="true" /><span className={NARROW_LABEL}>{t("recordWindow.notes.attach")}</span></button>
+        </>
+      )}
+      {!edit && detail.can("time.add") && (
+        <button type="button" className={cn(PILL, withTime && "bg-accent/15 text-accent-text")} aria-pressed={withTime} onClick={() => setWithTime(!withTime)} data-record-composer-addtime="" title={t("recordWindow.time.add")}><Clock size={14} aria-hidden="true" /><span className={NARROW_LABEL}>{t("recordWindow.time.add")}</span></button>
+      )}
+      {file && <span className="text-[13px] leading-[18px] text-ink-secondary" data-record-composer-file="">{t("recordWindow.notes.attached", { name: file.name })}</span>}
+    </>
+  );
   return (
-    <form className="flex min-w-0 flex-col gap-2 rounded-xl bg-popover-field p-3" data-record-composer="" onSubmit={(event) => { event.preventDefault(); void send(); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDone(); } }}>
-      <label htmlFor={`${id}-text`} className="sr-only">{placeholder}</label>
-      <textarea id={`${id}-text`} autoFocus rows={3} maxLength={RECORD_NOTE_MAX} value={text} dir="auto" placeholder={placeholder} readOnly={written.note}
-        className="min-h-20 w-full resize-y bg-transparent text-[15px] leading-[22px] text-popover-ink placeholder:text-popover-placeholder focus-visible:outline-none [field-sizing:content]"
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
-      {withTime && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2" data-record-composer-time="">
-          <label className="flex items-center gap-2 text-[13px] text-popover-ink-secondary">{t("recordWindow.time.hours")}
+    <RecordSheet
+      title={edit ? t("recordWindow.edit", { name: t("recordWindow.notes.noteOf", { name: edit.author }) }) : t("recordWindow.notes.new")}
+      dirty={dirty}
+      busy={busy}
+      saveLabel={edit ? t("recordWindow.save") : t("recordWindow.notes.send")}
+      canSave={ready}
+      onSave={() => { void save(); }}
+      onClose={onDone}
+      tools={tools}
+      status={error ? <>
+        {written.note && <span className="text-ink-secondary" data-record-composer-partial="">{t("recordWindow.notes.writtenRest")}</span>}
+        <span role="alert" className="text-danger">{error}</span>
+      </> : undefined}
+      data={edit ? { "data-record-note-edit": "" } : { "data-record-composer": "" }}
+      below={withTime ? (
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2" data-record-composer-time="">
+          <label className="flex items-center gap-2 text-[13px] text-ink-secondary">{t("recordWindow.time.hours")}
             <input type="number" inputMode="decimal" min={0.01} max={24} step="any" value={hours} onChange={(event) => setHours(event.target.value)}
-              className="w-24 rounded-lg bg-popover px-2.5 py-1.5 text-[14px] text-popover-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" />
+              className="w-24 rounded-lg bg-inset px-2.5 py-1.5 text-[14px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" />
           </label>
           <BillingTag billing={billing} onChange={async (next) => setBilling(next)} />
         </div>
-      )}
-      {file && <span className="text-[13px] leading-[18px] text-popover-ink-secondary" data-record-composer-file="">{t("recordWindow.notes.attached", { name: file.name })}</span>}
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <label className="sr-only" htmlFor={`${id}-kind`}>{t("recordWindow.notes.kind")}</label>
-        <select id={`${id}-kind`} value={kind} disabled={written.note} onChange={(event) => setKind(event.target.value as RecordNoteKind)} className={cn(pill, "bg-popover-hover pe-2")} data-record-composer-kind="">
-          {RECORD_NOTE_KINDS.map((value) => <option key={value} value={value}>{t(`recordWindow.notes.${value}` as "recordWindow.notes.internal")}</option>)}
-        </select>
-        {detail.can("attachment.add") && (
-          <>
-            <input ref={fileInput} type="file" className="hidden" onChange={(event) => setFile(event.target.files?.[0])} aria-hidden="true" tabIndex={-1} />
-            <button type="button" className={pill} onClick={() => fileInput.current?.click()} data-record-composer-attach=""><Paperclip size={14} aria-hidden="true" />{t("recordWindow.notes.attach")}</button>
-          </>
-        )}
-        {detail.can("time.add") && (
-          <button type="button" className={cn(pill, withTime && "bg-popover-hover")} aria-pressed={withTime} onClick={() => setWithTime(!withTime)} data-record-composer-addtime=""><Clock size={14} aria-hidden="true" />{t("recordWindow.time.add")}</button>
-        )}
-        <span className="ms-auto flex items-center gap-2">
-          {written.note && error && <span className="text-[13px] leading-[18px] text-popover-ink-secondary" data-record-composer-partial="">{t("recordWindow.notes.writtenRest")}</span>}
-          {error && <span role="alert" className="text-[13px] leading-[18px] text-danger">{error}</span>}
-          <button type="button" className={RECORD_ACTION} onClick={onDone} disabled={busy}>{t("recordWindow.cancel")}</button>
-          <button type="submit" className={RECORD_PRIMARY} disabled={!ready || busy} data-record-composer-send="">{t("recordWindow.notes.send")}</button>
-        </span>
-      </div>
-    </form>
+      ) : undefined}
+    >
+      <NoteEditor text={text} onText={setText} placeholder={placeholder} readOnly={written.note} />
+    </RecordSheet>
   );
 }
 
@@ -201,11 +221,11 @@ export function TicketNotesTab({ detail }: { detail: RecordDetail }) {
         <PillTabs tabs={FILTERS} tab={filter} onTab={setFilter} ariaLabel={t("recordWindow.notes.filters")} idPrefix={id}
           label={(key) => t(`recordWindow.notes.${key}` as "recordWindow.notes.all")} after={(key) => <PillTabCount count={groups[key].length} />}
           className="gap-y-1" data-record-note-filters="" />
-        {canAdd && !composing && (
-          <button type="button" className={cn(RECORD_ACTION, "ms-auto")} onClick={() => setComposing(true)} data-record-note-new=""><Plus size={14} aria-hidden="true" />{t("recordWindow.notes.new")}</button>
+        {canAdd && (
+          <button type="button" className={cn(RECORD_ACTION, "ms-auto")} onClick={() => setComposing(true)} aria-haspopup="dialog" data-record-note-new=""><Plus size={14} aria-hidden="true" />{t("recordWindow.notes.new")}</button>
         )}
       </div>
-      {composing && <Composer initial={filter === "internal" || filter === "resolution" ? filter : "discussion"} detail={detail} onDone={() => setComposing(false)} />}
+      {composing && <NoteSheet initial={filter === "internal" || filter === "resolution" ? filter : "discussion"} detail={detail} onDone={() => setComposing(false)} />}
       <div role="tabpanel" id={`${id}-panel-${filter}`} aria-labelledby={`${id}-tab-${filter}`} aria-busy={state.loading}>
         {state.error ? <p role="status" className="py-2 text-popover-ink-secondary">{state.error}</p>
           : !state.page ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>

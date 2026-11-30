@@ -28,7 +28,13 @@
  * replaced by the next one (server/heavy-team.ts SeatBench, askOnSeats): the
  * expert goes on there, the row says who refused and why, and a refusal that
  * will last (no access, no credit, a model the provider does not serve)
- * leaves Heavy's and Auto's offer for this person for a while.
+ * leaves Heavy's and Auto's offer for this person for a while. The seat it
+ * moves to is read again at that moment and only ever one this person can be
+ * served by now (M-20261129-006, `createHeavySeatsOpen`): offered to them, an
+ * account they can use, an engine up, not one the organization hid, not one at
+ * its usage limit, and never a model already in the team while another model
+ * is free. An expert only leaves the team, and the refusal only shows on the
+ * row, when no seat is left to sit on.
  *
  * Never fails the turn: an expert that fails leaves the team, a team that
  * returns nothing leaves the leader to act alone. Stopping the turn stops
@@ -38,9 +44,36 @@ import {
   HeavyTeamTracker, SeatBench, askOnSeats, assignSeats, conversationContext, expertToolScope, heavyAgentThreads, heavyUsage, leaderNotes,
   parseTeamPlan, planPrompt, refusalLasts, runRounds, sumUsage,
 } from "../heavy-team.ts";
+import { modeEnginesNow } from "./modeEnginesNow.ts";
 import { agentEffort } from "../models/model-mode.ts";
 import { reportBackgroundError } from "../background-error.ts";
 export type Host = Record<string, any>;
+
+/** M-20261129-006: which of the run's seats can still serve this person, read
+ * when a seat falls rather than frozen at the pick (a team of experts runs for
+ * minutes, and an engine can go off, hit its limit or be hidden in that time).
+ * One read of the same offer the turn's pick used: `autoEnginesFor` (an engine
+ * enabled, allowed, with an account this person can use and answering), minus
+ * an account at its usage limit (`limitFailover.autoExcluded`, as in
+ * `autoPickForTurn`) and minus a provider the organization hid
+ * (`orgEngineHidden`, D-20261126-018 / #5696: the hidden base stays Auto's own
+ * engine, it is never a mode's new choice). A seat naming a model the engine
+ * stopped listing is out too. A Heavy run only ever moves an expert onto one
+ * of these, so a fallen expert is replaced by a model the person can be
+ * served by now, never by one that answers with an error. */
+export function createHeavySeatsOpen(getHost: () => Host): (input: { bot: Host; speaker: unknown }) => (seat: Host) => boolean {
+  return (input) => {
+    const host = getHost();
+    let now: ReturnType<typeof modeEnginesNow>;
+    try { now = modeEnginesNow(host, input.bot, input.speaker); } catch { return () => false; }
+    const refused = new Set(now.refused.map((seat) => `${seat.instanceId}\u0000${seat.model}`));
+    const models = new Map<string, Set<string>>();
+    for (const engine of now.modeOpen) {
+      models.set(engine.instanceId, new Set<string>((engine.models?.options ?? []).map((option: Host) => String(option?.id ?? ""))));
+    }
+    return (seat: Host) => !refused.has(`${seat.instanceId}\u0000${seat.model}`) && models.get(seat.instanceId)?.has(seat.model) === true;
+  };
+}
 
 /** How long one expert's turn of one round may take before the team goes on without it. */
 const AGENT_WAIT_MS = 4 * 60_000;
@@ -48,6 +81,7 @@ const AGENT_WAIT_MS = 4 * 60_000;
 const PLAN_WAIT_MS = 90_000;
 
 export function createRunHeavyTeam(getHost: () => Host): any {
+  const seatsOpenFor = createHeavySeatsOpen(getHost);
 async function runHeavyTeam(state: any): Promise<void> {
   const host = getHost();
   const pick = state.autoTurn?.pick;
@@ -141,8 +175,12 @@ async function runHeavyTeam(state: any): Promise<void> {
     tracker.setTeam(experts);
     const expertThread = new Map<number, string | null>();
     for (const expert of experts) expertThread.set(expert.n, openExpert(expert.seat, `Expert ${expert.n}`));
-    // M-20261123-040: a seat that refuses is replaced by the next one
-    const bench = new SeatBench(pool, leaderSeat);
+    // M-20261123-040: a seat that refuses is replaced by the next one.
+    // M-20261129-006: only by one this person can still be served by, read
+    // when the seat falls (an engine off, an account at its limit, a provider
+    // the organization hid since, a model the engine dropped: never a seat the
+    // experts are told they were moved to and that answers with an error).
+    const bench = new SeatBench(pool, leaderSeat, () => seatsOpenFor({ bot, speaker: state.speaker }));
     const payer = host.autoPayerKey(bot, state.speaker);
 
     // 3. the rounds

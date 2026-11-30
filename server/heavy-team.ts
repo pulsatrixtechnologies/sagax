@@ -237,17 +237,32 @@ const seatKey = (seat: Pick<ModeModel, "instanceId" | "model">): string => `${se
 
 /** The seats a run may still sit an expert on. AGENT'S CHOICE (not an owner
  * decision) for which seat replaces one that refused: among the pool's
- * seats, then the leader's own (it answered the plan), that did not refuse
- * in this run, the one the fewest experts hold now, the pool's order
- * (strongest first) between equals. None left: the expert leaves the team. */
+ * seats, then the leader's own (it answered the plan), that did not refuse in
+ * this run and can still serve this person NOW (`seatsOpen`, M-20261129-006):
+ * never a provider the organization hid since the pick, one with no usable
+ * account, an engine off or not answering, an account at its usage limit, or a
+ * model the engine stopped listing. The one the fewest experts hold now comes
+ * first, so a model already in the team is only taken when no other model is
+ * free, and an expert stays on the team instead of leaving it when a shared
+ * seat is all that remains. None left: the expert leaves the team, and the
+ * refusal the person already reads on the row carries the cause (never a
+ * second copy of the error). */
 export class SeatBench {
   private readonly seats: ModeModel[] = [];
   private readonly refused = new Set<string>();
+  private readonly seatsOpen?: () => (seat: Pick<ModeModel, "instanceId" | "model">) => boolean;
 
-  constructor(pool: readonly ModeModel[], leader?: ModeModel) {
+  constructor(
+    pool: readonly ModeModel[],
+    leader?: ModeModel,
+    /** Which seats can serve this person now; read once per offer, never
+     * frozen at the moment the run started (a team of experts runs for minutes). */
+    seatsOpen?: () => (seat: Pick<ModeModel, "instanceId" | "model">) => boolean,
+  ) {
     for (const seat of [...pool, ...(leader ? [leader] : [])]) {
       if (!this.seats.some((known) => seatKey(known) === seatKey(seat))) this.seats.push(seat);
     }
+    this.seatsOpen = seatsOpen;
   }
 
   refuse(seat: Pick<ModeModel, "instanceId" | "model">): void {
@@ -258,11 +273,19 @@ export class SeatBench {
     return this.refused.has(seatKey(seat));
   }
 
+  /** Out: what refused in this run, and what cannot serve this person now
+   * (the organization's list, the accounts and the engines are read again). */
+  private openSeats(): ModeModel[] {
+    // an offer that cannot be read is no seat (never a throw out of the run)
+    let live: ((seat: Pick<ModeModel, "instanceId" | "model">) => boolean) | null = null;
+    try { live = this.seatsOpen?.() ?? null; } catch { return []; }
+    return this.seats.filter((seat) => !this.refused.has(seatKey(seat)) && (!live || live(seat)));
+  }
+
   /** The next seat, given the seats the experts hold now. */
   next(held: ReadonlyArray<Pick<ModeModel, "instanceId" | "model">>): ModeModel | null {
     const load = (seat: ModeModel) => held.filter((taken) => seatKey(taken) === seatKey(seat)).length;
-    const open = this.seats.filter((seat) => !this.refused.has(seatKey(seat)));
-    return open.toSorted((a, b) => load(a) - load(b))[0] ?? null;
+    return this.openSeats().toSorted((a, b) => load(a) - load(b))[0] ?? null;
   }
 }
 

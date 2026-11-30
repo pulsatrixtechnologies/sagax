@@ -357,6 +357,32 @@ describe("a seat that refuses is replaced by the next one (M-20261123-040)", () 
     expect(bench.next([])).toBeNull();
   });
 
+  it("a seat this person cannot be served by now is never the replacement, and comes back once it can (M-20261129-006)", () => {
+    // the pick's list is minutes old when a seat falls: the organization hid
+    // Claude, its account ran out, or its engine stopped answering
+    let hidden = new Set(["claude"]);
+    const bench = new SeatBench(pool, undefined, () => (one) => !hidden.has(one.instanceId));
+    bench.refuse(pool[1]!);
+    // the free seat, and never the hidden one
+    expect(bench.next([])).toBe(pool[0]);
+    bench.refuse(pool[0]!);
+    expect(bench.next([])).toBeNull();
+    // the offer is read again at the next call, never frozen at the run's start
+    hidden = new Set();
+    expect(bench.next([])).toBe(pool[2]);
+  });
+
+  it("a model already in the team is only taken when no other model is free (M-20261129-006)", () => {
+    const bench = new SeatBench(pool);
+    bench.refuse(pool[0]!);
+    bench.refuse(pool[1]!);
+    // the router is out: the team's own Opus is all that is left, and the
+    // expert stays on the team instead of the person reading a refusal
+    expect(bench.next([pool[2]!, pool[2]!])).toBe(pool[2]);
+    // while a free model answers, the shared seat never wins
+    expect(new SeatBench(pool).next([pool[0]!, pool[2]!])).toBe(pool[1]);
+  });
+
   it("the expert goes on on the next seat and the refusal costs no wait", async () => {
     const bench = new SeatBench(pool);
     const expert: ExpertSeat = { ...DEFAULT_EXPERTS[0]!, n: 2, seat: pool[1]! };

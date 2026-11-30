@@ -33,6 +33,7 @@ import { sharedComputerOperation } from "../computer/shared-computers.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, type TurnComputer } from "../computer/device-choice.ts";
 import { teamComputerOwner } from "../computer/team-computers.ts";
 import { boundToolResult, readOnHint, type BoundToolTextOptions } from "../tools/tool-output-bound.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
@@ -122,6 +123,13 @@ export interface InternalEnvironmentsDeps {
   selectionStillCurrent(threadId: string, source: ComputerSelectionSource): boolean;
   /** Marks the selection on the turn's source and records the previous task surface. */
   setComputerSelected(threadId: string, botId: string, surface: string): void;
+  /** The person's own computers, as their device rows describe them, for the
+   * turn that runs (M-20261129-036): what a name may pick. Empty on a solo
+   * server, where the machine is the one Sagax runs on. */
+  turnComputers?(threadId: string): TurnComputer[];
+  /** Records which of the person's computers this turn works on: every desktop
+   * call of the turn answers for that machine, never another of theirs. */
+  setTurnWorkplaceDevice?(threadId: string, key: string): void;
   autoVmClaim(threadId: string): { owner: { generation: string }; startsComputer?: boolean; failed?: boolean } | undefined;
   selectableComputers(bot: InternalEnvironmentsBot): Promise<SelectableComputer[]>;
   computerPreviewSurface(bot: InternalEnvironmentsBot, threadId: string | undefined): Promise<string>;
@@ -365,6 +373,20 @@ export function routeComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   return handleComputerSelect(deps, ctx);
 }
 
+/** The person's computers this turn may name, read live (2026-11-30, review of
+ * the named-computer lot): the turn carries the rows it read at its start, so
+ * a computer woken while the turn runs stops being refused as not connected.
+ * The rows on the turn are the fallback, for a server that reads none. */
+function turnComputersFor(
+  deps: InternalEnvironmentsDeps,
+  capability: { threadId: string },
+  stored?: readonly TurnComputer[],
+): TurnComputer[] {
+  const live = deps.turnComputers?.(capability.threadId) ?? [];
+  if (live.length) return [...live];
+  return stored ? [...stored] : [];
+}
+
 async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
   const { res, method, json, capability, readBody } = ctx;
   const source = deps.computerSelection(capability.threadId);
@@ -374,20 +396,88 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   const body = method === "POST" ? await readBody() : undefined;
   const requested = body?.surface;
   const hostName = typeof body?.host === "string" ? body.host.trim() : "";
-  if (method === "POST" && hostName) {
-    // A host is the bot's own setting, like the person's Computer menu pick:
-    // no tool remount, so no turn restart (host_computer runs there).
-    if (bot.computer === "off") return json(res, 403, { error: "Computer access is off for this bot." });
-    if (!deps.selectHost) return json(res, 404, { error: "No host is a bot computer here." });
-    const picked = await deps.selectHost(capability.botId, capability.threadId, hostName);
+  const botComputer = bot.computer;
+  // A host is one of the computers a bot runs on, named the same way as their
+  // own Sagax installs (D-20261129-008: one list). It is the bot's own setting,
+  // like the person's Computer menu pick: no tool remount, so no turn restart
+  // (host_computer runs there).
+  async function answerHostSelect(host: string): Promise<void> {
+    if (botComputer === "off") { json(res, 403, { error: "Computer access is off for this bot." }); return; }
+    if (!deps.selectHost) { json(res, 404, { error: "No host is a bot computer here." }); return; }
+    const picked = await deps.selectHost(capability.botId, capability.threadId, host);
     deps.requireActive(capability);
-    if (!picked.ok) return json(res, 409, { error: picked.error });
-    return json(res, 200, {
+    if (!picked.ok) { json(res, 409, { error: picked.error }); return; }
+    json(res, 200, {
       status: "ready",
       host: picked.name,
       message: picked.asked
         ? `Your computer is now the host ${picked.name}. The person was asked in this chat whether you work in an isolated VM there or on the host as-is; wait for the answer, then use host_computer.`
         : `Your computer is now the host ${picked.name}. Use host_computer (action exec) to work there.`,
+    });
+  }
+  /** The hosts this bot may use whose name the person's words refer to. */
+  async function hostsNamedBy(words: string): Promise<SelectableHost[]> {
+    if (!deps.selectableHosts) return [];
+    const hosts = await deps.selectableHosts(capability.botId, capability.threadId).catch(() => []);
+    return hosts.filter((entry) => nameRefersToMachine(words, entry.name));
+  }
+  if (method === "POST" && hostName) return answerHostSelect(hostName);
+  // A computer of theirs named by name (M-20261129-036): which machine, not
+  // which kind of place. It changes no permission and needs no fresh tool
+  // connection: the same place's tools answer for that machine for the rest of
+  // the turn, and an offline one says so instead of using another of theirs.
+  const computerName = typeof body?.computer === "string" ? body.computer.trim() : "";
+  if (method === "POST" && computerName) {
+    const computers = turnComputersFor(deps, capability, deps.isPerspicax() ? deps.turnWorkplace(capability.threadId)?.auto?.computers : undefined);
+    const choice = computers.length ? chooseComputer(computers, computerName) : null;
+    if (!choice?.ok) {
+      // Not one of their Sagax installs: it may still be a host a bot runs on.
+      // One list of the machines this bot may work on, whichever kind it is.
+      const hosts = await hostsNamedBy(computerName);
+      if (hosts.length === 1) return answerHostSelect(hosts[0].name);
+      if (hosts.length > 1) {
+        return json(res, 409, { error: `"${computerName}" could be more than one of the machines this bot may use: ${hosts.map((entry: SelectableHost) => `${entry.name}${entry.online ? "" : " (offline)"}`).join(", ")}. Ask which one, or use host with its exact name.` });
+      }
+      if (!computers.length) {
+        return json(res, 409, { error: "This server has one computer: the one Sagax runs on, and it is not chosen by name. The person's other computers are the ones list_shared_computers shows; use shared_computer with their computer_id." });
+      }
+      return json(res, 409, { error: choice?.error ?? "No computer of theirs answers that name." });
+    }
+    deps.requireActive(capability);
+    // The turn's place, read before the machine moves, so the row says which one
+    // it left. Naming a machine is a switch of machine, and this path keeps the
+    // same `computer.switch` row as `computer_select`, machine included.
+    const workplace = deps.isPerspicax() ? deps.turnWorkplace(capability.threadId) : undefined;
+    const fromMachine = workplace?.auto?.device;
+    deps.setTurnWorkplaceDevice?.(capability.threadId, choice.computer.key);
+    const here = workplace?.auto?.selected ?? source?.mounted ?? null;
+    if (fromMachine !== choice.computer.key) {
+      deps.appendAdminAction({
+        category: "computer",
+        action: "computer.switch",
+        target: deps.auditBotTarget(capability.botId),
+        changed: ["computer"],
+        before: { computer: here },
+        after: {
+          computer: here,
+          machine: choice.computer.name,
+          threadId: capability.threadId,
+          by: "bot",
+          ...((workplace?.auto as { routine?: boolean } | undefined)?.routine ? { routine: true } : {}),
+        },
+        actor: workplace?.decision?.principal
+          ? { kind: "person", principalId: workplace.decision.principal, via: "sagax" }
+          : { kind: "worker" },
+      });
+    }
+    const language = workplace?.auto?.language;
+    return json(res, 200, {
+      status: "ready",
+      computer: choice.computer.name,
+      ...(choice.computer.online ? {} : { offline: true }),
+      message: choice.computer.online
+        ? `This turn's work on their machine runs on ${choice.computer.name}. Use its mounted tools.`
+        : offlineComputerText(choice.computer, computers, language),
     });
   }
   if (method === "POST" && !canSelect) {
@@ -410,8 +500,9 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
     });
     if (method === "GET") {
       const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId).catch(() => []);
+      const computers = turnComputersFor(deps, capability, state.computers);
       deps.requireActive(capability);
-      return json(res, 200, { current, canSelect, options, ...(hosts?.length ? { hosts } : {}) });
+      return json(res, 200, { current, canSelect, options, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
     }
     const { option } = pickComputer(options, requested as Surface | "auto", current, false);
     if (!option?.available) return json(res, 409, { error: option?.reason ?? "No computer is available.", options });
@@ -424,7 +515,8 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   const current = source ? source.mounted ?? "off" : await deps.computerPreviewSurface(bot, bot.threadId);
   const hosts = method === "GET" && bot.computer !== "off" && deps.selectableHosts ? await deps.selectableHosts(capability.botId, capability.threadId).catch(() => []) : [];
   deps.requireActive(capability);
-  if (method === "GET") return json(res, 200, { current, canSelect, options, ...(hosts.length ? { hosts } : {}) });
+  const computers = turnComputersFor(deps, capability);
+  if (method === "GET") return json(res, 200, { current, canSelect, options, ...(hosts.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
   if (!deps.selectionStillCurrent(capability.threadId, source!)) {
     return json(res, 409, { error: "The user request ended before its computer was selected." });
   }
@@ -971,20 +1063,32 @@ async function handleWorkplaceMcp(deps: InternalEnvironmentsDeps, ctx: InternalR
   return json(res, 200, { result: { content: [{ type: "text", text: answer.text }], ...(answer.ok ? {} : { isError: true }) } });
 }
 
-function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: InternalCapabilityView, args: { target?: unknown; reason?: unknown }) {
+function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: InternalCapabilityView, args: { target?: unknown; reason?: unknown; computer?: unknown }) {
   deps.requireActive(capability);
   const workplace = deps.turnWorkplace(capability.threadId);
   if (!workplace?.auto || workplace.generation !== capability.generation) {
     return { ok: false, text: "This turn has no computer to choose." };
   }
   const person = workplace.decision.principal;
+  // The person's computers ride on the turn (M-20261129-036), so a name can
+  // settle the machine, read live: one woken during the turn is no longer
+  // refused as not connected. A turn mounted before this existed keeps its
+  // behavior with the rows it carried.
+  const computers = turnComputersFor(deps, capability, workplace.auto.computers);
   const answer = selectAutoComputer(
-    workplace.auto,
-    { target: args.target, reason: args.reason },
+    computers.length ? { ...workplace.auto, computers } : workplace.auto,
+    { target: args.target, reason: args.reason, computer: args.computer },
     Boolean(person && deps.desktopConnected(person)),
   );
-  if (answer.ok && answer.target && answer.changed) {
-    const next = { ...workplace.auto, selected: answer.target, switches: (workplace.auto.switches ?? 0) + 1 };
+  if (answer.ok && answer.device) deps.setTurnWorkplaceDevice?.(capability.threadId, answer.device);
+  // A move of place costs a switch; naming the machine of that same place only
+  // moves the turn (M-20261129-036), and the turn keeps it.
+  if (answer.ok && (answer.changed || answer.deviceChanged)) {
+    const next = {
+      ...workplace.auto,
+      ...(answer.changed && answer.target ? { selected: answer.target, switches: (workplace.auto.switches ?? 0) + 1 } : {}),
+      ...(answer.device ? { device: answer.device, computers } : {}),
+    };
     deps.setTurnWorkplaceAuto(capability.threadId, next);
     const reason = autoComputerReason(args.reason);
     deps.appendAdminAction({
@@ -995,6 +1099,7 @@ function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: Internal
       before: { computer: answer.from ?? null },
       after: {
         computer: answer.target,
+        ...(answer.device ? { machine: computers.find((entry) => entry.key === answer.device)?.name ?? answer.device } : {}),
         threadId: capability.threadId,
         by: "bot",
         ...(reason ? { reason } : {}),

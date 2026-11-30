@@ -2,6 +2,7 @@
 // #1388 wave 4 step 3: startTurn prepare leaf. Never imports server/index.ts.
 import { randomUUID } from "node:crypto";
 import { carryAutoComputerMoves, workspaceStart } from "../computer/auto-computer.ts";
+import { namedComputerIn, turnComputersOf } from "../computer/device-choice.ts";
 import { turnLanguage } from "./turn-language.ts";
 import { turnClockIn } from "./turn-clock.ts";
 import { withHelpPrefetch } from "../self-knowledge/help-prefetch.ts";
@@ -342,6 +343,25 @@ export function createPrepareAdmitStartTurn(
   // in the cloud and may use computer_select to move
   // to this_computer. A thread opened with a workspace starts there when
   // allowed (server/computer/auto-computer.ts).
+  // Which of the person's own computers their own words name (M-20261129-036):
+  // "sur mon Mac", "the office PC", a name from their device rows. A name
+  // settles which machine, never which kind of place: Auto still starts where
+  // Auto starts (#2670) and the bot moves the turn itself, so the switch keeps
+  // its reason and its audit row. Once the turn works on their computer, every
+  // call of the turn there answers for the machine their words named. A name
+  // that could be two of theirs names nothing: the bot asks, or picks one with
+  // computer_select.
+  // Only the person's own line names a machine, and only their own words: not a
+  // routine, a bot hop, a peer's ask, a card continuation, a coordination line
+  // or a send a bot wrote (server/turns/start-turn-person-line.test.ts). Another
+  // bot's sentence must never settle which of their computers this turn works
+  // on, whatever the speaker of the turn happens to be.
+  const turnComputers = IDENTITY.kind === "perspicax" && state.turnPrincipal
+    ? turnComputersOf(desktopBridges.devices(state.turnPrincipal))
+    : [];
+  const turnNamedComputer = turnComputers.length && state.personLine
+    ? namedComputerIn(String(state.userMessage?.text ?? ""), turnComputers)
+    : null;
   const turnAutoWanted = turnPinnedStart ?? (turnWorks.auto ? autoWorkspaceWanted(state.bot, state.threadId) : null);
   const turnAutoStart = turnWorks.auto && IDENTITY.kind === "perspicax" && state.turnPrincipal ? autoStartTarget({
     wanted: turnAutoWanted,
@@ -357,7 +377,7 @@ export function createPrepareAdmitStartTurn(
     principal: state.turnPrincipal,
     personAsked: turnPersonAsked
   });
-  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser);
+  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, turnNamedComputer?.key);
   // #2763: a continuation after select_computer goes on with the request's moves.
   if (state.turnAuto && state.opts?.computerSelectionContinuation) state.turnAuto = carryAutoComputerMoves(state.turnAuto, state.opts.computerMovesSoFar);
   // #2762: the refusals of a move speak the language of the person's message.

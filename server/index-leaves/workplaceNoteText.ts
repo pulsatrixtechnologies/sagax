@@ -2,12 +2,20 @@
 /** workplaceNoteText (#1388). Pure move from server/index.ts. */
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { autoComputerGuidance } from "../computer/auto-computer.ts";
+import { turnComputersOf } from "../computer/device-choice.ts";
 export type Host = Record<string, any>;
 
 export function createWorkplaceNoteText(getHost: () => Host): any {
 function workplaceNoteText(text: string, decision: WorkplaceDecision, auto?: AutoComputerState | null): string {
   const host = getHost();
-  if (auto?.auto) return `${text}\n\n${autoComputerGuidance(auto, Boolean(decision.principal && host.desktopBridges.connected(decision.principal)))}`;
+  if (auto?.auto) {
+    // Their computers are read live (2026-11-30, review of the named-computer
+    // lot): one woken while the turn runs shows connected again, instead of
+    // being refused as not connected for the rest of the turn.
+    const live = decision.principal ? turnComputersOf(host.desktopBridges.devices(decision.principal)) : [];
+    const state = live.length ? { ...auto, computers: live } : auto;
+    return `${text}\n\n${autoComputerGuidance(state, Boolean(decision.principal && host.desktopBridges.connected(decision.principal)))}`;
+  }
   if (decision.target === "user-desktop" && decision.reason === "desktop") {
     return `${text}\n\n<workplace>Your ${DESKTOP_BRIDGE_MCP_NAME} tools run on this person's own computer, through their Sagax desktop app: their files, apps, network and Local VM, as if you were on their machine.</workplace>`;
   }

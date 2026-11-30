@@ -278,6 +278,88 @@ lui-même." On every server (solo and organization):
   `server/host-lazy-claim.e2e.test.ts`, `server/group-local-vm.e2e.test.ts`,
   `server/place-view.e2e.test.ts`, `server/desktop/desktop-bridge.e2e.test.ts`.
 
+## Which of the person's computers a turn works on (2026-11-29, M-20261129-036)
+
+Decision: "having sagax installed on a device should provide the exact same,
+and even more than, unattended access". A person with several Sagax installs
+has one computer row per install (My devices). A turn could only ask for "their
+computer" as a kind of place, which meant `DesktopBridges.current(person)`:
+whichever desktop had connected last. The machine can now be named, and a turn
+that named one never works on another.
+
+- `server/computer/device-choice.ts` (pure) settles a name onto one of their
+  computers: their own words ("sur mon Mac", "le PC du bureau"), the name their
+  device rows carry, or the device key. Words that only say whose it is or
+  "computer" drop out on both sides; words like "portable", "pc" and "bureau"
+  stay, because a person names a machine with them. An unknown name and a name
+  that could be two of theirs are refused with their real names; a computer set
+  to Never allow is refused by name.
+- `namedComputerIn` reads the person's message with a stricter rule than a name
+  the bot is given (2026-11-30, review of this lot): their words settle a
+  machine when they say the whole of one of their computer names (or its device
+  key) in one run of words, or one word of such a name next to words that point
+  at a machine (`sur mon`, `on my`, and the noun `ordinateur`, `computer`,
+  `pc`, `portable`). One ordinary word of a name, alone in a sentence, names
+  nothing: with `Work laptop` asleep and `Home PC` connected, "can you work on
+  my report", "give me a mini recap", "compare the pro plan prices" and "what
+  are the office hours" are not about a computer, and pinning the sleeping one
+  would have refused the connected one for the whole turn. Articles are not
+  pointing words (`the office hours`). Nothing comes back rather than a guess,
+  including when their words name the one machine they closed to bots.
+- At turn start (`server/turns/start-turn-prepare-admit.ts`), their device rows
+  ride on the turn (`TurnWorkplace.computers`, mirrored into
+  `TurnWorkplace.auto.computers`), and a machine named in their own words is
+  seeded as `TurnWorkplace.device`. A name settles the machine, never the place:
+  an Auto turn still starts where Auto starts (#2670), and the bot moves the
+  place itself with `computer_select`, so the switch keeps its reason and its
+  audit row. Only the person's own line pins a machine (`isPersonOwnLine`,
+  `state.personLine`): not a routine, a bot hop, another bot's ask, a card
+  continuation, a coordination line or a send a bot wrote, so no sentence that
+  came from outside ever settles which of their computers a turn works on. The
+  list still rides on those turns; only the pin is refused. A machine lives on
+  the turn, not on the bot: the next message starts over.
+- `computer_select` (sagax-computer) takes `computer` besides `target`, lists
+  their computers in its no-argument answer, and names them per message in the
+  `<workplace>` line (`autoComputerGuidance`), one row each with its platform,
+  presence and access level. The rules (`AUTO_COMPUTER_RULES`) say the person's
+  words already name a machine, that no phrasing or menu is needed, and that an
+  offline one is said as offline instead of working elsewhere. Naming a machine
+  spends no move of the #2736 budget when the place itself does not change.
+  Their rows are read again every time a tool asks (`turnComputers` on the
+  internal routes, `workplaceNoteText` for the per-message line): a computer
+  woken while the turn runs is connected again instead of being refused as not
+  connected until the turn ends. The rows the turn carried at its start are
+  only the fallback, for a server that reads none.
+- `select_computer` takes the same name (`POST /api/internal/computer/select`
+  with `{ computer }` answers `ready`, with no turn restart: the same place's
+  tools answer for the other machine) and lists `computers` on GET. The same
+  words name a computer a bot runs on: a name that is not one of their installs
+  is looked up among the hosts this bot may use and goes down the `host` path,
+  so one list of machines answers one name (D-20261129-008); two of them
+  answering the same words is refused, never guessed. A solo server has one
+  machine, the one Sagax runs on: naming there points at
+  `list_shared_computers` and `shared_computer`, which already name computers.
+- Routing: `desktopBridgesRequest` passes `DesktopBridges.deviceIdFor(person,
+  turnWorkplaces.get(threadId)?.device)` as the desktop id, so shell, files,
+  browse, computer use, the Local VM and `mac_app` all go to that desktop and
+  nowhere else. A computer they named that is not connected gives
+  `DESKTOP_DEVICE_OFFLINE`, which `request` answers with `chosenOffline`:
+  nothing runs on another of their computers. `autoComputerUnavailable` refuses
+  a desktop place whose named machine sleeps, before a call is made. Both paths
+  that name a machine, `computer_select` and `select_computer`, write the same
+  `computer.switch` row, with the machine in `after.machine`.
+- The sentence that says one of their computers is not connected is written
+  once, `offlineComputerText`, and speaks the language of the person's message
+  (#2762): the refusal of a place, the answer of `computer_select` and the
+  answer of `select_computer` all carry the same words.
+- Tests: `server/computer/device-choice.test.ts`, `server/computer/auto-computer.test.ts`,
+  `server/desktop/desktop-bridge-devices.test.ts`, `server/routes/internal-environments.test.ts`,
+  `server/turns/start-turn-prepare-admit.test.ts`.
+  Later lots add the background helper that holds the bridge with no app window,
+  waking a sleeping machine when their words ask for it, the one list of places
+  a bot can work on, and the Apple apps of each computer rather than of the
+  person.
+
 ## A downloaded file lands in the person's place, never on the server (2026-11-20, #5138)
 
 Decision M-20261120-008. A bot downloaded a ticket's spreadsheet with the

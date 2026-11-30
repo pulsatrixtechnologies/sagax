@@ -172,6 +172,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - Never another person's desktop: computer lookups stay by person.
 - Never wake a computer only to show its state (2026-10-26).
 - The workspace is always Auto: the bot chooses where it works; Auto remembers no place (2026-10-16, 2026-10-18).
+- A computer the person names is that machine: when they have several, the turn works on the one their words name and never on another of theirs (2026-11-29, M-20261129-036).
 
 ## Security and privacy
 

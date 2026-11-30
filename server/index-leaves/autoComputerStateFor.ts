@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createAutoComputerStateFor(getHost: () => Host): any {
-function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: boolean; fixed?: FixedWorksOn }, routine: boolean, start: AutoStart | null, browserAvailable: boolean) {
+function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: boolean; fixed?: FixedWorksOn }, routine: boolean, start: AutoStart | null, browserAvailable: boolean, computers?: readonly { key: string; name: string; platform: string; online: boolean; access: "always" | "ask" | "never" }[], device?: string | null) {
   const host = getHost();
 
   if (host.IDENTITY.kind !== "perspicax" || !decision.principal) return null;
@@ -22,7 +22,11 @@ function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: bool
     routine,
     sandboxConfigured: Boolean(host.userSandbox),
     desktopMounted,
-    browserAvailable
+    browserAvailable,
+    // The person's own computers, and the one their words named
+    // (M-20261129-036): computer_select lists them and answers for that one.
+    ...(computers?.length ? { computers: [...computers] } : {}),
+    ...(device ? { device } : {})
   };
 
 }

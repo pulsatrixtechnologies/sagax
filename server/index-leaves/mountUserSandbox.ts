@@ -10,7 +10,12 @@ function mountUserSandbox(   integrations: NonNullable<SendTurnInput["integratio
 
   const { decision } = input;
   const auto = input.auto ?? undefined;
-  host.turnWorkplaces.set(input.threadId, { generation: input.generation, botId: input.botId, decision, staging: input.staging, ...(auto ? { auto } : {}) });
+  host.turnWorkplaces.set(input.threadId, { generation: input.generation, botId: input.botId, decision, staging: input.staging,
+    // The person's computers and the one their words named ride on the turn
+    // (M-20261129-036): the tools list them, and their machine answers.
+    ...(auto?.computers?.length ? { computers: auto.computers } : {}),
+    ...(auto?.device ? { device: auto.device } : {}),
+    ...(auto ? { auto } : {}) });
   // Organization server: an Apple app On in the person's Plugins > This Mac
   // reaches their bots whatever the engine or the computer the turn works
   // on. Calls go through their desktop app; offline, the tools stay listed

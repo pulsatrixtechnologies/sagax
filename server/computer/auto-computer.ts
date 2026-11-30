@@ -28,6 +28,7 @@
 
 import type { SelectedComputer } from "../../shared/execution-target.ts";
 import type { WorkspaceFallbackReason, WorkspaceLine } from "../../shared/workspace-line.ts";
+import { chooseComputer, computerListLine, offlineComputerText, type TurnComputer } from "./device-choice.ts";
 
 /** The MCP server computer_select is mounted under. */
 export const AUTO_COMPUTER_MCP_NAME = "sagax-computer";
@@ -57,6 +58,12 @@ export interface AutoComputerState {
   switches?: number;
   /** #2762: the language of the person's message; refusals speak it. */
   language?: "fr" | "en";
+  /** The person's own computers, live or remembered (M-20261129-036): their
+   * device rows, never another person's. Absent: not known this turn. */
+  computers?: TurnComputer[];
+  /** Which of those computers this turn's desktop work runs on (its key).
+   * Absent: whichever of theirs is connected, as before. */
+  device?: string;
 }
 
 /** #2736 (QA 2026-11-07): a turn bounced between the server environment,
@@ -91,6 +98,11 @@ export interface AutoComputerSelection {
   from?: AutoComputerTarget | null;
   /** True when the selection actually changed (audit only then). */
   changed?: boolean;
+  /** The person's computer this turn's desktop work runs on (M-20261129-036). */
+  device?: string;
+  /** True when this call settled on a different one of their computers: the
+   * server records it even when the place itself did not change. */
+  deviceChanged?: boolean;
 }
 
 const FIXED_LABEL: Record<FixedWorksOn, string> = {
@@ -121,16 +133,34 @@ export function parseAutoComputerTarget(value: unknown): AutoComputerTarget | nu
 export const COMPUTER_SELECT_TOOL = {
   name: "computer_select",
   description:
-    "Choose where your next tool calls run in this turn when this bot's Workspace is Auto: this_computer = the person's own computer through their Sagax desktop app (sagax-desktop tools: their files, apps, local network), browser = the built-in browser only, for pure web work, cloud = the person's server environment (sagax-environment tools), also where work keeps running while they are away, local_vm = the isolated Local VM on their computer (sagax-desktop local_vm tool: shell, and use to see and drive that VM's desktop). Give a short reason. You can switch again mid-task. Call with no target to see where you work now and what is available. A place the person did not allow is refused: say so instead of working elsewhere. A fixed Workspace cannot be changed here.",
+    "Choose where your next tool calls run in this turn when this bot's Workspace is Auto: this_computer = the person's own computer through their Sagax desktop app (sagax-desktop tools: their files, apps, local network), browser = the built-in browser only, for pure web work, cloud = the person's server environment (sagax-environment tools), also where work keeps running while they are away, local_vm = the isolated Local VM on their computer (sagax-desktop local_vm tool: shell, and use to see and drive that VM's desktop). When they have several computers, name theirs with computer (a name from the computers list, or their own words for it: \"mon Mac\", \"the office PC\"): their words already name one, so pick it yourself, and the rest of the turn's work on their machine goes to that one. Give a short reason. You can switch again mid-task. Call with no arguments to see where you work now, what is available, and their computers. A place the person did not allow is refused: say so instead of working elsewhere. A fixed Workspace cannot change its place here, but computer still picks which of their computers its work runs on.",
   inputSchema: {
     type: "object",
     properties: {
       target: { type: "string", enum: ["this_computer", "browser", "cloud", "local_vm"], description: "Where the next tool calls run." },
+      computer: { type: "string", maxLength: 200, description: "Which of the person's own computers, by name or in their words (\"mon Mac\"). Their work on their machine goes to that one; an unknown or unclear name lists their real computer names." },
       reason: { type: "string", description: "One short sentence: why this place for this step (shown to the person and kept in the activity log)." },
     },
     additionalProperties: false,
   },
 } as const;
+
+/** A target named on the person's own machine (their desktop or its Local VM). */
+function isDesktopPlace(target: AutoComputerTarget | null | undefined): boolean {
+  return target === "this_computer" || target === "local_vm";
+}
+
+/** The device rows of an Auto state, empty when this turn knows none. */
+function computersOf(state: AutoComputerState): TurnComputer[] {
+  return state.computers ?? [];
+}
+
+/** Which of their computers this turn's work on their machine runs on, by
+ * name, or null when none was named. It says nothing about the place. */
+export function turnComputerName(state: AutoComputerState): string | null {
+  if (!state.device) return null;
+  return computersOf(state).find((entry) => entry.key === state.device)?.name ?? null;
+}
 
 /** Why a target cannot be used right now, or null when it can. */
 export function autoComputerUnavailable(state: AutoComputerState, target: AutoComputerTarget, desktopConnected: boolean): string | null {
@@ -142,6 +172,14 @@ export function autoComputerUnavailable(state: AutoComputerState, target: AutoCo
     return state.browserAvailable ? null
       : "The built-in browser is not available to this bot in this turn (it is turned off for the bot or the workspace, or this engine cannot use it).";
   }
+  if (target === "this_computer" || target === "local_vm") {
+    // A computer this turn picked by name answers for that machine only: it
+    // never silently falls back to another of theirs (M-20261129-036).
+    const chosen = computersOf(state).find((entry) => entry.key === state.device);
+    if (chosen && !chosen.online) {
+      return offlineComputerText(chosen, computersOf(state), state.language);
+    }
+  }
   if (!state.desktopMounted || !desktopConnected) {
     return "The person's computer is not connected: their Sagax desktop app is closed or signed out. Ask them to open it, signed in to this server, then send the request again; or work in the cloud.";
   }
@@ -151,10 +189,43 @@ export function autoComputerUnavailable(state: AutoComputerState, target: AutoCo
 /** What computer_select answers, and the new selection. */
 export function selectAutoComputer(
   state: AutoComputerState,
-  request: { target?: unknown; reason?: unknown },
+  request: { target?: unknown; reason?: unknown; computer?: unknown },
   desktopConnected: boolean,
 ): AutoComputerSelection {
+  const computers = computersOf(state);
+  const now = state.selected ? autoComputerLabel(state.selected) : "nowhere yet";
+  // Which of the person's own computers this turn works on (M-20261129-036):
+  // their own words ("sur mon Mac") or a name the bot was given. Settling the
+  // machine is not a place move and costs no move. An unknown or unclear name
+  // is refused with their real names, so a turn never lands on the wrong
+  // computer by accident, and an offline one is said as offline.
+  const named = typeof request.computer === "string" ? request.computer.trim() : "";
+  const choice = named ? chooseComputer(computers, named) : null;
+  if (choice && !choice.ok) return { ok: false, text: `${choice.error} You still work on ${now}.` };
+  const computer = choice && choice.ok ? choice.computer : null;
+  const offline = computer && !computer.online;
+  const machineLine = computer
+    ? offline
+      ? offlineComputerText(computer, computers, state.language)
+      : `This turn's work on their machine runs on ${computer.name}.`
+    : "";
+  // The device answer always carries the computer the turn is on, so the
+  // server can keep it for the rest of the turn (the bridge routes there).
+  const deviceAnswer = (over: Omit<AutoComputerSelection, "ok">): AutoComputerSelection => ({
+    ok: true,
+    ...(computer ? { device: computer.key, deviceChanged: computer.key !== state.device } : state.device ? { device: state.device } : {}),
+    ...over,
+  });
   if (!state.auto) {
+    // A fixed Workspace keeps its place, but the person's words still say
+    // which of their computers that place's work runs on.
+    if (computer) {
+      return deviceAnswer({
+        text: `This bot's Workspace is fixed to ${FIXED_LABEL[state.fixed ?? "off"]}, so the place cannot change; its work on their machine goes to ${computer.name}. ${machineLine}`,
+        target: state.selected ?? undefined,
+        changed: false,
+      });
+    }
     // Asking for the place it is fixed to is not a refusal: the bot already
     // works there (a cloud-only bot asking for the cloud, server/bots/cloud-only-bots.ts).
     if (state.fixed === "cloud" && parseAutoComputerTarget(request.target) === "cloud") {
@@ -164,9 +235,25 @@ export function selectAutoComputer(
     return { ok: false, text: `This bot's Workspace is fixed to ${fixed}, so you cannot switch computers. Only the person can change it (the bot's Computer tab, or the composer's computer menu for this conversation, set to Auto).` };
   }
   const available = AUTO_COMPUTER_TARGETS.filter((target) => autoComputerUnavailable(state, target, desktopConnected) === null);
-  const now = state.selected ? autoComputerLabel(state.selected) : "nowhere yet";
   if (request.target === undefined || request.target === null || request.target === "") {
-    return { ok: true, text: `You work on ${now}. Available now: ${available.join(", ") || "none"}.` };
+    // A computer named and no place asked: their machine, obviously. Stay on
+    // their Local VM when the turn already works in one, on that same machine.
+    if (computer) {
+      const target: AutoComputerTarget = isDesktopPlace(state.selected) ? state.selected ?? "this_computer" : "this_computer";
+      const moved = target !== state.selected;
+      if (moved && (state.switches ?? 0) >= MAX_AUTO_COMPUTER_SWITCHES) {
+        return { ok: false, text: `${tooManyMovesText(state.switches ?? 0, state.language, now)} ${machineLine}` };
+      }
+      return deviceAnswer({
+        text: `${moved ? `Now working on ${autoComputerLabel(target)}.` : `You already work on their computer.`} ${machineLine}`,
+        target, from: state.selected, changed: moved,
+      });
+    }
+    const here = turnComputerName(state);
+    const list = computers.length > 1
+      ? ` Their computers: ${computerListLine(computers)}. When their words name one, pass it as computer; do not ask them to change a menu.`
+      : "";
+    return deviceAnswer({ text: `You work on ${now}${here ? ` (${here})` : ""}. Available now: ${available.join(", ") || "none"}.${list}` });
   }
   const target = parseAutoComputerTarget(request.target);
   if (!target) return { ok: false, text: "target must be this_computer, browser, cloud or local_vm." };
@@ -176,11 +263,19 @@ export function selectAutoComputer(
     : target === "local_vm" ? "Use the sagax-desktop local_vm tool (status, start, run, and use to see and drive the VM desktop; create asks the person on their computer first)."
     : target === "browser" ? "Use the built-in browser tools; the shell and file tools are not in use."
     : "Use the sagax-desktop tools.";
-  if (state.selected === target) return { ok: true, text: `You already work on ${autoComputerLabel(target)}. ${tools}`, target, from: target, changed: false };
+  if (state.selected === target) {
+    return deviceAnswer({
+      text: `You already work on ${autoComputerLabel(target)}. ${tools}${computer ? ` ${machineLine}` : ""}`,
+      target, from: target, changed: false,
+    });
+  }
   if ((state.switches ?? 0) >= MAX_AUTO_COMPUTER_SWITCHES) {
     return { ok: false, text: tooManyMovesText(state.switches ?? 0, state.language, now) };
   }
-  return { ok: true, text: `Now working on ${autoComputerLabel(target)}. ${tools}`, target, from: state.selected, changed: true };
+  return deviceAnswer({
+    text: `Now working on ${autoComputerLabel(target)}. ${tools}${computer ? ` ${machineLine}` : ""}`,
+    target, from: state.selected, changed: true,
+  });
 }
 
 /** A short reason for the audit: one line, at most 200 characters. */
@@ -233,6 +328,7 @@ export const AUTO_COMPUTER_RULES = [
   "Live state (a version, a deployment, a service's health, a host, a record): ask the tool that reports it directly first, in one call (the connector or Sagax tool that owns the record; a service's own health endpoint with fetch_url). Product versions in production: this Sagax server's /api/health and the Perspicax server's /healthz (the host of the Perspicax MCP URL), each one fetch_url call; host_health reports failures, latency and drift of the Pulsatrix host, never a product version. Answer with what the endpoint says, in one line; do not search for another tool. Never read state through a shell (run_command on the person's computer or in the cloud) when such a tool exists; a shell is for work on that computer, not a way to look up the state of another system.",
   "Server environment (#2670): when the person has a server environment, it is where a turn starts, with their computer connected or not. Their computer is used only when their words ask for it (\"sur mon Mac\", \"on my computer\") or the step needs their machine (their files, apps, local network, devices), through computer_select. Never run a shell or fetch_url on their computer to look something up that the server environment or a connector can read.",
   "The person's own words win: \"sur mon Mac\", \"sur mon ordinateur\", \"on my computer\", \"localement\", \"locally\" mean this_computer; \"dans une VM\", \"in a VM\" mean local_vm; \"dans le cloud\", \"in the cloud\", \"sur le serveur\", \"on the server\", \"dans ton sandbox\", \"dans ton bac à sable\", \"in your sandbox\" mean cloud. Call computer_select only when a step needs a place other than the one you are on (not to confirm it); pick the place once and finish there: at most two moves per turn, and a tool failing on one place is fixed there, not a reason to move. Never work around a refusal: a place they did not allow (a computer with execution disabled, the browser turned off) stays closed; if the place they asked for is unavailable, say why (the tool's answer) instead of quietly working elsewhere. Use computer_select, not select_computer, for this.",
+  "- A person with several computers has one row per computer in the <workplace> line. Their own words naming one (\"sur mon Mac\", \"on the office PC\", \"le portable\", or the exact name in that line) mean that machine: pass its name as computer with computer_select, and the turn's work on their machine runs there. They never need a special phrasing, and you never send them to a menu to switch. A name that could be two of theirs is refused and lists their real names: ask which one. The computer they named answers for that machine only: when it is not connected, say which one and why (asleep, or Sagax closed on it) instead of running the work on another of their computers, and never claim a switch you did not make.",
 ].join("\n");
 
 /** The per-message line of an Auto turn (provider text only): where this
@@ -240,7 +336,14 @@ export const AUTO_COMPUTER_RULES = [
 export function autoComputerGuidance(state: AutoComputerState, desktopConnected: boolean): string {
   const available = AUTO_COMPUTER_TARGETS.filter((target) => autoComputerUnavailable(state, target, desktopConnected) === null);
   const start = state.selected ? autoComputerLabel(state.selected) : "no computer";
-  return `<workplace>This bot's Workspace is Auto (computer_select; its rules are in the Workspace part of your Sagax context). This turn starts on ${start}; available now: ${available.join(", ") || "none"}.</workplace>`;
+  const computers = computersOf(state);
+  const here = turnComputerName(state);
+  // Several of their computers: name them, so the bot picks the one the
+  // person's message already names instead of asking (M-20261129-036).
+  const devices = computers.length > 1
+    ? ` Their computers: ${computerListLine(computers)}${here ? `; their words named ${here}, so work on their machine runs there` : ""}. Pass computer when their words name one.`
+    : "";
+  return `<workplace>This bot's Workspace is Auto (computer_select; its rules are in the Workspace part of your Sagax context). This turn starts on ${start}; available now: ${available.join(", ") || "none"}.${devices}</workplace>`;
 }
 
 /** Where one Auto turn starts. */

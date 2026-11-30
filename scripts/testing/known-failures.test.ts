@@ -1100,22 +1100,34 @@ describe("maskPrivateDetails (#5911)", () => {
     "/System/Volumes/Data/Users/alice/x and /mnt/c/Users/carol/x",
     "c:\\users\\carol\\x and C:\\\\Users\\\\carol\\\\x and /Users/Élise/x",
     "Réjean.t@corp.ca and é10.1.2.3",
+    "C:\\Users\\Marie Tremblay\\AppData\\x.log and C:/Users/Marie Tremblay/x and c:/users/carol/x",
+    "\\\\srv\\Users\\carol\\x and \\Users\\carol\\x and C:\\\\\\Users\\\\\\carol",
+    "http://localhost:5173/@fs/home/bob/x and gcc -I/home/bob/inc and /var/home/bob/x",
+    "%2FUsers%2Falice%2Fx and \\/Users\\/alice\\/x and /Users/alice\u00a0done",
+    "jérôme.côté@corp.ca",
   ];
   const clean = [
-    "ranges 100.64.0.0/10, 10.0.0.0/8, /home/runner/work, src/pages/home/index.tsx",
+    "ranges 100.64.0.0/10, 10.0.0.0/8, /home/runner/work, /api/users/123, /Users/Shared/x",
     "noreply@anthropic.com, no-reply@corp.ca, git@github.com:o/r.git, AppIcon@2x.png, pkg@1.0.0-rc.next",
     "a.example.ts.net and someone@example.com",
-    "C:\\Users\\RUNNER~1\\Temp and src/pages/home/index.tsx",
+    "C:\\Users\\RUNNER~1\\Temp and /Users/[name]/x",
   ];
 
   it("masks private details and keeps generic text", () => {
     const out = leaky.map((t) => maskPrivateDetails(t, env));
-    for (const secret of ["alice", "myhost-01", "Widgetco", "192.168.1.50", "10.9.8.7", "my-net", "ann.lee", "carol", "bob", "2222", "1234:abcd", "Élise", "jean.t@"]) {
+    for (const secret of ["alice", "myhost-01", "Widgetco", "192.168.1.50", "10.9.8.7", "my-net", "ann.lee", "carol", "bob", "2222", "1234:abcd", "Élise", "jean.t@", "Tremblay", "côté"]) {
       expect(out.join("\n")).not.toContain(secret);
     }
     expect(out[6]).toBe("for [redacted]");
     expect(out[7]).toContain("<!-- known-failures: a.test.ts > refuses 10.1.2.3 -->");
     for (const text of clean) expect(maskPrivateDetails(text, env)).toBe(text);
+  });
+
+  it("changes nothing when it masks its own result again", () => {
+    const inside = { LEAK_GUARD_TERMS: "home\nact\nre:ess" };
+    const once = maskPrivateDetails("on home and act at /home/bob, 10.1.2.3, ann@corp.ca", inside);
+    expect(once).toBe("on [redacted] and [redacted] at [home], [address], [email]");
+    expect(maskPrivateDetails(once, inside)).toBe(once);
   });
 
   it("matches scripts/ci/leak-guard.py on the same cases (parity)", () => {

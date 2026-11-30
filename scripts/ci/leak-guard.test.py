@@ -29,8 +29,15 @@ class Mask(unittest.TestCase):
         for text, name in (("at file:///Users/alice/x/run.mjs:12:9", "alice"), ("at file:///home/bob/x", "bob"),
                            ("http://localhost:5173/@fs/Users/alice/x", "alice"), ("clang -I/Users/alice/inc -F/Users/alice/fw", "alice"),
                            ("/System/Volumes/Data/Users/alice/x", "alice"), (r"c:\users\carol\x", "carol"),
-                           (r"C:\\Users\\carol\\x", "carol"), ("/mnt/c/Users/carol/x", "carol"), ("/Users/Élise/x", "Élise")):
+                           (r"C:\\Users\\carol\\x", "carol"), ("/mnt/c/Users/carol/x", "carol"), ("/Users/Élise/x", "Élise"),
+                           (r"C:\Users\Marie Tremblay\AppData\x.log", "Tremblay"), (r"C:\\Users\\Marie Tremblay\\AppData", "Tremblay"),
+                           ("C:/Users/Marie Tremblay/x", "Tremblay"), ("c:/users/carol/x", "carol"), (r"\\srv\Users\carol\x", "carol"),
+                           (r"\Users\carol\x", "carol"), (r"C:\\\Users\\\carol", "carol"), ("http://localhost:5173/@fs/home/bob/x", "bob"),
+                           ("gcc -I/home/bob/inc -L/home/bob/lib", "bob"), ("/var/home/bob/x", "bob"), ("%2FUsers%2Falice%2Fx", "alice"),
+                           (r"\/Users\/alice\/x", "alice"), ("/Users/alice\u00a0done", "alice")):
             self.check(text, name, "[home]")
+        for text, name in (("jérôme.côté@corp.ca", "côté"), ("Réjean.t@corp.ca", "Réjean")):
+            self.check(text, name, "[email]")
 
     def test_secret_terms_longest_first_and_bad_pattern_skipped(self):
         self.check("ticket for WIDGETCO now", "WIDGETCO", "[redacted]")
@@ -40,11 +47,22 @@ class Mask(unittest.TestCase):
 
     def test_generic_text_is_untouched(self):
         for text in ("ranges 100.64.0.0/10 and 10.0.0.0/8, 192.168.0.0/16", "loopback 127.0.0.1",
-                     "see /home/runner/work", "src/pages/home/index.tsx", r"C:\Users\RUNNER~1\Temp", "[host].[tailnet].ts.net:[port]",
+                     "see /home/runner/work", "/api/users/123", "/Users/Shared/x", r"C:\Users\RUNNER~1\Temp", "[host].[tailnet].ts.net:[port]",
                      "a.example.ts.net", "mail noreply@anthropic.com and no-reply@corp.ca", "user@users.noreply.github.com",
                      "contact someone@example.com", "git@github.com:org/repo.git", "AppIcon@2x.png",
                      "pkg@1.0.0-rc.next", "version 1.10.2", "/Users/[name]/x"):
             self.assertEqual(lg.mask(text, TERMS), text, text)
+
+    def test_secret_patterns_find_what_either_language_finds(self):
+        terms = lg.load_all_terms({"LEAK_GUARD_TERMS": "re:\\bticket-\\d{4}\\b\nre:-p\\s*2222\\b"})
+        self.assertEqual(lg.mask("éticket-1234", terms), "é[redacted]")  # \b in ASCII, as JavaScript
+        self.assertEqual(lg.mask("ssh -p\u00a02222", terms), "ssh [redacted]")  # \s in Unicode, as JavaScript
+
+    def test_masking_twice_changes_nothing(self):
+        terms = lg.load_all_terms({"LEAK_GUARD_TERMS": "home\nact\nre:ess"})  # words inside the placeholders
+        once = lg.mask("on home and act at /home/bob, 10.1.2.3, ann@corp.ca", terms)
+        self.assertEqual(once, "on [redacted] and [redacted] at [home], [address], [email]")
+        self.assertEqual(lg.mask(once, terms), once)
 
     def test_known_failures_markers_stay_exact(self):
         text = "test on 10.9.8.7 <!-- known-failures: a.test.ts > refuses 10.1.2.3 --> <!-- known-failures-run -->"
@@ -161,6 +179,19 @@ class Events(unittest.TestCase):
         result, failed = lg.sweep(get, Flaky(), TERMS, "o/r")
         self.assertEqual(failed, 1)
         self.assertIn("issue #2 masked", result)
+
+
+    def test_sweep_goes_on_when_a_listing_cannot_be_read(self):
+        def get(path):
+            if "/issues/comments" in path:
+                raise RuntimeError("GET answered 502")
+            if "/pulls/comments" in path and "page=1" in path:
+                return [{"id": 20, "body": "on myhost-01", "user": {"login": "c"}, "pull_request_url": "https://x/repos/o/r/pulls/2"}]
+            return []
+
+        result, failed = lg.sweep(get, Api(), TERMS, "o/r")
+        self.assertEqual(failed, 1)
+        self.assertIn("review comment on #2 reposted", result)
 
 
 class Cli(unittest.TestCase):

@@ -90,14 +90,24 @@ export function extractResults(report, root, exitCode) {
 // LEAK_GUARD_TERMS secrets (term-guard format) in the step's environment. The
 // `<!-- known-failures... -->` markers stay exact: they find an issue again.
 const KEEP_MARKER = /<!-- known-failures(?:-run|: .*?) -->/g;
+// The placeholders written here are never masked again (a private word that a
+// placeholder contains would make each pass rewrite the text once more).
+const KEEP_ALL = new RegExp(`${KEEP_MARKER.source}|\\[(?:address|tailnet-host|home|email|redacted)\\]`, "g");
 const PRIVATE_V4 = "10(?:\\.\\d{1,3}){3}|192\\.168(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}";
 const FILE_EXT = "(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)";
+const NOT_A_NAME = "(?![Ss]hared\\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\\d+)?\\b|\\[)";
+const NAME = "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff/\\\\:*?\"<>|[\\]`'(),;]+";
+const HOME = new RegExp(
+  `(?:\\\\?/|%2[Ff])(?:Users|home)(?:\\\\?/|%2[Ff])${NOT_A_NAME}${NAME}` +
+    `|(?:[A-Za-z]:(?:\\\\+|/)|\\\\+)[Uu][Ss][Ee][Rr][Ss](?:\\\\+|/)${NOT_A_NAME}(?:[^\\\\/:*?"<>|\\r\\n]{1,40}(?=[\\\\/])|${NAME})`,
+  "g",
+);
 const PRIVATE_DETAILS = [
   [new RegExp(`(?<![\\w.])(?:${PRIVATE_V4})(?:/\\d{1,2})?(?![\\w]|\\.\\d)`, "g"), (m) => (m.includes("/") && m.split("/")[0].endsWith(".0") ? m : "[address]")],
   [/\bfd7a:115c:a1e0:[0-9a-f:]{4,}/gi, "[address]"],
   [/(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b/gi, "[tailnet-host]"],
-  [/(?:\/Users\/|(?<![A-Za-z0-9.-])\/home\/|[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)[^\s/\\:*?"<>|[\]`'(),;]+/g, "[home]"],
-  [new RegExp(`(?<![\\w.+-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
+  [HOME, "[home]"],
+  [new RegExp(`(?<![\\w.+\\u00c0-\\u024f-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\\u00c0-\\u024f-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
 ];
 
 /** The secret terms, term-guard's way: plain terms longest first, then `re:`
@@ -125,28 +135,34 @@ function readTerms(env) {
     } else plain.add(term.toLowerCase());
   }
   if (bad) console.warn(`::warning::${bad} pattern(s) of the term secrets could not be compiled and were skipped.`);
-  const escaped = [...plain].sort((a, b) => b.length - a.length).map((t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"));
+  const escaped = [...plain].sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0)).map((t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"));
   return [...escaped, ...patterns];
 }
 
-function maskPart(text, terms) {
+/** `fix` applied to the text between the matches of `keep`, which stay as they are. */
+function outside(keep, text, fix) {
+  let out = "";
+  let last = 0;
+  for (const m of text.matchAll(keep)) {
+    out += fix(text.slice(last, m.index)) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + fix(text.slice(last));
+}
+
+function maskGeneric(text) {
   let out = text;
   for (const [rx, place] of PRIVATE_DETAILS) out = out.replace(rx, place);
-  for (const rx of terms) out = out.replace(rx, "[redacted]");
   return out;
 }
 
-/** `text` with private details masked, for a public issue. @param {string} text */
+/** `text` with private details masked, for a public issue; masking the result
+ * again changes nothing. @param {string} text */
 export function maskPrivateDetails(text, env = process.env) {
-  const value = String(text ?? "");
   const terms = privateTerms(env);
-  let out = "";
-  let last = 0;
-  for (const m of value.matchAll(KEEP_MARKER)) {
-    out += maskPart(value.slice(last, m.index), terms) + m[0];
-    last = m.index + m[0].length;
-  }
-  return out + maskPart(value.slice(last), terms);
+  let out = outside(KEEP_MARKER, String(text ?? ""), maskGeneric);
+  for (const rx of terms) out = outside(KEEP_ALL, out, (part) => part.replace(rx, "[redacted]"));
+  return out;
 }
 
 /** A title and body bound for a public issue or comment, masked. */

@@ -42,6 +42,9 @@ _spec.loader.exec_module(term_guard)
 LABEL = "leak-masked"
 OWN = "github-actions[bot]"
 KEEP = re.compile(r"<!-- known-failures(?:-run|: .*?) -->")
+# The placeholders this file writes: never masked again, so a private word that a
+# placeholder contains cannot make each pass rewrite the text once more.
+KEEP_ALL = re.compile(KEEP.pattern + r"|\[(?:address|tailnet-host|home|email|redacted)\]")
 
 _PRIVATE_V4 = (r"10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}"
                r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}")
@@ -49,13 +52,19 @@ _A = re.ASCII  # \w and \d as in JavaScript: the two maskers give the same resul
 _V4 = re.compile(r"(?<![\w.])(?:" + _PRIVATE_V4 + r")(?:/\d{1,2})?(?![\w]|\.\d)", _A)
 _V6 = re.compile(r"\bfd7a:115c:a1e0:[0-9a-f:]{4,}", re.I | _A)
 _TS = re.compile(r"(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b", re.I | _A)
-# A home directory: /Users/<name> anywhere (file:///Users/..., /@fs/Users/..., -I/Users/...,
-# /System/Volumes/Data/Users/..., /mnt/c/Users/...); /home/<name> unless a letter, digit, `.` or `-`
-# comes right before (src/pages/home/ is code); C:\Users\<name> and its JSON-escaped form.
-_NAME = r"(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)[^\s/\\:*?\"<>|\[\]`'(),;]+"
-_HOME = re.compile(r"(?:/Users/|(?<![A-Za-z0-9.-])/home/|[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})" + _NAME, _A)
+# A home directory, wherever the path starts (file:///Users/..., /@fs/home/..., -I/Users/...,
+# /var/home/..., /mnt/c/Users/...), JSON-escaped (\/Users\/...) or URL-encoded (%2FUsers%2F...):
+# /Users/<name>, /home/<name>; C:\Users\<name>, C:/Users/<name>, \\server\Users\<name>, any case,
+# any number of backslashes, and a Windows name with spaces when a separator closes it.
+# The whitespace is spelled out: JavaScript's \s, so the two maskers stop at the same place.
+_WS = r"\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+_NOT_A_NAME = r"(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)"
+_NAME = r"[^" + _WS + r"/\\:*?\"<>|\[\]`'(),;]+"
+_HOME = re.compile(r"(?:\\?/|%2[Ff])(?:Users|home)(?:\\?/|%2[Ff])" + _NOT_A_NAME + _NAME
+                   + r"|(?:[A-Za-z]:(?:\\+|/)|\\+)[Uu][Ss][Ee][Rr][Ss](?:\\+|/)" + _NOT_A_NAME
+                   + r"(?:[^\\/:*?\"<>|\r\n]{1,40}(?=[\\/])|" + _NAME + r")", _A)
 _FILE_EXT = r"(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)"
-_EMAIL = re.compile(r"(?<![\w.+-])(?!no-?reply(?:\+[\w.-]+)?@)(?!git@)[A-Za-z0-9._%+-]+@"
+_EMAIL = re.compile(r"(?<![\w.+\u00c0-\u024f-])(?!no-?reply(?:\+[\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\u00c0-\u024f-]+@"
                     r"(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)"
                     r"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?!" + _FILE_EXT + r"\b)[A-Za-z]{2,}\b", _A)
 
@@ -82,32 +91,49 @@ def load_all_terms(env=os.environ):
             bad += 1
     if bad:
         print(f"::warning::{bad} pattern(s) of the term secrets could not be compiled and were skipped.")
-    plain = sorted({t for t in terms if isinstance(t, str)}, key=len, reverse=True)
-    return plain + [t for t in terms if not isinstance(t, str)]
+    plain = sorted({t for t in terms if isinstance(t, str)}, key=lambda t: (-len(t), t.lower()))
+    return plain + [v for t in terms if not isinstance(t, str) for v in _both(t)]
 
 
-def _mask_part(text, terms):
+def _both(rx):
+    """A `re:` pattern as Python reads it (\\s, \\b, \\w, \\d in Unicode) and as
+    JavaScript does (\\b, \\w, \\d in ASCII): whatever one of them finds is masked."""
+    try:
+        return [rx, re.compile(rx.pattern, (rx.flags & ~re.UNICODE) | re.ASCII)]
+    except (re.error, ValueError):
+        return [rx]
+
+
+def _outside(keep, text, fix):
+    """`fix` applied to the text between the matches of `keep`, which stay as they are."""
+    out, last = [], 0
+    for m in keep.finditer(text):
+        out.append(fix(text[last:m.start()]))
+        out.append(m.group(0))
+        last = m.end()
+    out.append(fix(text[last:]))
+    return "".join(out)
+
+
+def _generic(text):
     for rx, place in GENERIC:
         text = rx.sub(place, text)
+    return text
+
+
+def _terms(text, terms):
     for t in terms:
-        if isinstance(t, str):
-            text = re.sub(re.escape(t), "[redacted]", text, flags=re.IGNORECASE)
-        else:
-            text = t.sub("[redacted]", text)
+        rx = re.compile(re.escape(t), re.IGNORECASE) if isinstance(t, str) else t
+        text = _outside(KEEP_ALL, text, lambda part, rx=rx: rx.sub("[redacted]", part))
     return text
 
 
 def mask(text, terms):
-    """`text` without the private details (placeholders in their place)."""
+    """`text` without the private details (placeholders in their place). Masking
+    the result again changes nothing."""
     if not text:
         return text
-    out, last = [], 0
-    for m in KEEP.finditer(text):
-        out.append(_mask_part(text[last:m.start()], terms))
-        out.append(m.group(0))
-        last = m.end()
-    out.append(_mask_part(text[last:], terms))
-    return "".join(out)
+    return _terms(_outside(KEEP, text, _generic), terms)
 
 
 def notice(user, where=""):
@@ -190,11 +216,19 @@ def sweep(api_get, api, terms, repo, hours=2, max_pages=20):
     done, failed = [], 0
 
     def pages(path):
-        for page in range(1, max_pages + 1):
-            rows = api_get(f"{path}&per_page=100&page={page}")
-            yield from rows
-            if len(rows) < 100:
-                return
+        """Every row of a listing. A listing that cannot be read is counted as
+        failed and said; the other listings are still read."""
+        nonlocal failed
+        try:
+            for page in range(1, max_pages + 1):
+                rows = api_get(f"{path}&per_page=100&page={page}")
+                yield from rows
+                if len(rows) < 100:
+                    return
+            print(f"::warning::{path.split('?')[0]}: stopped after {max_pages} pages of 100.")
+        except Exception as err:  # noqa: BLE001 - one listing never stops the sweep
+            failed += 1
+            print(f"::warning::reading {path.split('?')[0]} failed: {type(err).__name__}")
 
     def run(name, event):
         nonlocal failed
@@ -211,12 +245,7 @@ def sweep(api_get, api, terms, repo, hours=2, max_pages=20):
         sender = {"login": (issue.get("user") or {}).get("login")}
         if "pull_request" in issue:  # the issues listing returns pull requests too
             run("pull_request_target", {"sender": sender, "pull_request": issue})
-            try:
-                reviews = list(pages(f"/repos/{repo}/pulls/{issue['number']}/reviews?"))
-            except Exception:  # noqa: BLE001
-                failed += 1
-                reviews = []
-            for review in reviews:
+            for review in list(pages(f"/repos/{repo}/pulls/{issue['number']}/reviews?")):
                 if review.get("body"):
                     run("pull_request_review", {"sender": review.get("user") or {}, "pull_request": {"number": issue["number"]}, "review": review})
         else:

@@ -29,6 +29,7 @@ import type { InstanceConfigMap } from "../contracts.ts";
 import { resolveClaudeConfigDir } from "../drivers/claude/config.ts";
 import { codexHome } from "../drivers/codex-identity.ts";
 import { harnessHome } from "../env-path.ts";
+import { claudeExtraLabel, claudeModelWindow, claudeScopedWeekly } from "./claude-usage-models.ts";
 
 export type PlanDriver = "claude" | "codex" | "grok";
 
@@ -167,7 +168,6 @@ const CREDENTIAL_READ_MAX_BYTES = 1_000_000;
 const KEYCHAIN_TIMEOUT_MS = 5_000;
 const KEYCHAIN_MAX_BUFFER = 1_000_000;
 export const CLAUDE_KEYCHAIN_SERVICE = "Claude Code-credentials";
-const CLAUDE_MODEL_FAMILIES = ["opus", "sonnet", "haiku"];
 
 const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
@@ -351,6 +351,9 @@ export function parseClaudeUsage(body: unknown): PlanWindows {
   const extra: PlanExtra[] = [];
   const models: PlanModelUsage[] = [];
   if (root) {
+    // Which model names already own a weekly line, so a limit that arrives
+    // twice is shown once (port de OpenMausBot #7788).
+    const weeklyExtra: string[] = [];
     for (const [key, value] of Object.entries(root)) {
       if (key === "five_hour" || key === "seven_day") continue;
       if (!/^[a-z][a-z0-9_]{0,40}$/i.test(key)) continue;
@@ -358,7 +361,18 @@ export function parseClaudeUsage(body: unknown): PlanWindows {
       if (!window) continue;
       const model = claudeModelWindow(key);
       if (model) addModelWindow(models, model.name, extraLine(model.window, window));
-      else extra.push(extraLine(claudeExtraLabel(key), window));
+      else {
+        const label = claudeExtraLabel(key);
+        extra.push(extraLine(label, window));
+        if (key.startsWith("seven_day_")) weeklyExtra.push(label);
+      }
+    }
+    const keyed = [
+      ...models.filter((model) => model.windows.some((line) => line.label === "Weekly")).map((model) => model.name),
+      ...weeklyExtra,
+    ];
+    for (const limit of claudeScopedWeekly(root.limits, keyed)) {
+      addModelWindow(models, limit.name, extraLine("Weekly", openWindow(limit.usedPercent, isoOrNull(limit.resetsAt))));
     }
   }
   sortModelWindows(models);
@@ -649,31 +663,6 @@ function readClaudeWindow(value: unknown): PlanWindow | null {
   const utilization = finiteNumber(record.utilization);
   if (utilization == null) return null;
   return openWindow(utilization, isoOrNull(record.resets_at ?? record.resetsAt));
-}
-
-function claudeExtraLabel(key: string): string {
-  const suffix = key.startsWith("seven_day_")
-    ? key.slice("seven_day_".length)
-    : key.replace(/^five_hour_/, "");
-  return titleWords(suffix);
-}
-
-function titleWords(suffix: string): string {
-  const words = suffix.split("_").filter((part) => part.length > 0);
-  if (words.length === 0) return "Window";
-  return words.map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ");
-}
-
-/** Opus, Sonnet, and Haiku only. `seven_day_oauth_apps` and other windows stay extra lines. */
-function claudeModelWindow(key: string): { name: string; window: string } | null {
-  const weekly = key.startsWith("seven_day_");
-  const fiveHour = key.startsWith("five_hour_");
-  if (!weekly && !fiveHour) return null;
-  const suffix = key.slice(weekly ? "seven_day_".length : "five_hour_".length);
-  const lower = suffix.toLowerCase();
-  const family = CLAUDE_MODEL_FAMILIES.find((name) => lower === name || lower.startsWith(`${name}_`));
-  if (!family) return null;
-  return { name: titleWords(suffix), window: weekly ? "Weekly" : "5-hour" };
 }
 
 function addModelWindow(models: PlanModelUsage[], name: string, line: PlanExtra): void {

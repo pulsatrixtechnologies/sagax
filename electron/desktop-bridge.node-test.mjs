@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 
-import { annotateAppleEventsFailure, attachmentName, botTmpDir, botTmpName, bridgeOperationError, commandEnvironment, commandNeedsAppleEvents, createDesktopBridge, commandNamesAppData, createLocalVm, executeBridgeOperation, localPath, removeClosedTree, sandboxedCommandArgv, sweepBotTmpRoot, validBridgeOperation, vmCommandWithBotTmp } from "./desktop-bridge.mjs";
+import { annotateAppleEventsFailure, attachmentName, botTmpDir, botTmpName, bridgeOperationError, commandEnvironment, commandNeedsAppleEvents, commandSetIdProgram, createDesktopBridge, commandNamesAppData, createLocalVm, executeBridgeOperation, localPath, removeClosedTree, sandboxedCommandArgv, sweepBotTmpRoot, validBridgeOperation, vmCommandWithBotTmp } from "./desktop-bridge.mjs";
 import net from "node:net";
 import { zipArchive } from "../server/testing/archive-fixtures.mjs";
 
@@ -1088,6 +1088,82 @@ test("#5375: Apple Events commands skip sandbox-exec; refusals name System Setti
     content: [{ type: "text", text: "zsh:1: operation not permitted: ps\n[exit 127]" }],
   });
   assert.match(ps.content.at(-1).text, /Full Disk Access|Automation/);
+});
+
+// #5752: macOS refuses to run a setuid or setgid program under sandbox-exec
+// ("operation not permitted: ps", exit 127): /bin/ps and /usr/bin/top are
+// setuid root. Such a command skips the profile, like Apple Events do.
+function setIdPrograms(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-setid-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const make = (name, mode, body = `echo ${name}`) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, `#!/bin/sh\n${body}\n`);
+    fs.chmodSync(file, mode);
+    return file;
+  };
+  return { dir, make };
+}
+
+test("#5752: a setuid or setgid program is found by its bit, on PATH or by absolute path", { skip: !posix }, async (t) => {
+  const { dir, make } = setIdPrograms(t);
+  const suid = make("fakeps", 0o4755);
+  const sgid = make("fakewrite", 0o2755);
+  make("fakepgrep", 0o755);
+  make("fakedata", 0o4644);
+  const pathValue = [dir, "/usr/bin", "/bin"].join(path.delimiter);
+  assert.equal(await commandSetIdProgram("fakeps -o pid= -p $$", { pathValue }), suid);
+  // Any word of the command line, not only the first.
+  assert.equal(await commandSetIdProgram("echo x | xargs fakeps", { pathValue }), suid);
+  assert.equal(await commandSetIdProgram("sh -c 'fakeps aux' && true", { pathValue }), suid);
+  assert.equal(await commandSetIdProgram("echo $(fakeps)", { pathValue }), suid);
+  assert.equal(await commandSetIdProgram(`${suid} -A`, { pathValue: "" }), suid);
+  // The kernel drops setgid for a group the owner is not in: checked as made.
+  if (fs.statSync(sgid).mode & 0o2000) assert.equal(await commandSetIdProgram("fakewrite ada", { pathValue }), sgid);
+  assert.equal(await commandSetIdProgram("fakepgrep -x zsh", { pathValue }), null);
+  // Not a program (no execute bit), a missing one, an empty command.
+  assert.equal(await commandSetIdProgram("fakedata", { pathValue }), null);
+  assert.equal(await commandSetIdProgram("nosuchprogram-5752 --help", { pathValue }), null);
+  assert.equal(await commandSetIdProgram("", { pathValue }), null);
+  // The shell runs the first program it finds on PATH: a plain one earlier wins.
+  const { dir: earlier, make: makeEarlier } = setIdPrograms(t);
+  makeEarlier("fakeps", 0o755);
+  assert.equal(await commandSetIdProgram("fakeps", { pathValue: [earlier, dir].join(path.delimiter) }), null);
+});
+
+test("#5752: on macOS a setuid program runs outside sandbox-exec; any other command stays confined; app data stays refused", { skip: !posix }, async (t) => {
+  const { dir, make } = setIdPrograms(t);
+  const sandboxExec = make("sandbox-exec", 0o755, "echo confined");
+  const suid = make("fakeps", 0o4755, "echo outside");
+  const home = sandboxHome();
+  const d = { ...deps(home), platform: "darwin", sandboxExec, botTmpRoot: botTmpRootFor(t), botTmpKey: Buffer.alloc(32, 8) };
+  const env = { PATH: [dir, process.env.PATH].join(path.delimiter) };
+  const run = command => executeBridgeOperation({ action: "run_command", command, env, tmp_scope: "a".repeat(16) }, d, signal());
+  assert.match((await run("echo hi")).content[0].text, /^confined/);
+  assert.match((await run(`${suid} -o pid=`)).content[0].text, /^outside/);
+  // Without a bot's scope (the person's own command) nothing is confined either.
+  const person = await executeBridgeOperation({ action: "run_command", command: "echo mine", env }, d, signal());
+  assert.match(person.content[0].text, /^mine/);
+  // The text check still refuses the app's own data, setuid or not.
+  await assert.rejects(run(`${suid} ${path.join(home, "app-data", "Cookies")}`), /Sagax app's own data/);
+});
+
+test("#5752: ps -o pid= -p $$ answers through the bridge on macOS; lsof and pgrep stay confined and answer", { skip: process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec") }, async (t) => {
+  assert.equal(await commandSetIdProgram("ps -o pid= -p $$", { pathValue: process.env.PATH }), "/bin/ps");
+  const home = sandboxHome();
+  const d = { ...deps(home), botTmpRoot: botTmpRootFor(t), botTmpKey: Buffer.alloc(32, 9) };
+  const run = command => executeBridgeOperation({ action: "run_command", command, tmp_scope: "b".repeat(16) }, d, signal());
+  const ps = await run("ps -o pid= -p $$");
+  assert.equal(ps.isError, undefined, ps.content[0].text);
+  assert.match(ps.content[0].text, /^\s*\d+\s*\n\[exit 0\]$/);
+  const top = await run("top -l 1 -n 0 | head -1");
+  assert.equal(top.isError, undefined, top.content[0].text);
+  assert.match(top.content[0].text, /Processes:/);
+  // Not setuid: still under the profile, which allows reading processes.
+  assert.equal(await commandSetIdProgram("lsof -p $$ && pgrep -x zsh", { pathValue: process.env.PATH }), null);
+  const lsof = await run("lsof -p $$ | head -1");
+  assert.equal(lsof.isError, undefined, lsof.content[0].text);
+  assert.match(lsof.content[0].text, /^COMMAND\s+PID/);
 });
 
 test("the Local VM command gets the bot's own TMPDIR; the person's other bots' folders stay within reach", async () => {

@@ -110,7 +110,9 @@ const failure = message => ({ ...text(message), isError: true });
  * provider keys), whatever the command spells; the text check below refuses
  * them when the command names them. #5375: a command that sends Apple Events
  * (osascript and friends) skips that profile so Sagax's Automation grant in
- * System Settings covers it; app data stays refused by the text check. */
+ * System Settings covers it. #5752: so does a command that runs a setuid or
+ * setgid program (ps, top), which macOS never runs under sandbox-exec. App
+ * data stays refused by the text check for both. */
 const TMP_SCOPE = /^[a-f0-9]{16}$/;
 const TMP_SCOPED_ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "vm_run_command"]);
 const BOT_TMP_FOLDER = "sagax-bots";
@@ -193,9 +195,44 @@ export function commandNeedsAppleEvents(command) {
   return typeof command === "string" && /\b(osascript|osacompile)\b/i.test(command);
 }
 
+/** setuid or setgid: macOS refuses to run such a program under sandbox-exec. */
+const SET_ID_BITS = 0o6000;
+/** The folders a login shell's PATH always holds on macOS (path_helper). */
+const SYSTEM_BIN_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+const COMMAND_WORD_SPLIT = /[\s|;&()<>`'"$={}\\]+/;
+const COMMAND_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
+const MAX_COMMAND_WORDS = 256;
+
+/** #5752: the setuid or setgid program a command runs (a bare name found on
+ * PATH, the first match as the shell picks it, or an absolute path), or
+ * null. macOS refuses to run one under sandbox-exec ("operation not
+ * permitted: ps", exit 127, for /bin/ps and /usr/bin/top), so such a command
+ * skips that profile like Apple Events do (#5375). Every word is looked at,
+ * not only the first, so `ps aux | grep x`, `xargs ps` and `sh -c 'top -l 1'`
+ * are found too. */
+export async function commandSetIdProgram(command, { pathValue = process.env.PATH } = {}) {
+  if (typeof command !== "string" || !command) return null;
+  const dirs = [...new Set([...String(pathValue ?? "").split(path.delimiter).filter(dir => path.isAbsolute(dir)), ...SYSTEM_BIN_DIRS])];
+  const words = new Set();
+  for (const word of command.split(COMMAND_WORD_SPLIT)) {
+    if (words.size >= MAX_COMMAND_WORDS) break;
+    if (COMMAND_NAME.test(word) || (path.isAbsolute(word) && !word.includes("\0"))) words.add(word);
+  }
+  for (const word of words) {
+    for (const file of path.isAbsolute(word) ? [word] : dirs.map(dir => path.join(dir, word))) {
+      const info = await fs.stat(file).catch(() => null);
+      if (!info?.isFile() || !(info.mode & 0o111)) continue;
+      if (info.mode & SET_ID_BITS) return file;
+      break; // the shell runs the first program it finds on PATH
+    }
+  }
+  return null;
+}
+
 /** macOS: the command under sandbox-exec, every path of the app's own data
- * folders (`hidden`) denied. process-info and sysctl stay allowed so `ps`
- * and friends work under the same profile (#5375). */
+ * folders (`hidden`) denied. process-info and sysctl stay allowed so `pgrep`
+ * and `lsof` work under the same profile (#5375); `ps` and `top` are setuid
+ * and skip it (#5752, commandSetIdProgram). */
 export function sandboxedCommandArgv(command, { hidden = [], shell, sandboxExec = SANDBOX_EXEC }) {
   const profile = [
     "(version 1)",
@@ -471,9 +508,12 @@ export async function executeBridgeOperation(operation, deps, signal) {
       const env = { ...commandEnvironment(), ...operation.env, ...(ownTmp ? { TMPDIR: ownTmp, TMP: ownTmp, TEMP: ownTmp } : {}) };
       // macOS: the operating system itself keeps the bot out of the app's own
       // data (#3565). #5375: Apple Events skip sandbox-exec so Sagax's
-      // Automation grant applies; the text check above still refuses app data.
+      // Automation grant applies. #5752: so does a setuid or setgid program
+      // (ps, top), which macOS refuses to run under sandbox-exec. The text
+      // check above still refuses app data for both.
       const appleEvents = commandNeedsAppleEvents(operation.command);
-      const argv = ownTmp && !appleEvents
+      const setId = ownTmp && !appleEvents && platform === "darwin" ? await commandSetIdProgram(operation.command, { pathValue: env.PATH }) : null;
+      const argv = ownTmp && !appleEvents && !setId
         ? await confinedCommandArgv(operation.command, { platform, appDataPaths: deps.appDataPaths, sandboxExec: deps.sandboxExec === undefined ? SANDBOX_EXEC : deps.sandboxExec })
         : undefined;
       if (argv && !operation.command.trim()) throw new Error("Give a command");

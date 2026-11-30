@@ -823,6 +823,7 @@ import { routineTurnEffort } from "../shared/routine-effort.ts";
 import { routineTurnModel } from "../shared/routine-model.ts";
 import { runTaskModel } from "./routines/run-task-model.ts";
 import { nextOccurrence, PREWARM_ENGINE_LEAD_MS, ROUTINE_RESTARTED, RoutineManager, routineRerunStartedBy, setRoutineTimeZone, type Routine, type RoutineRun, type RoutineRunOn, type RoutineRunTrigger } from "./routines/routines.ts";
+import { routinesAfterThreadsDeleted } from "./routines/routine-threads-deleted.ts";
 import { continuedConversation } from "./routines/routine-same-conversation.ts";
 import { RoutineConsents, routineRenewMs, type RoutineConsentEnd } from "./org/org-routine-consent.ts";
 import { CalendarCallManager } from "./calendar/calendar-calls.ts";
@@ -15230,18 +15231,13 @@ store.onChange((change) => {
       directRequestOwners.delete(change.threadId);
       stoppedTurns.delete(change.threadId);
       turnStops.forget(change.threadId);
-      routines?.forgetRoutineRequestReceiptsForThread(change.threadId);
       // #5396: a favorite or popped artifact stays with the bot when its
       // conversation is cleared or deleted; it is no longer tied to that thread.
       try { artifactStore.detachThread(change.threadId); }
       catch { console.error("[artifacts] Could not detach favorite artifacts from a deleted thread."); }
-      // A deleted destination must not strand an approval in an internal
-      // task. Keep each run's snapshot and expose its execution as fallback.
-      for (const run of routines?.listRuns() ?? []) {
-        if (run.resultsThreadId === change.threadId || run.sourceThreadId === change.threadId) {
-          syncRoutineRunToSource(run);
-        }
-      }
+      break;
+    case "threads.deleted": // #5949: once per batch of deleted threads, never a walk of every run per thread
+      routinesAfterThreadsDeleted(routines, change.threadIds, syncRoutineRunToSource);
       broadcast({ kind: "bot.queued", queues: publicBotQueuedMessages() });
       break;
     case "bot": {

@@ -2,6 +2,7 @@
 /** erasePersonDataNow (#1388). Pure move from server/index.ts. */
 import { forgetCallerSendReceipts } from "../commands.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
+import { setImmediate as yieldLoop } from "node:timers/promises";
 export type Host = Record<string, any>;
 
 export function createErasePersonDataNow(getHost: () => Host): any {
@@ -29,6 +30,9 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
     }
     for (const task of host.store.tasks(bot.id)) {
       if (task.ownerPrincipalId !== person) continue;
+      // #5949: the event loop runs between two of their conversations, never
+      // one stop for all of them (each one is a transaction and a bots.json save)
+      await yieldLoop();
       // Loi 25 (2026-10-17): a confidential thread leaves nothing behind,
       // as when its owner deletes it (its folder, files and Data)
       const confidential = host.store.isConfidentialThread(task.threadId);

@@ -11,7 +11,7 @@
 // publish committed state afterward. A receipt does not make external
 // side effects exactly-once.
 //
-import { commandReceiptKeys, deleteCommandReceipt, purgeCommandReceipts, putCommandReceipt, readCommandReceipt, withCommandReceipt } from "./messages/message-db.ts";
+import { commandReceiptsOf, deleteCommandReceipt, purgeCommandReceipts, putCommandReceipt, readCommandReceipt, withCommandReceipt } from "./messages/message-db.ts";
 
 export interface Command {
   /** Stable, dotted name of the mutation: "digest.append", "hook.ingest". */
@@ -61,9 +61,9 @@ export function dropCommandReceipt(kind: string, key: string): void {
  * (an erasure: a conversation deleted, a person erased). How many went. */
 export function dropCommandReceiptsWhere(kind: string, match: (key: string, result: unknown) => boolean): number {
   let dropped = 0;
-  for (const key of commandReceiptKeys(kind)) {
-    const stored = commandReceipt(kind, key);
-    if (stored && match(key, stored.result)) {
+  // #5949: the kind's receipts in one read, not one statement prepared per receipt
+  for (const { key, result } of commandReceiptsOf(kind)) {
+    if (match(key, JSON.parse(result))) {
       deleteCommandReceipt(kind, key);
       dropped += 1;
     }
@@ -76,10 +76,14 @@ export function expireCommandReceipts(kind: string, ttlMs: number, now: () => nu
   return purgeCommandReceipts(kind, now() - ttlMs);
 }
 
-/** Erase pending and final send receipts inside the conversation deletion transaction. */
-export function forgetConversationSendReceipts(threadId: string): number {
-  return dropCommandReceiptsWhere("agent.send_prompt", (_key, result) =>
-    (result as { thread_id?: string } | null)?.thread_id === threadId);
+/** Erase pending and final send receipts inside the conversation deletion
+ * transaction: one thread, or a batch of them in one pass (#5949). */
+export function forgetConversationSendReceipts(threadIds: string | ReadonlySet<string>): number {
+  const gone = typeof threadIds === "string" ? new Set([threadIds]) : threadIds;
+  return dropCommandReceiptsWhere("agent.send_prompt", (_key, result) => {
+    const threadId = (result as { thread_id?: unknown } | null)?.thread_id;
+    return typeof threadId === "string" && gone.has(threadId);
+  });
 }
 
 export function forgetCallerSendReceipts(person: string, botIds: ReadonlySet<string>): number {

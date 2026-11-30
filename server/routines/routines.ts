@@ -3101,8 +3101,8 @@ export class RoutineManager {
     return true;
   }
 
-  forgetRoutineRequestReceiptsForThread(threadId: string): number {
-    const kept = this.routineRequestReceipts.filter((receipt) => receipt.threadId !== threadId);
+  forgetRoutineRequestReceiptsForThread(threadIds: string | ReadonlySet<string>): number { // #5949: or a batch, in one save
+    const kept = this.routineRequestReceipts.filter((receipt) => typeof threadIds === "string" ? receipt.threadId !== threadIds : !threadIds.has(receipt.threadId));
     const removed = this.routineRequestReceipts.length - kept.length;
     if (removed === 0) return 0;
     this.commitMutation(() => {

@@ -10,7 +10,7 @@ function host(bots: Array<Record<string, unknown>>) {
     deleted,
     host: {
       archiveMark: (_by: unknown, _reason: unknown, now: number) => ({ at: now, by: { kind: "system" }, reason: "expired", purgeAt: now + 30 * 24 * HOUR }),
-      store: { bots, tasks: () => [], setBotTemporary: () => {} },
+      store: { bots, tasks: () => [], setBotTemporary: () => {}, resumeBotDeletions: async () => 0 },
       threadBusy: () => false,
       botLastActivity: () => 0,
       deleteBotWithLifecycle: async (id: string) => { deleted.push(id); return { status: 200 }; },

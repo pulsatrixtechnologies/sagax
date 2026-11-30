@@ -3,7 +3,7 @@
 // ProviderSessionDirectory, recipe step 6: persist the binding from day
 // one). messages-<threadId>.json holds the folded transcript.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts";
@@ -16,7 +16,8 @@ import { isForcedModelMode } from "../shared/model-mode.ts";
 import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
-import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bots/bot-folder.ts";
+import { soulFile, soulHash, writeSoulMirror } from "./bots/bot-folder.ts";
+import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, clearPendingBotDeletion, resumeBotDeletions } from "./bots/bot-deletion.ts";
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark, type BotCreatedBy } from "./bots/bot-creation.ts";
@@ -28,13 +29,9 @@ import * as mdb from "./messages/message-db.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
 import { sameStoredSpeaker, storedTurnSpeaker } from "./turns/thread-speakers.ts";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
-import { forgetBotMemoryJournal, journalFile } from "./memory/memory-journal.ts";
 import { forgetLogMemory } from "./encryption/content-at-rest.ts";
-import { forgetToolKeep } from "./tools/tool-keep.ts";
-import { forgetWorkspaceUsage } from "./workspace/workspace-usage.ts";
 import { nextContext } from "./context/context-reading.ts";
 import { runCommand, type Command } from "./commands.ts";
-import { workspaceDir } from "./workspace/workspace.ts";
 import { autoOnlyDestination, type Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { pickBotName } from "./names.ts";
@@ -474,6 +471,8 @@ export type StoreChange =
   /** A participant's read position moved (server/messages/read-receipts.ts). */
   | { type: "thread.read"; threadId: string; participantId: string; read: ReadPosition }
   | { type: "thread.deleted"; threadId: string }
+  /** #5949: after the thread.deleted of each, once per batch: a listener that walks a whole list does it once. */
+  | { type: "threads.deleted"; threadIds: string[] }
   | { type: "bot"; botId: string }
   | { type: "bot.deleted"; botId: string }
   | { type: "group"; groupId: string }
@@ -2024,29 +2023,27 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     return group;
   }
 
-  /** A thread's durable record: DB rows, legacy JSON leftovers, and the
+  /** Threads' durable record: DB rows, legacy JSON leftovers, and the
    * per-thread event logs. Every delete path funnels here — task, group,
-   * and bot deletion — so the logs cannot outlive the thread anywhere. */
-  private deleteThreadRecord(threadId: string, beforeCommit?: () => void) {
-    mdb.deleteThread(threadId, () => {
-      forgetConversationSendReceipts(threadId);
+   * and bot deletion — so the logs cannot outlive the thread anywhere.
+   * #5949: a batch is one transaction, its send receipts found in one pass. */
+  private deleteThreadRecords(threadIds: readonly string[], beforeCommit?: () => void) {
+    const gone = new Set(threadIds);
+    mdb.deleteThreads([...gone], () => {
+      forgetConversationSendReceipts(gone);
       beforeCommit?.();
     });
-    this.threads.delete(threadId);
-    discardNativeLog(threadId);
-    for (const file of [
-      messagesFile(threadId),
-      `${messagesFile(threadId)}.imported`,
-      join(EVENTS_DIR, `${threadId}.ndjson`),
-      join(NATIVE_DIR, `${threadId}.ndjson`),
-    ]) {
-      // what a view kept of it in memory goes too (server/encryption/content-at-rest.ts)
-      forgetLogMemory(file);
-      try {
-        unlinkSync(file);
-      } catch {}
+    for (const threadId of gone) {
+      this.threads.delete(threadId);
+      discardNativeLog(threadId);
+      for (const file of [messagesFile(threadId), `${messagesFile(threadId)}.imported`, join(EVENTS_DIR, `${threadId}.ndjson`), join(NATIVE_DIR, `${threadId}.ndjson`)]) {
+        // what a view kept of it in memory goes too (server/encryption/content-at-rest.ts)
+        forgetLogMemory(file);
+        try { unlinkSync(file); } catch {}
+      }
+      this.emit({ type: "thread.deleted", threadId });
     }
-    this.emit({ type: "thread.deleted", threadId });
+    this.emit({ type: "threads.deleted", threadIds: [...gone] });
   }
 
   deleteGroup(id: string): boolean {
@@ -2057,9 +2054,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     const kept = this.groups.filter((g) => g.id !== id);
     this.saveGroups(kept);
     this.groups = kept;
-    for (const threadId of new Set([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)])) {
-      this.deleteThreadRecord(threadId);
-    }
+    this.deleteThreadRecords([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]);
     this.emit({ type: "group.deleted", groupId: id });
     return true;
   }
@@ -2241,7 +2236,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     if (!group || group.dm || !group.tasks || group.tasks.length < 2) return null;
     if (!group.tasks.some((task) => task.threadId === threadId)) return null;
     group.tasks = group.tasks.filter((task) => task.threadId !== threadId);
-    this.deleteThreadRecord(threadId);
+    this.deleteThreadRecords([threadId]);
     if (group.threadId === threadId) {
       const next = group.tasks[0]!;
       group.threadId = next.threadId;
@@ -2895,9 +2890,41 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     return next;
   }
 
+  /** A bot and all it kept, erased on the loop: a bot just made and rolled back, a restore's leftovers. A person's
+   * deletion goes through deleteBotInSlices (#5949). */
   deleteBot(id: string, setupRequest?: TeamSetupRequest): boolean {
+    const removed = this.removeBotRecord(id, setupRequest);
+    if (!removed) return false;
+    eraseRemovedBotNow(id, removed.threadIds, (threadIds) => this.deleteThreadRecords(threadIds));
+    this.botDeleted(id, removed.rooms);
+    return true;
+  }
+
+  /** #5949: deleteBot, its conversations erased a slice at a time with the event loop free between slices (thousands
+   * of them held a server for minutes). Out of bots.json before it returns (a failed save throws here); a stop in the
+   * middle of the erasure is finished by resumeBotDeletions. */
+  deleteBotInSlices(id: string, setupRequest?: TeamSetupRequest): Promise<boolean> {
+    const removed = this.removeBotRecord(id, setupRequest);
+    if (!removed) return Promise.resolve(false);
+    return eraseRemovedBot(id, removed.threadIds, (threadIds) => this.deleteThreadRecords(threadIds)).then(() => { this.botDeleted(id, removed.rooms); return true; });
+  }
+
+  /** #5949: finish the bot deletions a stop interrupted (bot.deleted then said for each), never a conversation a bot
+   * or room holds now. */
+  resumeBotDeletions(): Promise<number> {
+    const live = new Set([...this.bots, ...this.groups].flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]));
+    return resumeBotDeletions((botId) => Boolean(this.bot(botId)), live, (threadIds) => this.deleteThreadRecords(threadIds), (botId) => this.botDeleted(botId, []));
+  }
+
+  private botDeleted(id: string, rooms: readonly GroupRecord[]) {
+    this.emit({ type: "bot.deleted", botId: id });
+    for (const g of rooms) this.emit({ type: "group", groupId: g.id });
+  }
+
+  /** Out of bots.json and its rooms; what is left to erase is on disk first (server/bots/bot-deletion.ts). */
+  private removeBotRecord(id: string, setupRequest?: TeamSetupRequest): { threadIds: string[]; rooms: GroupRecord[] } | null {
     const bot = this.bot(id);
-    if (!bot) return false;
+    if (!bot) return null;
     let nextBots = this.bots.filter((b) => b.id !== id);
     if (setupRequest) {
       const chief = this.bot(setupRequest.botId);
@@ -2907,9 +2934,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
       ] } };
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
+    // every task's transcript goes with the bot, not just the open one
+    const threadIds = [...new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])];
     // Persist removal and the review receipt before deleting conversation or
     // workspace data. A failed save must leave the bot recoverable in place.
-    this.saveBots(nextBots);
+    notePendingBotDeletion(id, threadIds);
+    try { this.saveBots(nextBots); } catch (error) { clearPendingBotDeletion(id); throw error; }
     this.bots = nextBots;
     this.legacyActivities.delete(id);
     // A deleted bot leaves every room it was in, and a room it led falls back
@@ -2925,40 +2955,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
       // write fails; startup repair removes these stale memberships later.
       try { this.saveGroups(); } catch (error) { console.warn("store: room cleanup will retry on restart", error); }
     }
-    // every task's transcript goes with the bot, not just the open one
-    for (const threadId of new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])) {
-      this.deleteThreadRecord(threadId);
-    }
-    // the bot's workspace (files + memory) goes with it — same rule as its
-    // transcripts: deleting a bot deletes what it knew
-    try {
-      rmSync(workspaceDir(id), { recursive: true, force: true });
-    } catch {}
-    // The journal lives outside the workspace, so removing the workspace
-    // does not take it. It is this bot's record of what its memory used to
-    // say, and it goes with the bot — the same rule as a thread's event log.
-    try {
-      rmSync(journalFile(id), { force: true });
-    } catch {}
-    mdb.deleteBotMemoryFiles(id);
-    forgetBotMemoryJournal(id);
-    // the Files list's usage record (server/workspace/workspace-usage.ts) is outside too
-    forgetWorkspaceUsage(id);
-    // which tools it kept listed (server/tools/tool-keep.ts) is the bot's too
-    forgetToolKeep(id);
-    // Generated task-workspaces are project files, not bot memory. Keep
-    // them (and user-selected cwd folders) when deleting conversations.
-    // Approval state deliberately lives outside the bot-writable workspace.
-    // It still belongs to the bot, so deleting the bot must remove staged
-    // proposals, manifests, and native-link ownership records with it.
-    try {
-      rmSync(join(DATA_DIR, "skill-state", id), { recursive: true, force: true });
-    } catch {}
-    // The bot folder (SOUL.md mirror) is the bot's too.
-    removeBotFolder(id);
-    this.emit({ type: "bot.deleted", botId: id });
-    for (const g of rooms) this.emit({ type: "group", groupId: g.id });
-    return true;
+    return { threadIds, rooms };
   }
 
   /** Slice 4: replace a bot's grants; `directGrants` follows as the list of
@@ -4518,7 +4515,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     if (!bot.tasks.some((t) => t.threadId === threadId)) return null;
     // The transcript rows and bots.json commit together: either failing
     // leaves the task, its conversation and every subscriber as they were.
-    this.deleteThreadRecord(threadId, () => this.commitBotChange(bot, "the thread deletion", () => {
+    this.deleteThreadRecords([threadId], () => this.commitBotChange(bot, "the thread deletion", () => {
       const kept = bot.tasks!.filter((t) => t.threadId !== threadId);
       const visible = nextOpenThread(kept) ?? this.buildTask(bot);
       bot.tasks = kept.includes(visible) ? kept : [visible, ...kept];

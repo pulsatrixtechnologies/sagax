@@ -86,7 +86,8 @@ export function createCustomSecretVault(deps: {
   sweep();
   setInterval(sweep, SWEEP_MS).unref();
   deps.onChange?.((change) => {
-    if (change.type === "thread.deleted" || change.type === "bot.deleted" || change.type === "group.deleted") sweep();
+    // #5949: once per batch of deleted threads (threads.deleted), never a walk of every workspace per thread
+    if (change.type === "threads.deleted" || change.type === "bot.deleted" || change.type === "group.deleted") sweep();
   });
 
   return Object.assign(vault, {

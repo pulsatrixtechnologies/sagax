@@ -15,6 +15,10 @@ export type {
   HandoffOptions,
 } from "./runtime/coordinator-types.ts";
 export type { LegacyThreadResolver } from "./runtime/import-legacy.ts";
+// What a finished turn hands back to the conversation that sent the work: the
+// host builds it here rather than clipping the reply itself, so the question
+// the turn ended on survives a reply longer than the hand-back clip.
+export { handoffReply } from "./runtime-coordinator.ts";
 // The seam between the server and the coordinator that runs teammate work:
 // the job runtime (server/runtime/, docs/runtime-contract.md), reached
 // through RuntimeCoordinator. index.ts talks to this interface only; the

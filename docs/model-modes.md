@@ -310,6 +310,15 @@ window the person's usage report shows used up with no extra usage left
   Heavy hand-off pick only on engines that are offered now
   (`modeEngines` in `autoPickForTurn`); `ORG_ENGINE_HIDDEN` stays for an
   explicit pick by the person (#5417 / #5351 gap, M-20261129-006).
+- Heavy reads that same offer again when one of its seats falls mid-run
+  (`createHeavySeatsOpen` in `server/index-leaves/runHeavyTeam.ts`,
+  M-20261129-006): a team works for minutes, and the pick's seat list is that
+  old. An expert is replaced only by a model this person can be served by now,
+  never by an engine the organization hid since, one at its usage limit, one
+  off or not answering, or a model the engine stopped listing. It only leaves
+  the team, and the refusal only shows on the row, when no seat is left to sit
+  on (the row already tells who refused and why, once: never a second copy of
+  the error).
 - A model the person set for a mode (Settings > Modes) is skipped the same
   way for the turn; the setting is kept and runs again once the limit resets.
 - With every account at its limit the turn's pick keeps its list, as before:
@@ -371,7 +380,12 @@ called from `startTurn` before the leader's prompt is built.
   accounts, each one's strongest model, then each one's second strongest;
   `assignSeats` gives the experts different accounts first, then different
   models of the same provider. An account at its usage limit is already out
-  (#5031, #5403); only this person's accounts are offered.
+  (#5031, #5403); only this person's accounts are offered. A seat that refuses
+  hands its expert to the next one that can still serve them, read at that
+  moment (`SeatBench` with `seatsOpen`, M-20261129-006): a model already in the
+  team is only taken when no other model is free, so the team keeps its
+  distinct models while another one answers, and stays whole when a shared seat
+  is all that is left (M-20261123-040).
 - **Read-only, held by the server.** Each expert is a hidden thread of the same
   bot, confined before its first turn (`store.confineHeavyExpert`): the
   conversation's tool scope of #4993 keeps only reviewed reads of Sagax's own
@@ -489,6 +503,8 @@ the leader stops at 5 rounds at most; agreement stops early; the plan, the
 seats, the verdicts, the notes, the usage), `server/heavy-team.e2e.test.ts`
 (the real server and the fake Claude CLI: read-only expert launches, 5 rounds,
 one row, the leader's reply), `server/models/model-mode.test.ts` (seats),
+`server/index-leaves/runHeavyTeam.available.test.ts` (a fallen expert takes a
+seat that can still serve this person; no seat left reads the error once),
 `server/index-leaves/autoPickForTurn.mode.test.ts` (Auto takes Heavy).
 
 Perspicax: the console's own mode menu (#4936, Perspicax #2206) stays where it

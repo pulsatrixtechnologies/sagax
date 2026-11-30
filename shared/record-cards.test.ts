@@ -60,10 +60,10 @@ describe("records metadata on a tool result", () => {
     const one = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "ticket", records: [{ id: "481516", label: "#481516" }], more: 0 }]));
     expect(recordsNote(one)).toBe("In your chat reply only (never in a text, mail or message you send), mention it as [#481516](sagax://record/nimbus_desk/ticket/481516).");
     const several = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "ticket", records: [{ id: "1", label: "#1" }, { id: "2", label: "#2" }], more: 5 }]));
-    expect(recordsNote(several)).toBe("In your chat reply only (never in a text, mail or message you send), mention one of these as [#<id>](sagax://record/nimbus_desk/ticket/<id>).");
+    expect(recordsNote(several)).toBe("In your chat reply only (never in a text, mail or message you send), mention each of these you name as [#<id>](sagax://record/nimbus_desk/ticket/<id>).");
     expect(recordsNote(several, () => false)).toBeNull();
     const named = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "company", records: [{ id: "1", label: "Acme" }, { id: "2", label: "Globex" }], more: 0 }]));
-    expect(recordsNote(named)).toBe("In your chat reply only (never in a text, mail or message you send), mention one of these as [<label>](sagax://record/nimbus_desk/company/<id>).");
+    expect(recordsNote(named)).toBe("In your chat reply only (never in a text, mail or message you send), mention each of these you name as [<label>](sagax://record/nimbus_desk/company/<id>).");
     expect(recordsNote([])).toBeNull();
     // the sentence is owed once per turn: later lines are the link form alone
     expect(recordsNote(one, undefined, () => false)).toBe("Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
@@ -138,7 +138,7 @@ describe("a plain number linked at the end of a turn", () => {
     );
   });
 
-  it("links a number-like label of exactly one seen record, never a spaced name or a shared label", () => {
+  it("links a number-like label of exactly one seen record, never a name of another turn or a shared label", () => {
     const labelled: SeenRecord[] = [
       { product: "nimbus_desk", kind: "bill", id: "9001", label: "INV-0042" },
       { product: "nimbus_desk", kind: "bill", id: "9002", label: "Spring Plan 2026" },
@@ -151,6 +151,38 @@ describe("a plain number linked at the end of a turn", () => {
     expect(run("Spring Plan 2026 et PO-7 et A1 et INV-00421 et INV-0042-b")).toBe("Spring Plan 2026 et PO-7 et A1 et INV-00421 et INV-0042-b");
     expect(run("`INV-0042` [x INV-0042](https://desk.example) https://desk.example/INV-0042")).toBe("`INV-0042` [x INV-0042](https://desk.example) https://desk.example/INV-0042");
     const once = run("INV-0042");
+    expect(run(once)).toBe(once);
+  });
+
+  it("links the name of a record the reply's own tool results named, whatever its kind", () => {
+    // a list of boards, companies and contacts: each one its chip (M-20261129-034)
+    const read: SeenRecord[] = [
+      { product: "nimbus_desk", kind: "board", id: "1", label: "Help Desk", current: true },
+      { product: "nimbus_desk", kind: "board", id: "20", label: "Projects", current: true },
+      { product: "nimbus_desk", kind: "company", id: "250", label: "Acme Tools", current: true },
+      { product: "nimbus_desk", kind: "company", id: "251", label: "Acme", current: true },
+      { product: "nimbus_desk", kind: "contact", id: "77", label: "Ada Vale", current: true },
+      { product: "nimbus_desk", kind: "contact", id: "78", label: "Sam Reed", current: true },
+      { product: "nimbus_desk", kind: "member", id: "9", label: "Sam Reed", current: true },
+      { product: "nimbus_desk", kind: "company", id: "300", label: "Globex" },
+    ];
+    const run = (text: string) => linkSeenRecords(text, read, names);
+    const list = ["Boards:", "- 1: Help Desk (12 open)", "- 20: **Projects**", "Companies: Acme Tools, Acme.", "| Ada Vale | Acme |"].join("\n");
+    expect(run(list)).toBe([
+      "Boards:",
+      "- 1: [Help Desk](sagax://record/nimbus_desk/board/1) (12 open)",
+      "- 20: **[Projects](sagax://record/nimbus_desk/board/20)**",
+      "Companies: [Acme Tools](sagax://record/nimbus_desk/company/250), [Acme](sagax://record/nimbus_desk/company/251).",
+      "| [Ada Vale](sagax://record/nimbus_desk/contact/77) | [Acme](sagax://record/nimbus_desk/company/251) |",
+    ].join("\n"));
+    // a number that is no record stays text: the row numbers, a count, a year
+    expect(run("1. Help Desk has 20 tickets since 2026, 250 closed")).toBe("1. [Help Desk](sagax://record/nimbus_desk/board/1) has 20 tickets since 2026, 250 closed");
+    // a name two records of the reply share, one read in an earlier turn, a part of a longer word
+    expect(run("Sam Reed, Globex, Acmeville, Help Desk-2, help desk")).toBe("Sam Reed, Globex, Acmeville, Help Desk-2, help desk");
+    // never inside code, a link or an address; a second pass changes nothing
+    const kept = "`Help Desk` [the Help Desk](https://desk.example/b/1) https://desk.example/Acme";
+    expect(run(kept)).toBe(kept);
+    const once = run(list);
     expect(run(once)).toBe(once);
   });
 

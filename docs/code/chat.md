@@ -1026,12 +1026,19 @@ a record link (`sagax://record/{product}/{kind}/{id}`) that does not parse
 becomes its text (one whose product or kind the person's list does not hold
 stays: its card says why); a plain number is linked only when the records
 the turn's own person read in that conversation (the person the turn was
-started for, `PerspicaxMcp.turnPersonOf`, never a later speaker) hold that
+started for, `PerspicaxMcp.turnOf`, never a later speaker) hold that
 exact id for exactly one product and kind (`linkSeenRecords` in
 `shared/record-cards.ts`), never by a pattern. Only text outside code, math,
 links (with or without a title), images and addresses changes; an id of
 fewer than five digits only after `#` or the kind's name; `481516-1` is not
 an id; the link text keeps what the bot wrote; a second pass changes nothing.
+
+Every kind gets its chip, not only the ones with a number (M-20261129-034):
+a record's name (a board, a company, a contact, a member, an agreement, a
+record of any other product) is linked too when a tool result of that same
+turn named it (`SeenRecord.current`, the generation `turnOf` gives) and no
+other record of the turn has that name. A name read in an earlier turn is
+never linked by the server, and a number that is no record's id stays text.
 
 Storage and delivery: the store (`server/store.ts`, `splitRecordText`) keeps
 a bot message's `text` free of any record address and the linked words in

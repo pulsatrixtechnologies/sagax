@@ -1323,12 +1323,12 @@ describe("PerspicaxMcp records on a tool result (#4507)", () => {
   it("names the person a turn was started for, not whoever speaks into it later", async () => {
     const h = harness({ mcp: answering({ content }) });
     await h.mcp.prepareTurn({ ...turn, bot, speakerPrincipalId: ALICE, speakerOrigin: "person" });
-    expect(h.mcp.turnPersonOf("t1", "x")).toBe(ALICE);
+    expect(h.mcp.turnOf("t1", "x")).toEqual({ principalId: ALICE, generation: "g1" });
     await h.mcp.endGeneration("t1", "g1");
-    expect(h.mcp.turnPersonOf("t1", "x")).toBe(ALICE);
+    expect(h.mcp.turnOf("t1", "x")).toEqual({ principalId: ALICE, generation: "g1" });
     await h.mcp.prepareTurn({ threadId: "t1", generation: "g2", bot, speakerPrincipalId: BOB, speakerOrigin: "person" });
-    expect(h.mcp.turnPersonOf("t1", "x")).toBe(BOB);
-    expect(h.mcp.turnPersonOf("t2", "x")).toBeUndefined();
+    expect(h.mcp.turnOf("t1", "x")).toEqual({ principalId: BOB, generation: "g2" });
+    expect(h.mcp.turnOf("t2", "x")).toBeUndefined();
     await h.mcp.endAll();
   });
 

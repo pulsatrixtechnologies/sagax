@@ -31871,17 +31871,18 @@ ROUTES.push(createRecordCardsRoutes({
   },
   language: languageOfRequest,
 }));
-/** #4507: a bot's final message with its record links checked and its plain
+/** #4507: a bot's final message with its record links checked, its plain
  * numbers linked when that turn's person read the record in this
- * conversation (shared/record-cards.ts). The stored message keeps them in
+ * conversation, and the names of the records that same turn read linked
+ * (shared/record-cards.ts). The stored message keeps them in
  * recordText; its text never carries a record address (server/store.ts). */
 function recordLinksInReply(text: string, threadId: string, bot: { id?: string } | undefined, speakerBotId?: string): string {
   try {
     // the person the turn was started for (its Perspicax relay), never the
     // conversation's latest speaker: in a shared room someone else may speak
     const botId = bot?.id ?? speakerBotId;
-    const person = botId ? perspicaxMcp?.turnPersonOf(threadId, botId) : undefined;
-    return recordLinks.finishReply(text, person, threadId);
+    const turn = botId ? perspicaxMcp?.turnOf(threadId, botId) : undefined;
+    return recordLinks.finishReply(text, turn?.principalId, threadId, turn?.generation);
   } catch {
     return text;
   }

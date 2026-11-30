@@ -205,7 +205,7 @@ export interface PerspicaxMcpOptions {
   /** Waits that long (tests replace it). */
   sleep?: (ms: number) => Promise<void>;
 }
-/** The most conversations whose turn person is kept (turnPersonOf). */
+/** The most conversations whose turn person is kept (turnOf). */
 const TURN_PEOPLE_MAX = 5_000;
 /** HTTP answers of an edge whose upstream is down for a moment. */
 const TRANSIENT_HTTP = new Set([502, 503]);
@@ -667,8 +667,8 @@ export class PerspicaxMcp {
   private readonly routineRetryMs: readonly number[];
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly entries = new Map<string, Entry>();
-  /** #4507: thread and bot -> the person their latest turn was started for */
-  private readonly turnPeople = new Map<string, string>();
+  /** #4507: thread and bot -> the person their latest turn was started for, and that turn */
+  private readonly turnPeople = new Map<string, { principalId: string; generation: string }>();
   /** tokens a call keeps between turns (keepWarm), by thread and speaker */
   private readonly warm = new Map<string, Entry>();
   /** A thread's retire still clearing roles and closing sessions: the next
@@ -1330,7 +1330,7 @@ export class PerspicaxMcp {
     }
     const who = { iss: subject.iss, sub: subject.sub };
     // #4507: the person this turn was started for, whoever speaks later in it
-    this.noteTurnPerson(input.threadId, input.bot.id, principalId);
+    this.noteTurnPerson(input.threadId, input.bot.id, principalId, input.generation);
     // On a live call or warm engine, the last turn's parent token is still
     // good. Its MCP session is closed at the generation boundary, so role
     // state never crosses into this turn; only the account token is reused.
@@ -2424,15 +2424,17 @@ export class PerspicaxMcp {
   /** The person this turn's Perspicax token speaks for, if connected. */
   /** #4507: the person the latest turn of this bot in this conversation was
    * started for (prepareTurn), kept after the turn ends; a line someone
-   * else steers into a running turn does not change it. */
-  turnPersonOf(threadId: string, botId: string): string | undefined {
+   * else steers into a running turn does not change it.
+   * Its generation too: the records its tool results named are the ones
+   * whose names link in its reply. */
+  turnOf(threadId: string, botId: string): { principalId: string; generation: string } | undefined {
     return this.turnPeople.get(`${threadId}\u0000${botId}`);
   }
 
-  private noteTurnPerson(threadId: string, botId: string, principalId: string): void {
+  private noteTurnPerson(threadId: string, botId: string, principalId: string, generation: string): void {
     const at = `${threadId}\u0000${botId}`;
     this.turnPeople.delete(at);
-    this.turnPeople.set(at, principalId);
+    this.turnPeople.set(at, { principalId, generation });
     while (this.turnPeople.size > TURN_PEOPLE_MAX) this.turnPeople.delete(this.turnPeople.keys().next().value!);
   }
 

@@ -72,9 +72,6 @@ export function catalogInputs(instances: readonly InstanceInfo[], accounts: Prov
   ];
 }
 
-/** How long a read of the served list stays fresh when the window comes back. */
-const CATALOG_FRESH_MS = 30_000;
-
 /** #5742 review 2, point 3: the served provider list (GET
  * /api/me/providers/catalog), read once, then again only when a part of what
  * it is built from changes (catalogInputs; a part read here for the first
@@ -96,7 +93,8 @@ export function useServedCatalog(parts: ReadonlyArray<string | null>): ProviderC
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onBack = () => {
-      if (document.visibilityState === "hidden" || Date.now() - readAt.current < CATALOG_FRESH_MS) return;
+      // a read under 30 s old stays
+      if (document.visibilityState === "hidden" || Date.now() - readAt.current < 30_000) return;
       setAsked((count) => count + 1);
     };
     window.addEventListener("focus", onBack);

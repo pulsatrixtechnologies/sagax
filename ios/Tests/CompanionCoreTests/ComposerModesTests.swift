@@ -250,9 +250,6 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(line.currentRound?.n, 2)
         XCTAssertTrue(line.isRunning(busy: true))
         XCTAssertFalse(line.isRunning(busy: false))
-        // a critique round links every two experts still working
-        XCTAssertEqual(line.critiqueLinks, [[1, 2]])
-        XCTAssertFalse(line.merged)
         XCTAssertEqual(line.thoughtSeconds(now: 7000, running: true), 6)
         // the leader's steps ride the row: the live line reads the last one
         XCTAssertEqual(line.leader.steps, [.init(kind: "planned", at: 1000)])
@@ -261,17 +258,9 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(ToolActivity.self, from: JSONEncoder().encode(tool)).team, line)
     }
 
-    func testOnAgreementTheExpertsMergeAndTheyAreEvenlyPlaced() {
-        var line = HeavyTeamLine(phase: "leader", startedAt: 0, updatedAt: 0, agents: [], outcome: "agreed", leader: .init(engineLabel: "", modelLabel: ""))
-        XCTAssertTrue(line.merged)
+    func testARowFromBeforeTheLeaderStepsReadsAsProcessing() {
+        let line = HeavyTeamLine(phase: "leader", startedAt: 0, updatedAt: 0, agents: [], outcome: "agreed", leader: .init(engineLabel: "", modelLabel: ""))
         // a row from before the steps: the leader reads as processing
         XCTAssertEqual(line.leaderNow.kind, "processing")
-        line.phase = "agents"
-        XCTAssertFalse(line.merged)
-        let top = HeavyTeamLine.place(0, of: 4, radius: 10)
-        XCTAssertEqual(top.x, 0, accuracy: 0.001)
-        XCTAssertEqual(top.y, -10, accuracy: 0.001)
-        let right = HeavyTeamLine.place(1, of: 4, radius: 10)
-        XCTAssertEqual(right.x, 10, accuracy: 0.001)
     }
 }

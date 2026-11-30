@@ -1,10 +1,10 @@
 // A Heavy run's row (#5091, the desktop's #5089 and #5090), as the server
 // writes it in `tool.team` (shared/heavy-team.ts): the experts, their
 // personas and seats, every round, who speaks, each verdict, the outcome.
-// The phone draws the same orbit as the desktop (HeavyTeamRowView.swift):
-// the experts turn around the bot, the one speaking pulses, lines link them
-// while they critique, they merge into the bot on agreement. The engine is
-// the server's alone.
+// The phone draws the same cell division as the desktop
+// (HeavyTeamRowView.swift, HeavyDivisionView.swift, CompanionCore
+// HeavyDivisionSim): the bot's mascot divides in place into one cell per
+// expert and closes up into the row's pile. The engine is the server's alone.
 import Foundation
 
 public struct HeavyTeamLine: Codable, Hashable, Sendable {
@@ -159,23 +159,5 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
     public func thoughtSeconds(now: Double, running: Bool) -> Int {
         let end = thoughtEndedAt ?? (running ? now : updatedAt)
         return Swift.max(0, Int(((end - startedAt) / 1000).rounded()))
-    }
-
-    /// While a critique round runs, every two experts still in it are linked.
-    public var critiqueLinks: [[Int]] {
-        guard phase == "agents", currentRound?.kind == "critique" else { return [] }
-        let live = agents.filter { $0.status == "working" }.map(\.n)
-        var out: [[Int]] = []
-        for a in 0..<live.count { for b in (a + 1)..<live.count { out.append([live[a], live[b]]) } }
-        return out
-    }
-
-    /// On agreement the experts merge into the bot, once the rounds are over.
-    public var merged: Bool { outcome == "agreed" && (phase == "leader" || phase == "done") }
-
-    /// Where expert `index` of `count` sits around the bot: evenly, the first at the top.
-    public static func place(_ index: Int, of count: Int, radius: Double) -> (x: Double, y: Double) {
-        let angle = -Double.pi / 2 + Double(index) * 2 * Double.pi / Double(Swift.max(1, count))
-        return (radius * cos(angle), radius * sin(angle))
     }
 }

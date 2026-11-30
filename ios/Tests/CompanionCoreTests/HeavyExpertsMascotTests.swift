@@ -2,7 +2,8 @@
 // Heavy run is the conversation's bot, duplicated, drawn as the chat header
 // draws it (`ChatAvatarView` / `BotMascotView` with the bot unchanged) in the
 // row and in the Thoughts sheet. Never a colour per expert, an owl or a
-// generic shape. The views live in the app target, so these checks read its
+// generic shape. Since #5695 the row divides the mascot instead of orbiting it
+// (D-20261126-022), which is checked here too. The views live in the app target, so these checks read its
 // sources, as BotProfileAppearanceRowTests and ModeMenuCascadeLayoutTests do.
 import Foundation
 import XCTest
@@ -45,16 +46,27 @@ final class HeavyExpertsMascotTests: XCTestCase {
         XCTAssertTrue(row.contains("HeavyThoughtsSheet(line: line, chat:"), "the row passes chat into Thoughts")
     }
 
-    func testHeavyOrbitExpertsAreTheConversationAvatar() throws {
+    func testTheRowDividesInsteadOfOrbitingAndItsExpertsStayTheConversationAvatar() throws {
         let row = try source("App/Features/Chat/HeavyTeamRowView.swift")
-        let orbit = try XCTUnwrap(row.range(of: "struct HeavyOrbitView"), "HeavyOrbitView is gone")
-        let body = String(row[orbit.lowerBound...])
-        // the orbit's experts used to be OwlMascotView(color: expertColors[index])
-        XCTAssertFalse(body.contains("OwlMascotView"), "orbit experts are never owls of their own")
-        XCTAssertTrue(
-            body.contains("ExpertAvatarView") || body.contains("ChatAvatarView(chat:"),
-            "orbit experts are the conversation avatar"
-        )
+        // #5695: the desktop's orbit is gone (D-20261126-022), the phone divides like it does
+        XCTAssertFalse(row.contains("HeavyOrbitView"), "the phone draws the division, not the orbit")
+        XCTAssertFalse(row.contains("heavy-orbit"), "the orbit's ids are gone with it")
+        XCTAssertTrue(row.contains("HeavyDivisionView("), "the row draws the cell division")
+        let division = try XCTUnwrap(row.range(of: "struct ExpertsDivisionView"), "ExpertsDivisionView is gone")
+        let body = String(row[division.lowerBound...])
+        // the pile used to be OwlMascotView(color: expertColors[index])
+        XCTAssertFalse(body.contains("OwlMascotView"), "the experts are never owls of their own")
+        XCTAssertFalse(body.contains("expertColors"), "the experts never take a colour of their own")
+        XCTAssertTrue(body.contains("ExpertAvatarView"), "the pile is the conversation avatar once per expert")
+    }
+
+    func testTheDivisionDrawsTheBotItselfAndNeverAColourPerExpert() throws {
+        let file = try source("App/Features/Chat/HeavyDivisionView.swift")
+        XCTAssertTrue(file.contains("ShapeEngineStill.of"), "the cells are drawn from the bot's own body")
+        XCTAssertFalse(file.contains("expertColors"), "no colour per expert in the cells (M-20261127-178)")
+        XCTAssertFalse(file.contains("MascotShape.hex("), "a cell never picks a colour by expert")
+        XCTAssertTrue(file.contains("D-20261126-037"), "a character or a photo divides as a round in its colour")
+        XCTAssertTrue(file.contains("HeavyDivisionSim"), "the motion is the desktop's numbers")
     }
 
     func testHeavyGalleryUsesTheRealRowAndNoExpertColourPile() throws {

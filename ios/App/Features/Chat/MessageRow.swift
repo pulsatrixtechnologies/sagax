@@ -696,8 +696,8 @@ private struct ActivityKindRow: View {
                 Task { await session.requestCwAction(action, threadId: chat.threadId, botId: message.from?.botId) }
             }
         } else if let team = message.tool?.team {
-            // #5091: a Heavy run, its orbit and its Thoughts (HeavyTeamRowView.swift)
-            HeavyTeamRowView(line: team, chat: chat)
+            // #5091: a Heavy run, its cell division and its Thoughts (HeavyTeamRowView.swift)
+            HeavyTeamRowView(line: team, chat: chat, runId: message.id)
         } else if let line = message.tool?.finishUntil {
             // #1329: relaunch x/N, met, bound (FinishUntilEditor.swift)
             FinishUntilRow(line: line)

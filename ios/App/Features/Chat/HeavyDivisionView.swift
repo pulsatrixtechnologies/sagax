@@ -1,0 +1,399 @@
+// A Heavy run's cell division in the chat's row, on the phone (#5695): the
+// phone's port of the desktop's HeavyDivision.tsx (owner 2026-11-26,
+// M-20261126-116 and M-20261126-119 to M-20261126-122, D-20261126-022 "La
+// division remplace l'orbite", D-20261126-037, M-20261127-178). The bot's own
+// mascot, at the row's small avatar size, divides in place into one cell per
+// expert: each cell is the bot's body for the whole division, in the bot's own
+// colours (an expert is the bot duplicated, never a colour of its own). The
+// cells end as the row's tight pile, each cut out of its neighbour by a ring
+// of the surface's colour, and once the pile has closed up the row draws the
+// bot's own avatars in their place (HeavyTeamRowView.swift). A bot whose
+// mascot is a character or a photo divides too (D-20261126-037): a round in
+// its colour whose cells become the bot's own avatar again.
+//
+// The motion is CompanionCore HeavyDivisionSim, the desktop's numbers, so one
+// Heavy run looks the same on both. The membrane is the SwiftUI Canvas reading
+// of the desktop's SVG filter: the bodies blurred, then cut at a threshold on
+// their alpha, so the bot's own silhouette stretches, pinches and lets go as
+// one piece. The cells are the flat engine body with its eyes, not the bot's
+// skin layers or its material: the desktop leaves those out of the cells too,
+// and the bot's real avatar takes over as soon as the pile has closed up.
+// A run that is over, read back from history, or past its first round when the
+// row first shows is drawn finished and never replayed; under Reduce Motion
+// every step lands at once.
+import CompanionCore
+import SwiftUI
+import UIKit
+
+/// What a division is drawn from: the bot's body and eyes in the engine's
+/// 0..100 box, at rest, in the bot's own colours.
+struct HeavyDivisionArt {
+    /// The bot's body: its cross-sections, back to front, in its own colour.
+    let bodies: [(path: Path, evenOdd: Bool)]
+    /// The body's front outline: the ring that cuts a cell out of its neighbour.
+    let edge: Path
+    /// The bot's eyes, in their ink, 1 open.
+    let eyes: [Path]
+    /// An arc eye's line width, in box units (0 for the filled pills).
+    let eyeStroke: CGFloat
+    /// The eyes' shared centre, in box units: they close toward it.
+    let eyeCentre: CGPoint
+    /// The body's own box: a cell is scaled so its body fills the row's avatar size.
+    let centre: CGPoint
+    let span: CGFloat
+    let color: Color
+    let ink: Color
+    /// The bot wears volume its flat cells cannot: the mock-up's simple volume stands in.
+    let shaded: Bool
+    /// The bot's mascot is a character or a photo (D-20261126-037).
+    let character: Bool
+    /// The person's motion setting for this mascot (`reduced`, `full`, nil: the device).
+    let motion: String?
+}
+
+enum HeavyDivisionArtSource {
+    /// The bot's shape when its mascot is one (a character, or a picture in a flat crop, has none: it divides as a round in its colour).
+    static func shape(for bot: Bot?) -> MascotShape? {
+        guard let bot else { return nil }
+        let look = bot.resolvedMascotLook
+        guard look.character == .shape else { return nil }
+        if bot.avatarUrl != nil, (bot.avatarCrop ?? .mascot) != .mascot { return nil }
+        return look.shape
+    }
+
+    /// The bot's mascot as the division draws it, read once per look: nil
+    /// without a bot, and while a person's own shape is still being inferred.
+    static func art(for bot: Bot?) -> HeavyDivisionArt? {
+        guard let bot else { return nil }
+        // the body is read once per look: the row draws from it on every frame of the division
+        let key = "\(bot.id)|\(bot.color)|\(bot.avatarUrl ?? "")|\(bot.avatarCrop?.rawValue ?? "")|\(bot.resolvedMascotLook.stored.hashValue)"
+        if let hit = cache[key] { return hit }
+        // no body yet (a person's own shape still being inferred): ask again next time, never cache that
+        guard let made = build(bot) else { return nil }
+        if cache.count >= cacheMax { cache.removeAll() }
+        cache[key] = made
+        return made
+    }
+
+    private static var cache: [String: HeavyDivisionArt] = [:]
+    private static let cacheMax = 32
+
+    private static func build(_ bot: Bot) -> HeavyDivisionArt? {
+        let look = bot.resolvedMascotLook
+        let own = shape(for: bot)
+        let character = own == nil
+        // a character's round wears none of a shape's settings, only the motion its person chose (D-20261126-037)
+        let skin: ShapeSkin = character ? .plain : look.shapeSkin
+        let flat = skin == .outline
+        let still: ShapeEngineStill?
+        if let own {
+            still = ShapeEngineStill.of(own, avatarDef: look.avatarDef, flat: flat)
+        } else {
+            still = ShapeEngineStill.of(.circle, flat: flat)
+        }
+        guard let still else { return nil }
+        let hex = ShapeArt.hex(bot.color)
+        let paint = ShapeArt.paint(skin, hex: hex)
+        let frame = still.frame(.idle)
+        var bodies: [(path: Path, evenOdd: Bool)] = []
+        var eyes: [Path] = []
+        var eyeStroke: CGFloat = 0
+        var eyesBox: CGRect = .null
+        for part in frame.parts {
+            switch part {
+            case let .slice(index, matrix):
+                guard still.outlines.indices.contains(index) else { continue }
+                let outline = still.outlines[index]
+                let path = placed(Path(SVGPath.cached(outline.d)), frame.root.concatenating(matrix))
+                bodies.append((path, outline.evenOdd))
+            case let .eye(mark, matrix):
+                let path: Path
+                switch mark.opened(1) {
+                case let .pill(x, y, width, height, radius):
+                    path = Path(roundedRect: CGRect(x: x, y: y, width: width, height: height), cornerRadius: radius)
+                case let .arc(d, strokeWidth):
+                    path = Path(SVGPath.cached(d))
+                    eyeStroke = max(eyeStroke, strokeWidth)
+                }
+                let moved = placed(path, frame.root.concatenating(matrix))
+                eyesBox = eyesBox.union(moved.boundingRect)
+                eyes.append(moved)
+            }
+        }
+        guard !bodies.isEmpty else { return nil }
+        // the body's box, measured on the paths, as the desktop measures it on the page
+        var whole = Path()
+        for body in bodies { whole.addPath(body.path) }
+        let box = whole.boundingRect
+        let span = max(box.width, box.height)
+        let centre = CGPoint(x: box.midX, y: box.midY)
+        // the ring is cut around the body's front outline alone (the face a skin paints), as on the desktop
+        let edge: Path
+        if let face = still.face(of: frame) {
+            edge = placed(Path(SVGPath.cached(face.outline.d)), face.transform)
+        } else {
+            edge = whole
+        }
+        let material = look.engine?.material ?? "flat"
+        return HeavyDivisionArt(
+            bodies: bodies,
+            edge: edge,
+            eyes: eyes,
+            eyeStroke: eyeStroke,
+            eyeCentre: eyesBox.isNull ? centre : CGPoint(x: eyesBox.midX, y: eyesBox.midY),
+            centre: centre,
+            span: span > 1 ? span : 84,
+            color: Color(hex: isHex(paint.fill) ? paint.fill : hex),
+            ink: Color(hex: isHex(paint.eyes) ? paint.eyes : ShapeEngineRenderer.defaultInk),
+            // a bot in volume, or a skin that paints its face: the flat cells wear the mock-up's volume
+            shaded: material != "flat" || ShapeSkinLayers.of(skin, hex: hex, full: false).paints,
+            character: character,
+            motion: look.engine?.motion
+        )
+    }
+
+    /// Whether the division follows the device's motion, or the mascot's own setting (the desktop's `reduced`).
+    static func reduced(motion: String?, deviceReduced: Bool) -> Bool {
+        if motion == "reduced" { return true }
+        if motion == "full" { return false }
+        return deviceReduced
+    }
+
+    /// A path in the still's box, under the transform one of its parts is drawn by.
+    private static func placed(_ path: Path, _ transform: CGAffineTransform) -> Path {
+        var moved = path
+        moved.transform(transform)
+        return moved
+    }
+
+    private static func isHex(_ value: String) -> Bool {
+        value.count == 7 && value.hasPrefix("#") && value.dropFirst().allSatisfy(\.isHexDigit)
+    }
+}
+
+/// One frame of the division, read off the sim for the drawing.
+struct HeavyDivisionFrame {
+    struct Cell {
+        let id: Int
+        let x: CGFloat
+        let r: CGFloat
+        let face: CGFloat
+        let tint: CGFloat
+        let expert: Int
+        let phase: Double
+    }
+    let cells: [Cell]
+    let width: CGFloat
+    let melt: CGFloat
+    /// Some cell still shows the bot's own body: the membrane layer is drawn.
+    let untinted: Bool
+}
+
+/// The division's own clock (the desktop's rAF loop, in a TimelineView): the
+/// sim is stepped by the frames, and one run's division is played once.
+@MainActor
+final class HeavyDivisionDriver {
+    private let sim: HeavyDivisionSim
+    private let runId: String
+    private var onRest: (() -> Void)?
+    private var last: TimeInterval?
+    private var lastCount = -1
+    private var rested = false
+    private var running = false
+
+    /// The runs this device already showed the division of: scrolling a row away and back never plays it again.
+    private static var played: Set<String> = []
+
+    /// - Parameter rest: how many experts the pile already has, when the run shows finished.
+    init(size: CGFloat, runId: String, rest: Int, reduced: Bool, onRest: (() -> Void)? = nil) {
+        self.runId = runId
+        self.onRest = onRest
+        sim = HeavyDivisionSim(size: Double(size), rest: rest, reduced: reduced)
+        lastCount = rest
+    }
+
+    /// Whether this window already showed a run's division to its end.
+    static func hasPlayed(_ runId: String) -> Bool { played.contains(runId) }
+
+    func frame(now: TimeInterval, count: Int, running: Bool, reduced: Bool) -> HeavyDivisionFrame {
+        self.running = running
+        if sim.reduced != reduced {
+            sim.reduced = reduced
+            // turned on mid-run: whatever was moving lands where it was going
+            if reduced { sim.advance(0) }
+        }
+        if count != lastCount {
+            lastCount = count
+            sim.setCount(count)
+        }
+        let dt = min(0.25, last.map { now - $0 } ?? 0)
+        last = now
+        sim.advance(dt)
+        let cells = sim.ordered().map { cell in
+            HeavyDivisionFrame.Cell(id: cell.id, x: CGFloat(cell.x), r: CGFloat(cell.r), face: CGFloat(cell.face),
+                                    tint: CGFloat(cell.tint), expert: cell.expert, phase: cell.phase)
+        }
+        // shown to its end: this run's division is not played a second time
+        if !sim.busy, cells.contains(where: { $0.expert >= 0 }) {
+            if running { Self.played.insert(runId) }
+            if !rested {
+                rested = true
+                // the row swaps the pile of its own avatars in: asked for after this frame, not during it
+                if let onRest { DispatchQueue.main.async { onRest() } }
+            }
+        } else if sim.busy {
+            rested = false
+        }
+        return HeavyDivisionFrame(cells: cells, width: CGFloat(sim.width()), melt: CGFloat(sim.melt), untinted: sim.untinted)
+    }
+}
+
+/// The bot's mascot dividing into its experts, in the chat's row (the desktop's
+/// HeavyDivision). Its width follows the cells, so the header text stays
+/// against the pile; the clock stops once nothing moves.
+struct HeavyDivisionView: View {
+    let art: HeavyDivisionArt
+    /// How many experts the run has now; none while the leader still picks its team.
+    let count: Int
+    /// The run is live: the cells divide, then rest. Off draws the finished pile.
+    let running: Bool
+    /// The run's own id (its message): a division plays once per run.
+    let runId: String
+    var size: CGFloat = 18
+    /// The run was past its first round when the row first showed: it starts as the pile.
+    var settled = false
+    /// The experts that failed mid-run, by their place in the pile: their cells are dimmed.
+    var failed: [Bool] = []
+    /// The surface the cells are cut out of.
+    var surface: Color = Theme.parity(Color(uiColor: .systemBackground), Theme.bg)
+    /// Called once the division has reached its pile.
+    var onRest: (() -> Void)? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var driver: HeavyDivisionDriver
+
+    /// Reduce Motion read outside the view graph: the driver is built in `init`.
+    private static var deviceReducedMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    init(art: HeavyDivisionArt, count: Int, running: Bool, runId: String, size: CGFloat = 18, settled: Bool = false,
+         failed: [Bool] = [], onRest: (() -> Void)? = nil) {
+        self.art = art
+        self.count = count
+        self.running = running
+        self.runId = runId
+        self.size = size
+        self.settled = settled
+        self.failed = failed
+        self.onRest = onRest
+        let reduced = HeavyDivisionArtSource.reduced(motion: art.motion, deviceReduced: Self.deviceReducedMotion)
+        // a run that is over, one this window already showed, one past its first round, or reduced motion: the finished pile at once
+        let finished = !running || reduced || settled || HeavyDivisionDriver.hasPlayed(runId)
+        _driver = State(initialValue: HeavyDivisionDriver(
+            size: size, runId: runId, rest: finished ? count : 0, reduced: reduced, onRest: onRest))
+    }
+
+    /// The ring that cuts an expert out of its neighbour, in points (the pile's own `ring-2`).
+    private static let ring: CGFloat = 2
+    /// The membrane's blur, per point of cell radius (the mock-up's 2.1 on its radius of 10).
+    private static let goo = 0.21
+    /// A failed expert's cell (the desktop's HEAVY_FAILED_OPACITY).
+    private static let failedOpacity = 0.45
+
+    var body: some View {
+        let reduced = HeavyDivisionArtSource.reduced(motion: art.motion, deviceReduced: reduceMotion)
+        TimelineView(.animation(paused: !running || reduced)) { context in
+            let seconds = context.date.timeIntervalSinceReferenceDate
+            let frame = driver.frame(now: seconds, count: count, running: running, reduced: reduced)
+            Canvas { ctx, _ in
+                draw(ctx, frame: frame, reduced: reduced, seconds: seconds)
+            }
+            .frame(width: max(size, frame.width), height: size)
+        }
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("heavy-division")
+    }
+
+    private var geometry: DivisionGeometry { divisionGeometry(Double(size)) }
+
+    private func draw(_ ctx: GraphicsContext, frame: HeavyDivisionFrame, reduced: Bool, seconds: TimeInterval) {
+        let alive = running && !reduced
+        let scale = size / art.span
+        let ringWidth = (2 * Self.ring) / scale
+        let unit = CGFloat(geometry.unit)
+        // the membrane: the bot's own silhouette, blurred then cut at a threshold with its sisters
+        if frame.untinted {
+            var membrane = ctx
+            if frame.melt > 0.004 {
+                membrane.addFilter(.alphaThreshold(min: 0.5, color: art.color))
+                membrane.addFilter(.blur(radius: frame.melt * Self.goo * size / 2))
+            }
+            membrane.drawLayer { layer in
+                for cell in frame.cells where cell.tint < 1 {
+                    layer.transform = transform(for: cell, alive: alive, seconds: seconds, scale: scale, unit: unit)
+                    for body in art.bodies {
+                        layer.fill(body.path, with: .color(art.color), style: FillStyle(eoFill: body.evenOdd))
+                    }
+                }
+            }
+        }
+        for cell in frame.cells {
+            let at = transform(for: cell, alive: alive, seconds: seconds, scale: scale, unit: unit)
+            var cellContext = ctx
+            cellContext.transform = at
+            // a failed expert stays dimmed in the pile
+            let gone = cell.expert >= 0 && failed.indices.contains(cell.expert) && failed[cell.expert]
+            if gone { cellContext.opacity = Self.failedOpacity }
+            // the cell cut out of its neighbour by a ring of the surface's colour
+            cellContext.stroke(art.edge, with: .color(surface), style: StrokeStyle(lineWidth: ringWidth, lineJoin: .round))
+            for body in art.bodies {
+                cellContext.fill(body.path, with: .color(art.color), style: FillStyle(eoFill: body.evenOdd))
+            }
+            let open = max(0, min(1, cell.face))
+            // the mock-up's volume on a flat cell that stands for the bot's skin
+            if art.shaded {
+                var shade = cellContext
+                shade.opacity = cellContext.opacity * Double(max(cell.tint, open * 0.9))
+                let box = CGRect(x: art.centre.x - art.span / 2, y: art.centre.y - art.span / 2, width: art.span, height: art.span)
+                shade.fill(
+                    art.edge,
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: .white, location: 0),
+                            .init(color: .white.opacity(0.05), location: 0.5),
+                            .init(color: .black.opacity(0.25), location: 1),
+                        ]),
+                        center: CGPoint(x: box.minX + 0.34 * art.span, y: box.minY + 0.26 * art.span),
+                        startRadius: 0, endRadius: 0.82 * art.span))
+            }
+            // the eyes close toward their own middle as they go, and blink now and then while the cell lives
+            if open > 0.004, !art.eyes.isEmpty {
+                let blink = alive && sin(seconds * 0.9 + cell.phase * 3) > 0.985 ? 0.15 : 1
+                var eyes = cellContext
+                eyes.transform = at.concatenating(
+                    CGAffineTransform.identity
+                        .translatedBy(x: art.eyeCentre.x, y: art.eyeCentre.y)
+                        .scaledBy(x: open, y: open * CGFloat(blink))
+                        .translatedBy(x: -art.eyeCentre.x, y: -art.eyeCentre.y))
+                eyes.opacity = cellContext.opacity * Double(open)
+                for eye in art.eyes {
+                    if art.eyeStroke > 0 {
+                        eyes.stroke(eye, with: .color(art.ink), style: StrokeStyle(lineWidth: art.eyeStroke, lineCap: .round))
+                    } else {
+                        eyes.fill(eye, with: .color(art.ink))
+                    }
+                }
+            }
+        }
+    }
+
+    /// A cell at a moment: its body scaled so it fills the row's avatar size, breathing while the run lives.
+    private func transform(for cell: HeavyDivisionFrame.Cell, alive: Bool, seconds: TimeInterval, scale: CGFloat, unit: CGFloat) -> CGAffineTransform {
+        let r = cell.r + (alive ? CGFloat(sin(seconds * 2 + cell.phase)) * 0.25 * unit : 0)
+        let y = size / 2 + (alive ? CGFloat(sin(seconds * 1.3 + cell.phase)) * 0.35 * unit : 0)
+        let k = (scale * r) / CGFloat(geometry.radius)
+        return CGAffineTransform.identity
+            .translatedBy(x: cell.x, y: y)
+            .scaledBy(x: k, y: k)
+            .translatedBy(x: -art.centre.x, y: -art.centre.y)
+    }
+}

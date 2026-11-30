@@ -2,10 +2,9 @@
 // desktop's scripts/capture/heavy-team.mjs; #5487 / M-20261127-178): every
 // expert is the conversation's bot duplicated (same character, shape, skin,
 // colours or picture as the header), never a colour per expert or an owl of
-// its own. The orbit while the experts propose (one pulsing, Auto's one line
-// above), while they critique (the lines), on agreement (merged into the bot
-// while it writes), then the row after ("Thought for 26s", the leader
-// decided). The real HeavyTeamRowView, in the skin of `-paritySkin` (black
+// its own. The mascot dividing in place into the experts while they propose
+// and critique (Auto's one line above), the pile once the division has closed
+// up, then the row after ("Thought for 26s", the leader decided). The real HeavyTeamRowView, in the skin of `-paritySkin` (black
 // for dark, pulsatrix-light for light). Synthetic words only.
 import SwiftUI
 #if DEBUG
@@ -30,10 +29,10 @@ struct HeavyTeamGallery: View {
     private var rows: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                ForEach(Array(cases.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(cases.enumerated()), id: \.offset) { offset, item in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: item.title).font(.caption).foregroundStyle(Theme.textTertiary)
-                        HeavyTeamRowView(line: item.line, chat: .bot(Self.bot(busy: item.busy)))
+                        HeavyTeamRowView(line: item.line, chat: .bot(Self.bot(busy: item.busy)), runId: "gallery-\(offset)")
                     }
                 }
             }

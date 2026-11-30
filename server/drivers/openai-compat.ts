@@ -16,6 +16,7 @@ import {
   type ModelListIssue,
 } from "../../shared/azure-openai.ts";
 import { stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
+import { chatCapable } from "../../shared/local-model-engines.ts";
 import { CHAT_STOP_SEQUENCES } from "../../shared/chat-special-tokens.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -295,6 +296,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             .filter((row) => !Array.isArray(row.endpoints) || row.endpoints.includes("chat"))
             .map((row) => (typeof row.id === "string" ? row : { ...row, id: row.name }));
         }
+        // A local gateway also lists image and voice models, tagged by
+        // `capabilities`: chat models only (a row that announces nothing stays).
+        rows = rows.filter((row) => chatCapable(row));
         // OpenAI lists its catalog unordered and mixed with non-chat models:
         // keep chat models, newest first.
         if (config.catalog === "openai") {

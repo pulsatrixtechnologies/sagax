@@ -13,6 +13,7 @@ import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import { resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
+import { chatCapable } from "../shared/local-model-engines.ts";
 import {
   MODEL_SERVER_DEFAULT_CONTEXT,
   MODEL_SERVER_DEFAULT_MAX_TOKENS,
@@ -237,7 +238,7 @@ export async function probeModelServer(url: string, key: string | undefined, fet
   const rows = body && typeof body === "object" && Array.isArray((body as Record<string, unknown>).data) ? (body as { data: unknown[] }).data : null;
   if (!rows) return { ok: false, error: "The server did not answer with a model list. Check that the address ends with /v1." };
   const models = parseModels(rows.map((row) => {
-    if (!row || typeof row !== "object") return null;
+    if (!row || typeof row !== "object" || !chatCapable(row)) return null;
     const entry = row as Record<string, unknown>;
     const contextWindow = positiveInt(entry.context_length) ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length);
     return { id: entry.id, ...(contextWindow ? { contextWindow } : {}) };

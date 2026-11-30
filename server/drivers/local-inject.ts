@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
 import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
-import { localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
+import { chatCapable, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
 
 export interface LocalHost {
   id: string;
@@ -293,6 +293,7 @@ function idsFromModelsPayload(payload: unknown): string[] {
   return records.flatMap((record) => {
     if (typeof record === "string") return MODEL_ID.test(record) ? [record] : [];
     if (!record || typeof record !== "object") return [];
+    if (!chatCapable(record)) return [];
     const id = (record as { id?: unknown; name?: unknown }).id ?? (record as { name?: unknown }).name;
     if (typeof id !== "string" || !MODEL_ID.test(id)) return [];
     const low = id.toLowerCase();

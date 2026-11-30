@@ -132,6 +132,16 @@ describe("pi own model servers", () => {
     expect(merged[0]!.name).toBe("From Perspicax");
   });
 
+  it("probes only the chat models of a gateway", async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ data: [
+      { id: "demo-flash", capabilities: ["chat.completions"] },
+      { id: "demo-image", capabilities: ["images.generations"] },
+      { id: "demo-voice", capabilities: ["audio.speech"] },
+      { id: "plain" },
+    ] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await probeModelServer("http://h/v1", undefined, fetchImpl)).toEqual({ ok: true, models: [{ id: "demo-flash" }, { id: "plain" }] });
+  });
+
   it("probes /models and reads the context size", async () => {
     let asked = "";
     let auth = "";

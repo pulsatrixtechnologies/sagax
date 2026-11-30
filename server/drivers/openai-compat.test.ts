@@ -164,6 +164,26 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  it("keeps image and voice models of a local gateway out of the list", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: [
+      { id: "demo-flash", capabilities: ["chat.completions"] },
+      { id: "demo-image", capabilities: ["images.generations"] },
+      { id: "demo-voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+      { id: "plain" },
+    ] }), { status: 200 })));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "gateway", displayName: "Gateway", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://models.example.test/v1", apiKeyEnv: "TEST_KEY" }),
+      environment: { TEST_KEY: "fake-key" },
+    });
+    await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toContain("demo-flash"));
+    const ids = inst.models.options.map((option) => option.id);
+    expect(ids).toContain("plain");
+    expect(ids).not.toContain("demo-image");
+    expect(ids).not.toContain("demo-voice");
+    await inst.dispose();
+  });
+
   it("reads vLLM's reasoning field (message and delta) (#2054)", async () => {
     let stream = false;
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {

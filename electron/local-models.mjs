@@ -67,9 +67,22 @@ export function modelIdsFromPayload(payload) {
   return ids;
 }
 
+// Capability strings a local server announces per model. Copy of
+// LOCAL_MODEL_CAPABILITIES in shared/local-model-engines.ts (the desktop does
+// not read TypeScript); a server test holds the two equal.
+export const LOCAL_MODEL_CAPABILITIES = [
+  "chat.completions",
+  "messages",
+  "completions",
+  "responses",
+  "images.generations",
+  "audio.speech",
+  "audio.transcriptions",
+];
+
 /**
  * Display facts a server may add to /v1/models (DwarfStar, OpenRouter-style
- * rows): `name` and `context_length`. Only ids that modelIdsFromPayload keeps
+ * rows): `name`, `context_length`, `capabilities` and `ready`. Only ids that modelIdsFromPayload keeps
  * get a row, so an embedding model never comes back through here.
  */
 export function modelDetailsFromPayload(payload) {
@@ -90,7 +103,16 @@ export function modelDetailsFromPayload(payload) {
     const name = typeof record.name === "string" ? record.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
     const raw = record.context_length ?? record.top_provider?.context_length;
     const contextLength = Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
-    details.push({ id, ...(name && name !== id ? { name } : {}), ...(contextLength ? { contextLength } : {}) });
+    const capabilities = Array.isArray(record.capabilities)
+      ? [...new Set(record.capabilities.filter((item) => typeof item === "string" && LOCAL_MODEL_CAPABILITIES.includes(item)))].slice(0, 8)
+      : [];
+    details.push({
+      id,
+      ...(name && name !== id ? { name } : {}),
+      ...(contextLength ? { contextLength } : {}),
+      ...(capabilities.length ? { capabilities } : {}),
+      ...(typeof record.ready === "boolean" ? { ready: record.ready } : {}),
+    });
   }
   return details;
 }

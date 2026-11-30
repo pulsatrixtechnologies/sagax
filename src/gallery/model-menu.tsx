@@ -7,7 +7,10 @@
  * &scene=owner (M-20261119-051): the owner's menu, the bot's model followed,
  * a favorite with the Default pill, one with its account, seven reasoning
  * levels and 11 models off; &scene=plain: a chosen model, no account, no
- * pill, three levels; &scene=long: a long name, chosen and starred */
+ * pill, three levels; &scene=long: a long name, chosen and starred
+ * &local=1: a computer's local server announcing a chat, an image and a voice
+ * model; &filter=0 lists all three (before), &filter=1 only the chat model
+ * through the real chatCapable (after) */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -15,6 +18,7 @@ import { ModelPanel } from "../components/ModelPanel";
 import { ClaudeMark, ProviderMonogram } from "../components/ProviderIcons";
 import { MENU_BOX } from "../components/menu-look";
 import { MENU_WIDTH } from "../components/ModelPicker.tsx-parts/helpers";
+import { chatCapable } from "../../shared/local-model-engines";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin } from "../lib/skins";
 import type { ModelMenuRow, ModelMenuSection } from "../lib/model-menu";
@@ -61,6 +65,21 @@ function accountSections(stars: readonly string[]): ModelMenuSection[] {
   }).menuSections;
 }
 
+// The computer's local server, as its /v1/models announces it (synthetic names)
+const localShown = params.get("local") === "1";
+const gatewayCatalog = [
+  { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages"] },
+  { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"] },
+  { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+];
+function localSections(): ModelMenuSection[] {
+  const listed = params.get("filter") === "1" ? gatewayCatalog.filter((record) => chatCapable(record)) : gatewayCatalog;
+  return [
+    { key: "top", rows: [{ key: "auto", kind: "auto", label: "Auto", current: false }] },
+    { key: "local", label: t("model.localGroup"), rows: listed.map((record) => row("local", record.id, record.name)) },
+  ];
+}
+
 // M-20261119-051: the owner's menu and its variants
 const scene = params.get("scene");
 function sceneSections(stars: readonly string[]): ModelMenuSection[] {
@@ -89,7 +108,7 @@ function Menu() {
     ? ["claude-team\u0000claude-mythos-5-2", "claude-personal\u0000claude-fable-5-2"].slice(0, Number(params.get("stars") ?? "2"))
     : ["claude\u0000sonnet", "grok\u0000grok-4"].slice(0, Number(params.get("stars") ?? "2")));
   const all = [...claude, ...grok, ...gpt];
-  const sections: ModelMenuSection[] = scene ? sceneSections(stars) : accountsShown ? accountSections(stars) : [
+  const sections: ModelMenuSection[] = localShown ? localSections() : scene ? sceneSections(stars) : accountsShown ? accountSections(stars) : [
     { key: "top", rows: [{ key: "auto", kind: "auto", label: "Auto", current: autoOn }] },
     { key: "favorites", label: "Favorites", rows: all.filter((candidate) => stars.includes(candidate.key)) },
     { key: "claude", label: "Claude", rows: claude },
@@ -103,7 +122,7 @@ function Menu() {
           sections={sections}
           onPick={() => undefined}
           favorites={{ keys: stars, onToggle: (candidate) => setStars((list) => (list.includes(candidate.key) ? list.filter((key) => key !== candidate.key) : [...list, candidate.key])) }}
-          mark={(key) => (key === "claude" || key === "anthropic" ? <ClaudeMark size={14} /> : <ProviderMonogram label={key === "xai" ? "Grok" : "OpenAI"} />)}
+          mark={(key) => (key === "claude" || key === "anthropic" ? <ClaudeMark size={14} /> : <ProviderMonogram label={key === "xai" ? "Grok" : key === "local" ? "Local" : "OpenAI"} />)}
           autoOn={autoOn}
           optimize={{ value: "balance", onPick: () => undefined }}
           effort={{ title: "Reasoning effort", ...(scene ? sceneLevels : { levels: ["low", "medium", "high"], modelDefault: "medium" }), value: scene === "owner" ? "high" : undefined, onPick: () => undefined }}

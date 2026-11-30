@@ -4,7 +4,10 @@
  * ModelPanel (gallery model-menu, real Chrome headless, DPR 2, no window):
  * the short menu (Auto, favorites, All models) and All models with its stars,
  * light and dark, English and French.
- * Usage: node scripts/capture/model-menu.mjs [--out DIR] [--port N] [--mode before|after] [--accounts]
+ * Usage: node scripts/capture/model-menu.mjs [--out DIR] [--port N] [--mode before|after] [--accounts] [--local]
+ * --local (D-20261129-059): a computer's local server announcing a chat, an
+ * image and a voice model; --mode before lists all three, after only the chat
+ * model; files <mode>-<lang>-<theme>-local.png
  * Files: <mode>-<lang>-<theme>-<short|all|auto>.png
  * --accounts (M-20261119-015): two Claude accounts through the real menu
  * sections; files <mode>-<lang>-<theme>-accounts-<short|all|choose|team>.png
@@ -30,6 +33,7 @@ const port = Number(arg("--port", "5343"));
 const mode = arg("--mode", "after");
 const accounts = process.argv.includes("--accounts");
 const scenes = process.argv.includes("--scenes");
+const local = process.argv.includes("--local");
 
 async function waitForServer(url, ms = 120_000) {
   const start = Date.now();
@@ -61,6 +65,15 @@ try {
   const columns = {};
   for (const lang of ["en", "fr"]) {
     for (const theme of ["light", "dark"]) {
+      if (local) {
+        await page.goto(`${base}?lang=${lang}&theme=${theme}&view=all&local=1&filter=${mode === "before" ? "0" : "1"}`, { waitUntil: "networkidle" });
+        await page.waitForTimeout(400);
+        await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+        const file = join(outDir, `${mode}-${lang}-${theme}-local.png`);
+        await page.locator("[data-model-menu]").screenshot({ path: file });
+        console.log(file);
+        continue;
+      }
       if (scenes) {
         for (const view of ["owner", "owner-auto", "plain", "long"]) {
           const query = view === "owner-auto" ? "scene=owner&auto=1" : `scene=${view}`;

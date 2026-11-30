@@ -3,7 +3,49 @@
 import { threadOwner as privateThreadOwner } from "../threads/thread-privacy.ts";
 export type Host = Record<string, any>;
 
+type Place = { groupId?: string; threadId: string; botId: string };
+
+/** Whether a place (another room, or the thread a card waits in) may be named in what a queued request writes into its
+ * source conversation: the receipt there, and the status line its requesting bot is given and may repeat. The rule:
+ * every person who reads that conversation, now or later, reads the place too; in doubt, it is not named.
+ *
+ * Only one source has a reader known for good: a private thread on an organization server whose person is recorded on
+ * it. It is theirs alone (not a shared bot's owner's, an admin's or a manager's) and no one joins it, so the place is
+ * named when that person reads it now, as the place's own route would open it, and the route from the requesting turn
+ * still admits it (roomHandoffProblem). Every other source can gain a reader later that nothing proves: a room (its
+ * owner adds a person, a listed team or section grows, a member marked out comes back; on an organization server main
+ * already kept every private thread out of a room), a thread with no person of its own (it follows its bot's owner,
+ * and a console transfer hands it whole to the next one), and any conversation on a solo server (a grant, or a room
+ * that holds the bot, opens every thread of that bot). One guard for every place a queued line names: the card a
+ * teammate waits on (below) and the room a queued room hand-off waits on (server/host/room-queued-reason.ts, upstream
+ * #7810); the cases are tabled in server/waits/queued-behind-person.test.ts. */
+export function sourceSees(host: Host, node: { parentId?: string }, place: Place): boolean {
+  const parent = node.parentId ? host.coordinator.node(node.parentId) : undefined;
+  const from = parent ? host.store.bot(parent.botId) : undefined;
+  if (!parent || !from || parent.groupId || host.store.groupByThread(parent.threadId) || !host.privateThreads()) return false;
+  if (host.roomHandoffProblem(place, parent)) return false;
+  // Its own recorded person only: no bot owner to fall back to (a thread that follows its owner is not named in).
+  const person = privateThreadOwner(host.store.taskByThread(from.id, parent.threadId), "");
+  return Boolean(person && personReads(host, place, person));
+}
+
+/** Whether this person reads that place as its own route would open it: a room by its people, teams and section
+ * (groupVisible); a bot's thread by who sees that bot (subjectSeesChannel), then, where threads are private, by
+ * whose thread it is (botThreadReadable). */
+function personReads(host: Host, place: Place, person: string): boolean {
+  if (place.groupId) {
+    const room = host.store.group(place.groupId);
+    return Boolean(room && host.groupVisible(room, person));
+  }
+  const bot = host.store.bot(place.botId);
+  return Boolean(bot && host.subjectSeesChannel({ kind: "thread", id: place.threadId }, person)
+    && host.botThreadReadable(bot, place.threadId, person, "thread.read"));
+}
+
 export function createQueuedBehindPerson(getHost: () => Host): any {
+/** The card that keeps queued work from starting: its teammate has no free
+ * slot, and one of the threads holding one waits on the person. Only the
+ * person frees that slot; every other wait frees itself. */
 function queuedBehindPerson(node: HandoffView): { threadId?: string; kind: "approval" | "question" | "review"; title?: string } | undefined {
   const host = getHost();
 
@@ -12,17 +54,12 @@ function queuedBehindPerson(node: HandoffView): { threadId?: string; kind: "appr
   const from = parent ? host.store.bot(parent.botId) : undefined;
   const bot = host.store.bot(node.botId);
   if (!parent || !from || !bot || host.roomHandoffProblem(node, parent)) return undefined;
-  // A private card's title and link belong only to the source thread's
-  // actual person, with current read access. A room shares its transcript;
-  // it cannot carry someone else's private conversation into that room.
-  const sourceTask = !parent.groupId ? host.store.taskByThread(from.id, parent.threadId) : undefined;
-  const viewer = sourceTask ? privateThreadOwner(sourceTask, host.effectiveBotOwner(from)) : undefined;
   for (const task of host.store.tasks(node.botId)) {
     if (task.threadId === node.threadId || task.activity !== "waiting-on-you") continue;
     const card = host.openPersonCard(task.threadId);
     if (!card) continue;
-    const visible = !host.roomHandoffProblem({ botId: bot.id, threadId: task.threadId }, parent) &&
-      (!host.privateThreads() || Boolean(viewer && host.botThreadReadable(bot, task.threadId, viewer, "thread.read")));
+    // A private card's title and link: only for who may see that thread (sourceSees).
+    const visible = sourceSees(host, node, { botId: bot.id, threadId: task.threadId });
     return visible ? { threadId: task.threadId, kind: card.kind, title: task.title } : { kind: card.kind };
   }
   return undefined;

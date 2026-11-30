@@ -1876,6 +1876,7 @@ import { createProposalRuleCandidate } from "./index-leaves/proposalRuleCandidat
 import { createPublishedPageViewer } from "./index-leaves/publishedPageViewer.ts";
 import { createPurgeConfidentialEngineKeys } from "./index-leaves/purgeConfidentialEngineKeys.ts";
 import { createQueuedBehindPerson } from "./index-leaves/queuedBehindPerson.ts";
+import { createQueuedStatus } from "./index-leaves/queuedStatus.ts";
 import { createReachMeVoice } from "./index-leaves/reachMeVoice.ts";
 import { createReadWorkerTurn } from "./index-leaves/readWorkerTurn.ts";
 import { createRefreshStreamDigests } from "./index-leaves/refreshStreamDigests.ts";
@@ -7883,6 +7884,7 @@ const handleDesktopTrustedApprovalMessage = createHandleDesktopTrustedApprovalMe
 const publicBot = createPublicBot(getLeafHost);
 const groupThreadIsWorking = createGroupThreadIsWorking(getLeafHost);
 const activeGroupSpeaker = createActiveGroupSpeaker(getLeafHost);
+const queuedStatus = createQueuedStatus(getLeafHost);
 const groupGoalCoordinatorTurnForEvent = createGroupGoalCoordinatorTurnForEvent(getLeafHost);
 const groupIsWorking = createGroupIsWorking(getLeafHost);
 const createChannel = createCreateChannel(getLeafHost);
@@ -14313,17 +14315,6 @@ function coordinationSystemInstructions(): string {
  * new turn starts now and the assignments stay attached. Tell that turn what
  * is still out — a model told nothing assumes its fan-out died and sends the
  * same work again, or reports it as lost. */
-
-/** The card that keeps queued work from starting: its teammate has no free
- * slot, and one of the threads holding one waits on the person. Only the
- * person frees that slot; every other wait frees itself. */
-
-function queuedStatus(node: HandoffView): string {
-  const card = queuedBehindPerson(node);
-  return card?.threadId ? `waiting for a free slot: that teammate is waiting on the person's ${card.kind === "question" ? "answer" : card.kind} in its thread ${JSON.stringify(card.title)}; tell the person to open it`
-    : card ? "waiting for a free slot: that teammate is waiting on a person"
-    : "waiting for that teammate to be free";
-}
 
 /** Queued work already told why it waits, by node id; pruned to the nodes
  * still queued whenever another is added. */

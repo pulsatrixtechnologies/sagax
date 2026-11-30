@@ -105,6 +105,19 @@ export function sectionLabel(id: string): string {
   return key ? t(key) : sidebarSectionLabel(id);
 }
 
+/** Where a section may move in the sidebar's own order (upstream #7560): Unassigned and anything above the first named
+ * section stay put, and the last section has nowhere to go down. The org section menu and the team menu both ask
+ * this before they offer a move item, so a menu never offers a move that would do nothing. */
+export function sectionMoveBounds(
+  sectionIds: readonly string[],
+  id: string,
+  generalOnTop: boolean,
+): { up: boolean; down: boolean } {
+  const position = sectionIds.indexOf(id);
+  const first = generalOnTop ? 1 : 0;
+  return { up: position > first, down: position >= first && position < sectionIds.length - 1 };
+}
+
 /** On an organization server the sidebar's sections are the viewer's own
  * folders (src/lib/personal-sections.ts): they share nothing. Null on a
  * solo server, where the server's sections are the one person's. */

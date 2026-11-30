@@ -22,11 +22,12 @@ import {
   writePersonalSections,
 } from "@/lib/personal-sections";
 import { saveCollapsedSections } from "@/lib/sidebar-preferences";
+import { userSectionId } from "@/lib/sidebar-layout";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { viewerActorId } from "@/lib/viewer";
 import { SectionPicker } from "./SectionPicker";
 import { TeamMenuItems } from "./TeamMenuItems";
-import { roomDeleteCopy } from "./helpers";
+import { roomDeleteCopy, sectionMoveBounds } from "./helpers";
 import { MENU_SURFACE, MENU_FIT_ROW, useMenuInWindow } from "@/components/menu-look";
 
 export function SidebarOverlays(props: {
@@ -73,6 +74,10 @@ export function SidebarOverlays(props: {
   } = multi;
   const { layoutInteractive, moveSidebarSection } = dnd;
   const { sidebarBots, sectionIds, generalOnTop } = roster;
+  // The team menu reorders its team where dragging cannot (upstream #7560): the same bounds as the org menu's own
+  // move items (sectionMoveBounds), and only while the layout takes drags at all.
+  const teamMenuSection = teamMotion.value ? userSectionId(teamMotion.value.name) : "";
+  const teamMove = sectionMoveBounds(sectionIds, teamMenuSection, generalOnTop);
 
 
   const deletingRoom = deletingRoomId ? state.groups.find((g) => g.id === deletingRoomId) : undefined;
@@ -98,7 +103,7 @@ export function SidebarOverlays(props: {
             navigateThreadMenu(event);
           }}>
           {(() => {
-            const position = orgMenu.id ? sectionIds.indexOf(orgMenu.id) : -1;
+            const move = sectionMoveBounds(sectionIds, orgMenu.id ?? "", generalOnTop);
             const anyExpanded = sectionIds.some((sid: string) => !collapsedSections.includes(sid));
             const actions: OrgSectionMenuActions = {
               onRename: () => { closeOrgMenu(); if (orgMenu.name) setSectionEdit({ mode: "rename", name: orgMenu.name }); },
@@ -110,8 +115,8 @@ export function SidebarOverlays(props: {
             };
             const items = orgSectionMenuItems({
               named: Boolean(orgMenu.name),
-              canMoveUp: position > (generalOnTop ? 1 : 0) && layoutInteractive,
-              canMoveDown: position >= (generalOnTop ? 1 : 0) && position < sectionIds.length - 1 && layoutInteractive,
+              canMoveUp: move.up && layoutInteractive,
+              canMoveDown: move.down && layoutInteractive,
               anyExpanded,
             });
             return <OrgSectionMenuItems items={items} actions={actions} />;
@@ -127,6 +132,8 @@ export function SidebarOverlays(props: {
           }}>
           <TeamMenuItems
             onAddBots={() => { closeTeamMenu(); setMoveToTeam(teamMotion.value!.name); }}
+            onMoveUp={layoutInteractive && teamMove.up ? () => { closeTeamMenu(); moveSidebarSection(teamMenuSection, -1); } : undefined}
+            onMoveDown={layoutInteractive && teamMove.down ? () => { closeTeamMenu(); moveSidebarSection(teamMenuSection, 1); } : undefined}
             onRename={() => { closeTeamMenu(); setRenameTeam(teamMotion.value!.name); }}
             onShare={() => {
               shareTeamAnchor.current = teamMenuReturn.current;

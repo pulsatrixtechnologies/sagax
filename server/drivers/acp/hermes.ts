@@ -6,7 +6,7 @@
 // `custom:<host>:<model>` instead.
 import type { ChildProcess } from "node:child_process";
 import { spawnChild } from "../../process/spawn-helper.ts";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -15,7 +15,7 @@ import type { ModelCatalog } from "../../contracts.ts";
 import { harnessHome } from "../../env-path.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
-import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { DATA_DIR } from "../../config.ts";
 import { HERMES_PROVIDER_ENV, hermesManagedEnvText } from "../../engines/engine-api-keys.ts";
 import { hermesTurnHome, withheldWorkspace } from "../host-tools.ts";
@@ -92,7 +92,7 @@ export function ensureHermesInjectProvider(
     text = "";
   }
   const next = upsertHermesProvider(text, inject.host, host.baseUrl, hostApiKey(host, env));
-  if (next !== text) writeFileSync(path, next);
+  if (next !== text) writePrivateEngineConfig(path, next);
   return hermesAcpModelId(modelId) ?? modelId;
 }
 

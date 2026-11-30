@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -817,6 +817,47 @@ describe("applyKimiLocalModelEnv", () => {
     } finally {
       await instance.dispose();
     }
+  });
+});
+
+describe("engine config files that hold a provider key (OMB #7903)", () => {
+  const privateMode = (path: string) => (statSync(path).mode & 0o077) === 0;
+
+  it("writes the Droid settings file 0600 and tightens one that was loose", () => {
+    const home = mkdtempSync(join(tmpdir(), "omb-droid-inject-mode-"));
+    scratchDirs.push(home);
+    mkdirSync(join(home, ".factory"), { recursive: true });
+    const path = join(home, ".factory", "settings.json");
+    writeFileSync(path, JSON.stringify({ hooks: { Stop: [] } }));
+    chmodSync(path, 0o644);
+    ensureDroidInjectModel("omlx::MiniMax-M3-4bit", { HOME: home });
+    expect(privateMode(path)).toBe(true);
+    expect(readFileSync(path, "utf8")).toContain("http://127.0.0.1:8080/v1");
+  });
+
+  it("writes the Hermes provider config 0600 on a fresh file", () => {
+    const home = mkdtempSync(join(tmpdir(), "omb-hermes-inject-mode-"));
+    scratchDirs.push(home);
+    mkdirSync(join(home, ".hermes"), { recursive: true });
+    const path = join(home, ".hermes", "config.yaml");
+    ensureHermesInjectProvider("omlx::gemma-4-31b-it-bf16", { HOME: home });
+    expect(privateMode(path)).toBe(true);
+    expect(readFileSync(path, "utf8")).toContain("api_key:");
+  });
+
+  it("writes opencode.json 0600 and keeps the models it merges", () => {
+    const home = mkdtempSync(join(tmpdir(), "omb-opencode-inject-mode-"));
+    scratchDirs.push(home);
+    const dir = join(home, ".config", "opencode");
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, "opencode.json");
+    writeFileSync(path, JSON.stringify({ provider: { omlx: { models: { "already-there": { name: "Keep me" } } } } }));
+    chmodSync(path, 0o644);
+    ensureOpenCodeInjectModel("omlx::GLM-5.2-fp8", { HOME: home });
+    expect(privateMode(path)).toBe(true);
+    const config = JSON.parse(readFileSync(path, "utf8")) as { provider: { omlx: { models: Record<string, unknown> } } };
+    expect(config.provider.omlx.models["already-there"]).toEqual({ name: "Keep me" });
+    expect(config.provider.omlx.models["GLM-5.2-fp8"]).toBeTruthy();
   });
 });
 

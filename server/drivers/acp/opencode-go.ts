@@ -10,7 +10,7 @@ import { ATTACHMENTS_DIR } from "../../attachments/attachments.ts";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV } from "../../config.ts";
 import { hostedWorkspaceConfigured } from "../../enterprise.ts";
 import type { TurnAccessInput } from "../../contracts.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, localHost, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { opencodeHostToolEnv, withheldWorkspace } from "../host-tools.ts";
 import { createAcpDriver, offeredModels, type AccountErrorCode, type AcpSupport } from "./core.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
@@ -570,7 +570,7 @@ export function ensureOpenCodeInjectModel(
     models,
   };
   config.provider = providers;
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+  writePrivateEngineConfig(path, `${JSON.stringify(config, null, 2)}\n`);
   return native;
 }
 

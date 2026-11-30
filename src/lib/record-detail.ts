@@ -322,6 +322,8 @@ export function actionFailure(failure: unknown): string {
 
 export interface RecordDetailCounts {
   counts: Partial<Record<DetailSection, number>>;
+  /** the tabs whose count is a floor: the console stopped counting there ("199+") */
+  floors: ReadonlySet<DetailSection>;
   fields: RecordEditField[];
   /** the console lists the title as editable */
   title: boolean;
@@ -373,7 +375,7 @@ function nextPage(value: unknown): number | null {
 
 const rowsOf = (raw: unknown): Raw[] => isObject(raw) && Array.isArray(raw.lines) ? raw.lines.filter(isObject) : [];
 
-/** Parse the counts answer; unknown tabs and fields are dropped. */
+/** Parse the counts answer; unknown tabs and fields are dropped. A console that names no floor has none. */
 export function parseDetailCounts(raw: unknown): RecordDetailCounts {
   const counts: Partial<Record<DetailSection, number>> = {};
   const source = isObject(raw) && isObject(raw.counts) ? raw.counts : {};
@@ -381,9 +383,11 @@ export function parseDetailCounts(raw: unknown): RecordDetailCounts {
     const value = source[tab];
     if (typeof value === "number" && Number.isInteger(value) && value >= 0) counts[tab] = value;
   }
+  const capped = isObject(raw) && Array.isArray(raw.floors) ? raw.floors : [];
+  const floors = new Set(DETAIL_SECTIONS.filter((tab) => counts[tab] !== undefined && capped.includes(tab)));
   const asked = isObject(raw) && Array.isArray(raw.fields) ? raw.fields : [];
   const fields = RECORD_EDIT_FIELDS.filter((field) => asked.includes(field));
-  return { counts, fields, title: asked.includes(RECORD_TITLE_FIELD), actions: parseRecordActions(isObject(raw) ? raw.actions : undefined) };
+  return { counts, floors, fields, title: asked.includes(RECORD_TITLE_FIELD), actions: parseRecordActions(isObject(raw) ? raw.actions : undefined) };
 }
 
 /** Newer consoles include instants. Older ones already formatted the person's local time. */

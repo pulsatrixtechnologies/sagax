@@ -140,6 +140,19 @@ describe("a company's window", () => {
     expect(tabNames()).toContain("Notes0");
   });
 
+  it("shows a count the console stopped at as a floor (199+), on its tab and on the link to it, the others as they are", async () => {
+    counts = (kind) => ({ ...console_.counts(kind), counts: { ...(console_.counts(kind).counts as object), tickets: 199, contacts: 199 }, floors: ["tickets", "contacts", "configurations", "nonsense"] });
+    await open();
+    expect(tabNames()).toContain("Tickets199+");
+    expect(tabNames()).toContain("Contacts199+");
+    expect(tabNames()).toContain("Configurations6+");
+    expect(tabNames().filter((name) => name?.endsWith("+"))).toHaveLength(3);
+    expect(win().querySelector("[data-record-key-contacts]")!.textContent).toContain("All 199+");
+    // a tile that shows its tab's own count follows it; one with another figure (the open tickets) stays as the console wrote it
+    expect(win().querySelector('[data-record-tile="configurations"]')!.textContent).toContain("6+");
+    expect(win().querySelector('[data-record-tile="tickets"]')!.textContent).not.toContain("+");
+  });
+
   it("opens a key contact in the same window, with the way back, its tab kept for each record", async () => {
     await open();
     await tab("activities");

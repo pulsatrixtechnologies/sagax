@@ -217,10 +217,10 @@ function Feed({ items, when }: { items: readonly SheetFeed[]; when: When }) {
   );
 }
 
-function People({ people, count, onContacts }: { people: ProfileView["people"]; count?: number; onContacts?: () => void }) {
+function People({ people, count, floor, onContacts }: { people: ProfileView["people"]; count?: number; floor?: boolean; onContacts?: () => void }) {
   if (!people.length) return null;
   return (
-    <RecordPod title={t("recordWindow.account.keyContacts")} actions={<TabLink label={count ? t("recordWindow.account.allContacts", { count }) : t("recordWindow.account.tabs.contacts")} onOpen={onContacts} />} data-record-key-contacts="">
+    <RecordPod title={t("recordWindow.account.keyContacts")} actions={<TabLink label={count ? t("recordWindow.account.allContacts", { count: floor ? `${count}+` : count }) : t("recordWindow.account.tabs.contacts")} onOpen={onContacts} />} data-record-key-contacts="">
       <ul className="flex min-w-0 flex-col gap-3">
         {people.map((person, index) => (
           <li key={`${person.name}-${index}`} className="flex min-w-0 items-center gap-3" data-record-key-contact="">
@@ -296,7 +296,7 @@ function Prefs({ prefs }: { prefs: ProfileView["prefs"] }) {
   );
 }
 
-export function AccountProfile({ kind, view, when, shown, contacts, onTab, notice }: {
+export function AccountProfile({ kind, view, when, shown, contacts, contactsFloor, onTab, notice }: {
   kind: AccountKind;
   view: ProfileView;
   when: When;
@@ -304,6 +304,8 @@ export function AccountProfile({ kind, view, when, shown, contacts, onTab, notic
   shown: ReadonlySet<AccountTab>;
   /** how many contacts the company has */
   contacts?: number;
+  /** that number is a floor: at least that many */
+  contactsFloor?: boolean;
   onTab: (tab: AccountTab) => void;
   /** a quiet line under the head (the sheet still loading, or not read) */
   notice?: string;
@@ -311,7 +313,7 @@ export function AccountProfile({ kind, view, when, shown, contacts, onTab, notic
   const go = (tab: AccountTab) => (shown.has(tab) ? () => onTab(tab) : undefined);
   const left = [<Upcoming key="upcoming" items={view.upcoming} tz={when.tz} onActivities={go("activities")} />, <Feed key="feed" items={view.feed} when={when} />];
   const right = [
-    <People key="people" people={view.people} count={contacts} onContacts={go("contacts")} />,
+    <People key="people" people={view.people} count={contacts} floor={contactsFloor} onContacts={go("contacts")} />,
     <Reach key="reach" reach={view.reach} />, <Prefs key="prefs" prefs={view.prefs} />, <Facts key="facts" view={view} when={when} />,
   ];
   // nothing that comes or moved (a card alone): the other blocks take the whole width, two by two

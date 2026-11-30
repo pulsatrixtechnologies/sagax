@@ -82,7 +82,8 @@ export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPref
 }
 
 /** A count beside a tab's label ("Runs 9"): tabular figures, tertiary grey,
- * 6 px from the label (docs/design, the vault's tabs). */
-export function PillTabCount({ count }: { count: number }) {
-  return <span data-pill-tab-count="" className="relative tabular-nums text-ink-tertiary">{count}</span>;
+ * 6 px from the label (docs/design, the vault's tabs). A floor is a count
+ * that stopped there: at least that many ("199+"). */
+export function PillTabCount({ count, floor = false }: { count: number; floor?: boolean }) {
+  return <span data-pill-tab-count="" className="relative tabular-nums text-ink-tertiary">{count}{floor ? "+" : ""}</span>;
 }

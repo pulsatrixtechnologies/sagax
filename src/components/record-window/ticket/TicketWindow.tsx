@@ -56,7 +56,9 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
   useEffect(() => { want(AT_OPEN); }, [want]);
   useEffect(() => { want(READS[tab]); }, [want, tab]);
   const counts = detail.counts;
-  const notes = detail.section("notes").page?.lines.length ?? counts.notes;
+  const floor = (...sections: DetailSection[]) => sections.some((one) => detail.floors?.has(one));
+  const notesRead = detail.section("notes").page?.lines.length;
+  const notes = notesRead ?? counts.notes;
   const plan = planRows(detail);
   const planKnown = Boolean(detail.section("schedule").page || detail.section("activities").page);
   const time = detail.section("time").page;
@@ -65,11 +67,11 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
   // Data holds figures, not entries: no number beside it, hidden only when the console says there is nothing
   const dataCount = counts.stats === 0 ? 0 : undefined;
   const tabs: RecordTab<TicketTab>[] = [
-    { id: "notes", label: t("recordWindow.tabs.notes"), count: notes, canAdd: detail.can("note.add") },
+    { id: "notes", label: t("recordWindow.tabs.notes"), count: notes, floor: notesRead === undefined && floor("notes"), canAdd: detail.can("note.add") },
     { id: "plan", label: t("recordWindow.tabs.plan"), count: planKnown ? plan.open.length : undefined, canAdd: detail.can("schedule.add") },
-    { id: "time", label: t("recordWindow.tabs.time"), count: timeCount, canAdd: detail.can("time.add") || detail.can("expense.add") },
-    { id: "configurations", label: t("recordWindow.tabs.configurations"), count: counts.configurations, canAdd: detail.can("configuration.add") },
-    { id: "attachments", label: t("recordWindow.tabs.attachments"), count: counts.attachments, canAdd: detail.can("attachment.add") },
+    { id: "time", label: t("recordWindow.tabs.time"), count: timeCount, floor: floor("time", "expenses"), canAdd: detail.can("time.add") || detail.can("expense.add") },
+    { id: "configurations", label: t("recordWindow.tabs.configurations"), count: counts.configurations, floor: floor("configurations"), canAdd: detail.can("configuration.add") },
+    { id: "attachments", label: t("recordWindow.tabs.attachments"), count: counts.attachments, floor: floor("attachments"), canAdd: detail.can("attachment.add") },
     { id: "data", label: t("recordWindow.tabs.data"), ...(dataCount !== undefined ? { count: dataCount } : {}) },
   ];
   const totals = time ? timeTotals(time.lines, expenses?.lines ?? [], time.totals) : undefined;

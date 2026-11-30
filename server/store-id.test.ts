@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { idPathInside, isOneSegment, isStoreId, UnsafeIdPathError } from "./store-id.ts";
+import { idPathInside, isCanonicalStoreId, isOneSegment, isStoreId, storeIdKey, UnsafeIdPathError } from "./store-id.ts";
 
 const ROOT = join("/", "data", "workspaces");
 
@@ -13,6 +13,12 @@ describe("store ids and the paths named after them (#5949)", () => {
     for (const id of ["", ".", "..", "a/b", "/abs", "a\\b", "a.b", "a b", "a\0b", "A".repeat(129), 7, null, undefined, ["a"], { id: "a" }]) {
       expect(isStoreId(id)).toBe(false);
     }
+  });
+
+  it("holds an id read back to the form the store makes, and compares ids as a file system that ignores case does", () => {
+    for (const id of [crypto.randomUUID(), "h-0", "bot_1", "a".repeat(128)]) expect(isCanonicalStoreId(id)).toBe(true);
+    for (const id of [crypto.randomUUID().toUpperCase(), "Bot-1", "A", "", "..", "a/b", 7, null]) expect(isCanonicalStoreId(id)).toBe(false);
+    expect(storeIdKey("ABC-def")).toBe(storeIdKey("abc-DEF"));
   });
 
   it("refuses an id that could name its folder or anything above it", () => {

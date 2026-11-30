@@ -1,26 +1,30 @@
 // #5949, review of #5958: bot-deletions.json is read back and acted on with no
 // one asking, 30 seconds after a start, and its ids name folders that are
 // removed whole. A damaged, edited or restored file must never make the
-// server delete more than the bot it names: an entry with any id not of the
-// store's own shape is dropped and logged once, and every helper that
-// deletes by a bot or conversation id refuses one that could name a parent.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// server delete more than the bot it names: an entry with any id not in the
+// store's form (lower case) is dropped and counted in one line, ids are
+// compared without regard to case (one folder for both on macOS and Windows),
+// a file over its cap is left alone, and every helper that deletes by a bot or
+// conversation id refuses one that could name a parent.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
-import { DATA_DIR, EVENTS_DIR } from "../config.ts";
+import { DATA_DIR, EVENTS_DIR, NATIVE_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { journalFile } from "../memory/memory-journal.ts";
 import * as mdb from "../messages/message-db.ts";
 import { Store, type BotRecord } from "../store.ts";
 import { UnsafeIdPathError } from "../store-id.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
-import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
+import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
 import { botFolder, BOTS_DIR, removeBotFolder } from "./bot-folder.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const HOSTILE_IDS = ["", ".", "..", "a/b", "../keep", "/abs", "a\\b", "a\0b"];
+/** What was said about bot-deletions.json. */
+const fileLines = (warn: MockInstance<typeof console.warn>) => warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("bot-deletions.json"));
 
 /** A file in each place a bot's deletion removes from, and at the top of the data folder. */
 function sentinel(path: string): string {
@@ -114,13 +118,85 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     expect(existsSync(WORKSPACES_DIR)).toBe(true);
     expect(existsSync(BOTS_DIR)).toBe(true);
     expect(pendingBotDeletions()).toEqual([]);
-    // one line per dropped entry, never its ids
-    const dropped = warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("bot-deletions.json: entry"));
-    expect(dropped).toHaveLength(17);
-    expect(dropped.join("\n")).not.toContain(outside);
-    // dropped from the file, logged once: a second pass has nothing to say
+    // one line counts the dropped entries, never their ids
+    const dropped = fileLines(warn);
+    expect(dropped).toEqual([expect.stringContaining("17 of 20 entries dropped")]);
+    expect(dropped[0]).not.toContain(outside);
+    // dropped from the file: a second pass has nothing to say
     expect(await new Store(selection).resumeBotDeletions()).toBe(0);
-    expect(warn.mock.calls.filter((call) => String(call[0]).includes("bot-deletions.json"))).toHaveLength(17);
+    expect(fileLines(warn)).toHaveLength(1);
+  });
+
+  it("acts on no entry naming a live bot or its conversation in capitals, nor on a bot whose own ids are in capitals", async () => {
+    const store = new Store(selection);
+    const live = store.createBot({ name: "Live" });
+    const shouting = store.createBot({ name: "Shouting" });
+    const gone = store.createBot({ name: "Gone" });
+    // bots.json edited by hand: one bot's ids in capitals, and the gone bot left it before a stop
+    const internals = store as unknown as { bots: BotRecord[]; saveBots(bots?: BotRecord[]): void };
+    const upper = { id: shouting.id.toUpperCase(), threadId: shouting.threadId.toUpperCase() };
+    internals.saveBots(internals.bots.filter((bot) => bot.id !== gone.id).map((bot) => bot.id !== shouting.id ? bot
+      : { ...bot, ...upper, tasks: bot.tasks!.map((task) => ({ ...task, threadId: upper.threadId })) }));
+    // where a file system that ignores case has the files of each (seven paths a bot and its conversation keep)
+    const ownPaths = (botId: string, threadId: string) => [
+      sentinel(join(workspaceDir(botId), "notes.md")),
+      sentinel(join(botFolder(botId), "keep.txt")),
+      sentinel(join(DATA_DIR, "skill-state", botId, "keep.json")),
+      sentinel(journalFile(botId)),
+      sentinel(join(EVENTS_DIR, `${threadId}.ndjson`)),
+      sentinel(join(NATIVE_DIR, `${threadId}.ndjson`)),
+      sentinel(join(DATA_DIR, `messages-${threadId}.json`)),
+    ];
+    const keep = [...ownPaths(live.id, live.threadId), ...ownPaths(upper.id, upper.threadId)];
+    const liveLines = store.messagesFor(live.threadId).length;
+    expect(liveLines).toBeGreaterThan(0);
+    writeFileSync(join(DATA_DIR, "bot-deletions.json"), JSON.stringify([
+      // the review's case: a live bot's id and its conversation's, in capitals
+      { botId: live.id.toUpperCase(), threadIds: [live.threadId.toUpperCase()] },
+      // a mark in the store's form for the bot whose record is in capitals
+      { botId: shouting.id, threadIds: [shouting.threadId] },
+      // the gone bot, listing that bot's conversation in the store's form
+      { botId: gone.id, threadIds: [gone.threadId, shouting.threadId] },
+    ]));
+
+    const restarted = new Store(selection);
+    expect(restarted.bot(upper.id)).not.toBeNull();
+    const erase = vi.spyOn(restarted as unknown as { deleteThreadRecords(threadIds: readonly string[]): void }, "deleteThreadRecords");
+    // only the gone bot is finished, with its own conversation only
+    expect(await restarted.resumeBotDeletions()).toBe(1);
+    expect(erase.mock.calls.flatMap(([threadIds]) => threadIds)).toEqual([gone.threadId]);
+    for (const path of keep) expect(existsSync(path), path).toBe(true);
+    expect(restarted.messagesFor(live.threadId)).toHaveLength(liveLines);
+    expect(restarted.bot(live.id)).not.toBeNull();
+    expect(restarted.messagesFor(gone.threadId)).toEqual([]);
+    expect(pendingBotDeletions()).toEqual([]);
+    expect(fileLines(warn)).toEqual([expect.stringContaining("1 of 3 entries dropped (1: a bot id that is not a store id)")]);
+  });
+
+  it("reads a large file fast, acts on none over its cap, and counts what it drops in one line", async () => {
+    const file = join(DATA_DIR, "bot-deletions.json");
+    // 40,000 marks, as many bots
+    writeFileSync(file, JSON.stringify(Array.from({ length: 40_000 }, (_, i) => ({ botId: `gone-${i}`, threadIds: [`t-${i}`] }))));
+    const started = performance.now();
+    expect(pendingBotDeletions()).toHaveLength(40_000);
+    expect(performance.now() - started).toBeLessThan(100);
+
+    // a file over the cap: left as it is, said once, nothing resumed from it
+    const big = JSON.stringify([{ botId: "gone-a", threadIds: ["ta-1"] }]).padEnd(PENDING_FILE_CAP + 1, " ");
+    writeFileSync(file, big);
+    const erase = vi.fn();
+    expect(pendingBotDeletions()).toEqual([]);
+    expect(await resumeBotDeletions(() => [], () => [], erase, () => {})).toBe(0);
+    expect(erase).not.toHaveBeenCalled();
+    expect(readFileSync(file, "utf8")).toBe(big);
+    expect(fileLines(warn)).toEqual([expect.stringContaining("over 4 MiB")]);
+
+    // 100,000 entries dropped: one line
+    writeFileSync(file, JSON.stringify(Array.from({ length: 100_000 }, (_, i) => i % 2 ? null : { botId: `../b-${i}`, threadIds: [] })));
+    expect(pendingBotDeletions()).toEqual([]);
+    expect(fileLines(warn)).toHaveLength(2);
+    expect(fileLines(warn)[1]).toContain("100000 of 100000 entries dropped (50000: a bot id that is not a store id; 50000: not an entry)");
+    expect(existsSync(file)).toBe(false);
   });
 
   it("refuses, in every helper that deletes by id, an id that could name a parent folder", async () => {
@@ -144,22 +220,40 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
       expect(() => mdb.deleteThreads([live.threadId, id])).toThrow(UnsafeIdPathError);
     }
     expect(erase).not.toHaveBeenCalled();
-    // a bot whose record names such a conversation (bots.json edited by hand)
-    const internals = store as unknown as { bots: BotRecord[]; saveBots(): void };
-    const odd = store.createBot({ name: "Odd" });
-    internals.bots.find((bot) => bot.id === odd.id)!.tasks!.push({ ...odd.tasks![0]!, threadId: "../keep" });
-    internals.saveBots();
-    expect(() => store.deleteBot(odd.id)).toThrow(UnsafeIdPathError);
     for (const path of keep) expect(existsSync(path), path).toBe(true);
     expect(store.messagesFor(live.threadId).length).toBeGreaterThan(0);
-    expect(store.messagesFor(odd.threadId).length).toBeGreaterThan(0);
+  });
+
+  it("refuses whole a bot whose record names an id not in the store's form: still listed, nothing removed, the id named", () => {
+    const store = new Store(selection);
+    const internals = store as unknown as { bots: BotRecord[]; saveBots(): void };
+    // bots.json edited by hand: a conversation id that could name a parent, one in capitals; a bot id in capitals
+    for (const [field, odd] of [["threadId", "../keep"], ["threadId", "Upper-Case"], ["id", "UPPER-BOT"]] as const) {
+      const bot = store.createBot({ name: `Odd ${odd}` });
+      const record = internals.bots.find((candidate) => candidate.id === bot.id)!;
+      if (field === "id") record.id = odd;
+      else record.tasks!.push({ ...bot.tasks![0]!, threadId: odd });
+      internals.saveBots();
+      const own = sentinel(join(workspaceDir(record.id), "notes.md"));
+      const lines = store.messagesFor(bot.threadId).length;
+      expect(lines).toBeGreaterThan(0);
+      const named = field === "id" ? `Bot ${JSON.stringify(odd)} was not deleted` : `its conversation id ${JSON.stringify(odd)}`;
+      expect(() => store.deleteBot(record.id)).toThrow(named);
+      expect(() => store.deleteBotInSlices(record.id)).toThrow(named);
+      // still listed, now and after a start; no mark; nothing of it removed
+      expect(store.bot(record.id)).not.toBeNull();
+      expect(new Store(selection).bot(record.id)).not.toBeNull();
+      expect(existsSync(join(DATA_DIR, "bot-deletions.json"))).toBe(false);
+      expect(existsSync(own)).toBe(true);
+      expect(store.messagesFor(bot.threadId)).toHaveLength(lines);
+    }
   });
 
   it("goes on with the next entry when one fails, with one line for the one that failed", async () => {
     notePendingBotDeletion("gone-a", ["ta-1", "ta-2"]);
     notePendingBotDeletion("gone-b", ["tb-1"]);
     const told: string[] = [];
-    const finished = await resumeBotDeletions(() => false, () => new Set(), (threadIds) => {
+    const finished = await resumeBotDeletions(() => [], () => [], (threadIds) => {
       if (threadIds.includes("ta-1")) throw new Error("the disk went away");
     }, (botId) => told.push(botId));
     expect(finished).toBe(1);

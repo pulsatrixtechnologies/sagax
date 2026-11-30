@@ -2911,10 +2911,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
   }
   private readonly eraseConversations: EraseConversations = (threadIds, sendReceipts) => this.deleteThreadRecords(threadIds, undefined, sendReceipts);
 
-  /** #5949: finish the bot deletions a stop interrupted (bot.deleted said for each), never for a bot or room there now. */
+  /** #5949: finish the bot deletions a stop interrupted (bot.deleted said for each), never for a bot or room there now, ids compared without case. */
   resumeBotDeletions(): Promise<number> {
-    const live = () => new Set([...this.bots, ...this.groups].flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]));
-    return resumeBotDeletions((id) => Boolean(this.bot(id) || this.group(id)), live, this.eraseConversations, (botId) => this.botDeleted(botId, []));
+    const owners = () => [...this.bots, ...this.groups], live = () => owners().flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]);
+    return resumeBotDeletions(() => owners().map((owner) => owner.id), live, this.eraseConversations, (botId) => this.botDeleted(botId, []));
   }
 
   private botDeleted(id: string, rooms: readonly GroupRecord[]) {
@@ -2936,8 +2936,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     const threadIds = [...new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])]; // every task's, not just the open one
-    // Persist removal and the review receipt before deleting conversation or
-    // workspace data. A failed save must leave the bot recoverable in place.
+    // The mark first: it refuses the bot whole, still listed, if an id is not a store id. Then removal and the
+    // review receipt, before any conversation or workspace data goes. A failed save leaves the bot in place.
     notePendingBotDeletion(id, threadIds);
     try { this.saveBots(nextBots); } catch (error) { clearPendingBotDeletion(id); throw error; }
     this.bots = nextBots;

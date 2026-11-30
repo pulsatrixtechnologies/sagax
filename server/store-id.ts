@@ -4,7 +4,11 @@
 // newId() makes a UUID; an imported bot keeps its own id of letters, digits,
 // "_" and "-" (server/workspace-backup.ts checks a roster the same way). A
 // file the server reads back and acts on by itself (bot-deletions.json) is
-// held to this shape before any of its ids is used.
+// held to the store's canonical form before any of its ids is used.
+//
+// On a file system that ignores case (macOS, Windows) "ABC" and "abc" name one
+// folder: wherever an id decides what is deleted, ids are compared without
+// regard to case (storeIdKey).
 import { dirname, resolve } from "node:path";
 
 /** A store id: letters, digits, "_" and "-", 1 to 128 of them. */
@@ -14,9 +18,18 @@ export function isStoreId(value: unknown): value is string {
   return typeof value === "string" && STORE_ID.test(value);
 }
 
+/** A store id in the form the store makes it: newId() is crypto.randomUUID()
+ * (server/contracts.ts), lower case, so no capital letter. */
+export function isCanonicalStoreId(value: unknown): value is string {
+  return isStoreId(value) && value === value.toLowerCase();
+}
+
+/** What two ids are compared by where a folder is at stake: case ignored. */
+export const storeIdKey = (id: string): string => id.toLowerCase();
+
 export class UnsafeIdPathError extends Error {
-  constructor() {
-    super("Refused to delete by an id that could name a parent folder.");
+  constructor(message = "Refused to delete by an id that could name a parent folder.") {
+    super(message);
     this.name = "UnsafeIdPathError";
   }
 }

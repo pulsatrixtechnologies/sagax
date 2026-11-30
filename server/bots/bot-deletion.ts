@@ -20,11 +20,15 @@
 // gone does nothing.
 //
 // That file is read back and acted on with no one asking, and its ids name
-// folders that are removed whole. Every id in it must have the store's own
-// shape or its entry is dropped, logged once and never acted on; and every
-// path removed here is checked to be one entry inside its own folder
-// (server/store-id.ts), whoever asked.
-import { readFileSync, rmSync } from "node:fs";
+// folders that are removed whole. A file over PENDING_FILE_CAP is left as it
+// is and nothing is resumed from it. Every id in it must be in the store's
+// canonical form (lower case, as newId() makes it) or its entry is dropped,
+// counted in one line and never acted on; a bot is refused whole before its
+// mark is written if one of its ids is not. Ids of the bots, rooms and
+// conversations there now are compared without regard to case, as macOS and
+// Windows compare folder names. Every path removed here is checked to be one
+// entry inside its own folder (server/store-id.ts), whoever asked.
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
@@ -34,7 +38,7 @@ import { conversationSendReceipts, forgetConversationSendReceipts } from "../com
 import { DATA_DIR } from "../config.ts";
 import { deleteBotMemoryFiles } from "../messages/message-db.ts";
 import { forgetBotMemoryJournal, journalFile, JOURNAL_DIR } from "../memory/memory-journal.ts";
-import { idPathInside, isOneSegment, isStoreId, UnsafeIdPathError } from "../store-id.ts";
+import { idPathInside, isCanonicalStoreId, isOneSegment, storeIdKey, UnsafeIdPathError } from "../store-id.ts";
 import { forgetToolKeep } from "../tools/tool-keep.ts";
 import { forgetWorkspaceUsage } from "../workspace/workspace-usage.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
@@ -45,6 +49,10 @@ export const SLICE_BUDGET_MS = 40;
 const FIRST_SLICE = 1;
 const MAX_SLICE = 256;
 const SKILL_STATE_DIR = () => join(DATA_DIR, "skill-state");
+/** The largest bot-deletions.json read: a mark lists every conversation of
+ * its bot, about 40 bytes each, so 4 MiB holds some 100,000. A larger file is
+ * left as it is, said once, and nothing is resumed from it. */
+export const PENDING_FILE_CAP = 4 * 1024 * 1024;
 
 export interface PendingBotDeletion {
   botId: string;
@@ -72,17 +80,23 @@ function pendingEntry(value: unknown): PendingBotDeletion | string {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "not an entry";
   const { botId, threadIds, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length) return "a field it never has";
-  if (!isStoreId(botId)) return "a bot id that is not a store id";
-  if (!Array.isArray(threadIds) || !threadIds.every(isStoreId)) return "a conversation id that is not a store id";
+  if (!isCanonicalStoreId(botId)) return "a bot id that is not a store id";
+  if (!Array.isArray(threadIds) || !threadIds.every(isCanonicalStoreId)) return "a conversation id that is not a store id";
   return { botId, threadIds: [...new Set(threadIds)] };
 }
 
-/** The marks on disk. An entry with any id not of the store's shape, or a
- * second one for the same bot, is dropped from the file and logged once:
- * nothing is erased for it. */
+/** The marks on disk. An entry with any id not in the store's canonical form,
+ * or a second one for the same bot, is dropped from the file: nothing is
+ * erased for it, and one line counts what was dropped. */
 export function pendingBotDeletions(): PendingBotDeletion[] {
   let raw: unknown;
-  try { raw = JSON.parse(readFileSync(journal(), "utf8")); } catch (error) {
+  try {
+    if (statSync(journal()).size > PENDING_FILE_CAP) {
+      tellOnce("too big", `[bots] bot-deletions.json is over ${PENDING_FILE_CAP / 1024 / 1024} MiB: nothing is resumed from it, and it is left as it is`);
+      return [];
+    }
+    raw = JSON.parse(readFileSync(journal(), "utf8"));
+  } catch (error) {
     if ((error as { code?: unknown } | null)?.code !== "ENOENT") tellOnce("unreadable", "[bots] bot-deletions.json could not be read: nothing is resumed from it");
     return [];
   }
@@ -91,13 +105,19 @@ export function pendingBotDeletions(): PendingBotDeletion[] {
     return [];
   }
   const kept: PendingBotDeletion[] = [];
-  raw.forEach((value: unknown, index) => {
+  const bots = new Set<string>();
+  const dropped = new Map<string, number>();
+  const drop = (why: string) => dropped.set(why, (dropped.get(why) ?? 0) + 1);
+  for (const value of raw as unknown[]) {
     const entry = pendingEntry(value);
-    const why = typeof entry === "string" ? entry : kept.some((other) => other.botId === entry.botId) ? "a second entry for the same bot" : null;
-    if (why === null) kept.push(entry as PendingBotDeletion);
-    else tellOnce(`${why}\u0000${JSON.stringify(value)?.slice(0, 512)}`, `[bots] bot-deletions.json: entry ${index} dropped (${why}); nothing is erased for it`);
-  });
-  if (kept.length < raw.length) {
+    if (typeof entry === "string") drop(entry);
+    else if (bots.has(entry.botId)) drop("a second entry for the same bot");
+    else { bots.add(entry.botId); kept.push(entry); }
+  }
+  if (dropped.size) {
+    const why = [...dropped].map(([reason, count]) => `${count}: ${reason}`).join("; ");
+    const line = `[bots] bot-deletions.json: ${raw.length - kept.length} of ${raw.length} entries dropped (${why}); nothing is erased for them`;
+    tellOnce(line, line);
     try { writePending(kept); } catch { /* left out of every pass all the same */ }
   }
   return kept;
@@ -108,8 +128,16 @@ function writePending(entries: readonly PendingBotDeletion[]): void {
   else rmSync(journal(), { force: true });
 }
 
-/** On disk before the bot leaves bots.json: what is left to erase if the process stops. */
+/** On disk before the bot leaves bots.json: what is left to erase if the
+ * process stops. A bot with an id, its own or a conversation's, not in the
+ * store's canonical form (bots.json edited by hand) is refused whole here,
+ * before its mark and its removal: read back, its mark would be dropped, and
+ * its erasure would stop once the bot had left the list. */
 export function notePendingBotDeletion(botId: string, threadIds: readonly string[]): void {
+  const odd = [botId, ...threadIds].find((id) => !isCanonicalStoreId(id));
+  if (odd !== undefined) {
+    throw new UnsafeIdPathError(`Bot ${JSON.stringify(botId)} was not deleted and nothing of it was removed: ${odd === botId ? "its id" : `its conversation id ${JSON.stringify(odd)}`} is not a store id (lower-case letters, digits, "_" and "-").`);
+  }
   writePending([...pendingBotDeletions().filter((entry) => entry.botId !== botId), { botId, threadIds: [...threadIds] }]);
 }
 
@@ -207,21 +235,24 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
   }
 }
 
-/** Finish the deletions a stop interrupted, one bot at a time. `stillThere`:
- * a bot or room of that id is there now, so the mark is dropped and nothing
- * goes. `live`: every conversation a bot or room holds now, never erased.
- * `erased`: told of each bot finished, as a deletion that ran to its end
- * tells. One entry that fails is logged and the next ones still run. */
-export async function resumeBotDeletions(stillThere: (botId: string) => boolean, live: () => ReadonlySet<string>,
+/** Finish the deletions a stop interrupted, one bot at a time. `owners`: the
+ * ids of the bots and rooms there now; a mark for one of them is dropped and
+ * nothing goes. `live`: every conversation a bot or room holds now, never
+ * erased. Both are compared without regard to case: where case is ignored, a
+ * mark for "abc" would remove the folders of a bot "ABC". `erased`: told of
+ * each bot finished, as a deletion that ran to its end tells. One entry that
+ * fails is logged and the next ones still run. */
+export async function resumeBotDeletions(owners: () => Iterable<string>, live: () => Iterable<string>,
   eraseThreads: EraseConversations, erased: (botId: string) => void): Promise<number> {
+  const keys = (ids: Iterable<string>) => new Set(Array.from(ids, storeIdKey));
   let finished = 0;
   for (const entry of pendingBotDeletions()) {
     if (erasing.has(entry.botId)) continue;
     try {
-      // the deletion never reached bots.json: nothing of the bot goes
-      if (stillThere(entry.botId)) { clearPendingBotDeletion(entry.botId); continue; }
-      const held = live();
-      await eraseRemovedBot(entry.botId, entry.threadIds.filter((threadId) => !held.has(threadId)), eraseThreads);
+      // the deletion never reached bots.json, or a bot or room shares its folders: nothing of the bot goes
+      if (keys(owners()).has(storeIdKey(entry.botId))) { clearPendingBotDeletion(entry.botId); continue; }
+      const held = keys(live());
+      await eraseRemovedBot(entry.botId, entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId))), eraseThreads);
       erased(entry.botId);
       finished += 1;
     } catch (error) {

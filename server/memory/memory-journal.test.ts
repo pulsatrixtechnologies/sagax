@@ -9,12 +9,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   BEFORE_CAP,
+  DEFAULT_JOURNAL_MAX_BYTES,
   DIFF_CAP,
   JOURNAL_DIR,
   beginMemoryTurn,
   endMemoryTurn,
   flushMemoryJournal,
   journalFile,
+  journalMaxBytes,
   journalMemoryDelete,
   journalMemoryWrite,
   journalTurnWrite,
@@ -23,6 +25,7 @@ import {
   recordMemoryChange,
   resetMemoryJournalState,
   revertMemoryChange,
+  trimMemoryJournal,
   unifiedDiff,
 } from "./memory-journal.ts";
 import { MEMORY_INDEX, hashMemoryText, readMemoryDoc } from "./memory-store.ts";
@@ -216,6 +219,90 @@ describe("journalMemoryWrite / readMemoryJournal", () => {
     expect(readMemoryDoc(bot, "memory/a.md").text).toBe("one");
     expect(readMemoryJournal(bot, 10)).toEqual([]);
     rmSync(journalFile(bot), { recursive: true, force: true });
+  });
+});
+
+describe("the journal's byte cap", () => {
+  it("takes the cap from the environment, with a floor and no guessing", () => {
+    expect(journalMaxBytes({})).toBe(DEFAULT_JOURNAL_MAX_BYTES);
+    expect(journalMaxBytes({ SAGAX_MEMORY_JOURNAL_MAX_BYTES: "4096" })).toBe(4096);
+    expect(journalMaxBytes({ SAGAX_MEMORY_JOURNAL_MAX_BYTES: "1024" })).toBe(1024);
+    // under a kilobyte not even one row fits: the default beats a cap that
+    // would empty the journal on the next write
+    expect(journalMaxBytes({ SAGAX_MEMORY_JOURNAL_MAX_BYTES: "512" })).toBe(DEFAULT_JOURNAL_MAX_BYTES);
+    for (const junk of ["", "0", "-1", "8mb", "4096.5", " 4096", "4096 ", "1e6"]) {
+      expect(journalMaxBytes({ SAGAX_MEMORY_JOURNAL_MAX_BYTES: junk })).toBe(DEFAULT_JOURNAL_MAX_BYTES);
+    }
+  });
+
+  it("drops the oldest rows past the cap, and every row that stays still opens", async () => {
+    const bot = freshBot();
+    journalMemoryWrite(bot, "memory/a.md", "one\n", { actor: "person", via: "ui" });
+    for (let round = 2; round <= 7; round++) {
+      journalMemoryWrite(bot, "memory/a.md", `line ${round}\n`.repeat(60), { actor: "person", via: "ui" });
+    }
+    await flushMemoryJournal(bot);
+    const wholeJournal = () => {
+      const text = readFileSync(journalFile(bot), "utf8");
+      const lines = text.split("\n").filter(Boolean);
+      // a cut that landed inside a record would leave a line that is not JSON
+      for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
+      return lines;
+    };
+    expect(wholeJournal()).toHaveLength(7);
+    const rows = readMemoryJournal(bot, 10);
+    expect(rows.map((row) => row.path)).toEqual(Array(7).fill("memory/a.md"));
+    const file = journalFile(bot);
+    const size = statSync(file).size;
+    trimMemoryJournal(bot, Math.floor(size * 0.9));
+    const keptBytes = statSync(file).size;
+    expect(keptBytes).toBeLessThan(size);
+    expect(keptBytes).toBeLessThanOrEqual(Math.floor(Math.floor(size * 0.9) / 2));
+    // Windows has no POSIX mode bits: the rotation sets them, the platform reports 0666.
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+    const kept = readMemoryJournal(bot, 10);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(rows.length);
+    // the newest rows, in the same order, with their prior text intact: a row
+    // the rotation cut mid-record would open as nothing and simply be missing
+    expect(kept.map((row) => row.id)).toEqual(rows.slice(0, kept.length).map((row) => row.id));
+    expect(kept[0].before).toBe("line 6\n".repeat(60));
+    expect(kept.every((row) => row.before === null || /^one\n$|^(line \d+\n)+$/.test(row.before ?? ""))).toBe(true);
+    expect(wholeJournal().length).toBe(kept.length);
+  });
+
+  it("trims as it appends, so a bot that never sleeps cannot grow the journal without bound", async () => {
+    const bot = freshBot();
+    const saved = process.env.SAGAX_MEMORY_JOURNAL_MAX_BYTES;
+    process.env.SAGAX_MEMORY_JOURNAL_MAX_BYTES = "8192";
+    try {
+      for (let round = 0; round < 8; round++) {
+        journalMemoryWrite(bot, "memory/a.md", `body ${round}\n`.repeat(60), { actor: "person", via: "ui" });
+      }
+      await flushMemoryJournal(bot);
+    } finally {
+      if (saved === undefined) delete process.env.SAGAX_MEMORY_JOURNAL_MAX_BYTES;
+      else process.env.SAGAX_MEMORY_JOURNAL_MAX_BYTES = saved;
+    }
+    // the cap holds after the last write, not only after a sweep some later
+    // build remembers to run
+    expect(statSync(journalFile(bot)).size).toBeLessThanOrEqual(8192);
+    const rows = readMemoryJournal(bot, 20);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(8);
+    expect(rows[0].before).toBe("body 6\n".repeat(60));
+  });
+
+  it("leaves the journal as it was when one row is bigger than what the cap keeps", async () => {
+    const bot = freshBot();
+    recordMemoryChange(bot, { path: "memory/big.md", actor: "bot", via: "turn", before: "b".repeat(4_000), after: "small" });
+    await flushMemoryJournal(bot);
+    const file = journalFile(bot);
+    const size = statSync(file).size;
+    expect(size).toBeGreaterThan(1024);
+    trimMemoryJournal(bot, 1024);
+    expect(statSync(file).size).toBe(size);
+    expect(readMemoryJournal(bot, 10)).toHaveLength(1);
   });
 });
 

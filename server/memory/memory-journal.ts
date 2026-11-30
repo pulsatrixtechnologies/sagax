@@ -16,6 +16,10 @@
 // serialized per bot, fire-and-forget — a journal write must never take
 // down the change it records, and a turn must never fail because an audit
 // line did.
+//
+// Env: SAGAX_MEMORY_JOURNAL_MAX_BYTES (default 32 MiB, at least 1 KiB):
+// past this size the oldest rows go. The default keeps 16 MiB, twice what
+// one read opens, so nothing the history panel can reach is dropped.
 import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, mkdirSync, openSync, readSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -36,6 +40,7 @@ import {
 import { redactSecretsInText } from "../redact.ts";
 import { appendLog, LogReader, registerSealedLog, sealLogLine } from "../encryption/content-at-rest.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { capThreadLog } from "../threads/thread-log-rotation.ts";
 
 /** "upkeep" is the harness itself: background capture and the tidy-up
  * (server/memory/memory-upkeep.ts) for a bot with Memory upkeep switched on. */
@@ -76,6 +81,11 @@ export const DIFF_CAP = 8_000;
  * tools can make a memory file this large. */
 export const BEFORE_CAP = 512 * 1024;
 const MAX_JOURNAL_READ_BYTES = 8 * 1024 * 1024;
+/** Past this size the oldest rows go. The rotation keeps half the cap, 16
+ * MiB: twice what one read opens (MAX_JOURNAL_READ_BYTES), so the rows the
+ * history panel can reach are never the ones dropped. */
+export const DEFAULT_JOURNAL_MAX_BYTES = 32 * 1024 * 1024;
+const MIN_JOURNAL_MAX_BYTES = 1024;
 const MAX_ROWS = 500;
 /** Beyond this many line pairs the LCS table is not worth building; the
  * diff degrades to "everything removed, everything added". */
@@ -217,6 +227,27 @@ export function unifiedDiff(before: string, after: string, path: string, cap = D
 
 // ── the append-only file ──────────────────────────────────────────────
 
+/** The journal's byte cap: `SAGAX_MEMORY_JOURNAL_MAX_BYTES` when it is a
+ * whole number of at least 1 KiB, else DEFAULT_JOURNAL_MAX_BYTES. Anything
+ * else (a typo, a size with a unit on it, a value too small to hold a row)
+ * is ignored rather than guessed at. */
+export function journalMaxBytes(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.SAGAX_MEMORY_JOURNAL_MAX_BYTES;
+  if (!raw || !/^\d+$/.test(raw)) return DEFAULT_JOURNAL_MAX_BYTES;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= MIN_JOURNAL_MAX_BYTES ? value : DEFAULT_JOURNAL_MAX_BYTES;
+}
+
+/** Past `maxBytes` the oldest rows go, keeping the newest ones the read
+ * window can still reach. This is the rotation the thread tees already use
+ * (server/threads/thread-log-rotation.ts): it cuts on a record boundary,
+ * rewrites in place under another name, and never throws. Best effort on
+ * purpose: a rotation that cannot finish leaves the journal exactly as it
+ * was, and the row it follows was written already. */
+export function trimMemoryJournal(botId: string, maxBytes = journalMaxBytes()): void {
+  capThreadLog(journalFile(botId), maxBytes);
+}
+
 const writeQueues = new Map<string, Promise<void>>();
 
 function enqueue(botId: string, entry: MemoryJournalEntry): void {
@@ -226,6 +257,7 @@ function enqueue(botId: string, entry: MemoryJournalEntry): void {
       mkdirSync(JOURNAL_DIR, { recursive: true, mode: 0o700 });
       const file = journalFile(botId);
       await appendLog(file, `${sealLogLine(file, entry as unknown as Record<string, unknown>)}\n`, { mode: 0o600 });
+      trimMemoryJournal(botId);
     })
     .catch((error: unknown) => {
       // fire-and-forget: the change this row records already happened

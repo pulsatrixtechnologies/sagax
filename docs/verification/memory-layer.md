@@ -45,7 +45,12 @@ malformed organization output and deferred moves, Unicode topic names, and
 stopping upkeep writes when its switch changes during a model call. Search
 checks use actual index results for signed-number/symbol false matches and
 historical files crowding out current topics. A failed topic write leaves its
-notes in the notebook; retrying completes only the remaining moves.
+notes in the notebook; retrying completes only the remaining moves. The
+journal's byte cap comes from `SAGAX_MEMORY_JOURNAL_MAX_BYTES` (floor 1 KiB,
+anything unreadable left at the default): the oldest rows go past it, every row
+that stays opens with its earlier text intact, the trim rides with each append
+rather than waiting for a sweep, and a journal whose single row is larger than
+what the cap keeps is left exactly as it was.
 
 ## Not proven here
 

@@ -365,6 +365,12 @@ the panel, the bot's during a task, an import, an undo — in
 workspace on purpose: the bot's file tools point at the workspace, and a
 record the bot could edit would not be a record.
 
+The file has a size cap, checked each time a row is written: past
+`SAGAX_MEMORY_JOURNAL_MAX_BYTES` (32 MiB by default, at least 1 KiB) it is
+rewritten with only its newest rows, half of the cap. A read opens the newest
+8 MiB at most, so what falls off is history the panel could not have reached
+anyway; **Undo** on a row that went answers that the change is gone.
+
 Each row says who (bot, person, or import), how (in Settings, during a task,
 from which chat, changed outside the app, undo), which file, when, the
 before/after hashes, a short diff, and the full earlier text so **Undo** can put

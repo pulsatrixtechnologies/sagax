@@ -13,7 +13,8 @@ async function stopBotForEmergencyApprovalDowngrade(botId: string) {
   for (const task of host.store.tasks(botId)) {
     if (task.approvalOwn !== undefined) host.store.patchTask(botId, task.threadId, { approvalOwn: undefined });
   }
-  const directStop = host.interruptAllDirectThreads(botId);
+  // M-20261129-059: each stopped conversation says why
+  const directStop = host.interruptAllDirectThreads(botId, "This turn stopped: the bot's approval was reset to Ask while it ran. Send your message again.");
 
   const routineRun = host.routines?.activeBotRunForBot(bot.id);
   if (routineRun) {

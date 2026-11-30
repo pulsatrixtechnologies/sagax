@@ -9,7 +9,7 @@ import {
   AGENT_SETTINGS_FIELDS, AGENT_TOOL_NAMES, AGENT_TOOL_POLICY, agentPromptWithFiles, AWAIT_RECOMMENDED_WAIT_MS, AWAIT_REVIEW_WAIT_MS, AWAIT_TIMEOUT_MS_DEFAULT, AWAIT_TIMEOUT_MS_MAX, COLD_PAGE_SIZE, createAgentApi, ENTRY_TEXT_MAX, decodeCursor, encodeCursor, FIND_LIMIT_MAX,
   HANDLE_TTL_MS, matchScore, SEND_FILES_MAX, SEND_RECEIPT_TTL_MS, signHandle, signTurnHandle, turnLabel, verifyHandle,
   formatEngineCandidates, partitionAgentSettings, plainFieldRefusalReason, resolveEngineInstance,
-  routeRefusal,
+  routeRefusal, TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR,
   type AgentApiDeps, type AgentCaller, type CreateAgentInput, type AgentModelChoice, type AgentModelSummary, type AgentRoutinePatch, type AgentScope, type AgentSettingsResult, type AgentSummary, type AuditEntry, type FileInput, type SendReceipt, type StoredMessage, type TurnState,
 } from "./agent-api.ts";
 import { PRIORITY_DOWNGRADED_NOTE, resetPriorityWakeForTests, type PriorityDelivery } from "./proactive/priority-wake.ts";
@@ -1043,7 +1043,7 @@ describe("send_prompt / await_turn", () => {
     expect(r.body).toMatchObject({ finished: true, status: "finished", reply: "echo: 2+2?" });
     const silent = world({ reply: () => "" });
     const s = await silent.api.call(bot("bot-x"), "send_prompt", { agent_id: "bot-a", prompt: "be quiet", mode: "blocking" });
-    expect(s.body).toMatchObject({ finished: true, reply: "", note: "The turn finished without text." });
+    expect(s.body).toMatchObject({ finished: true, reply: "", note: TURN_SAID_NOTHING_NOTE });
   });
 
   it("blocking past timeout_ms answers still_working with the handle; await_turn resumes without re-sending", async () => {
@@ -2046,6 +2046,40 @@ describe("await_turn and a turn that failed (#3008)", () => {
     const r = await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 5_000 });
     expect(r.body).toMatchObject({ finished: true, status: "failed", reply: "", error: ENGINE_EXITED_SENTENCE });
     expect(String(r.body.error)).not.toContain("ENOENT");
+  });
+
+  // M-20261129-059 (2026-11-29): a Works on change stopped a bot's turn
+  // while its server environment woke; the stop's failed-turn row is the
+  // answer's reason, never "finished without text".
+  it("a turn the server stopped for a settings change answers status failed with that reason", async () => {
+    const cause = "This turn stopped: the bot's Works on changed from This computer to Off while it ran. Send your message again.";
+    const w = world({ replyAfterPolls: 1, replyRows: () => [{ role: "bot", kind: "activity", text: "", tool: { ...failedTurnTool(cause), ok: false } }] });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "run the status", mode: "async" });
+    const r = await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 5_000 });
+    expect(r.body).toMatchObject({ finished: true, status: "failed", reply: "", error: cause });
+    expect(String(r.body.note)).toContain("see error");
+    expect(String(r.body.note)).not.toContain("answered nothing");
+  });
+
+  it("a turn a Stop ended before its answer says so: interrupted, reason stopped, never an empty finish", async () => {
+    const w = world({ replyAfterPolls: 1, replyRows: () => [{ role: "bot", kind: "activity", text: "", tool: { name: "stopped: Stopped", ok: true } }] });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "hi", mode: "async" });
+    const r = await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 5_000 });
+    expect(r.body).toMatchObject({ finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "stopped", reply: "", error: TURN_STOPPED_ERROR });
+    expect(String(r.body.note)).toContain("Stop");
+  });
+
+  it("words before a Stop are the reply: the turn finished", async () => {
+    const w = world({ replyAfterPolls: 1, replyRows: () => [
+      { role: "bot", kind: "text", text: "Partial answer." },
+      { role: "bot", kind: "activity", text: "", tool: { name: "stopped: Stopped", ok: true } },
+    ] });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "hi", mode: "async" });
+    const r = await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 5_000 });
+    expect(r.body).toMatchObject({ finished: true, status: "finished", reply: "Partial answer." });
   });
 
   it("words after the failed row win: the turn finished", async () => {

@@ -19773,6 +19773,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get turnReplyRepeats() { return turnReplyRepeats; },
   get turnResourceOwners() { return turnResourceOwners; },
   get turnRoutineLineage() { return turnRoutineLineage; },
+  get turnStops() { return turnStops; },
   get turnRunByThread() { return turnRunByThread; },
   get turnSelection() { return turnSelection; },
   get turnSlotFor() { return turnSlotFor; },

@@ -2,6 +2,7 @@ import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/eng
 import type { ModelHealth } from "./agent-model-health.ts";
 import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
 import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shared/failed-turn.ts";
+import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
@@ -776,8 +777,9 @@ export interface TurnResult {
   interrupted?: boolean;
   resumed?: boolean;
   /** #3530: what interrupted it: a server restart (#3217), a usage limit no
-   * engine could answer under, or an engine out of credit. */
-  reason?: "restart" | "usage_limit" | "credits";
+   * engine could answer under, an engine out of credit, or a Stop that ended
+   * it before its answer (M-20261129-059). */
+  reason?: "restart" | "usage_limit" | "credits" | "stopped";
   /** #3530: reason usage_limit: when the limit resets (ISO 8601, UTC). Held
    * (finished false), the server sends the message again then by itself. */
   resets_at?: string;
@@ -793,6 +795,14 @@ export interface TurnResult {
   approval?: Record<string, unknown> & { id: string; threadId: string };
   approvals?: Array<Record<string, unknown> & { id: string; threadId: string }>;
 }
+
+/** M-20261129-059: why a turn a Stop ended before its answer ended (reason stopped). */
+export const TURN_STOPPED_ERROR = "This turn was stopped (Stop) before it answered.";
+/** M-20261129-059: a finished turn with no words and nothing in its
+ * conversation saying why (the server writes a failed-turn row for a turn
+ * that ends silent, server/turns/silent-turn.ts, so this is a turn whose
+ * engine chose to answer nothing). */
+export const TURN_SAID_NOTHING_NOTE = "The agent answered nothing in this turn and no error was recorded. Read the conversation (sagax_thread) before sending the prompt again.";
 
 /** #2922: a card a little older than the handle (the prompt line's own
  * clock) is still this turn's, like turnAnchorIndex's tolerance. */
@@ -1186,9 +1196,9 @@ function turnFailureWords(cause: string): string {
  * text, the words after the turn's last tool call. */
 type TurnRestart = "pending" | "resumed" | "not_resumed" | null;
 
-function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; sawAnchor: boolean; failed: string | null; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
+function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; sawAnchor: boolean; failed: string | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
   const start = turnAnchorIndex(messages, anchor);
-  if (start < 0) return { reply: "", sawAnchor: false, failed: null, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
+  if (start < 0) return { reply: "", sawAnchor: false, failed: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
   // #3217: a server restart cut this turn: "pending" from the stop's note
   // (or the resuming step) until the resumed turn's words ("resumed") or a
   // row saying it did not resume ("not_resumed"). The words written before
@@ -1200,6 +1210,9 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   // #3008: the turn's last word is a failed-turn row (the engine died, a
   // provider refused): the turn failed, even with words before it.
   let failed: string | null = null;
+  // M-20261129-059: the turn's last word is a Stopped row (a Stop): it ended
+  // without its answer for that reason, never "finished without text".
+  let stopped = false;
   // #3007: an answered question card this turn has not answered yet: the
   // person's line still to come ("answer", a late question) or the bot's
   // words after it ("text"). Until then the turn is not finished.
@@ -1256,6 +1269,7 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
       }
       if (run.length) lastRun = run;
       run = [];
+      if (typeof message.tool?.name === "string" && isStoppedTurnName(message.tool.name)) stopped = true;
       const cause = message.tool?.ok === false && typeof message.tool.name === "string" ? failedTurnCause(message.tool.name) : null;
       if (cause !== null) {
         failed = cause;
@@ -1273,6 +1287,7 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
     if (said) {
       run.push(said);
       failed = null;
+      stopped = false;
       if (restart !== null) restart = "resumed";
       if (followUp === "text") followUp = null;
     }
@@ -1284,6 +1299,7 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
     reply: clipEntry(joined, REPLY_MAX_CHARS),
     sawAnchor: true,
     failed: failed === null ? null : turnFailureWords(serverLineIn(language, failed)),
+    stopped: stopped && !joined,
     followUp,
     answerNotStartedAt: followUp === "text" ? answerNotStartedAt : null,
     restart,
@@ -2483,7 +2499,7 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
         // raises right after its words lands between two polls. With no
         // time left for that look (timeout_ms 0), the reply is the answer.
         const lastLook = Boolean(signal?.aborted) || now() + POLL_MS > deadline;
-        if (((read.reply || read.failed !== null) && (idleLooks >= 2 || lastLook)) || idleLooks >= IDLE_LOOKS_DONE) {
+        if (((read.reply || read.failed !== null || read.stopped) && (idleLooks >= 2 || lastLook)) || idleLooks >= IDLE_LOOKS_DONE) {
           // the reply is collected: an AI client's conversation leaves the
           // person's list (server/threads/background-sweep.ts)
           deps.collected?.(body.a, body.t);
@@ -2497,6 +2513,11 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
           // "finished" with an empty reply.
           if (read.failed !== null) {
             return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "failed", reply: read.reply, error: read.failed };
+          }
+          // M-20261129-059: a turn a Stop ended before it answered says so
+          if (read.stopped) {
+            return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "stopped", reply: "",
+              error: TURN_STOPPED_ERROR };
           }
           return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "finished", reply: read.reply,
             ...(read.restart === "resumed" ? { interrupted: true, resumed: true } : {}) };
@@ -2541,8 +2562,12 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
             ? "No engine answered this turn: out of credit (see error). Nothing sends it again: tell the person (add credit or pick another engine)."
             : result.reason === "usage_limit"
             ? `No engine answered this turn under its usage limits (see error) and nothing sends it again. Tell the person; send the prompt again${result.resets_at ? " after resets_at" : " later"} only if they still want it.`
+            : result.reason === "stopped"
+            ? "A Stop ended this turn before it answered (see error) and nothing sends it again. Send the prompt again only if the person still wants it."
             : "A server restart cut this turn and it did not resume (see error). Tell the person; send the prompt again only if they still want it." }
-        : result.reply ? {} : { note: "The turn finished without text." })
+        : result.status === "failed"
+        ? { note: "The turn ended without its answer (see error). Tell the person; send the prompt again only if they still want it." }
+        : result.reply ? {} : { note: TURN_SAID_NOTHING_NOTE })
       : {
           next: result.status === "interrupted" && result.reason === "usage_limit"
             ? "No engine answered this turn under its usage limits (see error); the server sends this message again by itself after resets_at. Call await_turn again with this handle after that time (wait_cursor as cursor). Never send the prompt again."

@@ -5,6 +5,7 @@ import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { historyWriterOf } from "../history-writer.ts";
 import type { SoulSorter, SoulWriteMode } from "../bots/soul-sort.ts";
 import { soulSortSaysSomething, type SoulSortReport } from "../../shared/soul-sort.ts";
+import { worksOnStoppedTurnCause, worksOnTakesThisComputer } from "../surface.ts";
 
 export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): Promise<void> {
   const {
@@ -75,8 +76,10 @@ export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): 
     }
     console.warn(`bot ${m[1]}: ${loosened.join(", ")} loosened by ${env.requestSource(env.req)} through the local API with no paired session`);
   }
-  if (existingBot?.computer === "local" && computerSpecified && requestedComputer !== "local") {
-    await env.interruptAllDirectThreads(existingBot.id);
+  // M-20261129-059: only a Works on that takes this computer away stops the
+  // bot's turns, and each stopped turn says why (never an empty answer).
+  if (existingBot && computerSpecified && worksOnTakesThisComputer(existingBot.computer, requestedComputer)) {
+    await env.interruptAllDirectThreads(existingBot.id, worksOnStoppedTurnCause(requestedComputer));
     const routine = env.routines!.activeBotRunForBot(existingBot.id);
     if (routine) await env.routines!.cancelRun(routine.id);
     const groupTurn = env.activeGroupTurnForBot(existingBot.id);

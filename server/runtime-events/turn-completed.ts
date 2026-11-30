@@ -11,6 +11,7 @@ import { resendOnSignedOutBackup } from "../engines/signed-out-carry-on.ts";
 import { routineReportsByStreak, routineRunRowInEveryChat } from "../../shared/routine-repeat.ts";
 import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
+import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
 /** Whether a finished routine run rings "done": a completed result the
  * routine posts, never a quiet one, never one whose items for the person
@@ -243,6 +244,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // this payer (new turns and conversations start on a chosen backup),
       // and its stretch files one incident per bot, not one per refused turn.
       let signedOutAgain = false;
+      let resentToBackup = false;
       if (!event.ok && !stopped && bot) {
         const verdict = host.readinessFailureClass(failureCause ?? "", { stopReason: event.stopReason });
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
@@ -265,6 +267,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
             backupReady: () => Boolean(resendSpeaker && host.signedOutTurnSelection(bot, event.threadId, resendSpeaker, { probe: true })),
           })) {
             host.signedOutBackupResent.add(event.threadId);
+            resentToBackup = true;
             host.resendUserMessage(bot.id, event.threadId, messageId, resendSpeaker, "signed-out-backup");
           }
         }
@@ -272,6 +275,30 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
         const broken = bot ?? (speaker ? host.store.bot(speaker.botId) : undefined);
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
+      }
+      // M-20261129-059: a direct turn that ended with nothing in its
+      // conversation saying what happened says why in a failed-turn row
+      // (server/turns/silent-turn.ts), never an empty answer.
+      if (bot) {
+        const routineTurn = Boolean(routineRun || host.routines?.runForThread(event.threadId));
+        const silentCause = silentTurnCause({
+          ok: event.ok,
+          stopped: stopped || cutCallTurn,
+          rows: host.store.messagesFor(event.threadId),
+          handedOn: limitTaken || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked ||
+            emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() ||
+            host.computerSelectionTurns?.get(event.threadId)?.selected === true ||
+            Boolean(host.turnStops?.read(event.threadId, completedTurnId)?.handoffPath) ||
+            // an engine may answer a teammate or a call with nothing on purpose
+            (event.ok && (internal || host.directRequestOwners.get(event.threadId)?.voiceCall === true)),
+          harnessCause: host.turnStops?.read(event.threadId, completedTurnId)?.cause,
+          failureCause,
+          engine: event.providerInstanceId ?? bot.modelSelection?.instanceId,
+        });
+        if (silentCause) {
+          console.warn(`[silent-turn] ${event.threadId}: ended without words or a reason; its failed-turn row says: ${silentCause.slice(0, 160)}`);
+          host.store.appendMessage(event.threadId, { role: "bot", kind: "activity", tool: host.failedTurnTool(silentCause), ...(completedTurnId ? { turnId: completedTurnId } : {}) });
+        }
       }
       const lastReported = host.turnUsage.get(event.threadId);
       host.turnUsage.delete(event.threadId);

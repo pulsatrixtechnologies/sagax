@@ -202,6 +202,22 @@ export function surfaceLabel(surface: Surface): string {
   }
 }
 
+/** Whether a new Works on takes this computer away from the bot's running
+ * turns, which then stop (M-20261129-059). Auto does not: an Auto turn starts
+ * on the person's computer or reaches it with computer_select, so a bot moved
+ * from This computer to Auto keeps its running turn (2026-11-29: on a server,
+ * that move stopped a turn waiting on its server environment, which ended
+ * empty).
+ * Off and another fixed place (the Local VM, the cloud computer) do. */
+export function worksOnTakesThisComputer(before: Destination, after: Destination): boolean {
+  return before === "local" && after !== undefined && after !== "local";
+}
+
+/** Why a turn stopped by such a change ended, in its failed-turn row. */
+export function worksOnStoppedTurnCause(after: Exclude<Destination, undefined>): string {
+  return `This turn stopped: the bot's Works on changed from This computer to ${after === "off" ? "Off" : surfaceLabel(after)} while it ran. Send your message again.`;
+}
+
 /** Said once per task, so the person hears the place before the first click
  * lands there. Same words as the panel and the composer chip. */
 const RESTATE_SENTENCE =

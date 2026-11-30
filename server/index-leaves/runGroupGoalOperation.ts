@@ -146,8 +146,6 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
       host.finishGroupGoalRun(args.groupId, args.operation, decision.status, decision.detail);
       return;
     }
-    if (run.turnCount >= run.maxTurns) break;
-
     // The lead's task ledger rides its envelope (#5656): a plan sent replaces
     // the plan that stands, facts add to what the run knows. Neither counts as
     // ground for the stall rule below: a lead that rewrites its plan every
@@ -184,18 +182,31 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
     const round = progressAfterRound(run.ledgers.progress, { assignment: assignmentKey, speaker: worker.name });
     run.ledgers.progress = round.progress;
     const assignment = quoteInNote(decision.instruction, ASSIGNMENT_QUOTE_MAX);
-    if (round.verdict === "blocked") {
+    // The turn ceiling is judged here, after the lead's last allowed decision
+    // has been read (it used to be checked above, before the stall rule): a run
+    // that circles on its last turn ends blocked with what repeated, the same
+    // way it blocks a turn or two earlier, and not paused at the wall. A run
+    // still making ground on that turn stops at the ceiling, as it always did
+    // (third review of #5708).
+    const atTurnCeiling = run.turnCount >= run.maxTurns;
+    if (round.verdict === "blocked" || (atTurnCeiling && round.verdict === "replan")) {
+      // A circle caught on the last turn can carry its first new plan only, so
+      // the card counts what the run actually wrote, in its singular form.
+      const plans = run.ledgers.progress.replans;
       host.finishGroupGoalRun(
         args.groupId,
         args.operation,
         "blocked",
-        personWord(cardLanguage(), "goalRun.replan.blocked", {
-          plans: run.ledgers.progress.replans,
+        personWord(cardLanguage(), plans === 1 ? "goalRun.replan.blockedOne" : "goalRun.replan.blocked", {
+          plans,
           assignment,
         }),
       );
       return;
     }
+    // Nothing stalled on the last turn the run may take: the work is real, so
+    // the run stops at its budget and says so, never cut short of it.
+    if (atTurnCeiling) break;
     if (round.verdict === "replan") {
       // The repeated assignment is dropped rather than run again: the lead
       // writes a new plan before anybody works again. Every trail stays.

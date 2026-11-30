@@ -187,6 +187,57 @@ describe("the stall rule, row by row (second review of #5708)", () => {
     expect(team.handedOut).toHaveLength(4);
   });
 
+  it("(a) with an opening step first: a circle that lands on the last turn ends blocked, never paused", async () => {
+    // Third review of #5708: the 13-turn wall used to be checked before the
+    // stall rule, so a circle that starts one round late was judged a pause.
+    const team = harness({
+      goal,
+      lead: (call) => (call === 1 ? assign("Open the workspace") : assign(call % 2 ? "Review the draft" : "Write the draft")),
+    });
+    await team.start();
+
+    // Turns 1-2 open the workspace, 3-10 alternate draft and review (the last
+    // two runs stall), 11 and 12 spend the two new plans, and the 13th decision
+    // is read before the wall: it repeats a fourth time, so the run blocks.
+    expect(team.finished).toEqual([{
+      status: "blocked",
+      detail: `The team kept coming back to the same assignment through ${GROUP_GOAL_MAX_REPLANS} new plans (“Write the draft”).`
+        + " Send the goal again with a different approach, or split it into two goals.",
+      turnCount: GROUP_GOAL_MAX_TURNS,
+    }]);
+    expect(team.finished[0]!.detail).not.toContain("Send the goal again to continue");
+    expect(team.handedOut).toEqual(["Open the workspace", "Write the draft", "Review the draft", "Write the draft", "Review the draft"]);
+    expect(team.progress).toHaveLength(GROUP_GOAL_MAX_REPLANS);
+  });
+
+  it("a stall landing on the last turn blocks with its reason instead of asking for a plan nobody can run", async () => {
+    const script: Record<number, string> = {
+      1: assign("Set up the sandbox"),
+      2: assign("Write the draft"),
+      3: assign("Write the draft"),
+      4: assign("Review the draft"),
+      5: assign("Write the draft"),
+      6: assign("Write the draft"),
+      7: assign("Write the draft"),
+    };
+    const team = harness({ goal, lead: (call) => script[call] ?? assign("Write the draft") });
+    await team.start();
+
+    // Six rounds ran real work; the second stalled round is the 13th decision.
+    // Asking for a new plan there would only reach the wall, so the run blocks
+    // on the one plan it had written.
+    expect(team.finished).toEqual([{
+      status: "blocked",
+      detail: "The team kept coming back to the same assignment through 1 new plan (“Write the draft”)."
+        + " Send the goal again with a different approach, or split it into two goals.",
+      turnCount: GROUP_GOAL_MAX_TURNS,
+    }]);
+    expect(team.handedOut).toEqual([
+      "Set up the sandbox", "Write the draft", "Write the draft", "Review the draft", "Write the draft", "Write the draft",
+    ]);
+    expect(team.progress).toEqual([]);
+  });
+
   it("(b) fix, test, fix, test in the same words, then done, completes with the second test run", async () => {
     const script: Record<number, string> = {
       1: assign("Fix the parser"),
@@ -245,6 +296,27 @@ describe("the goal card lines the loop writes, in the person's language (review 
     expect(team.progress[0]).toBe("La même tâche est revenue, alors Lead écrit un nouveau plan (plan 1 sur 2).");
     expect(team.finished[0]?.detail).toBe(
       "L'équipe est revenue à la même tâche malgré 2 nouveaux plans (« Verify the draft »)."
+      + " Renvoie l'objectif avec une autre approche, ou sépare-le en deux objectifs.",
+    );
+  });
+
+  it("says the last-turn block in the singular, in French too", async () => {
+    const script: Record<number, string> = {
+      1: assign("Set up the sandbox"),
+      2: assign("Write the draft"),
+      3: assign("Write the draft"),
+      4: assign("Review the draft"),
+    };
+    const team = harness({
+      goal: "Rédige la note de version, relis-la et publie-la pour l'équipe",
+      lead: (call) => script[call] ?? assign("Write the draft"),
+    });
+    await team.start();
+
+    expect(team.finished).toHaveLength(1);
+    expect(team.finished[0]?.status).toBe("blocked");
+    expect(team.finished[0]?.detail).toBe(
+      "L'équipe est revenue à la même tâche malgré 1 nouveau plan (« Write the draft »)."
       + " Renvoie l'objectif avec une autre approche, ou sépare-le en deux objectifs.",
     );
   });

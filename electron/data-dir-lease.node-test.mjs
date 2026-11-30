@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, uptime as osUptime } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import test from "node:test";
 import {
   acquireDataDirLease,
   acquireDataDirLeaseForProcess,
+  dataDirLeaseIsActive,
   setProcessIdentityProbesForTesting,
 } from "./data-dir-lease.mjs";
 
@@ -58,6 +59,58 @@ async function exitedPid() {
     child.once("close", resolve);
   });
   return pid;
+}
+
+async function killHard(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  child.kill("SIGKILL");
+  await closed;
+}
+
+/** A live process that holds no lease: its pid answers kill(pid, 0). */
+function liveSleeper(t) {
+  const sleeper = spawn(process.execPath, ["--eval", "setInterval(() => {}, 1_000);"], { stdio: "ignore" });
+  assert.ok(sleeper.pid);
+  t.after(() => killHard(sleeper));
+  return sleeper;
+}
+
+/**
+ * A real lease holder in its own process. `freeze` blocks its event loop
+ * once it holds the lease, like a server stuck in synchronous work; the
+ * delegation environment is printed for a desktop parent's utility child.
+ */
+async function spawnHolder(dataDir, { env = {}, freeze = false, printDelegation = false } = {}) {
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+    const { writeSync } = await import("node:fs");
+    const { acquireDataDirLeaseForProcess } = await import(${JSON.stringify(MODULE_URL)});
+    const lease = acquireDataDirLeaseForProcess(${JSON.stringify(dataDir)});
+    const delegation = ${printDelegation} ? lease.utilityServerLeaseEnvironment() : {};
+    writeSync(1, JSON.stringify({ ready: true, delegation }) + "\\n");
+    if (${freeze}) for (;;) {}
+    setInterval(() => {}, 1_000);
+  `], { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  const line = await new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code) => reject(new Error(`lease holder exited (${code}): ${stderr}`)));
+    child.stdout.once("data", resolve);
+  });
+  child.removeAllListeners("exit");
+  return { child, delegation: JSON.parse(line).delegation };
+}
+
+/** Rewrite the lease record in place of its owner, the way another container would have written it. */
+function reshapeRecord(dataDir, overrides) {
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  const record = { ...JSON.parse(readFileSync(leasePath, "utf8")), ...overrides };
+  rmSync(leasePath);
+  writeFileSync(leasePath, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  return record;
 }
 
 function wmicAvailable() {
@@ -219,36 +272,19 @@ test("fallback children serialize and recover a predecessor that exited without 
 
 test("a new parent refuses to pass an orphaned live delegated child", async () => {
   const { dataDir } = temporaryDirectory();
-  const parent = acquireDataDirLease(dataDir);
-  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
-    const { acquireDataDirLeaseForProcess } = await import(${JSON.stringify(MODULE_URL)});
-    acquireDataDirLeaseForProcess(${JSON.stringify(dataDir)});
-    process.stdout.write("ready\\n");
-    setInterval(() => {}, 1_000);
-  `], { env: { ...process.env, ...parent.utilityServerLeaseEnvironment() }, stdio: ["ignore", "pipe", "pipe"] });
-  child.stdout.setEncoding("utf8");
+  // The desktop parent in a process of its own, so its hard death ends its
+  // directory lock as well: the primary record stays, its owner is gone.
+  const parent = await spawnHolder(dataDir, { printDelegation: true });
+  const child = await spawnHolder(dataDir, { env: parent.delegation });
   try {
-    await new Promise((resolve, reject) => {
-      child.once("error", reject);
-      child.stdout.once("data", (chunk) => chunk.includes("ready") ? resolve() : reject(new Error(String(chunk))));
-    });
-    // Simulate hard parent death: the primary record is complete but its pid
-    // is dead, while the subordinate child remains live.
-    const primaryPath = path.join(dataDir, LEASE_NAME);
-    const stored = JSON.parse(readFileSync(primaryPath, "utf8"));
-    stored.pid = await exitedPid();
-    rmSync(primaryPath);
-    writeFileSync(primaryPath, `${JSON.stringify(stored)}\n`, { mode: 0o600 });
-
+    await killHard(parent.child);
     assert.throws(
       () => acquireDataDirLease(dataDir),
       /previous server process .* still shutting down/i,
     );
   } finally {
-    child.kill("SIGKILL");
-    await new Promise((resolve) => child.once("close", resolve));
-    // The original handle no longer matches the simulated dead owner. A fresh
-    // claimant safely retires both stale records and performs final cleanup.
+    await killHard(child.child);
+    // A fresh claimant safely retires both stale records and performs final cleanup.
     const recovered = acquireDataDirLease(dataDir);
     recovered.release();
   }
@@ -411,10 +447,29 @@ function recordWrittenByThisProcess(dataDir) {
   return record;
 }
 
+/**
+ * A record as a build before the directory lock wrote it: no `lock` mark, so
+ * only the record checks (boot, uptime, host name, pid identity) can settle
+ * it. A planted record never stands for a live owner by itself: a live owner
+ * holds the lock, which these tests take from a real process when they need one.
+ */
+function beforeTheLock(record) {
+  const { lock: _lock, ...rest } = record;
+  return rest;
+}
+
 function plantOwner(dataDir, overrides) {
   const leasePath = path.join(dataDir, LEASE_NAME);
-  const owner = { ...recordWrittenByThisProcess(dataDir), ...overrides };
+  const owner = { ...beforeTheLock(recordWrittenByThisProcess(dataDir)), ...overrides };
   writeFileSync(leasePath, `${JSON.stringify(owner)}\n`, { mode: 0o600 });
+  return leasePath;
+}
+
+/** A record from before the lock naming another live process; no start time (this process's) to contradict it. */
+function plantLiveOwnerBeforeTheLock(dataDir, pid, overrides = {}) {
+  const { start: _start, ...record } = beforeTheLock(recordWrittenByThisProcess(dataDir));
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  writeFileSync(leasePath, `${JSON.stringify({ ...record, pid, token: randomUUID(), ...overrides })}\n`, { mode: 0o600 });
   return leasePath;
 }
 
@@ -432,11 +487,16 @@ test("a lease left behind by an earlier boot is retired even though its pid is l
   assert.equal(lease.release(), true);
 });
 
-test("a live owner from the current boot still blocks a second instance", () => {
+test("a live owner from the current boot still blocks a second instance", async (t) => {
   const { dataDir } = temporaryDirectory();
-  plantOwner(dataDir, { pid: process.pid, token: randomUUID() });
-
+  const holder = await spawnHolder(dataDir);
+  t.after(() => killHard(holder.child));
   assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
+
+  // A record from before the lock whose pid is live (and not this process's) still blocks.
+  const other = temporaryDirectory("other").dataDir;
+  plantLiveOwnerBeforeTheLock(other, liveSleeper(t).pid);
+  assert.throws(() => acquireDataDirLease(other), /already using this data directory/i);
 });
 
 test("a reaper from an earlier boot is succeeded even when its pid is live", (t) => {
@@ -547,9 +607,10 @@ test("a lease recorded above the machine's current uptime is retired", () => {
   assert.equal(lease.release(), true);
 });
 
-test("the contention error names the lease record so a stuck owner is recoverable", () => {
+test("the contention error names the lease record so a stuck owner is recoverable", (t) => {
   const { dataDir } = temporaryDirectory();
-  const leasePath = plantOwner(dataDir, { pid: process.pid, token: randomUUID() });
+  // Only a record the lock cannot settle may be a leftover: it names the file.
+  const leasePath = plantLiveOwnerBeforeTheLock(dataDir, liveSleeper(t).pid);
 
   assert.throws(
     () => acquireDataDirLease(dataDir),
@@ -666,9 +727,10 @@ test("a live but unrelated Windows pid reused within the same boot is treated as
 // 2026-10-13, production: a killed container left a lease naming pid 7; after the
 // restart the container's own pid 7 was alive again and every start failed.
 // The probes stand in for /proc on macOS and Windows; the real reads are
-// exercised by the Linux test at the end.
+// exercised by the Linux test at the end. These records come from before the
+// directory lock, so only the record checks can settle them.
 function plantOver(dataDir, base, overrides) {
-  writeFileSync(path.join(dataDir, LEASE_NAME), `${JSON.stringify({ ...base, ...overrides })}\n`, { mode: 0o600 });
+  writeFileSync(path.join(dataDir, LEASE_NAME), `${JSON.stringify({ ...beforeTheLock(base), ...overrides })}\n`, { mode: 0o600 });
 }
 
 function withIdentity(t, { ns, starts = {} }) {
@@ -691,33 +753,53 @@ test("a lease from an earlier run of this container is retired even though its p
 });
 
 test("a pid reused by another process in the same namespace no longer blocks startup", (t) => {
-  withIdentity(t, { ns: "pid:[4026532002]", starts: { [process.pid]: 900 } });
+  const sleeper = liveSleeper(t);
+  withIdentity(t, { ns: "pid:[4026532002]", starts: { [process.pid]: 900, [sleeper.pid]: 950 } });
   const { dataDir } = temporaryDirectory();
-  plantOwner(dataDir, { pid: process.pid, token: randomUUID(), pidns: "pid:[4026532002]", start: 12 });
+  plantOwner(dataDir, { pid: sleeper.pid, token: randomUUID(), pidns: "pid:[4026532002]", start: 12 });
 
   const lease = acquireDataDirLease(dataDir);
   assert.equal(lease.release(), true);
 });
 
-test("process identity does not weaken exclusion: a live owner still blocks", (t) => {
+test("a record naming this very process's pid, in this pid space, is never read as alive", (t) => {
+  if (process.platform === "win32") return t.skip("Windows answers pid reuse with the process creation time");
+  // kill(pid, 0) on one's own pid always succeeds: the reported container's
+  // replacement was pid 7, like the server killed before it.
   withIdentity(t, { ns: "pid:[4026532002]", starts: { [process.pid]: 900 } });
   const { dataDir } = temporaryDirectory();
   const base = recordWrittenByThisProcess(dataDir);
-  // the same process, same namespace, same start: alive
+  if (process.platform !== "linux" && base.boot === null) return t.skip("no boot identity on this platform");
+  // even with a start time equal to this process's own
   plantOver(dataDir, base, { pid: process.pid, token: randomUUID(), pidns: "pid:[4026532002]", start: 900 });
+  const lease = acquireDataDirLease(dataDir);
+  assert.equal(lease.release(), true);
+});
+
+test("process identity does not weaken exclusion: a live owner still blocks", (t) => {
+  const sleeper = liveSleeper(t);
+  withIdentity(t, { ns: "pid:[4026532002]", starts: { [process.pid]: 900, [sleeper.pid]: 950 } });
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  // a live pid, same namespace, same start: alive
+  plantOver(dataDir, base, { pid: sleeper.pid, token: randomUUID(), pidns: "pid:[4026532002]", start: 950 });
   assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
-  // another container (another hostname) sharing the volume: its pid cannot be
-  // checked from here. The same boot id still proves this computer, so the
-  // conservative check applies. Without a boot id (Windows), another hostname
-  // cannot be told apart from another computer and still fails closed.
-  plantOver(dataDir, base, { pid: process.pid, token: randomUUID(), pidns: "pid:[4026532001]", start: 12, host: `${hostname()}-sibling` });
-  assert.throws(
-    () => acquireDataDirLease(dataDir),
-    base.boot === null ? /already owned by a process on another machine/i : /already using this data directory/i,
-  );
+  // another container (another hostname) sharing the volume: no pid of it can
+  // be checked from here, in either direction, so the verdict never depends on
+  // which pid this namespace happens to hold: this process's own (the reported
+  // case), another live one, or none. The same boot id still proves this
+  // computer. Without a boot id (Windows), another hostname cannot be told
+  // apart from another computer and still fails closed.
+  for (const pid of [process.pid, sleeper.pid, 999_999]) {
+    plantOver(dataDir, base, { pid, token: randomUUID(), pidns: "pid:[4026532001]", start: 12, host: `${hostname()}-sibling` });
+    assert.throws(
+      () => acquireDataDirLease(dataDir),
+      base.boot === null ? /already owned by a process on another machine/i : /may already be using this data directory from another container \(process \d+ on .+-sibling\), which cannot be checked from here/i,
+    );
+  }
   // a record from an older build carries no identity: unchanged behaviour
   const { pidns: _ns, start: _start, ...legacy } = base;
-  plantOver(dataDir, legacy, { pid: process.pid, token: randomUUID() });
+  plantOver(dataDir, legacy, { pid: sleeper.pid, token: randomUUID() });
   assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
 });
 
@@ -729,6 +811,8 @@ test("a malformed pid namespace or start time fails closed", (t) => {
   assert.throws(() => acquireDataDirLease(dataDir), /lease is invalid/i);
   plantOver(dataDir, base, { pid: process.pid, token: randomUUID(), pidns: "pid:[1]", start: -1 });
   assert.throws(() => acquireDataDirLease(dataDir), /lease is invalid/i);
+  plantOver(dataDir, base, { pid: process.pid, token: randomUUID(), lock: "yes" });
+  assert.throws(() => acquireDataDirLease(dataDir), /lease is invalid/i);
 });
 
 test("Linux records the real pid namespace and start time, and a live sibling with another start is stale", async (t) => {
@@ -737,9 +821,122 @@ test("Linux records the real pid namespace and start time, and a live sibling wi
   const record = recordWrittenByThisProcess(dataDir);
   assert.match(record.pidns, /^pid:\[\d+\]$/);
   assert.ok(Number.isSafeInteger(record.start));
-  plantOver(dataDir, record, { pid: process.pid, token: randomUUID(), start: record.start });
+  const sleeper = liveSleeper(t);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const stat = readFileSync(`/proc/${sleeper.pid}/stat`, "utf8");
+  const start = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
+  plantOver(dataDir, record, { pid: sleeper.pid, token: randomUUID(), start });
   assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
-  plantOver(dataDir, record, { pid: process.pid, token: randomUUID(), start: record.start + 1 });
+  plantOver(dataDir, record, { pid: sleeper.pid, token: randomUUID(), start: start + 1 });
   const lease = acquireDataDirLease(dataDir);
   assert.equal(lease.release(), true);
+});
+
+// 2026-11-30, production (#5950): a container stopped hard left a record naming
+// pid 7 under its own host name; its replacement, a new container on the same
+// volume under another host name and in another pid namespace, was pid 7 too,
+// so kill(7, 0) answered for the reader and every start failed. Here the
+// reader's own pid plays the reused pid 7, and the probes play the namespaces.
+const DEAD_CONTAINER = "c0ffee5e1f01";
+const OTHER_CONTAINER = { host: DEAD_CONTAINER, pidns: "pid:[4026532101]", start: 1234 };
+
+function asReplacementContainer(t) {
+  withIdentity(t, { ns: "pid:[4026532202]", starts: { [process.pid]: 98_765 } });
+}
+
+test("a hard-stopped container's lease never blocks its replacement, whatever its host name or pid", async (t) => {
+  const { dataDir } = temporaryDirectory();
+  if (recordWrittenByThisProcess(dataDir).boot === null) return t.skip("no boot identity on this platform");
+  for (const shape of [
+    { ...OTHER_CONTAINER, pid: process.pid }, // the reported record: another host name, this reader's own pid
+    { ...OTHER_CONTAINER, pid: 999_999 }, // a pid nobody holds here
+    { ...OTHER_CONTAINER, host: hostname(), pid: process.pid }, // the same container recreated
+  ]) {
+    const holder = await spawnHolder(dataDir);
+    await killHard(holder.child);
+    const left = reshapeRecord(dataDir, shape);
+    asReplacementContainer(t);
+
+    const lease = acquireDataDirLease(dataDir);
+    assert.equal(lease.ownerPid, process.pid);
+    assert.equal(left.lock, 1, "the record said its owner held the directory lock");
+    const written = JSON.parse(readFileSync(path.join(dataDir, LEASE_NAME), "utf8"));
+    assert.equal(written.lock, 1);
+    assert.equal(written.pidns, "pid:[4026532202]");
+    assert.equal(lease.release(), true);
+    setProcessIdentityProbesForTesting(null);
+  }
+  // the lock file stays, empty and without a journal, for the next owner
+  assert.equal(statSync(path.join(dataDir, `${LEASE_NAME}.lock`)).size, 0);
+  assert.deepEqual(readdirSync(dataDir).filter((name) => name.includes("journal") || name.endsWith("-wal")), []);
+});
+
+test("a record shaped like the reported one, from before the lock, is refused as unknown rather than read through its pid", (t) => {
+  // The build that wrote it held no lock, and no pid answers across
+  // namespaces: a live sibling container would look exactly the same.
+  asReplacementContainer(t);
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  plantOver(dataDir, base, { ...OTHER_CONTAINER, pid: process.pid, token: randomUUID() });
+  const planted = readFileSync(leasePath, "utf8");
+  assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+    assert.match(error.message, new RegExp(`from another container \\(process ${process.pid} on ${DEAD_CONTAINER}\\)`));
+    assert.ok(error.message.includes(`If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}`));
+    return true;
+  });
+  assert.equal(readFileSync(leasePath, "utf8"), planted);
+});
+
+test("a live server in a sibling container sharing the volume is refused at once", async (t) => {
+  const { dataDir } = temporaryDirectory();
+  const holder = await spawnHolder(dataDir);
+  t.after(() => killHard(holder.child));
+  // Its record as the sibling wrote it: another host name, another pid
+  // namespace, and this reader's own pid. Only its lock can answer.
+  const record = reshapeRecord(dataDir, { ...OTHER_CONTAINER, pid: process.pid });
+  asReplacementContainer(t);
+
+  const started = Date.now();
+  assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+    assert.equal(error.message, `Sagax is already using this data directory (process ${process.pid} on ${DEAD_CONTAINER}). Close the other instance first.`);
+    return true;
+  });
+  assert.ok(Date.now() - started < 5_000, "refused without waiting for anything to go stale");
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dataDir, LEASE_NAME), "utf8")), record);
+  assert.equal(dataDirLeaseIsActive(dataDir), true);
+
+  await killHard(holder.child);
+  assert.equal(dataDirLeaseIsActive(dataDir), false);
+  const lease = acquireDataDirLease(dataDir);
+  assert.equal(lease.release(), true);
+});
+
+test("a holder that is frozen or stopped keeps the directory: nothing has to be refreshed", async (t) => {
+  const { dataDir } = temporaryDirectory();
+  // An event loop blocked for good, as by long synchronous work.
+  const frozen = await spawnHolder(dataDir, { freeze: true });
+  t.after(() => killHard(frozen.child));
+  assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
+  await new Promise((resolve) => setTimeout(resolve, 1_200));
+  assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
+  assert.equal(dataDirLeaseIsActive(dataDir), true);
+  await killHard(frozen.child);
+
+  if (process.platform === "win32") return;
+  // A stopped process (a paused container freezes it the same way).
+  const stopped = await spawnHolder(dataDir);
+  t.after(() => killHard(stopped.child));
+  stopped.child.kill("SIGSTOP");
+  assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
+  await killHard(stopped.child);
+  const lease = acquireDataDirLease(dataDir);
+  assert.equal(lease.release(), true);
+});
+
+test("a read-only check never creates the lock file", () => {
+  const { dataDir } = temporaryDirectory();
+  assert.equal(dataDirLeaseIsActive(dataDir), false);
+  assert.equal(existsSync(path.join(dataDir, `${LEASE_NAME}.lock`)), false);
 });

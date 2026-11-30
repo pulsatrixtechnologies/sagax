@@ -63,6 +63,7 @@ describe("Sagax data-directory lease", () => {
     // across a restart cannot be mistaken for a live owner. boot is null on
     // platforms that expose no boot id, so it is checked separately.
     // pidns/start (Linux only) tell a restarted container's reused pid from the owner.
+    // lock: the owner holds the directory lock, which ends with its process.
     const { boot, pidns, start, ...rest } = stored;
     if (process.platform === "linux") {
       expect(pidns).toMatch(/^pid:\[\d+\]$/);
@@ -77,10 +78,11 @@ describe("Sagax data-directory lease", () => {
       token: expect.stringMatching(/^[0-9a-f-]{36}$/),
       createdAt: expect.any(Number),
       uptime: expect.any(Number),
+      lock: 1,
     });
     expect(boot === null || (typeof boot === "string" && boot.length > 0)).toBe(true);
     expect(Object.keys(stored).filter((key) => key !== "pidns" && key !== "start").sort()).toEqual(
-      ["boot", "createdAt", "host", "pid", "token", "uptime", "version"],
+      ["boot", "createdAt", "host", "lock", "pid", "token", "uptime", "version"],
     );
     expect(() => acquireDataDirLease(dir)).toThrow(/already using this data directory/i);
 
@@ -153,6 +155,27 @@ describe("Sagax data-directory lease", () => {
 
     const recovered = acquireDataDirLease(dir);
     expect(recovered.ownerPid).toBe(process.pid);
+    expect(recovered.release()).toBe(true);
+  });
+
+  it("recovers the lease of a holder killed hard, and refuses a live one at once", async () => {
+    const dir = tempDataDir();
+    const holder = leaseWorker(`
+      const { acquireDataDirLease } = await import(${JSON.stringify(MODULE_URL)});
+      acquireDataDirLease(${JSON.stringify(dir)});
+      process.stdout.write("acquired\\n");
+      setInterval(() => {}, 1_000);
+    `);
+    try {
+      expect(await workerLine(holder)).toBe("acquired");
+      const started = Date.now();
+      expect(() => acquireDataDirLease(dir)).toThrow(/^Sagax is already using this data directory \(process \d+\)\. Close the other instance first\.$/);
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      holder.child.kill("SIGKILL");
+      await holder.exited;
+    }
+    const recovered = acquireDataDirLease(dir);
     expect(recovered.release()).toBe(true);
   });
 

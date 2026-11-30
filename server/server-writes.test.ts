@@ -131,4 +131,87 @@ describe("routines.json saves", () => {
     expect(writesOf("routines.json")).toBeGreaterThanOrEqual(3);
     expect(readFileSync(file, "utf8")).not.toContain("\n");
   });
+
+  // upstream #4260: a scheduler pass opens a save batch, so what it stamps without showing rides one write. What it
+  // shows is on disk first, on every path: a row the app or a transcript card reads is the row a restart reads.
+  const shownOnDisk = (file: string, shown: string[]) => (kind: "routine" | "run", value: Record<string, unknown>) => {
+    // A week's tally and a failure streak are derived from the runs on every read, never stored on the routine.
+    const { weekRuns: _week, failureStreak: _streak, ...row } = value;
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { routines: Array<{ id: string }>; runs: Array<{ id: string }> };
+    const record = (kind === "routine" ? saved.routines : saved.runs).find((entry) => entry.id === row.id);
+    expect(record, `${kind} ${String(row.name ?? row.routineName)} ${String(row.status ?? "")}`).toEqual(JSON.parse(JSON.stringify(row)));
+    shown.push(`${kind}:${String(row.routineName ?? row.name)}:${String(row.status ?? "")}`);
+  };
+
+  it("show no row of a scheduler pass before the file holds it, on every path that ends a run", async () => {
+    const file = join(dir, "routines.json");
+    let now = Date.now();
+    const shown: string[] = [];
+    const check = shownOnDisk(file, shown);
+    let threads = 0;
+    const gone = new Set<string>();
+    const options = {
+      file,
+      now: () => now,
+      botState: (botId: string) => (gone.has(botId) ? "missing" as const : "ready" as const),
+      createTask: () => ({ threadId: `thread-${++threads}` }),
+      startTurn: async (botId: string) => { if (botId === "bot-refused") throw new Error("The engine refused the turn"); },
+      admit: async (run: { botId: string }) => (run.botId === "bot-skipped"
+        ? { ok: false as const, error: "Skipped by the plan", skipped: "Skipped by the plan" } : { ok: true as const }),
+      evaluatePrecheck: () => ({ wake: false as const, reason: "Nothing changed" }),
+      emit: (payload: Record<string, unknown>) => {
+        if (payload.kind === "routine") check("routine", payload.routine as Record<string, unknown>);
+        if (payload.kind === "routine.run") check("run", payload.run as Record<string, unknown>);
+      },
+      onRunFailed: (run: unknown) => check("run", run as Record<string, unknown>),
+    };
+    const manager = new RoutineManager(options);
+    const at = now + 60_000;
+    const once = { type: "once" as const, at };
+    manager.create({ name: "Gone", prompt: "One.", botId: "bot-gone", schedule: once });
+    manager.create({ name: "Skipped", prompt: "Two.", botId: "bot-skipped", schedule: once });
+    manager.create({ name: "Quiet", prompt: "Three.", botId: "bot-quiet", schedule: once, precheck: { kind: "condition", test: "every_nth", every: 2 } });
+    manager.create({ name: "Refused", prompt: "Four.", botId: "bot-refused", schedule: once });
+    gone.add("bot-gone");
+    now = at;
+    await manager.tick();
+    // failRun (a target gone), blockRun (admission skipped), quietRun (the pre-check), failThread (the start refused):
+    // each one's row, and its onRunFailed, read the file as it now is.
+    for (const ended of ["run:Gone:failed", "run:Skipped:blocked", "run:Quiet:nothing_to_report"]) expect(shown).toContain(ended);
+    expect(shown.some((line) => line.startsWith("run:Refused:") && !line.endsWith(":queued") && !line.endsWith(":running"))).toBe(true);
+    const restart = new RoutineManager({ ...options, emit: () => {}, onRunFailed: () => {} }).listRuns();
+    expect(Object.fromEntries(restart.map((run) => [run.routineName, run.status]))).toMatchObject({ Gone: "failed", Skipped: "blocked", Quiet: "nothing_to_report" });
+    manager.stop();
+  });
+
+  it("write a pre-check's stamps with the run's start, not one whole write each", async () => {
+    const file = join(dir, "routines.json");
+    let now = Date.now();
+    const shown: string[] = [];
+    const check = shownOnDisk(file, shown);
+    const options = {
+      file,
+      now: () => now,
+      botState: () => "ready" as const,
+      createTask: () => ({ threadId: "thread-1" }),
+      startTurn: async () => {},
+      evaluatePrecheck: () => ({ wake: true as const, note: "3 new invoices in the folder" }),
+      emit: (payload: Record<string, unknown>) => {
+        if (payload.kind === "routine.run") check("run", payload.run as Record<string, unknown>);
+      },
+    };
+    const manager = new RoutineManager(options);
+    const routine = manager.create({ name: "Invoices", prompt: "File them.", botId: "bot-1", schedule: { type: "once", at: now + 60_000 },
+      precheck: { kind: "condition", test: "every_nth", every: 2 } });
+    now = routine.nextRunAt!;
+    vi.mocked(fs.renameSync).mockClear();
+    await manager.tick();
+    // The scheduler's durable commit of the new run, then its start, which carries the pre-check's note: two writes.
+    // Without the batch the note costs a whole write of its own (three), and so does a start that leaves it pending.
+    expect(writesOf("routines.json")).toBe(2);
+    expect(shown).toContain("run:Invoices:running");
+    const [run] = new RoutineManager({ ...options, emit: () => {} }).listRuns();
+    expect(run).toMatchObject({ status: "running", watchNote: "3 new invoices in the folder" });
+    manager.stop();
+  });
 });

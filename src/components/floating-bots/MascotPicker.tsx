@@ -27,6 +27,7 @@ import { relativeLuminance } from "../../../shared/mascot-colors";
 import { MASCOT_SKIN_IDS, OWL_SKIN_TIER, botMascotSkin, type MascotSkinId } from "../../../shared/mascot-skins";
 import { completeMascotLook, engineLookOf, SHAPE_MOTIONS, withEngineLook, type MascotCharacter, type MascotLook, type MascotShape, type ShapeMaterial, type ShapeMoodSetting, type ShapeMotion, type SkinTier } from "../../../shared/mascot-look";
 import { parseEngineAvatar, type EngineAvatarDef, type EngineAvatarReason } from "../../../shared/engine-avatar-def";
+import { mascotFit } from "../../../shared/mascot-ink";
 import { ShapeMascot } from "@/components/ShapeMascot";
 import { materialsSupported } from "@/components/shape-material";
 import { bakedShapeFor } from "@/components/shape-avatar";
@@ -299,6 +300,8 @@ function LockBadge({ lock }: { lock: LockInfo }) {
 }
 
 const THUMB = 64;
+/** Where a character's thumb is laid out in its THUMB tile: the size and point that give it a shape tile's silhouette (shared/mascot-ink.ts). */
+const thumbFit = (character: MascotCharacter) => mascotFit(character, THUMB, 1);
 const field = "block w-full rounded-xl border border-hairline-weak bg-inset px-3 py-2 text-[13px] leading-5 text-ink outline-none placeholder:text-ink-tertiary";
 const button = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-control px-3 text-[13px] leading-4 text-ink outline-none transition-colors hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
 const primary = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium leading-4 text-app outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
@@ -771,6 +774,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
             const lock: LockInfo = on ? { locked: false } : characterLock(unlocks, option.id);
             const name = t(CHARACTER_LABEL[option.id]);
             const hint = lock.locked ? lockHint(lock) : "";
+            const fit = thumbFit(option.id);
             return (
               <button
                 key={option.id}
@@ -788,8 +792,11 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
                 onKeyDown={onCellKey}
                 onClick={() => { if (!lock.locked && !on) onPatch(characterPatch(look, option.id)); }}
               >
-                <span className={cn("grid place-items-center overflow-hidden", lock.locked && "opacity-60 grayscale")} style={{ width: THUMB, height: THUMB }} aria-hidden="true">
-                  <option.Thumb color={option.paint.colors ? body : bot.color} skin={owlSkin} look={{ ...look, character: option.id }} size={THUMB - 4} />
+                {/* the one size rule (M-20261129-041): the character's silhouette is the shape tiles' silhouette */}
+                <span className={cn("relative block overflow-hidden", lock.locked && "opacity-60 grayscale")} style={{ width: THUMB, height: THUMB }} aria-hidden="true">
+                  <span className="absolute block" data-mascot-fit="" style={{ left: fit.left, top: fit.top, width: fit.drawn, height: fit.drawn }}>
+                    <option.Thumb color={option.paint.colors ? body : bot.color} skin={owlSkin} look={{ ...look, character: option.id }} size={fit.drawn} />
+                  </span>
                 </span>
                 {lock.locked && <LockBadge lock={lock} />}
               </button>

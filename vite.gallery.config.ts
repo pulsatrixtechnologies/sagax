@@ -31,8 +31,29 @@ ${Array.from({ length: 3 }, (_, i) => `<h2>Section ${i + 1}</h2><p>${(fr ? "Chif
   };
 }
 
+// A bot's own picture, for the galleries that show one (src/gallery/mascot-sizes.tsx,
+// the sidebar's ?picture=1). The app keeps its avatars on its attachment server,
+// and a profile may only name one (shared/bot-avatar.ts), so every
+// /api/attachments/<name>.png the gallery is asked for answers with the same
+// synthetic portrait: a square the size of the box it is drawn in, so a
+// picture's silhouette is its whole box, as a real photo's is.
+export function galleryAttachmentImage(): Plugin {
+  const portrait = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#2f6fed"/><circle cx="50" cy="38" r="18" fill="#f4f7ff"/><path d="M13 98c6-20 20-30 37-30s31 10 37 30z" fill="#f4f7ff"/></svg>`;
+  return {
+    name: "gallery-attachment-image",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!/^\/api\/attachments\/[A-Za-z0-9-]+\.(png|jpg|gif|webp)/.test(req.url ?? "")) return next();
+        res.setHeader("content-type", "image/svg+xml");
+        res.setHeader("cache-control", "no-store");
+        res.end(portrait);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), galleryPagePreview()],
+  plugins: [react(), tailwindcss(), galleryPagePreview(), galleryAttachmentImage()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

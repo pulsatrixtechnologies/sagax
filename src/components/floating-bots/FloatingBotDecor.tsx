@@ -4,6 +4,7 @@ import { lazy, memo, Suspense, useMemo } from "react";
 import type { MascotActivity, MascotTask } from "./behavior";
 import { mascotMotion } from "./behavior";
 import { completeMascotLook, type MascotLook } from "../../../shared/mascot-look";
+import { desktopMascotFit } from "../../../shared/mascot-ink";
 import { mascotFor } from "./mascots";
 import type { FloatingPose, FloatingSnapshot } from "./protocol";
 import type { EffectSide } from "./placement";
@@ -105,6 +106,26 @@ export const Character = memo(function Character({ color, skin, avatarSrc, avata
   const look = useMemo(() => (lookJson ? (JSON.parse(lookJson) as MascotLook) : undefined), [lookJson]);
   const complete = useMemo(() => completeMascotLook(look), [look]);
   const entry = mascotFor(look);
+  // the one size rule (M-20261129-041): every type's silhouette is the shape's,
+  // on the shape's point; the companion is laid out at that size, never scaled
+  const fit = desktopMascotFit(entry.id, OWL_SIZE);
+  const render = (
+    <entry.Render
+      key={entry.id}
+      color={color}
+      skin={skin}
+      look={complete}
+      size={fit.drawn}
+      activity={activity}
+      prowling={prowling}
+      pose={pose}
+      task={task}
+      frame={mascot.frame}
+      fps={mascot.fps}
+      onHitTest={mascot.onHitTest}
+      stage={STAGE}
+    />
+  );
   return (
     <>
       {avatarSrc && (
@@ -112,21 +133,11 @@ export const Character = memo(function Character({ color, skin, avatarSrc, avata
           <img src={avatarSrc} alt="" draggable={false} style={{ objectPosition: `${avatarX * 100}% ${avatarY * 100}%` }} />
         </span>
       )}
-      <entry.Render
-        key={entry.id}
-        color={color}
-        skin={skin}
-        look={complete}
-        size={OWL_SIZE}
-        activity={activity}
-        prowling={prowling}
-        pose={pose}
-        task={task}
-        frame={mascot.frame}
-        fps={mascot.fps}
-        onHitTest={mascot.onHitTest}
-        stage={STAGE}
-      />
+      {fit.scale === 1 ? render : (
+        <span data-mascot-fit="" style={{ position: "absolute", left: fit.left, top: fit.top, width: fit.drawn, height: fit.drawn }}>
+          {render}
+        </span>
+      )}
     </>
   );
 });

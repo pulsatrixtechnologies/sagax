@@ -2,12 +2,17 @@
 // an organization server (the routing table), and that a bridge relays only
 // for the signed-in person who connected it, only while connected.
 import { randomUUID } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 
 import { DesktopBridges, desktopBridgeCapability, desktopBridgeOperation, resolveBotWorkplace, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
 import { localVmDesktopSpec } from "../computer/container-computer.ts";
 import { botTmpScope, desktopToolOperation, handleDesktopBridgeMcp, plainTextCommand } from "./desktop-bridge-tools.ts";
 import { parseBotWorkplace, serializeBotWorkplace } from "../../shared/bot-workplace.ts";
+import { desktopBridgeRegistration, isLocalMediaOperation, LOCAL_MODEL_RESULT_BYTES, type DesktopBridgeOperation } from "./desktop-bridge.ts";
+import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
+import { readBody } from "../harness/http.ts";
 
 const ADA = "pr_11111111-1111-4111-8111-111111111111";
 const BOB = "pr_22222222-2222-4222-8222-222222222222";
@@ -349,6 +354,112 @@ describe("the sagax-desktop tools", () => {
       const old = await handleDesktopBridgeMcp("tools/call", { name: "local_vm", arguments: { action: "use", tool_name: "click", arguments: { x: 1, y: 2 } } }, async () => ({ content: [{ type: "text", text }], isError: true }));
       expect(old).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringMatching(/too old to control the Local VM screen/) }] });
     }
+  });
+});
+
+// #5742 lot 2: the desktop carries the media of the person's local servers
+// (images, speech, transcription, voices; D-20261129-059), and nothing else.
+describe("local media through the desktop", () => {
+  const transcription: DesktopBridgeOperation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", body_base64: Buffer.from("--b\r\n\u0000\u00ff--b--").toString("base64"), content_type: "multipart/form-data; boundary=b" };
+  const speech: DesktopBridgeOperation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/speech", json: '{"input":"Bonjour"}' };
+  const chat: DesktopBridgeOperation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}" };
+  const withMedia = (name = "Ada's Mac"): DesktopBridgeRegistration => ({ ...registration(name), capabilities: { ...registration(name).capabilities, localModels: true, localMedia: true } });
+
+  it("the schema takes the four media paths and a bounded base64 body, nothing else", () => {
+    for (const http_path of ["/images/generations", "/audio/speech", "/audio/transcriptions", "/voices", "/models", "/chat/completions", "/messages"]) {
+      expect(desktopBridgeOperation.safeParse({ ...chat, http_path }).success, http_path).toBe(true);
+    }
+    for (const http_path of ["/images/edits", "/embeddings", "/audio/translations", "/v1/voices"]) {
+      expect(desktopBridgeOperation.safeParse({ ...chat, http_path }).success, http_path).toBe(false);
+    }
+    expect(desktopBridgeOperation.safeParse(transcription).success).toBe(true);
+    expect(desktopBridgeOperation.safeParse({ ...transcription, body_base64: "A".repeat(4_000_000) }).success).toBe(true);
+    expect(desktopBridgeOperation.safeParse({ ...transcription, body_base64: "A".repeat(4_000_004) }).success).toBe(false);
+    expect(desktopBridgeOperation.safeParse({ ...transcription, body_base64: "not base64!" }).success).toBe(false);
+    expect(desktopBridgeOperation.safeParse({ ...transcription, content_type: "x".repeat(201) }).success).toBe(false);
+    expect(desktopBridgeOperation.safeParse({ ...transcription, content_type: "multipart/form-data; boundary=b\r\nX: 1" }).success).toBe(false);
+    // A desktop may say it carries them; one that predates them still registers.
+    expect(desktopBridgeRegistration.safeParse(withMedia()).success).toBe(true);
+    expect(desktopBridgeRegistration.safeParse(registration()).success).toBe(true);
+    expect(isLocalMediaOperation(transcription)).toBe(true);
+    expect(isLocalMediaOperation({ action: "local_model", endpoint: "desk8002", http_method: "GET", http_path: "/voices" })).toBe(true);
+    expect(isLocalMediaOperation({ ...chat, body_base64: "AAAA" })).toBe(true);
+    expect(isLocalMediaOperation(chat)).toBe(false);
+    expect(isLocalMediaOperation({ action: "read_file", path: "~/x" })).toBe(false);
+  });
+
+  it("a desktop that did not register localMedia is never sent a media task; chat still goes", async () => {
+    const { bridges } = hub();
+    const older = { ...registration(), capabilities: { ...registration().capabilities, localModels: true } };
+    bridges.register(older, "ada-session", secret);
+    for (const operation of [transcription, speech, { action: "local_model" as const, endpoint: "desk8002", http_method: "GET" as const, http_path: "/voices" as const }]) {
+      await expect(bridges.request(ADA, operation, () => true)).rejects.toMatchObject({ code: "capability" });
+    }
+    expect(await bridges.poll(older.id, "ada-session", secret, 10)).toBeNull();
+    const answer = bridges.request(ADA, chat, () => true);
+    const job = await bridges.poll(older.id, "ada-session", secret, 10);
+    expect(job?.operation).toEqual(chat);
+    bridges.complete(older.id, "ada-session", secret, job!.id, { localModel: { status: 200, body: "{}" } });
+    await expect(answer).resolves.toEqual({ localModel: { status: 200, body: "{}" } });
+    // The same person's desktop that carries them gets it.
+    const { bridges: current } = hub();
+    const desktop = withMedia();
+    current.register(desktop, "ada-session", secret);
+    const heard = current.request(ADA, transcription, () => true);
+    const media = await current.poll(desktop.id, "ada-session", secret, 10);
+    expect(media?.operation).toEqual(transcription);
+    current.complete(desktop.id, "ada-session", secret, media!.id, { localModel: { status: 200, contentType: "application/json", body: '{"text":"bonjour"}' } });
+    await expect(heard).resolves.toMatchObject({ localModel: { body: '{"text":"bonjour"}' } });
+  });
+
+  /** POST one result through the real route and the real body reader. */
+  async function postResult(bridges: DesktopBridges, desktopId: string, body: string, headers: Record<string, string> = {}) {
+    const routes = createDesktopBridgeRoutes({ organization: () => true, bridges, tunnels: {} as never, audit: { record() {}, recent: () => [] } as never, workplace: () => ({}) });
+    const req = Object.assign(new PassThrough(), { headers: { "content-type": "application/json", "x-sagax-bridge-secret": secret, ...headers } }) as unknown as IncomingMessage & PassThrough;
+    let answer: { status: number; body: Record<string, unknown> } | undefined;
+    const run = routes({
+      req, res: { setHeader() {} }, path: `/api/desktop-bridge/${desktopId}/result`, method: "POST",
+      auth: { kind: "session", session: { id: "ada-session", principalId: ADA } },
+      json: (_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; },
+      readBody,
+    } as never);
+    req.end(body);
+    try { await run; } catch (error) { answer = { status: (error as { status: number }).status, body: { error: (error as Error).message } }; }
+    return answer!;
+  }
+
+  it("a local_model result of 10 MB is read whole; a run_command result of 10 MB is refused", async () => {
+    expect(LOCAL_MODEL_RESULT_BYTES).toBe(16 * 1024 * 1024);
+    const { bridges } = hub();
+    const desktop = { ...withMedia(), capabilities: { ...withMedia().capabilities, shell: true } };
+    bridges.register(desktop, "ada-session", secret);
+    const audio = "A".repeat(10_000_000);
+    const spoken = bridges.request(ADA, speech, () => true);
+    const job = await bridges.poll(desktop.id, "ada-session", secret, 10);
+    const answer = { localModel: { status: 200, contentType: "audio/wav", bodyBase64: audio } };
+    // Without the header (an older desktop) or naming another job: the 4 MB of any result.
+    expect((await postResult(bridges, desktop.id, JSON.stringify({ jobId: job!.id, result: answer }))).status).toBe(413);
+    expect((await postResult(bridges, desktop.id, JSON.stringify({ jobId: job!.id, result: answer }), { "x-sagax-bridge-job": randomUUID() })).status).toBe(413);
+    expect((await postResult(bridges, desktop.id, JSON.stringify({ jobId: job!.id, result: answer }), { "x-sagax-bridge-job": job!.id })).status).toBe(200);
+    const result = await spoken as typeof answer;
+    expect(result.localModel.bodyBase64.length).toBe(10_000_000);
+
+    const command = bridges.request(ADA, { action: "run_command", command: "cat big.log" }, () => true);
+    const run = await bridges.poll(desktop.id, "ada-session", secret, 10);
+    const big = JSON.stringify({ jobId: run!.id, result: { content: [{ type: "text", text: "x".repeat(10_000_000) }] } });
+    expect((await postResult(bridges, desktop.id, big, { "x-sagax-bridge-job": run!.id })).status).toBe(413);
+    // The header names the job the body answers: another job is refused.
+    const other = bridges.request(ADA, chat, () => true);
+    const otherJob = await bridges.poll(desktop.id, "ada-session", secret, 10);
+    expect((await postResult(bridges, desktop.id, JSON.stringify({ jobId: run!.id, result: { content: [] } }), { "x-sagax-bridge-job": otherJob!.id })).status).toBe(400);
+    // Another session never gets the larger read for Ada's job; her own does.
+    expect(bridges.resultLimit(desktop.id, "bob-session", secret, otherJob!.id)).toBe(4_000_000);
+    expect(bridges.resultLimit(desktop.id, "ada-session", secret, otherJob!.id)).toBe(LOCAL_MODEL_RESULT_BYTES);
+    // A small result of any job still goes as before.
+    expect((await postResult(bridges, desktop.id, JSON.stringify({ jobId: run!.id, result: { content: [{ type: "text", text: "ok" }] } }))).status).toBe(200);
+    await expect(command).resolves.toEqual({ content: [{ type: "text", text: "ok" }] });
+    expect((await postResult(bridges, desktop.id, JSON.stringify({ jobId: otherJob!.id, result: { localModel: { status: 200, body: "{}" } } }), { "x-sagax-bridge-job": otherJob!.id })).status).toBe(200);
+    await expect(other).resolves.toEqual({ localModel: { status: 200, body: "{}" } });
   });
 });
 

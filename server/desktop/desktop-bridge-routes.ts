@@ -28,7 +28,7 @@ import { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
 import { localVmDesktopSpec } from "../computer/container-computer.ts";
-import { desktopBridgeRegistration, desktopSystemInfo, isDeviceAccess, type DesktopBridgeOperation, type DesktopBridges, type MyDevice } from "./desktop-bridge.ts";
+import { DESKTOP_RESULT_BYTES, desktopBridgeRegistration, desktopSystemInfo, isDeviceAccess, type DesktopBridgeOperation, type DesktopBridges, type MyDevice } from "./desktop-bridge.ts";
 import type { DesktopTunnels } from "./desktop-egress.ts";
 import type { DesktopTerminals } from "./desktop-terminal.ts";
 import { personKey } from "../request-speaker.ts";
@@ -179,7 +179,13 @@ export function createDesktopBridgeRoutes(deps: {
     }
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
-    const body = await readBody(req, 4_000_000) as Record<string, unknown> | null;
+    const secret = String(req.headers["x-sagax-bridge-secret"] ?? "");
+    // A result's size depends on its job, named in a header before the body
+    // (a local model's image or speech is larger than any other result).
+    const idRoute = ID_ROUTE.exec(path);
+    const resultJob = idRoute?.[2] === "result" && typeof req.headers["x-sagax-bridge-job"] === "string" ? req.headers["x-sagax-bridge-job"] : undefined;
+    const limit = idRoute?.[2] === "result" ? deps.bridges.resultLimit(idRoute[1]!, auth.session.id, secret, resultJob) : DESKTOP_RESULT_BYTES;
+    const body = await readBody(req, limit) as Record<string, unknown> | null;
     const computerRoute = COMPUTER_ROUTE.exec(path);
     if (computerRoute) {
       if (typeof body?.computer !== "string") return json(res, 400, { error: "computer must be the id or the name of one of your computers", code: "computer_missing" });
@@ -221,7 +227,6 @@ export function createDesktopBridgeRoutes(deps: {
         return json(res, typeof status === "number" && status >= 400 && status < 600 ? status : 502, { error: (error as Error).message, code: (error as { code?: string }).code });
       }
     }
-    const secret = String(req.headers["x-sagax-bridge-secret"] ?? "");
     try {
       if (publishMatch) {
         if (!deps.localModels) return json(res, 404, { error: `no route: ${method} ${path}` });
@@ -252,7 +257,11 @@ export function createDesktopBridgeRoutes(deps: {
       }
       if (action === "lease") return json(res, 200, { active: deps.bridges.liveJob(id!, auth.session.id, secret, String(body?.jobId)) });
       if (action === "progress") return json(res, 200, { ok: deps.bridges.progress(id!, auth.session.id, secret, String(body?.jobId), body?.message) });
-      if (action === "result") deps.bridges.complete(id!, auth.session.id, secret, String(body?.jobId), body?.result);
+      if (action === "result") {
+        // The size was granted to the job the header named: the body answers that job.
+        if (resultJob !== undefined && body?.jobId !== resultJob) return json(res, 400, { error: "Invalid result" });
+        deps.bridges.complete(id!, auth.session.id, secret, String(body?.jobId), body?.result);
+      }
       if (action === "disconnect") deps.bridges.disconnect(id!, auth.session.id, secret);
       if (action === "system") {
         const parsed = desktopSystemInfo.safeParse(body);

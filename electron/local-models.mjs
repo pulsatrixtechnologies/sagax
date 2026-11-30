@@ -241,28 +241,81 @@ export async function probeLoopbackCatalog(base, fetchImpl = globalThis.fetch, a
 }
 
 /**
+ * The media paths of the person's own local servers (D-20261129-059: their
+ * images and their voice by their computer), carried exactly like the chat
+ * paths above: to a published loopback base only, with the same key. Each
+ * takes one method and one kind of body, and reads back at most its cap. A
+ * transcription goes as the multipart body it is (`body_base64` with its
+ * `content_type`); an image or a spoken answer that comes back as bytes
+ * goes to the server in base64 (`bodyBase64`). Nothing else is opened. Keep
+ * in step with `http_path` in server/desktop/desktop-bridge.ts
+ * (electron/local-models.node-test.mjs checks both lists).
+ */
+export const LOCAL_MEDIA_PATHS = Object.freeze({
+  "/images/generations": Object.freeze({ method: "POST", body: "json", responseCap: 12_000_000 }),
+  "/audio/speech": Object.freeze({ method: "POST", body: "json", responseCap: 8_000_000 }),
+  "/audio/transcriptions": Object.freeze({ method: "POST", body: "multipart", responseCap: 1_000_000 }),
+  "/voices": Object.freeze({ method: "GET", body: null, responseCap: 1_000_000 }),
+});
+/** Every path the bridge carries: the chat paths, then the media paths. */
+export const LOCAL_MODEL_PATHS = Object.freeze([...PATHS, ...Object.keys(LOCAL_MEDIA_PATHS)]);
+/** A transcription's audio, sent whole (a dictation clip is cut at 2 MB). */
+const MULTIPART_CAP = 3_000_000;
+/** That audio in base64: 4 characters for every 3 bytes. */
+export const LOCAL_MEDIA_BODY_BASE64_MAX = 4_000_000;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+// RFC 2046 boundary characters, quoted or not; never a line break.
+const MULTIPART_TYPE = /^multipart\/form-data;[ \t]*boundary=(?:"[0-9A-Za-z'()+_,\-./:=? ]{1,70}"|[0-9A-Za-z'()+_,\-./:=?]{1,70})$/i;
+/** The media answers sent back as bytes, never decoded as text. */
+const BINARY_TYPE = /^(?:audio\/|image\/|application\/octet-stream(?:$|[;\s]))/i;
+
+const refused = () => new Error("This local model request was refused.");
+
+/** The request body a path takes, checked before any fetch. */
+function requestBody(operation, media) {
+  if (operation.http_method !== "POST") return null;
+  if (media?.body === "multipart") {
+    const encoded = operation.body_base64;
+    if (typeof encoded !== "string" || encoded.length > LOCAL_MEDIA_BODY_BASE64_MAX || encoded.length % 4 !== 0 || !BASE64.test(encoded)) throw refused();
+    const type = operation.content_type;
+    if (typeof type !== "string" || type.length > 200 || !MULTIPART_TYPE.test(type)) throw refused();
+    const bytes = Buffer.from(encoded, "base64");
+    if (bytes.length > MULTIPART_CAP) throw refused();
+    return { body: bytes, contentType: type };
+  }
+  const json = typeof operation.json === "string" ? operation.json : "{}";
+  if (json.length > REQUEST_CAP) throw refused();
+  return { body: json, contentType: "application/json" };
+}
+
+/**
  * Fetch one allowlisted path on a published loopback base.
  * The bridge returns one result, so the body is buffered up to the cap.
  * There is no second channel.
  */
 export async function executeLocalModel(operation, resolveBase, fetchImpl = globalThis.fetch, signal, allowMessages, resolveKey) {
-  if (!operation || typeof operation !== "object") throw new Error("This local model request was refused.");
-  if (operation.url !== undefined) throw new Error("This local model request was refused.");
-  if (!METHODS.has(operation.http_method) || !PATHS.has(operation.http_path)) throw new Error("This local model request was refused.");
+  if (!operation || typeof operation !== "object") throw refused();
+  if (operation.url !== undefined) throw refused();
+  const media = typeof operation.http_path === "string" && Object.hasOwn(LOCAL_MEDIA_PATHS, operation.http_path) ? LOCAL_MEDIA_PATHS[operation.http_path] : null;
+  if (!METHODS.has(operation.http_method) || !(PATHS.has(operation.http_path) || media)) throw refused();
+  // A media path takes its one method, and a body only of its own kind.
+  if (media && operation.http_method !== media.method) throw refused();
+  if ((operation.body_base64 !== undefined || operation.content_type !== undefined) && media?.body !== "multipart") throw refused();
+  if (operation.json !== undefined && media && media.body !== "json") throw refused();
   // /messages (Claude Code) is a POST to a base the desktop probed as speaking it.
-  if (operation.http_path === "/messages" && (operation.http_method !== "POST" || !(typeof allowMessages === "function" && allowMessages(operation.endpoint)))) throw new Error("This local model request was refused.");
-  if (typeof operation.endpoint !== "string" || !HOST_ID.test(operation.endpoint)) throw new Error("This local model request was refused.");
+  if (operation.http_path === "/messages" && (operation.http_method !== "POST" || !(typeof allowMessages === "function" && allowMessages(operation.endpoint)))) throw refused();
+  if (typeof operation.endpoint !== "string" || !HOST_ID.test(operation.endpoint)) throw refused();
   const base = normalizeLoopbackBase(typeof resolveBase === "function" ? resolveBase(operation.endpoint) : null);
-  if (!base) throw new Error("This local model request was refused.");
+  if (!base) throw refused();
   const target = new URL(`${base}${operation.http_path}`);
   if (target.protocol !== "http:" || (target.hostname !== "127.0.0.1" && target.hostname !== "localhost")) {
-    throw new Error("This local model request was refused.");
+    throw refused();
   }
   if (target.pathname !== `${new URL(base).pathname}${operation.http_path}` && target.pathname !== `${operation.http_path}`) {
-    throw new Error("This local model request was refused.");
+    throw refused();
   }
-  const json = operation.http_method === "POST" ? (typeof operation.json === "string" ? operation.json : "{}") : "";
-  if (json.length > REQUEST_CAP) throw new Error("This local model request was refused.");
+  const request = requestBody(operation, media);
+  const cap = media ? media.responseCap : RESPONSE_CAP;
   const seconds = Math.min(600, Math.max(1, Number(operation.timeout_seconds) || 120));
   const timeout = AbortSignal.timeout(seconds * 1000);
   // The per-endpoint key the person set on this computer, if any. It only
@@ -275,9 +328,9 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
     headers: {
       Authorization: `Bearer ${token}`,
       ...(operation.http_path === "/messages" ? { "x-api-key": token, "anthropic-version": "2023-06-01" } : {}),
-      ...(operation.http_method === "POST" ? { "content-type": "application/json" } : {}),
+      ...(request ? { "content-type": request.contentType } : {}),
     },
-    ...(operation.http_method === "POST" ? { body: json } : {}),
+    ...(request ? { body: request.body } : {}),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const reader = response.body?.getReader?.();
@@ -288,22 +341,24 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength ?? value.length;
-      if (bytes > RESPONSE_CAP) {
+      if (bytes > cap) {
         await reader.cancel().catch(() => {});
         throw new Error("The local model response is too large.");
       }
       chunks.push(Buffer.from(value));
     }
   } else {
-    const text = await response.text();
-    if (text.length > RESPONSE_CAP) throw new Error("The local model response is too large.");
-    chunks.push(Buffer.from(text));
+    const raw = typeof response.arrayBuffer === "function" ? Buffer.from(await response.arrayBuffer()) : Buffer.from(await response.text());
+    if (raw.length > cap) throw new Error("The local model response is too large.");
+    chunks.push(raw);
   }
+  const contentType = response.headers.get("content-type") ?? "application/json";
+  const raw = Buffer.concat(chunks);
   return {
     localModel: {
       status: response.status,
-      contentType: response.headers.get("content-type") ?? "application/json",
-      body: Buffer.concat(chunks).toString("utf8"),
+      contentType,
+      ...(media && BINARY_TYPE.test(contentType) ? { bodyBase64: raw.toString("base64") } : { body: raw.toString("utf8") }),
     },
   };
 }

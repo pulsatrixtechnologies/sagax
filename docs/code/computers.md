@@ -695,9 +695,10 @@ Rules, none optional (`server/routes/bot-code-branches.ts`, git in
   line break, `q()`). The panel takes one command slot at a time per
   person on their computers (2026-11-03, review: it reads every row at
   once, and their bots need the same slots): the desktop app (it runs its
-  jobs one at a time and keeps eight), on the desktop the request named,
-  and their cloud computer (sandboxd runs four commands of one person at
-  once, shared by all their bots). A full computer reads busy, never
+  jobs one at a time, a local model's answer beside them, and keeps
+  eight), on the desktop the request named, and their cloud computer
+  (sandboxd runs four commands of one person at once, shared by all their
+  bots). A full computer reads busy, never
   stopped; a desktop command that ran out of time while that desktop stayed
   connected (a long job of its own ahead of it) reads busy, and the next
   panel commands to it answer busy at once while it still works. The panel

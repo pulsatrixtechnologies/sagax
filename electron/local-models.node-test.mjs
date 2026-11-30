@@ -8,6 +8,8 @@ import path from "node:path";
 
 import { createDesktopBridge, validBridgeOperation } from "./desktop-bridge.mjs";
 import { executeLocalModel, modelDetailsFromPayload, modelIdsFromPayload, normalizeLoopbackBase, probeAnthropicMessages, probeLoopbackCatalog, probeLoopbackModels, resetAnthropicProbeCache, SEED_ENDPOINTS } from "./local-models.mjs";
+// The media paths of D-20261129-059 (#5742 lot 2).
+import { LOCAL_MEDIA_PATHS, LOCAL_MODEL_PATHS } from "./local-models.mjs";
 
 test("a non-allowlisted path and a non-loopback base are refused before any fetch", async () => {
   assert.equal(normalizeLoopbackBase("http://10.0.0.8:8002/v1"), null);
@@ -244,6 +246,153 @@ test("the bridge forwards /v1/messages to an allowed loopback base and nothing e
   await assert.rejects(() => executeLocalModel(operation, () => "http://192.168.1.5:8002/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel(operation, () => "http://127.0.0.1:8002/other", fetchImpl, undefined, () => true));
   assert.equal(seen.length, 2);
+});
+
+// ── the media paths of the person's local servers (D-20261129-059, #5742 lot 2) ──
+
+const media = (http_path, extra = {}) => ({ action: "local_model", endpoint: "desk8002", http_method: LOCAL_MEDIA_PATHS[http_path].method, http_path, timeout_seconds: 60, ...extra });
+const multipart = (boundary, audio) => Buffer.concat([
+  Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\nvoice-1\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
+  audio,
+  Buffer.from(`\r\n--${boundary}--\r\n`),
+]);
+const everyByte = Buffer.from(Array.from({ length: 4096 }, (_, index) => index % 256));
+
+test("each media path goes only to a published loopback base, with its one method and the same key", async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, method: init.method, redirect: init.redirect, headers: init.headers });
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const loopback = () => "http://127.0.0.1:8002/v1";
+  const ops = [
+    media("/images/generations", { json: '{"prompt":"a lighthouse","size":"512x512"}' }),
+    media("/audio/speech", { json: '{"input":"Bonjour","voice":"default","response_format":"wav"}' }),
+    media("/audio/transcriptions", { body_base64: multipart("b0und", everyByte).toString("base64"), content_type: "multipart/form-data; boundary=b0und" }),
+    media("/voices"),
+  ];
+  for (const op of ops) {
+    // Not published, not loopback, not under /v1: refused before any fetch.
+    await assert.rejects(() => executeLocalModel(op, () => null, fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel(op, () => "http://10.0.0.8:8002/v1", fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel(op, () => "http://127.0.0.1:8002/other", fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel({ ...op, endpoint: "not-a-desk" }, loopback, fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel({ ...op, url: "http://10.0.0.8/v1" }, loopback, fetchImpl), /refused/);
+    // The other method is refused: /voices is a GET, the others are POSTs.
+    await assert.rejects(() => executeLocalModel({ ...op, http_method: op.http_method === "GET" ? "POST" : "GET" }, loopback, fetchImpl), /refused/);
+  }
+  assert.equal(seen.length, 0);
+  for (const op of ops) await executeLocalModel(op, loopback, fetchImpl, undefined, undefined, () => "sk-gateway");
+  assert.deepEqual(seen.map((row) => `${row.method} ${row.url}`), [
+    "POST http://127.0.0.1:8002/v1/images/generations",
+    "POST http://127.0.0.1:8002/v1/audio/speech",
+    "POST http://127.0.0.1:8002/v1/audio/transcriptions",
+    "GET http://127.0.0.1:8002/v1/voices",
+  ]);
+  assert.ok(seen.every((row) => row.redirect === "error" && row.headers.Authorization === "Bearer sk-gateway" && !("x-api-key" in row.headers)));
+  assert.equal(seen[0].headers["content-type"], "application/json");
+  assert.equal(seen[2].headers["content-type"], "multipart/form-data; boundary=b0und");
+  assert.equal("content-type" in seen[3].headers, false);
+  // A body of the wrong kind, on any path, is refused before a fetch.
+  const before = seen.length;
+  const audio = { body_base64: multipart("b0und", everyByte).toString("base64"), content_type: "multipart/form-data; boundary=b0und" };
+  await assert.rejects(() => executeLocalModel({ ...ops[0], ...audio }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}", ...audio }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[2], json: "{}" }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[3], json: "{}" }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[2], content_type: "application/json" }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[2], content_type: "multipart/form-data; boundary=x\r\nX-Evil: 1" }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[2], content_type: undefined }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[2], body_base64: "not base64!" }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[2], body_base64: undefined }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[0], http_path: "/images/edits" }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ ...ops[0], http_path: "/embeddings" }, loopback, fetchImpl), /refused/);
+  assert.equal(seen.length, before);
+});
+
+test("a transcription's multipart body arrives byte for byte, and speech comes back in base64, identical", async () => {
+  const received = [];
+  const wav = Buffer.concat([Buffer.from("RIFF"), everyByte, Buffer.from([0, 0xff, 0x80, 0x7f])]);
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    received.push({ url: req.url, method: req.method, type: req.headers["content-type"], auth: req.headers.authorization, body: Buffer.concat(chunks) });
+    if (req.url === "/v1/audio/speech") { res.setHeader("content-type", "audio/wav"); return res.end(wav); }
+    if (req.url === "/v1/images/generations") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ data: [{ b64_json: everyByte.toString("base64") }] })); }
+    if (req.url === "/v1/voices") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ voices: ["warm"], default: "warm" })); }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ text: "bonjour, été" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}/v1`;
+  try {
+    const body = multipart("----sagax7Qx", everyByte);
+    const heard = await executeLocalModel(media("/audio/transcriptions", { body_base64: body.toString("base64"), content_type: "multipart/form-data; boundary=----sagax7Qx" }), () => base);
+    assert.equal(received[0].url, "/v1/audio/transcriptions");
+    assert.equal(received[0].type, "multipart/form-data; boundary=----sagax7Qx");
+    assert.equal(received[0].auth, "Bearer local");
+    assert.ok(received[0].body.equals(body), "the multipart body reached the server byte for byte");
+    // A JSON answer stays text.
+    assert.deepEqual(heard.localModel, { status: 200, contentType: "application/json", body: JSON.stringify({ text: "bonjour, été" }) });
+
+    const spoken = await executeLocalModel(media("/audio/speech", { json: '{"input":"Bonjour","voice":"warm","response_format":"wav"}' }), () => base);
+    assert.equal(received[1].body.toString("utf8"), '{"input":"Bonjour","voice":"warm","response_format":"wav"}');
+    assert.equal(spoken.localModel.contentType, "audio/wav");
+    assert.equal("body" in spoken.localModel, false);
+    assert.ok(Buffer.from(spoken.localModel.bodyBase64, "base64").equals(wav), "the audio came back identical");
+
+    const image = await executeLocalModel(media("/images/generations", { json: '{"prompt":"a lighthouse"}' }), () => base);
+    assert.equal(JSON.parse(image.localModel.body).data[0].b64_json, everyByte.toString("base64"));
+    const voices = await executeLocalModel(media("/voices"), () => base);
+    assert.deepEqual(JSON.parse(voices.localModel.body), { voices: ["warm"], default: "warm" });
+    assert.equal(received[3].method, "GET");
+    assert.equal(received[3].body.length, 0);
+  } finally {
+    server.close();
+  }
+});
+
+test("each media path keeps its caps: 3 MB of audio out; 12 MB of image, 8 MB of speech, 1 MB of text back", async () => {
+  let fetched = 0;
+  const sized = (bytes, type) => async () => {
+    fetched++;
+    return new Response(Buffer.alloc(bytes, 0x61), { status: 200, headers: { "content-type": type } });
+  };
+  const loopback = () => "http://127.0.0.1:8002/v1";
+  const audio = Buffer.alloc(3_000_000, 1);
+  const transcription = (bytes) => media("/audio/transcriptions", { body_base64: bytes.toString("base64"), content_type: "multipart/form-data; boundary=b" });
+  await assert.rejects(() => executeLocalModel(transcription(Buffer.alloc(3_000_001, 1)), loopback, sized(10, "application/json")), /refused/);
+  await assert.rejects(() => executeLocalModel(media("/images/generations", { json: "x".repeat(1_000_001) }), loopback, sized(10, "application/json")), /refused/);
+  assert.equal(fetched, 0);
+  await executeLocalModel(transcription(audio), loopback, sized(1_000_000, "application/json"));
+  await assert.rejects(() => executeLocalModel(transcription(audio), loopback, sized(1_000_001, "application/json")), /too large/);
+  await executeLocalModel(media("/images/generations", { json: "{}" }), loopback, sized(12_000_000, "application/json"));
+  await assert.rejects(() => executeLocalModel(media("/images/generations", { json: "{}" }), loopback, sized(12_000_001, "image/png")), /too large/);
+  const speech = await executeLocalModel(media("/audio/speech", { json: "{}" }), loopback, sized(8_000_000, "audio/mpeg"));
+  assert.equal(Buffer.from(speech.localModel.bodyBase64, "base64").length, 8_000_000);
+  await assert.rejects(() => executeLocalModel(media("/audio/speech", { json: "{}" }), loopback, sized(8_000_001, "application/octet-stream")), /too large/);
+  await assert.rejects(() => executeLocalModel(media("/voices"), loopback, sized(1_000_001, "application/json")), /too large/);
+  // The chat paths keep theirs, and never answer in base64.
+  const chat = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}" };
+  const binary = await executeLocalModel(chat, loopback, sized(10, "application/octet-stream"));
+  assert.equal(binary.localModel.body, "aaaaaaaaaa");
+  await assert.rejects(() => executeLocalModel(chat, loopback, sized(1_500_001, "application/json")), /too large/);
+});
+
+test("the bridge's checks take the media fields for a local model only, and both lists match the server's", async () => {
+  const audio = { body_base64: "AAAA", content_type: "multipart/form-data; boundary=b" };
+  for (const http_path of LOCAL_MODEL_PATHS) assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path }), true, http_path);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", ...audio }), true);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/images/edits" }), false);
+  assert.equal(validBridgeOperation({ action: "write_file", path: "~/x", ...audio }), false);
+  assert.equal(validBridgeOperation({ action: "run_command", command: "ls", content_type: "text/plain" }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", body_base64: "A".repeat(4_000_004), content_type: audio.content_type }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", body_base64: 7 }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", content_type: "x".repeat(201) }), false);
+  // The server's schema (server/desktop/desktop-bridge.ts) carries exactly these paths.
+  const { desktopBridgeOperation } = await import("../server/desktop/desktop-bridge.ts");
+  assert.deepEqual([...desktopBridgeOperation.shape.http_path.unwrap().options].sort(), [...LOCAL_MODEL_PATHS].sort());
+  assert.equal(desktopBridgeOperation.safeParse({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", ...audio }).success, true);
 });
 
 test("the Anthropic probe posts an empty object, a yes cached for 10 minutes, a no for a minute, and failures are not cached", async () => {

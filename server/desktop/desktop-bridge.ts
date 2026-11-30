@@ -46,6 +46,10 @@ export const desktopBridgeRegistration = z.object({
     localModels: z.boolean().optional(),
     /** The Apple apps of a Mac (electron/mac-apps.mjs). Optional for older desktops. */
     macApps: z.boolean().optional(),
+    /** The media paths of the person's local servers (images, speech,
+     * transcription, voices; D-20261129-059). A desktop without it is never
+     * sent one (`request`). */
+    localMedia: z.boolean().optional(),
   }).strict(),
   version: z.string().max(40).optional(),
 }).strict();
@@ -89,6 +93,17 @@ export const DESKTOP_BRIDGE_ACTIONS = [
 ] as const;
 export type DesktopBridgeAction = (typeof DESKTOP_BRIDGE_ACTIONS)[number];
 
+/** The chat paths a local_model call carries (the model picker). */
+const LOCAL_MODEL_CHAT_PATHS = ["/models", "/chat/completions", "/messages"] as const;
+/** The media paths of D-20261129-059: the person's images and voice by
+ * their own computer. Keep in step with LOCAL_MEDIA_PATHS in
+ * electron/local-models.mjs (electron/local-models.node-test.mjs checks). */
+export const LOCAL_MEDIA_HTTP_PATHS = ["/images/generations", "/audio/speech", "/audio/transcriptions", "/voices"] as const;
+/** What any result may weigh, read before the job it answers is known. */
+export const DESKTOP_RESULT_BYTES = 4_000_000;
+/** A local model's result: a 12 MB image or an 8 MB spoken answer in base64. */
+export const LOCAL_MODEL_RESULT_BYTES = 16 * 1024 * 1024;
+
 export const desktopBridgeOperation = z.object({
   action: z.enum(DESKTOP_BRIDGE_ACTIONS),
   path: z.string().max(4096).optional(),
@@ -113,9 +128,14 @@ export const desktopBridgeOperation = z.object({
   /** local_model: an endpoint id the desktop published. Not a URL. */
   endpoint: z.string().max(40).optional(),
   http_method: z.enum(["GET", "POST"]).optional(),
-  http_path: z.enum(["/models", "/chat/completions", "/messages"]).optional(),
+  http_path: z.enum([...LOCAL_MODEL_CHAT_PATHS, ...LOCAL_MEDIA_HTTP_PATHS]).optional(),
   /** local_model JSON body. Never logged. */
   json: z.string().max(1_000_000).optional(),
+  /** local_model: a transcription's multipart body in base64 (3 MB of
+   * audio at most). Never logged. */
+  body_base64: z.string().max(4_000_000).regex(/^[A-Za-z0-9+/]*={0,2}$/).optional(),
+  /** local_model: that body's type, its boundary included. */
+  content_type: z.string().max(200).regex(NO_CONTROL).optional(),
   /** run_command, vm_run_command: the command variables the person exposed
    * to this bot (server/vault/credential-command-env.ts), merged into the
    * command's environment on the desktop. Never logged. */
@@ -126,6 +146,13 @@ export const desktopBridgeOperation = z.object({
   tmp_scope: z.string().regex(/^[a-f0-9]{16}$/).optional(),
 }).strict();
 export type DesktopBridgeOperation = z.infer<typeof desktopBridgeOperation>;
+
+/** A local_model call to a media path, or carrying a media body: only a
+ * desktop that registered `localMedia` is sent one. */
+export function isLocalMediaOperation(operation: DesktopBridgeOperation): boolean {
+  return operation.action === "local_model" && ((LOCAL_MEDIA_HTTP_PATHS as readonly string[]).includes(operation.http_path ?? "")
+    || operation.body_base64 !== undefined || operation.content_type !== undefined);
+}
 
 /** Which capability an action needs; the desktop checks it again. */
 export function desktopBridgeCapability(action: DesktopBridgeAction): keyof DesktopBridgeRegistration["capabilities"] {
@@ -613,6 +640,20 @@ export class DesktopBridges {
     } catch { /* the bridge is gone; its jobs fail with it */ }
   }
 
+  /** The most the result route reads for `jobId`, which the desktop names in
+   * a header before its body: a local model's result (an image, a spoken
+   * answer) for a local_model job this desktop is running, else what any
+   * result may weigh (an older desktop names none). */
+  resultLimit(id: string, session: string, secret: string, jobId: string | undefined): number {
+    if (!jobId) return DESKTOP_RESULT_BYTES;
+    try {
+      const job = this.authorize(id, session, secret).jobs.get(jobId);
+      return job?.sent && job.operation.action === "local_model" ? LOCAL_MODEL_RESULT_BYTES : DESKTOP_RESULT_BYTES;
+    } catch {
+      return DESKTOP_RESULT_BYTES;
+    }
+  }
+
   liveJob(id: string, session: string, secret: string, jobId: string) {
     const entry = this.authorize(id, session, secret);
     entry.seen = this.now();
@@ -675,6 +716,8 @@ export class DesktopBridges {
     const access = this.accessOf(key, entry.registration.name);
     if (access === "never") return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never"));
     if (!entry.registration.capabilities[desktopBridgeCapability(operation.action)]) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 403, "capability"));
+    // A desktop from before the media paths would refuse the request as malformed.
+    if (isLocalMediaOperation(operation) && entry.registration.capabilities.localMedia !== true) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 403, "capability"));
     if (entry.jobs.size >= MAX_QUEUED) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.busy, 429, "busy"));
     if (!active()) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.ended, 401));
     const chosen = entry;

@@ -1142,6 +1142,22 @@ they share no stem) and `context_length` becomes `contextWindow`.
   cap, same timeout (240 s), path and endpoint id audited, body never logged.
   The bridge returns one body, so a streamed answer reaches Claude Code at
   the end, not token by token.
+- Images and voice of the person's computer (D-20261129-059, #5742 lot 2):
+  the same `local_model` call also carries `POST /images/generations`,
+  `POST /audio/speech`, `POST /audio/transcriptions` and `GET /voices`, and
+  nothing else, to a published loopback base with the same key
+  (`LOCAL_MEDIA_PATHS` in `electron/local-models.mjs`, `http_path` in
+  `server/desktop/desktop-bridge.ts`). A transcription goes as its multipart
+  body in base64 (`body_base64`, `content_type`, 3 MB of audio); an image or
+  a spoken answer that comes back as `audio/*`, `image/*` or
+  `application/octet-stream` returns as `bodyBase64`. Caps back: images
+  12 MB, speech 8 MB, transcription and voices 1 MB; the result route reads
+  16 MiB for a `local_model` job the desktop names in `x-sagax-bridge-job`,
+  4 MB otherwise. Only a desktop that registered `localMedia` is sent a media
+  call (`isLocalMediaOperation`); an older one gets none. The desktop runs
+  `local_model` tasks beside its loop, `LOCAL_MODEL_CONCURRENCY` (4) at once,
+  so a long local answer never holds its other actions, which still run one
+  at a time.
 - Refresh on open: the picker calls `refreshLocalModelsOnOpen` (10 s fresh
   window). Solo re-reads the engine's catalog; server mode calls
   `ogb.serverMode.refreshLocalModels()` (IPC `server-mode:refresh-local-models`,

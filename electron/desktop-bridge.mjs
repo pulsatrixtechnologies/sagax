@@ -27,7 +27,7 @@ import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
 import { archiveKind, extractArchive, extractedFolderName } from "./archive-extract.mjs";
-import { executeLocalModel, normalizeLoopbackBase, probeLoopbackCatalog } from "./local-models.mjs";
+import { executeLocalModel, LOCAL_MEDIA_BODY_BASE64_MAX, LOCAL_MODEL_PATHS, normalizeLoopbackBase, probeLoopbackCatalog } from "./local-models.mjs";
 import { MAC_APP_TOOLS, isMacAppTool, macAppTarget } from "./mac-apps.mjs";
 
 export { createLocalVm };
@@ -76,7 +76,7 @@ const FETCH_MAX = 256 * 1024;
 /** The server's largest upload (a video, server/attachments/attachments.ts). */
 const STAGE_MAX = 1024 * 1024 * 1024;
 const ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "fetch_url", "browse", "computer_tools", "computer_call", "vm_status", "vm_start", "vm_run_command", "vm_create", "vm_stop", "vm_pause", "vm_resume", "vm_setup", "vm_install", "vm_screenshot", "vm_computer_call", "stage_file", "extract_archive", "local_model", "terminal_open", "vm_terminal_open", "mac_app"]);
-const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "env", "tmp_scope"]);
+const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope"]);
 /** Command variables (run_command, vm_run_command): API keys the person
  * exposed to this bot, by the names they chose. Names a shell or Sagax
  * needs never come from the server (server/vault/credential-command-env.ts). */
@@ -90,6 +90,47 @@ const validCommandVariables = env => env === undefined || (Boolean(env) && typeo
 const LOCAL_MODEL_PROBE_MS = 15_000;
 /** A picker that opens right after a probe reuses it instead of probing again. */
 export const LOCAL_MODEL_FRESH_MS = 5_000;
+/** How many local_model tasks (a chat answer, an image, a spoken phrase, a
+ * transcription) this computer runs at once, beside the bridge loop: a long
+ * local answer (up to 10 minutes) never holds the person's other actions,
+ * which still run one at a time. The local media plan's number (#5742); it
+ * also leaves two of Chromium's six connections to one loopback server for
+ * the 15 s probe. */
+export const LOCAL_MODEL_CONCURRENCY = 4;
+
+/** At most `limit` tasks at once; the others wait their turn, in order. A
+ * wait ends when its signal aborts (the turn ended, the app quit), and the
+ * function it resolves to frees the slot once. */
+function createTaskSlots(limit) {
+  let running = 0;
+  const waiting = [];
+  const take = () => {
+    running++;
+    let freed = false;
+    return () => {
+      if (freed) return;
+      freed = true;
+      running--;
+      waiting.shift()?.();
+    };
+  };
+  return {
+    acquire(signal) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (running < limit) return Promise.resolve(take());
+      return new Promise((resolve, reject) => {
+        const turn = () => { signal?.removeEventListener("abort", stop); resolve(take()); };
+        const stop = () => {
+          const index = waiting.indexOf(turn);
+          if (index >= 0) waiting.splice(index, 1);
+          reject(signal.reason);
+        };
+        signal?.addEventListener("abort", stop, { once: true });
+        waiting.push(turn);
+      });
+    },
+  };
+}
 const uuid = value => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 const text = value => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
 const failure = message => ({ ...text(message), isError: true });
@@ -300,8 +341,11 @@ export function validBridgeOperation(operation) {
   if (operation.tmp_scope !== undefined && (typeof operation.tmp_scope !== "string" || !TMP_SCOPE.test(operation.tmp_scope) || !TMP_SCOPED_ACTIONS.has(operation.action))) return false;
   if (operation.endpoint !== undefined && (typeof operation.endpoint !== "string" || !/^desk[a-z0-9]{3,24}$/.test(operation.endpoint))) return false;
   if (operation.http_method !== undefined && operation.http_method !== "GET" && operation.http_method !== "POST") return false;
-  if (operation.http_path !== undefined && operation.http_path !== "/models" && operation.http_path !== "/chat/completions" && operation.http_path !== "/messages") return false;
+  if (operation.http_path !== undefined && !LOCAL_MODEL_PATHS.includes(operation.http_path)) return false;
   if (operation.json !== undefined && (typeof operation.json !== "string" || operation.json.length > 1_000_000)) return false;
+  // A transcription's audio and its multipart type, for a local model only.
+  if (operation.body_base64 !== undefined && (operation.action !== "local_model" || typeof operation.body_base64 !== "string" || operation.body_base64.length > LOCAL_MEDIA_BODY_BASE64_MAX)) return false;
+  if (operation.content_type !== undefined && (operation.action !== "local_model" || typeof operation.content_type !== "string" || operation.content_type.length > 200)) return false;
   if (operation.action === "terminal_open" || operation.action === "vm_terminal_open") {
     const args = operation.arguments;
     if (!args || typeof args.ticket !== "string" || !/^[a-f0-9]{48}$/.test(args.ticket)) return false;
@@ -315,7 +359,7 @@ export function validBridgeOperation(operation) {
   if (operation.action === "local_model") {
     if (operation.url !== undefined) return false;
     if (operation.http_method !== "GET" && operation.http_method !== "POST") return false;
-    if (operation.http_path !== "/models" && operation.http_path !== "/chat/completions" && operation.http_path !== "/messages") return false;
+    if (!LOCAL_MODEL_PATHS.includes(operation.http_path)) return false;
     if (typeof operation.endpoint !== "string") return false;
   }
   return true;
@@ -695,13 +739,13 @@ export function createDesktopBridge({
   const set = next => { state = { ...state, ...next }; try { onChange(state); } catch { /* indicator only */ } };
   let network = "all";
 
-  const request = async (env, route, body, signal, secret) => {
+  const request = async (env, route, body, signal, secret, headers) => {
     const origin = new URL(env.origin);
     if (origin.protocol !== "https:" && !(origin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname))) throw new Error("The desktop bridge requires an HTTPS server address");
     const response = await fetchImpl(`${env.origin}${route}`, {
       method: body === undefined ? "GET" : "POST", credentials: "include", redirect: "error", cache: "no-store",
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(35_000)]) : AbortSignal.timeout(10_000),
-      headers: { origin: env.origin, ...(body === undefined ? {} : { "content-type": "application/json" }), ...(secret ? { "x-sagax-bridge-secret": secret } : {}) },
+      headers: { origin: env.origin, ...(body === undefined ? {} : { "content-type": "application/json" }), ...(secret ? { "x-sagax-bridge-secret": secret } : {}), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const raw = await response.text();
@@ -729,6 +773,10 @@ export function createDesktopBridge({
         // One registration: its tunnel and preference refresh end with it.
         const connection = new AbortController();
         const live = AbortSignal.any([signal, connection.signal]);
+        // This registration's local_model tasks, by job id, running beside
+        // the loop (LOCAL_MODEL_CONCURRENCY at once, the rest wait a slot).
+        const localTasks = new Map();
+        const localSlots = createTaskSlots(LOCAL_MODEL_CONCURRENCY);
         try {
           const session = await request(env, "/api/auth/session");
           // Organization: Pulsatrix identity. Paired solo workspace: any live session (#4856).
@@ -739,8 +787,13 @@ export function createDesktopBridge({
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           // Newest first: a server that predates a capability rejects it (400), so step back.
+          const mac = macApp && platform === "darwin";
+          const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
           const offers = [
-            ...(macApp && platform === "darwin" ? [{ ...registration.capabilities, localModels: true, macApps: true }] : []),
+            // The media of the person's local servers (images, voice): a
+            // server that accepted the older offers never sends one.
+            { ...known, localMedia: true },
+            ...(mac ? [known] : []),
             { ...registration.capabilities, localModels: true },
             registration.capabilities,
           ];
@@ -904,15 +957,10 @@ export function createDesktopBridge({
             entry.close = terminal.close;
             terminals.add(entry);
           };
-          const call = (action, body = {}) => request(env, `/api/desktop-bridge/${id}/${action}`, body, signal, secret);
-          while (!signal.aborted) {
-            const { job } = await call("poll");
-            if (!job) continue;
-            if (!uuid(job.id) || !validBridgeOperation(job.operation)) {
-              activity.record({ env, action: "invalid", detail: "", ok: false, error: "Refused a malformed request" });
-              await call("result", { jobId: job.id, result: sharedComputerError(new Error("Invalid request")) }).catch(() => {});
-              continue;
-            }
+          const call = (action, body = {}, headers) => request(env, `/api/desktop-bridge/${id}/${action}`, body, signal, secret, headers);
+          /** One job, from its first lease to its one result, under its own
+           * id: `slots`, for a local_model task, is where it waits its turn. */
+          const runJob = async (job, slots) => {
             const operation = job.operation;
             const jobAbort = new AbortController();
             const jobSignal = AbortSignal.any([signal, jobAbort.signal]);
@@ -921,6 +969,7 @@ export function createDesktopBridge({
             }, 2000);
             let result;
             let control;
+            let release = null;
             // Progress for the turn (Local VM creation): best effort, bounded.
             let progressSent = 0;
             const progress = message => {
@@ -928,6 +977,8 @@ export function createDesktopBridge({
               void call("progress", { jobId: job.id, message: String(message).slice(0, 300) }).catch(() => {});
             };
             try {
+              // A turn that ends, or the app quitting, while it waits: it never starts.
+              if (slots) release = await slots.acquire(jobSignal);
               result = await executeBridgeOperation(operation, {
                 home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, terminal: openTerminal,
                 localModelBase: (endpoint) => localCatalog.get(endpoint) ?? null,
@@ -951,18 +1002,43 @@ export function createDesktopBridge({
               if (["computer_tools", "computer_call"].includes(operation.action)) { cua?.close(); cua = null; }
             } finally {
               clearInterval(heartbeat);
+              release?.();
               await control?.release?.().catch(() => {});
             }
             activity.record({ env, action: operation.action, detail: describe(operation), ok: result?.isError !== true, error: result?.isError ? result?.content?.[0]?.text : undefined });
             // Never retried: a result that cannot be delivered is lost, and
-            // the server says the outcome is unknown.
-            await call("result", { jobId: job.id, result }).catch(() => {});
+            // the server says the outcome is unknown. The job's id rides a
+            // header too: the server sizes what it reads (a local model's
+            // image or speech is larger than any other result) before the body.
+            await call("result", { jobId: job.id, result }, { "x-sagax-bridge-job": job.id }).catch(() => {});
+          };
+          while (!signal.aborted) {
+            const { job } = await call("poll");
+            if (!job) continue;
+            if (!uuid(job.id) || !validBridgeOperation(job.operation)) {
+              activity.record({ env, action: "invalid", detail: "", ok: false, error: "Refused a malformed request" });
+              await call("result", { jobId: job.id, result: sharedComputerError(new Error("Invalid request")) }).catch(() => {});
+              continue;
+            }
+            // One answer per job: a job already running here never runs twice.
+            if (localTasks.has(job.id)) continue;
+            // A local model's answer runs beside the loop, which polls again at
+            // once; every other action runs here, one at a time, as before.
+            if (job.operation.action === "local_model") {
+              localTasks.set(job.id, runJob(job, localSlots).catch(() => {}).finally(() => localTasks.delete(job.id)));
+              continue;
+            }
+            await runJob(job);
           }
         } catch (error) {
           connection.abort();
           if (signal.aborted) break;
           tunnel?.close(); tunnel = null;
           set({ connected: false, tunnel: false, ...(error?.quiet ? {} : { error: error?.message }) });
+          // The local_model tasks this registration took answer to it first:
+          // the next registration drops this one's jobs on the server. A server
+          // that is gone ends their leases, which stops them.
+          await Promise.allSettled(localTasks.values());
           await delay(backoff.next(error), undefined, { signal }).catch(() => {});
         }
       }

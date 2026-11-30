@@ -233,7 +233,7 @@ export function refusalLasts(refusal: SeatRefusal): boolean {
   return refusal.cause === "access" || refusal.cause === "credits" || refusal.cause === "model";
 }
 
-export const seatKey = (seat: Pick<ModeModel, "instanceId" | "model">): string => `${seat.instanceId}\u0000${seat.model}`;
+const seatKey = (seat: Pick<ModeModel, "instanceId" | "model">): string => `${seat.instanceId}\u0000${seat.model}`;
 
 /** The seats a run may still sit an expert on. AGENT'S CHOICE (not an owner
  * decision) for which seat replaces one that refused: among the pool's
@@ -276,7 +276,9 @@ export class SeatBench {
   /** Out: what refused in this run, and what cannot serve this person now
    * (the organization's list, the accounts and the engines are read again). */
   private openSeats(): ModeModel[] {
-    const live = this.seatsOpen?.() ?? null;
+    // an offer that cannot be read is no seat (never a throw out of the run)
+    let live: ((seat: Pick<ModeModel, "instanceId" | "model">) => boolean) | null = null;
+    try { live = this.seatsOpen?.() ?? null; } catch { return []; }
     return this.seats.filter((seat) => !this.refused.has(seatKey(seat)) && (!live || live(seat)));
   }
 

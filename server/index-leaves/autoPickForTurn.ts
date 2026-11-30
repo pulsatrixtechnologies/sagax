@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** autoPickForTurn (#1388). Pure move from server/index.ts. */
+import { modeEnginesNow } from "./modeEnginesNow.ts";
 import { pickOrchestrationModel, pickWorkerModel } from "../models/model-auto.ts";
 import { heavyWorthy, modesAtLimit, pickModeModel, resolveModes } from "../models/model-mode.ts";
 import { isForcedModelMode, type ModeResolution, type ModelMode } from "../../shared/model-mode.ts";
@@ -23,32 +24,15 @@ function autoPickForTurn(input: {
   withModes?: boolean;
 }): { pick: AutoPick; payer: string; modes?: Record<ModelMode, ModeResolution> } | null {
   const host = getHost();
-  const { attachmentsInText, autoRefusalsFor } = host;
+  const { attachmentsInText } = host;
   const { bot } = input;
   if (bot.modelSelection.auto !== true) return null;
-  const payer = host.autoPayerKey(bot, input.speaker);
-  const skip = [...autoRefusalsFor(payer), ...(input.skip ?? [])];
-  const offered = host.autoEnginesFor(bot, input.speaker, input.guestConfined === true);
-  // An engine at its usage limit for this payer waits for the reset
-  // (server/usage/limit-failover-host.ts): one a refusal holds, and one whose
-  // 5-hour or weekly window the payer's usage report shows used up
-  // (M-20261126-101: Auto and every mode take the next model they can be
-  // served now; each account on its own, so a model stays while one of its
-  // accounts has room). With nothing else left, the turn keeps its list and
-  // the limit says when; the menu's preview then names no model, only when
-  // the first account is expected back (modesAtLimit).
-  const limited = host.limitFailover.autoExcluded(payer, offered, "report");
-  const open = offered.filter((engine) => !limited.has(engine.instanceId));
-  const engines = open.length ? open : offered;
-  const allLimited = offered.length > 0 && open.length === 0;
-  // M-20261129-006 / D-20261126-018: autoEnginesFor keeps the bot's own
-  // engine when the organization hid it (already on). Forced modes and the
-  // menu's preview must never treat that engine as a new choice: picking it
-  // surfaced ORG_ENGINE_HIDDEN (#5417 / #5351) instead of answering. A mode
-  // only runs what is offered now (not hidden, with a usable account; the
-  // account filter is autoEnginesFor's). Plain Auto may still continue on the
-  // hidden base below.
-  const modeEngines = engines.filter((engine) => !host.orgEngineHidden?.(engine.instanceId));
+  // An engine at its usage limit for this payer waits for the reset, a hidden provider is never a
+  // mode's new choice, plain Auto may still continue on the hidden base: see modeEnginesNow
+  // (M-20261126-101, M-20261129-006, D-20261126-018). With every engine at its limit, the turn keeps
+  // its list and the limit says when (the menu's preview names no model: modesAtLimit).
+  const { payer, refused, offered, engines, allLimited, modeEngines } = modeEnginesNow(host, bot, input.speaker, input.guestConfined === true);
+  const skip = [...refused, ...(input.skip ?? [])];
   // #4329 lot 5: the engines the owner chose to run with come right after the bot's own
   const request = { base: bot.modelSelection, engines, catalog: host.autoCatalogLookup, skip, ...(host.autoHarnessesFor ? { harness: host.autoHarnessesFor(bot) } : {}), ...(host.autoModeModelsFor ? { modeModels: host.autoModeModelsFor(bot) } : {}) };
   const modeRequest = { ...request, engines: modeEngines };

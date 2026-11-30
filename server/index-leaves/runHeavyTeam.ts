@@ -44,6 +44,7 @@ import {
   HeavyTeamTracker, SeatBench, askOnSeats, assignSeats, conversationContext, expertToolScope, heavyAgentThreads, heavyUsage, leaderNotes,
   parseTeamPlan, planPrompt, refusalLasts, runRounds, sumUsage,
 } from "../heavy-team.ts";
+import { modeEnginesNow } from "./modeEnginesNow.ts";
 import { agentEffort } from "../models/model-mode.ts";
 import { reportBackgroundError } from "../background-error.ts";
 export type Host = Record<string, any>;
@@ -63,15 +64,14 @@ export type Host = Record<string, any>;
 export function createHeavySeatsOpen(getHost: () => Host): (input: { bot: Host; speaker: unknown }) => (seat: Host) => boolean {
   return (input) => {
     const host = getHost();
-    const offered: Host[] = host.autoEnginesFor?.(input.bot, input.speaker) ?? [];
-    const payer = host.autoPayerKey?.(input.bot, input.speaker);
-    const limited: Set<string> = host.limitFailover?.autoExcluded?.(payer, offered, "report") ?? new Set<string>();
+    let now: ReturnType<typeof modeEnginesNow>;
+    try { now = modeEnginesNow(host, input.bot, input.speaker); } catch { return () => false; }
+    const refused = new Set(now.refused.map((seat) => `${seat.instanceId}\u0000${seat.model}`));
     const models = new Map<string, Set<string>>();
-    for (const engine of offered) {
-      if (limited.has(engine.instanceId) || host.orgEngineHidden?.(engine.instanceId)) continue;
+    for (const engine of now.modeOpen) {
       models.set(engine.instanceId, new Set<string>((engine.models?.options ?? []).map((option: Host) => String(option?.id ?? ""))));
     }
-    return (seat: Host) => models.get(seat.instanceId)?.has(seat.model) === true;
+    return (seat: Host) => !refused.has(`${seat.instanceId}\u0000${seat.model}`) && models.get(seat.instanceId)?.has(seat.model) === true;
   };
 }
 

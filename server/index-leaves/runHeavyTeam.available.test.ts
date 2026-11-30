@@ -138,6 +138,18 @@ describe("M-20261129-006: a fallen expert takes a seat that can still serve this
     expect(state.heavyNotes).toContain("Expert 2, Pragmatist (Opus)");
   });
 
+  it("an offered engine the organization hid is never the replacement (autoEnginesFor keeps the bot's own engine)", async () => {
+    const w = world({
+      offered: [{ instanceId: "claude", models: ["opus"] }, { instanceId: "router", models: ["gpt"] }, { instanceId: "grokbox", models: ["grok"] }],
+      hidden: ["grokbox"],
+      answers: { gpt: { status: "failed", text: LIMITED } },
+      team: TEAM,
+    });
+    await createRunHeavyTeam(() => w.host)(w.state);
+    expect(w.asked).not.toContain("grok");
+    expect(w.row().refusals[0]).toMatchObject({ replacedBy: { engineLabel: "Claude", modelLabel: "Opus" } });
+  });
+
   it("with no seat left to sit on, the expert leaves and the error is told once, clearly", async () => {
     // every other seat is out of this person's offer: the refused one is the
     // only model left, and Heavy says so instead of failing the turn
@@ -173,6 +185,9 @@ describe("M-20261129-006: what still counts as an available seat, read when a se
       { instanceId: "claude", models: { options: [{ id: "opus" }, { id: "haiku" }] } },
       { instanceId: "router", models: { options: [{ id: "gpt" }] } },
       { instanceId: "atlimit", models: { options: [{ id: "strong" }] } },
+      // autoEnginesFor keeps the bot's own engine when the organization hid it
+      // (D-20261126-018): only orgEngineHidden takes it out of the seats
+      { instanceId: "hidden", models: { options: [{ id: "strong" }] } },
     ],
     orgEngineHidden: (instanceId: string) => instanceId === "hidden",
     limitFailover: { autoExcluded: () => new Set(["atlimit"]) },
@@ -190,6 +205,21 @@ describe("M-20261129-006: what still counts as an available seat, read when a se
     expect(open({ instanceId: "hidden", model: "strong" })).toBe(false);
     expect(open({ instanceId: "atlimit", model: "strong" })).toBe(false);
     expect(open({ instanceId: "gone", model: "opus" })).toBe(false);
+  });
+
+  it("never a seat a refusal still holds for this person", () => {
+    const held = createHeavySeatsOpen(() => ({
+      autoPayerKey: () => "ada",
+      autoRefusalsFor: () => [{ instanceId: "claude", model: "opus" }],
+      autoEnginesFor: () => [{ instanceId: "claude", models: { options: [{ id: "opus" }, { id: "haiku" }] } }],
+    }))({ bot, speaker: "ada" });
+    expect(held({ instanceId: "claude", model: "opus" })).toBe(false);
+    expect(held({ instanceId: "claude", model: "haiku" })).toBe(true);
+  });
+
+  it("an offer that cannot be read is no seat", () => {
+    const broken = createHeavySeatsOpen(() => ({ autoPayerKey: () => "ada", autoEnginesFor: () => { throw new Error("boom"); } }));
+    expect(broken({ bot, speaker: "ada" })({ instanceId: "claude", model: "opus" })).toBe(false);
   });
 
   it("never a model the engine stopped listing", () => {

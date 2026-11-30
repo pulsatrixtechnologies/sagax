@@ -645,6 +645,38 @@ describe("what opening a record costs (M-20261129-031, M-20261129-035)", () => {
     expect(detailReads()).toHaveLength(opened + 4);
   });
 
+  it("keeps which counts are floors (199+) with the counts: shown so on a re-open, then as the read behind the screen answers (M-20261129-031)", async () => {
+    let floors = ["time", "attachments", "schedule"];
+    detail = ((base) => (url, method, body) => url.searchParams.get("section") === "counts"
+      ? json({ counts: { time: 199, attachments: floors.includes("attachments") ? 199 : 2, schedule: floors.includes("schedule") ? 199 : 4, configurations: 6 }, floors, fields: FIELDS })
+      : base(url, method, body))(detail);
+    const { hold } = await steadyCard();
+    await open();
+    // the plan's count comes from the counts until its rows are read: a floor there too
+    const floored = ["Notes0", "Schedule199+", "Time & expenses199+", "Configurations6", "Attachments199+", "Data"];
+    expect(windowTabs().map((one) => one.textContent)).toEqual(floored);
+    const opened = detailReads().length;
+    await closeWindow();
+    // a re-open inside the time to live: the kept answer, its floors with it, and nothing asked
+    await act(async () => { chip().click(); });
+    await settle();
+    expect(detailReads()).toHaveLength(opened);
+    expect(windowTabs().map((one) => one.textContent)).toEqual(floored);
+    await closeWindow();
+    // past the time to live the kept answer still shows its floors while it is read again behind it
+    await advance(RECORD_CARD_TTL_MS + 1000);
+    floors = ["time"];
+    const release = hold();
+    await act(async () => { chip().click(); });
+    await settle();
+    expect(windowTabs().map((one) => one.textContent)).toEqual(floored);
+    release();
+    await settle();
+    // the new answer's floors replace the kept ones: Time still a floor, the plan and Attachments exact counts now
+    expect(detailReads().slice(opened)).toContain("counts");
+    expect(windowTabs().map((one) => one.textContent)).toEqual(["Notes0", "Schedule4", "Time & expenses199+", "Configurations6", "Attachments2", "Data"]);
+  });
+
   it("reads again on the chip's hover what is kept under an unchanged stamp only once it is older than the time to live", async () => {
     await steadyCard();
     await act(async () => root.render(createElement(ChatMarkdown, { text: `[#481516](${LINK})`, botId: "bot-1", draftId: "bot:bot-1:t-1", message: { threadId: "t-1", messageId: "m-1" } })));

@@ -10,6 +10,7 @@ import { setLocale } from "@/lib/i18n";
 import { agreementCard, answer, companyCard, invoiceCard, nimbusProduct, ticketCard } from "@/lib/record-card-fixtures";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { resetRecordCards } from "@/lib/record-cards";
+import { resetRecordDetail } from "@/components/useRecordDetail";
 import { openExternalLink } from "@/lib/app-links";
 import * as drafts from "@/lib/drafts";
 import { HOVER_EXIT_MS, HOVER_OPEN_DELAY_MS, HOVER_INTENT_MS } from "./LinkHoverCard";
@@ -45,12 +46,17 @@ beforeEach(() => {
   // reduced motion: a closed card leaves at once (its exit is not what is tested)
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
+  resetRecordDetail();
   resetPersonProducts();
   seedPersonProducts([nimbusProduct()]);
   reads = [];
   reply = () => json(answer(ticketCard(Date.now(), "fr")));
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    if (String(input).includes("/api/me/records/")) reads.push(String(input));
+    // the card's reads: a chip's hover also warms the window that record opens
+    // (M-20261129-031), and the window's own test follows those reads
+    // (RecordLink.detail.dom.test.ts)
+    const url = String(input);
+    if (url.includes("/api/me/records/") && !url.includes("/detail")) reads.push(url);
     return reply();
   }));
   host = document.createElement("div");
@@ -530,9 +536,12 @@ describe("the card", () => {
   });
 
   it("moves focus to the first action when a card pinned while loading arrives, not onto Close", async () => {
-    let release: (() => void) | undefined;
+    // every read the window starts waits, not only the card's (M-20261129-031): the test lets
+    // them all go at once
+    const waiting: Array<() => void> = [];
+    const release = () => { for (const done of waiting.splice(0)) done(); };
     vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-      if (String(input).includes("/api/me/records/")) await new Promise<void>((done) => { release = done; });
+      if (String(input).includes("/api/me/records/")) await new Promise<void>((done) => { waiting.push(done); });
       return json(answer(ticketCard(Date.now(), "fr")));
     }));
     await render(`[#481516](${LINK})`);
@@ -542,7 +551,7 @@ describe("the card", () => {
     await advance(50);
     expect(card()!.getAttribute("aria-busy") ?? card()!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
     expect(document.activeElement?.getAttribute("aria-label")).not.toBe("Fermer");
-    await act(async () => { release?.(); await Promise.resolve(); });
+    await act(async () => { release(); await Promise.resolve(); });
     await advance(50);
     expect(document.activeElement?.hasAttribute("data-hover-card-first")).toBe(true);
   });
@@ -571,9 +580,10 @@ describe("the card", () => {
   });
 
   it("keeps an open card and the focus when the console turns out unable to serve cards", async () => {
-    let release: (() => void) | undefined;
+    const waiting: Array<() => void> = [];
+    const release = () => { for (const done of waiting.splice(0)) done(); };
     vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-      if (String(input).includes("/api/me/records/")) await new Promise<void>((done) => { release = done; });
+      if (String(input).includes("/api/me/records/")) await new Promise<void>((done) => { waiting.push(done); });
       return json({ state: "unavailable" });
     }));
     await render(`[#481516](${LINK})`);
@@ -582,7 +592,7 @@ describe("the card", () => {
     await act(async () => { chip.click(); });
     await advance(50);
     expect(card()?.getAttribute("role")).toBe("dialog");
-    await act(async () => { release?.(); await Promise.resolve(); });
+    await act(async () => { release(); await Promise.resolve(); });
     await advance(50);
     // the chip reads as plain words: the same element, still focused, the card still there
     expect(host.querySelector("[data-record-plain]")).toBe(chip);

@@ -22,10 +22,20 @@ const detail = (counts: RecordDetail["counts"], actions: string[] | null = null,
 const shown = (tabs: ReturnType<typeof accountTabs>) => tabs.map((tab) => `${tab.id}${tab.count ?? ""}${tab.canAdd ? "+" : ""}`);
 
 describe("the tabs", () => {
-  it("are the Profile and the card's open tickets until the console's counts came, or when it has none for the kind", () => {
+  it("are the Profile and the card's open tickets when the console has no sections for the kind", () => {
     expect(shown(accountTabs("company", company, undefined))).toEqual(["sheet", "tickets3"]);
-    expect(shown(accountTabs("company", company, detail({}, null, false)))).toEqual(["sheet", "tickets3"]);
     expect(shown(accountTabs("contact", contact, undefined))).toEqual(["sheet", "tickets2"]);
+  });
+
+  it("draw the kind's whole row of tabs while its counts are on their way, each with no number (M-20261129-031)", () => {
+    // the tabs are what the person reads first: a count that comes later never holds the window up,
+    // and a tab the counts will hide is no reason to open the window on a hole
+    expect(shown(accountTabs("company", company, detail({}, null, false)))).toEqual(
+      ["sheet", "notes", "contacts", "tickets", "activities", "projects", "opportunities", "agreements", "configurations", "attachments", "sites", "finance", "data"],
+    );
+    expect(shown(accountTabs("contact", contact, detail({}, null, false)))).toEqual(
+      ["sheet", "tickets", "activities", "configurations", "attachments", "notes", "history"],
+    );
   });
 
   it("carry the console's counts and a + only where the console takes it; Finance and Data hold no number", () => {

@@ -15,6 +15,7 @@ import { answer, nimbusProduct } from "@/lib/record-card-fixtures";
 import { boardInvoiceConsole } from "@/lib/record-board-invoice-fixtures";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { resetRecordCards } from "@/lib/record-cards";
+import { resetRecordDetail } from "@/components/useRecordDetail";
 import { parseRecordCard } from "../../../../shared/record-cards";
 import { ChatMarkdown } from "../../ChatMarkdown";
 import { RecordCard } from "../../RecordCard";
@@ -52,6 +53,7 @@ beforeEach(() => {
   setLocale("en");
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
+  resetRecordDetail();
   resetPersonProducts();
   seedPersonProducts([nimbusProduct()]);
   calls = [];

@@ -296,7 +296,32 @@ function Prefs({ prefs }: { prefs: ProfileView["prefs"] }) {
   );
 }
 
-export function AccountProfile({ kind, view, when, shown, contacts, contactsFloor, onTab, notice }: {
+/** A part the console has not filled yet: its shape in the ink, pulsing softly, so the window is
+ * never an empty box while it is read (M-20261129-031; the skeleton the card already uses). */
+function Shape({ className }: { className: string }) {
+  return <span aria-hidden="true" className={cn("block animate-pulse rounded-md bg-popover-ink/10 motion-reduce:animate-none", className)} />;
+}
+
+function PodSkeleton({ label, rows }: { label: string; rows: number }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-popover-hairline p-4" data-record-profile-loading="" role="img" aria-label={label}>
+      <Shape className="h-4 w-1/4" />
+      {Array.from({ length: rows }, (_, index) => <Shape key={index} className={cn(index % 2 ? "w-2/3" : "w-full", "h-4")} />)}
+    </div>
+  );
+}
+
+function TilesSkeleton({ label }: { label: string }) {
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-3 @min-[36rem]:grid-cols-2 @min-[64rem]:grid-cols-4" data-record-profile-loading="" role="img" aria-label={label}>
+      {Array.from({ length: 4 }, (_, index) => (
+        <span key={index} className="flex min-w-0 flex-col gap-2 rounded-xl bg-popover-field p-4"><Shape className="h-3 w-2/3" /><Shape className="h-7 w-1/2" /></span>
+      ))}
+    </div>
+  );
+}
+
+export function AccountProfile({ kind, view, when, shown, contacts, contactsFloor, onTab, notice, loading = false }: {
   kind: AccountKind;
   view: ProfileView;
   when: When;
@@ -309,20 +334,27 @@ export function AccountProfile({ kind, view, when, shown, contacts, contactsFloo
   onTab: (tab: AccountTab) => void;
   /** a quiet line under the head (the sheet still loading, or not read) */
   notice?: string;
+  /** the sheet is on its way: the parts only it can fill show their shape until it answers */
+  loading?: boolean;
 }) {
   const go = (tab: AccountTab) => (shown.has(tab) ? () => onTab(tab) : undefined);
-  const left = [<Upcoming key="upcoming" items={view.upcoming} tz={when.tz} onActivities={go("activities")} />, <Feed key="feed" items={view.feed} when={when} />];
+  const wait = (label: string, rows: number) => (loading ? <PodSkeleton label={label} rows={rows} /> : null);
+  const left = [
+    view.upcoming.length ? <Upcoming key="upcoming" items={view.upcoming} tz={when.tz} onActivities={go("activities")} /> : wait(t("recordWindow.account.upcoming"), 2),
+    view.feed.length ? <Feed key="feed" items={view.feed} when={when} /> : wait(t("recordWindow.account.moved"), 3),
+  ];
   const right = [
-    <People key="people" people={view.people} count={contacts} floor={contactsFloor} onContacts={go("contacts")} />,
-    <Reach key="reach" reach={view.reach} />, <Prefs key="prefs" prefs={view.prefs} />, <Facts key="facts" view={view} when={when} />,
+    view.people.length ? <People key="people" people={view.people} count={contacts} floor={contactsFloor} onContacts={go("contacts")} /> : kind === "company" ? wait(t("recordWindow.account.keyContacts"), 3) : null,
+    view.reach.length ? <Reach key="reach" reach={view.reach} /> : wait(t("recordWindow.account.reach"), 2),
+    <Prefs key="prefs" prefs={view.prefs} />, <Facts key="facts" view={view} when={when} />,
   ];
   // nothing that comes or moved (a card alone): the other blocks take the whole width, two by two
-  const timeline = view.upcoming.length > 0 || view.feed.length > 0;
+  const timeline = view.upcoming.length > 0 || view.feed.length > 0 || loading;
   return (
     <div className="flex min-w-0 flex-col gap-4 p-5" data-record-profile={kind}>
       <Hero kind={kind} view={view} />
       {notice && <p role="status" className="text-[13px] leading-[18px] text-popover-ink-secondary">{notice}</p>}
-      <Tiles tiles={view.tiles} shown={shown} onTab={onTab} />
+      {view.tiles.length ? <Tiles tiles={view.tiles} shown={shown} onTab={onTab} /> : loading ? <TilesSkeleton label={t("recordCard.loading")} /> : null}
       {timeline ? (
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[56rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4" data-record-profile-side="left">{left}</div>

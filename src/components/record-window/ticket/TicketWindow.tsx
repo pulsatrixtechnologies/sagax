@@ -34,8 +34,10 @@ const READS: Record<TicketTab, readonly DetailSection[]> = {
   attachments: ["attachments"],
   data: ["stats"],
 };
-/** Read when the window opens: the first tab, the schedule's count and the hours of the fields column. */
-const AT_OPEN: readonly DetailSection[] = ["notes", "schedule", "activities", "time"];
+/** Read when the window opens: the tab on screen (Notes) and the hours the fields column shows.
+ * The plan's rows, the configurations, the attachments and the figures come when their tab opens,
+ * and a tab never waits for another one's count (M-20261129-031). */
+const AT_OPEN: readonly DetailSection[] = ["notes", "time"];
 
 export interface TicketWindowProps {
   card: Card;
@@ -61,6 +63,11 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
   const notes = notesRead ?? counts.notes;
   const plan = planRows(detail);
   const planKnown = Boolean(detail.section("schedule").page || detail.section("activities").page);
+  // the plan's rows are read when its tab opens, not when the window does: until then the console's
+  // own counts say whether it holds anything (M-20261127-143), and neither number waits on the other
+  const planCount = planKnown
+    ? plan.open.length
+    : counts.schedule !== undefined || counts.activities !== undefined ? (counts.schedule ?? 0) + (counts.activities ?? 0) : undefined;
   const time = detail.section("time").page;
   const expenses = detail.section("expenses").page;
   const timeCount = counts.time !== undefined || counts.expenses !== undefined ? (counts.time ?? time?.lines.length ?? 0) + (counts.expenses ?? expenses?.lines.length ?? 0) : undefined;
@@ -68,7 +75,7 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
   const dataCount = counts.stats === 0 ? 0 : undefined;
   const tabs: RecordTab<TicketTab>[] = [
     { id: "notes", label: t("recordWindow.tabs.notes"), count: notes, floor: notesRead === undefined && floor("notes"), canAdd: detail.can("note.add") },
-    { id: "plan", label: t("recordWindow.tabs.plan"), count: planKnown ? plan.open.length : undefined, canAdd: detail.can("schedule.add") },
+    { id: "plan", label: t("recordWindow.tabs.plan"), count: planCount, floor: !planKnown && floor("schedule", "activities"), canAdd: detail.can("schedule.add") },
     { id: "time", label: t("recordWindow.tabs.time"), count: timeCount, floor: floor("time", "expenses"), canAdd: detail.can("time.add") || detail.can("expense.add") },
     { id: "configurations", label: t("recordWindow.tabs.configurations"), count: counts.configurations, floor: floor("configurations"), canAdd: detail.can("configuration.add") },
     { id: "attachments", label: t("recordWindow.tabs.attachments"), count: counts.attachments, floor: floor("attachments"), canAdd: detail.can("attachment.add") },

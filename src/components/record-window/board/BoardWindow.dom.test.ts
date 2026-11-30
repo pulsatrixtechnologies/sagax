@@ -15,6 +15,7 @@ import { answer, nimbusProduct, ticketCard } from "@/lib/record-card-fixtures";
 import { boardInvoiceConsole } from "@/lib/record-board-invoice-fixtures";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { resetRecordCards } from "@/lib/record-cards";
+import { resetRecordDetail } from "@/components/useRecordDetail";
 import { ChatMarkdown } from "../../ChatMarkdown";
 import { BOARD_VIEW, shownView } from "./BoardWindow";
 import { parseDetailPage, type TicketRow } from "@/lib/record-detail";
@@ -45,6 +46,7 @@ beforeEach(() => {
   setLocale("en");
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
+  resetRecordDetail();
   resetPersonProducts();
   seedPersonProducts([nimbusProduct()]);
   noBoardDetail = false;

@@ -1104,14 +1104,14 @@ describe("goal-driven channel runs", { timeout: 60_000 }, () => {
     expect(roomRows.filter((row) => row.kind === "goal.run")).toHaveLength(1);
     expect(roomRows.filter((row) => row.kind === "text").length).toBeGreaterThanOrEqual(6);
     const roomWords = roomRows.map((row) => `${row.text ?? ""} ${row.tool?.name ?? ""}`).join("\n");
-    expect(roomWords).not.toMatch(/Facts so far|Your plan|Progress: |Harness note|new plan in your envelope|openmaus-goal/);
+    expect(roomWords).not.toMatch(/Facts you established|Teammate reports|Your plan|Progress: |Harness note|new plan in your envelope|openmaus-goal/);
     expect(roomRows.filter((row) => row.kind === "activity" && failedTurnCause(row.tool?.name ?? "") !== null)).toEqual([]);
     for (const bot of [lead, scout]) {
       const own = await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`);
       expect(own.status).toBe(200);
       const ownRows: Array<{ text?: string; tool?: { name?: string } }> = own.body.messages;
       expect(ownRows.map((row) => `${row.text ?? ""} ${row.tool?.name ?? ""}`).join("\n"))
-        .not.toMatch(/Verify the draft|Rebuild the check|new plan|Facts so far/);
+        .not.toMatch(/Verify the draft|Rebuild the check|new plan|Facts you established|Teammate reports/);
     }
 
     await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);

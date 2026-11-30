@@ -204,8 +204,15 @@ describe("groupGoalCoordinatorInstructions harness note", () => {
 
   it("names the optional plan and facts fields in the envelope example", () => {
     const text = groupGoalCoordinatorInstructions(base);
-    expect(text).toContain(`"plan":["Your ordered steps"],"facts":["What you or a teammate has established"]`);
+    expect(text).toContain(`"plan":["Your ordered steps"],"facts":["What you established or checked yourself"]`);
     expect(text).toContain('"plan" and "facts" are optional');
+  });
+
+  it("never lets a teammate's report count toward completion by itself (review of #5708)", () => {
+    const text = groupGoalCoordinatorInstructions(base);
+    expect(text).toContain("present in the conversation or in the facts you established");
+    expect(text).toContain("A teammate's report is that teammate's own account, not verification: it never completes the goal by itself.");
+    expect(text).not.toContain("What you or a teammate has established");
   });
 });
 

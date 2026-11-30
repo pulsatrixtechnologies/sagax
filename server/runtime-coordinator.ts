@@ -984,9 +984,13 @@ export class RuntimeCoordinator implements Coordinator {
       const replies = settled.map(child => view(child, a));
       if (this.host.relay(node, replies)) return { kind: "completed", text: clip(replies.map(r => r.result).join("\n\n"), BRIEF_MAX) };
     }
+    // A report cut to its reading budget keeps its whole text in the
+    // requester's own conversation, read back with tool_result_read.
+    const host = this.host;
+    const hold = host.holdReport ? (text: string) => host.holdReport?.(node, text) : undefined;
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node))),
+        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node), hold)),
         asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))))
       : root
         ? composeRootTurn(a, { turn: input.turn === "resume" ? "first" : input.turn, restartNote: "", ...(input.answer !== undefined ? { answer: input.answer } : {}),

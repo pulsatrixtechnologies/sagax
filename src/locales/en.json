@@ -10193,6 +10193,8 @@
   "goalRun.finished": "Ended",
   "goalRun.chip.label": "Goal",
   "goalRun.chip.aria": "Goal in progress, {turns}. Show its card",
+  "goalRun.replan.progress": "The same assignment came back, so {name} is writing a new plan (plan {plan} of {max}).",
+  "goalRun.replan.blocked": "The team kept coming back to the same assignment through {plans} new plans (“{assignment}”). Send the goal again with a different approach, or split it into two goals.",
   "palette.aria": "Command palette",
   "palette.placeholder": "Search bots, conversations, commands, messages…",
   "palette.searching": "Searching messages…",

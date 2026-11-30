@@ -1198,3 +1198,34 @@ describe("handoffCounts: the Team map's seven-day pair counts", () => {
     expect(w.coordinator.handoffCounts(Date.now() + 60_000)).toEqual([]);
   });
 });
+
+describe("RuntimeCoordinator: a long report in the requester's resume (review of #5708)", () => {
+  it("holds the whole report in the requester's own conversation and points the resume to tool_result_read", async () => {
+    // Past the report's 6,000-character reading budget, under what the runtime stores (12,000).
+    const long = `Built it.\n${"line of build output\n".repeat(400)}Tests: 412 passed.`;
+    const w = world((node) => node.botId === "builder" ? { ok: true, text: long } : undefined);
+    const held: Array<{ reader: HandoffView; text: string }> = [];
+    w.host.holdReport = (reader, text) => {
+      held.push({ reader, text });
+      return { id: "r-11111111-1111-4111-8111-111111111111" };
+    };
+    send(w, chief, "gen-1", undefined, builder, "Build it", { approved: true });
+    w.coordinator.tick();
+    await flush();
+    w.coordinator.sourceSettled("gen-1", true);
+    w.coordinator.tick();
+    const resume = w.host.runs.find((run) => run.resumed);
+    expect(resume).toBeDefined();
+    // Held once, for the requester that reads the resume, whole.
+    expect(held).toHaveLength(1);
+    expect(held[0]!.reader).toMatchObject({ id: "gen-1", botId: "chief", threadId: "chief-chat" });
+    expect(held[0]!.text).toBe(long);
+    const said = resume!.text.split("\n").find((line) => line.startsWith("What @builder said:")) ?? "";
+    expect(said.length).toBeLessThan(long.length);
+    expect(said).toContain("Built it.");
+    expect(said).toContain("Tests: 412 passed.");
+    expect(said).toMatch(/Read more with tool_result_read id \\"r-11111111-1111-4111-8111-111111111111\\" and offset \d+\./);
+    expect(said).not.toContain("ask that teammate again");
+    await flush();
+  });
+});

@@ -164,8 +164,14 @@ function evidenceLine(evidence: TurnEvidence | undefined): string {
   return `Observed by the harness: ${parts.join(", ")}${summary ? `${parts.length ? "; " : ""}${summary}` : ""}.`;
 }
 
+/** Where a report cut to its reading budget keeps its whole text. The host
+ * holds it for the requester's own conversation and returns the id
+ * tool_result_read takes; absent or failing, the cut still says what was
+ * left out. */
+export type HoldReport = (fullText: string) => { id: string } | null | undefined;
+
 /** The report of a settled assignment, into its requester's conversation. */
-export function composeReport(a: Assignment, names: EnvelopeNames): string {
+export function composeReport(a: Assignment, names: EnvelopeNames, hold?: HoldReport): string {
   const assignee = `@${label(names.assignee, a.assignee.botId)}`;
   const id = label(a.id, "unknown");
   const lines = [`[Sagax report from ${assignee} on assignment ${id}: ${outcomeLabel(a)}]`, evidenceLine(a.evidence)];
@@ -174,11 +180,18 @@ export function composeReport(a: Assignment, names: EnvelopeNames): string {
     lines.push(`It ended on a question the person has not answered${question ? `: "${question}"` : ""}.`);
   }
   if (a.outcome === "expired") lines.push("The wait on the person ran out: nothing was approved and nothing ran.");
-  // Condensed to the reading budget; the outcome and evidence lines above stay whole (#5656).
+  // Condensed to the reading budget; the outcome and evidence lines above
+  // stay whole (#5656). The whole text is held for this conversation, and the
+  // cut names tool_result_read with its id and offset: the requester reads
+  // the middle back, never asks the teammate to say or do it again (review
+  // of #5708). Escaped before the cut so the held text and its offsets are
+  // the ones the requester reads, and again after it for the join (one
+  // character for one, so the offsets hold).
   const said = a.result
-    ? boundToolText(a.result, {
+    ? boundToolText(escapeEnvelope(a.result), {
         budget: REPORT_RESULT_BUDGET,
-        hint: "The middle was left out; ask that teammate again, or read their turns in this conversation, if you need it.",
+        hint: "The middle was left out and could not be held: work from the start and the end above; ask that teammate only for a precise missing detail, never to redo the work.",
+        ...(hold ? { hold } : {}),
       }).text
     : "";
   lines.push(said ? `What ${assignee} said: ${JSON.stringify(escapeEnvelope(said))}` : `${assignee} sent no text back.`);

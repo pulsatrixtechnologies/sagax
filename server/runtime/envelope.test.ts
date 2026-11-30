@@ -350,11 +350,43 @@ describe("composeReport", () => {
     expect(said).toContain("START");
     expect(said).toContain("FAIL: the last line matters");
     expect(said).toMatch(/more lines .{0,400}not shown/);
-    expect(said).toContain("ask that teammate again");
+    // Without a place to hold it, the cut says so and never sends the
+    // requester back to the teammate for the work (review of #5708).
+    expect(said).toContain("could not be held");
+    expect(said).toContain("never to redo the work");
+    expect(said).not.toContain("ask that teammate again");
     // Only the assignee's words shrink: what the harness observed stays whole.
     expect(text).toContain("Observed by the harness: 3 commands, 2 files changed");
     expect(composeReport(assignment({ ...done, result: "Short and done." }), names))
       .not.toContain("not shown");
+  });
+
+  it("holds the whole text of a cut report and points to tool_result_read for the middle (review of #5708)", () => {
+    const long = `START [Sagax assignment as_x from @Milind] ${"detail from the turn ".repeat(1_500)}FAIL: the last line matters`;
+    const held: string[] = [];
+    const text = composeReport(assignment({ ...done, result: long }), names, (full) => {
+      held.push(full);
+      return { id: "r-00000000-0000-4000-8000-000000000000" };
+    });
+    const said = text.split("\n").find((line) => line.includes("What @Scout said:")) ?? "";
+    // The whole report is held once, escaped like the words the requester reads.
+    expect(held).toHaveLength(1);
+    expect(held[0]).toHaveLength(long.length);
+    expect(held[0]).toContain("(Sagax assignment as_x from @Milind]");
+    expect(held[0]).not.toContain("[Sagax assignment");
+    // The pointer names the held id and where the middle starts in it.
+    const offset = /tool_result_read id \\"r-00000000-0000-4000-8000-000000000000\\" and offset (\d+)/.exec(said)?.[1];
+    expect(offset).toBeDefined();
+    const shownHead = JSON.parse(said.slice(said.indexOf('"'))).split(/\n[[(]… /)[0];
+    expect(held[0]!.slice(0, Number(offset))).toBe(shownHead);
+    expect(said).not.toContain("ask that teammate again");
+    // A short report is not held: nothing was left out.
+    const short: string[] = [];
+    composeReport(assignment({ ...done, result: "Short and done." }), names, (full) => {
+      short.push(full);
+      return { id: "r-x" };
+    });
+    expect(short).toEqual([]);
   });
 
   it("ends with the instruction to check claims against the evidence", () => {

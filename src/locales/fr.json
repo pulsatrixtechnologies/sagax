@@ -10147,6 +10147,8 @@
   "goalRun.finished": "Fin",
   "goalRun.chip.label": "Objectif",
   "goalRun.chip.aria": "Objectif en cours, {turns}. Afficher sa carte",
+  "goalRun.replan.progress": "La même tâche est revenue, alors {name} écrit un nouveau plan (plan {plan} sur {max}).",
+  "goalRun.replan.blocked": "L'équipe est revenue à la même tâche malgré {plans} nouveaux plans (« {assignment} »). Renvoie l'objectif avec une autre approche, ou sépare-le en deux objectifs.",
   "palette.aria": "Palette de commandes",
   "palette.placeholder": "Rechercher des bots, conversations, commandes, messages…",
   "palette.searching": "Recherche dans les messages…",

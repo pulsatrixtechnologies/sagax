@@ -14946,6 +14946,11 @@ const coordinator: Coordinator = createCoordinator({
         thread
       };
     },
+    // A report cut to its reading budget (runtime/envelope.ts) keeps its
+    // whole text in the requester's own conversation, where tool_result_read
+    // reads it back (review of #5708): never a reason to ask the teammate to
+    // redo the work.
+    holdReport: (reader, text) => toolResults.save({ botId: reader.botId, threadId: reader.threadId }, text),
     // A teammate ended its turn on a question for the person: one card where
     // the work was asked for, both conversations unread, one notification,
     // never more per park. 2026-10-19 (bot quality, cause B): the card holds

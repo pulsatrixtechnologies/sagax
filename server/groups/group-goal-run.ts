@@ -245,10 +245,10 @@ export function groupGoalCoordinatorInstructions(args: {
       ? formatLedgersForInstructions(args.ledgers, { replan: args.replan })
       : "Use the conversation as the progress ledger.",
     "Decide whether the goal is genuinely complete, needs the human, is blocked, or needs one named teammate next.",
-    "Do not continue merely to generate discussion. Do not claim completion unless the requested deliverable or answer is present in the conversation or in the facts.",
+    "Do not continue merely to generate discussion. Do not claim completion unless the requested deliverable or answer is present in the conversation or in the facts you established. A teammate's report is that teammate's own account, not verification: it never completes the goal by itself.",
     "Write a brief human-facing update or final answer, then end with exactly one private control envelope on its own line.",
-    `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"Exact member id from the roster","instruction":"Concrete next assignment","detail":"Short progress note","plan":["Your ordered steps"],"facts":["What you or a teammate has established"]}${GROUP_GOAL_CONTROL_CLOSE}`,
-    `"plan" and "facts" are optional: send "plan" whenever your plan changes, "facts" whenever something new is established. Never list a step as covered what the team did not verify.`,
+    `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"Exact member id from the roster","instruction":"Concrete next assignment","detail":"Short progress note","plan":["Your ordered steps"],"facts":["What you established or checked yourself"]}${GROUP_GOAL_CONTROL_CLOSE}`,
+    `"plan" and "facts" are optional: send "plan" whenever your plan changes, "facts" whenever you establish something new. Never list as a fact what nobody verified.`,
     `Or use status "completed", "needs-input", or "blocked" with a non-empty "detail" and omit next/instruction/plan/facts.`,
     "Never mention, quote, or explain the control envelope in your human-facing text.",
   ].join("\n");

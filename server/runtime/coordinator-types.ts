@@ -258,6 +258,11 @@ export interface CoordinatorHost {
   handedOutChanged?(changes: ReadonlyArray<{ botId: string; person?: string }>): void;
   /** Display names for the envelope of a turn. */
   names(node: HandoffView, parent?: HandoffView): EnvelopeNames;
+  /** Hold the whole text of a report cut to its reading budget for the
+   * requester's own conversation, and return the id tool_result_read takes
+   * there (review of #5708). Optional: absent, the cut only says what was
+   * left out. */
+  holdReport?(reader: HandoffView, text: string): { id: string } | null | undefined;
   /** A teammate ended its turn on a question for the person: show it where
    * the work was asked for. `restored` is the restart's re-park: it shows the
    * question again only if no card for it is still open. For a root parked

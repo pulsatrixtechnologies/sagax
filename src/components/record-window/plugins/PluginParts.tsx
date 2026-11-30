@@ -9,6 +9,7 @@ import { Download, FileText, Sparkles } from "lucide-react";
 import { FieldValue, TONE_DOT } from "@/components/RecordCard";
 import { RecordMarkdown } from "@/components/RecordMarkdown";
 import { RECORD_ACTION, RECORD_PRIMARY, RecordAddButton, RecordAvatar, RecordEntryForm, RecordPod, RecordRowActions, RecordSectionStatus } from "@/components/record-window/RecordBlocks";
+import { RecordTextSheet } from "@/components/record-window/RecordSheet";
 import { RecordList, type RecordColumn } from "@/components/record-window/RecordGrid";
 import { RecordName } from "@/components/record-window/ticket/parts";
 import { cn } from "@/lib/cn";
@@ -18,7 +19,7 @@ import { formatRelative } from "@/lib/record-card-format";
 import { attachmentOf } from "@/lib/record-detail";
 import { parseFile, parseLines, parseNote, type PluginFile, type PluginNote, type ViewFact, type ViewStep, type ViewTile } from "@/lib/record-plugin-views";
 import type { RecordCard as Card, RecordTone } from "../../../../shared/record-cards";
-import { RECORD_NOTE_MAX, type RecordAction } from "../../../../shared/record-actions";
+import type { RecordAction } from "../../../../shared/record-actions";
 import type { PluginDetail } from "./usePluginDetail";
 
 /** What a window of another plugin is given (PluginWindow.tsx). */
@@ -169,41 +170,34 @@ export function PluginNotes({ detail, now }: { detail: PluginDetail; now: number
   const [editing, setEditing] = useState<string | null>(null);
   const notes = parseLines(state.data, parseNote);
   const lang = activeLocale();
+  // written and edited in the sheet inside the window (M-20261129-033)
   const form = (note?: PluginNote) => (
-    <RecordEntryForm data-record-note-form=""
-      fields={[{ key: "text", label: t("recordWindow.notes.text"), kind: "textarea", required: true, max: RECORD_NOTE_MAX, value: note?.text ?? "", placeholder: t("recordWindow.plugin.notePlaceholder") }]}
-      submitLabel={note ? t("recordWindow.save") : t("recordWindow.notes.send")}
-      onCancel={() => { setWriting(false); setEditing(null); }}
-      onSubmit={async (values) => {
-        const text = String(values.text ?? "");
-        await detail.write(note?.id ? { action: "note.update", id: note.id, set: { text } } : { action: "note.add", set: { text, kind: "discussion" } });
-        setWriting(false);
-        setEditing(null);
-      }} />
+    <RecordTextSheet data={{ "data-record-note-form": "" }} initial={note?.text ?? ""} placeholder={t("recordWindow.plugin.notePlaceholder")}
+      title={note ? t("recordWindow.edit", { name: t("recordWindow.notes.noteOf", { name: note.author || t("recordCard.related.unknownAuthor") }) }) : t("recordWindow.notes.new")}
+      saveLabel={note ? t("recordWindow.save") : t("recordWindow.notes.send")}
+      save={(text) => detail.write(note?.id ? { action: "note.update", id: note.id, set: { text } } : { action: "note.add", set: { text, kind: "discussion" } })}
+      onClose={() => { setWriting(false); setEditing(null); }} />
   );
   return (
     <RecordPod title={t("recordWindow.tabs.notes")} count={detail.counts.notes ?? (state.data ? notes.length : undefined)}
-      actions={detail.can("note.add") && !writing ? <RecordAddButton label={t("recordWindow.notes.new")} onAdd={() => setWriting(true)} /> : undefined} data-record-plugin-notes="">
+      actions={detail.can("note.add") ? <RecordAddButton label={t("recordWindow.notes.new")} onAdd={() => setWriting(true)} /> : undefined} data-record-plugin-notes="">
       {writing && form()}
       {!state.data ? <SectionStatus state={state} /> : !notes.length ? <p className="py-2 text-popover-ink-secondary">{t("recordWindow.notes.none")}</p> : (
         <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline">
           {notes.map((note, index) => (
             <li key={note.id ?? index} className="flex min-w-0 gap-3 py-3 first:pt-1" data-record-note="">
-              {editing === note.id ? <div className="min-w-0 flex-1">{form(note)}</div> : (
-                <>
-                  <RecordAvatar name={note.author || "?"} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                      <span className="font-medium"><RecordName name={note.author} recordRef={note.authorRef} /></span>
-                      <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{note.when ?? (note.at ? formatRelative(note.at, now, lang, undefined) : "")}</span>
-                    </span>
-                    <RecordMarkdown text={note.text} />
-                  </div>
-                  <RecordRowActions name={t("recordWindow.notes.noteOf", { name: note.author })}
-                    onEdit={note.id && detail.can("note.update") ? () => setEditing(note.id!) : undefined}
-                    onRemove={note.id && detail.can("note.remove") ? () => detail.write({ action: "note.remove", id: note.id! }) : undefined} />
-                </>
-              )}
+              {editing === note.id && form(note)}
+              <RecordAvatar name={note.author || "?"} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium"><RecordName name={note.author} recordRef={note.authorRef} /></span>
+                  <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{note.when ?? (note.at ? formatRelative(note.at, now, lang, undefined) : "")}</span>
+                </span>
+                <RecordMarkdown text={note.text} />
+              </div>
+              <RecordRowActions name={t("recordWindow.notes.noteOf", { name: note.author })}
+                onEdit={note.id && detail.can("note.update") ? () => setEditing(note.id!) : undefined}
+                onRemove={note.id && detail.can("note.remove") ? () => detail.write({ action: "note.remove", id: note.id! }) : undefined} />
             </li>
           ))}
         </ul>

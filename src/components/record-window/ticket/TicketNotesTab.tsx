@@ -14,17 +14,16 @@
 // again unchanged is the same text.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Clock, Paperclip, Plus } from "lucide-react";
-import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { RecordMarkdown } from "@/components/RecordMarkdown";
 import { PILL } from "@/components/SettingsPrimitives";
 import { RECORD_ACTION, RecordAvatar, RecordRowActions } from "@/components/record-window/RecordBlocks";
-import { RecordSheet, useRecordSheet } from "@/components/record-window/RecordSheet";
+import { RecordSheet, RecordSheetEditor } from "@/components/record-window/RecordSheet";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { actionFailure, attachmentOf, type TicketNote } from "@/lib/record-detail";
 import type { RecordDetail } from "@/components/useRecordDetail";
-import { RECORD_NOTE_KINDS, RECORD_NOTE_MAX, RECORD_BILLING, type RecordNoteKind } from "../../../../shared/record-actions";
+import { RECORD_NOTE_KINDS, RECORD_BILLING, type RecordNoteKind } from "../../../../shared/record-actions";
 import { BillingTag, NoteKindTag, RecordName } from "./parts";
 
 const FILTERS = ["discussion", "internal", "resolution", "all"] as const;
@@ -92,15 +91,6 @@ function Note({ note, detail }: { note: TicketNote; detail: RecordDetail }) {
 /** A file and time with a note, in a narrow window: their icon alone (named for a screen reader), so the sheet's
  * actions keep one row. */
 const NARROW_LABEL = "@max-[40rem]:sr-only";
-
-/** The editor of a note, in the sheet: its own Escape leaves the sheet (asked first when the text changed). */
-function NoteEditor({ text, onText, placeholder, readOnly }: { text: string; onText: (text: string) => void; placeholder: string; readOnly?: boolean }) {
-  const { leave, compact } = useRecordSheet();
-  return (
-    <MarkdownEditor value={text} onChange={onText} onEscape={leave} ariaLabel={t("recordWindow.notes.text")} placeholder={placeholder}
-      maxLength={RECORD_NOTE_MAX} minHeight={64} fillModal compact={compact} autoFocus readOnly={readOnly} dataField="record-note" />
-  );
-}
 
 /** A note in the sheet: the one to edit (its text and kind), or a new one, written with its kind, a file and
  * time with it. A new note, once written, is never written again: a retry after a failed file or time sends the rest. */
@@ -201,7 +191,7 @@ function NoteSheet({ detail, edit, initial = "discussion", onDone }: {
         </div>
       ) : undefined}
     >
-      <NoteEditor text={text} onText={setText} placeholder={placeholder} readOnly={written.note} />
+      <RecordSheetEditor value={text} onChange={setText} placeholder={placeholder} readOnly={written.note} />
     </RecordSheet>
   );
 }

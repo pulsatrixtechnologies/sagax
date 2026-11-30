@@ -19,7 +19,16 @@ This folder is `docs/screenshots/named-engines`, and it holds:
 | `mistral-provider-before-dark.png` | the Mistral provider page on `origin/main`: the Mistral API only |
 | `mistral-provider-after-dark.png` | the same page with the change: Mistral Vibe is listed under its provider |
 
-Mistral Vibe is offered under the provider row it shares with the Mistral API,
-which is why its name appears on that page and not as its own row in the sheet.
-The provider list itself is byte-identical before and after: nothing was moved or
-removed, these three engines were added.
+The six frames above are the first version of the branch, where Mistral Vibe
+joined the Mistral provider. The independent review of #5773 showed that this
+moved Mistral from *Paste a key* to *Sign in with your account* and opened its
+page on "Set up Mistral Vibe". The review fixes make Mistral Vibe a provider of
+its own and keep Mistral a key one step away. "Before" below is the branch as
+reviewed, "after" is the branch with the fixes, from the same preview:
+
+| File | What it shows |
+| --- | --- |
+| `review-add-provider-before-dark.png`, `-light.png` | Add a provider as reviewed: Mistral among the sign-ins, Kiro and Command Code with the key glyph |
+| `review-add-provider-after-dark.png`, `-light.png` | with the fixes: Mistral Vibe, Kiro (KI) and Command Code (CC) among the sign-ins, Mistral under Paste a key |
+| `review-mistral-provider-before-dark.png`, `-light.png` | Mistral picked in that sheet, as reviewed: its page opens on Set up Mistral Vibe, the key below |
+| `review-mistral-provider-after-dark.png`, `-light.png` | Mistral picked with the fixes: the key field, one step |

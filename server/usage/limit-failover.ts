@@ -292,6 +292,10 @@ function load(file: string): Saved {
   }
 }
 
+/** How far a waiting failover's reset and the refusal that caused it can
+ * differ and still be read as the same hold (port de OpenMausBot #7942). */
+const HOLD_MATCH_MS = 60_000;
+
 export interface LimitFailoverStoreDeps {
   /** The JSON file (DATA_DIR/limit-failovers.json); null keeps it in memory. */
   file: string | null;
@@ -395,6 +399,33 @@ export class LimitFailoverStore {
   /** Whether the thread is due to go back: its reset (plus the buffer) passed. */
   due(row: LimitFailover): boolean {
     return row.resetsAt + this.afterResetMs <= this.deps.now();
+  }
+
+  /** Fresh usage showed `instanceId`'s refusal over before the reset that
+   * refusal named: the conversations waiting on that same reset go back at
+   * their next turn, and what was scheduled for it is pulled forward,
+   * instead of sitting out a window already spent. A row bound to one model
+   * (`modelOnly`) is left alone: this engine answering again says nothing of
+   * that model's own window. Returns how many rows were moved.
+   * (port de OpenMausBot #7942) */
+  recoverHold(instanceId: string, heldUntil: number): number {
+    const now = this.deps.now();
+    let moved = 0;
+    this.state.failovers = this.state.failovers.map((row) => {
+      if (row.from.instanceId !== instanceId || row.modelOnly || row.resetsAt <= now) return row;
+      if (Math.abs(row.resetsAt - heldUntil) > HOLD_MATCH_MS) return row;
+      moved++;
+      return { ...row, resetsAt: now };
+    });
+    const wait = this.afterResetMs;
+    this.state.resumes = this.state.resumes.map((resume) => {
+      if (resume.engine !== instanceId || resume.at <= now) return resume;
+      if (Math.abs(resume.at - wait - heldUntil) > HOLD_MATCH_MS) return resume;
+      moved++;
+      return { ...resume, at: now };
+    });
+    if (moved) this.save();
+    return moved;
   }
 
   forget(threadId: string): void {

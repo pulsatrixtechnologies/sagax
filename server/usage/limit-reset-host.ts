@@ -68,6 +68,7 @@ export function createLimitResetHost(options: LimitClockOptions & {
       waiting: () => options.reportHeld?.(key) === true || options.routines().some((routine) =>
         waitingOn(routine) && routine.schedule.at === null && scopeOf(routine, routine.schedule.engine) === key),
       ...(options.onScopeUsage ? { onUsage: (report: PlanUsageReport) => options.onScopeUsage?.(key, report) } : {}),
+      onHoldReleased: (engine, heldUntil) => options.onHoldReleased?.(engine, heldUntil),
       onChange: () => {
         options.onChange?.();
         let runs: ReadonlyArray<{ routineId: string; scheduledFor: number }> | undefined;

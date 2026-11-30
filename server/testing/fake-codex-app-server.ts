@@ -88,6 +88,8 @@
 //                             hang (never answer) | tool (a command_execution item first) |
 //                             noisy (a non-JSON line, a non-fatal error item, reasoning)
 //     FAKE_CODEX_TEXT_BLOCK   comma-separated models answered with the 403 OpenAI sends a region it does not serve
+//   FAKE_CODEX_CATALOG_FAILURES  the first N model/list requests with no cursor answer the error a
+//                              Codex that is still starting sends (count in FAKE_CODEX_STATE)
 //   FAKE_CODEX_LUNA   "1": model/list also offers gpt-6-luna (the background calls' model)
 //   FAKE_CODEX_MCP_START  "1": on thread/start, start every `-c mcp_servers.*` mount
 //                         the way codex-cli 0.160.1 does (a command with only PATH,
@@ -644,7 +646,21 @@ process.stdin.on("data", (chunk) => {
         out({ jsonrpc: "2.0", id: msg.id, result: { account, requiresOpenaiAuth: true } });
         break;
       }
-      case "model/list":
+      case "model/list": {
+        // The first N requests with no cursor get the error a Codex that is
+        // still starting sends; the count rides FAKE_CODEX_STATE (#7637).
+        if ((msg.params?.cursor ?? null) === null && process.env.FAKE_CODEX_CATALOG_FAILURES && process.env.FAKE_CODEX_STATE) {
+          let listed = 0;
+          try {
+            listed = Number(readFileSync(process.env.FAKE_CODEX_STATE, "utf8")) || 0;
+          } catch {}
+          const quota = Number(process.env.FAKE_CODEX_CATALOG_FAILURES) || 0;
+          writeFileSync(process.env.FAKE_CODEX_STATE, String(listed + 1));
+          if (listed < quota) {
+            out({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "model catalog unavailable" } });
+            break;
+          }
+        }
         if (msg.params?.cursor === "page-2") {
           out({
             jsonrpc: "2.0",
@@ -680,6 +696,7 @@ process.stdin.on("data", (chunk) => {
           });
         }
         break;
+      }
       case "config/read":
         if (mode === "config-read-error") {
           dump();

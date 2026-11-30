@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +109,29 @@ describe("readCodexModelCatalog", () => {
         { id: "gpt-page-two", label: "GPT Page Two" },
       ],
     });
+  });
+
+  // Port de OpenMausBot #7637: a Codex that is still starting answers nothing
+  // the first time it is asked for its catalog. One refusal must not move the
+  // engine onto the static list.
+  it("asks the app-server for its catalog once more before the static list takes over", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({});
+    const state = join(home, "catalog-calls");
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH, FAKE_CODEX_CATALOG_FAILURES: "1", FAKE_CODEX_STATE: state },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog).toEqual({
+      default: "gpt-fake-default",
+      options: [
+        { id: "gpt-fake-default", label: "GPT Fake Default" },
+        { id: "gpt-page-two", label: "GPT Page Two" },
+      ],
+    });
+    expect(readFileSync(state, "utf8"), "one failed read, then the one that answered").toBe("2");
   });
 
   it("appends the configured local model and cached catalog slugs as custom", async () => {

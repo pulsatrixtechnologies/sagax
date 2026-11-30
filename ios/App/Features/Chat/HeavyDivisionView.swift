@@ -19,9 +19,13 @@
 // and the bodies themselves over it, so the bot's own silhouette stretches,
 // pinches and lets go as one piece; each cell's ring and body come in over it
 // as one group at the cell's tint, its eyes closing toward their own middle
-// inside the cell. The cells are the flat engine body with its eyes, not the bot's
-// skin layers or its material: the desktop leaves those out of the cells too,
-// and the bot's real avatar takes over as soon as the pile has closed up.
+// inside the cell. The cells are the flat engine body with its eyes, never the
+// bot's skin layers (the desktop leaves those out of its cells too). A bot in a
+// material (Fluffy, Glass) is where the two still differ: the desktop paints
+// the material in its cells (the bot's one still, shape-material-still.ts) and
+// keeps flat cells with the mock-up's simple volume only as its fallback, when
+// the page cannot paint the material; the phone draws that fallback. The bot's
+// real avatar, in its material, takes over as soon as the pile has closed up.
 // A run that is over, read back from history, or past its first round when the
 // row first shows is drawn finished and never replayed; under Reduce Motion
 // every step lands at once.
@@ -47,7 +51,8 @@ struct HeavyDivisionArt {
     let span: CGFloat
     let color: Color
     let ink: Color
-    /// The bot's material is not flat: the flat cells wear the mock-up's simple volume (the desktop's `shaded`).
+    /// The bot's material is not flat: the flat cells wear the mock-up's simple volume (the desktop's `shaded`, its
+    /// fallback where the page cannot paint the material itself).
     let shaded: Bool
     /// The bot's mascot is a character or a photo (D-20261126-037).
     let character: Bool

@@ -9,10 +9,12 @@
 // D-20261126-037), and once the pile has closed up each cell becomes the bot's
 // own avatar again, alive while the run goes with the one speaking at work; an
 // expert that failed stays dimmed. While its leader picks the team the row
-// shows the bot itself. Beside the drawing "Experts thinking · round 2 of 5 ·
-// 6s"; under it a sentence per seat that refused (M-20261123-040), then a
-// live line per expert and the leader's step, set off by a hairline on their
-// left as the desktop's preview is. After: "Thought for
+// shows the bot itself. Beside the drawing "Experts proposing · round 1 of 5 ·
+// 6s" or "Experts critiquing · round 2 of 5 · 9s" by the round's kind; under
+// it a sentence per seat that refused (M-20261123-040), then, once the team
+// has an expert, a live line per expert (a failed one dimmed, saying so first)
+// and the leader's step, set off by a hairline on their left as the desktop's
+// preview is. After: "Thought for
 // 8s · agreed in round 2" (or the leader decided), which opens the Thoughts
 // sheet. Auto's choice of Heavy reads in one line above. The state is the
 // server's (CompanionCore HeavyTeamLine), and the division's motion is the
@@ -195,20 +197,34 @@ private struct ExpertsDivisionView: View {
     /// while the run goes with the one speaking at work, a failed one dimmed
     /// (the desktop's AgentAvatars). Each sits on a disc of the transcript's
     /// ground two points wider than itself (`rounded-full bg-app ring-2
-    /// ring-app`), which cuts it out of the one before it, as the division's
-    /// cells are cut; a failed one's disc stays whole.
+    /// ring-app`), and every disc is under every avatar: the desktop's avatar
+    /// is positioned (`relative`), so the page paints all the discs first and
+    /// all the avatars after them, each expert whole, overlapping the one
+    /// before it. A disc drawn with its own avatar would cut the one before it.
     private var expertPile: some View {
-        // the step the division's cells end at (the desktop's `-ml-1.5` of 22: 16/22 of the size), so the swap never moves them
-        HStack(spacing: CGFloat(divisionGeometry(Double(heavyAvatarSize)).stack) - heavyAvatarSize) {
-            ForEach(Array(line.agents.enumerated()), id: \.offset) { _, expert in
+        ZStack(alignment: .leading) {
+            // the discs' layer, then the avatars' layer, laid out by the same row so each disc is under its avatar
+            pileRow { _ in
+                Color.clear
+                    .frame(width: heavyAvatarSize, height: heavyAvatarSize)
+                    .background(Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing))
+            }
+            pileRow { expert in
                 ExpertAvatarView(chat: chat, size: heavyAvatarSize, working: running && expert.speaking == true, animated: running)
                     .opacity(expert.status == "failed" ? heavyFailedOpacity : 1)
-                    .background(Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing))
                     .accessibilityIdentifier("heavy-expert-avatar-\(expert.n)")
             }
         }
         .accessibilityLabel(Text("\(line.agents.count) experts"))
         .accessibilityIdentifier("heavy-avatars")
+    }
+
+    /// One slot per expert at the step the division's cells end at (the desktop's `-ml-1.5` of 22: 16/22 of the
+    /// size), so the swap from the cells to the avatars never moves them.
+    private func pileRow<Slot: View>(@ViewBuilder _ slot: @escaping (HeavyTeamLine.Expert) -> Slot) -> some View {
+        HStack(spacing: CGFloat(divisionGeometry(Double(heavyAvatarSize)).stack) - heavyAvatarSize) {
+            ForEach(Array(line.agents.enumerated()), id: \.offset) { _, expert in slot(expert) }
+        }
     }
 }
 
@@ -259,15 +275,23 @@ struct HeavyTeamRowView: View {
                     .padding(.leading, 6)
                     .accessibilityIdentifier("heavy-refusals")
                 }
-                if working {
-                    // the live preview, set off by its hairline on the left (the desktop's `border-l border-hairline/60 pl-3`)
+                if line.showsPreview(busy: busy) {
+                    // the live preview, once the team has an expert, set off by its hairline on the left (the desktop's
+                    // `border-l border-hairline/60 pl-3`)
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(line.agents, id: \.n) { expert in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(expertName(n: expert.n, persona: expert.persona)).foregroundStyle(expert.speaking == true ? Theme.textPrimary : Theme.textSecondary).lineLimit(1).frame(width: 128, alignment: .leading)
-                                Text(preview(expert)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                // a failed expert's name is dimmed, the one speaking reads first (the desktop's ink-tertiary, ink, ink-secondary)
+                                Text(expertName(n: expert.n, persona: expert.persona))
+                                    .foregroundStyle(expert.status == "failed" ? Theme.textTertiary : expert.speaking == true ? Theme.textPrimary : Theme.textSecondary)
+                                    .lineLimit(1).frame(width: 128, alignment: .leading)
+                                // a failed expert says so first, its last words after it; it and "Thinking…" are dimmed
+                                Text(verbatim: previewText(expert.preview))
+                                    .foregroundStyle(expert.previewDimmed ? Theme.textTertiary : Theme.textPrimary)
+                                    .lineLimit(1)
                             }
                             .font(.footnote)
+                            .accessibilityIdentifier("heavy-agent-\(expert.n)")
                         }
                         // the leader's step, under the experts (the desktop's data-heavy-leader)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -289,17 +313,20 @@ struct HeavyTeamRowView: View {
         .accessibilityIdentifier("heavy-team")
     }
 
+    /// The header in the person's words (the desktop's heavyHeader): proposing or critiquing by the kind of the
+    /// round that runs, `heavy.runningPropose` and `heavy.runningCritique` word for word.
     private func header(now: Double, busy: Bool, running: Bool) -> String {
         let seconds = line.thoughtSeconds(now: now, running: running)
         let elapsed = String(localized: "\(seconds)s")
-        let working = line.phase == "planning" || line.phase == "agents"
-        if line.phase == "stopped" || (working && !busy) { return String(localized: "Stopped after \(elapsed)") }
-        if line.phase == "planning" { return String(localized: "Leader picking the team · \(elapsed)") }
-        if line.phase == "agents", let round = line.currentRound ?? line.rounds.last {
-            return String(localized: "Experts thinking · round \(round.n) of \(line.maxRounds) · \(elapsed)")
+        switch line.header(busy: busy) {
+        case .stopped: return String(localized: "Stopped after \(elapsed)")
+        case .planning: return String(localized: "Leader picking the team · \(elapsed)")
+        case let .proposing(round): return String(localized: "Experts proposing · round \(round) of \(line.maxRounds) · \(elapsed)")
+        case let .critiquing(round): return String(localized: "Experts critiquing · round \(round) of \(line.maxRounds) · \(elapsed)")
+        case let .betweenRounds(round): return String(localized: "Experts thinking · round \(round) of \(line.maxRounds) · \(elapsed)")
+        case .running: return String(localized: "Experts thinking · \(elapsed)")
+        case .thought: return String(localized: "Thought for \(elapsed)")
         }
-        if line.phase == "agents" { return String(localized: "Experts thinking · \(elapsed)") }
-        return String(localized: "Thought for \(elapsed)")
     }
 
     private var outcomeText: String? {
@@ -317,10 +344,23 @@ struct HeavyTeamRowView: View {
         }
     }
 
-    private func preview(_ expert: HeavyTeamLine.Expert) -> String {
-        let text = (expert.live ?? expert.messages.last ?? "").replacingOccurrences(of: "\n", with: " ")
-        if !text.isEmpty { return text }
-        return expert.status == "working" ? String(localized: "Thinking…") : expert.error ?? ""
+    /// An expert's live line in the person's words (the desktop's agentPreview and failedPreview): "Did not finish ·
+    /// its last words" for one that failed, "Thinking…" (`heavy.agent.working`, « Réfléchit… ») before it writes.
+    private func previewText(_ preview: HeavyExpertPreview) -> String {
+        switch preview {
+        case let .said(text):
+            return text
+        case let .failed(timeout, said):
+            let status = timeout ? String(localized: "No answer in time") : String(localized: "Did not finish")
+            guard let said else { return status }
+            return String(localized: "\(status) · \(said)")
+        case .thinking:
+            return String(localized: "heavy.agent.working", defaultValue: "Thinking…")
+        case .stopped:
+            return String(localized: "Stopped")
+        case .nothing:
+            return String(localized: "Nothing written")
+        }
     }
 }
 

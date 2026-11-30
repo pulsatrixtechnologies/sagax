@@ -9,6 +9,7 @@
  * &material=fluffy|glass&mascotSkin=<a shape skin>&fail=<the expert that fails mid-run>
  * &character=<shiba, grump, trombi... in place of a shape>&photo=1 (the bot's own picture, /api/attachments/demo-photo.png: the capture serves it)
  * &zoom=<magnify the row>&rows=<that many rows, for the cost measure>&motion=reduced
+ * &refusal=1 (a seat refused, its expert went on: the refused case's sentence on any case, for the phone's parity captures)
  * case=division is a live run: the leader picks its team, then `n` experts appear (and `fail` fails 3 s later). */
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,7 +24,7 @@ import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { openThoughts } from "../lib/thoughts-panel";
 import type { Message } from "../state/store";
-import type { HeavyAgentLine, HeavyTeamLine } from "../../shared/heavy-team";
+import type { HeavyAgentLine, HeavyRefusalLine, HeavyTeamLine } from "../../shared/heavy-team";
 import { OBJECT_SHAPE_BY_ID } from "../../shared/shape-avatar-presets";
 import "../styles.css";
 
@@ -39,6 +40,7 @@ const zoom = Number(params.get("zoom")) || 1;
 const rowCount = Math.max(1, Number(params.get("rows")) || 1);
 if (params.get("motion") === "reduced") document.documentElement.dataset.reducedMotion = "true";
 const failing = Number(params.get("fail")) || 0;
+const refused = params.get("refusal") === "1";
 /** The conversation's bot: a shape in its colour (its own drawing, a material, a skin), the owl, another character or a picture (a round in its colour divides, then its characters). */
 const BOT = {
   name: "Nimbus",
@@ -90,7 +92,19 @@ const expert = (index: number, over: Partial<HeavyAgentLine>, failed = true): He
   ...(failed && index + 1 === failing && (over.status ?? "working") === "working" ? { status: "failed" as const, speaking: false, live: undefined, messages: [PROPOSALS[index % 4]!] } : {}),
 });
 
+/** M-20261123-040: an aggregator seat refused (HTTP 403), its expert went on on the next seat. */
+const REFUSAL: HeavyRefusalLine = {
+  n: 2, persona: "Security", engineLabel: "OpenRouter", modelLabel: "Qwen3-Coder", cause: "access", status: 403,
+  detail: "This model is not available on your plan", replacedBy: { engineLabel: "OpenRouter", modelLabel: "Nemotron 3 Ultra" },
+};
+
+/** The case asked for, with the refused seat's sentence under its header when `refusal=1` asks for it. */
 function lineFor(): HeavyTeamLine {
+  const line = caseLine();
+  return refused && !line.refusals ? { ...line, refusals: [REFUSAL] } : line;
+}
+
+function caseLine(): HeavyTeamLine {
   const leader = { engineLabel: "OpenAI", modelLabel: "GPT-6 Astra" };
   const planned = [{ kind: "planned" as const, at: START + 2_000 }, { kind: "sent" as const, at: START + 2_000 }, { kind: "processing" as const, at: START + 2_000 }];
   if (which === "propose") {
@@ -125,7 +139,6 @@ function lineFor(): HeavyTeamLine {
     };
   }
   if (which === "refused" || which === "refused-panel") {
-    // M-20261123-040: an aggregator seat refused (HTTP 403), its expert went on on the next seat
     return {
       phase: "done", startedAt: START, thoughtEndedAt: START + 26_000, updatedAt: START + 31_000, maxRounds: 5, outcome: "agreed",
       rounds: [{ n: 1, kind: "propose", startedAt: START + 2_000, endedAt: START + 14_000 }, { n: 2, kind: "critique", startedAt: START + 14_000, endedAt: START + 26_000, agreed: true }],
@@ -133,10 +146,7 @@ function lineFor(): HeavyTeamLine {
         status: "done", agrees: true, messages: [PROPOSALS[index % 4]!, CRITIQUES[index % 4]!], endedAt: START + 26_000,
         engineLabel: "OpenRouter", modelLabel: "Nemotron 3 Ultra",
       })),
-      refusals: [{
-        n: 2, persona: "Security", engineLabel: "OpenRouter", modelLabel: "Qwen3-Coder", cause: "access", status: 403,
-        detail: "This model is not available on your plan", replacedBy: { engineLabel: "OpenRouter", modelLabel: "Nemotron 3 Ultra" },
-      }],
+      refusals: [REFUSAL],
       leader: { engineLabel: "OpenRouter", modelLabel: "Nemotron 3 Ultra", steps: [...planned, { kind: "agreed", at: START + 26_000, round: 2 }, { kind: "writing", at: START + 26_000 }] },
     };
   }

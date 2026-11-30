@@ -283,4 +283,61 @@ final class ComposerModesTests: XCTestCase {
         // a row from before the steps: the leader reads as processing
         XCTAssertEqual(line.leaderNow.kind, "processing")
     }
+
+    func testTheHeaderSaysProposingOrCritiquingByTheRoundsKindAsTheDesktopDoes() {
+        // the desktop's heavyHeader (src/lib/heavy-team.ts), review 2 of PR #5767
+        let leader = HeavyTeamLine.Leader(engineLabel: "", modelLabel: "")
+        let expert = HeavyTeamLine.Expert(n: 1, engineLabel: "a", modelLabel: "b", status: "working")
+        var line = HeavyTeamLine(phase: "planning", startedAt: 0, updatedAt: 0, agents: [], leader: leader)
+        XCTAssertEqual(line.header(busy: true), .planning)
+        line.phase = "agents"
+        line.agents = [expert]
+        XCTAssertEqual(line.header(busy: true), .running, "no round yet")
+        line.rounds = [.init(n: 1, kind: "propose", startedAt: 0)]
+        XCTAssertEqual(line.header(busy: true), .proposing(round: 1))
+        line.rounds = [.init(n: 1, kind: "propose", startedAt: 0, endedAt: 4), .init(n: 2, kind: "critique", startedAt: 4)]
+        XCTAssertEqual(line.header(busy: true), .critiquing(round: 2))
+        line.rounds[1].endedAt = 9
+        XCTAssertEqual(line.header(busy: true), .betweenRounds(round: 2), "between two rounds: the one that just ended")
+        XCTAssertEqual(line.header(busy: false), .stopped, "a run nobody patches any more never reads as thinking")
+        line.phase = "leader"
+        XCTAssertEqual(line.header(busy: true), .thought)
+        line.phase = "stopped"
+        XCTAssertEqual(line.header(busy: true), .stopped)
+    }
+
+    func testThePreviewWaitsForAnExpertAndWordsAFailedOneAsTheDesktopDoes() {
+        let leader = HeavyTeamLine.Leader(engineLabel: "", modelLabel: "")
+        var line = HeavyTeamLine(phase: "planning", startedAt: 0, updatedAt: 0, agents: [], leader: leader)
+        // the desktop's `working && line.agents.length > 0`: never while the leader still picks the team
+        XCTAssertFalse(line.showsPreview(busy: true))
+        line.agents = [.init(n: 1, engineLabel: "a", modelLabel: "b", status: "working")]
+        XCTAssertTrue(line.showsPreview(busy: true))
+        XCTAssertFalse(line.showsPreview(busy: false), "a run nobody patches any more")
+        line.phase = "leader"
+        XCTAssertFalse(line.showsPreview(busy: true), "the experts are done")
+
+        func expert(_ status: String, messages: [String] = [], live: String? = nil, error: String? = nil, cause: String? = nil) -> HeavyTeamLine.Expert {
+            .init(n: 1, engineLabel: "a", modelLabel: "b", status: status, messages: messages, live: live, error: error, cause: cause)
+        }
+        // still thinking with nothing written: "Thinking…", dimmed (the desktop's text-ink-tertiary)
+        XCTAssertEqual(expert("working").preview, .thinking)
+        XCTAssertTrue(expert("working").previewDimmed)
+        XCTAssertTrue(expert("working", live: "").previewDimmed, "an empty live line is nothing written")
+        // what it writes, on one line, in the ink of the text
+        XCTAssertEqual(expert("working", messages: ["first"], live: "Export  the\nrule base ").preview, .said("Export the rule base"))
+        XCTAssertFalse(expert("working", live: "Export").previewDimmed)
+        XCTAssertEqual(expert("done", messages: ["Two waves."]).preview, .said("Two waves."))
+        XCTAssertFalse(expert("done", messages: ["Two waves."]).previewDimmed)
+        XCTAssertEqual(expert("done").preview, .nothing)
+        XCTAssertEqual(expert("stopped").preview, .stopped)
+        // one that failed says so first, then the last it wrote, else why, dimmed
+        XCTAssertEqual(expert("failed", messages: ["Reuse the licence."]).preview, .failed(timeout: false, said: "Reuse the licence."))
+        XCTAssertEqual(expert("failed", error: "HTTP 500").preview, .failed(timeout: false, said: "HTTP 500"))
+        XCTAssertEqual(expert("failed", cause: "timeout").preview, .failed(timeout: true, said: nil))
+        XCTAssertTrue(expert("failed", messages: ["Reuse the licence."]).previewDimmed)
+        // the server's cause rides the row
+        let json = #"{"n":3,"engineLabel":"c","modelLabel":"Grok","status":"failed","messages":[],"cause":"timeout"}"#
+        XCTAssertEqual(try JSONDecoder().decode(HeavyTeamLine.Expert.self, from: Data(json.utf8)).cause, "timeout")
+    }
 }

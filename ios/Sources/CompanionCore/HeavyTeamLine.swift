@@ -20,8 +20,10 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         public var speaking: Bool?
         public var agrees: Bool?
         public var error: String?
+        /// Why a failed expert failed (access, credits, limit, model, unavailable, timeout, other): a timeout reads "No answer in time".
+        public var cause: String?
 
-        public init(n: Int, persona: String? = nil, engineLabel: String, modelLabel: String, status: String, messages: [String] = [], live: String? = nil, speaking: Bool? = nil, agrees: Bool? = nil, error: String? = nil) {
+        public init(n: Int, persona: String? = nil, engineLabel: String, modelLabel: String, status: String, messages: [String] = [], live: String? = nil, speaking: Bool? = nil, agrees: Bool? = nil, error: String? = nil, cause: String? = nil) {
             self.n = n
             self.persona = persona
             self.engineLabel = engineLabel
@@ -32,6 +34,34 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
             self.speaking = speaking
             self.agrees = agrees
             self.error = error
+            self.cause = cause
+        }
+
+        /// What the live preview shows for it, before it is worded (the desktop's agentPreview and failedPreview,
+        /// src/lib/heavy-team.ts): one that failed says so first, then the last it wrote or why.
+        public var preview: HeavyExpertPreview {
+            if status == "failed" {
+                let said = Self.oneLine(live ?? messages.last ?? error ?? "")
+                return .failed(timeout: cause == "timeout", said: said.isEmpty ? nil : said)
+            }
+            let text = Self.oneLine(live ?? messages.last ?? "")
+            if !text.isEmpty { return .said(text) }
+            switch status {
+            case "working": return .thinking
+            case "stopped": return .stopped
+            default: return .nothing
+            }
+        }
+
+        /// The preview's words are dimmed (the desktop's text-ink-tertiary): one that failed, or one still thinking
+        /// that has written nothing yet.
+        public var previewDimmed: Bool {
+            status == "failed" || (status == "working" && (live ?? "").isEmpty && messages.isEmpty)
+        }
+
+        /// Every run of white space folded to one space, trimmed: the desktop's `.replace(/\s+/g, " ").trim()`.
+        static func oneLine(_ text: String) -> String {
+            text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         }
     }
 
@@ -199,9 +229,65 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         return last
     }
 
+    /// What the row's header says, before it is worded (the desktop's heavyHeader, src/lib/heavy-team.ts): the
+    /// leader picking the team, then "Experts proposing" or "Experts critiquing" by the kind of the round that
+    /// runs, the round that just ended between two of them, "Thought for" after. A run nobody patches any more
+    /// (the server restarted, the turn was stopped) never reads as thinking.
+    public func header(busy: Bool) -> HeavyTeamHeader {
+        let working = phase == "planning" || phase == "agents"
+        if phase == "stopped" || (working && !busy) { return .stopped }
+        if phase == "planning" { return .planning }
+        if phase == "agents" {
+            if let current = currentRound {
+                return current.kind == "critique" ? .critiquing(round: current.n) : .proposing(round: current.n)
+            }
+            if let round = rounds.last { return .betweenRounds(round: round.n) }
+            return .running
+        }
+        return .thought
+    }
+
+    /// The live preview under the header shows while the team works, once it has at least one expert (the
+    /// desktop's `working && line.agents.length > 0`): never while the leader still picks the team.
+    public func showsPreview(busy: Bool) -> Bool {
+        (phase == "planning" || phase == "agents") && busy && !agents.isEmpty
+    }
+
     /// How long the team thought, in seconds.
     public func thoughtSeconds(now: Double, running: Bool) -> Int {
         let end = thoughtEndedAt ?? (running ? now : updatedAt)
         return Swift.max(0, Int(((end - startedAt) / 1000).rounded()))
     }
+}
+
+/// The row's header of a Heavy run, before it is worded (HeavyTeamLine.header(busy:)).
+public enum HeavyTeamHeader: Equatable, Sendable {
+    /// "Stopped after 8s"
+    case stopped
+    /// "Leader picking the team · 2s"
+    case planning
+    /// "Experts proposing · round 1 of 5 · 6s"
+    case proposing(round: Int)
+    /// "Experts critiquing · round 2 of 5 · 9s"
+    case critiquing(round: Int)
+    /// Between two rounds, the one that just ended: "Experts thinking · round 2 of 5 · 9s"
+    case betweenRounds(round: Int)
+    /// "Experts thinking · 3s", a run with no round yet
+    case running
+    /// "Thought for 8s"
+    case thought
+}
+
+/// What an expert shows in the row's live preview, before it is worded (HeavyTeamLine.Expert.preview).
+public enum HeavyExpertPreview: Equatable, Sendable {
+    /// What it is writing, else its last message, on one line.
+    case said(String)
+    /// It failed: "Did not finish" ("No answer in time" for a timeout), then the last it wrote or why, when any.
+    case failed(timeout: Bool, said: String?)
+    /// "Thinking…": at work, nothing written yet.
+    case thinking
+    /// "Stopped"
+    case stopped
+    /// "Nothing written"
+    case nothing
 }

@@ -90,15 +90,80 @@ final class HeavyExpertsMascotTests: XCTestCase {
         XCTAssertTrue(gate.contains(#""heavy-character""#), "`-mascotGallery heavy-character` opens it")
     }
 
-    func testTheRowHasTheDesktopsPileRingPreviewBorderAndRefusals() throws {
+    func testThePileDrawsEveryDiscUnderEveryAvatarSoEachExpertIsWhole() throws {
         let row = try source("App/Features/Chat/HeavyTeamRowView.swift")
+        let start = try XCTUnwrap(row.range(of: "private var expertPile: some View"), "the pile is gone")
+        let end = try XCTUnwrap(row.range(of: "struct HeavyTeamRowView", range: start.upperBound..<row.endIndex))
+        let pile = String(row[start.lowerBound..<end.lowerBound])
         // the desktop's AgentAvatars: `rounded-full bg-app ring-2 ring-app`, in the ground the division's cells are cut from
-        XCTAssertTrue(row.contains(".background(Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing))"),
-                      "each avatar of the pile is cut out of the one before it")
+        let disc = "Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing)"
         XCTAssertTrue(row.contains("private let heavyPileRing = CGFloat(HeavyDivisionPaint.ring)"), "two points, the desktop's ring-2")
+        // the desktop's avatar is positioned: the page paints every disc, then every avatar, so no disc covers the expert
+        // before it. A disc drawn with its own avatar cut the one before it (26 px of 32 at 3x, review 2 of PR #5767).
+        XCTAssertTrue(pile.contains("ZStack(alignment: .leading)"), "the discs and the avatars are two layers")
+        let discs = try XCTUnwrap(pile.range(of: disc), "the discs' layer")
+        let avatars = try XCTUnwrap(pile.range(of: "ExpertAvatarView(chat: chat, size: heavyAvatarSize"), "the avatars' layer")
+        XCTAssertLessThan(discs.lowerBound, avatars.lowerBound, "every disc is drawn under every avatar")
+        XCTAssertEqual(pile.components(separatedBy: disc).count - 1, 1, "one disc per expert, in the discs' layer only")
+        let avatarLayer = String(pile[avatars.lowerBound...])
+        XCTAssertFalse(avatarLayer.contains(".background("), "no avatar carries a disc that would cover the one before it")
+        // both layers are laid out by the same row, so each disc is under its own avatar
+        XCTAssertEqual(pile.components(separatedBy: "pileRow {").count - 1, 2, "the discs and the avatars share one row")
         // the avatars pile at the step the division's cells end at, so the swap from cells to avatars never moves them
         XCTAssertTrue(row.contains("HStack(spacing: CGFloat(divisionGeometry(Double(heavyAvatarSize)).stack) - heavyAvatarSize)"))
         XCTAssertFalse(row.contains("HStack(spacing: -6)"), "-6 of 18 is not the desktop's 6 of 22")
+    }
+
+    func testTheHeaderAndThePreviewSayTheDesktopsWordsInEnglishAndFrench() throws {
+        let row = try source("App/Features/Chat/HeavyTeamRowView.swift")
+        // the header by the round's kind (the desktop's heavyHeader), never "thinking" while a round runs
+        XCTAssertTrue(row.contains("switch line.header(busy: busy)"))
+        XCTAssertTrue(row.contains(#"String(localized: "Experts proposing · round \(round) of \(line.maxRounds) · \(elapsed)")"#))
+        XCTAssertTrue(row.contains(#"String(localized: "Experts critiquing · round \(round) of \(line.maxRounds) · \(elapsed)")"#))
+        // the preview once the team has an expert, a failed one's name dimmed, its words and "Thinking…" dimmed
+        XCTAssertTrue(row.contains("if line.showsPreview(busy: busy)"))
+        XCTAssertTrue(row.contains(#"expert.status == "failed" ? Theme.textTertiary"#), "a failed expert's name is dimmed")
+        XCTAssertTrue(row.contains("expert.previewDimmed ? Theme.textTertiary : Theme.textPrimary"))
+        XCTAssertTrue(row.contains("previewText(expert.preview)"))
+
+        // the same words as the desktop's src/locales, byte for byte, in both languages
+        let catalogData = try Data(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("App/Localizable.xcstrings"))
+        let catalog = try XCTUnwrap((JSONSerialization.jsonObject(with: catalogData) as? [String: Any])?["strings"] as? [String: Any])
+        func phone(_ key: String, _ language: String) -> String? {
+            let entry = catalog[key] as? [String: Any]
+            let unit = ((entry?["localizations"] as? [String: Any])?[language] as? [String: Any])?["stringUnit"] as? [String: Any]
+            return unit?["value"] as? String ?? (language == "en" && entry != nil ? key : nil)
+        }
+        func desktop(_ language: String) throws -> [String: String] {
+            let data = Data(try source("../src/locales/\(language).json").utf8)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: String])
+        }
+        // the desktop's placeholders as the phone's catalog writes them
+        let round = [("{round}", "%1$lld"), ("{max}", "%2$lld"), ("{elapsed}", "%3$@")]
+        let pairs: [(desktop: String, phone: String, placeholders: [(String, String)])] = [
+            ("heavy.runningPropose", "Experts proposing · round %lld of %lld · %@", round),
+            ("heavy.runningCritique", "Experts critiquing · round %lld of %lld · %@", round),
+            ("heavy.runningRound", "Experts thinking · round %lld of %lld · %@", round),
+            ("heavy.agent.working", "heavy.agent.working", []),
+            ("heavy.agent.failed", "Did not finish", []),
+            ("heavy.agent.timeout", "No answer in time", []),
+            ("heavy.agent.nothing", "Nothing written", []),
+            ("heavy.agent.stopped", "Stopped", []),
+        ]
+        for language in ["en", "fr"] {
+            let words = try desktop(language)
+            for pair in pairs {
+                var expected = try XCTUnwrap(words[pair.desktop], "\(language) \(pair.desktop)")
+                for (from, to) in pair.placeholders { expected = expected.replacingOccurrences(of: from, with: to) }
+                XCTAssertEqual(phone(pair.phone, language), expected, "\(language): \(pair.phone) is the desktop's \(pair.desktop)")
+            }
+        }
+    }
+
+    func testTheRowHasTheDesktopsPreviewBorderAndRefusals() throws {
+        let row = try source("App/Features/Chat/HeavyTeamRowView.swift")
         // the desktop's `border-l border-hairline/60 pl-3` beside the live lines, `ml-1.5` before it
         XCTAssertTrue(row.contains("Rectangle().fill(Theme.hairline.opacity(0.6)).frame(width: 1)"), "the preview's left border")
         XCTAssertTrue(row.contains(#"accessibilityIdentifier("heavy-preview")"#))

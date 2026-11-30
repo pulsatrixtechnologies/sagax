@@ -100,7 +100,12 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     expect(await snapshot()).toContain("This engine cannot limit native tools");
     await click("Save tool selection");
     await expect.poll(() => scope()).toEqual({ allow: [], deny: ["mcp:mail:send"] });
-    expect(await snapshot()).toContain("No tools selected");
+    // The empty-list readout is drawn from the bot held in the renderer's
+    // store, and that copy lands on the server's own refresh, some time after
+    // the PATCH response. Reading the page once here raced that refresh: the
+    // save was still shown in flight while the server already answered with
+    // the new lists. Poll it, as every other page read here does.
+    await expect.poll(snapshot, { timeout: 30_000 }).toContain("No tools selected");
     await mode("all"); await click("Save tool selection");
     await expect.poll(() => scope()).toBeUndefined();
 

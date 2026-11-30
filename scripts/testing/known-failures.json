@@ -130,18 +130,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "scripts/testing/file-size-ratchet.test.ts",
-      "test": "source files stay a readable size > no listed file grows, and no file over 1,000 lines goes unlisted",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/runtime-coordination.e2e.test.ts",
       "test": "S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, carries the person's answer into her next turn, and resumes the Chief with the result",
       "platforms": [

@@ -36,7 +36,7 @@ import { useStoreSelector } from "../state/store-selector";
 import { publishLiveFrame } from "../lib/live-events";
 import { longConversation, moreBots, readScene, sceneTeamWork, startWorking } from "./app-shell-scene";
 import type { ServerFrame } from "../../shared/wire";
-import { MASCOT_SHAPES } from "../../shared/mascot-look";
+import { MASCOT_CHARACTERS, MASCOT_SHAPES, type MascotCharacter, type MascotLook, type MascotShape } from "../../shared/mascot-look";
 import { setAliveSeats } from "../components/shape-alive";
 import "../styles.css";
 
@@ -214,7 +214,22 @@ if (params.get("seats")) setAliveSeats(Number(params.get("seats")));
 const calm = params.get("calm") === "1";
 // ?motion=full|reduced: every bot of the shapes team with that Motion setting (the picker's gear), to see who takes a seat
 const shapeMotion = ["full", "reduced"].includes(params.get("motion") ?? "") ? params.get("motion") : null;
-const shaped = (entry: Bot, i: number): Bot => ({ ...entry, ...(calm ? { busy: false, unread: false } : {}), color: SHAPE_COLORS[i % SHAPE_COLORS.length]!, mascotLook: { character: "shape", shape: shapeMaterial && i === 0 ? "cat" : MASCOT_SHAPES[i % MASCOT_SHAPES.length], ...(shapeMaterial ? { material: shapeMaterial } : {}), ...(shapeMotion ? { motion: shapeMotion } : {}), ...(i % 5 === 2 ? { skins: { shape: SHAPE_SKIN_CYCLE[Math.floor(i / 5) % SHAPE_SKIN_CYCLE.length] } } : {}) } } as Bot);
+// ?character=<id>, ?shape=<id> or ?picture=1 (with ?shapes=N): the whole team
+// wears that one character, that one shape or an imported picture, instead of
+// taking the shapes in turn. The scene the one mascot size rule is captured
+// and measured on (scripts/capture/mascot-one-size.mjs, M-20261129-041).
+const wornCharacter = MASCOT_CHARACTERS.includes((params.get("character") ?? "") as MascotCharacter) ? (params.get("character") as MascotCharacter) : null;
+const wornShape = MASCOT_SHAPES.includes((params.get("shape") ?? "") as MascotShape) ? (params.get("shape") as MascotShape) : null;
+const wornLook: MascotLook | null = wornCharacter
+  ? ({ character: wornCharacter, ...(wornShape && wornCharacter === "shape" ? { shape: wornShape } : {}) } as MascotLook)
+  : wornShape
+    ? ({ character: "shape", shape: wornShape } as MascotLook)
+    : null;
+const wornPicture = params.get("picture") === "1";
+// the bot's own picture, as the app stores one (the gallery answers the path,
+// vite.gallery.config.ts)
+const WORN_PICTURE = "/api/attachments/gallery-portrait.png";
+const shaped = (entry: Bot, i: number): Bot => ({ ...entry, ...(calm ? { busy: false, unread: false } : {}), color: SHAPE_COLORS[i % SHAPE_COLORS.length]!, ...(wornPicture ? { avatarUrl: WORN_PICTURE, avatarCrop: "circle" } : {}), mascotLook: wornLook ?? ({ character: "shape", shape: shapeMaterial && i === 0 ? "cat" : MASCOT_SHAPES[i % MASCOT_SHAPES.length], ...(shapeMaterial ? { material: shapeMaterial } : {}), ...(shapeMotion ? { motion: shapeMotion } : {}), ...(i % 5 === 2 ? { skins: { shape: SHAPE_SKIN_CYCLE[Math.floor(i / 5) % SHAPE_SKIN_CYCLE.length] } } : {}) } as MascotLook) } as Bot);
 const shapeTeam: Bot[] = shapeCount
   ? [
     ...team.map(shaped),

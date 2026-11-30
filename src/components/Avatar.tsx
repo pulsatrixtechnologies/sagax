@@ -19,7 +19,8 @@ import { OwlAvatar, type OwlAvatarHandle } from "./OwlAvatar";
 import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, type BotAvatarCrop } from "../../shared/bot-avatar";
 import type { MascotBodyId } from "../../shared/mascot-bodies";
 import type { MascotSkinId } from "../../shared/mascot-skins";
-import { botMascotLook, completeMascotLook, engineLookOf, type MascotLook } from "../../shared/mascot-look";
+import { botMascotLook, completeMascotLook, engineLookOf, type MascotCharacter, type MascotLook } from "../../shared/mascot-look";
+import { MASCOT_PICTURE, mascotFit } from "../../shared/mascot-ink";
 import { ShapeMascot, type ShapeMood } from "./ShapeMascot";
 import type { TrombiPose } from "./retro-assistant/Trombi";
 import { SkinnedTrombi } from "./skin-fx/SkinnedTrombi";
@@ -343,7 +344,7 @@ function CharacterAvatar({
   look: MascotLook;
   color: MausColor;
   size: number;
-  /** A shape drawn larger than its box (BotAvatar fillBox), and alive at any size (the sidebar). */
+  /** The size the drawing is laid out and painted at, when the one size rule lays it out other than its box (`BotAvatar` fillBox, and every type the rule resizes, shared/mascot-ink.ts). A shape keeps `size` for what it is (the live threshold, a skin's detail) and is painted at `drawSize`; a character follows its own rules at that size, a bust under 48px included. Alive at any size (the sidebar, #5404). */
   drawSize?: number | undefined;
   alive?: boolean | undefined;
   state?: MausState;
@@ -353,6 +354,7 @@ function CharacterAvatar({
   move?: FxMoveRequest | null;
 }) {
   const full = completeMascotLook(look);
+  const drawn = drawSize ?? size;
   if (full.character === "shape") {
     return (
       <ShapeMascot
@@ -376,28 +378,28 @@ function CharacterAvatar({
   if (full.character === "shiba") {
     // HD art while "HD mascots" is on (src/components/hd-mascots); the vector Shiba otherwise, and while the art loads
     return (
-      <HdOrVector character="shiba" hdKey={hdKeyForState(state)} size={size} animated={animated} label={label ?? null}>
-        <ShibaMascot skin={full.skins.shiba} color={color} size={size} mood={bunbuMoodFor(state)} expression={shibaExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />
+      <HdOrVector character="shiba" hdKey={hdKeyForState(state)} size={drawn} animated={animated} label={label ?? null}>
+        <ShibaMascot skin={full.skins.shiba} color={color} size={drawn} mood={bunbuMoodFor(state)} expression={shibaExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />
       </HdOrVector>
     );
   }
   if (full.character === "grump") {
     // Grump's sixteen faces carry the Shapes ids, so the Shiba's state map serves both
-    return <GrumpMascot skin={full.skins.grump} color={color} size={size} mood={bunbuMoodFor(state)} expression={shibaExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
+    return <GrumpMascot skin={full.skins.grump} color={color} size={drawn} mood={bunbuMoodFor(state)} expression={shibaExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
   }
   if (full.character === "ogre") {
-    return <OgreMascot skin={full.skins.ogre} color={color} size={size} mood={bunbuMoodFor(state)} expression={ogreExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
+    return <OgreMascot skin={full.skins.ogre} color={color} size={drawn} mood={bunbuMoodFor(state)} expression={ogreExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
   }
   if (full.character === "frog") {
-    return <FrogMascot skin={full.skins.frog} color={color} size={size} mood={bunbuMoodFor(state)} expression={frogExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
+    return <FrogMascot skin={full.skins.frog} color={color} size={drawn} mood={bunbuMoodFor(state)} expression={frogExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
   }
   if (full.character === "crab") {
-    return <CrabMascot skin={full.skins.crab} color={color} size={size} mood={bunbuMoodFor(state)} expression={frogExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
+    return <CrabMascot skin={full.skins.crab} color={color} size={drawn} mood={bunbuMoodFor(state)} expression={frogExpressionFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
   }
   if (full.character === "bunbu") {
-    return <BunbuMascot skin={full.skins.bunbu} color={color} size={size} mood={bunbuMoodFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
+    return <BunbuMascot skin={full.skins.bunbu} color={color} size={drawn} mood={bunbuMoodFor(state)} animated={animated} move={move} moveBody label={label ?? null} />;
   }
-  return <SkinnedTrombi skin={full.skins.trombi} pose={trombiPoseFor(state)} size={size} width={Math.round(size * 0.78)} animated={animated} move={move} moveBody label={label ?? null} />;
+  return <SkinnedTrombi skin={full.skins.trombi} pose={trombiPoseFor(state)} size={drawn} width={Math.round(drawn * 0.78)} animated={animated} move={move} moveBody label={label ?? null} />;
 }
 
 export type BotAvatarOutcome = "flatImage" | "gradientMascot";
@@ -432,42 +434,62 @@ export function resolveBotAvatarOutcome(params: {
  * so an old/corrupt profile can never leave a broken-image icon in the app.
  */
 /**
- * The reference design's sidebar portrait fills its box (36px in a row, 60px on a pinned
- * tile). A shape mascot's body only uses about 62% of its frame, the rest is
- * room for its moves, so in the sidebar it is drawn 1.6 times larger to fill
- * the same box, about the point that puts the bodies' centre in the box's
- * centre; the box, its layout and the Primary Bot star do not change.
+ * The one size rule (M-20261129-041): a box asks for a mascot, and whatever the
+ * bot wears, its silhouette comes out the same size, on the same point. The
+ * shape's own body is the reference, and it is never moved: the app already
+ * lays a shape out larger than its portrait so the body fills the box (a shape's
+ * body is about 63% of its frame, the rest is room for its moves; in the sidebar
+ * and the panel that fill is 1.6, `SHAPE_FILL_SCALE`).
  *
- * The mascot is laid out at that larger size, never enlarged with a CSS
+ * The mascot is laid out at the size it shows, never enlarged with a CSS
  * transform (#5404): a body in a material is a canvas the engine paints at
  * its laid-out size times the device pixel ratio, and a transform the engine
- * cannot see stretched that bitmap 1.6 times, blurry on every screen.
+ * cannot see stretched that bitmap, blurry on every screen. Shrinking works the
+ * same way: the art is laid out at the size it shows, and its own rules (a bust
+ * under 48px, a skin's detail) follow that size.
  */
 export const SHAPE_FILL_SCALE = 1.6;
-/** The point the fill grows from, as shares of the box (across, down). */
-const SHAPE_FILL_ORIGIN = [0.5, 0.38] as const;
 
-/** Where a mascot that fills a box of `size` is laid out: its own size and its offset from the box's corner. */
-export function avatarFillBox(size: number, scale: number): { size: number; left: number; top: number } {
-  return { size: size * scale, left: size * SHAPE_FILL_ORIGIN[0] * (1 - scale), top: size * SHAPE_FILL_ORIGIN[1] * (1 - scale) };
+/** What a bot's avatar draws: its own picture when it wears one, else its character. */
+export function mascotTypeOf(bot: BotAvatarProps["bot"]): MascotCharacter | typeof MASCOT_PICTURE {
+  const profile = botAvatarProfile(bot);
+  if (resolveBotAvatarOutcome({ avatarCrop: profile.avatarCrop, hasUrl: Boolean(profile.avatarUrl), imageFailed: false }) === "flatImage") {
+    return MASCOT_PICTURE;
+  }
+  return botMascotLook(bot.mascotLook).character;
 }
 
-/** How much larger a bot's avatar is drawn when it must fill its box. */
-export function avatarFillScale(bot: BotAvatarProps["bot"]): number {
-  if (botAvatarProfile(bot).avatarUrl) return 1;
-  return botMascotLook(bot.mascotLook).character === "shape" ? SHAPE_FILL_SCALE : 1;
+/** The box a bot's mascot is laid out in, inside the `size` box it was asked
+ * for: the size that gives it the shape's silhouette, centred on the shape's
+ * point (`shared/mascot-ink.ts`). A shape answers with today's fill, untouched. */
+export function mascotFitBox(bot: BotAvatarProps["bot"], size: number, fillBox = false): { size: number; left: number; top: number; scale: number } {
+  const fit = mascotFit(mascotTypeOf(bot), size, fillBox ? SHAPE_FILL_SCALE : 1);
+  return { size: fit.drawn, left: fit.left, top: fit.top, scale: fit.scale };
+}
+
+/** How much larger (over 1) or smaller (under 1) a bot's avatar is laid out
+ * than its box, so every type shows the same silhouette in it. */
+export function avatarFitScale(bot: BotAvatarProps["bot"], size: number, fillBox = false): number {
+  return mascotFitBox(bot, size, fillBox).scale;
 }
 
 export function BotAvatar({ primary, primaryRingClassName, fillBox, ...props }: BotAvatarProps) {
-  const scale = fillBox ? avatarFillScale(props.bot) : 1;
-  if (!primary && scale === 1) return <BotAvatarImage {...props} />;
   const size = props.size ?? 44;
-  const fill = avatarFillBox(size, scale);
+  const fit = mascotFitBox(props.bot, size, fillBox);
+  // nothing to move: the type already fills its box the way the rule asks
+  if (!primary && fit.size === size && fit.left === 0 && fit.top === 0) return <BotAvatarImage {...props} />;
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }} data-primary-bot={primary ? "" : undefined}>
-      {scale === 1 ? <BotAvatarImage {...props} /> : (
-        <span data-avatar-fill="" className="absolute inline-flex" style={{ left: fill.left, top: fill.top, width: fill.size, height: fill.size }}>
-          <BotAvatarImage {...props} drawSize={fill.size} />
+      {fit.size === size && fit.left === 0 && fit.top === 0 ? (
+        <BotAvatarImage {...props} />
+      ) : (
+        <span
+          data-mascot-fit=""
+          data-mascot-fit-scale={String(fit.scale)}
+          className="absolute inline-flex"
+          style={{ left: fit.left, top: fit.top, width: fit.size, height: fit.size }}
+        >
+          <BotAvatarImage {...props} drawSize={fit.size} />
         </span>
       )}
       {primary && <PrimaryBotBadge size={size} ringClassName={primaryRingClassName} label={t("primaryBot.badge")} />}
@@ -502,6 +524,8 @@ function BotAvatarImage({
   // a free colour (the mascot picker's ring, #5369) is drawn in place of the bot's named colour
   const bodyColor = (look.bodyColor ?? bot.color) as MausColor;
   const sidebarGaze = Boolean(sidebarAlive && !mascotProps.animated);
+  // the size the drawing is laid out at: its box, or the one size rule's size for it
+  const drawn = drawSize ?? size;
   if (outcome !== "flatImage" && look.character !== "owl") {
     return (
       <CharacterAvatar
@@ -528,7 +552,7 @@ function BotAvatarImage({
         sidebarGaze={sidebarGaze}
         showMouth={false}
         color={bodyColor}
-        size={size}
+        size={drawn}
         label={label ?? bot.name}
       />
     );
@@ -542,19 +566,19 @@ function BotAvatarImage({
   return (
     <span
       className="relative block shrink-0 overflow-hidden bg-raised"
-      style={{ width: size, height: size, borderRadius: radius }}
+      style={{ width: drawn, height: drawn, borderRadius: radius }}
     >
       <img
         src={profile.avatarUrl}
         alt={label ?? (bot.name ? `${bot.name} avatar` : "Bot avatar")}
-        width={size}
-        height={size}
+        width={drawn}
+        height={drawn}
         draggable={false}
         onError={() => setImageFailed(true)}
         className="block size-full max-w-none object-cover"
         style={{
-          width: size,
-          height: size,
+          width: drawn,
+          height: drawn,
           objectPosition: origin,
           transform: zoom === 1 ? undefined : `scale(${zoom})`,
           transformOrigin: origin,

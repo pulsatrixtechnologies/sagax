@@ -42,6 +42,9 @@ interface Options {
   sourceRoom?: readonly string[];
   /** People marked out (disabledAt): authz opens nothing to them until they sign in again. */
   out?: readonly string[];
+  /** On a solo server, people on record beside its operator and those its rooms list (a guest signed out, in no room).
+   * An organization server holds every one of PEOPLE. */
+  people?: readonly string[];
 }
 
 const PEOPLE = ["operator", "alice", "bob", "carol", "guest", "bot-owner", "mira-owner", "admin"];
@@ -58,6 +61,9 @@ function fixture(options: Options = {}) {
   const cardTask = { threadId: "private-card", title: "Private deployment", ownerPrincipalId: options.cardOwner ?? "alice", activity: "waiting-on-you" };
   const state = { occupied: true };
   const out = new Set(options.out ?? []);
+  // The server's people (its principals): a room lists only people on record.
+  const people = new Set(options.organization ? PEOPLE
+    : ["operator", ...(options.sourceRoom ?? []), ...(options.opsRoom ?? []), ...(options.people ?? [])]);
   const rooms = new Map<string, { id: string; name: string; threadId: string; humanIds: string[]; memberIds: string[] }>([
     ["shared-room", { id: "shared-room", name: "Shared room", threadId: "shared-room", memberIds: ["chief", "mira"],
       humanIds: [...(options.sourceRoom ?? (options.organization ? ["alice", "bob"] : []))] }],
@@ -76,8 +82,8 @@ function fixture(options: Options = {}) {
     localPrincipalId: () => "operator",
     isPrincipalId: (id: string) => PEOPLE.includes(id),
     principals: {
-      list: () => PEOPLE.map((id) => context.principals.byId(id)),
-      byId: (id: string) => PEOPLE.includes(id) ? { id, ...(id === "operator" ? { local: true } : {}), ...(id === "admin" ? { orgRole: "admin" } : {}),
+      list: () => [...people].map((id) => context.principals.byId(id)),
+      byId: (id: string) => people.has(id) ? { id, ...(id === "operator" ? { local: true } : {}), ...(id === "admin" ? { orgRole: "admin" } : {}),
         ...(out.has(id) ? { disabledAt: 1 } : {}) } : null,
     },
     personBotsReadOnly: () => false, isPeopleDmParticipant: () => false, roomSectionAccess: () => null,
@@ -133,7 +139,7 @@ function fixture(options: Options = {}) {
   const child = coordinator.enqueue(from, "source-generation", undefined, target, "work", "Update the changelog", false, false, "Ship it",
     undefined, { kind: "user", request: "Ship it" }).node;
   coordinator.sourceSettled("source-generation", true);
-  return { coordinator, child, messages, runs, state, speakers, rooms, bots, out, context,
+  return { coordinator, child, messages, runs, state, speakers, rooms, bots, out, people, context,
     status: () => context.status(coordinator.node(child.id)), reads: (room: string, person: string) => context.groupVisible(rooms.get(room), person) };
 }
 
@@ -147,10 +153,12 @@ const GENERIC_RECEIPT = { role: "bot", kind: "activity", from: { botId: "mira", 
 
 describe("runtime admission queued behind a person's card", () => {
   it.each([
-    // PR #5798 third review: a solo server's thread can gain a reader later (a grant, a room that holds the bot), so
-    // the card is not named there; the receipt is still written once and the work still waits for the slot.
-    ["solo direct", {}, GENERIC_RECEIPT],
-    ["solo room", { room: true }, GENERIC_RECEIPT],
+    // D-20261130-027: a solo server whose one person is its operator names the card, as main did; the receipt is
+    // written once and the work still waits for the slot.
+    ["solo direct", {}, NAMED_RECEIPT],
+    ["solo room", { room: true }, NAMED_RECEIPT],
+    // A second person on record, signed out and in no room: nothing is named.
+    ["solo direct with a guest", { people: ["guest"] }, GENERIC_RECEIPT],
     ["the private source's actual owner", { organization: true }, NAMED_RECEIPT],
   ] as const)("keeps %s informed once, then dispatches only after the slot is free", async (_name, options, receipt) => {
     const f = fixture(options);
@@ -208,12 +216,15 @@ describe("runtime admission queued behind a person's card", () => {
     } finally { f.coordinator.close(); }
   });
 
-  it("names no other room once the route from the requesting turn no longer admits it", () => {
-    const f = fixture({ organization: true, opsRoom: ["alice"], opsRoomRevoked: true, into: true, card: false });
+  it.each([
+    ["an organization server", { organization: true, opsRoom: ["alice"] }],
+    ["a solo server whose one person is its operator", { organization: false }],
+  ] as const)("names no other room on %s once the route from the requesting turn no longer admits it", (_name, options) => {
+    const f = fixture({ ...options, opsRoomRevoked: true, into: true, card: false });
     try {
       f.coordinator.tick(); f.coordinator.tick();
       f.speakers.set("ops-task", { botId: "mira", name: "Mira" });
-      expect(f.reads("ops-room", "alice")).toBe(true);
+      if (options.organization) expect(f.reads("ops-room", "alice")).toBe(true);
       expect(f.status()).toBe("waiting for Mira to finish its turn in another room");
     } finally { f.coordinator.close(); }
   });
@@ -230,39 +241,58 @@ describe("runtime admission queued behind a person's card", () => {
 
 type Fixture = ReturnType<typeof fixture>;
 
+/** The status lines as produced now: C, the card's; A, Mira speaking in another room; B, in a thread no room owns. */
+function linesNow(card: Fixture, room: Fixture) {
+  room.speakers.clear();
+  room.speakers.set("ops-task", { botId: "mira", name: "Mira" });
+  const anotherRoom = room.status();
+  room.speakers.clear();
+  room.speakers.set("mira-somewhere-else", { botId: "mira", name: "Mira" });
+  return { cardStatus: card.status(), anotherRoom, anotherConversation: room.status() };
+}
+
 /** What a queued line names in the requesting conversation, for the three places: C, the thread of the card Mira waits
- * on (the receipt and the status line); A, another room Mira speaks in; B, a thread no room owns. `later` runs once
- * all of it is written (the receipt stays; the requesting bot repeats the status line in the conversation): whoever
- * joins the conversation then reads what was written. */
-function namedPlaces(options: Options, later?: (card: Fixture, room: Fixture) => void) {
+ * on (the receipt and the status line); A, another room Mira speaks in; B, a thread no room owns. `before` runs once
+ * the request is queued, before anything is written; `later` once all of it is written (the receipt stays; the
+ * requesting bot repeats the status line in the conversation): whoever joins the conversation then reads what was
+ * written, and `after` holds the lines produced from then on. */
+function namedPlaces(options: Options, hooks: { before?: (card: Fixture, room: Fixture) => void; later?: (card: Fixture, room: Fixture) => void } = {}) {
   const card = fixture(options);
   const room = fixture({ ...options, into: true, card: false });
   try {
+    hooks.before?.(card, room);
     card.coordinator.tick(); card.coordinator.tick();
     room.coordinator.tick(); room.coordinator.tick();
-    room.speakers.set("ops-task", { botId: "mira", name: "Mira" });
-    const anotherRoom = room.status();
-    room.speakers.clear();
-    room.speakers.set("mira-somewhere-else", { botId: "mira", name: "Mira" });
-    const written = { receipts: card.messages, cardStatus: card.status(), anotherRoom, anotherConversation: room.status() };
-    later?.(card, room);
-    return { ...written, card, room };
+    const written = { receipts: [...card.messages], ...linesNow(card, room) };
+    hooks.later?.(card, room);
+    return { ...written, after: linesNow(card, room), card, room };
   } finally { card.coordinator.close(); room.coordinator.close(); }
+}
+
+function expectLines(lines: ReturnType<typeof linesNow>, named: boolean) {
+  expect(lines.cardStatus).toBe(named
+    ? 'waiting for a free slot: that teammate is waiting on the person\'s approval in its thread "Private deployment"; tell the person to open it'
+    : "waiting for a free slot: that teammate is waiting on a person");
+  expect(lines.anotherRoom).toBe(named ? 'waiting for Mira to finish its turn in the room "Ops room"' : "waiting for Mira to finish its turn in another room");
+  if (!named) expect(JSON.stringify([lines.cardStatus, lines.anotherRoom])).not.toMatch(/Private deployment|private-card|Ops room/);
+  // B: a thread no room owns is never named, in any row.
+  expect(lines.anotherConversation).toBe("waiting for Mira to finish its turn in another conversation");
 }
 
 function expectNamed(places: ReturnType<typeof namedPlaces>, named: boolean) {
   expect(places.receipts).toEqual([{ threadId: "source", row: named ? NAMED_RECEIPT : GENERIC_RECEIPT }]);
-  expect(places.cardStatus).toBe(named
-    ? 'waiting for a free slot: that teammate is waiting on the person\'s approval in its thread "Private deployment"; tell the person to open it'
-    : "waiting for a free slot: that teammate is waiting on a person");
-  expect(places.anotherRoom).toBe(named ? 'waiting for Mira to finish its turn in the room "Ops room"' : "waiting for Mira to finish its turn in another room");
-  if (!named) expect(JSON.stringify([places.receipts, places.cardStatus, places.anotherRoom])).not.toMatch(/Private deployment|private-card|Ops room/);
-  // B: a thread no room owns is never named, in any row.
-  expect(places.anotherConversation).toBe("waiting for Mira to finish its turn in another conversation");
+  if (!named) expect(JSON.stringify(places.receipts)).not.toMatch(/Private deployment|private-card/);
+  expectLines(places, named);
 }
 
+/** A guest joins the server, and the room that holds Clive (so Clive's threads are open to them). */
+const guestJoins = (card: Fixture, room: Fixture) => {
+  for (const f of [card, room]) { f.people.add("guest"); f.rooms.get("shared-room")!.humanIds.push("guest"); }
+};
+
 // PR #5798, third review: the table of cases. A place is written into what other people read only when everyone who
-// reads the requesting conversation, now or later, reads it too; in doubt it is not. One row per reader of the source;
+// reads the requesting conversation, now or later, reads it too; in doubt it is not. The owner's one exception, a solo
+// server whose one person is its operator, is rows 6, 8, 13 and 15 (D-20261130-027). One row per reader of the source;
 // each checks the three places through the one guard (sourceSees), for the receipt, the status and the prompt line.
 describe("who may read a place a queued line names (PR #5798 table)", () => {
   it("row 1, organization, a bot's own thread: its recorded person, who reads both places, sees them named", () => {
@@ -295,8 +325,20 @@ describe("who may read a place a queued line names (PR #5798 table)", () => {
     expectNamed(places, true);
   });
 
-  it("row 6, solo, a bot's own thread read by its operator alone today: not named (rows 7 and 8)", () => {
-    expectNamed(namedPlaces({}), false);
+  // D-20261130-027: a solo server whose one person is its operator names both places as main did, from a bot's own
+  // thread (row 6) and from a room (row 13), while the route admits them. From the moment a second person exists on the
+  // server, signed out or marked out included, nothing is named (rows 7, 8, 14, 15).
+  const SOLO_SOURCES = [["row 6, solo, a bot's own thread", {}], ["row 13, solo, a room", { room: true }]] as const;
+  it.each(SOLO_SOURCES)("%s, on a server whose one person is its operator: both places named", (_row, source) => {
+    expectNamed(namedPlaces(source), true);
+  });
+
+  it.each(SOLO_SOURCES)("%s, once a second person exists, signed out in no room or marked out: not named", (_row, source) => {
+    for (const second of [{ people: ["guest"] }, { people: ["guest"], out: ["guest"] }]) {
+      const places = namedPlaces({ ...source, ...second });
+      expect(places.card.reads("shared-room", "guest")).toBe(false);
+      expectNamed(places, false);
+    }
   });
 
   it("row 7, solo, a bot's own thread a guest reads through a room that holds the bot: not named, even when the guest reads both", () => {
@@ -306,12 +348,20 @@ describe("who may read a place a queued line names (PR #5798 table)", () => {
     expectNamed(places, false);
   });
 
-  it("row 8, solo, a bot's own thread: whoever is given the bot later reads what was written, and finds no name", () => {
-    const places = namedPlaces({}, (card, room) => {
-      for (const f of [card, room]) f.rooms.get("shared-room")!.humanIds.push("guest");
-    });
-    expect(places.card.reads("shared-room", "guest")).toBe(true);
-    expectNamed(places, false);
+  it.each([
+    ["row 8, solo, a bot's own thread", {}],
+    ["row 15, solo, a room", { room: true }],
+  ] as const)("%s: a guest added after the request finds no place named in any line produced once they exist", (_row, source) => {
+    // Added before anything is written: the receipt and every line name nothing.
+    const early = namedPlaces(source, { before: guestJoins });
+    expect(early.card.reads("shared-room", "guest")).toBe(true);
+    expectNamed(early, false);
+    // Added once the receipt is written: it stays as written while the operator was alone (the risk the owner
+    // accepted, D-20261130-027); every line produced after names nothing.
+    const late = namedPlaces(source, { later: guestJoins });
+    expect(late.card.reads("shared-room", "guest")).toBe(true);
+    expectNamed(late, true);
+    expectLines(late.after, false);
   });
 
   it("row 9, organization, a room whose members all read both places: another room is not named, a private card never (main)", () => {
@@ -330,9 +380,9 @@ describe("who may read a place a queued line names (PR #5798 table)", () => {
   });
 
   it("row 11, organization, a room: a member added later reads the whole history, and finds no name", () => {
-    const places = namedPlaces({ organization: true, room: true, opsRoom: ["alice", "bob"] }, (card, room) => {
+    const places = namedPlaces({ organization: true, room: true, opsRoom: ["alice", "bob"] }, { later: (card, room) => {
       for (const f of [card, room]) f.rooms.get("shared-room")!.humanIds.push("carol");
-    });
+    } });
     expect(places.card.reads("shared-room", "carol")).toBe(true);
     expect(places.card.reads("ops-room", "carol")).toBe(false);
     expectNamed(places, false);
@@ -344,23 +394,11 @@ describe("who may read a place a queued line names (PR #5798 table)", () => {
     expectNamed(places, false);
   });
 
-  it("row 13, solo, a room its operator alone reads today: not named (rows 14 and 15)", () => {
-    expectNamed(namedPlaces({ room: true }), false);
-  });
-
   it("row 14, solo, a room's guest: not named, whether the guest reads the other room or not", () => {
     for (const opsRoom of [[], ["guest"]]) {
       const places = namedPlaces({ room: true, sourceRoom: ["guest"], opsRoom });
       expect(places.card.reads("ops-room", "guest")).toBe(opsRoom.length > 0);
       expectNamed(places, false);
     }
-  });
-
-  it("row 15, solo, a room: a guest added later reads the whole history, and finds no name", () => {
-    const places = namedPlaces({ room: true }, (card, room) => {
-      for (const f of [card, room]) f.rooms.get("shared-room")!.humanIds.push("guest");
-    });
-    expect(places.card.reads("shared-room", "guest")).toBe(true);
-    expectNamed(places, false);
   });
 });

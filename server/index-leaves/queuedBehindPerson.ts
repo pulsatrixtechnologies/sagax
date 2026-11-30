@@ -16,17 +16,32 @@ type Place = { groupId?: string; threadId: string; botId: string };
  * owner adds a person, a listed team or section grows, a member marked out comes back; on an organization server main
  * already kept every private thread out of a room), a thread with no person of its own (it follows its bot's owner,
  * and a console transfer hands it whole to the next one), and any conversation on a solo server (a grant, or a room
- * that holds the bot, opens every thread of that bot). One guard for every place a queued line names: the card a
- * teammate waits on (below) and the room a queued room hand-off waits on (server/host/room-queued-reason.ts, upstream
- * #7810); the cases are tabled in server/waits/queued-behind-person.test.ts. */
+ * that holds the bot, opens every thread of that bot).
+ *
+ * One exception, the owner's (D-20261130-027): a solo server whose one person is its operator names the place as
+ * main did, from a bot's own thread and from a room (no one else reads either), while the route still admits it. From
+ * the moment a second person exists on the server, signed out or marked out included, nothing is named. Accepted
+ * risk: a person added later may read, in the history of a bot opened to them, a place named while the operator was
+ * alone. One guard for every place a queued line names: the card a teammate waits on (below) and the room a queued
+ * room hand-off waits on (server/host/room-queued-reason.ts, upstream #7810); the cases are tabled in
+ * server/waits/queued-behind-person.test.ts. */
 export function sourceSees(host: Host, node: { parentId?: string }, place: Place): boolean {
   const parent = node.parentId ? host.coordinator.node(node.parentId) : undefined;
   const from = parent ? host.store.bot(parent.botId) : undefined;
-  if (!parent || !from || parent.groupId || host.store.groupByThread(parent.threadId) || !host.privateThreads()) return false;
+  if (!parent || !from) return false;
+  if (!host.privateThreads()) return operatorAlone(host) && !host.roomHandoffProblem(place, parent);
+  if (parent.groupId || host.store.groupByThread(parent.threadId)) return false;
   if (host.roomHandoffProblem(place, parent)) return false;
   // Its own recorded person only: no bot owner to fall back to (a thread that follows its owner is not named in).
   const person = privateThreadOwner(host.store.taskByThread(from.id, parent.threadId), "");
   return Boolean(person && personReads(host, place, person));
+}
+
+/** Whether the server's people (its principals) are its operator alone: anyone else on record counts, whether signed
+ * out, marked out or turned off, since they may read again. */
+function operatorAlone(host: Host): boolean {
+  const people = host.principals.list();
+  return people.length === 1 && people[0].local === true;
 }
 
 /** Whether this person reads that place as its own route would open it: a room by its people, teams and section

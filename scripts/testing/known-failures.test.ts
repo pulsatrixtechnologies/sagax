@@ -37,7 +37,8 @@ import {
   updateSightings,
   VITEST_RUN,
   WHOLE_FILE,
- maskPrivateDetails } from "./known-failures.mjs";
+  maskPrivateDetails,
+} from "./known-failures.mjs";
 
 const script = fileURLToPath(new URL("./known-failures.mjs", import.meta.url));
 const listPath = new URL("./known-failures.json", import.meta.url);
@@ -1084,15 +1085,63 @@ describe("the command line", () => {
 
 
 describe("maskPrivateDetails (#5911)", () => {
-  const env = { FORBIDDEN_TERMS: "Widgetco", LEAK_GUARD_TERMS: "myhost-01\nre:-p\\s*2222\\b" };
-  it("masks addresses, tailnet names, home paths, emails and the secret terms", () => {
-    const out = maskPrivateDetails("at /Users/alice/x on myhost-01 for Widgetco 10.9.8.7 box.my-net.ts.net ann@corp.ca ssh -p 2222", env);
-    for (const secret of ["alice", "myhost-01", "Widgetco", "10.9.8.7", "my-net", "ann@corp.ca", "2222"]) expect(out).not.toContain(secret);
-    expect(out).toContain("<home>");
-    expect(out).toContain("<address>");
+  const env = { FORBIDDEN_TERMS: "Widgetco\nwidget", LEAK_GUARD_TERMS: "myhost-01\nre:-p\\s*2222\\b" };
+  const leaky = [
+    "at /Users/alice/x on myhost-01 for Widgetco",
+    "host 192.168.1.50/24 and 10.9.8.7",
+    "box.my-net.ts.net and my-net.ts.net",
+    "Reported by Ann (ann.lee@corp-mail.ca)",
+    "C:\\Users\\carol\\x and /home/bob/y",
+    "ssh -p 2222 and fd7a:115c:a1e0::1234:abcd",
+    "for widgetco",
+    "test 10.9.8.7 <!-- known-failures: a.test.ts > refuses 10.1.2.3 --> <!-- known-failures-run -->",
+  ];
+  const clean = [
+    "ranges 100.64.0.0/10, 10.0.0.0/8, /home/runner/work, src/pages/home/index.tsx",
+    "noreply@anthropic.com, no-reply@corp.ca, git@github.com:o/r.git, AppIcon@2x.png, pkg@1.0.0-rc.next",
+    "a.example.ts.net and someone@example.com",
+  ];
+
+  it("masks private details and keeps generic text", () => {
+    const out = leaky.map((t) => maskPrivateDetails(t, env));
+    for (const secret of ["alice", "myhost-01", "Widgetco", "192.168.1.50", "10.9.8.7", "my-net", "ann.lee", "carol", "bob", "2222", "1234:abcd"]) {
+      expect(out.join("\n")).not.toContain(secret);
+    }
+    expect(out[6]).toBe("for [redacted]");
+    expect(out[7]).toContain("<!-- known-failures: a.test.ts > refuses 10.1.2.3 -->");
+    for (const text of clean) expect(maskPrivateDetails(text, env)).toBe(text);
   });
-  it("leaves generic text alone", () => {
-    const text = "ranges 100.64.0.0/10, /home/runner/work, noreply@anthropic.com, <host>.<tailnet>.ts.net";
-    expect(maskPrivateDetails(text, {})).toBe(text);
+
+  it("matches scripts/ci/leak-guard.py on the same cases (parity)", () => {
+    const python = execFileSync("python3", [fileURLToPath(new URL("../ci/leak-guard.py", import.meta.url)), "--mask"], {
+      input: JSON.stringify([...leaky, ...clean]),
+      env: { ...process.env, ...env },
+      encoding: "utf8",
+    });
+    const fromPython = JSON.parse(python.trim().split("\n").pop() ?? "[]");
+    expect([...leaky, ...clean].map((t) => maskPrivateDetails(t, env))).toEqual(fromPython);
+  });
+
+  it("masks every title and body sent to an issue, markers kept", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    const fake = async (url: string, init: { body?: string }) => {
+      sent.push({ url, body: init.body ? JSON.parse(init.body) : null });
+      return new Response("{}", { status: 201 });
+    };
+    const old = process.env.LEAK_GUARD_TERMS;
+    process.env.LEAK_GUARD_TERMS = "myhost-01";
+    try {
+      await github(fake as typeof fetch, "https://api.test", "t", "POST", "/repos/o/r/issues", {
+        title: "Regression on myhost-01",
+        body: "error at /Users/alice/x\n<!-- known-failures: a.test.ts > b -->",
+        labels: ["regression"],
+      });
+      await github(fake as typeof fetch, "https://api.test", "t", "POST", "/repos/o/r/labels", { name: "10.9.8.7" });
+    } finally {
+      if (old === undefined) delete process.env.LEAK_GUARD_TERMS;
+      else process.env.LEAK_GUARD_TERMS = old;
+    }
+    expect(sent[0].body).toEqual({ title: "Regression on [redacted]", body: "error at [home]/x\n<!-- known-failures: a.test.ts > b -->", labels: ["regression"] });
+    expect(sent[1].body).toEqual({ name: "10.9.8.7" });
   });
 });

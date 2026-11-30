@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 """Mask private details in issue, pull request, review and comment text (#5911).
 
-Runs from .github/workflows/leak-guard.yml on every new or edited issue, pull
-request, review and comment, whoever wrote it (a person, a bot, an app). It masks
-concrete private and tailnet addresses, tailnet host names, home directory paths,
-email addresses, and the private words and patterns of the FORBIDDEN_TERMS and
-LEAK_GUARD_TERMS Actions secrets. Their format is term-guard's (one term per
-line, `re:` for a pattern) and they are loaded by term-guard's own loader:
-nothing private is stored in this repository.
+Runs from .github/workflows/leak-guard.yml:
+- on each new or edited issue, pull request, review and comment made by a person,
+  a bot or an app (events made with a workflow's own GITHUB_TOKEN start no
+  workflow: scripts/testing/known-failures.mjs masks its regression issues itself);
+- every 30 minutes (`--sweep`), over what changed in the last hours: it catches
+  what the events cannot fix (a review or review comment on a pull request from a
+  fork gets a read-only token) and anything a missed run left.
+
+It masks concrete private and tailnet addresses, tailnet host names, home
+directory paths, email addresses, and the private words and patterns of the
+FORBIDDEN_TERMS and LEAK_GUARD_TERMS Actions secrets. Their format is
+term-guard's (one term per line, `re:` for a pattern) and each line goes through
+term-guard's own loader: nothing private is stored in this repository.
+The `<!-- known-failures... -->` markers of regression issues are kept as they
+are (they only carry a test identity from this repository and must stay exact).
 
 - A comment (issue, pull request or review line) that carries a detail is
   deleted and posted again without it, so no edit history keeps it.
@@ -15,14 +23,15 @@ nothing private is stored in this repository.
   and the issue or pull request gets the `leak-masked` label, so a maintainer can
   purge its edit history.
 
-It never prints the text or the terms. Events made by this workflow itself
-(github-actions) do not trigger it again.
+It never prints the text or the terms.
 """
 import importlib.util
 import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,48 +40,85 @@ term_guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(term_guard)
 
 LABEL = "leak-masked"
-_IP = r"(?<![\w.])(?:{})(?![\w]|\.\d|/\d)"
-GENERIC = [
-    (re.compile(_IP.format(
-        r"10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}"
-        r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}")), "<address>"),
-    (re.compile(r"\bfd7a:115c:a1e0:[0-9a-f:]{4,}", re.I), "<address>"),
-    (re.compile(r"\b(?!example\b)[a-z0-9-]+\.(?!example\b)[a-z0-9-]+\.ts\.net\b", re.I), "<host>.<tailnet>.ts.net"),
-    (re.compile(r"/(?:Users|home)/(?!Shared\b|runner\b|<)[A-Za-z0-9._-]+"), "<home>"),
-    (re.compile(r"\b(?!(?:no-?reply|noreply\+[\w.-]+)@)[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)"
-                r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b"), "<email>"),
-]
+OWN = "github-actions[bot]"
+KEEP = re.compile(r"<!-- known-failures(?:-run|: .*?) -->")
+
+_PRIVATE_V4 = (r"10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}"
+               r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}")
+_V4 = re.compile(r"(?<![\w.])(?:" + _PRIVATE_V4 + r")(?:/\d{1,2})?(?![\w]|\.\d)")
+_V6 = re.compile(r"\bfd7a:115c:a1e0:[0-9a-f:]{4,}", re.I)
+_TS = re.compile(r"(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b", re.I)
+_HOME = re.compile(r"(?<![\w./\\-])(?:/(?:Users|home)/|[A-Za-z]:\\Users\\)(?!Shared\b|runner\b|\[)[A-Za-z0-9._-]+")
+_FILE_EXT = r"(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)"
+_EMAIL = re.compile(r"(?<![\w.+-])(?!no-?reply(?:\+[\w.-]+)?@)(?!git@)[A-Za-z0-9._%+-]+@"
+                    r"(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)"
+                    r"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?!" + _FILE_EXT + r"\b)[A-Za-z]{2,}\b")
+
+
+def _v4(m):
+    text = m.group(0)
+    if "/" in text and text.split("/")[0].endswith(".0"):
+        return text  # a range (network address with a prefix), not a host
+    return "[address]"
+
+
+GENERIC = [(_V4, _v4), (_V6, "[address]"), (_TS, "[tailnet-host]"), (_HOME, "[home]"), (_EMAIL, "[email]")]
 
 
 def load_all_terms(env=os.environ):
-    raw = "\n".join([env.get("FORBIDDEN_TERMS", ""), env.get("LEAK_GUARD_TERMS", "")])
-    return term_guard.load_terms(raw)
+    """FORBIDDEN_TERMS and LEAK_GUARD_TERMS through term-guard's loader, one line at
+    a time so a pattern that does not compile is skipped (and said) instead of
+    stopping all masking. Longest plain term first, as term-guard sorts them."""
+    terms, bad = [], 0
+    for line in "\n".join([env.get("FORBIDDEN_TERMS", ""), env.get("LEAK_GUARD_TERMS", "")]).splitlines():
+        try:
+            terms += term_guard.load_terms(line)
+        except re.error:
+            bad += 1
+    if bad:
+        print(f"::warning::{bad} pattern(s) of the term secrets could not be compiled and were skipped.")
+    plain = sorted({t for t in terms if isinstance(t, str)}, key=len, reverse=True)
+    return plain + [t for t in terms if not isinstance(t, str)]
+
+
+def _mask_part(text, terms):
+    for rx, place in GENERIC:
+        text = rx.sub(place, text)
+    for t in terms:
+        if isinstance(t, str):
+            text = re.sub(re.escape(t), "[redacted]", text, flags=re.IGNORECASE)
+        else:
+            text = t.sub("[redacted]", text)
+    return text
 
 
 def mask(text, terms):
     """`text` without the private details (placeholders in their place)."""
     if not text:
         return text
-    out = text
-    for rx, place in GENERIC:
-        out = rx.sub(place, out)
-    for t in terms:
-        if isinstance(t, str):
-            out = re.sub(re.escape(t), "<redacted>", out, flags=re.IGNORECASE)
-        else:
-            out = t.sub("<redacted>", out)
-    return out
+    out, last = [], 0
+    for m in KEEP.finditer(text):
+        out.append(_mask_part(text[last:m.start()], terms))
+        out.append(m.group(0))
+        last = m.end()
+    out.append(_mask_part(text[last:], terms))
+    return "".join(out)
 
 
 def notice(user, where=""):
     who = f"@{user}" if user else "someone"
-    return (f"_This comment by {who} was posted again by leak-guard without the private details it carried"
-            f"{where}._\n\n")
+    return f"_This comment by {who} was posted again by leak-guard without the private details it carried{where}._\n\n"
+
+
+def _label(api, repo, number):
+    api("POST", f"/repos/{repo}/labels", {"name": LABEL, "color": "b60205",
+                                          "description": "Private details were masked by leak-guard"}, ok=(201, 422))
+    api("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [LABEL]})
 
 
 def handle(name, event, api, terms):
     """Mask the event's text. Returns what was done (no text, no term)."""
-    if (event.get("sender") or {}).get("login") == "github-actions[bot]":
+    if (event.get("sender") or {}).get("login") == OWN:
         return "skip: own event"
     repo = event["repository"]["full_name"]
     done = []
@@ -85,20 +131,20 @@ def handle(name, event, api, terms):
         changes = fix_fields(issue, ("title", "body"))
         if changes:
             api("PATCH", f"/repos/{repo}/issues/{issue['number']}", changes)
-            api("POST", f"/repos/{repo}/issues/{issue['number']}/labels", {"labels": [LABEL]})
+            _label(api, repo, issue["number"])
             done.append(f"issue #{issue['number']} masked")
     elif name == "pull_request_target":
         pr = event["pull_request"]
         changes = fix_fields(pr, ("title", "body"))
         if changes:
             api("PATCH", f"/repos/{repo}/pulls/{pr['number']}", changes)
-            api("POST", f"/repos/{repo}/issues/{pr['number']}/labels", {"labels": [LABEL]})
+            _label(api, repo, pr["number"])
             done.append(f"pull request #{pr['number']} masked")
     elif name == "issue_comment":
         c, number = event["comment"], event["issue"]["number"]
         clean = mask(c.get("body"), terms)
         if clean != c.get("body"):
-            api("DELETE", f"/repos/{repo}/issues/comments/{c['id']}")
+            api("DELETE", f"/repos/{repo}/issues/comments/{c['id']}", ok=(204, 404))
             api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": notice((c.get("user") or {}).get("login")) + clean})
             done.append(f"comment on #{number} reposted")
     elif name == "pull_request_review":
@@ -106,40 +152,96 @@ def handle(name, event, api, terms):
         clean = mask(r.get("body"), terms)
         if r.get("body") and clean != r.get("body"):
             api("PUT", f"/repos/{repo}/pulls/{number}/reviews/{r['id']}", {"body": clean})
-            api("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [LABEL]})
+            _label(api, repo, number)
             done.append(f"review on #{number} masked")
     elif name == "pull_request_review_comment":
         c, number = event["comment"], event["pull_request"]["number"]
         clean = mask(c.get("body"), terms)
         if clean != c.get("body"):
-            api("DELETE", f"/repos/{repo}/pulls/comments/{c['id']}")
-            where = f" on `{c.get('path', '')}`" if c.get("path") else ""
-            api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": notice((c.get("user") or {}).get("login"), where) + clean})
+            path = mask(c.get("path") or "", terms)
+            body = notice((c.get("user") or {}).get("login"), f" on `{path}`" if path else "") + clean
+            api("DELETE", f"/repos/{repo}/pulls/comments/{c['id']}", ok=(204, 404))
+            if c.get("in_reply_to_id"):
+                st = api("POST", f"/repos/{repo}/pulls/{number}/comments/{c['in_reply_to_id']}/replies", {"body": body}, ok=None)
+            else:
+                line = c.get("line") or c.get("original_line")
+                st = api("POST", f"/repos/{repo}/pulls/{number}/comments",
+                         {"body": body, "commit_id": c.get("commit_id") or c.get("original_commit_id"), "path": c.get("path"),
+                          "line": line, "side": c.get("side") or "RIGHT"}, ok=None) if line and c.get("path") else 0
+            if not st or st >= 400:
+                api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": body})
             done.append(f"review comment on #{number} reposted")
     return "; ".join(done) or "clean"
 
 
+def sweep(api_get, api, terms, repo, hours=2):
+    """Everything updated in the last `hours`: issue and pull request bodies,
+    issue comments, review comments. Returns what was done."""
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600))
+    base = {"repository": {"full_name": repo}}
+    done = []
+    for issue in api_get(f"/repos/{repo}/issues?state=all&since={since}&per_page=100"):
+        sender = {"login": (issue.get("user") or {}).get("login")}
+        if "pull_request" in issue:  # the issues listing returns pull requests too
+            r = handle("pull_request_target", base | {"sender": sender, "pull_request": issue}, api, terms)
+        else:
+            r = handle("issues", base | {"sender": sender, "issue": issue}, api, terms)
+        if r not in ("clean", "skip: own event"):
+            done.append(r)
+    for c in api_get(f"/repos/{repo}/issues/comments?since={since}&per_page=100"):
+        number = int(str(c.get("issue_url", "")).rstrip("/").rsplit("/", 1)[-1] or 0)
+        r = handle("issue_comment", base | {"sender": c.get("user") or {}, "issue": {"number": number}, "comment": c}, api, terms)
+        if r not in ("clean", "skip: own event"):
+            done.append(r)
+    for c in api_get(f"/repos/{repo}/pulls/comments?since={since}&per_page=100"):
+        number = int(str(c.get("pull_request_url", "")).rstrip("/").rsplit("/", 1)[-1] or 0)
+        r = handle("pull_request_review_comment", base | {"sender": c.get("user") or {}, "pull_request": {"number": number}, "comment": c}, api, terms)
+        if r not in ("clean", "skip: own event"):
+            done.append(r)
+    return "; ".join(done) or "clean"
+
+
 def github_api(token, base="https://api.github.com"):
-    def call(method, path, body=None):
-        req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-                                              "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"})
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"}
+
+    def call(method, path, body=None, ok=(200, 201, 204)):
+        req = urllib.request.Request(base + path, method=method, headers=headers,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                status = resp.status
+        except urllib.error.HTTPError as err:
+            status = err.code
+        if ok is not None and status not in ok:
+            raise RuntimeError(f"{method} {path.split('?')[0]} answered {status}")
+        return status
+
+    def get(path):
+        req = urllib.request.Request(base + path, headers=headers)
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.status
-    return call
+            return json.load(resp)
+
+    return call, get
 
 
-def main():
-    name = os.environ.get("GITHUB_EVENT_NAME", "")
-    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as fh:
-        event = json.load(fh)
+def main(argv):
+    if "--mask" in argv:  # parity tests: JSON list of strings in, JSON list out
+        terms = load_all_terms()
+        print(json.dumps([mask(t, terms) for t in json.load(sys.stdin)]))
+        return 0
     terms = load_all_terms()
     if not os.environ.get("LEAK_GUARD_TERMS", "").strip():
         print("::warning::LEAK_GUARD_TERMS is empty: only the generic patterns and FORBIDDEN_TERMS apply.")
-    api = github_api(os.environ["GH_TOKEN"], os.environ.get("GITHUB_API_URL", "https://api.github.com"))
-    print(handle(name, event, api, terms))
+    api, get = github_api(os.environ["GH_TOKEN"], os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+    if "--sweep" in argv:
+        print(sweep(get, api, terms, os.environ["GITHUB_REPOSITORY"]))
+        return 0
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as fh:
+        event = json.load(fh)
+    print(handle(os.environ.get("GITHUB_EVENT_NAME", ""), event, api, terms))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))

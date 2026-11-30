@@ -81,32 +81,72 @@ export function extractResults(report, root, exitCode) {
   return results;
 }
 
-// Private details never reach a public regression issue (#5911): the same generic
-// patterns as scripts/ci/leak-guard.py, plus the private words and patterns of the
-// FORBIDDEN_TERMS and LEAK_GUARD_TERMS secrets (term-guard format: one per line,
-// `re:` for a pattern), read from the environment of the step that opens issues.
+// Private details never reach a public regression issue (#5911). The regression
+// issues are written with the workflow's GITHUB_TOKEN, which starts no workflow,
+// so leak-guard.yml cannot fix them afterwards: every title and body this file
+// sends to an issue goes through maskPrivateDetails in `github` below. The
+// patterns are scripts/ci/leak-guard.py's (a parity test runs both on the same
+// cases); the private words and patterns come from the FORBIDDEN_TERMS and
+// LEAK_GUARD_TERMS secrets (term-guard format) in the step's environment. The
+// `<!-- known-failures... -->` markers stay exact: they find an issue again.
+const KEEP_MARKER = /<!-- known-failures(?:-run|: .*?) -->/g;
+const PRIVATE_V4 = "10(?:\\.\\d{1,3}){3}|192\\.168(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}";
+const FILE_EXT = "(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)";
 const PRIVATE_DETAILS = [
-  [/(?<![\w.])(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?![\w]|\.\d|\/\d)/g, "<address>"],
-  [/\b(?!example\b)[a-z0-9-]+\.(?!example\b)[a-z0-9-]+\.ts\.net\b/gi, "<host>.<tailnet>.ts.net"],
-  [/\/(?:Users|home)\/(?!Shared\b|runner\b|<)[A-Za-z0-9._-]+/g, "<home>"],
-  [/\b(?!(?:no-?reply|noreply\+[\w.-]+)@)[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g, "<email>"],
+  [new RegExp(`(?<![\\w.])(?:${PRIVATE_V4})(?:/\\d{1,2})?(?![\\w]|\\.\\d)`, "g"), (m) => (m.includes("/") && m.split("/")[0].endsWith(".0") ? m : "[address]")],
+  [/\bfd7a:115c:a1e0:[0-9a-f:]{4,}/gi, "[address]"],
+  [/(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b/gi, "[tailnet-host]"],
+  [/(?<![\w./\\-])(?:\/(?:Users|home)\/|[A-Za-z]:\\Users\\)(?!Shared\b|runner\b|\[)[A-Za-z0-9._-]+/g, "[home]"],
+  [new RegExp(`(?<![\\w.+-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
 ];
 
-/** `text` with private details masked, for a public issue. @param {string} text */
-export function maskPrivateDetails(text, env = process.env) {
-  let out = String(text ?? "");
-  for (const [rx, place] of PRIVATE_DETAILS) out = out.replace(rx, place);
+/** The secret terms, term-guard's way: plain terms longest first, then `re:` patterns. */
+function privateTerms(env) {
+  const plain = new Set();
+  const patterns = [];
+  let bad = 0;
   for (const raw of `${env.FORBIDDEN_TERMS ?? ""}\n${env.LEAK_GUARD_TERMS ?? ""}`.split(/\r?\n/)) {
     const term = raw.trim();
     if (!term || term.startsWith("#")) continue;
-    let rx;
-    try {
-      rx = term.toLowerCase().startsWith("re:") ? new RegExp(term.slice(3).trim(), "gi") : new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    } catch {
-      continue;
-    }
-    out = out.replace(rx, "<redacted>");
+    if (term.toLowerCase().startsWith("re:")) {
+      try {
+        patterns.push(new RegExp(term.slice(3).trim(), "gi"));
+      } catch {
+        bad += 1;
+      }
+    } else plain.add(term.toLowerCase());
   }
+  if (bad) console.warn(`::warning::${bad} pattern(s) of the term secrets could not be compiled and were skipped.`);
+  const escaped = [...plain].sort((a, b) => b.length - a.length).map((t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"));
+  return [...escaped, ...patterns];
+}
+
+function maskPart(text, terms) {
+  let out = text;
+  for (const [rx, place] of PRIVATE_DETAILS) out = out.replace(rx, place);
+  for (const rx of terms) out = out.replace(rx, "[redacted]");
+  return out;
+}
+
+/** `text` with private details masked, for a public issue. @param {string} text */
+export function maskPrivateDetails(text, env = process.env) {
+  const value = String(text ?? "");
+  const terms = privateTerms(env);
+  let out = "";
+  let last = 0;
+  for (const m of value.matchAll(KEEP_MARKER)) {
+    out += maskPart(value.slice(last, m.index), terms) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + maskPart(value.slice(last), terms);
+}
+
+/** A title and body bound for a public issue or comment, masked. */
+function publicPayload(method, path, body) {
+  if (!body || (method !== "POST" && method !== "PATCH") || !/\/issues(?:\/|$)/.test(path)) return body;
+  const out = { ...body };
+  if (typeof out.title === "string") out.title = maskPrivateDetails(out.title);
+  if (typeof out.body === "string") out.body = maskPrivateDetails(out.body);
   return out;
 }
 
@@ -372,6 +412,7 @@ const GITHUB_RETRY_MS = 1_000;
  * and died with "other side closed" (#4315). A network error or a 5xx answer
  * is tried again, GITHUB_ATTEMPTS times in all, after a short wait. */
 export async function github(fetchImpl, apiUrl, token, method, path, body, { attempts = GITHUB_ATTEMPTS, retryMs = GITHUB_RETRY_MS } = {}) {
+  body = publicPayload(method, path, body);
   for (let attempt = 1; ; attempt += 1) {
     let response;
     try {
@@ -522,7 +563,7 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
     const message = firstMessage.get(file);
     const block = [
       `### \`${file}\` (${tests.length})`,
-      ...(message ? ["", "First failing assertion:", "", "~~~text", maskPrivateDetails(message).replace(/~~~/g, "~ ~ ~"), "~~~"] : []),
+      ...(message ? ["", "First failing assertion:", "", "~~~text", message.replace(/~~~/g, "~ ~ ~"), "~~~"] : []),
       "",
       ...tests.map((entry) => `- [ ] \`${inline(entry.test)}\` ${regressionMarker(entry)}`),
       "",

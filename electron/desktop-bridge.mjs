@@ -28,6 +28,7 @@ import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
 import { archiveKind, extractArchive, extractedFolderName } from "./archive-extract.mjs";
 import { executeLocalModel, LOCAL_MEDIA_BODY_BASE64_MAX, LOCAL_MODEL_PATHS, normalizeLoopbackBase, probeLoopbackCatalog } from "./local-models.mjs";
+import { createLocalTasks, runBridgeJob } from "./desktop-bridge-local-tasks.mjs";
 import { MAC_APP_TOOLS, isMacAppTool, macAppTarget } from "./mac-apps.mjs";
 
 export { createLocalVm };
@@ -90,47 +91,6 @@ const validCommandVariables = env => env === undefined || (Boolean(env) && typeo
 const LOCAL_MODEL_PROBE_MS = 15_000;
 /** A picker that opens right after a probe reuses it instead of probing again. */
 export const LOCAL_MODEL_FRESH_MS = 5_000;
-/** How many local_model tasks (a chat answer, an image, a spoken phrase, a
- * transcription) this computer runs at once, beside the bridge loop: a long
- * local answer (up to 10 minutes) never holds the person's other actions,
- * which still run one at a time. The local media plan's number (#5742); it
- * also leaves two of Chromium's six connections to one loopback server for
- * the 15 s probe. */
-export const LOCAL_MODEL_CONCURRENCY = 4;
-
-/** At most `limit` tasks at once; the others wait their turn, in order. A
- * wait ends when its signal aborts (the turn ended, the app quit), and the
- * function it resolves to frees the slot once. */
-function createTaskSlots(limit) {
-  let running = 0;
-  const waiting = [];
-  const take = () => {
-    running++;
-    let freed = false;
-    return () => {
-      if (freed) return;
-      freed = true;
-      running--;
-      waiting.shift()?.();
-    };
-  };
-  return {
-    acquire(signal) {
-      if (signal?.aborted) return Promise.reject(signal.reason);
-      if (running < limit) return Promise.resolve(take());
-      return new Promise((resolve, reject) => {
-        const turn = () => { signal?.removeEventListener("abort", stop); resolve(take()); };
-        const stop = () => {
-          const index = waiting.indexOf(turn);
-          if (index >= 0) waiting.splice(index, 1);
-          reject(signal.reason);
-        };
-        signal?.addEventListener("abort", stop, { once: true });
-        waiting.push(turn);
-      });
-    },
-  };
-}
 const uuid = value => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 const text = value => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
 const failure = message => ({ ...text(message), isError: true });
@@ -773,10 +733,7 @@ export function createDesktopBridge({
         // One registration: its tunnel and preference refresh end with it.
         const connection = new AbortController();
         const live = AbortSignal.any([signal, connection.signal]);
-        // This registration's local_model tasks, by job id, running beside
-        // the loop (LOCAL_MODEL_CONCURRENCY at once, the rest wait a slot).
-        const localTasks = new Map();
-        const localSlots = createTaskSlots(LOCAL_MODEL_CONCURRENCY);
+        let localTasks = null;
         try {
           const session = await request(env, "/api/auth/session");
           // Organization: Pulsatrix identity. Paired solo workspace: any live session (#4856).
@@ -958,60 +915,29 @@ export function createDesktopBridge({
             terminals.add(entry);
           };
           const call = (action, body = {}, headers) => request(env, `/api/desktop-bridge/${id}/${action}`, body, signal, secret, headers);
-          /** One job, from its first lease to its one result, under its own
-           * id: `slots`, for a local_model task, is where it waits its turn. */
-          const runJob = async (job, slots) => {
-            const operation = job.operation;
-            const jobAbort = new AbortController();
-            const jobSignal = AbortSignal.any([signal, jobAbort.signal]);
-            const heartbeat = setInterval(() => {
-              void call("lease", { jobId: job.id }).then(answer => { if (!answer?.active) jobAbort.abort(); }, () => jobAbort.abort());
-            }, 2000);
-            let result;
-            let control;
-            let release = null;
-            // Progress for the turn (Local VM creation): best effort, bounded.
-            let progressSent = 0;
-            const progress = message => {
-              if (progressSent++ >= 50) return;
-              void call("progress", { jobId: job.id, message: String(message).slice(0, 300) }).catch(() => {});
-            };
-            try {
-              // A turn that ends, or the app quitting, while it waits: it never starts.
-              if (slots) release = await slots.acquire(jobSignal);
-              result = await executeBridgeOperation(operation, {
-                home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, terminal: openTerminal,
-                localModelBase: (endpoint) => localCatalog.get(endpoint) ?? null,
-                localModelAnthropic: (endpoint) => localAnthropic.has(endpoint),
-                // The key for the served endpoint, by its loopback base, from
-                // this computer's store. Used only for the 127.0.0.1 request.
-                localModelKey: (endpoint) => { const base = localCatalog.get(endpoint); return base ? localModelKeyFor(base) : null; },
-                macApp: macApp && platform === "darwin" ? macApp : null,
-                computer: cuaConnection ? async (op, sig) => {
-                  if (hostControl) control = await hostControl(job.id, sig);
-                  if (!cua) {
-                    const connection = await cuaConnection();
-                    if (!connection?.mcpCommand || !Array.isArray(connection.mcpArgs)) throw new Error("Computer use is unavailable. Enable it in the desktop app and grant the OS permissions first.");
-                    cua = createSharedCua(connection);
-                  }
-                  return cua.call(op, sig);
-                } : null,
-              }, jobSignal);
-            } catch (error) {
-              result = bridgeOperationError(error);
-              if (["computer_tools", "computer_call"].includes(operation.action)) { cua?.close(); cua = null; }
-            } finally {
-              clearInterval(heartbeat);
-              release?.();
-              await control?.release?.().catch(() => {});
-            }
-            activity.record({ env, action: operation.action, detail: describe(operation), ok: result?.isError !== true, error: result?.isError ? result?.content?.[0]?.text : undefined });
-            // Never retried: a result that cannot be delivered is lost, and
-            // the server says the outcome is unknown. The job's id rides a
-            // header too: the server sizes what it reads (a local model's
-            // image or speech is larger than any other result) before the body.
-            await call("result", { jobId: job.id, result }, { "x-sagax-bridge-job": job.id }).catch(() => {});
-          };
+          const runJob = (job, slots) => runBridgeJob({
+            job, slots, signal, call, env, activity, describe,
+            fail: (operation, error) => (["computer_tools", "computer_call"].includes(operation.action) && (cua?.close(), cua = null), bridgeOperationError(error)),
+            execute: (operation, jobSignal, progress, hold) => executeBridgeOperation(operation, {
+              home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, terminal: openTerminal,
+              localModelBase: (endpoint) => localCatalog.get(endpoint) ?? null,
+              localModelAnthropic: (endpoint) => localAnthropic.has(endpoint),
+              // The key for the served endpoint, by its loopback base, from
+              // this computer's store. Used only for the 127.0.0.1 request.
+              localModelKey: (endpoint) => { const base = localCatalog.get(endpoint); return base ? localModelKeyFor(base) : null; },
+              macApp: macApp && platform === "darwin" ? macApp : null,
+              computer: cuaConnection ? async (op, sig) => {
+                if (hostControl) hold(await hostControl(job.id, sig));
+                if (!cua) {
+                  const connection = await cuaConnection();
+                  if (!connection?.mcpCommand || !Array.isArray(connection.mcpArgs)) throw new Error("Computer use is unavailable. Enable it in the desktop app and grant the OS permissions first.");
+                  cua = createSharedCua(connection);
+                }
+                return cua.call(op, sig);
+              } : null,
+            }, jobSignal),
+          });
+          localTasks = createLocalTasks(runJob);
           while (!signal.aborted) {
             const { job } = await call("poll");
             if (!job) continue;
@@ -1025,7 +951,7 @@ export function createDesktopBridge({
             // A local model's answer runs beside the loop, which polls again at
             // once; every other action runs here, one at a time, as before.
             if (job.operation.action === "local_model") {
-              localTasks.set(job.id, runJob(job, localSlots).catch(() => {}).finally(() => localTasks.delete(job.id)));
+              localTasks.start(job);
               continue;
             }
             await runJob(job);
@@ -1035,10 +961,7 @@ export function createDesktopBridge({
           if (signal.aborted) break;
           tunnel?.close(); tunnel = null;
           set({ connected: false, tunnel: false, ...(error?.quiet ? {} : { error: error?.message }) });
-          // The local_model tasks this registration took answer to it first:
-          // the next registration drops this one's jobs on the server. A server
-          // that is gone ends their leases, which stops them.
-          await Promise.allSettled(localTasks.values());
+          await localTasks?.settled();
           await delay(backoff.next(error), undefined, { signal }).catch(() => {});
         }
       }

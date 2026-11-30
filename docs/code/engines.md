@@ -1155,7 +1155,7 @@ they share no stem) and `context_length` becomes `contextWindow`.
   16 MiB for a `local_model` job the desktop names in `x-sagax-bridge-job`,
   4 MB otherwise. Only a desktop that registered `localMedia` is sent a media
   call (`isLocalMediaOperation`); an older one gets none. The desktop runs
-  `local_model` tasks beside its loop, `LOCAL_MODEL_CONCURRENCY` (4) at once,
+  `local_model` tasks (electron/desktop-bridge-local-tasks.mjs) beside its loop, `LOCAL_MODEL_CONCURRENCY` (4) at once,
   so a long local answer never holds its other actions, which still run one
   at a time.
 - Refresh on open: the picker calls `refreshLocalModelsOnOpen` (10 s fresh

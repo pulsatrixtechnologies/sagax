@@ -11,7 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { createDesktopBridge, LOCAL_MODEL_CONCURRENCY } from "./desktop-bridge.mjs";
+import { createDesktopBridge } from "./desktop-bridge.mjs";
+import { LOCAL_MODEL_CONCURRENCY } from "./desktop-bridge-local-tasks.mjs";
 import { resetAnthropicProbeCache } from "./local-models.mjs";
 
 const ENDPOINT = "desk9100";

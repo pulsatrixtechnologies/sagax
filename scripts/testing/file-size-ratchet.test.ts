@@ -110,7 +110,7 @@ const LINES: Record<string, number> = {
   "src/components/AttachmentPreview.tsx": 1019,
   "server/auth/client-allow.ts": 1008,
   "server/drivers/acp/opencode-go.ts": 1008,
-  "electron/desktop-bridge.mjs": 1006,
+  "electron/desktop-bridge.mjs":     1005,
   "shared/package-format.ts": 1002,
 };
 

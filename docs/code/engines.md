@@ -1332,47 +1332,74 @@ kernel OOM-killed engine children within two minutes of each start.
 
 D-20261115-054: an engine this app installed from Settings is updated by the
 app itself, to the version this release was tested with, only while nothing
-rolls on it, and with the version that worked put back when the new one does
-not start. `server/engines/engine-lock.ts` and
-`server/engines/engine-tested-update.ts`:
+rolls on it, and with the copy that worked put back when the new one does
+not start. `server/engines/engine-lock.ts`,
+`server/engines/engine-tested-update.ts` (the pass) and
+`server/engines/engine-tested-update-host.ts` (its typed wiring):
 
 - `engines.lock.json` is the one source of the tested version. The desktop app
-  ships it as an app resource beside `server/` (electron-builder.yml),
-  `enginesLockPath()` resolves it two levels up from `server/engines/`, and
-  `SAGAX_ENGINES_LOCK` overrides it. A server image needs it nowhere: that
-  image installs its engines from it at build time
-  (scripts/install-engines.mjs) and records the result in its manifest. With
-  no lock there is no tested version and an install follows its source
-  (`pkg@latest`, as before).
-- `installNpmEngine(pkg, { version })` installs `pkg@<tested version>` by
-  default for a package the lock names, `@latest` for one it does not. Settings'
-  Install and Update, the rollback and the pass all go through it, so one rule
-  decides which version lands on the machine.
-- The pass starts with the other background checks (first past 10 minutes, then
-  hourly, spread) and touches an instance only when: this server's image does
-  not own the engine (`selfCheckedEngine`, the same instances the page refuses
-  with `engine_pinned`); the executable resolves inside the app's own npm
-  prefix (`isAppInstalledCli`); the lock names an npm engine for that driver;
-  no running turn holds that executable (`busyProviderSelections`, and one
-  busy selection whose executable cannot be resolved holds every engine);
+  ships it among its resources (electron-builder.yml) and the server finds it
+  through `SAGAX_RESOURCES_PATH`, like the browser engine and DuckDB: the
+  packaged server is one bundle, `Resources/server/index.js`, so a path taken
+  from the module's own place lands in `Contents/` there. A source checkout
+  reads the repository root's copy, and `SAGAX_ENGINES_LOCK` overrides both. A
+  server image needs it nowhere: that image installs its engines from it at
+  build time (scripts/install-engines.mjs) and records the result in its
+  manifest. With no lock there is no tested version and an install follows
+  its source (`pkg@latest`, as before).
+- `installNpmEngine(pkg, { version })` installs `npmInstallSpec(pkg, version)`:
+  the tested version by default for a package the lock names (Settings'
+  Install), `@latest` for one it does not. A person's own Update (Settings'
+  Update, the chat's "Claude Code is too old") goes through `updateNpmEngine`:
+  `pkg@>=<installed>`, which npm resolves to `latest`, never below the copy on
+  disk. Two installs of the same version share one npm run; another version of
+  the same package waits for the one running, so a rollback never merges into
+  the install it undoes.
+- Settings' Install takes the executable in `claudeUpdatesInFlight` (one
+  install or update per executable, shared with the page's Update and the
+  pass) and holds its instance in `providerInstancesChanging` while npm runs.
+- The pass starts with the other background checks (first past 10 minutes,
+  then hourly, spread) and touches an instance only when: this server's image
+  does not own the engine (`selfCheckedEngine`, the same instances the page
+  refuses with `engine_pinned`); the executable resolves inside the app's own
+  npm prefix (`isAppInstalledCli`); the lock names an npm engine for that
+  driver; no running turn holds that executable (`busyProviderSelections`, and
+  one busy selection whose executable cannot be resolved holds every engine);
   Settings is not changing the engines. Two accounts on one install are
   decided once.
+- For the whole install, check and rollback, every instance on that executable
+  is held in `providerInstancesChanging` (`hold`), which turn start, the model
+  pickers and Auto already respect, and busy is read again once they are held.
+- The copy that runs is moved aside inside the prefix before the install
+  (`setAsideNpmEngine`: the package folder and the commands npm wrote) and
+  goes back in place when the install fails, whatever npm left, or when the new
+  copy does not start (`--version`) or no longer answers a model it answered
+  before (`probeInstanceModel`: the engine's status read, then one short
+  one-shot answer, before and after). A reinstall of the old version from npm
+  is only the way back when nothing could be kept (Windows holding the files).
+  Without a kept copy, an install error is followed by a check that the copy
+  still starts, and a rollback when it does not.
+- When nothing could be put back, the engine's row says so once:
+  `EngineUpdateNotices` replaces the row's unavailable reason
+  (describeInstances) until a read finds the engine available again.
 - A version this process already tried (updated, restored or failed) is not
-  tried again until the app itself moves the tested version (`tried`).
-- The new copy is proved with `--version` before the pass calls it done. When
-  it does not start, the version the engine reported before is installed back;
-  when that does not start either, the pass says so plainly. Its probes and
-  installs take a probe slot on `engineStartGate`, and it shares
-  `claudeUpdatesInFlight` with the page's Update: one updater per executable.
-  `afterUpdate` forgets the snapshots and re-reads the engines, so Settings
-  shows the version that is really on disk.
+  tried again until the app itself moves the tested version (`tried`). Probes,
+  model checks and installs take a probe slot on `engineStartGate`.
 - A copy newer than the tested version is left alone: the app never takes a
   person's engine down a version by itself. Native and Python engines (grok,
   cursor, hermes) keep their driver's own installer, and an engine the lock
   does not name is left to Settings' Install as before.
+- The lock itself moves forward (M-20261124-042):
+  `.github/workflows/engines-lock-bump.yml`, every Monday and at every cut,
+  runs `scripts/bump-engines-lock.mjs`, which installs and starts each newer
+  npm release before writing it, and opens two pull requests (connector
+  hosts, other engines) with the connector matrix run on the moved lock.
 - Covered by `server/engines/engine-tested-update.test.ts`,
-  `server/engines/engine-lock.test.ts` and the version cases of
-  `server/engines/engine-install.test.ts`.
+  `server/engines/engine-tested-update-host.test.ts` (the wiring on a stand-in
+  npm: which version is asked on a rollback, the kept copy, the hold, the row),
+  `server/engines/engine-lock.test.ts`, `server/engines/engine-install.test.ts`,
+  `server/index-leaves/describeInstances.test.ts`,
+  `server/routes/instances.test.ts` and `scripts/bump-engines-lock.test.mjs`.
 
 ## Engine memory guard (2026-10-19)
 

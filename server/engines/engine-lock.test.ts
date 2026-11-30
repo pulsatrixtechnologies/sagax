@@ -49,13 +49,32 @@ describe("the lock this repository carries", () => {
   });
 
   it("is the file beside the app, not beside whatever folder the process started in", () => {
-    // server/engines/ here and in the packaged app's Resources/server, so two
-    // levels up is the repository root, and the app's Resources folder: the
-    // desktop app ships the lock there (electron-builder.yml).
-    const path = enginesLockPath();
+    // a source checkout: two folders up from server/engines/ is the repository root
+    const path = enginesLockPath({});
     expect(path.endsWith("engines.lock.json")).toBe(true);
     expect(JSON.parse(readFileSync(path, "utf8")).engines.length).toBeGreaterThan(0);
     expect(enginesLockPath({ SAGAX_ENGINES_LOCK: " /elsewhere/engines.lock.json " })).toBe("/elsewhere/engines.lock.json");
+  });
+
+  it("is the copy among the desktop app's resources in the packaged app", async () => {
+    // The packaged server is one bundle, Resources/server/index.js: two folders
+    // up from it is Contents/, where no lock ships. The app hands its server
+    // the Resources folder, and the lock is there (electron-builder.yml).
+    const resources = mkdtempSync(join(tmpdir(), "omb-engine-resources-"));
+    try {
+      const shipped = join(resources, "engines.lock.json");
+      writeFileSync(shipped, JSON.stringify({
+        lockVersion: 1,
+        engines: [{ id: "claude", name: "Claude Code", drivers: ["claudeAgent"], kind: "npm", package: "@anthropic-ai/claude-code", version: "7.7.7", bin: "claude" }],
+      }));
+      expect(enginesLockPath({ SAGAX_RESOURCES_PATH: resources })).toBe(shipped);
+      expect(testedEngineForDriver("claudeAgent", readTestedEngines(enginesLockPath({ SAGAX_RESOURCES_PATH: resources })))?.version).toBe("7.7.7");
+      // the override still wins, and Resources without a lock is the checkout's
+      expect(enginesLockPath({ SAGAX_RESOURCES_PATH: resources, SAGAX_ENGINES_LOCK: "/elsewhere/engines.lock.json" })).toBe("/elsewhere/engines.lock.json");
+      expect(enginesLockPath({ SAGAX_RESOURCES_PATH: join(resources, "empty") })).toBe(enginesLockPath({}));
+    } finally {
+      await removeTempDir(resources);
+    }
   });
 });
 

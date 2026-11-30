@@ -1,0 +1,125 @@
+name: Engines lock bump
+
+# M-20261124-042 (keep third parties up to date), #5699: engines.lock.json is
+# the version each release is tested with, which the image installs and the
+# desktop app moves the engines it installed itself to. This moves it to the
+# newest releases every week and at every release cut (a cut writes its notes
+# under docs/releases/), as pull requests: the connector hosts in one (their
+# bump waits for a check on the new CLI and a capture of the connector shapes,
+# server/connectors/launch-profile.contract.test.ts), every other npm engine
+# in another, so those never wait behind a capture. Each new release is
+# installed and started before it is written, and the connector matrix runs on
+# the moved lock; its result is in the pull request.
+
+on:
+  schedule:
+    - cron: "17 13 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - docs/releases/*.md
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: engines-lock-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Move the engines lock (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        group: [others, hosts]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Move the lock to the newest releases that install and start
+        id: bump
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          node scripts/bump-engines-lock.mjs --group "$GROUP" --write --verify --summary "$RUNNER_TEMP/bump.md"
+          if git diff --quiet -- engines.lock.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the connector matrix on the moved lock
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          set +e
+          pnpm test:connector-matrix > "$RUNNER_TEMP/matrix.log" 2>&1
+          status=$?
+          set -e
+          {
+            echo ""
+            echo "## Connector matrix on this lock"
+            echo ""
+            if [ "$status" -eq 0 ]; then
+              echo "Green: the launch contract and the matrix pass on the moved lock."
+            else
+              echo "Red: a connector host moved past the pin its launch profile was checked on, or a row failed. Check the profile on the new CLI and capture the shapes again before merging."
+            fi
+            echo ""
+            echo "<details><summary>Last lines of the run</summary>"
+            echo ""
+            echo '```'
+            tail -n 40 "$RUNNER_TEMP/matrix.log"
+            echo '```'
+            echo ""
+            echo "</details>"
+          } >> "$RUNNER_TEMP/bump.md"
+
+      - name: Open or update the pull request
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GROUP: ${{ matrix.group }}
+        run: |
+          branch="chore/engines-lock-bump-$GROUP"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git add engines.lock.json docs/custom-engines.md
+          git commit -m "chore(engines): move the engines lock to the newest releases ($GROUP)"
+          git push --force origin "$branch"
+          number=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/bump.md"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "chore(engines): move the engines lock to the newest releases ($GROUP)" \
+              --body-file "$RUNNER_TEMP/bump.md"
+          fi
+          {
+            echo "### Engines lock ($GROUP)"
+            cat "$RUNNER_TEMP/bump.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A branch pushed with GITHUB_TOKEN starts no workflow of its own: start
+      # CI so the bump is checked like any other pull request.
+      - name: Start CI for the pull request
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GROUP: ${{ matrix.group }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "chore/engines-lock-bump-$GROUP"

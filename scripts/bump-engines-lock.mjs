@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+// Move the npm engines of engines.lock.json to their newest release (M-20261124-042:
+// keep third parties up to date). The lock is the version each Sagax release is
+// tested with: the image installs it, and the desktop app moves the engines it
+// installed itself to it (server/engines/engine-tested-update.ts, #5699). A lock
+// nobody moves ships an engine weeks old to every new install, so this runs on
+// its own every week and at every release cut (.github/workflows/engines-lock-bump.yml),
+// which opens the bump as a pull request.
+//
+//   node scripts/bump-engines-lock.mjs [--lock engines.lock.json] [--group all|hosts|others]
+//                                      [--write] [--verify] [--summary bump.md] [--doc docs/custom-engines.md]
+//
+// --group   hosts: only the connector hosts (CONNECTOR_HOSTS), whose bump
+//           waits for a check on the new CLI; others: every other npm
+//           engine, which moves without one. Two pull requests, so the
+//           engines that need no capture are never held behind one.
+// --write   writes the new versions and their sha512 integrity into the lock,
+//           touching only those two lines of each engine moved, and the
+//           "Pinned" cell of each in docs/custom-engines.md.
+// --verify  installs each new release into a scratch prefix and runs its
+//           `--version` first; a release that does not install or start is
+//           left out of the bump, with the reason in the summary.
+// --summary writes what moved, what was left and what to check by hand as
+//           Markdown (the pull request body).
+//
+// Only `kind: "npm"` engines are moved here, and only up, to a stable release.
+// The native and Python engines are pinned with per-platform archives and
+// hashes; the summary lists them so a person checks them by hand.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const REGISTRY = "https://registry.npmjs.org";
+const FETCH_TIMEOUT_MS = 30_000;
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
+const VERSION_TIMEOUT_MS = 90_000;
+
+/** The engines whose connector launch profile is pinned to the lock
+ * (server/connectors/launch-profile.contract.test.ts): a bump of one turns
+ * that contract red until the profile is checked on the new CLI and the
+ * connector shapes are captured again. */
+export const CONNECTOR_HOSTS = ["claude", "codex", "grok"];
+
+/** `1.2.3` as numbers; null for anything else (a pre-release included). */
+function stable(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version ?? "").trim());
+  return match ? match.slice(1).map(Number) : null;
+}
+
+/** True when `candidate` is a stable release newer than `current`. */
+export function isNewerStable(current, candidate) {
+  const have = stable(current);
+  const next = stable(candidate);
+  if (!have || !next) return false;
+  for (let i = 0; i < 3; i += 1) if (next[i] !== have[i]) return next[i] > have[i];
+  return false;
+}
+
+/** Whether `group` (all, hosts or others) takes the engine `id`. */
+export function inGroup(group, id) {
+  if (group === "hosts") return CONNECTOR_HOSTS.includes(id);
+  if (group === "others") return !CONNECTOR_HOSTS.includes(id);
+  return true;
+}
+
+/** The npm engines that have a newer stable release, from `latestOf`
+ * (package -> { version, integrity } | null), among `group`. */
+export async function planBumps(lock, latestOf, group = "all") {
+  const bumps = [];
+  const unchanged = [];
+  const manual = [];
+  for (const engine of Array.isArray(lock?.engines) ? lock.engines : []) {
+    if (!inGroup(group, engine.id)) continue;
+    if (engine.kind !== "npm" || typeof engine.package !== "string") {
+      manual.push({ id: engine.id, kind: engine.kind, version: engine.version });
+      continue;
+    }
+    let latest = null;
+    try {
+      latest = await latestOf(engine.package);
+    } catch (error) {
+      unchanged.push({ id: engine.id, version: engine.version, reason: `the registry did not answer: ${error instanceof Error ? error.message : String(error)}` });
+      continue;
+    }
+    if (!latest || !isNewerStable(engine.version, latest.version)) {
+      unchanged.push({ id: engine.id, version: engine.version, reason: latest ? `latest is ${latest.version}` : "no latest release" });
+      continue;
+    }
+    if (typeof latest.integrity !== "string" || !/^sha512-[A-Za-z0-9+/]+=*$/.test(latest.integrity)) {
+      unchanged.push({ id: engine.id, version: engine.version, reason: `${latest.version} has no sha512 integrity` });
+      continue;
+    }
+    bumps.push({
+      id: engine.id,
+      name: engine.name ?? engine.id,
+      package: engine.package,
+      bin: engine.bin,
+      installScripts: engine.installScripts === true,
+      from: engine.version,
+      to: latest.version,
+      integrity: latest.integrity,
+    });
+  }
+  return { bumps, unchanged, manual };
+}
+
+/** The lock's text with each bump's version and integrity replaced in that
+ * engine's own entry, every other byte as it was. */
+export function applyBumps(text, bumps) {
+  let out = text;
+  for (const bump of bumps) {
+    const start = out.indexOf(`"id": "${bump.id}"`);
+    if (start < 0) throw new Error(`${bump.id} is not in the lock`);
+    const nextEntry = out.indexOf(`"id": "`, start + 1);
+    const end = nextEntry < 0 ? out.length : nextEntry;
+    let entry = out.slice(start, end);
+    const version = `"version": "${bump.from}"`;
+    if (!entry.includes(version)) throw new Error(`${bump.id}: no ${version} in its entry`);
+    entry = entry.replace(version, `"version": "${bump.to}"`);
+    const integrity = /"integrity": "[^"]*"/;
+    if (!integrity.test(entry)) throw new Error(`${bump.id}: no integrity in its entry`);
+    entry = entry.replace(integrity, `"integrity": "${bump.integrity}"`);
+    out = out.slice(0, start) + entry + out.slice(end);
+  }
+  const parsed = JSON.parse(out);
+  for (const bump of bumps) {
+    const engine = parsed.engines.find((candidate) => candidate.id === bump.id);
+    if (engine?.version !== bump.to || engine.integrity !== bump.integrity) throw new Error(`${bump.id}: the lock did not take the bump`);
+  }
+  return out;
+}
+
+/** docs/custom-engines.md lists the set (the lock's own comment): each moved
+ * engine's "Pinned" cell follows. A row that is not there is left alone. */
+export function applyDocBumps(text, bumps) {
+  return text.split("\n").map((line) => {
+    const bump = bumps.find((candidate) => line.startsWith("|") && line.includes(`npm \`${candidate.package}\``));
+    return bump ? line.replace(`| ${bump.from} |`, `| ${bump.to} |`) : line;
+  }).join("\n");
+}
+
+/** The pull request body: what moved, what to check, what stayed. */
+export function bumpSummary({ bumps, unchanged, manual, refused = [] }) {
+  const lines = ["Moves the engines of `engines.lock.json` to their newest release (M-20261124-042, #5699).", ""];
+  if (bumps.length) {
+    lines.push("## Moved", "");
+    for (const bump of bumps) lines.push(`- ${bump.name} (\`${bump.package}\`): ${bump.from} to ${bump.to}`);
+    lines.push("");
+  } else {
+    lines.push("Nothing to move: every npm engine is on its newest release.", "");
+  }
+  if (refused.length) {
+    lines.push("## Left at their version", "");
+    for (const item of refused) lines.push(`- ${item.id} ${item.to}: ${item.reason}`);
+    lines.push("");
+  }
+  const hosts = bumps.filter((bump) => CONNECTOR_HOSTS.includes(bump.id));
+  if (hosts.length) {
+    lines.push("## Connector hosts to check again", "");
+    for (const bump of hosts) {
+      lines.push(`- ${bump.id} ${bump.to}: check the launch profile on this CLI, capture the connector shapes again on a signed-in machine (docs/verification/connectors-hub-measures.md), then move \`checkedPin\` and \`measuredOn\` in server/connectors/launch-profile.contract.test.ts.`);
+    }
+    lines.push("");
+  }
+  if (manual.length) {
+    lines.push("## Pinned by hand", "");
+    for (const item of manual) lines.push(`- ${item.id} (${item.kind}) ${item.version}: its archives and their hashes are pinned by hand.`);
+    lines.push("");
+  }
+  if (unchanged.length) {
+    lines.push("<details><summary>Already current</summary>", "");
+    for (const item of unchanged) lines.push(`- ${item.id} ${item.version}: ${item.reason}`);
+    lines.push("", "</details>", "");
+  }
+  lines.push("Décisions vérifiées : M-20261124-042, D-20261115-054", "");
+  return lines.join("\n");
+}
+
+/** The newest release of `pkg` on the public registry. */
+async function registryLatest(pkg) {
+  const response = await fetch(`${REGISTRY}/${pkg.replace("/", "%2f")}/latest`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  return { version: body?.version, integrity: body?.dist?.integrity };
+}
+
+/** Install the new release into a scratch prefix and run its `--version`:
+ * null when it installs and starts, else why not. */
+function verifyRelease(bump) {
+  const prefix = mkdtempSync(join(tmpdir(), "sagax-engine-bump-"));
+  try {
+    const scripts = bump.installScripts ? [`--allow-scripts=${bump.package}`] : ["--ignore-scripts"];
+    const install = spawnSync("npm", ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", "--no-fund", "--no-audit", ...scripts, `${bump.package}@${bump.to}`], {
+      encoding: "utf8",
+      timeout: INSTALL_TIMEOUT_MS,
+    });
+    if (install.status !== 0) return `npm could not install it: ${(install.stderr || install.stdout || "").trim().split("\n").slice(-3).join(" ").slice(0, 300)}`;
+    const bin = process.platform === "win32" ? join(prefix, `${bump.bin}.cmd`) : join(prefix, "bin", bump.bin);
+    const started = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: VERSION_TIMEOUT_MS, env: { ...process.env, NO_COLOR: "1" } });
+    if (started.status !== 0) return `it does not start: ${(started.stderr || started.stdout || String(started.error ?? "")).trim().slice(0, 300)}`;
+    return null;
+  } finally {
+    rmSync(prefix, { recursive: true, force: true });
+  }
+}
+
+function parseArgs(argv) {
+  const options = { lock: join(ROOT, "engines.lock.json"), doc: join(ROOT, "docs", "custom-engines.md"), group: "all", write: false, verify: false, summary: "" };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--lock") options.lock = resolve(argv[++index] ?? "");
+    else if (arg === "--group") options.group = argv[++index] ?? "";
+    else if (arg === "--write") options.write = true;
+    else if (arg === "--verify") options.verify = true;
+    else if (arg === "--summary") options.summary = resolve(argv[++index] ?? "");
+    else if (arg === "--doc") options.doc = resolve(argv[++index] ?? "");
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  if (!["all", "hosts", "others"].includes(options.group)) throw new Error("--group is all, hosts or others");
+  return options;
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const text = readFileSync(options.lock, "utf8");
+  const plan = await planBumps(JSON.parse(text), registryLatest, options.group);
+  const refused = [];
+  if (options.verify) {
+    plan.bumps = plan.bumps.filter((bump) => {
+      const why = verifyRelease(bump);
+      if (why) refused.push({ id: bump.id, to: bump.to, reason: why });
+      return !why;
+    });
+  }
+  if (options.write && plan.bumps.length) {
+    writeFileSync(options.lock, applyBumps(text, plan.bumps));
+    if (existsSync(options.doc)) writeFileSync(options.doc, applyDocBumps(readFileSync(options.doc, "utf8"), plan.bumps));
+  }
+  const summary = bumpSummary({ ...plan, refused });
+  if (options.summary) writeFileSync(options.summary, summary);
+  console.log(summary);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

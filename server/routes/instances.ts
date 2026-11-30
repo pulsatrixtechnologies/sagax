@@ -514,7 +514,21 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
           return json(res, 200, { instances: await deps.instancesForViewer(viewerOf(auth)) });
         }
         if (action === "install") {
-          if (!(await deps.registry.installRuntime(instanceId))) return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Sagax." });
+          // #5699: one install or update per executable at a time (the page's
+          // Update and the tested-version pass share this set), and no turn
+          // starts on this engine while npm replaces its files.
+          const cli = deps.registry.cliTarget(instanceId)?.cli?.trim() || null;
+          if (cli && deps.claudeUpdatesInFlight.has(cli)) {
+            return json(res, 409, { error: "This engine is already being installed or updated. Try again in a moment." });
+          }
+          if (cli) deps.claudeUpdatesInFlight.add(cli);
+          deps.providerInstancesChanging.add(instanceId);
+          try {
+            if (!(await deps.registry.installRuntime(instanceId))) return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Sagax." });
+          } finally {
+            deps.providerInstancesChanging.delete(instanceId);
+            if (cli) deps.claudeUpdatesInFlight.delete(cli);
+          }
           return json(res, 200, { instances: await deps.instancesForViewer(viewerOf(auth)) });
         }
         if (action === "auth/start") {

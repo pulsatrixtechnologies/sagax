@@ -65,6 +65,15 @@ refreshes it.
 
 Sagax releases are built on a Mac, not by the workflows above.
 
+The engine versions a release is tested with (`engines.lock.json`) move on
+their own: `.github/workflows/engines-lock-bump.yml` runs when a cut lands its
+notes under `docs/releases/` and every Monday, installs and starts each newer
+npm release (`scripts/bump-engines-lock.mjs`), runs the connector matrix on
+the moved lock and opens two pull requests, the connector hosts (Claude Code,
+Codex) apart from the other engines, whose bump waits for nothing. Merge the
+others' PR before the next cut; the hosts' PR waits for the launch profile
+check and the shapes capture it names (M-20261124-042, #5699).
+
 ### Tag on main's squash commit
 
 PRs are squash-merged into `main`. The `pulsa-vX.Y.Z` tag must point at that

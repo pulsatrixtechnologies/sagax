@@ -12,14 +12,20 @@
 //
 // Three rules keep this a person's own machine:
 //   - nothing rolls while it works. A pass runs on its own (past ten minutes,
-//     then hourly, spread), and an engine whose executable has a running turn
-//     on it is left for the next pass, exactly as the page's own Update refuses.
+//     then hourly, spread). An engine whose executable has a running turn on
+//     it is left for the next pass, and for the whole install, check and
+//     rollback every instance running that executable is held as Settings
+//     holds an engine it changes (`hold`): no turn starts on it and no picker
+//     offers it until the pass is done.
 //   - an engine the image owns stays pinned. The same instances the page
 //     refuses with `engine_pinned` are skipped here: on an organization server
 //     the answer stays "change engines.lock.json and redeploy".
-//   - the previous version is not lost. The new copy is proved to start
-//     (`--version`) before the pass calls it done, and when it does not, the
-//     version the engine reported a minute ago is installed back.
+//   - the previous copy is not lost. It is kept on disk while the new one
+//     installs (`setAside`), and the new one is proved to start (`--version`)
+//     and, when a model answered through the old one, to answer too, before
+//     the pass calls it done. When it does not, or the install fails, the kept
+//     copy goes back in place; a reinstall of its version is only the way
+//     back when no copy could be kept.
 //
 // Only npm engines the lock names and whose copy lives in the app's own prefix
 // are ever touched. A configured path, a wrapper, another machine's copy, a
@@ -29,7 +35,10 @@
 // itself.
 import { findCliCandidates } from "../env-path.ts";
 import { compareVersions } from "../capabilities/capability-updates.ts";
-import { testedEngineForDriver, type TestedEngine } from "./engine-lock.ts";
+import { testedEngineForDriver, versionFromLine, type TestedEngine } from "./engine-lock.ts";
+import type { PreviousCopy } from "./engine-install.ts";
+
+export { versionFromLine };
 
 /** The first pass, never sooner after start (boot resumes cut turns, the
  * boot self-check and the engine slots go first). */
@@ -66,6 +75,11 @@ export interface EngineUpdateReport {
   error?: string;
 }
 
+/** What a model call through the engine gave: an answer, or nothing to judge
+ * by (no sign-in, no one-shot call on this engine). It rejects when the engine
+ * could not answer. */
+export type ModelCheck = "answered" | "skipped";
+
 export interface EngineUpdateDeps {
   /** The instances this server knows, with the executable each is configured
    * to run. Nothing here comes from a request. */
@@ -80,6 +94,21 @@ export interface EngineUpdateDeps {
   install: (engine: TestedEngine, version: string, cli: string, env: NodeJS.ProcessEnv) => Promise<void>;
   /** `<cli> --version`, its first line; rejects when the CLI does not start. */
   probe: (cliPath: string, env: NodeJS.ProcessEnv) => Promise<string>;
+  /** Keep the copy installed now on disk, out of the install's way; null when
+   * it cannot be kept (the way back is then a reinstall of its version). */
+  setAside?: (engine: TestedEngine) => PreviousCopy | null;
+  /** Hold these instances for the whole update: no turn starts on them and
+   * no picker offers them until the returned release is called. */
+  hold?: (instanceIds: readonly string[]) => () => void;
+  /** One small model call through this instance's engine (the issue's model
+   * probe). Asked before the install and after it: a new copy through which a
+   * model no longer answers is put back like one that does not start. */
+  modelProbe?: (instanceId: string) => Promise<ModelCheck>;
+  /** The engine on these instances does not start and nothing put it back:
+   * said once, on the engine's own row (`message`). */
+  failed?: (instanceIds: readonly string[], message: string) => void;
+  /** These instances run a copy that starts: whatever was said about them is over. */
+  settled?: (instanceIds: readonly string[]) => void;
   /** True when this server's image owns this engine (engines.lock.json). */
   pinned?: (instanceId: string) => boolean;
   /** True while Settings is changing the engines: not a moment to install. */
@@ -88,8 +117,8 @@ export interface EngineUpdateDeps {
   tested?: (driverKind: string) => TestedEngine | null;
   /** Where a command name resolves on this machine. */
   find?: (bin: string) => string[];
-  /** Executables with an update running: the page's Update and this pass
-   * share it, one updater per install. */
+  /** Executables with an update running: the page's Update, Settings' Install
+   * and this pass share it, one updater per install. */
   inFlight?: Set<string>;
   /** Attempts this process has already made, so a version that will not start
    * is not installed back and forth once an hour. */
@@ -101,12 +130,6 @@ export interface EngineUpdateDeps {
   slot?: <T>(label: string, run: () => Promise<T>) => Promise<T>;
   log?: (line: string) => void;
   random?: () => number;
-}
-
-/** The version inside a `--version` line: "2.1.318 (Claude Code)" is "2.1.318". */
-export function versionFromLine(line: string): string | null {
-  const match = /\b(\d+\.\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?)/.exec(line.trim());
-  return match ? match[1]! : null;
 }
 
 /** What to do with an engine reporting `installed`, against the tested version.
@@ -130,22 +153,25 @@ export function updateAttemptKey(cliPath: string, testedVersion: string): string
 
 function reason(error: unknown): string {
   const text = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").trim().slice(0, 300);
-  return text ? (/[.!?]$/.test(text) ? text : `${text}.`) : "no reason given";
+  return text ? (/[.!?]$/.test(text) ? text : `${text}.`) : "no reason given.";
 }
+
+type Slot = NonNullable<EngineUpdateDeps["slot"]>;
 
 /** One idle pass: every engine the app owns that is behind, one at a time. */
 export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<EngineUpdateReport[]> {
-  const log = deps.log ?? ((line: string) => console.log(line));
   const testedFor = deps.tested ?? testedEngineForDriver;
   const find = deps.find ?? findCliCandidates;
-  const slot = deps.slot ?? (<T,>(_label: string, run: () => Promise<T>) => run());
+  const slot: Slot = deps.slot ?? (<T,>(_label: string, run: () => Promise<T>) => run());
+  const log = deps.log ?? ((line: string) => console.log(line));
   const reports: EngineUpdateReport[] = [];
   // Settings is replacing these engines right now: its own install wins.
   if (deps.settingsBusy?.()) return reports;
   const env = deps.env();
+  const targets = deps.targets();
   // Two accounts of one provider share one executable: decide for it once.
   const seen = new Set<string>();
-  for (const target of deps.targets()) {
+  for (const target of targets) {
     const cli = target.cli.trim();
     if (!cli) continue;
     const engine = testedFor(target.driverKind);
@@ -172,19 +198,32 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
       continue;
     }
     const from = versionFromLine(reported);
-    if (versionVerdict(from, engine.version) !== "update") continue;
+    if (!from || versionVerdict(from, engine.version) !== "update") continue;
     // The page's Update uses this same set, keyed the same way: one updater
     // against one install, whichever of the two started it.
     if (deps.inFlight?.has(cli)) continue;
+    // Every instance running this executable, whatever its account: none of
+    // them may start a turn or be offered while its files are replaced.
+    const sharing = targets.filter((other) => {
+      const otherCli = other.cli.trim();
+      return Boolean(otherCli) && (otherCli === cli || find(otherCli)[0] === path);
+    });
+    const release = deps.hold?.(sharing.map((other) => other.instanceId)) ?? (() => {});
+    // From here no turn starts on them; one may have started a moment ago.
+    if (sharing.some((other) => deps.busy(other.cli.trim()))) {
+      release();
+      continue;
+    }
     deps.inFlight?.add(cli);
     deps.tried?.add(key);
-    const base = { instanceId: target.instanceId, engine: engine.id, cli, from: from!, to: engine.version };
+    const base = { instanceId: target.instanceId, engine: engine.id, cli, from, to: engine.version };
     let outcome: EngineUpdateReport;
     try {
       log(`[engines] ${engine.id}: ${from} is older than the version this release was tested with (${engine.version}); updating`);
-      outcome = await updateOne(deps, engine, cli, path, env, base, slot);
+      outcome = await updateOne({ deps, engine, path, env, base, slot, log, instanceIds: sharing.map((other) => other.instanceId) });
     } finally {
       deps.inFlight?.delete(cli);
+      release();
       // Whatever happened, npm may have replaced files under this executable.
       deps.afterUpdate?.(target);
     }
@@ -193,64 +232,123 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
   return reports;
 }
 
-async function updateOne(
-  deps: EngineUpdateDeps,
-  engine: TestedEngine,
-  cli: string,
-  path: string,
-  env: NodeJS.ProcessEnv,
-  base: Omit<EngineUpdateReport, "status">,
-  slot: NonNullable<EngineUpdateDeps["slot"]>,
-): Promise<EngineUpdateReport> {
-  const log = deps.log ?? ((line: string) => console.log(line));
+interface UpdateContext {
+  deps: EngineUpdateDeps;
+  engine: TestedEngine;
+  path: string;
+  env: NodeJS.ProcessEnv;
+  base: Omit<EngineUpdateReport, "status">;
+  slot: Slot;
+  log: (line: string) => void;
+  instanceIds: readonly string[];
+}
+
+async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
+  const { deps, engine, env, base, slot, log, instanceIds } = ctx;
+  // A model answers through the copy that runs now, or there is nothing to
+  // compare the new one against (no sign-in, no one-shot call, a limit).
+  const before = await modelCheck(ctx).catch((): ModelCheck => "skipped");
+  // The copy that runs now stays on disk until the new one is proved.
+  let previous: PreviousCopy | null = null;
   try {
-    await slot(`engine ${engine.id} update`, () => deps.install(engine, engine.version, cli, env));
-  } catch (error) {
-    const why = reason(error);
-    log(`[engines] ${engine.id}: ${base.from} is older than the tested version (${engine.version}), but the update did not run: ${why} Nothing changed.`);
-    return { ...base, status: "install-failed", error: why };
+    previous = deps.setAside?.(engine) ?? null;
+  } catch {
+    previous = null;
   }
-  const started = await verify(deps, path, env, slot);
-  if (started.ok) {
-    log(`[engines] ${engine.id}: now on ${started.version || engine.version}, the version this release was tested with`);
-    return { ...base, status: "updated" };
-  }
-  // The new copy does not start: go back to the one that did, rather than
-  // leave the person's engine broken with a notice.
-  log(`[engines] ${engine.id}: ${engine.version} does not start (${started.error}), putting ${base.from} back`);
+  let installError: string | null = null;
   try {
-    await slot(`engine ${engine.id} rollback`, () => deps.install(engine, base.from, cli, env));
+    await slot(`engine ${engine.id} update`, () => deps.install(engine, engine.version, base.cli, env));
   } catch (error) {
-    const why = reason(error);
-    log(`[engines] ${engine.id}: ${engine.version} does not start and ${base.from} could not be put back: ${why}`);
-    return { ...base, status: "restore-failed", error: why };
+    installError = reason(error);
   }
-  const back = await verify(deps, path, env, slot);
+  let failure: string;
+  if (installError === null) {
+    const started = await verify(ctx);
+    if (started.ok) {
+      const answered = before === "answered" ? await modelCheck(ctx).then(() => null, (error: unknown) => reason(error)) : null;
+      if (answered === null) {
+        try { previous?.discard(); } catch { /* a leftover copy is cleared by the next update */ }
+        deps.settled?.(instanceIds);
+        log(`[engines] ${engine.id}: now on ${started.version || engine.version}, the version this release was tested with`);
+        return { ...base, status: "updated" };
+      }
+      failure = `it starts, but no model answers through it: ${answered}`;
+    } else {
+      failure = `it does not start: ${started.error}`;
+    }
+    log(`[engines] ${engine.id}: ${engine.version} is installed, but ${failure} Putting ${base.from} back.`);
+  } else {
+    log(`[engines] ${engine.id}: ${base.from} is older than the tested version (${engine.version}), but the update did not run: ${installError}`);
+    // Nothing was kept aside: when the copy there still starts, npm left it
+    // as it was and nothing needs putting back.
+    if (!previous) {
+      const still = await verify(ctx);
+      if (still.ok) {
+        deps.settled?.(instanceIds);
+        log(`[engines] ${engine.id}: ${base.from} still starts. Nothing changed.`);
+        return { ...base, status: "install-failed", error: installError };
+      }
+    }
+    // npm may have replaced files before it failed: whatever it left goes,
+    // and the copy that ran comes back.
+    failure = `the update did not finish: ${installError}`;
+  }
+  const back = await rollback(ctx, previous);
+  const status: UpdateStatus = installError === null ? "restored" : "install-failed";
   if (back.ok) {
+    deps.settled?.(instanceIds);
     log(`[engines] ${engine.id}: back on ${base.from}, which starts; the tested version ${engine.version} will be tried again with the next release`);
-    return { ...base, status: "restored" };
+    return { ...base, status, error: installError ?? failure };
   }
-  const why = back.error || started.error;
-  log(`[engines] ${engine.id}: ${base.from} is installed back but does not start either: ${why}`);
+  const why = back.error;
+  log(`[engines] ${engine.id}: ${engine.version} did not take, ${failure} Putting ${base.from} back failed too: ${why}`);
+  deps.failed?.(instanceIds, `Sagax updated this engine from ${base.from} to ${engine.version}, the version this release was tested with, but ${failure} Putting ${base.from} back failed too: ${why} Install it again here.`);
   return { ...base, status: "restore-failed", error: why };
 }
 
+/** The copy that ran before goes back: the one kept on disk, else its version
+ * from npm. Then it must start. */
+async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { deps, engine, env, base, slot } = ctx;
+  let restored = false;
+  if (previous) {
+    try {
+      previous.restore();
+      restored = true;
+    } catch {
+      restored = false;
+    }
+  }
+  if (!restored) {
+    try {
+      await slot(`engine ${engine.id} rollback`, () => deps.install(engine, base.from, base.cli, env));
+    } catch (error) {
+      const still = await verify(ctx);
+      return still.ok ? { ok: true } : { ok: false, error: reason(error) };
+    }
+  }
+  const started = await verify(ctx);
+  return started.ok ? { ok: true } : { ok: false, error: started.error };
+}
+
 /** Does the copy on disk start, and what version does it report? */
-async function verify(
-  deps: EngineUpdateDeps,
-  path: string,
-  env: NodeJS.ProcessEnv,
-  slot: NonNullable<EngineUpdateDeps["slot"]>,
-): Promise<{ ok: true; version: string } | { ok: false; error: string }> {
+async function verify(ctx: UpdateContext): Promise<{ ok: true; version: string } | { ok: false; error: string }> {
+  const { deps, path, env, slot } = ctx;
   try {
     const line = await slot("engine check", () => deps.probe(path, env));
-    const version = versionFromLine(line);
     // A CLI that answers at all is a CLI that runs, even when it prints its
     // version in a shape this pass cannot read: keep it.
-    return { ok: true, version: version ?? "" };
+    return { ok: true, version: versionFromLine(line) ?? "" };
   } catch (error) {
     return { ok: false, error: reason(error) };
   }
+}
+
+/** One small model call through the engine, when the host offers one. */
+function modelCheck(ctx: UpdateContext): Promise<ModelCheck> {
+  const { deps, engine, base, slot } = ctx;
+  if (!deps.modelProbe) return Promise.resolve("skipped");
+  return slot(`engine ${engine.id} model check`, () => deps.modelProbe!(base.instanceId));
 }
 
 /** The periodic pass: first past `FIRST_PASS_DELAY_MS`, then every

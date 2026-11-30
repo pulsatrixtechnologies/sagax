@@ -4,15 +4,15 @@
 // driver's own install descriptor and never from a request, npm runs with
 // a fixed argument list, and the binary is found on the engines' PATH
 // afterwards because that directory is registered ahead of everything else.
-import { mkdirSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall } from "../contracts.ts";
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCache } from "../env-path.ts";
 import { execCli, killCliTree, spawnCli } from "../procs.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { testedVersionOfPackage } from "./engine-lock.ts";
+import { testedVersionOfPackage, versionFromLine } from "./engine-lock.ts";
 
 const MAX_OUTPUT = 64 * 1024;
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
@@ -81,25 +81,169 @@ interface InstallOptions {
   env?: NodeJS.ProcessEnv;
   /** PATH for finding npm; the engines' augmented PATH by default. */
   path?: string;
-  /** Which version of the package to install. By default the version this
-   * release of the app was tested with (`engines.lock.json`, #5699), and
-   * npm's `latest` for a package the lock does not name. */
+  /** Which version of the package npm is asked for: an exact version, a range
+   * (`>=2.1.325`) or a tag. By default the version this release of the app
+   * was tested with (`engines.lock.json`, #5699), and npm's `latest` for a
+   * package the lock does not name. */
   version?: string;
 }
 
-const running = new Map<string, Promise<void>>();
+/** What npm is asked for: `pkg@<version>`, the tested version by default. */
+export function npmInstallSpec(pkg: string, version?: string): string {
+  return `${pkg}@${version ?? testedVersionOfPackage(pkg) ?? "latest"}`;
+}
 
-/** Install or update one npm engine. Concurrent clicks share one npm run. */
+/** The version a person's own Update asks npm for: the newest release
+ * (npm's `latest`), never one below the copy installed now. npm resolves the
+ * range to `latest` whenever `latest` is in it, and otherwise to the newest
+ * release at or above what is installed (#5699 review). */
+export function personalUpdateVersion(installed: string | null | undefined): string {
+  const version = installed ? versionFromLine(installed) : null;
+  return version ? `>=${version}` : "latest";
+}
+
+const running = new Map<string, { spec: string; run: Promise<void> }>();
+
+/** Install or update one npm engine. Concurrent clicks for the same version
+ * share one npm run; an install of another version of the same package waits
+ * for the one running, then runs its own, so a rollback never merges into the
+ * install it undoes. */
 export function installNpmEngine(pkg: string, options: InstallOptions = {}): Promise<void> {
   const key = `${options.baseDir ?? DATA_DIR} ${pkg}`;
+  const spec = npmInstallSpec(pkg, options.version);
   const existing = running.get(key);
-  if (existing) return existing;
-  const run = installOnce(pkg, options).finally(() => running.delete(key));
-  running.set(key, run);
+  if (existing?.spec === spec) return existing.run;
+  const before = existing ? existing.run.catch(() => undefined) : Promise.resolve();
+  const run: Promise<void> = before.then(() => installOnce(pkg, spec, options)).finally(() => {
+    if (running.get(key)?.run === run) running.delete(key);
+  });
+  running.set(key, { spec, run });
   return run;
 }
 
-async function installOnce(pkg: string, options: InstallOptions): Promise<void> {
+/** A person's own Update of an npm engine the app installed (Settings'
+ * Update, the chat's "Claude Code is too old"): npm's newest release, never a
+ * version below the one installed, whatever the tested version is. The
+ * automatic pass is what follows the tested version. */
+export function updateNpmEngine(pkg: string, options: Omit<InstallOptions, "version"> = {}): Promise<void> {
+  return installNpmEngine(pkg, { ...options, version: personalUpdateVersion(installedNpmVersion(pkg, options.baseDir)) });
+}
+
+/** Where npm keeps a package installed into the app's prefix. */
+export function npmPackageDir(pkg: string, baseDir = DATA_DIR, platform: NodeJS.Platform = process.platform): string {
+  const prefix = enginesPrefix(baseDir);
+  return join(...(platform === "win32" ? [prefix, "node_modules"] : [prefix, "lib", "node_modules"]), ...pkg.split("/"));
+}
+
+function packageJsonOf(packageDir: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The version of `pkg` in the app's prefix, from its package.json; null when
+ * it is not installed there or cannot be read. */
+export function installedNpmVersion(pkg: string, baseDir = DATA_DIR, platform: NodeJS.Platform = process.platform): string | null {
+  const version = packageJsonOf(npmPackageDir(pkg, baseDir, platform))?.version;
+  return typeof version === "string" ? versionFromLine(version) : null;
+}
+
+/** The commands a package puts in the prefix's executables folder, as npm
+ * names them: its `bin` map, or the package's own name for a single bin. */
+function binNamesOf(pkg: string, packageJson: Record<string, unknown> | null): string[] {
+  const bin = packageJson?.bin;
+  if (typeof bin === "string") return [pkg.split("/").pop()!];
+  if (bin && typeof bin === "object") return Object.keys(bin).filter((name) => /^[\w.-]+$/.test(name));
+  return [];
+}
+
+/** The files npm writes for one command: a link on POSIX, the shims on Windows. */
+function binFilesOf(names: readonly string[], binDir: string, platform: NodeJS.Platform): string[] {
+  return names.flatMap((name) => (platform === "win32" ? [name, `${name}.cmd`, `${name}.ps1`] : [name]).map((file) => join(binDir, file)));
+}
+
+function present(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The copy that ran before an update, kept on disk until the new one is
+ * proved (D-20261115-054: back to the old copy, not a second download). */
+export interface PreviousCopy {
+  /** The version that copy's package.json names. */
+  version: string | null;
+  /** Put the kept copy back in place of whatever the update left. */
+  restore(): void;
+  /** The update is proved: let the kept copy go. */
+  discard(): void;
+}
+
+/** Moves the installed copy of `pkg` (its package folder and the commands
+ * npm wrote for it) aside, inside the prefix, so the next install starts
+ * clean and the copy can be put back as it was. Null when there is no copy to
+ * keep, or it cannot be moved (Windows holds a running program's files): the
+ * update then runs over it, and a way back is a reinstall of its version. */
+export function setAsideNpmEngine(pkg: string, options: { baseDir?: string; platform?: NodeJS.Platform } = {}): PreviousCopy | null {
+  const baseDir = options.baseDir ?? DATA_DIR;
+  const platform = options.platform ?? process.platform;
+  const packageDir = npmPackageDir(pkg, baseDir, platform);
+  const packageJson = packageJsonOf(packageDir);
+  if (!packageJson) return null;
+  const binDir = enginesBinDir(baseDir, platform);
+  const kept = join(enginesPrefix(baseDir), ".previous", pkg.replace(/[^\w.-]/g, "_"));
+  const keptPackage = join(kept, "package");
+  const keptBin = join(kept, "bin");
+  const moved: Array<[from: string, to: string]> = [];
+  try {
+    // A copy kept by an update that never finished: the package is in place
+    // now, so that copy is stale.
+    rmSync(kept, { recursive: true, force: true });
+    mkdirSync(keptBin, { recursive: true });
+    renameSync(packageDir, keptPackage);
+    moved.push([packageDir, keptPackage]);
+    for (const file of binFilesOf(binNamesOf(pkg, packageJson), binDir, platform)) {
+      if (!present(file)) continue;
+      const to = join(keptBin, basename(file));
+      renameSync(file, to);
+      moved.push([file, to]);
+    }
+  } catch {
+    for (const [from, to] of moved.reverse()) {
+      try { renameSync(to, from); } catch { /* left where it is: a reinstall puts it back */ }
+    }
+    rmSync(kept, { recursive: true, force: true });
+    resetPathCache();
+    return null;
+  }
+  resetPathCache();
+  const version = typeof packageJson.version === "string" ? versionFromLine(packageJson.version) : null;
+  return {
+    version,
+    restore: () => {
+      // What the update left: its package and the commands it wrote, under
+      // the new names as well as the old ones.
+      const names = new Set([...binNamesOf(pkg, packageJson), ...binNamesOf(pkg, packageJsonOf(packageDir))]);
+      rmSync(packageDir, { recursive: true, force: true });
+      for (const file of binFilesOf([...names], binDir, platform)) rmSync(file, { force: true });
+      mkdirSync(dirname(packageDir), { recursive: true });
+      for (const [from, to] of moved) renameSync(to, from);
+      rmSync(kept, { recursive: true, force: true });
+      resetPathCache();
+    },
+    discard: () => {
+      rmSync(kept, { recursive: true, force: true });
+    },
+  };
+}
+
+async function installOnce(pkg: string, wanted: string, options: InstallOptions): Promise<void> {
   const prefix = enginesPrefix(options.baseDir);
   mkdirSync(prefix, { recursive: true });
   const env: NodeJS.ProcessEnv = {
@@ -116,10 +260,10 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   // here; the engines that need one (Claude Code) are exactly these.
   // Engines like Codex ship their native binary as a platform optional
   // dependency, so a user-level `omit=optional` must not leave it out.
-  // The version this release was tested with, so an engine the app installs
-  // runs what this build of the app was tested against (#5699, D-20261115-054);
-  // a package the lock does not name follows its source, as before.
-  const wanted = `${pkg}@${options.version ?? testedVersionOfPackage(pkg) ?? "latest"}`;
+  // `wanted` is npmInstallSpec: the version this release was tested with by
+  // default, so an engine the app installs runs what this build of the app
+  // was tested against (#5699, D-20261115-054); a package the lock does not
+  // name follows its source, as before.
   const args = ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, wanted];
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   await runInstall(pkg, args, env, prefix, timeoutMs);

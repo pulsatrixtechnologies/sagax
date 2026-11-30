@@ -18,7 +18,9 @@ describe("selectEngines", () => {
   it("all: every engine of the lock, pinned, and says what it leaves out", () => {
     const selection = selectEngines(lock, { engineSet: "all", arch: "amd64" });
     expect(ids(selection)).toEqual(lock.engines.map((engine) => engine.id));
-    expect(selection.install.find((engine) => engine.id === "claude").spec).toBe("@anthropic-ai/claude-code@2.1.318");
+    // the lock's own version: the weekly bump (scripts/bump-engines-lock.mjs) moves it
+    const claude = lock.engines.find((engine) => engine.id === "claude");
+    expect(selection.install.find((engine) => engine.id === "claude").spec).toBe(`@anthropic-ai/claude-code@${claude.version}`);
     expect(selection.install.find((engine) => engine.id === "grok").spec).toBeUndefined();
     expect(selection.unavailable.map((entry) => entry.id)).toEqual(lock.notPreinstalled.map((entry) => entry.id));
   });

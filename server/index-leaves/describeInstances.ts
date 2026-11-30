@@ -15,7 +15,10 @@ async function describeInstances() {
   void host.retryComputerEngineMove().catch(reportBackgroundError);
   const engines = host.selectableInstances(await host.registry.describe({ known: true }));
   await host.refreshUnsetModelSelections(engines);
-  return engines.map((instance) => {
+  return engines.map((read) => {
+    // #5699: an engine the tested-version pass left broken says so once, as
+    // the reason its row shows for an engine that does not start
+    const instance = host.engineUpdateNotices ? host.engineUpdateNotices.overlay(read) : read;
     const entry = configs[instance.instanceId];
     // Image pin (engines.lock.json): the client must not offer an in-place update.
     const imagePinned = host.selfCheckedEngine(instance.instanceId) !== null;

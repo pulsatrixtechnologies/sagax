@@ -163,6 +163,34 @@ describe("instances routes", () => {
     expect((await call("GET", "/api/instances")).sent?.status).toBe(200);
   });
 
+  it("holds the engine and its executable while Settings installs it (#5699)", async () => {
+    const changing = new Set<string>();
+    const updates = new Set<string>();
+    const seen: Array<{ changing: string[]; updates: string[] }> = [];
+    const registry = harness().deps.registry;
+    const { call } = harness({
+      providerInstancesChanging: { add: (id) => changing.add(id), delete: (id) => changing.delete(id) },
+      claudeUpdatesInFlight: { has: (cli) => updates.has(cli), add: (cli) => updates.add(cli), delete: (cli) => updates.delete(cli) },
+      registry: {
+        ...registry,
+        installRuntime: vi.fn(async () => {
+          seen.push({ changing: [...changing], updates: [...updates] });
+          return true;
+        }),
+      },
+    });
+    expect((await call("POST", "/api/instances/claude/install")).sent?.status).toBe(200);
+    // no turn starts on it and the tested-version pass leaves it while npm runs
+    expect(seen).toEqual([{ changing: ["claude"], updates: ["/usr/bin/claude"] }]);
+    expect(changing.size).toBe(0);
+    expect(updates.size).toBe(0);
+    // the pass or the page's Update is on this executable: no second npm run
+    updates.add("/usr/bin/claude");
+    const refused = await call("POST", "/api/instances/claude/install");
+    expect(refused.sent?.status).toBe(409);
+    expect(seen).toHaveLength(1);
+  });
+
   it("refuses company account mutations", async () => {
     const { call } = harness();
     const result = await call("PATCH", "/api/instances/company.acme", { body: { displayName: "Nope" } });

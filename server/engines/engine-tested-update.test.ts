@@ -15,6 +15,7 @@ import {
   type EngineUpdateTarget,
 } from "./engine-tested-update.ts";
 import type { TestedEngine } from "./engine-lock.ts";
+import type { PreviousCopy } from "./engine-install.ts";
 
 const TESTED: TestedEngine = {
   id: "claude",
@@ -32,19 +33,36 @@ const BROKEN = new Error("Error: Cannot find module '@anthropic-ai/claude-code';
 interface Script {
   /** What each probe answers, in order; the last answer repeats. */
   probes?: (string | Error)[];
+  /** The error each install throws, in order (null: it works); the last repeats. */
+  installErrors?: (string | null)[];
   installError?: string;
   appCopy?: boolean;
   pinned?: boolean;
   busy?: string[];
+  /** Busy only once the instances are held: a turn that started a moment
+   * before the hold. */
+  busyAfterHold?: string[];
   settingsBusy?: boolean;
   /** The lock's answer for the driver; TESTED unless this is set. */
   tested?: TestedEngine | null;
   targets?: EngineUpdateTarget[];
+  /** Keep the copy on disk before the install (setAside); false: it cannot be kept. */
+  keep?: boolean;
+  /** restore() of the kept copy throws. */
+  restoreThrows?: boolean;
+  /** What each model check answers, in order; the last repeats. Absent: no model probe. */
+  models?: (ModelAnswer)[];
 }
+
+type ModelAnswer = "answered" | "skipped" | Error;
 
 function fixture(script: Script = {}) {
   const probes = script.probes ?? ["2.1.300 (Claude Code)"];
   let probeIndex = 0;
+  const installErrors = script.installErrors ?? [script.installError ?? null];
+  let installIndex = 0;
+  const models = script.models ?? [];
+  let modelIndex = 0;
   const installs: Array<{ package: string; version: string; cli: string; env: NodeJS.ProcessEnv }> = [];
   const logs: string[] = [];
   const slots: string[] = [];
@@ -52,22 +70,67 @@ function fixture(script: Script = {}) {
   const tried = new Set<string>();
   const refreshed: string[] = [];
   const heldDuringInstall: string[] = [];
+  /** The instances held (no turn starts, no picker offers), as each step saw them. */
+  const changing = new Set<string>();
+  const heldAt: Array<{ step: string; held: string[] }> = [];
+  const copy = { kept: 0, restored: 0, discarded: 0 };
+  const failed: Array<{ instanceIds: readonly string[]; message: string }> = [];
+  const settled: string[][] = [];
   const deps: EngineUpdateDeps = {
     targets: () => script.targets ?? [TARGET],
     appCopy: (cli) => (script.appCopy ?? true) && cli === "claude",
-    busy: (cli) => script.busy?.includes(cli) ?? false,
+    busy: (cli) => (script.busy?.includes(cli) ?? false) || (changing.size > 0 && (script.busyAfterHold?.includes(cli) ?? false)),
     // what the server hands an engine CLI: PATH, and no workspace credentials
     env: () => ({ PATH: "/app/bin", NO_COLOR: "1" }),
     install: async (engine, version, cli, env) => {
       installs.push({ package: engine.package ?? "", version, cli, env });
       heldDuringInstall.push([...inFlight].join(","));
-      if (script.installError) throw new Error(script.installError);
+      heldAt.push({ step: `install ${version}`, held: [...changing] });
+      const error = installErrors[Math.min(installIndex, installErrors.length - 1)];
+      installIndex += 1;
+      if (error) throw new Error(error);
     },
     probe: async () => {
+      heldAt.push({ step: "probe", held: [...changing] });
       const answer = probes[Math.min(probeIndex, probes.length - 1)]!;
       probeIndex += 1;
       if (answer instanceof Error) throw answer;
       return answer;
+    },
+    hold: (instanceIds) => {
+      for (const id of instanceIds) changing.add(id);
+      return () => {
+        for (const id of instanceIds) changing.delete(id);
+      };
+    },
+    setAside: (): PreviousCopy | null => {
+      if (!(script.keep ?? false)) return null;
+      copy.kept += 1;
+      return {
+        version: "2.1.300",
+        restore: () => {
+          if (script.restoreThrows) throw new Error("EBUSY: the folder is in use");
+          copy.restored += 1;
+        },
+        discard: () => {
+          copy.discarded += 1;
+        },
+      };
+    },
+    ...(script.models ? {
+      modelProbe: async () => {
+        heldAt.push({ step: "model", held: [...changing] });
+        const answer = models[Math.min(modelIndex, models.length - 1)]!;
+        modelIndex += 1;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+    } : {}),
+    failed: (instanceIds, message) => {
+      failed.push({ instanceIds, message });
+    },
+    settled: (instanceIds) => {
+      settled.push([...instanceIds]);
     },
     pinned: () => script.pinned ?? false,
     settingsBusy: () => script.settingsBusy ?? false,
@@ -86,7 +149,7 @@ function fixture(script: Script = {}) {
       logs.push(line);
     },
   };
-  return { deps, installs, logs, slots, inFlight, tried, refreshed, heldDuringInstall };
+  return { deps, installs, logs, slots, inFlight, tried, refreshed, heldDuringInstall, changing, heldAt, copy, failed, settled };
 }
 
 describe("the version inside a --version line", () => {
@@ -136,10 +199,11 @@ describe("an idle pass", () => {
     expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
     expect(reports[0]!.status).toBe("restored");
     const said = f.logs.join("\n");
-    expect(said).toContain("2.1.318 does not start");
-    expect(said).toContain("putting 2.1.300 back");
+    expect(said).toContain("2.1.318 is installed, but it does not start");
+    expect(said).toContain("Putting 2.1.300 back");
     expect(said).toContain("back on 2.1.300, which starts");
     expect(f.refreshed).toEqual(["claude-acme"]);
+    expect(f.failed).toEqual([]);
   });
 
   it("says so when the version put back does not start either", async () => {
@@ -148,7 +212,12 @@ describe("an idle pass", () => {
     expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
     expect(reports[0]!.status).toBe("restore-failed");
     expect(reports[0]!.error).toContain("Cannot find module");
-    expect(f.logs.join("\n")).toContain("does not start either");
+    expect(f.logs.join("\n")).toContain("Putting 2.1.300 back failed too");
+    // said once, on the rows of the instances that run this executable
+    expect(f.failed).toHaveLength(1);
+    expect(f.failed[0]!.instanceIds).toEqual(["claude-acme"]);
+    expect(f.failed[0]!.message).toContain("from 2.1.300 to 2.1.318");
+    expect(f.failed[0]!.message).toContain("Install it again here.");
   });
 
   it("changes nothing when npm cannot install, and says why", async () => {
@@ -157,18 +226,86 @@ describe("an idle pass", () => {
     expect(reports[0]!.status).toBe("install-failed");
     expect(reports[0]!.error).toContain("npm could not install");
     expect(f.logs.join("\n")).toContain("Nothing changed.");
-    // the old version was read once and npm was asked once; the copy was never
-    // replaced, so it is not probed a second time
+    // the old version was read once and npm was asked once; npm may have
+    // replaced files before it failed, so the copy is checked once, and it
+    // starts: nothing is put back
     expect(f.slots.filter((label) => label.includes("version"))).toHaveLength(1);
     expect(f.slots.filter((label) => label.includes("update"))).toHaveLength(1);
-    expect(f.slots.filter((label) => label === "engine check")).toHaveLength(0);
+    expect(f.slots.filter((label) => label === "engine check")).toHaveLength(1);
+    expect(f.installs).toHaveLength(1);
     expect(f.refreshed).toEqual(["claude-acme"]);
+  });
+
+  it("puts the version that ran back when a failed install already replaced the files", async () => {
+    // npm wrote the new copy, then failed (a post-install step, a dropped
+    // platform package): the copy does not start any more
+    const f = fixture({ installErrors: ["npm could not install @anthropic-ai/claude-code on this server", null], probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)"] });
+    const reports = await runEngineUpdatePass(f.deps);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
+    expect(reports[0]!.status).toBe("install-failed");
+    expect(f.logs.join("\n")).toContain("back on 2.1.300, which starts");
+  });
+
+  it("puts the kept copy back without asking npm again (D-20261115-054)", async () => {
+    const f = fixture({ keep: true, probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)"] });
+    const reports = await runEngineUpdatePass(f.deps);
+    expect(reports[0]!.status).toBe("restored");
+    // npm was asked for the tested version only; the way back was the copy on disk
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318"]);
+    expect(f.copy).toEqual({ kept: 1, restored: 1, discarded: 0 });
+  });
+
+  it("puts the kept copy back after a failed install, whatever npm left", async () => {
+    const f = fixture({ keep: true, installError: "npm could not install @anthropic-ai/claude-code on this server", probes: ["2.1.300 (Claude Code)"] });
+    const reports = await runEngineUpdatePass(f.deps);
+    expect(reports[0]!.status).toBe("install-failed");
+    expect(f.installs).toHaveLength(1);
+    expect(f.copy).toEqual({ kept: 1, restored: 1, discarded: 0 });
+  });
+
+  it("lets the kept copy go once the new one is proved", async () => {
+    const f = fixture({ keep: true, probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"] });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+    expect(f.copy).toEqual({ kept: 1, restored: 0, discarded: 1 });
+    expect(f.settled).toEqual([["claude-acme"]]);
+  });
+
+  it("reinstalls the version that ran when the kept copy cannot be put back", async () => {
+    const f = fixture({ keep: true, restoreThrows: true, probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)"] });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("restored");
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
   });
 
   it("waits while a turn is running on that executable", async () => {
     const f = fixture({ busy: ["claude"] });
     expect(await runEngineUpdatePass(f.deps)).toEqual([]);
     expect(f.installs).toEqual([]);
+  });
+
+  it("holds every instance on the executable for the whole install, check and rollback", async () => {
+    // two accounts of one provider run one executable; a third engine is not held
+    const f = fixture({
+      targets: [TARGET, { instanceId: "claude-other", driverKind: "claudeAgent", cli: "claude" }, { instanceId: "codex", driverKind: "codex", cli: "codex" }],
+      keep: false,
+      probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)"],
+      models: ["skipped"],
+    });
+    await runEngineUpdatePass(f.deps);
+    const during = f.heldAt.slice(1);
+    expect(during.map((step) => step.step)).toEqual(["model", "install 2.1.318", "probe", "install 2.1.300", "probe"]);
+    for (const step of during) expect(step.held.sort(), step.step).toEqual(["claude-acme", "claude-other"]);
+    // the first version read happens before anything is held, and all is released after
+    expect(f.heldAt[0]).toEqual({ step: "probe", held: [] });
+    expect(f.changing.size).toBe(0);
+  });
+
+  it("lets go and waits when a turn started just before the hold", async () => {
+    const f = fixture({ busyAfterHold: ["claude"] });
+    expect(await runEngineUpdatePass(f.deps)).toEqual([]);
+    expect(f.installs).toEqual([]);
+    expect(f.changing.size).toBe(0);
+    // not an attempt: the next pass tries again
+    expect(f.tried.size).toBe(0);
   });
 
   it("waits while Settings is changing the engines", async () => {
@@ -247,6 +384,31 @@ describe("an idle pass", () => {
     taken.inFlight.add("claude"); // the person clicked Update a moment ago
     expect(await runEngineUpdatePass(taken.deps)).toEqual([]);
     expect(taken.installs).toEqual([]);
+  });
+
+  it("puts the version that ran back when a model answered through it and no longer answers", async () => {
+    const f = fixture({
+      probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)", "2.1.300 (Claude Code)"],
+      models: ["answered", new Error("Claude Code exited with code 1: unknown option --tools")],
+    });
+    const reports = await runEngineUpdatePass(f.deps);
+    expect(reports[0]!.status).toBe("restored");
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
+    expect(f.logs.join("\n")).toContain("it starts, but no model answers through it: Claude Code exited with code 1");
+  });
+
+  it("keeps the new copy when a model answers through it", async () => {
+    const f = fixture({ probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"], models: ["answered", "answered"] });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+    expect(f.slots).toEqual(["engine claude version", "engine claude model check", "engine claude update", "engine check", "engine claude model check"]);
+  });
+
+  it("judges by --version alone when no model answered before (no sign-in, a limit)", async () => {
+    for (const before of ["skipped", new Error("You have reached your usage limit.")] as ModelAnswer[]) {
+      const f = fixture({ probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"], models: [before, new Error("never asked")] });
+      expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+      expect(f.slots.filter((label) => label.includes("model"))).toHaveLength(1);
+    }
   });
 
   it("holds an engine process slot for its probes and its installs", async () => {

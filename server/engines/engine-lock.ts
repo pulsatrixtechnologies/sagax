@@ -7,16 +7,19 @@
 // against, so that the copy the app owns runs the same version the image was
 // built and tested with (D-20261115-054, #5699).
 //
-// The desktop app ships the lock as an app resource (electron-builder.yml), and
-// its compiled server runs out of `<resources>/server/` there and out of
-// `server/` in a source checkout, so one relative path finds the lock in both.
-// A server image does not carry it where this looks, and needs it nowhere: that
-// image installs its engines from the lock at build time and records the result
-// in its manifest, so its engines are the tested versions already. Without a
-// lock there is no tested version, and an install follows its source as before.
-// `SAGAX_ENGINES_LOCK` names the file for a build that keeps it elsewhere, and
-// for tests.
-import { readFileSync } from "node:fs";
+// The desktop app ships the lock as an app resource (electron-builder.yml):
+// `<resources>/engines.lock.json`, in the folder the app hands its server as
+// `SAGAX_RESOURCES_PATH`, the way the browser engine and DuckDB find theirs.
+// The packaged server is one bundle, `<resources>/server/index.js`, so a path
+// taken from this module's own place lands outside Resources there; it is only
+// the source checkout's answer (the repository root, two folders up from
+// `server/engines/`). A server image does not carry the lock where this looks,
+// and needs it nowhere: that image installs its engines from the lock at build
+// time and records the result in its manifest, so its engines are the tested
+// versions already. Without a lock there is no tested version, and an install
+// follows its source as before. `SAGAX_ENGINES_LOCK` names the file for a build
+// that keeps it elsewhere, and for tests.
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,11 +43,25 @@ export interface TestedEngine {
   redistributable: boolean;
 }
 
-/** The lock file, or `SAGAX_ENGINES_LOCK` when set. */
-export function enginesLockPath(env: NodeJS.ProcessEnv = process.env): string {
+/** The lock file: `SAGAX_ENGINES_LOCK` when set, the copy among the desktop
+ * app's resources when there is one, else the source checkout's. */
+export function enginesLockPath(env: NodeJS.ProcessEnv = process.env, exists: (path: string) => boolean = existsSync): string {
   const set = env.SAGAX_ENGINES_LOCK?.trim();
   if (set) return set;
+  const resources = env.SAGAX_RESOURCES_PATH?.trim();
+  if (resources) {
+    const shipped = join(resources, "engines.lock.json");
+    if (exists(shipped)) return shipped;
+  }
   return join(dirname(fileURLToPath(import.meta.url)), "..", "..", "engines.lock.json");
+}
+
+/** The version inside a `--version` line: "2.1.318 (Claude Code)" is
+ * "2.1.318". Digits, dots and a plain pre-release tag only, so what comes out
+ * is safe to hand npm as a version. */
+export function versionFromLine(line: string): string | null {
+  const match = /\b(\d+\.\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?)/.exec(line.trim());
+  return match ? match[1]! : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

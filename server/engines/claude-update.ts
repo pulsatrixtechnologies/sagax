@@ -1,6 +1,6 @@
 import type { ExecFileOptions } from "node:child_process";
 
-import { enginesBinDir, installNpmEngine, isAppInstalledCli } from "./engine-install.ts";
+import { enginesBinDir, isAppInstalledCli, updateNpmEngine } from "./engine-install.ts";
 import { describeSpawnFailure, execCli } from "../procs.ts";
 
 type ExecCli = (
@@ -45,7 +45,10 @@ export interface AppCopy {
 
 const appCopy: AppCopy = {
   owns: (cli) => isAppInstalledClaude(cli),
-  reinstall: (cli, env) => installNpmEngine(CLAUDE_CODE_PACKAGE, { cli, env }),
+  // The person asked for it (Settings' Update, the chat's "Claude Code is too
+  // old"): the newest release, never below the copy installed. The tested
+  // version is the automatic pass's (server/engines/engine-tested-update.ts).
+  reinstall: (cli, env) => updateNpmEngine(CLAUDE_CODE_PACKAGE, { cli, env }),
 };
 
 function stderrOf(error: unknown): string {

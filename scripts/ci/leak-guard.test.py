@@ -26,6 +26,11 @@ class Mask(unittest.TestCase):
         self.check("log at /home/bob/x", "bob", "[home]")
         self.check(r"log at C:\Users\carol\x", "carol", "[home]")
         self.check("Reported by Ann (ann.lee@corp-mail.ca) via a bot", "ann.lee@corp-mail.ca", "[email]")
+        for text, name in (("at file:///Users/alice/x/run.mjs:12:9", "alice"), ("at file:///home/bob/x", "bob"),
+                           ("http://localhost:5173/@fs/Users/alice/x", "alice"), ("clang -I/Users/alice/inc -F/Users/alice/fw", "alice"),
+                           ("/System/Volumes/Data/Users/alice/x", "alice"), (r"c:\users\carol\x", "carol"),
+                           (r"C:\\Users\\carol\\x", "carol"), ("/mnt/c/Users/carol/x", "carol"), ("/Users/Élise/x", "Élise")):
+            self.check(text, name, "[home]")
 
     def test_secret_terms_longest_first_and_bad_pattern_skipped(self):
         self.check("ticket for WIDGETCO now", "WIDGETCO", "[redacted]")
@@ -35,7 +40,7 @@ class Mask(unittest.TestCase):
 
     def test_generic_text_is_untouched(self):
         for text in ("ranges 100.64.0.0/10 and 10.0.0.0/8, 192.168.0.0/16", "loopback 127.0.0.1",
-                     "see /home/runner/work", "src/pages/home/index.tsx", "[host].[tailnet].ts.net:[port]",
+                     "see /home/runner/work", "src/pages/home/index.tsx", r"C:\Users\RUNNER~1\Temp", "[host].[tailnet].ts.net:[port]",
                      "a.example.ts.net", "mail noreply@anthropic.com and no-reply@corp.ca", "user@users.noreply.github.com",
                      "contact someone@example.com", "git@github.com:org/repo.git", "AppIcon@2x.png",
                      "pkg@1.0.0-rc.next", "version 1.10.2", "/Users/[name]/x"):
@@ -55,7 +60,7 @@ class Api:
 
     def __call__(self, method, path, body=None, ok=(200, 201, 204)):
         self.calls.append((method, path, body))
-        return self.statuses.get((method, path), 201)
+        return self.statuses.get((method, path), 204 if method == "DELETE" else 201)
 
 
 class Events(unittest.TestCase):
@@ -92,6 +97,11 @@ class Events(unittest.TestCase):
         lg.handle("pull_request_review_comment", self.base() | {"pull_request": {"number": 8}, "comment": c}, api, TERMS)
         self.assertEqual(api.calls[-1][:2], ("POST", "/repos/o/r/issues/8/comments"))
 
+    def test_no_copy_when_the_comment_is_already_gone(self):
+        api = Api({("DELETE", "/repos/o/r/issues/comments/99"): 404})
+        lg.handle("issue_comment", self.base() | {"issue": {"number": 7}, "comment": {"id": 99, "body": "ip 10.1.2.3", "user": {"login": "ann"}}}, api, TERMS)
+        self.assertEqual(len(api.calls), 1)
+
     def test_reply_stays_in_its_thread(self):
         api = Api()
         c = {"id": 6, "body": "on myhost-01", "in_reply_to_id": 5, "path": "a.ts", "user": {"login": "z"}}
@@ -113,23 +123,44 @@ class Events(unittest.TestCase):
         self.assertEqual(lg.handle("issues", own, api, TERMS), "skip: own event")
         self.assertEqual(api.calls, [])
 
-    def test_sweep_fixes_what_events_missed(self):
+    def test_sweep_reads_every_page_and_review_bodies(self):
+        many = [{"number": 100 + i, "title": "t", "body": "ok", "user": {"login": "a"}} for i in range(100)]
         pages = {
-            "issues": [{"number": 1, "title": "t", "body": "ok", "user": {"login": "a"}},
-                       {"number": 2, "title": "t", "body": "on myhost-01", "user": {"login": "a"}, "pull_request": {}}],
-            "issues/comments": [{"id": 10, "body": "ip 10.1.2.3", "user": {"login": "b"}, "issue_url": "https://x/repos/o/r/issues/1"}],
-            "pulls/comments": [{"id": 20, "body": "clean", "user": {"login": "c"}, "pull_request_url": "https://x/repos/o/r/pulls/2"}],
+            ("issues", 1): many,
+            ("issues", 2): [{"number": 2, "title": "t", "body": "on myhost-01", "user": {"login": "a"}, "pull_request": {}}],
+            ("pulls/2/reviews", 1): [{"id": 3, "body": "tested on myhost-01", "user": {"login": "f"}}],
+            ("issues/comments", 1): [{"id": 10, "body": "ip 10.1.2.3", "user": {"login": "b"}, "issue_url": "https://x/repos/o/r/issues/1"}],
+            ("pulls/comments", 1): [{"id": 20, "body": "clean", "user": {"login": "c"}, "pull_request_url": "https://x/repos/o/r/pulls/2"}],
         }
 
         def get(path):
             key = path.split("/repos/o/r/")[1].split("?")[0]
-            return pages[key]
+            page = int(path.split("page=")[-1])
+            return pages.get((key, page), [])
 
         api = Api()
-        result = lg.sweep(get, api, TERMS, "o/r")
+        result, failed = lg.sweep(get, api, TERMS, "o/r")
+        self.assertEqual(failed, 0)
         self.assertIn("pull request #2 masked", result)
+        self.assertIn("review on #2 masked", result)
         self.assertIn("comment on #1 reposted", result)
-        self.assertNotIn("#20", json.dumps(api.calls))
+
+    def test_sweep_goes_on_after_a_failure(self):
+        pages = {"issues": [{"number": 1, "title": "t", "body": "on myhost-01", "user": {"login": "a"}},
+                            {"number": 2, "title": "t", "body": "on myhost-01", "user": {"login": "a"}}]}
+
+        def get(path):
+            return pages.get(path.split("/repos/o/r/")[1].split("?")[0], []) if "page=1" in path else []
+
+        class Flaky(Api):
+            def __call__(self, method, path, body=None, ok=(200, 201, 204)):
+                if path == "/repos/o/r/issues/1":
+                    raise RuntimeError("PATCH answered 502")
+                return super().__call__(method, path, body, ok)
+
+        result, failed = lg.sweep(get, Flaky(), TERMS, "o/r")
+        self.assertEqual(failed, 1)
+        self.assertIn("issue #2 masked", result)
 
 
 class Cli(unittest.TestCase):

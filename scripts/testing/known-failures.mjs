@@ -96,12 +96,20 @@ const PRIVATE_DETAILS = [
   [new RegExp(`(?<![\\w.])(?:${PRIVATE_V4})(?:/\\d{1,2})?(?![\\w]|\\.\\d)`, "g"), (m) => (m.includes("/") && m.split("/")[0].endsWith(".0") ? m : "[address]")],
   [/\bfd7a:115c:a1e0:[0-9a-f:]{4,}/gi, "[address]"],
   [/(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b/gi, "[tailnet-host]"],
-  [/(?<![\w./\\-])(?:\/(?:Users|home)\/|[A-Za-z]:\\Users\\)(?!Shared\b|runner\b|\[)[A-Za-z0-9._-]+/g, "[home]"],
+  [/(?:\/Users\/|(?<![A-Za-z0-9.-])\/home\/|[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)[^\s/\\:*?"<>|[\]`'(),;]+/g, "[home]"],
   [new RegExp(`(?<![\\w.+-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
 ];
 
-/** The secret terms, term-guard's way: plain terms longest first, then `re:` patterns. */
+/** The secret terms, term-guard's way: plain terms longest first, then `re:`
+ * patterns. Read once per secret text, so a refused pattern is said once. */
+const termCache = new Map();
 function privateTerms(env) {
+  const key = `${env.FORBIDDEN_TERMS ?? ""}\n${env.LEAK_GUARD_TERMS ?? ""}`;
+  if (!termCache.has(key)) termCache.set(key, readTerms(env));
+  return termCache.get(key);
+}
+
+function readTerms(env) {
   const plain = new Set();
   const patterns = [];
   let bad = 0;

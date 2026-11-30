@@ -45,14 +45,19 @@ KEEP = re.compile(r"<!-- known-failures(?:-run|: .*?) -->")
 
 _PRIVATE_V4 = (r"10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}"
                r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}")
-_V4 = re.compile(r"(?<![\w.])(?:" + _PRIVATE_V4 + r")(?:/\d{1,2})?(?![\w]|\.\d)")
-_V6 = re.compile(r"\bfd7a:115c:a1e0:[0-9a-f:]{4,}", re.I)
-_TS = re.compile(r"(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b", re.I)
-_HOME = re.compile(r"(?<![\w./\\-])(?:/(?:Users|home)/|[A-Za-z]:\\Users\\)(?!Shared\b|runner\b|\[)[A-Za-z0-9._-]+")
+_A = re.ASCII  # \w and \d as in JavaScript: the two maskers give the same result
+_V4 = re.compile(r"(?<![\w.])(?:" + _PRIVATE_V4 + r")(?:/\d{1,2})?(?![\w]|\.\d)", _A)
+_V6 = re.compile(r"\bfd7a:115c:a1e0:[0-9a-f:]{4,}", re.I | _A)
+_TS = re.compile(r"(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b", re.I | _A)
+# A home directory: /Users/<name> anywhere (file:///Users/..., /@fs/Users/..., -I/Users/...,
+# /System/Volumes/Data/Users/..., /mnt/c/Users/...); /home/<name> unless a letter, digit, `.` or `-`
+# comes right before (src/pages/home/ is code); C:\Users\<name> and its JSON-escaped form.
+_NAME = r"(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)[^\s/\\:*?\"<>|\[\]`'(),;]+"
+_HOME = re.compile(r"(?:/Users/|(?<![A-Za-z0-9.-])/home/|[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})" + _NAME, _A)
 _FILE_EXT = r"(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)"
 _EMAIL = re.compile(r"(?<![\w.+-])(?!no-?reply(?:\+[\w.-]+)?@)(?!git@)[A-Za-z0-9._%+-]+@"
                     r"(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)"
-                    r"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?!" + _FILE_EXT + r"\b)[A-Za-z]{2,}\b")
+                    r"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?!" + _FILE_EXT + r"\b)[A-Za-z]{2,}\b", _A)
 
 
 def _v4(m):
@@ -144,9 +149,9 @@ def handle(name, event, api, terms):
         c, number = event["comment"], event["issue"]["number"]
         clean = mask(c.get("body"), terms)
         if clean != c.get("body"):
-            api("DELETE", f"/repos/{repo}/issues/comments/{c['id']}", ok=(204, 404))
-            api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": notice((c.get("user") or {}).get("login")) + clean})
-            done.append(f"comment on #{number} reposted")
+            if api("DELETE", f"/repos/{repo}/issues/comments/{c['id']}", ok=(204, 404)) == 204:
+                api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": notice((c.get("user") or {}).get("login")) + clean})
+                done.append(f"comment on #{number} reposted")
     elif name == "pull_request_review":
         r, number = event["review"], event["pull_request"]["number"]
         clean = mask(r.get("body"), terms)
@@ -160,7 +165,8 @@ def handle(name, event, api, terms):
         if clean != c.get("body"):
             path = mask(c.get("path") or "", terms)
             body = notice((c.get("user") or {}).get("login"), f" on `{path}`" if path else "") + clean
-            api("DELETE", f"/repos/{repo}/pulls/comments/{c['id']}", ok=(204, 404))
+            if api("DELETE", f"/repos/{repo}/pulls/comments/{c['id']}", ok=(204, 404)) != 204:
+                return "gone already"  # another run removed it: posting again would make a copy
             if c.get("in_reply_to_id"):
                 st = api("POST", f"/repos/{repo}/pulls/{number}/comments/{c['in_reply_to_id']}/replies", {"body": body}, ok=None)
             else:
@@ -174,31 +180,54 @@ def handle(name, event, api, terms):
     return "; ".join(done) or "clean"
 
 
-def sweep(api_get, api, terms, repo, hours=2):
-    """Everything updated in the last `hours`: issue and pull request bodies,
-    issue comments, review comments. Returns what was done."""
+def sweep(api_get, api, terms, repo, hours=2, max_pages=20):
+    """Everything updated in the last `hours`: issue and pull request bodies, the
+    reviews of those pull requests, issue comments, review comments. Every page is
+    read (up to `max_pages` of 100). One item that fails does not stop the others.
+    Returns what was done and the number of failures."""
     since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600))
     base = {"repository": {"full_name": repo}}
-    done = []
-    for issue in api_get(f"/repos/{repo}/issues?state=all&since={since}&per_page=100"):
+    done, failed = [], 0
+
+    def pages(path):
+        for page in range(1, max_pages + 1):
+            rows = api_get(f"{path}&per_page=100&page={page}")
+            yield from rows
+            if len(rows) < 100:
+                return
+
+    def run(name, event):
+        nonlocal failed
+        try:
+            r = handle(name, base | event, api, terms)
+        except Exception as err:  # noqa: BLE001 - one item never stops the sweep
+            failed += 1
+            print(f"::warning::{name} failed: {type(err).__name__}: {str(err)[:120]}")
+            return
+        if r not in ("clean", "skip: own event", "gone already"):
+            done.append(r)
+
+    for issue in pages(f"/repos/{repo}/issues?state=all&sort=updated&direction=desc&since={since}"):
         sender = {"login": (issue.get("user") or {}).get("login")}
         if "pull_request" in issue:  # the issues listing returns pull requests too
-            r = handle("pull_request_target", base | {"sender": sender, "pull_request": issue}, api, terms)
+            run("pull_request_target", {"sender": sender, "pull_request": issue})
+            try:
+                reviews = list(pages(f"/repos/{repo}/pulls/{issue['number']}/reviews?"))
+            except Exception:  # noqa: BLE001
+                failed += 1
+                reviews = []
+            for review in reviews:
+                if review.get("body"):
+                    run("pull_request_review", {"sender": review.get("user") or {}, "pull_request": {"number": issue["number"]}, "review": review})
         else:
-            r = handle("issues", base | {"sender": sender, "issue": issue}, api, terms)
-        if r not in ("clean", "skip: own event"):
-            done.append(r)
-    for c in api_get(f"/repos/{repo}/issues/comments?since={since}&per_page=100"):
+            run("issues", {"sender": sender, "issue": issue})
+    for c in pages(f"/repos/{repo}/issues/comments?sort=updated&direction=desc&since={since}"):
         number = int(str(c.get("issue_url", "")).rstrip("/").rsplit("/", 1)[-1] or 0)
-        r = handle("issue_comment", base | {"sender": c.get("user") or {}, "issue": {"number": number}, "comment": c}, api, terms)
-        if r not in ("clean", "skip: own event"):
-            done.append(r)
-    for c in api_get(f"/repos/{repo}/pulls/comments?since={since}&per_page=100"):
+        run("issue_comment", {"sender": c.get("user") or {}, "issue": {"number": number}, "comment": c})
+    for c in pages(f"/repos/{repo}/pulls/comments?sort=updated&direction=desc&since={since}"):
         number = int(str(c.get("pull_request_url", "")).rstrip("/").rsplit("/", 1)[-1] or 0)
-        r = handle("pull_request_review_comment", base | {"sender": c.get("user") or {}, "pull_request": {"number": number}, "comment": c}, api, terms)
-        if r not in ("clean", "skip: own event"):
-            done.append(r)
-    return "; ".join(done) or "clean"
+        run("pull_request_review_comment", {"sender": c.get("user") or {}, "pull_request": {"number": number}, "comment": c})
+    return ("; ".join(done) or "clean"), failed
 
 
 def github_api(token, base="https://api.github.com"):
@@ -235,8 +264,9 @@ def main(argv):
         print("::warning::LEAK_GUARD_TERMS is empty: only the generic patterns and FORBIDDEN_TERMS apply.")
     api, get = github_api(os.environ["GH_TOKEN"], os.environ.get("GITHUB_API_URL", "https://api.github.com"))
     if "--sweep" in argv:
-        print(sweep(get, api, terms, os.environ["GITHUB_REPOSITORY"]))
-        return 0
+        result, failed = sweep(get, api, terms, os.environ["GITHUB_REPOSITORY"])
+        print(result + (f" ({failed} failed)" if failed else ""))
+        return 1 if failed else 0
     with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as fh:
         event = json.load(fh)
     print(handle(os.environ.get("GITHUB_EVENT_NAME", ""), event, api, terms))

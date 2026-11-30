@@ -434,8 +434,15 @@ describe("known failures after each merge (#3482)", () => {
     expect(swiftLog.if).toBe(onMain);
     expect(swiftLog.with?.path).toBe("${{ runner.temp }}/swift-test");
     expect(job.steps.indexOf(swiftLog)).toBeLessThan(job.steps.indexOf(issues));
-    // The job uses the run's own token and no repository secret.
-    expect(JSON.stringify(job)).not.toMatch(/secrets\./);
+    // The job uses the run's own token. Its only repository secrets are the two
+    // masking word lists (#5911): the step that writes the issues reads them,
+    // so a regression issue never carries a private detail; no other step does.
+    expect(job.steps.filter((step) => /secrets\./.test(JSON.stringify(step)))).toEqual([issues]);
+    expect(Object.entries(issues.env ?? {}).filter(([, value]) => value.includes("secrets."))).toEqual([
+      ["FORBIDDEN_TERMS", "${{ secrets.FORBIDDEN_TERMS }}"],
+      ["LEAK_GUARD_TERMS", "${{ secrets.LEAK_GUARD_TERMS }}"],
+    ]);
+    expect(JSON.stringify({ ...job, steps: [] })).not.toMatch(/secrets\./);
   });
 });
 

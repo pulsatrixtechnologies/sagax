@@ -76,4 +76,17 @@ final class HeavyExpertsMascotTests: XCTestCase {
         XCTAssertFalse(gallery.contains("OwlMascotView"), "gallery invents no owl per expert")
         XCTAssertFalse(gallery.contains("AGENT_COLORS"), "gallery does not cite AGENT_COLORS")
     }
+
+    func testTheGalleryTitlesSayTheDivisionNotTheOrbit() throws {
+        let gallery = try source("App/Mascots/HeavyTeamGallery.swift")
+        // the orbit's words: its critique lines between the experts and their merge into the bot (D-20261126-022)
+        for word in ["merged into the bot", "Critique · lines", "orbit", "Orbit"] {
+            XCTAssertFalse(gallery.contains(word), "the gallery still says the orbit's \(word)")
+        }
+        XCTAssertTrue(gallery.contains("the bot divides into its experts"), "the live row is titled by its division")
+        // a character bot divides too (D-20261126-037): the captures show one
+        XCTAssertTrue(gallery.contains(#"{"character":"shiba"}"#), "the gallery has a character bot")
+        let gate = try source("App/Mascots/MascotGalleryView.swift")
+        XCTAssertTrue(gate.contains(#""heavy-character""#), "`-mascotGallery heavy-character` opens it")
+    }
 }

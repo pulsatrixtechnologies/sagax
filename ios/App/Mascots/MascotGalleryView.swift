@@ -1,7 +1,7 @@
 // DEBUG only: every character, skin and a few colours at the reference's
 // frame sizes (24, 42, 85 pt), for comparing the phone's renders with the
 // desktop's. Launch with `-mascotGallery owl|shape|shape-set|shape-skins|trombi|shiba|frog|crab|group` (or
-// `heavy`, a Heavy run's row: HeavyTeamGallery.swift); the same
+// `heavy` or `heavy-character`, a Heavy run's row: HeavyTeamGallery.swift); the same
 // `ios/parity/mascot-gallery.render.ts`, with the same layout.
 import SwiftUI
 #if DEBUG
@@ -451,9 +451,9 @@ struct MascotGalleryGate<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        if MascotGalleryView.requestedPage == "heavy" || MascotGalleryView.requestedPage == "heavy-thoughts" {
-            // #5091: in the skin's own background, light or dark
-            HeavyTeamGallery(thoughts: MascotGalleryView.requestedPage == "heavy-thoughts")
+        if let page = MascotGalleryView.requestedPage, ["heavy", "heavy-thoughts", "heavy-character"].contains(page) {
+            // #5091: in the skin's own background, light or dark; a character bot for `heavy-character` (#5695)
+            HeavyTeamGallery(thoughts: page == "heavy-thoughts", character: page == "heavy-character")
         } else if let page = MascotGalleryView.requestedPage {
             MascotGalleryView(page: page)
         } else {

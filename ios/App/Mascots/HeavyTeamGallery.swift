@@ -1,11 +1,15 @@
-// DEBUG only: `-mascotGallery heavy` (and `heavy-thoughts`). A Heavy run's row (#5091, the
-// desktop's scripts/capture/heavy-team.mjs; #5487 / M-20261127-178): every
-// expert is the conversation's bot duplicated (same character, shape, skin,
-// colours or picture as the header), never a colour per expert or an owl of
-// its own. The mascot dividing in place into the experts while they propose
-// and critique (Auto's one line above), the pile once the division has closed
-// up, then the row after ("Thought for 26s", the leader decided). The real HeavyTeamRowView, in the skin of `-paritySkin` (black
-// for dark, pulsatrix-light for light). Synthetic words only.
+// DEBUG only: `-mascotGallery heavy` (and `heavy-thoughts`, `heavy-character`). A Heavy
+// run's row (#5091, the desktop's scripts/capture/heavy-team.mjs and
+// src/gallery/heavy-team.tsx; #5487 / M-20261127-178): every expert is the
+// conversation's bot duplicated (same character, shape, skin, colours or
+// picture as the header), never a colour per expert or an owl of its own. The
+// bot's mascot dividing in place into the experts while they propose (Auto's
+// one line above), the pile of its avatars while they critique and while the
+// leader writes, then the row after ("Thought for 26s", the leader decided).
+// `heavy` is a brown cat shape, `heavy-character` a Shiba, whose round
+// divides and whose pile is the Shiba again (D-20261126-037). The real
+// HeavyTeamRowView, in the skin of `-paritySkin` (black for dark,
+// pulsatrix-light for light). Synthetic words only.
 import SwiftUI
 #if DEBUG
 import CompanionCore
@@ -14,8 +18,10 @@ struct HeavyTeamGallery: View {
     @Environment(\.themePalette) var themePalette
     /// `-mascotGallery heavy-thoughts`: the Thoughts sheet of the decided run.
     var thoughts = false
+    /// `-mascotGallery heavy-character`: the bot is a character (a Shiba), not a shape.
+    var character = false
     private let now = Date().timeIntervalSince1970 * 1000
-    private let chat = Chat.bot(Self.bot(busy: false))
+    private var chat: Chat { .bot(Self.bot(busy: false, character: character)) }
 
     var body: some View {
         if thoughts {
@@ -32,7 +38,7 @@ struct HeavyTeamGallery: View {
                 ForEach(Array(cases.enumerated()), id: \.offset) { offset, item in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: item.title).font(.caption).foregroundStyle(Theme.textTertiary)
-                        HeavyTeamRowView(line: item.line, chat: .bot(Self.bot(busy: item.busy)), runId: "gallery-\(offset)")
+                        HeavyTeamRowView(line: item.line, chat: .bot(Self.bot(busy: item.busy, character: character)), runId: "gallery-\(offset)")
                     }
                 }
             }
@@ -106,9 +112,9 @@ struct HeavyTeamGallery: View {
             outcome: "decided", disagreements: ["who owns the data centre cutover", "export the rule base first"], leader: decidedLeader
         )
         return [
-            ("Propose · Auto chose Heavy", propose, true),
-            ("Critique · lines", critique, true),
-            ("Agreement · merged into the bot", merged, true),
+            ("Propose · the bot divides into its experts · Auto chose Heavy", propose, true),
+            ("Critique · the pile of its avatars, the one speaking at work", critique, true),
+            ("Agreement · the leader writes the plan", merged, true),
             ("After · the leader decided", decided, false),
         ]
     }
@@ -125,11 +131,16 @@ struct HeavyTeamGallery: View {
 
     /// A brown cat shape with its own colour and a skin: captures show every
     /// expert is that bot, not an owl in blue/green/orange (M-20261127-178).
-    private static func bot(busy: Bool) -> Bot {
+    /// With `character`, an orange Shiba: a round in its colour divides, and
+    /// its pile is the Shiba again (D-20261126-037).
+    private static func bot(busy: Bool, character: Bool = false) -> Bot {
+        let look = character
+            ? #"{"character":"shiba"}"#
+            : ##"{"character":"shape","shape":"cat","bodyColor":"#7a4a2a","skins":{"shape":"glossy"}}"##
         let json = """
         {"id":"wren","threadId":"wren","name":"Wren","title":"","description":"","notifications":true,
-         "color":"brown","unread":false,"busy":\(busy),"modelSelection":{"instanceId":"e","model":"m"},"createdAt":0,
-         "mascotLook":{"character":"shape","shape":"cat","bodyColor":"#7a4a2a","skins":{"shape":"glossy"}}}
+         "color":"\(character ? "orange" : "brown")","unread":false,"busy":\(busy),"modelSelection":{"instanceId":"e","model":"m"},"createdAt":0,
+         "mascotLook":\(look)}
         """
         return try! JSONDecoder().decode(Bot.self, from: Data(json.utf8))
     }

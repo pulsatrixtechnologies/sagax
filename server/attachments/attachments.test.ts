@@ -371,6 +371,37 @@ describe("aggregate attachment storage", () => {
     expect(readdirSync(ATTACHMENTS_DIR)).toEqual([second.path.split(/[\\/]/).pop()!]);
   });
 
+  it("leaves a file outside the attachments folder where it is, and moves no quota", () => {
+    const first = saveImage(Buffer.from("x"), "image/png");
+    truncateSync(first.path, ATTACHMENTS_MAX_BYTES - 2);
+    __resetAttachmentAccountingForTests();
+    expect(() => saveImage(Buffer.from("yyy"), "image/png")).toThrow(/storage is full/);
+
+    // a caller's path elsewhere on the machine: not ours to unlink, and its
+    // bytes were never in this store's quota, however large the file is
+    const elsewhere = join(mkdtempSync(join(tmpdir(), "sagax-not-attachments-")), "large.bin");
+    writeFileSync(elsewhere, "x");
+    truncateSync(elsewhere, ATTACHMENTS_MAX_BYTES);
+    deleteAttachment(elsewhere);
+    expect(existsSync(elsewhere)).toBe(true);
+
+    // a path that walks out of the store by name is refused the same way
+    const neighbour = join(ATTACHMENTS_DIR, "..", "attachments-neighbour");
+    mkdirSync(neighbour, { recursive: true });
+    const escaped = join(neighbour, "x.png");
+    writeFileSync(escaped, "not an upload");
+    deleteAttachment(escaped);
+    expect(existsSync(escaped)).toBe(true);
+
+    // the quota the store counts is untouched: the same save that had just
+    // been refused is refused again, and not because a big unlink freed room
+    expect(() => saveImage(Buffer.from("yyy"), "image/png")).toThrow(/storage is full/);
+    // and a stored file still deletes, so the guard is not a blanket refusal
+    deleteAttachment(first.path);
+    expect(existsSync(first.path)).toBe(false);
+    expect(saveImage(Buffer.from("yyy"), "image/png").bytes).toBe(3);
+  });
+
   it("frees quota for a file deleted outside the app once the store looks full", () => {
     const first = saveImage(Buffer.from("x"), "image/png");
     truncateSync(first.path, ATTACHMENTS_MAX_BYTES - 2);

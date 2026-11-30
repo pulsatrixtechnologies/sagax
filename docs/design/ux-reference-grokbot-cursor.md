@@ -3603,6 +3603,12 @@ with its id; the rest is an agent's choice, named as such.
 - **Add, edit and remove sit at the right** (M-20261127-122,
   M-20261127-126); an input zone opens only on a click on + and every entry
   is edited or removed (M-20261127-110); removing asks once, in place.
+- **A note is written in a sheet inside the window** (M-20261129-033): not
+  moved, well proportioned, the app's markdown editor in it, never over the
+  app. Agent's choices: about 80 % of the window on a dimmed layer over it,
+  Escape, Cancel and the cross asking before dropping a change
+  (`RecordSheet.tsx`, #5759). Its frame is `DialogFrame`, an exception on
+  this decision listed in `src/lib/modal-usage.guard.test.ts`.
 - **One dynamic filter** (M-20261127-139): the Data window's own
   `DataFilter` (a column or all of them, then the words); no checkbox
   column, no row of filters. Columns move (drag a head, or Alt and an arrow)

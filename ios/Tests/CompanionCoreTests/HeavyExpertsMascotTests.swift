@@ -89,4 +89,23 @@ final class HeavyExpertsMascotTests: XCTestCase {
         let gate = try source("App/Mascots/MascotGalleryView.swift")
         XCTAssertTrue(gate.contains(#""heavy-character""#), "`-mascotGallery heavy-character` opens it")
     }
+
+    func testTheRowHasTheDesktopsPileRingPreviewBorderAndRefusals() throws {
+        let row = try source("App/Features/Chat/HeavyTeamRowView.swift")
+        // the desktop's AgentAvatars: `rounded-full bg-app ring-2 ring-app`, in the ground the division's cells are cut from
+        XCTAssertTrue(row.contains(".background(Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing))"),
+                      "each avatar of the pile is cut out of the one before it")
+        XCTAssertTrue(row.contains("private let heavyPileRing = CGFloat(HeavyDivisionPaint.ring)"), "two points, the desktop's ring-2")
+        // the avatars pile at the step the division's cells end at, so the swap from cells to avatars never moves them
+        XCTAssertTrue(row.contains("HStack(spacing: CGFloat(divisionGeometry(Double(heavyAvatarSize)).stack) - heavyAvatarSize)"))
+        XCTAssertFalse(row.contains("HStack(spacing: -6)"), "-6 of 18 is not the desktop's 6 of 22")
+        // the desktop's `border-l border-hairline/60 pl-3` beside the live lines, `ml-1.5` before it
+        XCTAssertTrue(row.contains("Rectangle().fill(Theme.hairline.opacity(0.6)).frame(width: 1)"), "the preview's left border")
+        XCTAssertTrue(row.contains(#"accessibilityIdentifier("heavy-preview")"#))
+        // M-20261123-040: a sentence per seat that refused, under the header (the desktop's data-heavy-refusals)
+        XCTAssertTrue(row.contains("line.refusals"), "the row reads the refusals")
+        XCTAssertTrue(row.contains(#"accessibilityIdentifier("heavy-refusals")"#))
+        XCTAssertTrue(row.contains("refused: \\(cause)\\(code). \\(expert) went on with"), "the desktop's heavy.refusal.replaced")
+        XCTAssertTrue(row.contains("No other model was free, so \\(expert) left the team."), "the desktop's heavy.refusal.left")
+    }
 }

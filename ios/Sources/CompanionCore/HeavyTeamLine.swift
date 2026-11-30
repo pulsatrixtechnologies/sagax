@@ -90,6 +90,45 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         }
     }
 
+    /// A seat that refused its expert (shared/heavy-team.ts HeavyRefusalLine,
+    /// M-20261123-040): the expert went on with `replacedBy`, or left the team
+    /// when no other seat was free.
+    public struct Refusal: Codable, Hashable, Sendable {
+        public struct Seat: Codable, Hashable, Sendable {
+            public var engineLabel: String
+            public var modelLabel: String
+
+            public init(engineLabel: String, modelLabel: String) {
+                self.engineLabel = engineLabel
+                self.modelLabel = modelLabel
+            }
+        }
+
+        /// The expert that sat there.
+        public var n: Int
+        public var persona: String?
+        public var engineLabel: String
+        public var modelLabel: String
+        /// access, credits, limit, model, unavailable, timeout, other
+        public var cause: String
+        /// The provider's HTTP status, when it gave one.
+        public var status: Int?
+        /// The provider's own short reason, in its words.
+        public var detail: String?
+        public var replacedBy: Seat?
+
+        public init(n: Int, persona: String? = nil, engineLabel: String, modelLabel: String, cause: String, status: Int? = nil, detail: String? = nil, replacedBy: Seat? = nil) {
+            self.n = n
+            self.persona = persona
+            self.engineLabel = engineLabel
+            self.modelLabel = modelLabel
+            self.cause = cause
+            self.status = status
+            self.detail = detail
+            self.replacedBy = replacedBy
+        }
+    }
+
     /// The step the leader is on: the last one (the desktop's leaderNow).
     public var leaderNow: LeaderStep {
         leader.steps.last ?? LeaderStep(kind: "processing", at: startedAt)
@@ -108,13 +147,15 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
     public var disagreements: [String]?
     /// Auto chose Heavy on its own: big, risky.
     public var auto: String?
+    /// The seats that refused, each with its real cause (M-20261123-040).
+    public var refusals: [Refusal]?
     public var leader: Leader
 
     enum CodingKeys: String, CodingKey {
-        case phase, startedAt, thoughtEndedAt, updatedAt, agents, rounds, maxRounds, outcome, disagreements, auto, leader
+        case phase, startedAt, thoughtEndedAt, updatedAt, agents, rounds, maxRounds, outcome, disagreements, auto, refusals, leader
     }
 
-    public init(phase: String, startedAt: Double, thoughtEndedAt: Double? = nil, updatedAt: Double, agents: [Expert], rounds: [Round] = [], maxRounds: Int = 5, outcome: String? = nil, disagreements: [String]? = nil, auto: String? = nil, leader: Leader) {
+    public init(phase: String, startedAt: Double, thoughtEndedAt: Double? = nil, updatedAt: Double, agents: [Expert], rounds: [Round] = [], maxRounds: Int = 5, outcome: String? = nil, disagreements: [String]? = nil, auto: String? = nil, refusals: [Refusal]? = nil, leader: Leader) {
         self.phase = phase
         self.startedAt = startedAt
         self.thoughtEndedAt = thoughtEndedAt
@@ -125,6 +166,7 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         self.outcome = outcome
         self.disagreements = disagreements
         self.auto = auto
+        self.refusals = refusals
         self.leader = leader
     }
 
@@ -141,6 +183,8 @@ public struct HeavyTeamLine: Codable, Hashable, Sendable {
         outcome = try? box.decodeIfPresent(String.self, forKey: .outcome)
         disagreements = try? box.decodeIfPresent([String].self, forKey: .disagreements)
         auto = try? box.decodeIfPresent(String.self, forKey: .auto)
+        // a refusal that does not read leaves the list out, never the row (a row from before them has none)
+        refusals = try? box.decodeIfPresent([Refusal].self, forKey: .refusals)
         leader = (try? box.decode(Leader.self, forKey: .leader)) ?? Leader(engineLabel: "", modelLabel: "")
     }
 

@@ -258,6 +258,26 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(ToolActivity.self, from: JSONEncoder().encode(tool)).team, line)
     }
 
+    func testTheHeavyRowKeepsItsRefusalsAndReadsWithoutThem() throws {
+        // M-20261123-040: a seat refused (HTTP 403), its expert went on with the next seat
+        let json = #"""
+        {"phase":"done","startedAt":0,"updatedAt":9,"agents":[],"leader":{"engineLabel":"a","modelLabel":"b"},
+         "refusals":[{"n":2,"persona":"Security","engineLabel":"OpenRouter","modelLabel":"Qwen3-Coder","cause":"access","status":403,
+                      "detail":"not on your plan","replacedBy":{"engineLabel":"OpenRouter","modelLabel":"Nemotron 3 Ultra"}},
+                     {"n":3,"engineLabel":"Grok","modelLabel":"Grok 4.7","cause":"timeout"}]}
+        """#
+        let line = try JSONDecoder().decode(HeavyTeamLine.self, from: Data(json.utf8))
+        let refusals = try XCTUnwrap(line.refusals)
+        XCTAssertEqual(refusals.map(\.n), [2, 3])
+        XCTAssertEqual(refusals[0].status, 403)
+        XCTAssertEqual(refusals[0].replacedBy?.modelLabel, "Nemotron 3 Ultra")
+        XCTAssertNil(refusals[1].replacedBy, "no other seat was free: the expert left the team")
+        XCTAssertEqual(try JSONDecoder().decode(HeavyTeamLine.self, from: JSONEncoder().encode(line)), line, "the row goes back out as it came")
+        // a row from before them, or one whose refusals do not read, still reads
+        let broken = #"{"phase":"done","startedAt":0,"agents":[],"leader":{"engineLabel":"a","modelLabel":"b"},"refusals":[{"n":"x"}]}"#
+        XCTAssertNil(try JSONDecoder().decode(HeavyTeamLine.self, from: Data(broken.utf8)).refusals)
+    }
+
     func testARowFromBeforeTheLeaderStepsReadsAsProcessing() {
         let line = HeavyTeamLine(phase: "leader", startedAt: 0, updatedAt: 0, agents: [], outcome: "agreed", leader: .init(engineLabel: "", modelLabel: ""))
         // a row from before the steps: the leader reads as processing

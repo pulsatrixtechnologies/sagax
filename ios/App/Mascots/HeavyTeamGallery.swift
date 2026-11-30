@@ -5,11 +5,11 @@
 // picture as the header), never a colour per expert or an owl of its own. The
 // bot's mascot dividing in place into the experts while they propose (Auto's
 // one line above), the pile of its avatars while they critique and while the
-// leader writes, then the row after ("Thought for 26s", the leader decided).
-// `heavy` is a brown cat shape, `heavy-character` a Shiba, whose round
-// divides and whose pile is the Shiba again (D-20261126-037). The real
-// HeavyTeamRowView, in the skin of `-paritySkin` (black for dark,
-// pulsatrix-light for light). Synthetic words only.
+// leader writes, then the row after ("Thought for 26s", the leader decided)
+// and a run whose seat refused (M-20261123-040). `heavy` is a brown cat shape,
+// `heavy-character` a Shiba, whose round divides and whose pile is the Shiba
+// again (D-20261126-037). The real HeavyTeamRowView, in the skin of
+// `-paritySkin` (black for dark, pulsatrix-light for light). Synthetic words only.
 import SwiftUI
 #if DEBUG
 import CompanionCore
@@ -111,11 +111,33 @@ struct HeavyTeamGallery: View {
             phase: "done", startedAt: begin, thoughtEndedAt: now, updatedAt: now, agents: experts, rounds: rounds,
             outcome: "decided", disagreements: ["who owns the data centre cutover", "export the rule base first"], leader: decidedLeader
         )
+        let refused = HeavyTeamLine(
+            phase: "done", startedAt: begin, thoughtEndedAt: now, updatedAt: now,
+            agents: Array(merged.agents.prefix(3)).map { agent in
+                var next = agent
+                next.engineLabel = "OpenRouter"
+                next.modelLabel = "Nemotron 3 Ultra"
+                return next
+            },
+            rounds: [
+                .init(n: 1, kind: "propose", startedAt: begin, endedAt: begin + 12_000),
+                .init(n: 2, kind: "critique", startedAt: begin + 12_000, endedAt: now, agreed: true),
+            ],
+            outcome: "agreed",
+            refusals: [.init(n: 2, persona: "Security", engineLabel: "OpenRouter", modelLabel: "Qwen3-Coder", cause: "access", status: 403,
+                             detail: "This model is not available on your plan",
+                             replacedBy: .init(engineLabel: "OpenRouter", modelLabel: "Nemotron 3 Ultra"))],
+            leader: .init(engineLabel: "OpenRouter", modelLabel: "Nemotron 3 Ultra", steps: [
+                .init(kind: "planned", at: begin + 2_000), .init(kind: "sent", at: begin + 2_000), .init(kind: "processing", at: begin + 2_000),
+                .init(kind: "agreed", at: now, round: 2), .init(kind: "writing", at: now),
+            ])
+        )
         return [
             ("Propose · the bot divides into its experts · Auto chose Heavy", propose, true),
             ("Critique · the pile of its avatars, the one speaking at work", critique, true),
             ("Agreement · the leader writes the plan", merged, true),
             ("After · the leader decided", decided, false),
+            ("After · a seat refused, its expert went on", refused, false),
         ]
     }
 

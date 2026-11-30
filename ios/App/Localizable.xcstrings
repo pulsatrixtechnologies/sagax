@@ -2,6 +2,150 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "this account may not use it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this account may not use it"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ce compte n'y a pas accès"
+          }
+        }
+      }
+    },
+    "the account is out of credits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the account is out of credits"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le compte n'a plus de crédits"
+          }
+        }
+      }
+    },
+    "the account reached a limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the account reached a limit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le compte a atteint une limite"
+          }
+        }
+      }
+    },
+    "the provider does not offer this model": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the provider does not offer this model"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le fournisseur n'offre pas ce modèle"
+          }
+        }
+      }
+    },
+    "the provider is not answering": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the provider is not answering"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le fournisseur ne répond pas"
+          }
+        }
+      }
+    },
+    "no answer in time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no answer in time"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pas de réponse à temps"
+          }
+        }
+      }
+    },
+    "the engine stopped with an error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the engine stopped with an error"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le moteur s'est arrêté sur une erreur"
+          }
+        }
+      }
+    },
+    "%@ on %@ refused: %@%@. %@ went on with %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ on %2$@ refused: %3$@%4$@. %5$@ went on with %6$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sur %2$@ a refusé : %3$@%4$@. %5$@ a continué avec %6$@."
+          }
+        }
+      }
+    },
+    "%@ on %@ refused: %@%@. No other model was free, so %@ left the team.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ on %2$@ refused: %3$@%4$@. No other model was free, so %5$@ left the team."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sur %2$@ a refusé : %3$@%4$@. Aucun autre modèle n'était libre : %5$@ a quitté l'équipe."
+          }
+        }
+      }
+    },
     "Fast": {
       "localizations": {
         "en": {

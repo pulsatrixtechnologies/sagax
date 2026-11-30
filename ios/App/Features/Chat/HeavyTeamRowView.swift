@@ -10,7 +10,9 @@
 // own avatar again, alive while the run goes with the one speaking at work; an
 // expert that failed stays dimmed. While its leader picks the team the row
 // shows the bot itself. Beside the drawing "Experts thinking · round 2 of 5 ·
-// 6s" and a live line per expert, then the leader's step. After: "Thought for
+// 6s"; under it a sentence per seat that refused (M-20261123-040), then a
+// live line per expert and the leader's step, set off by a hairline on their
+// left as the desktop's preview is. After: "Thought for
 // 8s · agreed in round 2" (or the leader decided), which opens the Thoughts
 // sheet. Auto's choice of Heavy reads in one line above. The state is the
 // server's (CompanionCore HeavyTeamLine), and the division's motion is the
@@ -47,10 +49,44 @@ private func leaderStepText(_ step: HeavyTeamLine.LeaderStep) -> String {
     }
 }
 
+/// "Expert 2 · Security": an expert's name in the preview, the refusals and Thoughts (the desktop's expertName).
+private func expertName(n: Int, persona: String?) -> String {
+    if let persona { return String(localized: "Expert \(n) · \(persona)") }
+    return String(localized: "Expert \(n)")
+}
+
+/// Why a seat gave no answer, in the person's words (the desktop's heavyCauseText, M-20261123-040).
+private func heavyCauseText(_ cause: String) -> String {
+    switch cause {
+    case "access": return String(localized: "this account may not use it")
+    case "credits": return String(localized: "the account is out of credits")
+    case "limit": return String(localized: "the account reached a limit")
+    case "model": return String(localized: "the provider does not offer this model")
+    case "unavailable": return String(localized: "the provider is not answering")
+    case "timeout": return String(localized: "no answer in time")
+    default: return String(localized: "the engine stopped with an error")
+    }
+}
+
+/// One sentence per seat that refused: which model on which engine, the real
+/// cause with the provider's status, and what became of its expert (the
+/// desktop's refusalText).
+private func refusalText(_ refusal: HeavyTeamLine.Refusal) -> String {
+    let cause = heavyCauseText(refusal.cause)
+    let code = refusal.status.map { " (HTTP \($0))" } ?? ""
+    let expert = expertName(n: refusal.n, persona: refusal.persona)
+    if let replacement = refusal.replacedBy {
+        return String(localized: "\(refusal.modelLabel) on \(refusal.engineLabel) refused: \(cause)\(code). \(expert) went on with \(replacement.modelLabel).")
+    }
+    return String(localized: "\(refusal.modelLabel) on \(refusal.engineLabel) refused: \(cause)\(code). No other model was free, so \(expert) left the team.")
+}
+
 /// A Heavy run's own avatar size in the row (the desktop's 22 px, the phone's 18 pt).
 private let heavyAvatarSize: CGFloat = 18
 /// A failed expert, dimmed (the desktop's HEAVY_FAILED_OPACITY).
-private let heavyFailedOpacity = 0.45
+private let heavyFailedOpacity = HeavyDivisionPaint.failedOpacity
+/// The ring that cuts an expert of the pile out of the one before it (the desktop's `ring-2`).
+private let heavyPileRing = CGFloat(HeavyDivisionPaint.ring)
 
 /// What the row's leading edge draws (the desktop's ExpertsDivision): the bot
 /// while its leader picks the team, then its mascot dividing into one cell per
@@ -157,12 +193,17 @@ private struct ExpertsDivisionView: View {
 
     /// The experts, overlapping: the bot's own avatar once per expert, alive
     /// while the run goes with the one speaking at work, a failed one dimmed
-    /// (the desktop's AgentAvatars).
+    /// (the desktop's AgentAvatars). Each sits on a disc of the transcript's
+    /// ground two points wider than itself (`rounded-full bg-app ring-2
+    /// ring-app`), which cuts it out of the one before it, as the division's
+    /// cells are cut; a failed one's disc stays whole.
     private var expertPile: some View {
-        HStack(spacing: -6) {
+        // the step the division's cells end at (the desktop's `-ml-1.5` of 22: 16/22 of the size), so the swap never moves them
+        HStack(spacing: CGFloat(divisionGeometry(Double(heavyAvatarSize)).stack) - heavyAvatarSize) {
             ForEach(Array(line.agents.enumerated()), id: \.offset) { _, expert in
                 ExpertAvatarView(chat: chat, size: heavyAvatarSize, working: running && expert.speaking == true, animated: running)
                     .opacity(expert.status == "failed" ? heavyFailedOpacity : 1)
+                    .background(Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing))
                     .accessibilityIdentifier("heavy-expert-avatar-\(expert.n)")
             }
         }
@@ -206,21 +247,41 @@ struct HeavyTeamRowView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(Text("Open the Thoughts panel"))
                 .accessibilityIdentifier("heavy-open")
-                if working {
-                    ForEach(line.agents, id: \.n) { expert in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(name(expert)).foregroundStyle(expert.speaking == true ? Theme.textPrimary : Theme.textSecondary).lineLimit(1).frame(width: 128, alignment: .leading)
-                            Text(preview(expert)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                // M-20261123-040: the seats that refused, one sentence each (the desktop's data-heavy-refusals)
+                if let refusals = line.refusals, !refusals.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(refusals.enumerated()), id: \.offset) { _, refusal in
+                            Text(verbatim: refusalText(refusal)).fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.footnote)
-                    }
-                    // the leader's step, under the experts (the desktop's data-heavy-leader)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Leader").foregroundStyle(Theme.textSecondary).lineLimit(1).frame(width: 128, alignment: .leading)
-                        Text(leaderStepText(line.leaderNow)).foregroundStyle(Theme.textTertiary).lineLimit(1)
                     }
                     .font(.footnote)
-                    .accessibilityIdentifier("heavy-leader")
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.leading, 6)
+                    .accessibilityIdentifier("heavy-refusals")
+                }
+                if working {
+                    // the live preview, set off by its hairline on the left (the desktop's `border-l border-hairline/60 pl-3`)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(line.agents, id: \.n) { expert in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(expertName(n: expert.n, persona: expert.persona)).foregroundStyle(expert.speaking == true ? Theme.textPrimary : Theme.textSecondary).lineLimit(1).frame(width: 128, alignment: .leading)
+                                Text(preview(expert)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                            }
+                            .font(.footnote)
+                        }
+                        // the leader's step, under the experts (the desktop's data-heavy-leader)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("Leader").foregroundStyle(Theme.textSecondary).lineLimit(1).frame(width: 128, alignment: .leading)
+                            Text(leaderStepText(line.leaderNow)).foregroundStyle(Theme.textTertiary).lineLimit(1)
+                        }
+                        .font(.footnote)
+                        .accessibilityIdentifier("heavy-leader")
+                    }
+                    .padding(.leading, 12)
+                    .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline.opacity(0.6)).frame(width: 1) }
+                    .padding(.leading, 6)
+                    .padding(.top, 2)
+                    .accessibilityIdentifier("heavy-preview")
                 }
             }
         }
@@ -254,11 +315,6 @@ struct HeavyTeamRowView: View {
         case "big": return String(localized: "Auto chose Heavy: a big task.")
         default: return nil
         }
-    }
-
-    private func name(_ expert: HeavyTeamLine.Expert) -> String {
-        if let persona = expert.persona { return String(localized: "Expert \(expert.n) · \(persona)") }
-        return String(localized: "Expert \(expert.n)")
     }
 
     private func preview(_ expert: HeavyTeamLine.Expert) -> String {
@@ -318,7 +374,7 @@ struct HeavyThoughtsSheet: View {
                     Section(header: HStack(spacing: 6) {
                         ExpertAvatarView(chat: chat, size: 18)
                             .accessibilityIdentifier("heavy-thoughts-avatar-\(expert.n)")
-                        Text(expert.persona.map { String(localized: "Expert \(expert.n) · \($0)") } ?? String(localized: "Expert \(expert.n)"))
+                        Text(expertName(n: expert.n, persona: expert.persona))
                             .lineLimit(1)
                             .layoutPriority(1)
                         Text(verbatim: expert.modelLabel).foregroundStyle(Theme.textSecondary).lineLimit(1)

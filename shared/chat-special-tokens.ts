@@ -5,10 +5,18 @@
 // tokens are never words a person reads, so they leave the start and the end
 // of a reply. One quoted in the middle of a sentence stays as written.
 
-/** End of turn markers a local server is asked to stop on (`stop`), so the
- * model's own end marker ends the reply instead of being written as text
- * when the server's chat template does not know it. Only pipe tokens: a bare
- * `</s>` can be real text (HTML strikethrough). */
+/** End of turn markers that end a local model's reply, so the model's own end
+ * marker ends it instead of being written as text when the server's chat
+ * template does not know it. Only pipe tokens: a bare `</s>` can be real text
+ * (HTML strikethrough).
+ *
+ * The chat completions contract carries at most four `stop` strings (a fifth
+ * is refused: "stop must be up to four strings", #5932), so the order counts:
+ * the first four go to the server as `stop` (the end of turn of the observed
+ * `<|eos|>` case, ChatML, Llama 3, and the GPT-style end of text); the others
+ * end the reply on the received text (openai-chat-completion.ts). `<|end|>`
+ * (Phi) is usually followed by `<|endoftext|>`, and `<|im_start|>` (ChatML's
+ * next turn) by `<|im_end|>` before it, both on the wire. */
 export const CHAT_STOP_SEQUENCES: readonly string[] = ["<|eos|>", "<|im_end|>", "<|eot_id|>", "<|endoftext|>", "<|end|>", "<|im_start|>"];
 
 /** `<|eos|>`, `<|im_end|>`, `<|eot_id|>`, `<|END_OF_TURN_TOKEN|>`... */
@@ -33,9 +41,41 @@ function stripLeading(text: string): string {
   return text.replace(LEADING, "");
 }
 
+/** Where the first stop marker begins, past the reply's leading tokens when
+ * it has not started (a `<|im_start|>assistant` header opens a reply, it does
+ * not end it); -1 if none. */
+function stopIndex(text: string, stops: readonly string[], started: boolean): number {
+  if (!stops.length) return -1;
+  const from = started ? 0 : text.length - stripLeading(text).length;
+  let at = -1;
+  for (const stop of stops) {
+    const index = text.indexOf(stop, from);
+    if (index !== -1 && (at === -1 || index < at)) at = index;
+  }
+  return at;
+}
+
+/** Where the text's tail that could still become a stop marker begins; the
+ * text's length if none. */
+function stopPrefix(text: string, stops: readonly string[]): number {
+  let start = text.length;
+  for (const stop of stops) {
+    for (let size = Math.min(stop.length - 1, text.length); size > 0; size--) {
+      if (stop.startsWith(text.slice(text.length - size))) {
+        start = Math.min(start, text.length - size);
+        break;
+      }
+    }
+  }
+  return start;
+}
+
 /** A whole reply without the control tokens at its start and end; a reply
- * that is nothing but tokens comes back empty. */
-export function stripChatSpecialTokens(text: string): string {
+ * that is nothing but tokens comes back empty. A stop marker (`stops`) ends
+ * the reply where it shows, as a server's `stop` would. */
+export function stripChatSpecialTokens(text: string, stops: readonly string[] = []): string {
+  const stop = stopIndex(text, stops, false);
+  if (stop !== -1) return stripChatSpecialTokens(text.slice(0, stop)).trimEnd();
   if (!text.includes("<")) return text;
   const lead = stripLeading(text);
   const out = lead.replace(TRAILING, "");
@@ -61,18 +101,37 @@ function heldTail(text: string): number {
  * The same cleaning on a stream: a token split across deltas never shows, and
  * one at the end is dropped. A token (and the spaces around it) is held until
  * the next words arrive; then it was part of the sentence and is let through.
+ * A stop marker (`stops`) ends the stream: nothing after it shows.
  */
 export class ChatSpecialTokenStream {
   private held = "";
   private started = false;
+  private ended = false;
+  private readonly stops: readonly string[];
+
+  constructor(stops: readonly string[] = []) {
+    this.stops = stops;
+  }
+
+  /** A stop marker showed: the reply ended there. */
+  get stopped(): boolean {
+    return this.ended;
+  }
 
   feed(delta: string): string {
+    if (this.ended) return "";
     const text = this.held + delta;
     if (!this.started && ROLE_PENDING.test(text)) {
       this.held = text;
       return "";
     }
-    const cut = heldTail(text);
+    const stop = stopIndex(text, this.stops, this.started);
+    if (stop !== -1) {
+      this.ended = true;
+      this.held = "";
+      return this.release(text.slice(0, stop).replace(TRAILING, "").trimEnd());
+    }
+    const cut = Math.min(heldTail(text), stopPrefix(text, this.stops));
     this.held = text.slice(cut);
     return this.release(text.slice(0, cut));
   }

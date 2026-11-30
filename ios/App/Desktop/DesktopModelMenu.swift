@@ -108,7 +108,7 @@ struct DesktopModelMenu: View {
                 ) {
                     cascadeRow(
                         icon: .slidersHorizontal,
-                        title: Text("Custom"),
+                        title: Text("model.mode.custom.name"),
                         trailing: pinnedLabel.map { Text(verbatim: $0) },
                         checked: pinned,
                         chevron: true

@@ -25,7 +25,7 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         let modes = try member(sheet, from: "private var modes: some View {")
         XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Effort opens as a nested menu")
         XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "Custom opens as a nested menu")
-        XCTAssertTrue(modes.contains("Text(\"Custom\")") || modes.contains("\"Custom\""), "Custom row, not All models")
+        XCTAssertTrue(modes.contains("Text(\"model.mode.custom.name\")"), "Custom row, not All models, and it reads the desktop's own key")
         XCTAssertTrue(modes.contains("Text(\"Effort\")") || modes.contains("\"Effort\""), "Effort, one name")
         XCTAssertFalse(modes.contains("Text(\"All models\")"), "no All models row on the modes root")
         XCTAssertFalse(modes.contains("Text(\"Reasoning\")"), "no Reasoning label on the modes root")
@@ -53,7 +53,7 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         let modes = try member(desktop, from: "private var modesPage: some View {")
         XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Effort opens as a nested menu")
         XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "Custom opens as a nested menu")
-        XCTAssertTrue(modes.contains("Text(\"Custom\")") || modes.contains("\"Custom\""), "Custom row, not All models")
+        XCTAssertTrue(modes.contains("Text(\"model.mode.custom.name\")"), "iPad Custom row reads the desktop's own key too")
         XCTAssertTrue(modes.contains("Text(\"Effort\")") || modes.contains("\"Effort\""), "Effort, one name")
         XCTAssertFalse(modes.contains("Text(\"All models\")"), "no All models row on the root")
         XCTAssertFalse(modes.contains("Text(\"Providers\")"), "no Providers footer")
@@ -100,9 +100,13 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(shell.contains("-model-menu-open"), "iPad uses the same argument")
         XCTAssertTrue(shell.contains("modelPickerOpen = true"), "the 280 pt menu opens")
         let catalog = try source("App/Localizable.xcstrings")
-        let key = try XCTUnwrap(catalog.range(of: "\"Custom\": {"))
-        let window = catalog[key.lowerBound...].prefix(420)
-        XCTAssertTrue(window.contains("\"value\": \"Personnalisé\""), "Custom in French is Personnalisé, not Sur mesure")
-        XCTAssertFalse(String(window).contains("Sur mesure"))
+        // The mode row carries the desktop's own words, French included
+        // (ios/parity/desktop-wording.json, checked by src/components/ios-desktop-wording.test.ts).
+        let modeKey = try XCTUnwrap(catalog.range(of: "\"model.mode.custom.name\": {"))
+        XCTAssertTrue(String(catalog[modeKey.lowerBound...].prefix(460)).contains("\"value\": \"Custom\""),
+                      "the mode row says what model.mode.custom.name says, French included")
+        let shared = try XCTUnwrap(catalog.range(of: "\n    \"Custom\": {\n"))
+        XCTAssertTrue(String(catalog[shared.lowerBound...].prefix(460)).contains("\"value\": \"Sur mesure\""),
+                      "the bot wizard's Custom keeps its own French word")
     }
 }

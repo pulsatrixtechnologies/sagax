@@ -218,7 +218,7 @@ struct ModelMenuSheet: View {
                     }
                 ) {
                     HStack(spacing: 0) {
-                        Text("Custom").foregroundStyle(Theme.textPrimary)
+                        Text("model.mode.custom.name").foregroundStyle(Theme.textPrimary)
                         Spacer(minLength: 4)
                         if let pinnedLabel {
                             Text(verbatim: pinnedLabel).font(.footnote).foregroundStyle(Theme.textSecondary)

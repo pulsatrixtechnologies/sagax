@@ -34,6 +34,7 @@
   "Models": "settings.section.models",
   "Bot models": "botModels.title",
   "Effort": "model.effort",
+  "model.mode.custom.name": "model.mode.custom.name",
   "Who speaks and who listens": "voiceProviders.title",
   "Speech to text": "voiceProviders.stt",
   "System default": "settings.microphone.default",

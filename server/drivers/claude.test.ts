@@ -4889,6 +4889,19 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
   }, 20_000);
 
+  it.skipIf(process.platform === "win32")("names the signal when the CLI dies after streaming, and never sends the turn again (port de OpenMausBot #6270)", async () => {
+    await create("signal-after-delta");
+    const turn = await instance.adapter.sendTurn({ threadId: "t-signaled", text: "go" });
+    const done = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turn.turnId);
+    expect(done).toMatchObject({ ok: false, stopReason: "exit_before_result" });
+    // no exit code ever came back: the line names the signal, not "null",
+    // and the classification reads the CLI's own words, not our own line
+    expect(recorder.events).toContainEqual(expect.objectContaining({
+      type: "runtime.error", turnId: turn.turnId, message: "claude exited SIGTERM before result",
+    }));
+    expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
+  }, 20_000);
+
   it("never retries after assistant text already streamed (duplicate-text hazard)", async () => {
     process.env.FAKE_CLAUDE_TRANSIENTS = "9";
     process.env.FAKE_CLAUDE_PARTIAL_FAILS = "1";

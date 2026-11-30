@@ -69,7 +69,9 @@ export type ClaudeTurnCtx = SendTurnDeps & {
   noteCostState: (total: unknown, modelUsage: unknown, usage: { input: number; cacheRead: number; cacheWrite: number; output: number }) => void;
   currentTurnId: () => string;
   handleLine: (line: string) => void;
-  finalizeClose: (code: number | null) => Promise<void>;
+  /** The child's own exit report: a code, or the signal that killed it when
+   * no code came back (port de OpenMausBot #6270). */
+  finalizeClose: (code: number | null, signal: NodeJS.Signals | null) => Promise<void>;
   sendTurn: (turn: SendTurnInput, logicalTurnId?: string) => Promise<ClaudeTurnEarly>;
   authRecovery: any;
   /** A warm that kept a live process: it waits for that process's init once

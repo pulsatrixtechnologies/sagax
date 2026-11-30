@@ -136,6 +136,11 @@ const settle = (
   // update, it needs a fresh process next time (port de OpenMausBot #2867).
   if (stopReason === "update_required" || stopReason === "auth_required") {
     closeSession(threadId, stopReason === "auth_required" ? "authentication required" : "update required");
+  } else if (session.customMcpFailed?.length) {
+    // A server of the person's own that this process could not connect:
+    // its tools stay out for the life of the process, so keeping it warm
+    // is what strands them (port de OpenMausBot #4386).
+    closeSession(threadId, "an MCP server did not connect");
   }
   // `total` is the CLI's running total for this process; the harness
   // books turn.completed.cost as this turn's own spend

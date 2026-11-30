@@ -140,10 +140,15 @@ export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {
     wrap(groupId: string, item: ReactElement): ReactElement {
       const on = latest.current.enabled && Boolean(listOf(groupId));
       const place = on && drop?.groupId === groupId ? drop.place : null;
+      // The room's own control (the row button in Sidebar) owns the
+      // data-sidebar-group-row identity: it is what carries aria-current for
+      // the conversation on screen, what a click selects, and what a keyboard
+      // move focuses back. Repeating the attribute on this wrapper would make
+      // `querySelector` answer with the wrapper, a plain div that takes
+      // neither the click nor the focus.
       return (
         <div
           key={groupId}
-          data-sidebar-group-row={groupId}
           className={cn(
             "relative flex flex-col [gap:inherit]",
             place === "before" && "before:absolute before:inset-x-2 before:top-0 before:h-0.5 before:rounded-full before:bg-accent",

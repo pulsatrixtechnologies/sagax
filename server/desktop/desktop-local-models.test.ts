@@ -400,6 +400,32 @@ describe("desktop local models", () => {
     expect(bridge.calls.length).toBe(before);
   });
 
+  it("keeps image and voice models out of the picker, and a bot's model stays runnable", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const models = ["demo-flash", "demo-image", "demo-voice", "plain"];
+    const details = [
+      { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages"] },
+      { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"], ready: true },
+      { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+    ];
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models, details }] }).ok).toBe(true);
+    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["Demo Flash", "plain"]);
+    expect(service.read(owner).published[0]?.models).toEqual(["demo-flash", "plain"]);
+    const image = injectHostId(owner, "desk8002");
+    expect(service.available(owner, `${image}::demo-image`)).toBe(true);
+    // a desktop older than details publishes ids only: unchanged
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models }] }).ok).toBe(true);
+    expect(service.modelsFor(owner)).toHaveLength(4);
+  });
+
+  it("holds the desktop's capability list equal to the shared one", async () => {
+    const { LOCAL_MODEL_CAPABILITIES: desktop } = await import("../../electron/local-models.mjs");
+    const { LOCAL_MODEL_CAPABILITIES: shared } = await import("../../shared/local-model-engines.ts");
+    expect([...desktop].sort()).toEqual(Object.values(shared).flat().sort());
+  });
+
   it("labels the DwarfStar catalog by name and keeps its context window", async () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";

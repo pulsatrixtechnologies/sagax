@@ -282,6 +282,22 @@ describe("mergeLocalInject", () => {
     expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:8002/v1");
   });
 
+  it("lists chat models of a gateway only, and keeps a model that announces nothing", async () => {
+    const catalog = await mergeLocalInject(
+      { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => String(url) === "http://127.0.0.1:8002/v1/models"
+        ? new Response(JSON.stringify({ data: [
+          { id: "demo-flash", capabilities: ["chat.completions"] },
+          { id: "demo-image", capabilities: ["images.generations"] },
+          { id: "demo-voice", capabilities: ["audio.speech"] },
+          { id: "plain" },
+        ] }), { status: 200 })
+        : new Response("nope", { status: 500 }),
+    );
+    expect(catalog.options.filter((option) => option.local).map((option) => option.id)).toEqual(["dwarfstar::demo-flash", "dwarfstar::plain"]);
+  });
+
   it("reads a server's model names and context windows from /v1/models", () => {
     const facts = modelFactsFromPayload({ data: [
       { id: "a", name: "Model A", context_length: 32768 },

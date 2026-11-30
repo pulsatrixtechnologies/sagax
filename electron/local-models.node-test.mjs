@@ -49,6 +49,24 @@ const ds4Row = id => ({
 });
 const DS4_MODELS = { object: "list", data: [ds4Row("qwen3.8-flash-next"), ds4Row("qwen3.8-flash-next-chat"), { id: "nomic-embed-text", name: "Embed" }] };
 
+const GATEWAY_MODELS = { object: "list", data: [
+  { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages", "future.thing"], ready: true },
+  { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"], ready: false },
+  { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions", 7] },
+  { id: "plain" },
+] };
+
+test("a gateway's capabilities and ready flag are kept, unknown strings dropped", () => {
+  assert.deepEqual(modelDetailsFromPayload(GATEWAY_MODELS), [
+    { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages"], ready: true },
+    { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"], ready: false },
+    { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+    { id: "plain" },
+  ]);
+  const many = { data: [{ id: "m", capabilities: Array.from({ length: 20 }, () => "messages") }] };
+  assert.deepEqual(modelDetailsFromPayload(many)[0].capabilities, ["messages"]);
+});
+
 test("the DwarfStar /v1/models shape yields ids, names and context windows", async () => {
   assert.deepEqual(modelIdsFromPayload(DS4_MODELS), ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
   assert.deepEqual(modelDetailsFromPayload(DS4_MODELS), [

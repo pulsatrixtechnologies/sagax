@@ -56,6 +56,36 @@ export function isDesktopModelId(id: string | null | undefined): boolean {
   return sep > 0 && /^desk[a-z0-9]{3,24}$/.test(id.slice(0, sep));
 }
 
+/** What a local server announces per model (`capabilities` on /v1/models),
+ * by use. Keep in step with LOCAL_MODEL_CAPABILITIES in electron/local-models.mjs
+ * (a test holds the two lists equal). */
+export const LOCAL_MODEL_CAPABILITIES = {
+  chat: ["chat.completions", "messages", "completions", "responses"],
+  images: ["images.generations"],
+  speech: ["audio.speech"],
+  transcription: ["audio.transcriptions"],
+} as const;
+
+export type LocalModelUse = keyof typeof LOCAL_MODEL_CAPABILITIES;
+
+/** The uses a /v1/models record announces. Unknown strings are ignored. */
+export function localModelUses(record: unknown): LocalModelUse[] {
+  const raw = record && typeof record === "object" ? (record as { capabilities?: unknown }).capabilities : undefined;
+  if (!Array.isArray(raw)) return [];
+  const uses: LocalModelUse[] = [];
+  for (const use of Object.keys(LOCAL_MODEL_CAPABILITIES) as LocalModelUse[]) {
+    if (raw.some((item) => typeof item === "string" && (LOCAL_MODEL_CAPABILITIES[use] as readonly string[]).includes(item))) uses.push(use);
+  }
+  return uses;
+}
+
+/** True for a model that talks: it announces a chat capability, or announces
+ * no capability we know (a server that says nothing stays as it was). */
+export function chatCapable(record: unknown): boolean {
+  const uses = localModelUses(record);
+  return uses.length === 0 || uses.includes("chat");
+}
+
 export interface LocalModelFacts {
   id: string;
   /** The server's display name (DwarfStar's `name`), when it has one. */

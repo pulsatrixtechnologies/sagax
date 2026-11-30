@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
-import { localModelLabels, localModelUnavailable, withServerHints } from "../../shared/local-model-engines.ts";
+import { chatCapable, localModelLabels, localModelUnavailable, withServerHints } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { personForDesktopGrant } from "./desktop-model-grant.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge.ts";
@@ -66,7 +66,7 @@ interface PublishedEndpoint {
   /** The desktop's probe saw /v1/messages answer on this server (Claude Code can run it). */
   anthropic?: boolean;
   /** Display name and context window per model id, when the server reports them. */
-  details?: Record<string, { name?: string; contextWindow?: number }>;
+  details?: Record<string, { name?: string; contextWindow?: number; capabilities?: string[]; ready?: boolean }>;
 }
 
 interface BridgeClient {
@@ -122,14 +122,27 @@ function parseDetails(value: unknown, models: readonly string[]): PublishedEndpo
   for (const item of value) {
     if (!item || typeof item !== "object" || Array.isArray(item)) return null;
     const row = item as Record<string, unknown>;
-    if (Object.keys(row).some((name) => name !== "id" && name !== "name" && name !== "contextLength")) return null;
+    if (Object.keys(row).some((name) => name !== "id" && name !== "name" && name !== "contextLength" && name !== "capabilities" && name !== "ready")) return null;
     if (typeof row.id !== "string" || !models.includes(row.id)) continue;
     const name = cleanLabel(row.name, "");
     const raw = row.contextLength;
     const contextWindow = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
-    out[row.id] = { ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}) };
+    const capabilities = Array.isArray(row.capabilities)
+      ? [...new Set(row.capabilities.filter((item): item is string => typeof item === "string" && item.length <= 40))].slice(0, 8)
+      : [];
+    out[row.id] = {
+      ...(name && name !== row.id ? { name } : {}),
+      ...(contextWindow ? { contextWindow } : {}),
+      ...(capabilities.length ? { capabilities } : {}),
+      ...(typeof row.ready === "boolean" ? { ready: row.ready } : {}),
+    };
   }
   return out;
+}
+
+/** Models of one published server that talk (a model with no announced use stays). */
+function chatModels(endpoint: PublishedEndpoint): string[] {
+  return endpoint.models.filter((model) => chatCapable(endpoint.details?.[model]));
 }
 
 /** Validate the optional per-endpoint probe list a desktop publishes for the
@@ -329,7 +342,7 @@ export class DesktopLocalModels {
       share: settings.share,
       shareWith: { people: [...settings.shareWith.people], teams: [...settings.shareWith.teams] },
       endpoints: settings.endpoints.map((row) => ({ ...row })),
-      published: (pub?.endpoints ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)),
+      published: (pub?.endpoints ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row, models: chatModels(row) })),
       probes: (probes ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row })),
       connected: key ? this.bridges.connected(key) : false,
     };
@@ -442,8 +455,9 @@ export class DesktopLocalModels {
         if (!settings.endpoints.some((row) => row.id === endpoint.id)) continue;
         const hostId = injectHostId(owner, endpoint.id);
         if (!hostId || !this.hostMeta.has(hostId)) continue;
-        const labels = localModelLabels(endpoint.models.map((model) => ({ id: model, ...(endpoint.details?.[model]?.name ? { name: endpoint.details[model]!.name } : {}) })));
-        for (const model of endpoint.models) {
+        const chat = chatModels(endpoint);
+        const labels = localModelLabels(chat.map((model) => ({ id: model, ...(endpoint.details?.[model]?.name ? { name: endpoint.details[model]!.name } : {}) })));
+        for (const model of chat) {
           const contextWindow = endpoint.details?.[model]?.contextWindow;
           mine.push({ id: encodeInjectId(hostId, model), host: hostId, model, label: labels.get(model) ?? model, serverLabel: endpoint.label || computer, ...(sharedBy ? { sharedBy } : {}), ...(endpoint.anthropic ? { anthropic: true } : {}), ...(contextWindow ? { contextWindow } : {}) });
         }

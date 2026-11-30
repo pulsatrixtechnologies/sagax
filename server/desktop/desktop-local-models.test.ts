@@ -413,11 +413,17 @@ describe("desktop local models", () => {
     expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models, details }] }).ok).toBe(true);
     expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["Demo Flash", "plain"]);
     expect(service.read(owner).published[0]?.models).toEqual(["demo-flash", "plain"]);
+    // #5742: what the server announces, from the details already kept
+    expect(service.read(owner).published[0]?.uses).toEqual(["chat", "images", "speech", "transcription", "call"]);
     const image = injectHostId(owner, "desk8002");
     expect(service.available(owner, `${image}::demo-image`)).toBe(true);
-    // a desktop older than details publishes ids only: unchanged
+    // a desktop older than details publishes ids only: unchanged, it chats
     expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models }] }).ok).toBe(true);
     expect(service.modelsFor(owner)).toHaveLength(4);
+    expect(service.read(owner).published[0]?.uses).toEqual(["chat"]);
+    // a server that only makes images: no chat model, it says so
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models: ["demo-image"], details: [details[1]] }] }).ok).toBe(true);
+    expect(service.read(owner).published[0]).toMatchObject({ models: [], uses: ["images"] });
   });
 
   it("holds the desktop's capability list equal to the shared one", async () => {

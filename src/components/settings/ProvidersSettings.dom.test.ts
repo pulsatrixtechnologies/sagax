@@ -336,6 +336,14 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(server.textContent).toContain("oMLX");
     expect(server.textContent).not.toContain("127.0.0.1");
   });
+
+  it("says what this computer offers besides its models, never calls yet (#5742)", async () => {
+    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:8000/v1" }],
+      published: [{ id: "e1", label: "", models: ["demo-flash"], uses: ["chat", "images", "speech", "transcription", "call"] }], probes: [] };
+    await render();
+    const computer = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(computer.querySelector("[data-provider-summary]")!.textContent).toBe("1 model on this computer · Images · Voice · Listening");
+  });
 });
 
 describe("Add a provider (#4329 B2): one list, then one step", () => {

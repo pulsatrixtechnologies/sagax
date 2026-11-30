@@ -17490,6 +17490,7 @@
       "providers.state.available": "0303e182467081801f8b614862519a3b174c0ae84ff08b70e7d126080c3f4b95",
       "providers.brings.voice": "87bf2bc08589f0bd4a078db145c34ad5e14b8fda53c3ae65b78601294913df95",
       "providers.brings.images": "be7e2f20129365c2899b2c11bfc465541e61b1858f45bf0248cf99b9271bc707",
+      "providers.brings.transcription": "49c4605816cfbf30455bf95871bcd0ff7c634d728b9d34a85d1ec9f75235d1d4",
       "providers.brings.modelOne": "e6657fce6089de1af5a5ca09020b1ad52b5d132c28416fc8afe077e640bacac4",
       "providers.brings.models": "89351e9fa364e0de75011e163f8b5e43997ca843289e30d0ad57d7b14641fb66",
       "providers.copyId": "f71314102d8b16dbe8b70268d59cbba67f61d5c6cbf978e8454851508da90304",

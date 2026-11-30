@@ -27,7 +27,7 @@ import { PERSONAL_PROVIDER_NAMES, type ProviderAccountsView, type PersonalProvid
 import { myTurnsReady } from "../../shared/org-engine-readiness";
 import { keyProvidersOfDriver } from "../../shared/harness-matrix";
 import { isToolName } from "../../shared/model-accounts";
-import { compareProviders, COMPUTER_PROVIDER_ID, COMPUTER_PROVIDER_LABEL, providerOfInstance, vendorLabel, vendorOfEngineName } from "../../shared/model-provider";
+import { announcedUses, compareProviders, COMPUTER_PROVIDER_ID, COMPUTER_PROVIDER_LABEL, joinUses, providerOfInstance, vendorLabel, vendorOfEngineName, vendorUses, type ProviderUse } from "../../shared/model-provider";
 
 /** Who pays: the person, the organization, or nobody (a model of this computer). */
 export type ProviderPayer = "me" | "org" | "computer";
@@ -37,6 +37,13 @@ export type ProviderKeyWhere = "perspicax" | "server" | "session" | "none";
  * "To connect", and Add a provider). */
 export type ProviderState = "connected" | "reconnect" | "keyMissing" | "adminOff" | "offline" | "available";
 export type ProviderKind = "account" | "key" | "server" | "local";
+/** What a row does besides chat (its models say chat). */
+export type RowUse = Exclude<ProviderUse, "chat">;
+
+/** The uses a row says, chat left to its models. */
+export function rowUses(uses: readonly ProviderUse[] | undefined): RowUse[] {
+  return (uses ?? []).filter((use): use is RowUse => use !== "chat");
+}
 
 export interface ProviderRow {
   /** Stable, for tests and "Copy the identifier"; never shown. */
@@ -48,8 +55,10 @@ export interface ProviderRow {
   state: ProviderState;
   /** The engines this row serves (their detail opens in the row). */
   instanceIds: string[];
-  /** What else it brings: voice, images, models of a server. */
-  brings: Array<"voice" | "images" | { models: number }>;
+  /** What it brings: the models of a server or this computer, and what it
+   * does besides chat (#5742, shared/model-provider.ts): a vendor's by the
+   * way in (PROVIDER_USES), a server's and this computer's as they announce. */
+  brings: Array<RowUse | { models: number }>;
   /** A key of the organization's or server's list (its dialog). */
   keyRow?: KeyRowId;
   /** The person's own voice key (voice-keys.enc). */
@@ -99,7 +108,8 @@ export interface ProviderInput {
   keyName: (id: KeyRowId) => string;
 }
 
-const VOICE_KEY_ROWS: ReadonlySet<KeyRowId> = new Set(["elevenlabs", "fishAudio"]);
+/** The two keys only images read (imageGen.key, the custom image API), until
+ * #5742 lot 8 makes them providers of the list. */
 const IMAGE_KEY_ROWS: ReadonlySet<KeyRowId> = new Set(["openaiImage", "customImage"]);
 const VOICE_KEY_NAMES: Record<PersonalVoiceKeyProvider, KeyRowId> = { elevenlabs: "elevenlabs", fish: "fishAudio", xai: "xai", openai: "openai" };
 
@@ -125,11 +135,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
   // (the server reports presence, never the key): they are managed in
   // Perspicax, so the row has no key form (2026-11-05).
   if (input.manageKeys || input.organization) {
-    for (const id of input.savedKeys) {
-      const row = keyRow(ownPayer, "server", id, input.manageKeys);
-      if (VOICE_KEY_ROWS.has(id)) row.brings.push("voice");
-      if (IMAGE_KEY_ROWS.has(id)) row.brings.push("images");
-    }
+    for (const id of input.savedKeys) keyRow(ownPayer, "server", id, input.manageKeys);
   }
 
   for (const instance of input.instances) {
@@ -139,7 +145,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
       rows.push({
         id: `server:${instance.instanceId}`, kind: "server", name: server.name, payer: ownPayer, keyWhere: server.configured ? "server" : "none",
         state: instance.snapshot.state === "available" ? "connected" : "offline", instanceIds: [instance.instanceId],
-        brings: [{ models: instance.models.options.filter((option) => !option.local).length }], compatServerId: instance.instanceId, manage: input.manageKeys,
+        brings: [{ models: instance.models.options.filter((option) => !option.local).length }, ...serverUses(instance)], compatServerId: instance.instanceId, manage: input.manageKeys,
       });
       continue;
     }
@@ -209,7 +215,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
       const rowId = `voice:${provider}`;
       keyRows.set(rowId, {
         id: rowId, kind: "key", name: input.keyName(VOICE_KEY_NAMES[provider]), payer: "me", keyWhere: "server", state: "connected",
-        instanceIds: [], brings: ["voice"], voiceKey: provider, manage: true,
+        instanceIds: [], brings: [], voiceKey: provider, manage: true,
       });
     }
   }
@@ -218,11 +224,12 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
   const local: ProviderRow[] = [];
   if (input.local) {
     for (const endpoint of input.local.endpoints) {
-      const models = input.local.published.find((row) => row.id === endpoint.id)?.models.length ?? 0;
+      const published = input.local.published.find((row) => row.id === endpoint.id);
+      const models = published?.models.length ?? 0;
       const probe = input.local.probes.find((row) => row.id === endpoint.id)?.status;
       local.push({
         id: `local:${endpoint.id}`, kind: "local", name: endpoint.label || hostOf(endpoint.baseUrl), payer: "computer", keyWhere: "none",
-        state: models > 0 ? "connected" : probe === "needs_key" ? "keyMissing" : "offline", instanceIds: [], brings: [{ models }], localEndpointId: endpoint.id, manage: true,
+        state: models > 0 ? "connected" : probe === "needs_key" ? "keyMissing" : "offline", instanceIds: [], brings: [{ models }, ...rowUses(published?.uses)], localEndpointId: endpoint.id, manage: true,
       });
     }
   }
@@ -272,17 +279,34 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
       if (matching) continue;
       all.push({ id: `personal-key:${key.provider}`, kind: "key", name: PERSONAL_PROVIDER_NAMES[key.provider as keyof typeof PERSONAL_PROVIDER_NAMES] ?? key.provider,
         payer: "me", keyWhere: input.organization ? "perspicax" : "server", state: "connected", instanceIds: [],
-        brings: ["elevenlabs", "fish", "xai", "openai"].includes(key.provider) ? ["voice"] : [], accountProvider: key.provider, manage: true });
+        brings: [], accountProvider: key.provider, manage: true });
     }
     for (const server of input.accounts.servers) {
       const instance = input.instances.find((entry) => entry.providerAccount?.serverId === server.instanceId);
       all.push({ id: `personal-server:${server.instanceId}`, kind: "server", name: server.name, payer: "me",
         keyWhere: input.organization ? "perspicax" : "server", state: instance ? "connected" : "offline", instanceIds: instance ? [instance.instanceId] : [],
-        brings: [{ models: instance?.models.options.length ?? server.models.length }], accountServer: server, manage: true });
+        brings: [{ models: instance?.models.options.length ?? server.models.length }, ...(instance ? serverUses(instance) : [])], accountServer: server, manage: true });
     }
+  }
+  // #5742: what an account or a key does, from the one table (PROVIDER_USES)
+  for (const row of all) {
+    if (row.kind !== "account" && row.kind !== "key") continue;
+    const uses = row.keyRow && IMAGE_KEY_ROWS.has(row.keyRow) ? ["images" as const]
+      : vendorUses(providerGroupKey(row, input.instances), row.kind === "account" ? "account" : "key");
+    row.brings = [...row.brings.filter((item) => typeof item === "object"), ...rowUses(uses)];
   }
   // a key row that serves no engine and brings nothing else stays when it is saved: the person sees it and can remove it
   return [...all.sort((a, b) => order[a.kind] - order[b.kind]), ...off];
+}
+
+/** What a server announces besides chat (#5742, its ModelCatalog `uses`). */
+function serverUses(instance: Pick<InstanceInfo, "models">): RowUse[] {
+  return rowUses(announcedUses(Object.keys(instance.models.uses ?? {}), false));
+}
+
+/** What the rows of one provider do, together, in the list's order. */
+export function groupUses(rows: readonly Pick<ProviderRow, "brings">[]): RowUse[] {
+  return rowUses(joinUses(rows.map((row) => row.brings.filter((item): item is RowUse => typeof item === "string"))));
 }
 
 function hostOf(url: string): string {

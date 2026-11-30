@@ -181,6 +181,25 @@ describe("OpenAICompatDriver", () => {
     expect(ids).toContain("plain");
     expect(ids).not.toContain("demo-image");
     expect(ids).not.toContain("demo-voice");
+    // #5742: they are said by use, beside the chat list
+    expect(inst.models.uses).toEqual({ images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] });
+    await inst.dispose();
+  });
+
+  it("says no use for a server that announces nothing, and its uses even with no chat model (#5742)", async () => {
+    let rows: unknown[] = [{ id: "plain" }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: rows }), { status: 200 })));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "personal-lab", displayName: "Demo lab", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://models.example.test/v1", apiKeyEnv: "TEST_KEY", personal: true }),
+      environment: { TEST_KEY: "fake-key" },
+    });
+    await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toEqual(["plain"]));
+    expect(Object.keys(inst.models)).not.toContain("uses");
+    rows = [{ id: "demo-image", capabilities: ["images.generations"] }];
+    await inst.refreshModels?.();
+    expect(inst.models.uses).toEqual({ images: ["demo-image"] });
+    expect(inst.models.options.map((option) => option.id)).not.toContain("demo-image");
     await inst.dispose();
   });
 

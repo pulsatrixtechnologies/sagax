@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { InstanceInfo } from "@/state/store";
 import type { MyEngine } from "@/lib/perspicax-org";
-import { connectionAction, connectionLabel, pageProviderRows, providerGroupKey, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderInput } from "./provider-rows";
+import { connectionAction, connectionLabel, groupUses, pageProviderRows, providerGroupKey, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderInput } from "./provider-rows";
 import { XAI_GROUP_LABEL } from "../../shared/model-provider";
 
 const instance = (instanceId: string, driverKind: string, access: InstanceInfo["access"], extra: Partial<InstanceInfo> = {}): InstanceInfo => ({
@@ -61,7 +61,9 @@ describe("providerRows", () => {
       accounts: { keys: [{ provider: "openai", last4: "abcd" }, { provider: "fish", last4: "efgh" }, { provider: "compat:lab", last4: "ijkl" }], servers: [server] } }));
     expect(rows.filter((row) => row.accountProvider === "openai")).toHaveLength(1);
     expect(rows.find((row) => row.accountProvider === "openai")).toMatchObject({ manage: true, instanceIds: ["codex"], keyWhere: "perspicax" });
-    expect(rows.find((row) => row.accountProvider === "fish")).toMatchObject({ payer: "me", keyWhere: "perspicax", brings: ["voice"] });
+    // #5742: what a key does comes from the one table (PROVIDER_USES)
+    expect(rows.find((row) => row.accountProvider === "fish")).toMatchObject({ payer: "me", keyWhere: "perspicax", brings: ["speech"] });
+    expect(rows.find((row) => row.accountProvider === "openai")?.brings).toEqual(["images", "speech", "transcription", "call"]);
     expect(rows.filter((row) => row.kind === "server")).toEqual([expect.objectContaining({ accountServer: server, instanceIds: ["personal-lab"], manage: true })]);
   });
   it("solo: a subscription, a key with its engine, a named server, a model of this computer", () => {
@@ -83,9 +85,40 @@ describe("providerRows", () => {
       ["local:e1", "computer", "none", "connected"],
     ]);
     expect(rows.find((row) => row.id === "key:me:server:openai")?.instanceIds).toEqual(["openai-api"]);
-    expect(rows.find((row) => row.id === "key:me:server:elevenlabs")?.brings).toEqual(["voice"]);
+    expect(rows.find((row) => row.id === "key:me:server:elevenlabs")?.brings).toEqual(["speech", "call"]);
+    expect(rows.find((row) => row.id === "key:me:server:openai")?.brings).toEqual(["images", "speech", "transcription", "call"]);
+    // a sign-in that only chats brings nothing more; a server that announces nothing, its models
+    expect(rows.find((row) => row.id === "account:claude")?.brings).toEqual([]);
     expect(rows.find((row) => row.id === "server:compat-azure")?.brings).toEqual([{ models: 2 }]);
     expect(rows.find((row) => row.id === "account:claude")?.claude).toBe(true);
+  });
+
+  it("says what a server and this computer announce besides chat, and what a Grok sign-in does (#5742)", () => {
+    const announced = { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] };
+    const instances = [
+      instance("grok", "grokAgent", "subscription"),
+      instance("compat-lab", "openaiCompat", "custom", { models: { default: "", options: [{ id: "demo-flash", label: "Demo Flash" }], uses: announced } }),
+      instance("personal-lab", "openai-compat", "api", { providerAccount: { serverId: "lab", provider: "compat:lab" }, models: { default: "", options: [], uses: { images: ["demo-image"] } } }),
+    ];
+    const rows = providerRows(base({
+      instances, allInstances: instances,
+      compatServers: [{ instanceId: "compat-lab", name: "Demo lab", configured: false }],
+      accounts: { keys: [], servers: [{ instanceId: "lab", name: "Demo images", url: "https://images.example.test/v1", protocol: "openai", models: [] }] },
+      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Demo gateway" }],
+        published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"], uses: ["chat", "images", "speech", "transcription", "call"] }], probes: [] },
+    }));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get("server:compat-lab")?.brings).toEqual([{ models: 1 }, "images", "speech", "transcription", "call"]);
+    // a server with no chat model still says what it does, with no model
+    expect(byId.get("personal-server:lab")?.brings).toEqual([{ models: 0 }, "images"]);
+    expect(byId.get("local:e1")?.brings).toEqual([{ models: 1 }, "images", "speech", "transcription", "call"]);
+    expect(byId.get("account:grok")?.brings).toEqual(["images", "speech", "transcription", "call"]);
+    // the rows of one provider together, in the list's order, chat left to the models
+    expect(groupUses([byId.get("personal-server:lab")!, byId.get("local:e1")!])).toEqual(["images", "speech", "transcription", "call"]);
+    // an older server publishes no uses: the models alone, as before
+    const older = providerRows(base({ local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Demo gateway" }],
+      published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"] }], probes: [] } }));
+    expect(older.find((row) => row.id === "local:e1")?.brings).toEqual([{ models: 1 }]);
   });
 
   it("organization: the person's own sign-in, their key in Perspicax or on the server, the organization's key", () => {
@@ -106,7 +139,7 @@ describe("providerRows", () => {
     expect(byId.get("account:codex")?.state).toBe("available");
     expect(byId.get("key:me:perspicax:openai")?.instanceIds).toEqual(["codex"]);
     expect(byId.get("key:org:server:xai")).toMatchObject({ payer: "org", manage: false, instanceIds: ["grok"] });
-    expect(byId.get("voice:elevenlabs")).toMatchObject({ payer: "me", keyWhere: "server", brings: ["voice"] });
+    expect(byId.get("voice:elevenlabs")).toMatchObject({ payer: "me", keyWhere: "server", brings: ["speech", "call"] });
   });
 
   it("a key sealed on the server for the person says so", () => {

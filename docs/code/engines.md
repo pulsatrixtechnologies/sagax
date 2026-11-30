@@ -62,6 +62,25 @@ organization server the person's own sign-in decides which accounts are
 connected (`accountConnected`). The phone ports the rule
 (`ios/Sources/CompanionCore/ModelMenu.swift` `namingAccounts`).
 
+The same list says what each provider and connection does (#5742, `uses`:
+`chat`, `images`, `speech`, `transcription`, `call`; `ProviderUse` in
+`shared/model-provider.ts`). A vendor announces nothing, so one table beside
+`VENDOR_LABEL` says it by the way in (`PROVIDER_USES`: the xAI sign-in and
+key, the OpenAI key, ElevenLabs, Fish, the system's voices; a ChatGPT plan or
+any vendor left out only chats). A server announces its models' uses in
+`capabilities` on `/v1/models`: the OpenAI-protocol driver keeps the
+non-chat ids in `ModelCatalog.uses` (never in `options`), and the computer's
+`GET /api/me/local-models` gives `published[].uses` from the details the
+desktop sends. A server that announces both speech and transcription takes
+calls. ElevenLabs and Fish enter the catalog by the person's own key;
+`providersFor(catalog, use)` reads the providers of one use in the list's
+order. Settings > Providers says it on the line of this computer and of a
+server ("1 model on this computer · Images · Voice · Listening") and in a
+key's or a sign-in's Advanced. `uses` is one more field: an older client
+reads past it. Tests: `shared/provider-catalog.test.ts`,
+`shared/model-provider.test.ts` (the table against the voice and image
+adapters), `src/lib/provider-rows.test.ts`.
+
 A read that cannot be made (an access token past its life, which Claude Code
 renews on its next turn; no network; a restart) serves the list that account
 gave last (`accountModelsOrKept`, kept under

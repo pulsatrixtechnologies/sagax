@@ -76,6 +76,29 @@ describe("GET /api/me/providers/catalog (#4329)", () => {
     expect(answer.body.providers[1]!.connections.map((connection) => connection.kind)).toEqual(["botsLink"]);
   });
 
+  it("says what each provider does from the caller's keys and computer, as one more field an older client ignores (#5742)", async () => {
+    const computer = vi.fn(() => ["chat", "images", "speech", "transcription", "call"] as const);
+    const handler = createProviderAccountsRoutes({
+      accounts: { list: vi.fn(async () => ({ keys: [{ provider: "elevenlabs", last4: "abcd" }], servers: [] })) } as never,
+      owner: (auth) => ({ principalId: (auth as unknown as { principal: string }).principal, sub: "sub-a" }),
+      catalog: {
+        instances: async () => [...instances, { instanceId: "pi", driverKind: "piAgent", displayName: "pi", access: "custom", snapshot: { state: "available" }, models: { options: [{ id: "deskabc::demo-flash", label: "Demo Flash", local: true }] } }] as never,
+        computer: (auth) => (auth as unknown as { principal: string }).principal === "person-a" ? [...computer()] : null,
+      },
+    });
+    const answer = await call(handler) as { status: number; body: { providers: Array<{ id: string; label: string; uses?: string[] }> } };
+    expect(answer.status).toBe(200);
+    expect(answer.body.providers.map((provider) => [provider.label, provider.uses])).toEqual([
+      ["OpenAI", ["chat"]],
+      ["ElevenLabs", ["speech", "call"]],
+      ["Home server", ["chat"]],
+      ["This computer", ["chat", "images", "speech", "transcription", "call"]],
+    ]);
+    // the older shape is all there: an older client reads past `uses`
+    const older = JSON.parse(JSON.stringify(answer.body, (key, value: unknown) => (key === "uses" ? undefined : value))) as typeof answer.body;
+    expect(older.providers.every((provider) => Object.keys(provider).sort().join() === "connections,id,kind,label,models,state")).toBe(true);
+  });
+
   it("reads a solo server's catalog without an owner, and keeps refusing a session without a personal identity", async () => {
     const handler = createProviderAccountsRoutes({
       accounts: { list: vi.fn(async () => ({ keys: [], servers: [] })) } as never,

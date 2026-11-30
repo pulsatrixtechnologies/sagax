@@ -7,7 +7,8 @@
  * `botslink=none|off|org|paused-delivery`: the bots link's states, `noxai=1`:
  * no xAI account, `people=alone|others` (#4360): a server with no organization
  * whose owner is alone on it, or that has let one more person in,
- * `accounts=claude|claude-one|openai|openai-solo|xai` (#4415, #4426): a provider's Accounts). */
+ * `accounts=claude|claude-one|openai|openai-solo|xai` (#4415, #4426): a provider's Accounts,
+ * `computer=media` with providers=1 (#5742): this computer announces images and voice). */
 export function settingsPagesApi(params: URLSearchParams): Record<string, unknown> {
   const DAY = 86_400_000;
   const NOW = Date.UTC(2026, 9, 28, 14);
@@ -187,7 +188,15 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     },
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
     "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
-    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "omlx", baseUrl: "http://127.0.0.1:8000/v1", label: "Local server" }], published: [{ id: "omlx", label: "Local server", models: ["local-large", "local-fast"] }], probes: [] } : undefined,
+    // &computer=media (#5742 lot 3): this computer announces a chat, an image
+    // and a voice model; the server lists the chat one and says what they do
+    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "omlx", baseUrl: "http://127.0.0.1:8000/v1", label: "Local server" }], published: [params.get("computer") === "media"
+      ? { id: "omlx", label: "Local server", models: ["demo-flash"], uses: ["chat", "images", "speech", "transcription", "call"], details: {
+        "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
+        "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
+        "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+      } }
+      : { id: "omlx", label: "Local server", models: ["local-large", "local-fast"] }], probes: [] } : undefined,
     "/api/bots": { bots: [
       { id: "bot-0", name: "Scout", section: "Clients", ownerUserId: "p-1", instanceId: "claude", model: "sonnet", threadId: "thread-0", modelSelection: { instanceId: "claude", model: "sonnet", effort: "high" }, fallback: [{ instanceId: "grok", model: "grok-4" }], turnPayerDefault: "owner", turnPayer: "speaker", threads: [], messages: [] },
       { id: "bot-1", name: "Atlas", section: "Clients", ownerUserId: "p-1", instanceId: "grok", model: "grok-4", threadId: "thread-1", modelSelection: { instanceId: "grok", model: "grok-4", ...(params.has("auto") ? { auto: true } : {}) }, threads: [], messages: [] },

@@ -2,6 +2,7 @@
 // start off. The list is loopback bases the desktop probes; the server
 // does not call them.
 import { normalizeLoopbackBase, type LoopbackEndpoint, type LoopbackProbe } from "../../shared/desktop-local-models";
+import type { ProviderUse } from "../../shared/model-provider";
 
 export interface LocalModelRecipients { people: string[]; teams: string[] }
 
@@ -13,7 +14,9 @@ export interface LocalModelSettings {
    * organization. Absent from a server older than the recipients. */
   shareWith?: LocalModelRecipients;
   endpoints: LoopbackEndpoint[];
-  published: { id: string; label: string; models: string[] }[];
+  /** `models`: its chat models; `uses` (#5742): what it announces (absent
+   * from an older server). */
+  published: { id: string; label: string; models: string[]; uses?: ProviderUse[] }[];
   /** The desktop's last probe outcome per endpoint (Settings panel only). */
   probes: LoopbackProbe[];
   connected: boolean;

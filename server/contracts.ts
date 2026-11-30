@@ -14,6 +14,7 @@ import type {
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelListIssue } from "../shared/azure-openai.ts";
+import type { AnnouncedModels } from "../shared/local-model-engines.ts";
 import type { PiModelServer } from "./drivers/pi-model-servers.ts";
 import type { PiKitIdentity } from "./drivers/pi-kit.ts";
 
@@ -763,6 +764,10 @@ export interface ModelCatalog {
   /** The endpoint's own list could not be read, or was empty, and why
    * (an OpenAI-compatible endpoint, Azure among them). Absent: it was read. */
   issue?: ModelListIssue;
+  /** #5742: the models a server announces for something besides chat
+   * (`capabilities` on /v1/models), ids by use; only chat models are in
+   * `options`. Absent: it announces none (an older client ignores it). */
+  uses?: AnnouncedModels;
   options: Array<{
     id: string;
     label: string;

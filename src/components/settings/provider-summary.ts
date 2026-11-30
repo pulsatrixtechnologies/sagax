@@ -8,7 +8,8 @@
 // person can rename it), its sign-in address under the name.
 import type { InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { isToolName, type ConnectionAction, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
+import type { LocaleKey } from "@/locales";
+import { groupUses, isToolName, type ConnectionAction, type ProviderGroup, type ProviderRow, type RowUse } from "@/lib/provider-rows";
 
 /** The words of a provider's one line on the list, and their tone. */
 export interface ProviderSummary {
@@ -21,14 +22,36 @@ const modelsWords = (count: number, where: "computer" | "server") =>
     ? t(count === 1 ? "providers.summary.computerModelOne" : "providers.summary.computerModels", { count })
     : t(count === 1 ? "providers.brings.modelOne" : "providers.brings.models", { count });
 
+/** #5742: the words of what a provider does besides chat. Calls are not said
+ * yet: a call still goes through xAI alone until it can take the list's
+ * source (#5742 lot 6). */
+const USE_WORDS: Partial<Record<RowUse, LocaleKey>> = {
+  images: "providers.brings.images",
+  speech: "providers.brings.voice",
+  transcription: "providers.brings.transcription",
+};
+
+/** "Images · Voice · Listening", or "" when it only chats. */
+export function usesWords(uses: readonly RowUse[]): string {
+  return uses.flatMap((use) => (USE_WORDS[use] ? [t(USE_WORDS[use])] : [])).join(" · ");
+}
+
+/** A server's or this computer's models, then what it does besides chat. */
+function modelsAndUses(group: ProviderGroup, models: number, where: "computer" | "server"): string {
+  const uses = usesWords(groupUses(group.rows));
+  if (!uses) return modelsWords(models, where);
+  return models > 0 ? `${modelsWords(models, where)} · ${uses}` : uses;
+}
+
 /** What the list says of one provider (#4376): "Connected", "2 accounts
  * connected", "Connected · your bots there too", "Sign in to use it",
- * "6 models on this computer"; a state to fix in its own words. */
+ * "6 models on this computer", "1 model on this computer · Images · Voice ·
+ * Listening" (#5742); a state to fix in its own words. */
 export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
   const models = group.rows.reduce((sum, row) => sum + (row.brings.find((item): item is { models: number } => typeof item === "object")?.models ?? 0), 0);
-  if (group.kind === "computer") return { text: modelsWords(models, "computer"), tone: "neutral" };
+  if (group.kind === "computer") return { text: modelsAndUses(group, models, "computer"), tone: "neutral" };
   if (group.state === "connected") {
-    if (group.kind === "server") return { text: modelsWords(models, "server"), tone: "neutral" };
+    if (group.kind === "server") return { text: modelsAndUses(group, models, "server"), tone: "neutral" };
     const accounts = group.rows.filter((row) => row.kind === "account" && row.state === "connected").length;
     const base = accounts > 1 ? t("providers.summary.accounts", { count: accounts }) : t("providers.state.connected");
     const state = botsThere ? t("providers.summary.withBots", { state: base }) : base;

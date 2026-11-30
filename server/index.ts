@@ -1585,7 +1585,7 @@ import { createAdminActivityRoutes } from "./routes/admin-activity.ts";
 import { createInstancesRoutes, instancesInView, removeAccountMovingBots, removeAddedAccount, saveOrgEngineKey, type AddedAccountRemovalDeps } from "./routes/instances.ts";
 import { accountOwnedBy, accountOwnerOf, allowedWithOwnedAccounts, describeUnownedAccount, unownedAddedAccounts } from "./engines/account-owner.ts";
 import { accountWords } from "../shared/model-accounts.ts";
-import { providerOfInstance } from "../shared/model-provider.ts";
+import { joinUses, providerOfInstance } from "../shared/model-provider.ts";
 import { engineCascadeFacts, modelCascadeFacts } from "./agent-model-cascade.ts";
 import { accountPickText, accountSwitchSettingOf, cleanAccountSwitchDefaults, type AccountPick, type AccountSwitchSetting } from "../shared/account-switch.ts";
 import { createAccountMeter } from "./usage/account-meter.ts";
@@ -31592,6 +31592,11 @@ const providerCatalogDeps: ProviderCatalogDeps = {
       if (!driver || !isLoginDriver(driver)) return undefined;
       return logins.signedIn(person, driver, "primary", instanceId) && !logins.expired(person, driver, "primary", instanceId);
     };
+  },
+  // #5742: what the caller's own computer announces, as Settings > Computer reads it
+  computer: (auth) => {
+    if (auth.kind !== "session") return null;
+    return joinUses(desktopLocalModels.read(personKey(auth.session)).published.map((server) => server.uses));
   },
 };
 // 2026-10-30 (lot 2): the person's own model switches (Settings > Models)

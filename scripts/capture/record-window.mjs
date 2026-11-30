@@ -11,7 +11,11 @@
  * of the same state (DIR/<name>.png), in `side-<name>-<skin>-<lang>.png`.
  * Synthetic data only (src/gallery/record-window.html). Headless Chrome: no
  * window opens, never the owner's port 5173.
- * Usage: node scripts/capture/record-window.mjs [--out DIR] [--mockup DIR] [--lang fr|en|both] [--only ticket|account]
+ * `--only left`: the ticket's fields column alone (M-20261129-032), with long
+ * values (`&names=long`) and with the usual ones, at the window's default size,
+ * at its least width (one column), with the column dragged to its least and
+ * widened.
+ * Usage: node scripts/capture/record-window.mjs [--out DIR] [--mockup DIR] [--lang fr|en|both] [--only ticket|account|left]
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,6 +23,9 @@ import { MARK, WINDOW, captureOptions, sideBySide, skins, startGallery } from ".
 
 const { outDir, mockupDir, langs } = captureOptions("record-window");
 const only = (() => { const index = process.argv.indexOf("--only"); return index >= 0 ? process.argv[index + 1] : undefined; })();
+// the window's least width (RECORD_CARD_MIN, src/lib/record-window-layout.ts) and the fields column's (RecordSplit's `least`)
+const RECORD_CARD_MIN_WIDTH = 480;
+const SPLIT_LEAST = 240;
 
 let browser;
 let gallery;
@@ -31,6 +38,50 @@ try {
   const shots = [];
   for (const lang of langs) {
     for (const { id, label } of skins) {
+      if (only === "left") {
+        // the window at its default size (1240 px, the column 360 px), at its least width (480 px, one
+        // column) and at its default size with the column dragged to its least (240 px) or widened
+        const sizes = [
+          { name: "default", kept: {} },
+          { name: "least-window", kept: { w: RECORD_CARD_MIN_WIDTH } },
+          { name: "least-column", kept: { split: SPLIT_LEAST } },
+          // the column widened: the Type cascade on one line
+          { name: "wide-column", kept: { split: 640 } },
+        ];
+        for (const { name, kept } of sizes) {
+          for (const names of ["long", "usual"]) {
+            const context = await browser.newContext({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
+            await context.addInitScript((value) => { try { localStorage.setItem("sagax.recordWindows.v1", value); } catch { /* none */ } }, JSON.stringify({ "nimbus_desk/ticket": kept }));
+            const page = await context.newPage();
+            await page.route("https://desk.example/mark.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: MARK }));
+            page.on("pageerror", (error) => console.error("page error:", String(error).slice(0, 400)));
+            await page.goto(`${base}?${new URLSearchParams({ skin: id, lang, scene: "ticket", ...(names === "long" ? { names } : {}) })}`);
+            await page.waitForSelector(`[data-gallery-chat] [data-record-link="ticket"]`, { timeout: 60_000 });
+            await page.locator(`[data-record-link="ticket"]`).first().click();
+            await page.waitForSelector(`${WINDOW}[data-record-state="card"] [data-record-ticket-side]`, { timeout: 15_000 });
+            await page.waitForTimeout(300);
+            const path = join(outDir, `left-${name}-${names}-${label}-${lang}.png`);
+            // the whole window in one column; else the fields column with the start of the right side
+            const side = page.locator(`${WINDOW} [data-record-side="left"]`).first();
+            const box = await side.boundingBox();
+            const frame = await page.locator(WINDOW).first().boundingBox();
+            if (name === "least-window" || !box || !frame) await page.locator(WINDOW).first().screenshot({ path, animations: "disabled" });
+            else await page.screenshot({ path, animations: "disabled", clip: { x: frame.x, y: frame.y, width: Math.min(frame.width, box.x - frame.x + box.width + 160), height: frame.height } });
+            shots.push({ name: `left-${name}-${names}`, label, lang, path });
+            console.log(path);
+            if (name === "default" && names === "long") {
+              // the site's hover ground, on the edge of the contact's and the name's
+              await page.locator("[data-record-site] [data-pill-select]").hover();
+              const hovered = join(outDir, `left-default-long-hover-${label}-${lang}.png`);
+              await page.waitForTimeout(150);
+              await page.locator("[data-record-company-card]").screenshot({ path: hovered, animations: "disabled" });
+              console.log(hovered);
+            }
+            await context.close();
+          }
+        }
+        continue;
+      }
       const context = await browser.newContext({ viewport: { width: 1320, height: 940 }, deviceScaleFactor: 2 });
       const page = await context.newPage();
       await page.route("https://desk.example/mark.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: MARK }));

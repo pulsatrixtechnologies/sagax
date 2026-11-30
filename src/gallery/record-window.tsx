@@ -12,6 +12,8 @@
  *   board, invoice, invoice-card   a chat naming a board and an invoice (src/lib/record-board-invoice-fixtures.ts)
  *   &console=old  the console answers as before the window: no entry ids, no billing, no actions list,
  *             and no section for a company or a contact (their window is drawn from the card)
+ *   &names=long  the ticket's left column with long values: a long company, site, board and agreement
+ *             (the board and the agreement opened by their arrow), and an Item never set (M-20261129-032)
  * The time is held still. */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -38,6 +40,7 @@ const lang: Lang = params.get("lang") === "en" ? "en" : "fr";
 await loadLocale(lang);
 const scene = params.get("scene") ?? "ticket";
 const oldConsole = params.get("console") === "old";
+const longNames = params.get("names") === "long";
 const L = (fr: string, en: string) => (lang === "fr" ? fr : en);
 const TZ = "America/Toronto";
 // 2026-11-27 13:50 in Toronto
@@ -93,8 +96,25 @@ const money = (value: number) => new Intl.NumberFormat(lang, { style: "currency"
 const hoursText = (value: number) => `${new Intl.NumberFormat(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} h`;
 const dayText = (iso: string) => new Intl.DateTimeFormat(lang, { timeZone: TZ, day: "numeric", month: "short" }).format(new Date(iso));
 
+/** `&names=long`: the left column's values that run past one line, and an Item never set. */
+function longFields(fields: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  const long: Record<string, Record<string, unknown>> = {
+    site: { value: L("Usine de la rive sud, quai de chargement 4", "South shore plant, loading dock 4") },
+    board: { value: L("Soutien technique (Transformation numérique et infrastructure)", "Technical support (Digital transformation and infrastructure)"), type: "ref", ref: ref("board", "21") },
+    type: { value: L("Gestion administrative", "Administrative management") },
+    subtype: { value: L("Client", "Customer") },
+    agreement: { value: L("Services gérés, bloc de 40 heures, renouvellement annuel", "Managed services, 40 hour block, yearly renewal"), type: "ref", ref: ref("agreement", "412") },
+  };
+  return fields.filter((field) => field.edit_key !== "item").map((field) => ({ ...field, ...long[String(field.edit_key)] }));
+}
+
 function ticketCard(): Record<string, unknown> {
   const total = time.reduce((sum, row) => sum + row.hours, 0);
+  const card = ticketCardOf(total);
+  return longNames ? { ...card, company: { name: L("Acme Fabrication et Métaux industriels inc.", "Acme Fabrication and Industrial Metals Inc."), ref: ref("company", "7310") }, fields: longFields(card.fields as Array<Record<string, unknown>>) } : card;
+}
+
+function ticketCardOf(total: number): Record<string, unknown> {
   return {
     product: { id: NIMBUS_PRODUCT, name: "Nimbus Desk" }, kind: { id: "ticket", name: L("Billet", "Ticket") }, id: TICKET_ID, number: `#${TICKET_ID}`, title,
     state: fieldsState.status, priority: fieldsState.priority,

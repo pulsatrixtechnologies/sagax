@@ -193,6 +193,31 @@ describe("the ticket window through its chip", () => {
     expect(side.querySelector("[data-record-dates]")!.textContent).toMatch(/Opened/);
   });
 
+  it("lays the fields column as one grid: pickers fill their cell, the type levels whole, an arrow at the row's end opens (M-20261129-032)", async () => {
+    await open();
+    const side = card()!.querySelector("[data-record-ticket-side]")!;
+    // every picker of the column fills its cell: its chevron sits at the cell's end, one column for every row
+    const pickers = [...side.querySelectorAll<HTMLElement>("[data-pill-select]")];
+    expect(pickers.length).toBeGreaterThan(5);
+    for (const picker of pickers.filter((one) => !one.closest("[data-record-type-line]"))) expect(picker.className, picker.getAttribute("aria-label")!).toContain("w-full");
+    // with no room measured the cascade is stacked, each level whole on its own line, no separator
+    const line = side.querySelector<HTMLElement>("[data-record-type-line]")!;
+    expect(line.hasAttribute("data-record-type-stacked")).toBe(true);
+    expect([...line.querySelectorAll("[data-record-type-part]")].map((part) => part.getAttribute("data-record-type-part"))).toEqual(["type", "subtype", "item"]);
+    // the company's name is words, its arrow at the row's end; the contact, a picker, keeps its own arrow and its phone under it
+    const company = side.querySelector<HTMLElement>("[data-record-company-card]")!;
+    expect(company.querySelector("[data-record-company]")!.textContent).toBe("Acme Fabrication");
+    expect(company.querySelector("[data-record-company-link]")!.getAttribute("aria-label")).toBe("Open");
+    const contact = company.querySelector<HTMLElement>("[data-record-person=contact]")!;
+    expect(contact.querySelector("[data-pill-select]")!.textContent).toContain("Ada Lindqvist");
+    expect(contact.textContent).toContain("418 555-0142");
+    const arrow = contact.parentElement!.querySelector<HTMLElement>("[data-record-open-ref]")!;
+    expect(arrow.title).toBe("Ada Lindqvist");
+    await act(async () => arrow.click());
+    await settle();
+    expect(card()!.querySelector("[data-record-window]")!.getAttribute("data-record-window")).toBe("nimbus_desk/contact");
+  });
+
   it("filters the notes by kind with their counts, all of them first, newest first, and writes a new one only from its zone", async () => {
     detail = ((base) => (url, method, body) => {
       if (method === "POST") return json({ updated: true });

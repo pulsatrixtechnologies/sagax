@@ -3618,6 +3618,14 @@ the right side only (M-20261127-106), Notes first, then Schedule, Time &
 expenses, Configurations, Attachments, Data last, no Overview
 (M-20261127-118, M-20261128-152, D-20261127-010); status and priority as
 pills in the head, no Mark done there (M-20261127-112).
+The fields column reads as one aligned grid at every width (M-20261129-032):
+the label at the left, the value at the right; every value's words on one
+edge, a picker filling its cell so the chevrons make one column, the arrow
+that opens a record or a person at the row's end in the next column, the
+company's name, contact, phone and site on the same edge. Type, Subtype and
+Item are on one line when the whole cascade fits, else each level whole on
+its own line. Agent's choices: the label goes over its value and the
+company's mark steps aside under 18rem of column.
 Notes: the four filters with their counts on the row of "+ New note"
 (M-20261127-137), no "Customer notified" (M-20261127-136). Schedule:
 meetings, resources and activities in one table, each type in its tone
@@ -3680,7 +3688,9 @@ and what it does not send is not shown (agent's choice).
 Captures: `scripts/capture/record-window.mjs` (headless Chrome, DPR 2) of
 `src/gallery/record-window.html`: every tab of the ticket window, the note
 being written, the + menu, the completed entries, a billing menu, the
-company opened from the ticket, the window narrow and the shared blocks,
+company opened from the ticket, the window narrow and the shared blocks
+(`--only left`: the fields column with long values at the default size, the
+least width, the column at its least and widened),
 dark and light, French and English, each beside the mockup's capture with
 `--mockup`. The board and the invoice: `scripts/capture/record-window-board-invoice.mjs`
 (the same gallery, its board and invoice scenes).

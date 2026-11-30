@@ -13,6 +13,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: fixture.dispatch }) };
 });
 
+import { mascotFitBox } from "./Avatar";
 import { BotContextMenu, BotListItem, GroupListItem } from "./Sidebar";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
 
@@ -79,8 +80,14 @@ describe("bot-first sidebar", () => {
       const markup = renderToStaticMarkup(createElement(Capture));
       const row = findElement(tree, "data-sidebar-bot-row", bot.id)!;
       expect(String(row.props.className).split(" ")).toEqual(expect.arrayContaining([...spacing]));
-      // the image and the owl's svg both carry the portrait size as attributes
-      expect(markup).toContain(`width="${size}" height="${size}"`);
+      // the portrait's box keeps the density's size
+      expect(markup).toContain(`style="width:${size}px;height:${size}px"`);
+      // inside it, the one size rule (M-20261129-041, shared/mascot-ink.ts) lays
+      // the owl and the picture out so their silhouette is the shape's: the image
+      // and the owl's svg carry that size as attributes
+      const drawn = mascotFitBox({ ...bot, ...avatar }, size, true).size;
+      expect(drawn).not.toBe(size);
+      expect(markup).toContain(`width="${drawn}" height="${drawn}"`);
     }
   });
 

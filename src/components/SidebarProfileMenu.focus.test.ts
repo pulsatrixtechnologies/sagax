@@ -32,8 +32,8 @@ import { SidebarProfileMenu } from "./SidebarProfileMenu";
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
-  // The rows sit above the name unless turned off (#5016). This test is the
-  // folded menu, the button a click opens.
+  // The rows sit behind the name unless turned on (#5016, D-20261117-010).
+  // This test is the folded menu, the button a click opens.
   accountMenuAbove.set("off");
   fixture.state = { config: { profile: { name: "Sample Person", email: "person@example.com" } } as AppState["config"] };
   container = document.createElement("div");

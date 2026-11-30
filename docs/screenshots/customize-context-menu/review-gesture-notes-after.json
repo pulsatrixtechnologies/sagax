@@ -1,0 +1,144 @@
+[
+  {
+    "scheme": "light",
+    "lang": "fr",
+    "step": "row, first long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(section:My team)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "Actions pour Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "Actions pour Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "light",
+    "lang": "fr",
+    "step": "row, second long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": []
+      },
+      {
+        "at": 900,
+        "menus": [
+          "Actions pour Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "Actions pour Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "light",
+    "lang": "fr",
+    "step": "message bar +",
+    "samples": [
+      {
+        "at": 550,
+        "menus": []
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(plus)"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(plus)"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "lang": "en",
+    "step": "row, first long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(section:My team)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "Actions for Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "Actions for Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "lang": "en",
+    "step": "row, second long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": []
+      },
+      {
+        "at": 900,
+        "menus": [
+          "Actions for Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "Actions for Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "lang": "en",
+    "step": "message bar +",
+    "samples": [
+      {
+        "at": 550,
+        "menus": []
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(plus)"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(plus)"
+        ]
+      }
+    ]
+  }
+]

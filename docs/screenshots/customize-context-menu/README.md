@@ -57,3 +57,35 @@ nothing at all.
 - `sidebar-menu-light-en-after.png` - "Customize", light, English.
 - `sidebar-menu-dark-fr-after.png` - dark, French.
 - `sidebar-menu-dark-en-after.png` - dark, English.
+
+## After review (the `review-*` files)
+
+Headless Chrome (`channel: chrome`), the gallery Vite on its own port, the
+synthetic store only. Light is `daylight`, dark is `pulsatrix`. `before` is
+`origin/main` (`2694d098f1`), `pr-head` is the PR before the review fixes
+(`9585882b54`), `after` is the fixed branch (`8a48c5b902`).
+
+### No spacing drift
+
+The real conversation header (`app-shell-sidebar.html`) and the real bot page
+(`bot-profile.html`). `review-notes-*.json` hold every rect: the header's
+controls row and its four slots, the title, the bot page panel, its cards and
+its tabs. `before` and `after` are identical in all four skin and language
+pairs; on `pr-head` the controls row was 80 px wide instead of 96 px, the two
+empty controls (live call, tasks) having lost their 8 px gaps.
+
+- `review-header-light-fr-before.png`, `review-header-light-fr-pr-head.png`, `review-header-light-fr-after.png` - the header, light, French.
+- `review-header-dark-en-before.png`, `review-header-dark-en-pr-head.png`, `review-header-dark-en-after.png` - the header, dark, English.
+- `review-botpage-light-fr-before.png`, `review-botpage-light-fr-after.png` - the bot page, light, French.
+- `review-botpage-dark-en-before.png`, `review-botpage-dark-en-after.png` - the bot page, dark, English.
+
+### A long press
+
+- `review-press-bar-light-fr-after.png`, `review-press-bar-dark-en-after.png` - a finger held on the message bar's "+" (CDP touch): "Personnaliser" / "Customize", and the menu stays once the finger lifts.
+- `review-press-row-light-fr-pr-head.png`, `review-press-row-dark-en-pr-head.png` - a long tap on a sidebar bot row through Chrome's own gesture pipeline (`Input.synthesizeTapGesture`, which fires contextmenu as Android and Windows do), PR before the fixes: Customize and the row's own Actions menu open together.
+- `review-press-row-light-fr-after.png`, `review-press-row-dark-en-after.png` - the same long tap after the fixes: the row's own menu only. `review-gesture-notes-*.json` sample the menus at 550 ms, 900 ms and after the lift.
+
+### The element clicked, and selected text
+
+- `review-title-picked-light-fr-after.png`, `review-title-picked-dark-en-after.png` - a right click on the conversation title, then Customize: the title alone is outlined, not the header.
+- `review-select-title-light-fr-after.png`, `review-select-title-dark-en-after.png` - a right click on the title's selected text: no Customize menu, the browser's own menu (Copy) is left to answer (`browserMenuKept: true` in the notes; headless Chrome draws no native menu).

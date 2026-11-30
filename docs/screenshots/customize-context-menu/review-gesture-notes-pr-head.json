@@ -1,0 +1,160 @@
+[
+  {
+    "scheme": "light",
+    "lang": "fr",
+    "step": "row, first long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(sidebar)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(sidebar)",
+          "Actions pour Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(sidebar)",
+          "Actions pour Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "light",
+    "lang": "fr",
+    "step": "row, second long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(sidebar)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(sidebar)",
+          "Actions pour Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(sidebar)",
+          "Actions pour Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "light",
+    "lang": "fr",
+    "step": "message bar +",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(plus)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(plus)"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(plus)"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "lang": "en",
+    "step": "row, first long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(sidebar)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(sidebar)",
+          "Actions for Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(sidebar)",
+          "Actions for Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "lang": "en",
+    "step": "row, second long tap",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(sidebar)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(sidebar)",
+          "Actions for Atlas"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(sidebar)",
+          "Actions for Atlas"
+        ]
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "lang": "en",
+    "step": "message bar +",
+    "samples": [
+      {
+        "at": 550,
+        "menus": [
+          "customize(plus)"
+        ]
+      },
+      {
+        "at": 900,
+        "menus": [
+          "customize(plus)"
+        ]
+      },
+      {
+        "at": "lifted",
+        "menus": [
+          "customize(plus)"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,898 @@
+[
+  {
+    "surface": "header",
+    "scheme": "light",
+    "lang": "fr",
+    "rects": {
+      "bar": {
+        "x": 280,
+        "y": 0,
+        "w": 1000,
+        "h": 56
+      },
+      "controls": {
+        "x": 1164,
+        "y": 10,
+        "w": 96,
+        "h": 36
+      },
+      "controlChildren": [
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1252,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1260,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "drawn": [
+        {
+          "name": "Ouvrir le panneau du bot",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "name": "Plus d'options",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        }
+      ],
+      "center": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      },
+      "title": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      }
+    }
+  },
+  {
+    "surface": "botpage",
+    "scheme": "light",
+    "lang": "fr",
+    "rects": {
+      "tab": "general",
+      "panel": {
+        "x": 212,
+        "y": 346,
+        "w": 856,
+        "h": 1442
+      },
+      "cards": [
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 346,
+          "w": 856,
+          "h": 260
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 630,
+          "w": 856,
+          "h": 378
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1032,
+          "w": 856,
+          "h": 202
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1258,
+          "w": 856,
+          "h": 248
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1530,
+          "w": 856,
+          "h": 258
+        }
+      ],
+      "tabs": [
+        {
+          "id": "general",
+          "x": 216,
+          "y": 288,
+          "w": 61.9,
+          "h": 26
+        },
+        {
+          "id": "outcomes",
+          "x": 279.9,
+          "y": 288,
+          "w": 69.3,
+          "h": 26
+        },
+        {
+          "id": "knowledge",
+          "x": 351.1,
+          "y": 288,
+          "w": 106,
+          "h": 26
+        },
+        {
+          "id": "stats",
+          "x": 459.2,
+          "y": 288,
+          "w": 79,
+          "h": 26
+        }
+      ]
+    }
+  },
+  {
+    "surface": "press-bar",
+    "scheme": "light",
+    "lang": "fr",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "oursAfterLift": 0
+  },
+  {
+    "surface": "press-row",
+    "scheme": "light",
+    "lang": "fr",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "afterLift": {
+      "ours": 0,
+      "menus": []
+    }
+  },
+  {
+    "surface": "select-title",
+    "scheme": "light",
+    "lang": "fr",
+    "picked": {
+      "x": 729.3125,
+      "y": 28,
+      "text": "Atlas"
+    },
+    "selectedText": {
+      "ours": 0,
+      "browserMenuKept": true,
+      "stillSelected": "Atlas"
+    },
+    "plain": {
+      "ours": 0,
+      "id": null
+    }
+  },
+  {
+    "surface": "header",
+    "scheme": "light",
+    "lang": "en",
+    "rects": {
+      "bar": {
+        "x": 280,
+        "y": 0,
+        "w": 1000,
+        "h": 56
+      },
+      "controls": {
+        "x": 1164,
+        "y": 10,
+        "w": 96,
+        "h": 36
+      },
+      "controlChildren": [
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1252,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1260,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "drawn": [
+        {
+          "name": "Open the bot panel",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "name": "More options",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        }
+      ],
+      "center": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      },
+      "title": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      }
+    }
+  },
+  {
+    "surface": "botpage",
+    "scheme": "light",
+    "lang": "en",
+    "rects": {
+      "tab": "general",
+      "panel": {
+        "x": 212,
+        "y": 346,
+        "w": 856,
+        "h": 1442
+      },
+      "cards": [
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 346,
+          "w": 856,
+          "h": 260
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 630,
+          "w": 856,
+          "h": 378
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1032,
+          "w": 856,
+          "h": 202
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1258,
+          "w": 856,
+          "h": 248
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1530,
+          "w": 856,
+          "h": 258
+        }
+      ],
+      "tabs": [
+        {
+          "id": "general",
+          "x": 216,
+          "y": 288,
+          "w": 61.9,
+          "h": 26
+        },
+        {
+          "id": "outcomes",
+          "x": 279.9,
+          "y": 288,
+          "w": 77.1,
+          "h": 26
+        },
+        {
+          "id": "knowledge",
+          "x": 358.9,
+          "y": 288,
+          "w": 82.2,
+          "h": 26
+        },
+        {
+          "id": "stats",
+          "x": 443.1,
+          "y": 288,
+          "w": 70.4,
+          "h": 26
+        }
+      ]
+    }
+  },
+  {
+    "surface": "press-bar",
+    "scheme": "light",
+    "lang": "en",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "oursAfterLift": 0
+  },
+  {
+    "surface": "press-row",
+    "scheme": "light",
+    "lang": "en",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "afterLift": {
+      "ours": 0,
+      "menus": []
+    }
+  },
+  {
+    "surface": "select-title",
+    "scheme": "light",
+    "lang": "en",
+    "picked": {
+      "x": 729.3125,
+      "y": 28,
+      "text": "Atlas"
+    },
+    "selectedText": {
+      "ours": 0,
+      "browserMenuKept": true,
+      "stillSelected": "Atlas"
+    },
+    "plain": {
+      "ours": 0,
+      "id": null
+    }
+  },
+  {
+    "surface": "header",
+    "scheme": "dark",
+    "lang": "fr",
+    "rects": {
+      "bar": {
+        "x": 280,
+        "y": 0,
+        "w": 1000,
+        "h": 56
+      },
+      "controls": {
+        "x": 1164,
+        "y": 10,
+        "w": 96,
+        "h": 36
+      },
+      "controlChildren": [
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1252,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1260,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "drawn": [
+        {
+          "name": "Ouvrir le panneau du bot",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "name": "Plus d'options",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        }
+      ],
+      "center": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      },
+      "title": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      }
+    }
+  },
+  {
+    "surface": "botpage",
+    "scheme": "dark",
+    "lang": "fr",
+    "rects": {
+      "tab": "general",
+      "panel": {
+        "x": 212,
+        "y": 346,
+        "w": 856,
+        "h": 1442
+      },
+      "cards": [
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 346,
+          "w": 856,
+          "h": 260
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 630,
+          "w": 856,
+          "h": 378
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1032,
+          "w": 856,
+          "h": 202
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1258,
+          "w": 856,
+          "h": 248
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1530,
+          "w": 856,
+          "h": 258
+        }
+      ],
+      "tabs": [
+        {
+          "id": "general",
+          "x": 216,
+          "y": 288,
+          "w": 61.9,
+          "h": 26
+        },
+        {
+          "id": "outcomes",
+          "x": 279.9,
+          "y": 288,
+          "w": 69.3,
+          "h": 26
+        },
+        {
+          "id": "knowledge",
+          "x": 351.1,
+          "y": 288,
+          "w": 106,
+          "h": 26
+        },
+        {
+          "id": "stats",
+          "x": 459.2,
+          "y": 288,
+          "w": 79,
+          "h": 26
+        }
+      ]
+    }
+  },
+  {
+    "surface": "press-bar",
+    "scheme": "dark",
+    "lang": "fr",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "oursAfterLift": 0
+  },
+  {
+    "surface": "press-row",
+    "scheme": "dark",
+    "lang": "fr",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "afterLift": {
+      "ours": 0,
+      "menus": []
+    }
+  },
+  {
+    "surface": "select-title",
+    "scheme": "dark",
+    "lang": "fr",
+    "picked": {
+      "x": 729.3125,
+      "y": 28,
+      "text": "Atlas"
+    },
+    "selectedText": {
+      "ours": 0,
+      "browserMenuKept": true,
+      "stillSelected": "Atlas"
+    },
+    "plain": {
+      "ours": 0,
+      "id": null
+    }
+  },
+  {
+    "surface": "header",
+    "scheme": "dark",
+    "lang": "en",
+    "rects": {
+      "bar": {
+        "x": 280,
+        "y": 0,
+        "w": 1000,
+        "h": 56
+      },
+      "controls": {
+        "x": 1164,
+        "y": 10,
+        "w": 96,
+        "h": 36
+      },
+      "controlChildren": [
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1252,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "tag": "span",
+          "movable": null,
+          "display": "block",
+          "x": 1260,
+          "y": 28,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "drawn": [
+        {
+          "name": "Open the bot panel",
+          "x": 1164,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "name": "More options",
+          "x": 1208,
+          "y": 10,
+          "w": 36,
+          "h": 36
+        }
+      ],
+      "center": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      },
+      "title": {
+        "x": 671.9,
+        "y": 8,
+        "w": 216.1,
+        "h": 40
+      }
+    }
+  },
+  {
+    "surface": "botpage",
+    "scheme": "dark",
+    "lang": "en",
+    "rects": {
+      "tab": "general",
+      "panel": {
+        "x": 212,
+        "y": 346,
+        "w": 856,
+        "h": 1442
+      },
+      "cards": [
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 346,
+          "w": 856,
+          "h": 260
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 630,
+          "w": 856,
+          "h": 378
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1032,
+          "w": 856,
+          "h": 202
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1258,
+          "w": 856,
+          "h": 248
+        },
+        {
+          "tag": "div",
+          "movable": null,
+          "display": "block",
+          "x": 212,
+          "y": 1530,
+          "w": 856,
+          "h": 258
+        }
+      ],
+      "tabs": [
+        {
+          "id": "general",
+          "x": 216,
+          "y": 288,
+          "w": 61.9,
+          "h": 26
+        },
+        {
+          "id": "outcomes",
+          "x": 279.9,
+          "y": 288,
+          "w": 77.1,
+          "h": 26
+        },
+        {
+          "id": "knowledge",
+          "x": 358.9,
+          "y": 288,
+          "w": 82.2,
+          "h": 26
+        },
+        {
+          "id": "stats",
+          "x": 443.1,
+          "y": 288,
+          "w": 70.4,
+          "h": 26
+        }
+      ]
+    }
+  },
+  {
+    "surface": "press-bar",
+    "scheme": "dark",
+    "lang": "en",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "oursAfterLift": 0
+  },
+  {
+    "surface": "press-row",
+    "scheme": "dark",
+    "lang": "en",
+    "held": {
+      "ours": 0,
+      "menus": [],
+      "id": null,
+      "zone": null,
+      "text": null
+    },
+    "afterLift": {
+      "ours": 0,
+      "menus": []
+    }
+  },
+  {
+    "surface": "select-title",
+    "scheme": "dark",
+    "lang": "en",
+    "picked": {
+      "x": 729.3125,
+      "y": 28,
+      "text": "Atlas"
+    },
+    "selectedText": {
+      "ours": 0,
+      "browserMenuKept": true,
+      "stillSelected": "Atlas"
+    },
+    "plain": {
+      "ours": 0,
+      "id": null
+    }
+  }
+]

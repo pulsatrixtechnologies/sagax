@@ -31,10 +31,21 @@ import {
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import type { UiLayoutV1, UsagePlacement, ZoneId } from "@/lib/ui-layout/types";
 
+/** What the gesture (or the keyboard) pointed at: one element of a zone, or the
+ * zone itself when the point landed on its surface and not on an element (M-20261129-029). */
+export type UiSelection = { zoneId: ZoneId; id: string | null };
+
 export type UiCustomizeApi = {
   active: boolean;
   draft: UiLayoutV1;
-  begin: () => void;
+  /** Enter the mode, optionally with the element the person pointed at held
+   * selected and highlighted (M-20261129-029). Re-entering while the mode is
+   * open keeps the draft and only moves the selection. */
+  begin: (selected?: UiSelection | null) => void;
+  /** Move the highlight without touching the draft. */
+  select: (selected: UiSelection | null) => void;
+  /** The highlighted element, or the zone whose surface was clicked. */
+  selected: UiSelection | null;
   save: () => void;
   cancel: () => void;
   /** Opens ConfirmDialog; on confirm resets draft (and persisted on save path via resetDefaults). */
@@ -60,6 +71,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState(false);
   const [draft, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
   const [dragging, setDragging] = useState<{ zoneId: ZoneId; id: string } | null>(null);
+  const [selected, setSelected] = useState<UiSelection | null>(null);
 
   // Keep draft aligned with store when not customizing (another window / bot set).
   useEffect(() => {
@@ -69,21 +81,30 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     });
   }, [active]);
 
-  const begin = useCallback(() => {
-    setDraft(cloneLayout(getUiLayout()));
-    setDragging(null);
+  const begin = useCallback((selected?: UiSelection | null) => {
+    // Already in the mode: the draft is the person's work, keep it and only
+    // move the highlight to what they pointed at (M-20261129-029).
+    if (selected !== undefined) setSelected(selected);
+    if (!active) {
+      setDraft(cloneLayout(getUiLayout()));
+      setDragging(null);
+    }
     setActive(true);
-  }, []);
+  }, [active]);
+
+  const select = useCallback((next: UiSelection | null) => setSelected(next), []);
 
   const save = useCallback(() => {
     setUiLayout(draft);
     setDragging(null);
+    setSelected(null);
     setActive(false);
   }, [draft]);
 
   const cancel = useCallback(() => {
     setDraft(cloneLayout(getUiLayout()));
     setDragging(null);
+    setSelected(null);
     setActive(false);
   }, []);
 
@@ -91,6 +112,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     const next = resetUiLayoutToDefaults();
     setDraft(cloneLayout(next));
     setDragging(null);
+    setSelected(null);
     setActive(false);
   }, []);
 
@@ -122,11 +144,13 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
       const key = (event as globalThis.KeyboardEvent).key;
       if (key !== "Escape") return;
       // ConfirmDialog handles its own Escape; skip when a dialog is open.
-      if (document.querySelector("[data-confirm-dialog], [role='alertdialog']")) return;
+      // A dialog, and the context menu that opened the mode, answer Escape first.
+      if (document.querySelector("[data-confirm-dialog], [role='alertdialog'], [data-ui-customize-menu]")) return;
       event.preventDefault();
       event.stopPropagation();
       setDraft(cloneLayout(getUiLayout()));
       setDragging(null);
+      setSelected(null);
       setActive(false);
     };
     window.addEventListener("keydown", onKey, true);
@@ -170,6 +194,8 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     active,
     draft,
     begin,
+    select,
+    selected,
     save,
     cancel,
     requestReset,
@@ -184,7 +210,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     dragging,
     setDragging,
   }), [
-    active, draft, begin, save, cancel, requestReset, resetAndLeave,
+    active, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
     hide, restore, move, nudge, setSide, setPlacement, ensureSidebarSections, dragging,
   ]);
 
@@ -200,6 +226,8 @@ const NOOP_CUSTOMIZE: UiCustomizeApi = {
   active: false,
   draft: defaultUiLayout(),
   begin: () => undefined,
+  select: () => undefined,
+  selected: null,
   save: () => undefined,
   cancel: () => undefined,
   requestReset: () => undefined,
@@ -218,4 +246,18 @@ const NOOP_CUSTOMIZE: UiCustomizeApi = {
 export function useUiCustomize(): UiCustomizeApi {
   const ctx = useContext(UiCustomizeContext);
   return ctx ?? NOOP_CUSTOMIZE;
+}
+
+/** What a zone's own container spreads (M-20261129-029): it wears
+ * `data-ui-customize-zone` so a right click or a long press can find the zone,
+ * and `data-ui-zone-selected` while the gesture landed on the zone's surface
+ * instead of on one of its registered elements. */
+export function useUiZoneProps(zoneId: ZoneId): {
+  "data-ui-customize-zone": ZoneId;
+  "data-ui-zone-selected"?: "";
+} {
+  const { selected } = useUiCustomize();
+  return selected?.zoneId === zoneId && selected.id === null
+    ? { "data-ui-customize-zone": zoneId, "data-ui-zone-selected": "" }
+    : { "data-ui-customize-zone": zoneId };
 }

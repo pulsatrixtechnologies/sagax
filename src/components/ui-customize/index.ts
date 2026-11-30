@@ -1,3 +1,10 @@
-export { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
+export {
+  UiCustomizeProvider,
+  useUiCustomize,
+  useUiZoneProps,
+  type UiCustomizeApi,
+  type UiSelection,
+} from "./UiCustomizeMode";
 export { UiCustomizeChrome } from "./UiCustomizeChrome";
-export { UiMovable } from "./UiMovable";
+export { UiCustomizeContextMenu } from "./UiCustomizeMenu";
+export { UiMovable, uiMovableTag } from "./UiMovable";

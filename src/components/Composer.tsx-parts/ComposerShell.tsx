@@ -27,7 +27,6 @@ import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
 import { composerBarSlots, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
-  ComposerBarContextMenu,
   ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
@@ -417,7 +416,6 @@ export function ComposerShell({
               {belowRow}
             </ComposerBelowDropZone>
           ) : null}
-          <ComposerBarContextMenu anchorRef={composerRowRef} onCustomize={customize.begin} />
         </ComposerCustomizeChrome>
       </div>
       <ComposerWarningDialogs

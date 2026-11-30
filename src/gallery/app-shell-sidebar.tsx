@@ -27,6 +27,7 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { BotChatWindow } from "../components/BotChatWindow";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
+import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { loadLocale } from "../lib/i18n";
 import { loadAchievements } from "../lib/achievements";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -378,4 +379,14 @@ function SceneStreamRoot({ streamRef, children }: { streamRef: { current: SceneS
   return <StreamingPreview streaming={streaming}>{children}</StreamingPreview>;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><Gallery /></StrictMode>);
+// The shell App.tsx actually runs: its Customize provider and the one shared
+// context menu (M-20261129-029), so a right click on this bar behaves as it
+// does in the app. Without them the gallery shows a bar with no mode.
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <UiCustomizeProvider>
+      <UiCustomizeContextMenu />
+      <Gallery />
+    </UiCustomizeProvider>
+  </StrictMode>,
+);

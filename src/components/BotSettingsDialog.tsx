@@ -49,7 +49,7 @@ import { useBotSectionAvailability, useBotSectionContent } from "./bot-settings/
 import { botsReadOnlyText } from "@/lib/permissions";
 import { RemoteSessionsSection } from "./remote-session/RemoteSessionsSection";
 import { PanelPageHostProvider } from "./bot-settings/PanelPage";
-import { UiMovable, useUiCustomize } from "@/components/ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { botPanelTabOrder, panelTabComponentId, panelTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
 
@@ -233,8 +233,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     };
   }, [dispatch]);
 
+  const panelZoneProps = useUiZoneProps("botPage");
   const wrapPanelTab = (id: PanelTab, node: ReactNode): ReactNode => {
-    if (!uiCustomize.active) return node;
     return (
       <UiMovable
         zoneId="botPage"
@@ -299,6 +299,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         tabIndex={-1}
         style={{ width: dockedPanel.width }}
         data-panel-bot={bot.id}
+        {...panelZoneProps}
         // the opening slide, never replayed when the open panel changes bot (#5228)
         className={cn(entrance && "animate-panel-in", "app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!")}
       >

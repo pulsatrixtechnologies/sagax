@@ -16,11 +16,11 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useMenuMotion } from "@/components/MenuMotion";
 import { githubRefLabel, type GithubRef, type GithubRefKind } from "@/lib/github-refs";
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 
 export const HOVER_OPEN_DELAY_MS = 300;
 /** time to move the pointer from the link into the card */
 export const HOVER_CLOSE_GRACE_MS = 150;
-export const LONG_PRESS_MS = 500;
 const GAP = 8;
 const EDGE = 8;
 
@@ -410,7 +410,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     onPointerMove: (event) => {
       const start = pressStart.current;
       if (event.pointerType !== "touch" || !start || pressed.current) return;
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > LONG_PRESS_SLOP_PX) {
         pressStart.current = null;
         clear();
       }

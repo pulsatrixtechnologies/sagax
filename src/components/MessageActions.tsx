@@ -1,6 +1,7 @@
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 import { HOVER_ACTION_BUTTON, HOVER_ICON, MessageHoverActions, MessageMenuItem as MenuEntry, type HoverReactions } from "./MessageHoverActions";
 
 /** One size and stroke for every icon beside a message and in its menu:
@@ -39,7 +40,6 @@ export function IdleOnly({ children }: { children: ReactNode }) {
 export const MESSAGE_ROW = "data-message-row";
 
 const INTERACTIVE = "a, button, input, textarea, select, summary, label, [role=button], [contenteditable=true]";
-const LONG_PRESS_MS = 450;
 
 /** The menu's entries, or nothing when there are none. */
 function entries(items: MessageMenuItem[]): ReactNode {
@@ -117,7 +117,7 @@ export function MessageActions({
     };
     const move = (event: PointerEvent) => {
       if (!press || event.pointerType !== "touch") return;
-      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_SLOP_PX) {
         clearTimeout(press.timer);
         press = null;
       }

@@ -155,17 +155,15 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
     if (activeTab !== tab && shownTabs.includes(activeTab)) onTab(activeTab);
   }, [activeTab, tab, shownTabs, onTab]);
 
-  const wrapTab = uiCustomize.active
-    ? (id: BotProfileTab, node: ReactNode) => (
-        <UiMovable
-          zoneId="botPage"
-          id={profileTabComponentId(id)}
-          label={t(`ui.customize.item.tab.${id}` as LocaleKey)}
-        >
-          {node}
-        </UiMovable>
-      )
-    : undefined;
+  const wrapTab = (id: BotProfileTab, node: ReactNode) => (
+    <UiMovable
+      zoneId="botPage"
+      id={profileTabComponentId(id)}
+      label={t(`ui.customize.item.tab.${id}` as LocaleKey)}
+    >
+      {node}
+    </UiMovable>
+  );
 
   return (
     <>

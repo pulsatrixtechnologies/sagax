@@ -16,6 +16,7 @@ import type { MyChromeRecordingResult } from "@/lib/my-chrome";
 import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
+import { useUiZoneProps } from "@/components/ui-customize";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -140,6 +141,7 @@ export function ComposerEditor({
   void browserTeach; void showInBrowser; void myChromeOffered; void myChromeRecord;
   void setMyChromeRecord; void myChromeTaught; void setMyChromeTaught; void learnAvailable;
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
+  const zoneProps = useUiZoneProps("composerBar");
   return (
     <div className="relative">
       {above}
@@ -164,6 +166,7 @@ export function ComposerEditor({
       data-tour="composer"
       // the message box: a level of the mode menu opened over it stops at the menu's bottom (ModeMenuLevel.tsx)
       data-composer-box=""
+      {...zoneProps}
       data-ultracode={bot && ultracodeFromSelection(bot.modelSelection) ? "" : undefined}
       className={cn(
         COMPOSER_PILL,

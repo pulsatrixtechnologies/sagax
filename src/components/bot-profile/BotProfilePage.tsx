@@ -86,7 +86,7 @@ import {
   botProfileTabPages,
   personaCategoryForSection,
 } from "@/lib/persona-sections";
-import { UiMovable, useUiCustomize } from "@/components/ui-customize";
+import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { botGeneralCardOrder, generalCardComponentId } from "@/lib/ui-layout/bot-page-order";
 import { MAUS_COLORS } from "@/lib/mascot";
@@ -584,10 +584,14 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     );
   };
 
+  const pageZoneProps = useUiZoneProps("botPage");
   const wrapGeneralCard = (groupId: string, node: ReactNode): ReactNode => {
     if (!node) return null;
     const componentId = generalCardComponentId(groupId);
-    if (!uiCustomize.active) return <div key={groupId}>{node}</div>;
+    // Outside the mode, the div each card always sat in, so the gap between
+    // cards never moves (a card that draws nothing still holds its place); it
+    // only wears the two ids the right click reads (M-20261129-029).
+    if (!uiCustomize.active) return <div key={groupId} {...uiMovableTag("botPage", componentId)}>{node}</div>;
     return (
       <UiMovable
         key={groupId}
@@ -756,6 +760,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       tabIndex={-1}
       aria-label={`${t("persona.title")}: ${bot.name}`}
       data-bot-profile-page=""
+      {...pageZoneProps}
       data-bot-profile-placement="main"
       data-persona-modal=""
       data-bot-profile-tab-current={tab}

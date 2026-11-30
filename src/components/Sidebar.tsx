@@ -2734,21 +2734,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           </div>
         )}
         {showPinnedTiles ? (
-          uiCustomize.active ? (
-            <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
-              <SidebarPinnedGrid
-                pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
-                density={density}
-                state={state}
-                viewerId={roster.viewerId}
-                showThreads={showThreads}
-                dispatch={dispatch}
-                setMenu={actions.setMenu}
-                renameBotId={actions.renameBotId}
-                onRenameStarted={() => actions.setRenameBotId(null)}
-              />
-            </UiMovable>
-          ) : (
+          // Wrapped in the mode and outside it: outside, the wrapper draws no
+          // box and only carries the tiles' id, so a right click between the
+          // tiles holds them and not the whole sidebar (M-20261129-029).
+          <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
             <SidebarPinnedGrid
               pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
               density={density}
@@ -2760,7 +2749,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               renameBotId={actions.renameBotId}
               onRenameStarted={() => actions.setRenameBotId(null)}
             />
-          )
+          </UiMovable>
         ) : null}
         <SidebarSectionList
           density={density}

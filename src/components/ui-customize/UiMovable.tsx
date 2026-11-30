@@ -2,7 +2,9 @@
 // Grip handle, jiggle class, optional Hide, keyboard arrows within the zone.
 // Outside the mode it draws no box (display: contents) but keeps the element's
 // two ids on the node, so the gesture that opens the mode can tell which element
-// was clicked (M-20261129-029).
+// was clicked (M-20261129-029). It wraps the elements that had no wrapper of
+// their own before; a place that already drew a span or a div keeps it and
+// spreads uiMovableTag on it instead, so its spacing never moves.
 import {
   type CSSProperties,
   type DragEvent,
@@ -21,6 +23,14 @@ import { useUiCustomize } from "./UiCustomizeMode";
  * place an item holds in its zone picks one, and styles.css turns it into a
  * negative delay and a slightly longer period (M-20261129-027). */
 const JIGGLE_PHASES = [0, 3, 1, 4, 2, 5] as const;
+
+/** The two ids an element of a zone wears, in the mode and outside it: the
+ * right click or the long press that opens the mode reads them to know what
+ * was pointed at (M-20261129-029). Spread on a node the element already has,
+ * so tagging it adds no box. */
+export function uiMovableTag(zoneId: ZoneId, id: string): { "data-ui-movable": string; "data-ui-zone": ZoneId } {
+  return { "data-ui-movable": id, "data-ui-zone": zoneId };
+}
 
 export function UiMovable({
   zoneId,
@@ -45,12 +55,7 @@ export function UiMovable({
     // No box of its own: the children lay out exactly as they did before the
     // mode opened, while the ids stay readable by the context-menu gesture.
     return (
-      <span
-        data-ui-movable={id}
-        data-ui-zone={zoneId}
-        className={className}
-        style={{ display: "contents" }}
-      >
+      <span {...uiMovableTag(zoneId, id)} className={className} style={{ display: "contents" }}>
         {children}
       </span>
     );
@@ -105,8 +110,7 @@ export function UiMovable({
 
   return (
     <span
-      data-ui-movable={id}
-      data-ui-zone={zoneId}
+      {...uiMovableTag(zoneId, id)}
       data-ui-selected={selected ? "" : undefined}
       tabIndex={0}
       role="button"

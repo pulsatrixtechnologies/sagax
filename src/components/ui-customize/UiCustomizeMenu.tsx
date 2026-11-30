@@ -1,26 +1,25 @@
 // The app's one Customize entry point (M-20261129-029, #5729): a right click
-// (mouse or trackpad) or a long press (about 450 ms, iPad and iPhone) on an
-// interface element opens this menu, and Customize enters the mode with the
-// element that was clicked held highlighted. It replaces the row the account
-// menu used to carry, and the message bar's own little menu, with this one.
+// (mouse or trackpad) or a long press (the app's one beat, ../../lib/long-press,
+// iPad and iPhone) on an interface element opens this menu, and Customize
+// enters the mode with the element that was clicked held highlighted. It
+// replaces the row the account menu used to carry, and the message bar's own
+// little menu, with this one.
 // The rows, the surface and the placement are the menu family's (../menu-look),
 // so the menu looks and behaves like every other menu of the app.
 // Where the native right-click menu is what the person needs (a text field, a
-// link, an image), this one stays out of the way: it never replaces Copy or Paste.
+// link, an image, text they selected), this one stays out of the way: it never
+// replaces Copy or Paste. And a row with its own menu keeps it alone: the two
+// never show at once.
 import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 import { ZONE_IDS, type ZoneId } from "@/lib/ui-layout/types";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, useMenuInWindow } from "../menu-look";
 import { useUiCustomize, type UiSelection } from "./UiCustomizeMode";
 
-/** How long a finger stays down before the menu opens: the platform's own beat,
- * and short enough to answer before the person lifts. A scroll cancels it. */
-const LONG_PRESS_MS = 450;
-/** A press that travels further than this is a scroll or a drag, not a press. */
-const PRESS_SLOP_PX = 10;
 /** A touch device that fires its own contextmenu right after a long press is
  * answered once, never twice. */
 const SAME_GESTURE_MS = 800;
@@ -64,10 +63,35 @@ function keepsOwnMenu(node: Element | null): boolean {
   return node?.closest(OWN_MENU_HOST) != null;
 }
 
+/** True when the point lands on text the person selected: the browser's own
+ * menu, with Copy, is the one they want there, never Customize. A range that
+ * holds no text (a caret) does not count. */
+function onSelectedText(node: Element | null): boolean {
+  if (!node || typeof window === "undefined" || typeof window.getSelection !== "function") return false;
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false;
+  if (!selection.toString().trim()) return false;
+  for (let index = 0; index < selection.rangeCount; index += 1) {
+    if (selection.getRangeAt(index).intersectsNode(node)) return true;
+  }
+  return false;
+}
+
+/** A press that can end in a context menu: the secondary button, a Control
+ * click on macOS, or a finger. */
+function mayOpenMenu(event: PointerEvent): boolean {
+  return event.button === 2 || event.ctrlKey || event.pointerType === "touch";
+}
+
 export function UiCustomizeContextMenu() {
   const ui = useUiCustomize();
   const [menu, setMenu] = useState<{ left: number; top: number; target: UiSelection } | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  // Until when the mouse events a browser makes up once a finger lifts
+  // (mousedown, mouseup, click) belong to the long press that opened this
+  // menu: they neither close it nor press what lies under it, as the link
+  // card's long press does (../LinkHoverCard).
+  const liftUntil = useRef(0);
   const labelId = useId();
   // Same placement as every other context menu: stay in the window, flip up
   // near the bottom (D-20261127-005).
@@ -78,6 +102,25 @@ export function UiCustomizeContextMenu() {
     let timer = 0;
     let press: { left: number; top: number } | null = null;
     let lastLongPress = { at: 0, left: 0, top: 0 };
+    // Whether the press that is about to open a menu landed on selected text,
+    // read when it went down: a right click on macOS selects the word under it
+    // before the contextmenu event, and that word is not a selection the
+    // person made. Null when no press is pending (a keyboard menu key).
+    let pressOnSelection: boolean | null = null;
+    // The contextmenu event in flight and what its press said about the
+    // selection; the event this menu answered, so the check after the
+    // dispatch never closes it.
+    let current: { event: Event; onSelection: boolean } | null = null;
+    let answered: Event | null = null;
+    // A finger is down, and the menu opened during its press: its lift is
+    // not a click.
+    let fingerDown = false;
+    let pressOpened = false;
+    // The platform answers a long touch with its own contextmenu (Android,
+    // Windows; iOS never does). Once it has, a long press waits for that event
+    // instead of this menu's own beat, so a row with its own menu never shows
+    // this one first, even for a blink.
+    let touchFiresMenu = false;
 
     const openAt = (left: number, top: number, node: Element | null): boolean => {
       const target = targetFor(node);
@@ -86,71 +129,122 @@ export function UiCustomizeContextMenu() {
       return true;
     };
 
-    const onContextMenu = (event: MouseEvent) => {
-      // A surface that answered the click (its own menu, or a drag) is not ours.
-      if (event.defaultPrevented) return;
-      const node = event.target instanceof Element ? event.target : null;
-      if (keepsOwnMenu(node)) return;
-      // A long press already opened it: the platform's own contextmenu is the
-      // same gesture, not a second one.
-      if (
-        Date.now() - lastLongPress.at < SAME_GESTURE_MS
-        && Math.abs(event.clientX - lastLongPress.left) < PRESS_SLOP_PX
-        && Math.abs(event.clientY - lastLongPress.top) < PRESS_SLOP_PX
-      ) return;
-      if (!openAt(event.clientX, event.clientY, node)) return;
-      event.preventDefault();
-    };
-
     const cancelPress = () => {
       if (timer) window.clearTimeout(timer);
       timer = 0;
       press = null;
     };
 
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "touch") return;
+    // Before any element sees it. The platform's own contextmenu ends the
+    // long press: from here this event is the one answer to the gesture. Once
+    // every handler has had its turn, an element that answered it with its
+    // own menu (a conversation row, a pinned tile) closes this one, so the
+    // same press never shows two menus (Android and Windows fire contextmenu
+    // on a long touch, iOS never does).
+    const onContextMenuCapture = (event: MouseEvent) => {
+      if (timer !== 0 || pressOpened || (event as PointerEvent).pointerType === "touch") touchFiresMenu = true;
+      cancelPress();
       const node = event.target instanceof Element ? event.target : null;
-      if (keepsOwnMenu(node) || !targetFor(node)) return;
+      current = { event, onSelection: pressOnSelection ?? onSelectedText(node) };
+      pressOnSelection = null;
+      window.setTimeout(() => {
+        if (event.defaultPrevented && answered !== event) setMenu(null);
+      }, 0);
+    };
+
+    const onContextMenu = (event: MouseEvent) => {
+      // A surface that answered the click (its own menu, or a drag) is not ours.
+      if (event.defaultPrevented) return;
+      const node = event.target instanceof Element ? event.target : null;
+      if (keepsOwnMenu(node)) return;
+      const onSelection = current?.event === event ? current.onSelection : onSelectedText(node);
+      current = null;
+      if (onSelection) return;
+      // A long press already opened it: the platform's own contextmenu is the
+      // same gesture, not a second one, and the browser's menu stays shut.
+      if (
+        Date.now() - lastLongPress.at < SAME_GESTURE_MS
+        && Math.abs(event.clientX - lastLongPress.left) < LONG_PRESS_SLOP_PX
+        && Math.abs(event.clientY - lastLongPress.top) < LONG_PRESS_SLOP_PX
+      ) {
+        answered = event;
+        event.preventDefault();
+        return;
+      }
+      if (!openAt(event.clientX, event.clientY, node)) return;
+      answered = event;
+      event.preventDefault();
+      if (fingerDown) pressOpened = true;
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      // A new press is a new gesture: whatever follows it is the person's.
+      liftUntil.current = 0;
+      pressOpened = false;
+      const node = event.target instanceof Element ? event.target : null;
+      pressOnSelection = mayOpenMenu(event) ? onSelectedText(node) : null;
+      if (event.pointerType !== "touch") return;
+      fingerDown = true;
+      if (touchFiresMenu || keepsOwnMenu(node) || pressOnSelection || !targetFor(node)) return;
+      cancelPress();
       press = { left: event.clientX, top: event.clientY };
       const at = press;
       timer = window.setTimeout(() => {
         timer = 0;
         press = null;
-        if (!at) return;
         lastLongPress = { at: Date.now(), left: at.left, top: at.top };
         // The element under the finger may have moved in the meantime; a
         // surface that cannot say what is under a point keeps the pressed one.
         const under = typeof document.elementFromPoint === "function"
           ? document.elementFromPoint(at.left, at.top)
           : null;
-        openAt(at.left, at.top, under ?? node);
+        pressOpened = openAt(at.left, at.top, under ?? node);
       }, LONG_PRESS_MS);
+    };
+
+    const onPointerEnd = () => {
+      cancelPress();
+      if (pressOpened) liftUntil.current = Date.now() + SAME_GESTURE_MS;
+      pressOpened = false;
+      fingerDown = false;
+    };
+
+    // The lift of the press that opened the menu, turned into mouse events by
+    // the browser: swallowed before anything sees them, the click last.
+    const onLiftMouse = (event: MouseEvent) => {
+      if (Date.now() > liftUntil.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.type === "click") liftUntil.current = 0;
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (!timer || !press) return;
       if (
-        Math.abs(event.clientX - press.left) > PRESS_SLOP_PX
-        || Math.abs(event.clientY - press.top) > PRESS_SLOP_PX
+        Math.abs(event.clientX - press.left) > LONG_PRESS_SLOP_PX
+        || Math.abs(event.clientY - press.top) > LONG_PRESS_SLOP_PX
       ) cancelPress();
     };
 
+    document.addEventListener("contextmenu", onContextMenuCapture, true);
     document.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("pointermove", onPointerMove, true);
-    document.addEventListener("pointerup", cancelPress, true);
-    document.addEventListener("pointercancel", cancelPress, true);
+    document.addEventListener("pointerup", onPointerEnd, true);
+    document.addEventListener("pointercancel", onPointerEnd, true);
+    for (const type of ["mousedown", "mouseup", "click"] as const) window.addEventListener(type, onLiftMouse, true);
     // A scroll, a zoom or the window losing the press ends the long press.
     document.addEventListener("scroll", cancelPress, true);
     window.addEventListener("blur", cancelPress);
     return () => {
       cancelPress();
+      document.removeEventListener("contextmenu", onContextMenuCapture, true);
       document.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("pointermove", onPointerMove, true);
-      document.removeEventListener("pointerup", cancelPress, true);
-      document.removeEventListener("pointercancel", cancelPress, true);
+      document.removeEventListener("pointerup", onPointerEnd, true);
+      document.removeEventListener("pointercancel", onPointerEnd, true);
+      for (const type of ["mousedown", "mouseup", "click"] as const) window.removeEventListener(type, onLiftMouse, true);
       document.removeEventListener("scroll", cancelPress, true);
       window.removeEventListener("blur", cancelPress);
     };
@@ -159,6 +253,8 @@ export function UiCustomizeContextMenu() {
   useEffect(() => {
     if (!menu) return;
     const close = (event: MouseEvent) => {
+      // The finger that opened it lifting is not a press elsewhere.
+      if (Date.now() <= liftUntil.current) return;
       if (menuRef.current?.contains(event.target as Node)) return;
       setMenu(null);
     };

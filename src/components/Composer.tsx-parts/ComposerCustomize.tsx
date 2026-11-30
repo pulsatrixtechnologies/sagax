@@ -19,7 +19,7 @@ import {
   useComposerBarLayout,
 } from "@/lib/composer-bar-layout";
 import { usagePillPlacement, type UsagePillPlacement } from "@/lib/usage-pill-preferences";
-import { useUiCustomize } from "@/components/ui-customize";
+import { uiMovableTag, useUiCustomize } from "@/components/ui-customize";
 import { isHideable } from "@/lib/ui-layout/registry";
 import { composerVisibleOrder, isComposerBarItem } from "@/lib/ui-layout/draft";
 
@@ -251,26 +251,16 @@ export function ComposerMovable({
   const ui = useUiCustomize();
   const selected = ui.selected?.zoneId === "composerBar" && ui.selected.id === id;
   if (!customizing) {
-    // The two ids stay on the node outside the mode, with no box of its own, so
-    // the gesture that opens the mode knows which control was pointed at.
-    return (
-      <span
-        data-ui-movable={id}
-        data-ui-zone="composerBar"
-        className={className}
-        style={{ display: "contents" }}
-      >
-        {children}
-      </span>
-    );
+    // The same span the bar always drew here, so nothing moves; it only wears
+    // the two ids, so the gesture that opens the mode knows the control.
+    return <span {...uiMovableTag("composerBar", id)} className={className}>{children}</span>;
   }
   const grabbed = api.dragging === id;
   const canHide = isHideable("composerBar", id);
   return (
     <span
       data-composer-movable={id}
-      data-ui-movable={id}
-      data-ui-zone="composerBar"
+      {...uiMovableTag("composerBar", id)}
       data-ui-selected={selected ? "" : undefined}
       tabIndex={0}
       role="button"

@@ -21,7 +21,7 @@ import { MIN_QUERY } from "../SearchResults";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { GENERAL_SECTION_ID, isAutomaticSidebarSection, sectionLabel } from "./helpers";
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
-import { UiMovable } from "@/components/ui-customize";
+import { UiMovable, uiMovableTag } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
 
 type BotRowProps = {
@@ -186,6 +186,10 @@ export function SidebarSectionList({
           <div
             key={customizeSections ? undefined : id}
             data-sidebar-section-id={id}
+            // Outside the mode the section wears its own two ids, on the node it
+            // already has, so a right click on its gaps holds this section and
+            // not the whole sidebar (M-20261129-029). In the mode, UiMovable does.
+            {...(customizeSections ? {} : uiMovableTag("sidebar", id))}
             data-sub-team-of={team?.parent}
             style={depth ? { paddingLeft: depth * 12 } : undefined}
             onDragOver={(event) => {

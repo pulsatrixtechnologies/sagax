@@ -18,7 +18,7 @@ import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { useWebPanels } from "@/lib/web-panel-preferences";
-import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import {
   conversationHeaderControlOrder,
@@ -98,6 +98,10 @@ export function ChatViewHeader({
   const headerZoneProps = useUiZoneProps("conversationHeader");
   const wrapControl = (id: string, node: ReactNode): ReactNode => {
     if (!node) return null;
+    // Outside the mode, the span this row always drew, so its gaps stay put
+    // (a control that draws nothing still holds its place); it only wears
+    // the two ids the right click reads (M-20261129-029).
+    if (!uiCustomize.active) return <span key={id} {...uiMovableTag("conversationHeader", id)}>{node}</span>;
     return (
       <UiMovable
         key={id}
@@ -162,19 +166,19 @@ export function ChatViewHeader({
     tasks,
   };
 
-  const centerNode = !titleVisible
+  // The title wears its id outside the mode too (no box of its own there), so
+  // a right click on it holds the title, not the whole header (M-20261129-029).
+  const centerNode = !titleVisible || !chatHeader
     ? null
-    : uiCustomize.active
-      ? (
-          <UiMovable
-            zoneId="conversationHeader"
-            id="title"
-            label={t("ui.customize.item.title")}
-          >
-            {chatHeader}
-          </UiMovable>
-        )
-      : chatHeader;
+    : (
+        <UiMovable
+          zoneId="conversationHeader"
+          id="title"
+          label={t("ui.customize.item.title")}
+        >
+          {chatHeader}
+        </UiMovable>
+      );
 
   return (
     <>

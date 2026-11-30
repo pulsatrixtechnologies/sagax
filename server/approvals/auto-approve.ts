@@ -143,8 +143,13 @@ export function isSagaxPeerSend(name: string | undefined): boolean {
   return Boolean(match && SAGAX_PEER_SENDS.has(match[1]!));
 }
 
+/** The tool's own name, without its MCP server prefix. The server segment
+ * routinely carries `_` itself (`mcp__claude_ai_Gmail__send_message`), so the
+ * prefix is read past the first one: the ask-a-person guard and the web-search
+ * grant below compare this bare name, and a prefix left in place means they
+ * never see the tool they are meant to decide about. */
 function bareToolName(tool: string): string {
-  return tool.replace(/^mcp__[^_]+__/, "").toLowerCase();
+  return tool.replace(/^mcp__.+?__/, "").toLowerCase();
 }
 
 /** Why a permission request landed where it did — the decision log's "which

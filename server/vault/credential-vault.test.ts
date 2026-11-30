@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -52,6 +52,21 @@ describe("credential vault encryption", () => {
     expect(readFileSync(join(dir, "credential-vault.enc"), "utf8")).toBe(before);
     const { vault: none } = vault(dir, { kind: "unavailable", reason: "The encrypted credential store could not be read on this launch." });
     expect(none.unavailableReason(LOCAL_VAULT_PRINCIPAL)).toMatch(/could not be read/);
+  });
+
+  it.skipIf(process.platform === "win32")("puts a vault file found loose back owner-only on the read", () => {
+    // This file is the person's logins, cards and 2FA seeds. One an older release
+    // or a hand chmod left readable by every local user is put back owner-only as
+    // it is read, not left that way until the next save happens to come.
+    const { dir, vault: first } = vault();
+    first.create(LOCAL_VAULT_PRINCIPAL, login);
+    const file = join(dir, "credential-vault.enc");
+    const sealed = readFileSync(file, "utf8");
+    chmodSync(file, 0o644);
+    const { vault: again } = vault(dir);
+    expect(again.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8"), "tightened, never rewritten").toBe(sealed);
   });
 
   it("binds each file to its person: a copy in another person's folder does not open", () => {

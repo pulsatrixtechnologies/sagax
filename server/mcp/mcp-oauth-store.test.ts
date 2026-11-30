@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -44,5 +44,18 @@ describe("McpOAuthStore", () => {
     expect(readFileSync(file, "utf8")).toBe("{not json");
     store.put("docs", { url: URL_A, state: "needs-sign-in" });
     expect(store.get("docs", URL_A)?.state).toBe("needs-sign-in");
+  });
+
+  it.skipIf(process.platform === "win32")("puts a token file found loose back owner-only on the read", () => {
+    // Plain access and refresh tokens: a file an older release or a hand chmod
+    // left readable by every local user is repaired the moment it is read, not
+    // kept that way until some server happens to sign in again.
+    const store = new McpOAuthStore(file);
+    store.put("docs", { url: URL_A, state: "signed-in", tokens: { access: "at", refresh: "rt" } });
+    const bytes = readFileSync(file, "utf8");
+    chmodSync(file, 0o644);
+    expect(store.get("docs", URL_A)?.tokens?.access).toBe("at");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8"), "tightened, never rewritten").toBe(bytes);
   });
 });

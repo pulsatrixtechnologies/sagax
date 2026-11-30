@@ -82,6 +82,7 @@ import {
   standingPurchaseMerchant,
 } from "../../shared/payments-settings.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
 import { principalDir } from "../people/person-connections.ts";
 import { parseTotpSeed, totp } from "../auth/totp.ts";
@@ -492,9 +493,10 @@ export class CredentialVault {
     const cached = this.cache.get(principalId);
     if (cached) return cached;
     const key = this.key();
+    const file = this.file(principalId);
     let raw: string;
     try {
-      raw = readFileSync(this.file(principalId), "utf8");
+      raw = readFileSync(file, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         const empty: VaultDocument = { version: 1, items: {} };
@@ -503,6 +505,11 @@ export class CredentialVault {
       }
       throw new CredentialVaultError("The credential vault could not be read.", "vault_unavailable", 503);
     }
+    // Security: this file is the person's logins, cards and 2FA seeds. One left
+    // loose (an older release, a hand chmod, a folder copied in) is put back
+    // owner-only here, so it never stays readable by every local user until the
+    // next save happens to rewrite it.
+    tightenOwnerOnlyFile(file);
     try {
       const envelope = JSON.parse(raw) as { v?: unknown; iv?: unknown; tag?: unknown; data?: unknown };
       if (envelope.v !== 1 || typeof envelope.iv !== "string" || typeof envelope.tag !== "string" || typeof envelope.data !== "string") {

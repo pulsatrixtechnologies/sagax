@@ -336,6 +336,24 @@ describe("tools that ask a person", () => {
   });
 });
 
+describe("an MCP tool's bare name", () => {
+  // A server's own name routinely carries `_`: a hosted connector server, or a
+  // person's server named with underscores. The prefix has to be read past one,
+  // or the ask-a-person guard and the one web-search grant never see the tool
+  // they are meant to decide about.
+  it("reads the tool of a server whose own name has underscores", () => {
+    for (const tool of ["mcp__brave__web_search", "mcp__acme_docs__web_search", "mcp__acme_docs_team__search_web"]) {
+      expect(autoVerdict("auto", tool).source, tool).toBe("web-search");
+    }
+  });
+
+  it("keeps a question for the person under Full access, whatever the server is called", () => {
+    for (const tool of ["AskUserQuestion", "mcp__my_agent__ask_user", "mcp__acme_docs_team__ask_user"]) {
+      expect(autoVerdict("full", tool), tool).toEqual({ approve: null, source: "no-grant" });
+    }
+  });
+});
+
 describe("delegatedApprovalMode", () => {
   const base = { senderIsChief: true, senderMode: "full" as const, sameBot: false, recipientMode: "ask" as const, recipientDriverKind: "claudeAgent" };
   it("passes a Full-access Chief's access to the teammate it delegates to", () => {

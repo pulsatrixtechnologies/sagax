@@ -6,7 +6,7 @@
 // read-only, so this module sets an ACL (icacls) that leaves the owner,
 // SYSTEM and Administrators, with inheritance from the parent turned off.
 import { execFileSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { chmodSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 
 const SYSTEM_SID = "*S-1-5-18";
@@ -148,6 +148,23 @@ export function isOwnerOnlyProtected(path: string, kind: "file" | "directory" = 
   if (onWindows()) return isOwnerOnlyAcl(path);
   const mode = statSync(path).mode & 0o777;
   return kind === "directory" ? mode === 0o700 : mode === 0o600;
+}
+
+/**
+ * A secret file that exists with a looser mode (an older release, a hand
+ * `chmod`, a file moved in from a shared folder) is put back owner-only where
+ * it lies, so a read never works on a file every local user can read and
+ * rewrite. POSIX mode bits only: Windows reports 0o666 for everything and the
+ * write path there sets the ACL (#5258). Best effort: this never fails a read,
+ * and the next owner-only save replaces the file with a fresh 0600 inode.
+ */
+export function tightenOwnerOnlyFile(path: string): void {
+  if (onWindows()) return;
+  try {
+    if ((statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
+  } catch {
+    /* gone, or not ours to tighten: the read that follows says so, never this */
+  }
 }
 
 /** Whether a mode bit asks for owner-only (private) protection. */

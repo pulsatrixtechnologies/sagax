@@ -1108,6 +1108,7 @@ describe("maskPrivateDetails (#5911)", () => {
     "C:\\Users\\Marie Tremblay>npm test and PS C:\\Users\\Marie Tremblay> npm test",
     '"C:\\Users\\Marie Tremblay" and (C:\\Users\\Marie Tremblay) and C:\\Users\\Marie Tremblay: denied',
     "cd C:\\Users\\Marie Tremblay",
+    'docker run -v "C:\\Users\\Marie Tremblay:/data" img and - C:/Users/Marie Tremblay:/home/app',
     "C:\\Users\\carol c:/users/dave/x and copy C:\\Users\\carol D:/users/dave/f.txt",
     "at 10.1.2.3widget",
   ];

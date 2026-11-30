@@ -56,14 +56,17 @@ _TS = re.compile(r"(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\
 # A home directory, wherever the path starts (file:///Users/..., /@fs/home/..., -I/Users/...,
 # /var/home/..., /mnt/c/Users/...), JSON-escaped (\/Users\/...) or URL-encoded (%2FUsers%2F...):
 # /Users/<name>, /home/<name>; C:\Users\<name>, C:/Users/<name>, \\server\Users\<name>, any case,
-# any number of backslashes, and a Windows name with spaces up to the end of the path.
+# any number of backslashes, and a Windows name with spaces up to the end of the path:
+# a separator or a quote, bracket or comma; a `:` (never in a Windows name) unless it
+# starts a second drive path (c:/...) right after; the space before a second drive path
+# (the name never takes its drive letter); the end of the text.
 # The whitespace is spelled out: JavaScript's \s, so the two maskers stop at the same place.
 _WS = r"\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _NOT_A_NAME = r"(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)"
 _NAME = r"[^" + _WS + r"/\\:*?\"<>|\[\]`'(),;]+"
 _HOME = re.compile(r"(?:\\?/|%2[Ff])(?:Users|home)(?:\\?/|%2[Ff])" + _NOT_A_NAME + _NAME
                    + r"|(?:[A-Za-z]:(?:\\+|/)|(?<!\\)\\+)[Uu][Ss][Ee][Rr][Ss](?:\\+|/)" + _NOT_A_NAME
-                   + r"(?:[^\\/:*?\"<>|\r\n]{1,40}(?=[\\/*?\"<>|'`),;\]}\r\n]|:(?![\\/])|[ \t]+[A-Za-z]:[\\/]|$)|" + _NAME + r")", _A)
+                   + r"(?:[^\\/:*?\"<>|\r\n]{1,40}(?=[\\/*?\"<>|'`),;\]}\r\n]|:(?![\\/])|(?<![^A-Za-z0-9\u00c0-\u024f][A-Za-z]):|[^A-Za-z0-9\u00c0-\u024f\ud800-\udfff\\/:*?\"<>|\r\n]+[A-Za-z]:[\\/]|$)|" + _NAME + r")", _A)
 _FILE_EXT = r"(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)"
 _EMAIL = re.compile(r"(?<![\w.+%\u00c0-\u024f-])(?!no-?reply(?:\+[\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\u00c0-\u024f-]+@"
                     r"(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)"

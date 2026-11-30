@@ -42,6 +42,9 @@ class Mask(unittest.TestCase):
                      r"cd C:\Users\Marie Tremblay", "cd C:\\Users\\Marie Tremblay\nnext", r"(C:\Users\Marie Tremblay)",
                      r"'C:\Users\Marie Tremblay'", r"C:\Users\Marie Tremblay: denied", r"C:\Users\Marie Tremblay, then"):
             self.check(text, "Tremblay", "[home]")
+        for text in (r'docker run -v "C:\Users\Marie Tremblay:/data" img', r"'C:\Users\Marie Tremblay:/root'",
+                     r"- C:/Users/Marie Tremblay:/home/app", r"C:\Users\Marie Tremblay:\x"):
+            self.check(text, "Tremblay", "[home]")
         for text in (r"C:\Users\carol c:/users/dave/x", r"copy C:\Users\carol D:/users/dave/f.txt", r"C:\Users\carol C:/USERS/dave"):
             self.check(text, "carol", "[home]")
             self.check(text, "dave", "[home] [home]")

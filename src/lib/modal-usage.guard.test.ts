@@ -29,6 +29,7 @@ const DIALOG_FRAME_ALLOW = new Set([
   "components/remote-session/RemoteSessionLogs.tsx", // a session's audit log in a centred modal (Remote sessions page, 2026-11-17)
   "components/remote-session/HostSharingControls.tsx", // per-host sharing window (#3134)
   "components/settings/VaultDialog.tsx", // the Vault's item, import and export windows (#4094)
+  "components/record-window/RecordSheet.tsx", // a record window's note sheet, inside that window, never over the app (owner, M-20261129-033, #5759)
 ]);
 
 /** Production files that may call useModalDialog. */

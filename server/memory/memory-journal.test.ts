@@ -222,7 +222,7 @@ describe("journalMemoryWrite / readMemoryJournal", () => {
   });
 });
 
-describe("the journal's byte cap (port de OpenMausBot #7936)", () => {
+describe("the journal's byte cap", () => {
   it("takes the cap from the environment, with a floor and no guessing", () => {
     expect(journalMaxBytes({})).toBe(DEFAULT_JOURNAL_MAX_BYTES);
     expect(journalMaxBytes({ SAGAX_MEMORY_JOURNAL_MAX_BYTES: "4096" })).toBe(4096);

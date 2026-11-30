@@ -36,7 +36,7 @@ const LINES: Record<string, number> = {
   "server/store.ts": 4553,
   "server/perspicax/perspicax-mcp.ts": 3096,
   "src/components/Sidebar.tsx": 2949,
-  "server/config.ts": 2762,
+  "server/config.ts": 2728,
   "src/state/store/model.ts": 2733,
   "server/agent-api.ts": 2707,
   "server/routines/routine-requests.ts": 2591,

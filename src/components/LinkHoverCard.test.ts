@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { parseGithubUrl } from "@/lib/github-refs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HOVER_CLOSE_GRACE_MS, HOVER_OPEN_DELAY_MS, LinkHoverCard, LinkPreviewCard, LONG_PRESS_MS, placeCard } from "./LinkHoverCard";
+import { HOVER_CLOSE_GRACE_MS, HOVER_OPEN_DELAY_MS, LinkHoverCard, LinkPreviewCard, placeCard } from "./LinkHoverCard";
+import { LONG_PRESS_MS } from "@/lib/long-press";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

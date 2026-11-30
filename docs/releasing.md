@@ -93,6 +93,17 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    no `## English` line. `pnpm package:fork:mac` and `pnpm package:fork:win`
    run the same check before packaging, and step 5 runs it again before
    the tag is created. A version that fails the check is not tagged.
+   Every pull request merged between the previous `pulsa-v` tag and the commit
+   that gets tagged needs a line in both sections, with where to see it in the
+   app. `node scripts/check-release-notes-coverage.mjs` lists them and refuses
+   one that is missing (D-20261129-003: 0.8.178 shipped the Watch pill, #5630,
+   with no line, because that merge landed between the release branch and the
+   squash of the cut PR). A pull request whose commit starts with `test:`,
+   `docs:`, `chore:`, `ci:`, `build:` or `style:` is internal work and needs no
+   line, and any other one that ships no user surface is marked in the notes by
+   a hidden line GitHub does not draw: `<!-- internal: #5665 #5686 -->`. The
+   same check runs again in step 5, on the squash commit, where those
+   mid-flight merges are finally visible.
    After electron-builder, `package:fork:mac` and `package:fork:win` write
    that file into the feed they produced (`release/latest-mac.yml`,
    `release/latest.yml`) as `releaseNotes`, on one line
@@ -160,6 +171,11 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    `git fetch origin main` and check out the squash commit (the merge commit
    sha on `main`, not the release branch tip). Then
    `node scripts/check-release-notes.mjs`,
+   `node scripts/check-release-notes-coverage.mjs` (lists the pull requests
+   merged between the previous `pulsa-v` tag and this commit and refuses one
+   with no line in the notes; it needs the squash commit, where a merge that
+   landed after the release branch was cut is inside the range, so run it
+   here and not on the release branch),
    `node scripts/check-release-tag.mjs` (refuses when this commit is not an
    ancestor of `origin/main`),
    `node scripts/embed-feed-release-notes.mjs --check release/latest-mac.yml release/latest.yml`

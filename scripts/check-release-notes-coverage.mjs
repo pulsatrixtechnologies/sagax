@@ -1,0 +1,335 @@
+// docs/releases/<forkVersion>.md is the body of the pulsa-vX.Y.Z GitHub
+// release and the notes the desktop updater shows. A pull request merged
+// between the previous tag and the commit that gets tagged can still be
+// missing from it: 0.8.178 shipped the Watch pill (#5630) with no line,
+// because that merge landed after the release branch was cut and the note was
+// written from the branch (D-20261129-003). This check lists the pull requests
+// merged in that range and refuses a note that forgot one.
+//
+// Run it on the squash commit of the release PR, before the tag, next to
+// scripts/check-release-notes.mjs and scripts/check-release-tag.mjs
+// (docs/releasing.md step 5). It reads git only: no network, no `gh`.
+//
+// A pull request is covered when its number is cited in the notes, in the
+// French part and in the "## English" part. A pull request that ships no user
+// surface is marked in the notes with one hidden line GitHub does not draw:
+// `<!-- internal: #5665 #5686 -->`. Commits whose Conventional Commit type is
+// test, docs, chore, ci, build or style are internal work and are skipped, and
+// so is the version cut commit (`release:`), which its own "Version" bullet
+// describes.
+import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { releaseNotesFile } from "./check-release-notes.mjs";
+
+const VERSION = /^\d+\.\d+\.\d+$/;
+const ENGLISH = /^## English[ \t]*$/m;
+const TAG = /^pulsa-v(\d+)\.(\d+)\.(\d+)$/;
+const PR_TAIL = /\(#(\d+)\)\s*$/;
+const MERGE_PR = /^Merge pull request #(\d+)\b/;
+const CONVENTIONAL_TYPE = /^([a-z]+)(\([^)]*\))?!?:/;
+const INTERNAL_LINE = /<!--\s*internal:([^>]*?)-->/gi;
+
+/** Work that never shows in the app, so it needs no line for a person. */
+export const INTERNAL_TYPES = new Set(["build", "chore", "ci", "docs", "style", "test", "tests"]);
+
+/**
+ * @param {string[]} args
+ * @param {{ cwd?: string }} [options]
+ * @returns {string}
+ */
+function defaultGit(args, options = {}) {
+  return execFileSync("git", args, {
+    cwd: options.cwd,
+    encoding: "utf8",
+    timeout: 60_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/**
+ * The pull request a commit brought in. A squash merge carries its number in
+ * the last parenthetical; other numbers in the subject are issue references.
+ * @param {string} subject
+ * @returns {number | null}
+ */
+export function pullRequestOfSubject(subject) {
+  const text = String(subject || "");
+  const merge = MERGE_PR.exec(text);
+  if (merge) return Number(merge[1]);
+  const tail = PR_TAIL.exec(text);
+  return tail ? Number(tail[1]) : null;
+}
+
+/**
+ * True when the commit is tests, docs or internal tooling, or the version cut.
+ * @param {string} subject
+ * @returns {boolean}
+ */
+export function isInternalSubject(subject) {
+  const type = CONVENTIONAL_TYPE.exec(String(subject || ""));
+  if (!type) return false;
+  if (type[1] === "release") return true;
+  return INTERNAL_TYPES.has(type[1]);
+}
+
+/**
+ * Pull request numbers the notes mark as not a user surface.
+ * @param {string} notes
+ * @returns {Set<number>}
+ */
+export function markedInternal(notes) {
+  const found = new Set();
+  for (const line of String(notes || "").match(INTERNAL_LINE) || []) {
+    for (const ref of line.match(/#?\d+/g) || []) {
+      const n = Number(ref.replace("#", ""));
+      if (Number.isFinite(n) && n > 0) found.add(n);
+    }
+  }
+  return found;
+}
+
+/**
+ * True when the text cites that pull request number, and not a longer one.
+ * @param {string} text
+ * @param {number} pr
+ * @returns {boolean}
+ */
+export function citesPullRequest(text, pr) {
+  return new RegExp(`(^|[^\\d])#${pr}(?!\\d)`).test(String(text || ""));
+}
+
+/**
+ * @param {string} version X.Y.Z
+ * @returns {[number, number, number]}
+ */
+function versionParts(version) {
+  return String(version).split(".").map(Number);
+}
+
+/**
+ * The greatest canonical tag below `version` whose commit is inside `to`.
+ * @param {{ version: string, to?: string, cwd?: string, git?: (args: string[], options?: { cwd?: string }) => string }} input
+ * @returns {{ ok: true, tag: string } | { ok: false, message: string }}
+ */
+export function previousTag({ version, to = "HEAD", cwd, git = defaultGit }) {
+  const run = (args) => git(args, { cwd });
+  let tags;
+  try {
+    tags = run(["tag", "--list", "pulsa-v*"]).split("\n").map((line) => line.trim()).filter(Boolean);
+  } catch (error) {
+    return { ok: false, message: `Cannot read the release tags (${error.message}).` };
+  }
+  const want = versionParts(version);
+  const below = tags
+    .map((tag) => {
+      const m = TAG.exec(tag);
+      return m ? { tag, parts: [Number(m[1]), Number(m[2]), Number(m[3])] } : null;
+    })
+    .filter((entry) => entry && (entry.parts[0] < want[0]
+      || (entry.parts[0] === want[0] && entry.parts[1] < want[1])
+      || (entry.parts[0] === want[0] && entry.parts[1] === want[1] && entry.parts[2] < want[2])))
+    .sort((a, b) => b.parts[0] - a.parts[0] || b.parts[1] - a.parts[1] || b.parts[2] - a.parts[2]);
+  for (const entry of below) {
+    try {
+      run(["merge-base", "--is-ancestor", entry.tag, `${to}^{commit}`]);
+      return { ok: true, tag: entry.tag };
+    } catch {
+      // A tag off this history (issue #1709): keep looking further back.
+    }
+  }
+  return {
+    ok: false,
+    message: `No pulsa-vX.Y.Z tag below ${version} is an ancestor of ${to}. Pass --from <rev> with the previous release tag.`,
+  };
+}
+
+/**
+ * @param {{
+ *   version: string,
+ *   notes: string,
+ *   commits: { sha?: string, subject: string }[],
+ *   from?: string,
+ *   to?: string,
+ * }} input
+ * @returns {{
+ *   ok: true,
+ *   covered: number,
+ *   internal: { pr: number, subject: string, marked: boolean }[],
+ * } | { ok: false, message: string, missing: { pr: number, subject: string }[] }}
+ */
+export function checkReleaseNotesCoverage({ version, notes, commits, from, to }) {
+  const got = version == null || version === "" ? "nothing" : String(version);
+  if (!VERSION.test(got)) {
+    return {
+      ok: false,
+      missing: [],
+      message: `package.json forkVersion must be X.Y.Z before a release can be tagged (got ${JSON.stringify(version ?? "")}).`,
+    };
+  }
+  const body = String(notes == null ? "" : notes).replace(/\r\n/g, "\n");
+  const split = ENGLISH.exec(body);
+  if (!split) {
+    return {
+      ok: false,
+      missing: [],
+      message: `Cannot tag pulsa-v${got}: docs/releases/${got}.md has no "## English" section, so its coverage cannot be read.`,
+    };
+  }
+  const french = body.slice(0, split.index);
+  const english = body.slice(split.index);
+  const marked = markedInternal(body);
+
+  const missing = [];
+  const internal = [];
+  const seen = new Set();
+  for (const commit of commits || []) {
+    const subject = String(commit && commit.subject ? commit.subject : "");
+    const pr = pullRequestOfSubject(subject);
+    if (pr == null || seen.has(pr)) continue;
+    seen.add(pr);
+    if (marked.has(pr)) {
+      internal.push({ pr, subject, marked: true });
+      continue;
+    }
+    if (isInternalSubject(subject)) {
+      internal.push({ pr, subject, marked: false });
+      continue;
+    }
+    if (citesPullRequest(french, pr) && citesPullRequest(english, pr)) continue;
+    missing.push({ pr, subject });
+  }
+
+  if (missing.length) {
+    const range = from && to ? ` between ${from} and ${to}` : "";
+    const label = `docs/releases/${got}.md`;
+    const lines = [`Cannot tag pulsa-v${got}: ${label} does not cover ${missing.length === 1 ? "one pull request" : missing.length + " pull requests"} merged${range}:`];
+    for (const entry of missing) {
+      lines.push(`  #${entry.pr} ${entry.subject}`);
+    }
+    lines.push(`Add a line for each one in the French part and in the "## English" part of ${label},`);
+    lines.push("with where to see it in the app. A pull request that ships no user surface is");
+    lines.push(`marked in ${label} with one hidden line GitHub does not draw:`);
+    lines.push(`  <!-- internal: ${missing.map((entry) => "#" + entry.pr).join(" ")} -->`);
+    lines.push(`A pull request whose commit starts with ${[...INTERNAL_TYPES].sort().join(", ")} or release: is internal work`);
+    lines.push("and is skipped without a mark.");
+    return { ok: false, message: lines.join("\n"), missing };
+  }
+  return { ok: true, covered: seen.size, internal };
+}
+
+/**
+ * @param {string} range `<from>..<to>`
+ * @param {{ cwd?: string, git?: (args: string[], options?: { cwd?: string }) => string }} [options]
+ * @returns {{ sha: string, subject: string }[]}
+ */
+export function mergedCommits(range, { cwd, git = defaultGit } = {}) {
+  const raw = git(["log", "--format=%H%x1f%s%x1e", range], { cwd });
+  return raw
+    .split("\x1e")
+    .map((record) => record.trim())
+    .filter(Boolean)
+    .map((record) => {
+      const [sha, ...rest] = record.split("\x1f");
+      return { sha, subject: rest.join("\x1f") };
+    });
+}
+
+function parseArgs(argv) {
+  const out = { to: "HEAD", from: null, version: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--help" || arg === "-h") out.help = true;
+    else if (arg === "--to" || arg === "--from" || arg === "--version") out[arg.slice(2)] = argv[++i];
+    else if (arg.startsWith("--to=")) out.to = arg.slice(5);
+    else if (arg.startsWith("--from=")) out.from = arg.slice(6);
+    else if (arg.startsWith("--version=")) out.version = arg.slice(10);
+    else throw new Error(`unknown argument ${JSON.stringify(arg)}`);
+  }
+  return out;
+}
+
+function main(argv = process.argv.slice(2)) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  let flags;
+  try {
+    flags = parseArgs(argv);
+  } catch (error) {
+    console.error(`${error.message}\n${usage()}`);
+    process.exit(2);
+  }
+  if (flags.help) {
+    console.log(usage());
+    return;
+  }
+  const run = (args) => {
+    try {
+      return defaultGit(args, { cwd: root }).trim();
+    } catch (error) {
+      const detail = error && typeof error === "object" && "stderr" in error
+        ? String(error.stderr || error.message || error).trim()
+        : String(error);
+      throw new Error(detail || `git ${args.join(" ")} failed`);
+    }
+  };
+
+  const version = flags.version
+    || (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) || {}).forkVersion;
+  if (!VERSION.test(String(version || ""))) {
+    console.error(`package.json forkVersion must be X.Y.Z before a release can be tagged (got ${JSON.stringify(version ?? "")}).`);
+    process.exit(1);
+  }
+  const file = releaseNotesFile(root, String(version));
+  if (!existsSync(file)) {
+    console.error(`docs/releases/${version}.md is missing. Write the notes and run scripts/check-release-notes.mjs first.`);
+    process.exit(1);
+  }
+  const notes = readFileSync(file, "utf8");
+
+  let to;
+  try {
+    to = run(["rev-parse", "--short", `${flags.to}^{commit}`]);
+  } catch (error) {
+    console.error(`Cannot resolve ${flags.to}: ${error.message}`);
+    process.exit(1);
+  }
+  let from = flags.from;
+  if (!from) {
+    const found = previousTag({ version: String(version), to, cwd: root, git: (args) => run(args) });
+    if (!found.ok) {
+      console.error(found.message);
+      process.exit(1);
+    }
+    from = found.tag;
+  }
+
+  let commits;
+  try {
+    commits = mergedCommits(`${from}..${to}`, { cwd: root, git: (args) => defaultGit(args, { cwd: root }) });
+  } catch (error) {
+    console.error(`Cannot read the commits ${from}..${to}: ${error.message}`);
+    process.exit(1);
+  }
+
+  const result = checkReleaseNotesCoverage({ version: String(version), notes, commits, from, to });
+  if (!result.ok) {
+    console.error(result.message);
+    process.exit(1);
+  }
+  const marks = result.internal.length;
+  console.log(`docs/releases/${version}.md covers ${result.covered - marks} pull request${result.covered - marks === 1 ? "" : "s"} merged between ${from} and ${to}${marks ? ` (${marks} internal)` : ""}.`);
+}
+
+function usage() {
+  return [
+    "Usage: node scripts/check-release-notes-coverage.mjs [--version X.Y.Z] [--from <tag>] [--to <rev>]",
+    "",
+    "Refuses a release note that forgets a pull request merged between the previous",
+    "pulsa-v tag and the commit about to be tagged. Defaults: --version package.json",
+    "forkVersion, --to HEAD, --from the greatest pulsa-v tag below that version.",
+  ].join("\n");
+}
+
+const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (invoked) main();

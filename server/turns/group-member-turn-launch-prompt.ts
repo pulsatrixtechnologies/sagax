@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
+import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { IMAGE_PROMPT } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
@@ -185,7 +186,21 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   // A member brought back from a hold is shown what addressed it meanwhile.
   const heldReplay = host.heldReplayFor(readyGroup.id, threadId, bot.id, userName, roomContext);
   ctx.heldReplayIds = heldReplay.messageIds;
-  const text = `${roomContext}\n\n(Reply to the conversation above as ${bot.name}.)${learnBlock}${heldReplay.block}${cardContinuation ? `\n\n${cardContinuation}` : ""}${coordinationReminder}${liveRosterBlock}`;
+  // upstream #6463: the tail carries a picture as a 1:1 turn's text does (start-turn-prepare-admit.ts): a picture tag
+  // alone on its line in a card's continuation, or in the hand-off's envelope (its brief keeps its line breaks),
+  // becomes the engine's own image and leaves the text. The one extractor; a video keeps its path. The tail shares the
+  // turn's one picture budget with what the turn already carries (its latest message, burst and frames): a picture past
+  // it keeps its tag and the existing line says so, and the turn never fails for it.
+  const tailLines = `${cardContinuation ? `\n\n${cardContinuation}` : ""}${coordinationReminder}`;
+  const tail = usesNativeImageInput ? host.extractTurnImages(tailLines, { maxVideoCount: 0, carried: ctx.turnImages ?? [] }) : { text: tailLines, images: [] };
+  const leftOut = tail.leftOut ? `\n\n${picturesNotAttached(tail.leftOut)}` : "";
+  if (tail.images.length) {
+    ctx.turnImages = [...(ctx.turnImages ?? []), ...tail.images];
+    // a picture sealed at rest goes plain for the engine, as the turn's other pictures do
+    const held = host.holdTurnAttachments(threadId, [], tail.images, { picturesByPath: instance.driverKind === "codex" });
+    if (held) await held;
+  }
+  const text = `${roomContext}\n\n(Reply to the conversation above as ${bot.name}.)${learnBlock}${heldReplay.block}${tail.text}${leftOut}${liveRosterBlock}`;
 
   // same workspace + memory as a 1:1 turn  -  the room is a different
   // conversation, not a different bot

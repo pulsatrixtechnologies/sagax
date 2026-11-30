@@ -441,3 +441,85 @@ describe("GET /send-status", () => {
     expect(unknown.sent[0]?.status).toBe(404);
   });
 });
+
+// upstream #7611: a Primary Bot's retry of a thread where its own request failed asks again from its current turn,
+// in that same thread, so the result comes back and resumes it. Every other retry stays a turn in the thread.
+describe("POST /retry-thread of the Primary Bot's own failed request", () => {
+  const COORDINATING = { botId: BOT.id, threadId: "t-1", generation: "g1", depth: 0, roomCoordination: true };
+  const last = (over: Record<string, unknown> = {}) => ({ id: "ask-1", status: "failed", reply: "resume", parentId: "chief-turn", mode: "work", ...over });
+
+  type Row = ReturnType<typeof last>;
+  function world(options: { last?: Partial<Row> & { status: string }; askedBy?: string; enqueue?: () => never; room?: boolean } = {}) {
+    const enqueued: Array<{ target: unknown; mode: unknown; text: unknown }> = [];
+    const created: unknown[] = [];
+    const appended: Array<{ threadId: string; tool?: { name?: string } }> = [];
+    const deps = baseDeps({
+      store: {
+        ...baseDeps().store,
+        groupByThread: (threadId) => (options.room && threadId === "t-1" ? { id: "room-1", name: "Ops room", memberIds: [BOT.id, PEER.id], threadId: "t-1" } : undefined),
+        createTask: (...args: unknown[]) => { created.push(args); return { threadId: "t-new", title: "New" }; },
+        appendMessage: (threadId: string, message: Record<string, unknown>) => { appended.push({ threadId, ...message }); return { id: "msg-1" }; },
+      },
+      coordinator: {
+        ...baseDeps().coordinator,
+        node: (id: string) => (id === "chief-turn" ? { id, botId: options.askedBy ?? BOT.id, threadId: "t-0", status: "completed", result: "", executions: 1 } : null),
+        // #7611 second review: asked for that teammate's work in that thread only (the indexed read)
+        inThread: (botId: string, threadId: string) => botId !== PEER.id || threadId !== "t-peer" ? []
+          : [last({ id: "ask-0", status: "completed" }), ...(options.last === undefined ? [last()] : [options.last])],
+        enqueue: (...args: unknown[]) => {
+          if (options.enqueue) options.enqueue();
+          enqueued.push({ target: args[3], text: args[5], mode: args[11] });
+          return { node: { id: "ask-2", botId: PEER.id, threadId: "t-peer", status: "queued" }, duplicate: false };
+        },
+      },
+    });
+    const route = createInternalBotChatRoutes(deps);
+    return { deps, route, enqueued, created, appended };
+  }
+
+  it("asks again from the Primary Bot's turn, in the failed thread, so the result resumes it", async () => {
+    const { deps, route, enqueued, created, appended } = world();
+    const { sent, run } = call(route, { path: "/api/internal/retry-thread", body: { toBotId: PEER.id, toThreadId: "t-peer", note: "The service was down." }, capability: COORDINATING });
+    await run();
+    expect(sent).toEqual([{ status: 200, body: { started: true, message: "Bea's thread #Peer task is running again as a new request from you: its result comes back to this conversation and resumes you." } }]);
+    expect(deps.startTurn).not.toHaveBeenCalled();
+    expect(enqueued).toEqual([{ target: { groupId: undefined, threadId: "t-peer", botId: PEER.id }, mode: "work", text: expect.stringContaining("Continue the request above from where it stopped and finish it.") }]);
+    expect(enqueued[0]!.text).toContain("Note: The service was down.");
+    // No new thread: the request goes where the first one failed. One row in the conversation says it was sent.
+    expect(created).toEqual([]);
+    expect(appended.map((row) => [row.threadId, row.tool?.name])).toEqual([["t-1", "Sent to Bea"]]);
+  });
+
+  it("asks a failed question again as a question", async () => {
+    const { route, enqueued } = world({ last: last({ mode: "consult" }) });
+    const { sent, run } = call(route, { path: "/api/internal/retry-thread", body: { toBotId: PEER.id, toThreadId: "t-peer" }, capability: COORDINATING });
+    await run();
+    expect(sent[0]?.status).toBe(200);
+    expect(enqueued.map((entry) => entry.mode)).toEqual(["consult"]);
+  });
+
+  it("tells the Primary Bot why when that request could not be sent, and starts nothing", async () => {
+    const { deps, route } = world({ enqueue: () => { throw new Error("the work tree is out of budget"); } });
+    const { sent, run } = call(route, { path: "/api/internal/retry-thread", body: { toBotId: PEER.id, toThreadId: "t-peer" }, capability: COORDINATING });
+    await run();
+    expect(sent).toEqual([{ status: 409, body: { error: "the work tree is out of budget" } }]);
+    expect(deps.startTurn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another bot's request", { askedBy: "bot-3" }, COORDINATING],
+    ["a person's own work in the thread", { last: { id: "own", status: "failed", reply: "resume", mode: "work" } }, COORDINATING],
+    ["a one-way notice", { last: last({ reply: "none" }) }, COORDINATING],
+    ["work that did not fail", { last: last({ status: "completed" }) }, COORDINATING],
+    ["a turn that cannot hand out work", {}, { ...COORDINATING, roomCoordination: false }],
+    ["a retry asked from a room", { room: true }, COORDINATING],
+  ] as const)("retries %s as a turn in the thread, as before", async (_name, options, capability) => {
+    const { deps, route, enqueued } = world(options);
+    const { sent, run } = call(route, { path: "/api/internal/retry-thread", body: { toBotId: PEER.id, toThreadId: "t-peer" }, capability });
+    await run();
+    expect(enqueued).toEqual([]);
+    expect(deps.startTurn).toHaveBeenCalledOnce();
+    expect(vi.mocked(deps.startTurn).mock.calls[0]![1]).toContain("[Retry requested by Ada, your Primary Bot, after this thread's last run failed.");
+    expect(sent).toEqual([{ status: 200, body: { started: true, message: "Bea's thread #Peer task is running again. Its result stays in that thread; you are not woken for it — check later with list_threads or session_search if you need to." } }]);
+  });
+});

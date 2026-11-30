@@ -3,9 +3,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Assignment } from "../runtime/types.ts";
-import { handedOutChanges } from "../runtime-coordinator.ts";
 import type { TeamWorkFrame } from "../../shared/team-work.ts";
-import { queueTeamWorkFrames } from "./frames.ts";
+import { handedOutChanges, queueTeamWorkFrames } from "./frames.ts";
 
 afterEach(() => { vi.useRealTimers(); });
 

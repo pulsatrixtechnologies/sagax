@@ -308,6 +308,9 @@ export interface Coordinator {
    * (no room groupId). Indexed store read for the activity panel; identical
    * membership to scanning all() for those parents. */
   directChildrenOf(botId: string, threadId: string): HandoffView[];
+  /** Every assignment whose turns this bot runs in this thread, oldest first: the newest says who asked for the work
+   * there last (upstream #7611, a Primary Bot's retry of its own failed request). Indexed store read. */
+  inThread(botId: string, threadId: string): HandoffView[];
   /** #3461: the work every turn of this bot handed out (any of its
    * threads), created since `since` or still live, no room work. Indexed
    * store read (RuntimeStore.handedOutBy). */

@@ -130,8 +130,9 @@ export interface RuntimeStore {
   handedOutBy(botId: string, since: number): Assignment[];
   /** The root of this id's tree. */
   root(id: string): Assignment | undefined;
-  /** `assigneeThreadId`: only rows whose turn happens in that thread (any bot). */
-  all(filter?: { rootId?: string; nonTerminal?: boolean; ownerThreadId?: string; assigneeThreadId?: string }): Assignment[];
+  /** `assigneeThreadId`: only rows whose turn happens in that thread (any bot); with `assigneeBotId`, that bot's
+   * there, read through the (assignee bot, assignee thread) index. */
+  all(filter?: { rootId?: string; nonTerminal?: boolean; ownerThreadId?: string; assigneeBotId?: string; assigneeThreadId?: string }): Assignment[];
   /** Settled rows whose report is still owed (no reportedAt), createdAt
    * order. Read through a partial index: a start never reads the settled
    * rows that already reported (#3535). */
@@ -498,9 +499,10 @@ export function openRuntimeStore(path: string): RuntimeStore {
       if (filter.rootId !== undefined) { where.push("root_id = ?"); params.push(filter.rootId); }
       if (filter.nonTerminal) where.push(LIVE);
       if (filter.ownerThreadId !== undefined) { where.push("requester_thread_id = ?"); params.push(filter.ownerThreadId); }
+      if (filter.assigneeBotId !== undefined) { where.push("assignee_bot_id = ?"); params.push(filter.assigneeBotId); }
       if (filter.assigneeThreadId !== undefined) { where.push("assignee_thread_id = ?"); params.push(filter.assigneeThreadId); }
       const sql = `SELECT id, json FROM assignments${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at, rowid`;
-      // At most eight shapes, and the coordinator asks on every bus event,
+      // A handful of shapes in use, and the coordinator asks on every bus event,
       // so each shape is prepared once.
       let statement = allStatements.get(sql);
       if (!statement) { statement = db.prepare(sql); allStatements.set(sql, statement); }

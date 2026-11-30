@@ -8,11 +8,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { CoordinatorHost, HandoffView } from "./coordinator.ts";
 import type { RoomAddress } from "./coordinator.ts";
 import { briefTitle, needsInputQuestion, RuntimeCoordinator, view } from "./runtime-coordinator.ts";
+import { failedRequester } from "./peers/incidents.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import type { Assignment, Level, Limits } from "./runtime/types.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -1318,6 +1319,47 @@ describe("RuntimeCoordinator: a long report in the requester's resume (review of
       after.coordinator.close();
     } finally {
       await removeTempDir(dir);
+    }
+  });
+});
+
+// upstream #7611: retry_thread asks who asked for a thread's newest work, and whether it failed.
+describe("inThread: the work a thread ran, for retry_thread", () => {
+  it("lists every assignment in the thread oldest first, and names the requester of the newest when it failed", async () => {
+    const w = world((node) => node.botId === "builder" && node.text.includes("Rebuild") ? { ok: false, text: "provider down" } : undefined);
+    try {
+      send(w, chief, "gen-1", undefined, builder, "Build it");
+      w.coordinator.sourceSettled("gen-1", true);
+      w.coordinator.tick(); await flush();
+      expect(failedRequester(w.coordinator, builder.botId, builder.threadId)).toBeUndefined();
+      send(w, chief, "gen-2", undefined, builder, "Rebuild it");
+      w.coordinator.sourceSettled("gen-2", true);
+      w.coordinator.tick(); await flush();
+      expect(w.coordinator.inThread(builder.botId, builder.threadId).map((node) => [node.text, node.status])).toEqual([["Build it", "completed"], ["Rebuild it", "failed"]]);
+      expect(failedRequester(w.coordinator, builder.botId, builder.threadId)).toEqual({ botId: "chief", consult: false });
+      expect(w.coordinator.inThread(builder.botId, "nobody-works-here")).toEqual([]);
+      // another bot's work in that thread is not this bot's
+      expect(w.coordinator.inThread(tester.botId, builder.threadId)).toEqual([]);
+    } finally {
+      w.coordinator.close();
+    }
+  });
+
+  // #7611 second review: retry_thread runs on the main thread; it never walks every work row the store keeps.
+  it("reads that bot's rows in that thread through the (assignee bot, assignee thread) index, never a table scan", () => {
+    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
+    const w = world();
+    try {
+      const before = prepare.mock.calls.length;
+      expect(w.coordinator.inThread(builder.botId, builder.threadId)).toEqual([]);
+      const at = prepare.mock.calls.findIndex(([sql], index) => index >= before && String(sql).includes("assignee_thread_id = ?"));
+      expect(at).toBeGreaterThanOrEqual(before);
+      const db = prepare.mock.contexts[at] as DatabaseSync;
+      const plan = (db.prepare(`EXPLAIN QUERY PLAN ${String(prepare.mock.calls[at]![0])}`).all() as Array<{ detail: string }>).map((step) => step.detail);
+      expect(plan.join(" | ")).toContain("SEARCH assignments USING INDEX assignments_assignee (assignee_bot_id=? AND assignee_thread_id=?)");
+    } finally {
+      w.coordinator.close();
+      prepare.mockRestore();
     }
   });
 });

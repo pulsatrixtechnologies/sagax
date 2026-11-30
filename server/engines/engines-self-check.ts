@@ -128,11 +128,13 @@ export function readEngineManifest(path: string | undefined = process.env.SAGAX_
   };
 }
 
-export type VersionProbe = (path: string) => Promise<string>;
+export type VersionProbe = (path: string, env?: NodeJS.ProcessEnv) => Promise<string>;
 
-/** `<cli> --version`, its first non-empty line. */
-export const probeVersion: VersionProbe = (path) => new Promise((resolve, reject) => {
-  execCli(path, ["--version"], { timeout: VERSION_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 64 * 1024, env: { ...process.env, NO_COLOR: "1" } }, (error, stdout, stderr) => {
+/** `<cli> --version`, its first non-empty line. `env` is the probe's own
+ * environment (server/engines/engine-tested-update.ts probes without the
+ * workspace credentials this process inherited). */
+export const probeVersion: VersionProbe = (path, env = process.env) => new Promise((resolve, reject) => {
+  execCli(path, ["--version"], { timeout: VERSION_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 64 * 1024, env: { ...env, NO_COLOR: "1" } }, (error, stdout, stderr) => {
     if (error) return reject(error);
     const line = stripVTControlCharacters(`${stdout}\n${stderr ?? ""}`).split(/\r?\n/).map((part) => part.trim()).find(Boolean);
     resolve((line ?? "").slice(0, 200));

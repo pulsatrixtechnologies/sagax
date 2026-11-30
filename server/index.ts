@@ -1,10 +1,10 @@
 // @ts-nocheck
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
-import { drainChannelMessages } from "./rooms/channel-queue.ts";
+import { drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage } from "./room-holds.ts";
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
-import { masteryDelegationFacts } from "./achievements/achievements-mastery.ts";
+import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
 import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills, soloRoutineTriggers, type RoutineReadinessDeps, type ReadinessRoutine, type ReadinessRun, type ReadinessComputer, type ReadinessEngine } from "./routines/routine-readiness.ts";
 import { routineFlowInput } from "./routines/routine-flow-input.ts";
 import { noteEngineRefusal, clearEngineRefusal, activeEngineRefusal, activeEngineRefusals, clearSignedOut, onEngineWorksAgain, persistSignedOutHolds, signedOutHeld } from "./engines/engine-refusals.ts";
@@ -329,6 +329,8 @@ import { sweepThreadEventLogsPaced } from "./threads/thread-retention.ts";
 import { ComputerControl } from "./computer/computer-control.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engines/engine-install.ts";
+import { createEngineTestedUpdates } from "./engines/engine-tested-update-host.ts";
+import { HeldInstances } from "./engines/instance-holds.ts";
 import { EngineSelfCheck, readEngineManifest, runEngineSelfCheck, type EngineCheck } from "./engines/engines-self-check.ts";
 import { engineStartGate, routineEngineGate, type EngineSlot } from "./engines/engine-start-gate.ts";
 import { IdleEnginePool, markOomVictim, MemoryWatch, memoryGuardSettings } from "./memory/engine-memory-guard.ts";
@@ -338,9 +340,9 @@ import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-inter
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
 import { createImageInternalRoutes } from "./routes/image-internal.ts";
 import { personImageCredentials, type ImagePeople } from "./media/chat-image.ts";
-import { personGrokAccountToken } from "./voice/grok-account-voice.ts";
-import { VoiceKeyRefusals } from "./voice/voice-keys.ts";
-import { voiceRefusalText } from "./voice/voice-mode.ts";
+import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
+import { VoiceKeyRefusals, keyLast4 } from "./voice/voice-keys.ts";
+import { voiceRefusalText, createVoiceModeRoutes, isVoiceSocketPath, resolveMeetingTranscriber, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
 import { VideoGenerations, VideoJobError } from "./video/video-generation.ts";
 import { videoCredential } from "./video/video-credentials.ts";
@@ -620,7 +622,6 @@ import {
 import type { RoomLine } from "./memory/memory-capture.ts";
 import { signInOutcome, signInResumePrompt, normalizeSignInSite, signInFallbackText, isPendingSignInRequest, signInWaits } from "../shared/sign-in-request.ts";
 import { RoutableSteers } from "./busy-routing.ts";
-import { restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { acceptedSendMatch, sendFingerprint, SendSequencer } from "./messages/send-idempotency.ts";
 import { EventBus, withoutPrivateFields } from "./harness/bus.ts";
 import { HeldRequests } from "./harness/held-requests.ts";
@@ -929,11 +930,8 @@ import { EmailOtpStore } from "./mail/email-otp.ts";
 import { resolveMailSettings } from "./mail/mail-config.ts";
 import { createCaptureMailer, createMailer, type Mailer } from "./mail/mailer.ts";
 import { createMailSettingsRoutes } from "./mail/mail-routes.ts";
-import { createVoiceModeRoutes, isVoiceSocketPath, resolveMeetingTranscriber, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
-import { soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { orgGrokAccess, type OrgGrokAccess } from "./voice/org-grok-account.ts";
 import { botSpeech, VOICE_MODE_STORAGE_KEY, VOICE_SERVER_ENGINE } from "../shared/voice-mode.ts";
-import { keyLast4 } from "./voice/voice-keys.ts";
 import { IMAGE_SERVER_ENGINE } from "../shared/image-generation.ts";
 import { orgXaiKeyAllowed, orgXaiMediaStatusFor, orgXaiRefusal, type OrgXaiMedia } from "./org/org-xai-media.ts";
 import { configuredKeyterms, VOICE_KEYTERM_RECENT_MESSAGES, voiceKeyterms } from "./voice/voice-keyterms.ts";
@@ -1233,7 +1231,6 @@ import { createDesktopAppearanceRoutes } from "./routes/desktop-appearance.ts";
 import { createDesktopAppearanceStore } from "./desktop/desktop-appearance.ts";
 import { createAchievementStore } from "./achievements/achievements.ts";
 import { createAchievementRoutes } from "./routes/achievements.ts";
-import { lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
@@ -1501,9 +1498,8 @@ import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
 import { isDesktopInjectModel, isLocalModelId, setDesktopInjectModels } from "./drivers/local-inject.ts";
 import { isPiServedModel, piLocalKeyRefusalLifted } from "./models/pi-local-model.ts";
 import { modelServerAccess, overlayModelServers, type PiModelServer } from "./drivers/pi-model-servers.ts";
-import { mergeModelServers } from "./pi-own-model-servers.ts";
+import { mergeModelServers, probeModelServer } from "./pi-own-model-servers.ts";
 import { ownServerScope, piOwnModelServersStore, piOwnServersFor } from "./pi-own-model-servers-access.ts";
-import { probeModelServer } from "./pi-own-model-servers.ts";
 import { createPiModelServerRoutes } from "./routes/pi-model-servers.ts";
 import { piKitDir, type PiKitIdentity } from "./drivers/pi-kit.ts";
 import { defaultTurnPayerMode, effectiveTurnPayerMode, type TurnPayerMode } from "../shared/turn-payer.ts";
@@ -2853,6 +2849,7 @@ bindLeafHost({
   get mcpOAuthRedirectUri() { return mcpOAuthRedirectUri; },
   get persistMcpServers() { return persistMcpServers; },
   get selfCheckedEngine() { return selfCheckedEngine; },
+  get engineTestedUpdates() { return engineTestedUpdates; },
   get engineProbeOf() { return engineProbeOf; },
   get engineNotAvailableReason() { return engineNotAvailableReason; },
   get engineDisplayName() { return engineDisplayName; },
@@ -12990,6 +12987,7 @@ let marketplaceBackgroundRefresh: MarketplaceBackgroundRefresh | null = null;
 /** Outside an organization: every official catalog added on its own, in the background. */
 let officialCatalogsAuto: OfficialCatalogsAuto | null = null;
 let capabilityUpdateChecks: { stop(): void } | null = null;
+const engineTestedUpdates = createEngineTestedUpdates(getLeafHost); // #5699: engines the app installed follow the tested version
 // The linked installation downloads its signed Flow pack independently of
 // member sign-ins and engine availability. Every engine reads the same copy.
 const orgFlowPlugins = new OrgFlowPlugins({
@@ -24446,7 +24444,7 @@ function threadEngineId(botId: string, threadId: string): string | undefined {
 // and reload sequence single-flight so two settings requests cannot drop one
 // another's changes or dispose an engine while another reload is creating it.
 let providerConfigBusy = false;
-const providerInstancesChanging = new Set<string>();
+const providerInstancesChanging = new HeldInstances(); // #5699: each holder's hold is counted
 let mcpConfigBusy = false;
 const MAX_CONCURRENT_MCP_PROBES = 2;
 let mcpProbesInFlight = 0;
@@ -39509,6 +39507,7 @@ const onListening = async () => {
   // #4504: the sources of every installed skill, plugin and connector,
   // checked on their own (past five minutes, then every six hours)
   if (!companyShutdown && !capabilityUpdateChecks) capabilityUpdateChecks = capabilityUpdates.start();
+  engineTestedUpdates.start(); // #5699, D-20261115-054 (server/engines/engine-tested-update-host.ts)
 };
 // connector gateway on this machine forwards public traffic to this IPC path.
 // Nothing changes about the loopback bind above. Requests arriving here have
@@ -39603,6 +39602,7 @@ const gracefulShutdown = createGracefulShutdown({
       marketplaceBackgroundRefresh?.stop();
       officialCatalogsAuto?.stop();
       capabilityUpdateChecks?.stop();
+      engineTestedUpdates.stop();
       skillReview.stop();
       limitReset.stop();
       cacheKeepWarm.dispose();

@@ -3,10 +3,13 @@
 import { reportBackgroundError } from "../background-error.ts";
 import { CLAUDE_API_INSTANCE } from "../config.ts";
 import { claudeAccountInfo } from "../engines/claude-accounts.ts";
+import { personLanguageCode } from "../people/person-words.ts";
 export type Host = Record<string, any>;
 
 export function createDescribeInstances(getHost: () => Host): any {
-async function describeInstances() {
+/** `person`: whose words the rows are in (instancesForViewer passes its
+ * viewer); the server's language without one. */
+async function describeInstances(person?: string | null) {
   const host = getHost();
   const configs = host.providerConfigs();
   // Reading the engines is where this server learns one became available
@@ -15,7 +18,12 @@ async function describeInstances() {
   void host.retryComputerEngineMove().catch(reportBackgroundError);
   const engines = host.selectableInstances(await host.registry.describe({ known: true }));
   await host.refreshUnsetModelSelections(engines);
-  return engines.map((instance) => {
+  // #5699 review 2, point 4: in the reader's language (fr or en)
+  const language = personLanguageCode(host.languageOfPerson ? host.languageOfPerson(person ?? null) : "en");
+  return engines.map((read) => {
+    // #5699: an engine the tested-version pass left broken says so once, as
+    // the reason its row shows for an engine that does not start
+    const instance = host.engineTestedUpdates ? host.engineTestedUpdates.notices.overlay(read, language) : read;
     const entry = configs[instance.instanceId];
     // Image pin (engines.lock.json): the client must not offer an in-place update.
     const imagePinned = host.selfCheckedEngine(instance.instanceId) !== null;

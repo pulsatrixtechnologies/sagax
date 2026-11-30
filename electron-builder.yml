@@ -117,6 +117,12 @@ extraResources:
     to: companion
   - from: skills
     to: skills
+  # The engine versions this release was tested with. The server compares the
+  # engines it installed itself against this file and updates them to it
+  # (#5699); it finds this copy through SAGAX_RESOURCES_PATH, which the app
+  # sets to this Resources folder (server/engines/engine-lock.ts).
+  - from: engines.lock.json
+    to: engines.lock.json
   - from: dist-native/android-platform-tools
     to: android-platform-tools
 

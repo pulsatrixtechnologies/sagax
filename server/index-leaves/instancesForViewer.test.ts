@@ -100,3 +100,29 @@ describe("instancesForViewer sign-in state (M-20261129-085)", () => {
     expect(await states("solo", null)).toEqual({ claude: false, "claude-2": false, codex: true, "openai-key": false });
   });
 });
+
+// #5699 review 2, point 4: what the tested-version pass says on an engine's
+// row is in the viewer's language, so the rows are read for the viewer.
+describe("instancesForViewer reads the rows for its viewer (#5699)", () => {
+  it("hands the viewer to describeInstances", async () => {
+    const readFor: Array<string | null | undefined> = [];
+    const host = {
+      IDENTITY: { kind: "perspicax" },
+      providerAccountOwner: () => null,
+      describeInstances: async (person?: string | null) => {
+        readFor.push(person);
+        return [{ instanceId: "codex", displayName: "Codex" }];
+      },
+      refusedModelsFor: () => [],
+      personalProviderInstances: { visible: () => true, get: () => undefined },
+      compatServerVisible: () => true,
+      orgOfferedEngines: (instances: unknown[]) => instances,
+      piKeyProviders: { forViewer: () => [] },
+      overlayModelServers: (instances: unknown[]) => instances,
+      piModelServersForViewer: async () => [],
+      desktopLocalModels: { overlay: (instances: unknown[]) => instances },
+    };
+    await createInstancesForViewer(() => host)("pr_lea");
+    expect(readFor).toEqual(["pr_lea"]);
+  });
+});

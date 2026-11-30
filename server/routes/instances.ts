@@ -141,8 +141,11 @@ function sameProviderAccounts(cfg: AppConfig, instanceId: string): string[] {
   return Object.keys(instances).filter((id) => id !== instanceId && instances[id]?.driver === entry.driver && instances[id]?.access !== "api");
 }
 
-/** Selections of engines that currently have a turn in flight. */
-function busyProviderSelections(deps: Pick<InstancesRouteDeps, "bots" | "tasks" | "threadBusy" | "botForThread" | "activeGroupTurnForBot">): ModelSelection[] {
+/** Selections of engines that currently have a turn in flight. The page's
+ * Claude update refuses while one of them names its instance, and the
+ * automatic tested-version update refuses while one of them names its
+ * executable (server/engines/engine-tested-update.ts, #5699). */
+export function busyProviderSelections(deps: Pick<InstancesRouteDeps, "bots" | "tasks" | "threadBusy" | "botForThread" | "activeGroupTurnForBot">): ModelSelection[] {
   return deps.bots().flatMap((bot) => {
     const busyTasks = deps.tasks(bot.id).filter((task) => deps.threadBusy(bot.id, task.threadId));
     const selections = busyTasks.map((task) => deps.botForThread(bot.id, task.threadId)!.modelSelection);
@@ -150,6 +153,24 @@ function busyProviderSelections(deps: Pick<InstancesRouteDeps, "bots" | "tasks" 
     if (deps.activeGroupTurnForBot(bot.id) || (bot.busy && busyTasks.length === 0)) selections.push(bot.modelSelection);
     return selections;
   });
+}
+
+/** Settings' Install (#5699): one install or update per executable at a time
+ * (the page's Update, the tested-version pass and its recovery share
+ * `claudeUpdatesInFlight`), and no turn starts on this engine while npm
+ * replaces its files. "busy" while that executable is being installed or
+ * updated; "unavailable" when this server cannot install the engine. */
+async function installFromSettings(deps: Pick<InstancesRouteDeps, "registry" | "claudeUpdatesInFlight" | "providerInstancesChanging">, instanceId: string): Promise<"installed" | "busy" | "unavailable"> {
+  const cli = deps.registry.cliTarget(instanceId)?.cli?.trim() || null;
+  if (cli && deps.claudeUpdatesInFlight.has(cli)) return "busy";
+  if (cli) deps.claudeUpdatesInFlight.add(cli);
+  deps.providerInstancesChanging.add(instanceId);
+  try {
+    return (await deps.registry.installRuntime(instanceId)) ? "installed" : "unavailable";
+  } finally {
+    deps.providerInstancesChanging.delete(instanceId);
+    if (cli) deps.claudeUpdatesInFlight.delete(cli);
+  }
 }
 
 /** What removing an added account needs (the instance routes and a
@@ -511,7 +532,9 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
           return json(res, 200, { instances: await deps.instancesForViewer(viewerOf(auth)) });
         }
         if (action === "install") {
-          if (!(await deps.registry.installRuntime(instanceId))) return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Sagax." });
+          const installed = await installFromSettings(deps, instanceId);
+          if (installed === "busy") return json(res, 409, { error: "This engine is already being installed or updated. Try again in a moment." });
+          if (installed === "unavailable") return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Sagax." });
           return json(res, 200, { instances: await deps.instancesForViewer(viewerOf(auth)) });
         }
         if (action === "auth/start") {

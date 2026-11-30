@@ -1328,6 +1328,140 @@ kernel OOM-killed engine children within two minutes of each start.
   `SAGAX_ROUTINE_ENGINE_SLOTS`, default 3 on a Linux server, 0 = off, off
   on the desktop app). Same rules, no window.
 
+## Engines the app installed keep the tested version (2026-11-29, #5699)
+
+D-20261115-054: an engine this app installed from Settings is updated by the
+app itself, to the version this release was tested with, only while nothing
+rolls on it, and with the copy that worked put back when the new one does
+not start. `server/engines/engine-lock.ts`,
+`server/engines/engine-tested-update.ts` (the pass) and
+`server/engines/engine-tested-update-host.ts` (its typed wiring, the whole of
+it: server/index.ts only creates it with `createEngineTestedUpdates(getLeafHost)`,
+starts it once the server listens and stops it at shutdown, and lends the
+parts it reads by their leaf host names, `ENGINE_TESTED_UPDATE_SERVER_NAMES`,
+each checked against index.ts's leaf host by the host test):
+
+- `engines.lock.json` is the one source of the tested version. The desktop app
+  ships it among its resources (electron-builder.yml) and the server finds it
+  through `SAGAX_RESOURCES_PATH`, like the browser engine and DuckDB: the
+  packaged server is one bundle, `Resources/server/index.js`, so a path taken
+  from the module's own place lands in `Contents/` there. A source checkout
+  reads the repository root's copy, and `SAGAX_ENGINES_LOCK` overrides both. A
+  server image needs it nowhere: that image installs its engines from it at
+  build time (scripts/install-engines.mjs) and records the result in its
+  manifest. With no lock there is no tested version and an install follows
+  its source (`pkg@latest`, as before).
+- `installNpmEngine(pkg, { version })` installs `npmInstallSpec(pkg, version)`:
+  the tested version by default for a package the lock names (Settings'
+  Install), `@latest` for one it does not. A person's own Update (Settings'
+  Update, the chat's "Claude Code is too old") goes through `updateNpmEngine`:
+  `pkg@>=<installed>`, which npm resolves to `latest`, never below the copy on
+  disk. Two installs of the same version share one npm run; another version of
+  the same package waits for the one running, so a rollback never merges into
+  the install it undoes.
+- Settings' Install takes the executable in `claudeUpdatesInFlight` (one
+  install or update per executable, shared with the page's Update and the
+  pass) and holds its instance in `providerInstancesChanging` while npm runs.
+- The pass starts with the other background checks (first past 10 minutes,
+  then hourly, spread) and touches an instance only when: this server's image
+  does not own the engine (`selfCheckedEngine`, the same instances the page
+  refuses with `engine_pinned`); the executable resolves inside the app's own
+  npm prefix (`isAppInstalledCli`); the lock names an npm engine for that
+  driver; no running turn holds that executable (`busyProviderSelections`, and
+  one busy selection whose executable cannot be resolved holds every engine);
+  Settings is not changing the engines. Two accounts on one install are
+  decided once.
+- For the whole install, check and rollback, every instance on that executable
+  is held in `providerInstancesChanging` (`hold`), which turn start, the model
+  pickers and Auto already respect, and busy is read again once they are held.
+- The copy that runs is moved aside inside the prefix before the install
+  (`setAsideNpmEngine`: the package folder and the commands npm wrote) and
+  goes back in place when the install fails, whatever npm left, or when the new
+  copy does not start (`--version`) or no longer answers a model it answered
+  before (`probeInstanceModel`: the engine's status read, then one short
+  one-shot answer, before and after). A reinstall of the old version from npm
+  is only the way back when nothing could be kept (Windows holding the files).
+  Without a kept copy, an install error is followed by a check that the copy
+  still starts, and a rollback when it does not.
+- An update the app was stopped in the middle of (killed, a crash, a power
+  cut) leaves the kept copy in `<prefix>/.previous/`. At boot and at the start
+  of every pass, `recoverInterruptedUpdates` settles it: when the copy in
+  place is missing or does not start, the kept copy goes back
+  (`keptNpmEngine`, read back from the disk); when it starts, the kept copy is
+  let go. For the whole recovery of each engine, its executables are taken in
+  `claudeUpdatesInFlight` (Settings' Install and the page's Update refuse
+  meanwhile) and every instance of that engine is held, as an update takes
+  them; Settings is read for each engine as it is taken and again right
+  before the copy in place is replaced (the pass's own holds are not
+  Settings': `HeldInstances.holders`).
+- The model check is retried once after the update: one answer that went
+  wrong is not a verdict. A usage limit or credit, a sign-in to renew, the
+  network or an overloaded provider is "skipped", before the update as after
+  it (`notTheEnginesFault`), and the whole probe, status read included, is
+  under its 120 second cap.
+- The model probe spends only the person's own account
+  (M-20261128-333): `personalAccount` (`engineTestedUpdateHostOf`) excludes a
+  Company account on a desktop linked to an organization and every account of
+  an organization server. With no such account on the executable, `--version`
+  alone decides: on an organization server, a new copy that starts but no
+  longer answers a model is not put back. No admin setting allows the probe on
+  an organization's account.
+- A pre-warmed engine process (a conversation opened or typed in, a routine
+  about to start) and a turn's engine while it starts count as busy like a
+  running turn (`warmInstances`: `threadPrewarm` and `runningTurnEngines`).
+- Holds on `providerInstancesChanging` are counted per holder
+  (`HeldInstances`, server/engines/instance-holds.ts): Settings (PATCH
+  /api/instances/:id, Install), a provider reload and the pass each release
+  only their own, so a Settings write during the pass's npm run never lets a
+  turn start on files npm is replacing.
+- When nothing could be put back, the engine's row says so once, in the
+  reader's language (`personWord`, keys `engines.testedUpdate.*`):
+  `EngineUpdateNotices` replaces the row's unavailable reason
+  (describeInstances, with the viewer instancesForViewer passes) until a read
+  finds the engine available again.
+- What the pass tried is kept in the data folder,
+  `tools/engine-updates.json` (per npm package: the tested version, the
+  version that ran, how it ended). A tested version that did not take on this
+  machine is not tried again, this start or a later one, until the lock names
+  another version. Settings' Install then asks npm for the version that ran
+  before it (`versionBackHere`), not for the tested version that just failed.
+  An npm run that failed for the network or the registry (offline, a name
+  that does not resolve, a timeout, the registry limiting or failing:
+  `networkOrRegistryFailure`, on `NpmRunError` only) is not kept: the next
+  pass asks npm for that version again.
+  Probes, model checks and installs take a probe slot on `engineStartGate`.
+- A copy newer than the tested version is left alone: the app never takes a
+  person's engine down a version by itself. Native and Python engines (grok,
+  cursor, hermes) keep their driver's own installer, and an engine the lock
+  does not name is left to Settings' Install as before.
+- The lock itself moves forward (M-20261124-042):
+  `.github/workflows/engines-lock-bump.yml`, every Monday and at every cut,
+  runs `scripts/bump-engines-lock.mjs`, which installs and starts each newer
+  npm release before writing it, runs the connector matrix on the moved lock,
+  and uploads the proposal per group (connector hosts, other engines) as an
+  artifact. The job that runs those releases only reads the repository; a
+  separate job that runs none of their code keeps one issue, "Engines lock:
+  versions to bump", with the version table and the artifacts' run; it only
+  ever updates or closes an issue its own account opened. The job that runs
+  the new releases keeps no package cache. Nothing is pushed and no pull
+  request is opened by the workflow: a developer or an agent makes it with
+  `node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>`
+  (docs/releasing.md), which checks each bump against the lock in the
+  checkout and its integrity against the registry before writing it; the
+  pull request body is that summary, rebuilt from the checkout and the
+  registry.
+- Covered by `server/engines/engine-tested-update.test.ts`,
+  `server/engines/engine-tested-update-host.test.ts` (the wiring on a stand-in
+  npm: which version is asked on a rollback, the kept copy, an update stopped
+  in the middle, two starts, the hold, the row in French and English, the
+  model probe on a desktop linked to an organization),
+  `server/engines/claude-update.test.ts` (the person's Update asks npm for
+  `pkg@>=<installed>`), `server/engines/instance-holds.test.ts`,
+  `server/engines/engine-lock.test.ts`, `server/engines/engine-install.test.ts`,
+  `server/index-leaves/describeInstances.test.ts`,
+  `server/routes/instances.test.ts`, `scripts/bump-engines-lock.test.mjs`,
+  `scripts/ci-workflow.test.ts` and `scripts/check-runner-labels.test.mjs`.
+
 ## Engine memory guard (2026-10-19)
 
 A production organization server (5 GiB container) was OOM-killed four times on 2026-10-19:

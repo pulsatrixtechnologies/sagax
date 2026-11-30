@@ -65,6 +65,39 @@ refreshes it.
 
 Sagax releases are built on a Mac, not by the workflows above.
 
+The engine versions a release is tested with (`engines.lock.json`) are kept
+current (M-20261124-042, #5699). `.github/workflows/engines-lock-bump.yml`
+runs when a cut lands its notes under `docs/releases/` and every Monday:
+it installs and starts each newer npm release (`scripts/bump-engines-lock.mjs`),
+runs the connector matrix on the moved lock, and uploads one artifact per
+group, `engines-lock-others` and `engines-lock-hosts` (the connector hosts,
+Claude Code and Codex, apart from the other engines, whose bump waits for
+nothing). Each holds the proposed `engines.lock.json`, `custom-engines.md`,
+the summary (`bump.md`) and the plan (`plan.json`). The workflow pushes
+nothing and opens no pull request; it keeps one issue, **Engines lock:
+versions to bump**, with the version table and the run's link, and closes it
+once every engine is current.
+
+A developer or an agent makes the pull request from the artifact:
+
+```sh
+git switch -c chore/engines-lock-bump-others origin/main
+gh run download <run id> -n engines-lock-others -D <folder>
+node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>
+# optional: add --verify to install and start each release again here
+git commit -am "chore(engines): move the engines lock to the newest releases (others)"
+gh pr create --body-file <file>
+```
+
+`--apply` checks each bump of the plan against the lock in the checkout (the
+same engine and package, the version it moves from, a newer stable release)
+and its sha512 integrity against the registry's for that release, and writes
+only those lines, never the artifact's files. The summary it writes, the pull
+request body, is rebuilt from the checkout and the registry; the artifact's
+own `bump.md` is for reading, never a body.
+Merge the others' PR before the next cut; the hosts' PR waits for the launch
+profile check and the shapes capture its summary names.
+
 ### Tag on main's squash commit
 
 PRs are squash-merged into `main`. The `pulsa-vX.Y.Z` tag must point at that

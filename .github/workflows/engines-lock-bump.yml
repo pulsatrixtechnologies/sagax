@@ -1,0 +1,237 @@
+name: Engines lock bump
+
+# M-20261124-042 (keep third parties up to date), #5699: engines.lock.json is
+# the version each release is tested with, which the image installs and the
+# desktop app moves the engines it installed itself to. Every week and at
+# every release cut (a cut writes its notes under docs/releases/), this finds
+# the newest npm release of each engine, installs and starts it, runs the
+# connector matrix on the moved lock, and hands the result over as an
+# artifact (the proposed lock, docs/custom-engines.md, the summary and the
+# plan) per group: the connector hosts in one, whose bump waits for a check on
+# the new CLI and a capture of the connector shapes
+# (server/connectors/launch-profile.contract.test.ts), every other npm engine
+# in another.
+#
+# Nothing here pushes or opens a pull request. The job that installs and
+# starts the new releases reads the repository and nothing more; a separate
+# job, which runs none of that code, keeps one issue, "Engines lock: versions
+# to bump", with the version table and a link to the artifacts. A developer or
+# an agent then makes the pull request from an artifact
+# (`node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>`,
+# docs/releasing.md): the pull request's body is that file, rebuilt from the
+# checkout and the registry, never a text this workflow wrote.
+
+on:
+  schedule:
+    - cron: "17 13 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - docs/releases/*.md
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: engines-lock-bump
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    name: Propose the engines lock (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        group: [others, hosts]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      # No package cache: this job runs third-party install scripts, and
+      # nothing it writes is restored into another run (#5699 review 3, point 6).
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Move the lock to the newest releases that install and start
+        id: bump
+        env:
+          GROUP: ${{ matrix.group }}
+          OUT: ${{ runner.temp }}/engines-lock
+        run: |
+          mkdir -p "$OUT"
+          node scripts/bump-engines-lock.mjs --group "$GROUP" --write --verify \
+            --summary "$OUT/bump.md" --plan "$OUT/plan.json"
+          if git diff --quiet -- engines.lock.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the connector matrix on the moved lock
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          OUT: ${{ runner.temp }}/engines-lock
+        run: |
+          pnpm install --frozen-lockfile
+          set +e
+          pnpm test:connector-matrix > "$RUNNER_TEMP/matrix.log" 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then echo green > "$OUT/matrix.txt"; else echo red > "$OUT/matrix.txt"; fi
+          {
+            echo ""
+            echo "## Connector matrix on this lock"
+            echo ""
+            if [ "$status" -eq 0 ]; then
+              echo "Green: the launch contract and the matrix pass on the moved lock."
+            else
+              echo "Red: a connector host moved past the pin its launch profile was checked on, or a row failed. Check the profile on the new CLI and capture the shapes again before merging."
+            fi
+            echo ""
+            echo "<details><summary>Last lines of the run</summary>"
+            echo ""
+            echo '```'
+            tail -n 40 "$RUNNER_TEMP/matrix.log"
+            echo '```'
+            echo ""
+            echo "</details>"
+          } >> "$OUT/bump.md"
+
+      - name: Gather the proposed files
+        env:
+          OUT: ${{ runner.temp }}/engines-lock
+          GROUP: ${{ matrix.group }}
+        run: |
+          cp engines.lock.json "$OUT/engines.lock.json"
+          cp docs/custom-engines.md "$OUT/custom-engines.md"
+          {
+            echo "### Engines lock ($GROUP)"
+            cat "$OUT/bump.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the proposal
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: engines-lock-${{ matrix.group }}
+          path: ${{ runner.temp }}/engines-lock/
+          if-no-files-found: error
+          retention-days: 30
+
+  report:
+    name: 'Keep the "Engines lock: versions to bump" issue'
+    needs: propose
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      # No checkout and no package code here: this job reads the plans as
+      # data, keeps only rows shaped as an engine id, a package name and two
+      # versions, and writes one issue.
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        # a group whose proposal did not finish has no artifact: said below
+        continue-on-error: true
+        with:
+          pattern: engines-lock-*
+          path: ${{ runner.temp }}/proposed
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Engines lock: versions to bump"
+          # the account this workflow's token writes as: only its own issue is kept
+          BOT: "github-actions[bot]"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PROPOSED: ${{ runner.temp }}/proposed
+        run: |
+          set -euo pipefail
+          body="$RUNNER_TEMP/issue.md"
+          rows="$RUNNER_TEMP/rows.md"
+          left="$RUNNER_TEMP/left.md"
+          : > "$rows"
+          : > "$left"
+          missing=""
+          for group in others hosts; do
+            plan="$PROPOSED/engines-lock-$group/plan.json"
+            if [ ! -f "$plan" ]; then
+              missing="$missing $group"
+              continue
+            fi
+            matrix="not run"
+            if [ -f "$PROPOSED/engines-lock-$group/matrix.txt" ]; then
+              case "$(head -c 8 "$PROPOSED/engines-lock-$group/matrix.txt" | tr -dc 'a-z')" in
+                green) matrix="green" ;;
+                red) matrix="red" ;;
+              esac
+            fi
+            jq -r --arg group "$group" --arg matrix "$matrix" '
+              def isid: type == "string" and test("^[a-z0-9][a-z0-9-]{0,40}$");
+              def ispkg: type == "string" and test("^(@[a-z0-9][a-z0-9._-]{0,100}/)?[a-z0-9][a-z0-9._-]{0,100}$");
+              def isver: type == "string" and test("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$");
+              (.bumps // [])[]
+              | select((.id | isid) and (.package | ispkg) and (.from | isver) and (.to | isver))
+              | "| \(.id) | `\(.package)` | \(.from) | \(.to) | \($group) | \($matrix) |"' "$plan" >> "$rows"
+            jq -r --arg group "$group" '
+              def isid: type == "string" and test("^[a-z0-9][a-z0-9-]{0,40}$");
+              def isver: type == "string" and test("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$");
+              (.refused // [])[]
+              | select((.id | isid) and (.to | isver))
+              | "- \(.id) \(.to) (\($group)): did not install or start, see the summary in the artifact"' "$plan" >> "$left"
+          done
+          # Only an issue this workflow opened is updated or closed, never one
+          # of the same title opened by someone else (#5699 review 3, point 4).
+          number=$(gh api -X GET search/issues -f q="repo:$GITHUB_REPOSITORY is:issue is:open author:app/github-actions in:title \"$TITLE\"" \
+            --jq ".items[] | select(.title == \"$TITLE\" and .user.login == \"$BOT\" and .user.type == \"Bot\") | .number" | head -n 1)
+          if [ ! -s "$rows" ] && [ -n "$missing" ]; then
+            # a proposal that did not finish says nothing about its engines
+            echo "No proposal from:$missing. The issue is left as it is."
+            exit 0
+          fi
+          if [ ! -s "$rows" ]; then
+            if [ -n "$number" ]; then
+              {
+                echo "Every npm engine of \`engines.lock.json\` is on its newest release that installs and starts (run $RUN_URL)."
+              } > "$body"
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -F "body=@$body" -f state=closed > /dev/null
+              echo "Nothing to bump: issue #$number closed."
+            else
+              echo "Nothing to bump."
+            fi
+            exit 0
+          fi
+          {
+            echo "Newer releases of the engines in \`engines.lock.json\` install and start (M-20261124-042, #5699)."
+            echo ""
+            echo "| Engine | Package | Lock | Newest | Group | Connector matrix |"
+            echo "|---|---|---|---|---|---|"
+            cat "$rows"
+            echo ""
+            if [ -n "$missing" ]; then
+              echo "No proposal from:$missing (that job did not finish; see the run)."
+              echo ""
+            fi
+            if [ -s "$left" ]; then
+              echo "Left at their version:"
+              echo ""
+              cat "$left"
+              echo ""
+            fi
+            echo "The proposed lock, \`docs/custom-engines.md\`, the summary and the plan are the artifacts \`engines-lock-others\` and \`engines-lock-hosts\` of run $RUN_URL."
+            echo ""
+            echo "To make the pull request: download an artifact (\`gh run download <run id> -n engines-lock-others -D <folder>\`), run \`node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>\` on a branch from main, and open the pull request with \`<file>\` as its body: that summary is rebuilt from the checkout and the registry. The hosts' bump also waits for the launch profile check and the shapes capture its summary names (docs/releasing.md)."
+          } > "$body"
+          if [ -n "$number" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -F "body=@$body" > /dev/null
+            echo "Issue #$number updated."
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f "title=$TITLE" -F "body=@$body" --jq '.number'
+          fi

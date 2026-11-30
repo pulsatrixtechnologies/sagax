@@ -1,8 +1,21 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { enginesBinDir, enginesPrefix, installNpmEngine, npmPackageOf, serverInstallFor } from "./engine-install.ts";
+import {
+  enginesBinDir,
+  enginesPrefix,
+  installedNpmVersion,
+  installNpmEngine,
+  isAppInstalledCli,
+  npmPackageDir,
+  npmPackageOf,
+  personalUpdateVersion,
+  serverInstallFor,
+  setAsideNpmEngine,
+  updateNpmEngine,
+} from "./engine-install.ts";
+import { resetTestedEngineLockCache } from "./engine-lock.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "../env-path.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
@@ -187,5 +200,170 @@ describe.skipIf(process.platform === "win32")("installing with npm", () => {
     expect(serverInstallFor({ command: { linux: "npm install -g fake-engine" } }, false)).toBeNull();
     mkdirSync(join(ctx.scratch, "empty"));
     await expect(installNpmEngine("fake-engine", { baseDir: ctx.base, path: join(ctx.scratch, "empty") })).rejects.toThrow("npm is not installed");
+  });
+});
+
+describe("which version of the package npm is asked for", () => {
+  const { ctx, calls } = useFakeNpm();
+
+  /** A lock of our own, so the version under test is not the one this release
+   * happens to carry. */
+  function testedAt(version: string | null): void {
+    const path = join(ctx.scratch, "engines.lock.json");
+    if (version === null) {
+      delete process.env.SAGAX_ENGINES_LOCK;
+    } else {
+      writeFileSync(path, JSON.stringify({
+        lockVersion: 1,
+        engines: [{ id: "fake", name: "Fake", drivers: ["fakeAgent"], kind: "npm", package: "fake-engine", version, bin: "fakebin", redistributable: true }],
+      }));
+      process.env.SAGAX_ENGINES_LOCK = path;
+    }
+    resetTestedEngineLockCache();
+  }
+
+  afterEach(() => {
+    delete process.env.SAGAX_ENGINES_LOCK;
+    resetTestedEngineLockCache();
+  });
+
+  it("installs the version this release was tested with (#5699)", async () => {
+    testedAt("9.9.9");
+    await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin" });
+    expect(calls()[0]!.args.at(-1)).toBe("fake-engine@9.9.9");
+  });
+
+  it("takes the version the update pass asked for over the lock", async () => {
+    // the pass installs the tested version, then the version that worked back
+    testedAt("9.9.9");
+    await installNpmEngine("fake-engine", { baseDir: ctx.base, version: "9.9.8" });
+    expect(calls()[0]!.args.at(-1)).toBe("fake-engine@9.9.8");
+  });
+
+  it("follows the source for a package the lock does not name", async () => {
+    testedAt("9.9.9");
+    await installNpmEngine("other-engine", { baseDir: ctx.base });
+    expect(calls()[0]!.args.at(-1)).toBe("other-engine@latest");
+  });
+
+  /** The copy of fake-engine in the app's prefix says it is at `version`. */
+  function installedAt(version: string): void {
+    const dir = npmPackageDir("fake-engine", ctx.base);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fake-engine", version, bin: { fakebin: "cli.js" } }));
+  }
+
+  it("gives a person's own Update the newest release, never one below the copy installed (#5699 review)", async () => {
+    // tested with 9.9.9, the person already on 9.9.12: Update never takes her down
+    testedAt("9.9.9");
+    installedAt("9.9.12");
+    expect(installedNpmVersion("fake-engine", ctx.base)).toBe("9.9.12");
+    await updateNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin" });
+    expect(calls()[0]!.args.at(-1)).toBe("fake-engine@>=9.9.12");
+  });
+
+  it("gives a person's own Update npm's latest when nothing readable is installed", async () => {
+    // the chat's "Claude Code is too old" on a copy the app cannot read: the
+    // newest release, not the tested one, so the turn can run again
+    testedAt("9.9.9");
+    await updateNpmEngine("fake-engine", { baseDir: ctx.base });
+    expect(calls()[0]!.args.at(-1)).toBe("fake-engine@latest");
+    expect(personalUpdateVersion("2.1.325 (Claude Code)")).toBe(">=2.1.325");
+    expect(personalUpdateVersion("nightly")).toBe("latest");
+    expect(personalUpdateVersion(null)).toBe("latest");
+  });
+
+  it("runs an install of another version after the one running, never merged into it", async () => {
+    // a rollback asked while the update runs gets its own npm run, after it
+    process.env.FAKE_NPM_MODE = "slow";
+    testedAt("9.9.9");
+    await Promise.all([
+      installNpmEngine("fake-engine", { baseDir: ctx.base }),
+      installNpmEngine("fake-engine", { baseDir: ctx.base, version: "9.9.8" }),
+      installNpmEngine("fake-engine", { baseDir: ctx.base, version: "9.9.8" }),
+    ]);
+    expect(calls().map((call) => call.args.at(-1))).toEqual(["fake-engine@9.9.9", "fake-engine@9.9.8"]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the copy kept while an engine updates", () => {
+  let base = "";
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "omb-engine-keep-"));
+  });
+  afterEach(async () => {
+    await removeTempDir(base);
+  });
+
+  /** fake-engine at `version` in the prefix, its command linked as npm links it. */
+  function install(version: string): void {
+    const dir = npmPackageDir("fake-engine", base);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fake-engine", version, bin: { fakebin: "cli.js" } }));
+    writeFileSync(join(dir, "cli.js"), `console.log("${version}")\n`);
+    mkdirSync(enginesBinDir(base), { recursive: true });
+    symlinkSync(join("..", "lib", "node_modules", "fake-engine", "cli.js"), join(enginesBinDir(base), "fakebin"));
+  }
+
+  it("moves the package and its command aside, and puts them back over what the update left", () => {
+    install("9.9.8");
+    const kept = setAsideNpmEngine("fake-engine", { baseDir: base });
+    expect(kept?.version).toBe("9.9.8");
+    // out of the install's way: npm starts clean
+    expect(existsSync(npmPackageDir("fake-engine", base))).toBe(false);
+    expect(() => lstatSync(join(enginesBinDir(base), "fakebin"))).toThrow();
+    install("9.9.9");
+    kept!.restore();
+    expect(installedNpmVersion("fake-engine", base)).toBe("9.9.8");
+    expect(readFileSync(join(npmPackageDir("fake-engine", base), "cli.js"), "utf8")).toContain("9.9.8");
+    expect(readlinkSync(join(enginesBinDir(base), "fakebin"))).toBe(join("..", "lib", "node_modules", "fake-engine", "cli.js"));
+    expect(existsSync(join(enginesPrefix(base), ".previous", "fake-engine"))).toBe(false);
+  });
+
+  it("puts the copy back when the install left nothing at all", () => {
+    install("9.9.8");
+    const kept = setAsideNpmEngine("fake-engine", { baseDir: base });
+    kept!.restore();
+    expect(installedNpmVersion("fake-engine", base)).toBe("9.9.8");
+    expect(readFileSync(join(enginesBinDir(base), "fakebin"), "utf8")).toContain("9.9.8");
+  });
+
+  it("lets the kept copy go once the new one is proved, and keeps nothing when nothing is installed", () => {
+    install("9.9.8");
+    const kept = setAsideNpmEngine("fake-engine", { baseDir: base });
+    install("9.9.9");
+    kept!.discard();
+    expect(installedNpmVersion("fake-engine", base)).toBe("9.9.9");
+    expect(existsSync(join(enginesPrefix(base), ".previous", "fake-engine"))).toBe(false);
+    expect(setAsideNpmEngine("other-engine", { baseDir: base })).toBeNull();
+  });
+});
+
+describe("which copy of a command the app owns", () => {
+  it("is true only for the copy in the directory the app installs into", async () => {
+    // The automatic tested-version update moves this copy and only this one
+    // (#5699); the page's own Claude update refuses the others for the same reason.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-engine-copy-"));
+    const originalPath = process.env.PATH;
+    try {
+      const engines = join(scratch, "tools", "npm", "bin");
+      mkdirSync(engines, { recursive: true });
+      writeFileSync(join(engines, "pi"), "#!/bin/sh\necho pi\n", { mode: 0o755 });
+      process.env.PATH = `${engines}${delimiter}${dirname(process.execPath)}`;
+      resetPathCacheForTests();
+      expect(isAppInstalledCli("pi", engines)).toBe(true);
+      // Another engines folder, a copy elsewhere or a wrapper: not the app's.
+      expect(isAppInstalledCli("pi", join(scratch, "elsewhere"))).toBe(false);
+      // An instance configured with the absolute path of the app's own copy
+      // still runs the app's copy, so the app still keeps it current.
+      expect(isAppInstalledCli(join(engines, "pi"), engines)).toBe(true);
+      expect(isAppInstalledCli(join(scratch, "elsewhere", "pi"), engines)).toBe(false);
+      // Nothing on PATH to own.
+      expect(isAppInstalledCli("no-such-engine-9", engines)).toBe(false);
+    } finally {
+      process.env.PATH = originalPath;
+      resetPathCacheForTests();
+      await removeTempDir(scratch);
+    }
   });
 });

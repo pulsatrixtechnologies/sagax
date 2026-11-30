@@ -19,6 +19,17 @@ describe("ThreadPrewarm", () => {
     expect(warm.has("t1")).toBe(false);
   });
 
+  it("names the threads whose warm is waiting (the tested-version pass counts them busy, #5699)", async () => {
+    vi.useFakeTimers();
+    const warm = new ThreadPrewarm({ windowMs: 1_000 });
+    warm.begin("t1", "p", async () => {});
+    warm.begin("t2", "q", async () => {});
+    expect(warm.threads()).toEqual(["t1", "t2"]);
+    warm.claim("t1");
+    vi.advanceTimersByTime(1_100);
+    expect(warm.threads()).toEqual([]);
+  });
+
   it("a real turn claims the warm without aborting it", async () => {
     vi.useFakeTimers();
     const warm = new ThreadPrewarm({ windowMs: 1_000 });

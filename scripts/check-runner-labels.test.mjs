@@ -42,6 +42,21 @@ describe("check-runner-labels", () => {
     }
   });
 
+  it("engines-lock-bump.yml runs both its jobs on hosted runners (#5699)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "runner-guard-engines-lock-"));
+    try {
+      copyFileSync(
+        fileURLToPath(new URL("../.github/workflows/engines-lock-bump.yml", import.meta.url)),
+        join(dir, "engines-lock-bump.yml"),
+      );
+      const r = guard(dir);
+      expect(r.status, r.stderr + r.stdout).toBe(0);
+      expect(r.stdout).toMatch(/every job uses a GitHub-hosted runner/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("repository workflows use only GitHub-hosted runners", () => {
     const r = guard(fileURLToPath(new URL("../.github/workflows", import.meta.url)));
     expect(r.status, r.stderr + r.stdout).toBe(0);

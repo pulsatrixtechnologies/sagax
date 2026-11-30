@@ -9,14 +9,16 @@ import {
   CLAUDE_CODE_PACKAGE,
   PINNED_CLAUDE_UPDATE_CODE,
   PINNED_CLAUDE_UPDATE_ERROR,
+  appInstalledClaudeCopy,
   isAppInstalledClaude,
   pinnedClaudeUpdateRefusal,
   updateClaudeCli,
   type AppCopy,
 } from "./claude-update.ts";
 import { ClaudeDriver } from "../drivers/claude.ts";
-import { npmPackageOf } from "./engine-install.ts";
+import { installNpmEngine, npmPackageOf } from "./engine-install.ts";
 import { registerPathDir, resetPathCacheForTests } from "../env-path.ts";
+import { useFakeNpmEngine } from "../testing/fake-npm-engine.ts";
 
 type Callback = (error: Error | null, stdout: string, stderr?: string) => void;
 
@@ -134,5 +136,26 @@ describe("isAppInstalledClaude", () => {
 
   it("names the same package ClaudeDriver installs", () => {
     expect(npmPackageOf(ClaudeDriver.install)).toBe(CLAUDE_CODE_PACKAGE);
+  });
+});
+
+// #5699 review 2, point 2: the person's own Update (Settings' Update, the
+// chat's "Claude Code is too old") asks npm for the newest release, never
+// below the copy installed, whatever the tested version is. Handing it the
+// tested version instead (installNpmEngine's default) left every other test
+// green; this one runs the real reinstall against a stand-in npm.
+describe.skipIf(process.platform === "win32")("the person's Update of the copy the app installed", () => {
+  const { ctx, asked } = useFakeNpmEngine([
+    // the tested version sits between the copy installed and npm's latest
+    { id: "claude", name: "Claude Code", drivers: ["claudeAgent"], kind: "npm", package: CLAUDE_CODE_PACKAGE, version: "9.9.9", bin: "claude", redistributable: false },
+  ]);
+
+  it("asks npm for pkg@>=<installed>, which npm resolves to its newest release", async () => {
+    process.env.FAKE_NPM_BIN = "claude";
+    await installNpmEngine(CLAUDE_CODE_PACKAGE, { baseDir: ctx.data, version: "9.9.8", cli: "claude" });
+    const own = appInstalledClaudeCopy(ctx.data);
+    expect(own.owns("claude")).toBe(true);
+    await expect(updateClaudeCli("claude", { ...process.env }, undefined, own)).resolves.toEqual({ version: "9.9.20 (Fake)" });
+    expect(asked()).toEqual([`${CLAUDE_CODE_PACKAGE}@9.9.8`, `${CLAUDE_CODE_PACKAGE}@>=9.9.8`]);
   });
 });

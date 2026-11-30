@@ -500,3 +500,81 @@ describe("public server image (install.sh, docs/install.md)", () => {
     expect(assemble).toContain("Sagax.apk");
   });
 });
+
+// #5699 review 2, point 3: the job that installs and starts new third-party
+// releases reads the repository and nothing more, and keeps no token on
+// disk; a separate job that runs none of their code keeps one issue. The
+// workflow pushes nothing and opens no pull request.
+describe("engines lock bump (M-20261124-042, #5699)", () => {
+  const source = readFileSync(new URL("../.github/workflows/engines-lock-bump.yml", import.meta.url), "utf8");
+  const bump = parse(source);
+  type Step = { uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> };
+
+  it("grants nothing by default and only reads in the job that runs the new releases", () => {
+    expect(bump.permissions).toEqual({});
+    const propose = bump.jobs.propose;
+    expect(propose.permissions).toEqual({ contents: "read" });
+    const checkout = (propose.steps as Step[]).find((step) => step.uses?.startsWith("actions/checkout@"))!;
+    expect(checkout.with?.["persist-credentials"]).toBe(false);
+    const runs = (propose.steps as Step[]).map((step) => step.run ?? "").join("\n");
+    expect(runs).toContain("node scripts/bump-engines-lock.mjs --group \"$GROUP\" --write --verify");
+    expect(runs).toContain("--plan \"$OUT/plan.json\"");
+    expect(runs).not.toMatch(/GH_TOKEN|github\.token|gh (pr|issue|api|workflow)/);
+    const upload = (propose.steps as Step[]).find((step) => step.uses?.startsWith("actions/upload-artifact@"))!;
+    expect(upload.with).toMatchObject({ name: "engines-lock-${{ matrix.group }}", path: "${{ runner.temp }}/engines-lock/" });
+  });
+
+  it("keeps one issue from a job that only writes issues and runs no package code", () => {
+    const report = bump.jobs.report;
+    expect(report.needs).toBe("propose");
+    expect(report.permissions).toEqual({ issues: "write" });
+    const steps = report.steps as Step[];
+    expect(steps.map((step) => step.uses?.split("@")[0]).filter(Boolean)).toEqual(["actions/download-artifact"]);
+    const run = steps.map((step) => step.run ?? "").join("\n");
+    // no package tool is run (the issue's text may name one for the developer)
+    expect(run).not.toMatch(/^\s*(?:node|npm|npx|pnpm|yarn|bun)\b|[;&|(]\s*(?:node|npm|npx|pnpm|yarn|bun)\b/m);
+    expect(steps.find((step) => step.run)?.env).toMatchObject({ TITLE: "Engines lock: versions to bump" });
+    // rows are kept only when shaped as an id, a package and two versions
+    expect(run).toContain("select((.id | isid) and (.package | ispkg) and (.from | isver) and (.to | isver))");
+  });
+
+  it("pushes nothing and opens no pull request", () => {
+    expect(source).not.toMatch(/git push|gh pr create|pull-requests:|contents: write|actions: write/);
+  });
+
+  it("pins every action to a full commit, as the other workflows do", () => {
+    const uses = [...source.matchAll(/uses: (\S+)/g)].map((match) => match[1]!);
+    expect(uses.length).toBeGreaterThan(0);
+    for (const action of uses) expect(action, action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+  });
+
+  // #5699 review 3, point 6: nothing the third-party install scripts write
+  // is saved for another run.
+  it("keeps no package cache in the job that runs third-party install scripts", () => {
+    const steps = bump.jobs.propose.steps as Step[];
+    expect(steps.find((step) => step.uses?.startsWith("actions/setup-node@"))).toBeDefined();
+    for (const step of steps) {
+      expect(step.with?.cache, step.uses ?? step.run).toBeUndefined();
+      expect(step.uses ?? "", "no cache action").not.toMatch(/^actions\/cache\b/);
+    }
+  });
+
+  // #5699 review 3, point 4: an issue of the same title opened by someone
+  // else is never updated nor closed.
+  it("updates or closes only an issue this workflow's own account opened", () => {
+    const step = (bump.jobs.report.steps as Step[]).find((candidate) => candidate.run)!;
+    expect(step.env).toMatchObject({ BOT: "github-actions[bot]" });
+    expect(step.run).toContain("is:issue is:open author:app/github-actions in:title");
+    expect(step.run).toContain('select(.title == \\"$TITLE\\" and .user.login == \\"$BOT\\" and .user.type == \\"Bot\\")');
+  });
+
+  // #5699 review 3, point 3: the pull request body is the summary --apply
+  // rebuilds from the checkout and the registry, never a text the job that
+  // ran the new releases wrote.
+  it("has the developer write the pull request body with --apply --summary", () => {
+    const run = (bump.jobs.report.steps as Step[]).map((step) => step.run ?? "").join("\n");
+    expect(run).toContain("bump-engines-lock.mjs --apply <folder> --summary <file>");
+    expect(run).toContain("\\`<file>\\` as its body");
+    expect(run).not.toMatch(/bump\.md\\?` as its body/);
+  });
+});

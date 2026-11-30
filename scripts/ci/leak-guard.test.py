@@ -1,4 +1,6 @@
-import importlib.util, json, os, subprocess, sys, unittest
+import importlib.util, json, os, subprocess, sys, time, unittest
+
+sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("leak_guard", os.path.join(HERE, "leak-guard.py"))
@@ -36,6 +38,10 @@ class Mask(unittest.TestCase):
                            ("gcc -I/home/bob/inc -L/home/bob/lib", "bob"), ("/var/home/bob/x", "bob"), ("%2FUsers%2Falice%2Fx", "alice"),
                            (r"\/Users\/alice\/x", "alice"), ("/Users/alice\u00a0done", "alice")):
             self.check(text, name, "[home]")
+        for text in (r"C:\Users\Marie Tremblay>npm test", r"PS C:\Users\Marie Tremblay> npm test", r'"C:\Users\Marie Tremblay"',
+                     r"cd C:\Users\Marie Tremblay", "cd C:\\Users\\Marie Tremblay\nnext", r"(C:\Users\Marie Tremblay)",
+                     r"'C:\Users\Marie Tremblay'", r"C:\Users\Marie Tremblay: denied", r"C:\Users\Marie Tremblay, then"):
+            self.check(text, "Tremblay", "[home]")
         for text, name in (("jérôme.côté@corp.ca", "côté"), ("Réjean.t@corp.ca", "Réjean")):
             self.check(text, name, "[email]")
 
@@ -63,6 +69,15 @@ class Mask(unittest.TestCase):
         once = lg.mask("on home and act at /home/bob, 10.1.2.3, ann@corp.ca", terms)
         self.assertEqual(once, "on [redacted] and [redacted] at [home], [address], [email]")
         self.assertEqual(lg.mask(once, terms), once)
+        glued = lg.mask("at 10.1.2.3widget", TERMS)  # the address shows once the term is masked
+        self.assertEqual(glued, "at [address][redacted]")
+        self.assertEqual(lg.mask(glued, TERMS), glued)
+
+    def test_long_runs_stay_fast(self):
+        for text in ("\\" * 65536, "%2F" * 21845):
+            start = time.monotonic()
+            lg.mask(text, TERMS)
+            self.assertLess(time.monotonic() - start, 2)
 
     def test_known_failures_markers_stay_exact(self):
         text = "test on 10.9.8.7 <!-- known-failures: a.test.ts > refuses 10.1.2.3 --> <!-- known-failures-run -->"
@@ -196,7 +211,7 @@ class Events(unittest.TestCase):
 
 class Cli(unittest.TestCase):
     def test_mask_mode_for_parity_tests(self):
-        env = dict(os.environ, **ENV)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **ENV)
         out = subprocess.run([sys.executable, os.path.join(HERE, "leak-guard.py"), "--mask"], input=json.dumps(["on 10.9.8.7", "clean"]),
                              capture_output=True, text=True, env=env, check=True).stdout
         self.assertEqual(json.loads(out.strip().splitlines()[-1]), ["on [address]", "clean"])

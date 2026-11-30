@@ -99,7 +99,7 @@ const NOT_A_NAME = "(?![Ss]hared\\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\\d+)?\\b|\\[)";
 const NAME = "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff/\\\\:*?\"<>|[\\]`'(),;]+";
 const HOME = new RegExp(
   `(?:\\\\?/|%2[Ff])(?:Users|home)(?:\\\\?/|%2[Ff])${NOT_A_NAME}${NAME}` +
-    `|(?:[A-Za-z]:(?:\\\\+|/)|\\\\+)[Uu][Ss][Ee][Rr][Ss](?:\\\\+|/)${NOT_A_NAME}(?:[^\\\\/:*?"<>|\\r\\n]{1,40}(?=[\\\\/])|${NAME})`,
+    `|(?:[A-Za-z]:(?:\\\\+|/)|(?<!\\\\)\\\\+)[Uu][Ss][Ee][Rr][Ss](?:\\\\+|/)${NOT_A_NAME}(?:[^\\\\/:*?"<>|\\r\\n]{1,40}(?=[\\\\/:*?"<>|'\`),;\\r\\n]|$)|${NAME})`,
   "g",
 );
 const PRIVATE_DETAILS = [
@@ -107,7 +107,7 @@ const PRIVATE_DETAILS = [
   [/\bfd7a:115c:a1e0:[0-9a-f:]{4,}/gi, "[address]"],
   [/(?<![\w.-])(?![\w.-]*example)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b/gi, "[tailnet-host]"],
   [HOME, "[home]"],
-  [new RegExp(`(?<![\\w.+\\u00c0-\\u024f-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\\u00c0-\\u024f-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
+  [new RegExp(`(?<![\\w.+%\\u00c0-\\u024f-])(?!no-?reply(?:\\+[\\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\\u00c0-\\u024f-]+@(?!users\\.noreply\\.github\\.com\\b|example\\.(?:com|org|net)\\b)[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.(?!${FILE_EXT}\\b)[A-Za-z]{2,}\\b`, "g"), "[email]"],
 ];
 
 /** The secret terms, term-guard's way: plain terms longest first, then `re:`
@@ -160,8 +160,14 @@ function maskGeneric(text) {
  * again changes nothing. @param {string} text */
 export function maskPrivateDetails(text, env = process.env) {
   const terms = privateTerms(env);
-  let out = outside(KEEP_MARKER, String(text ?? ""), maskGeneric);
-  for (const rx of terms) out = outside(KEEP_ALL, out, (part) => part.replace(rx, "[redacted]"));
+  let out = String(text ?? "");
+  // A detail glued to a term (10.1.2.3widget) shows once the term is masked.
+  for (let pass = 0; pass < 4; pass += 1) {
+    let next = outside(KEEP_MARKER, out, maskGeneric);
+    for (const rx of terms) next = outside(KEEP_ALL, next, (part) => part.replace(rx, "[redacted]"));
+    if (next === out) break;
+    out = next;
+  }
   return out;
 }
 

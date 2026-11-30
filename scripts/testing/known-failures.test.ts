@@ -1105,6 +1105,10 @@ describe("maskPrivateDetails (#5911)", () => {
     "http://localhost:5173/@fs/home/bob/x and gcc -I/home/bob/inc and /var/home/bob/x",
     "%2FUsers%2Falice%2Fx and \\/Users\\/alice\\/x and /Users/alice\u00a0done",
     "jérôme.côté@corp.ca",
+    "C:\\Users\\Marie Tremblay>npm test and PS C:\\Users\\Marie Tremblay> npm test",
+    '"C:\\Users\\Marie Tremblay" and (C:\\Users\\Marie Tremblay) and C:\\Users\\Marie Tremblay: denied',
+    "cd C:\\Users\\Marie Tremblay",
+    "at 10.1.2.3widget",
   ];
   const clean = [
     "ranges 100.64.0.0/10, 10.0.0.0/8, /home/runner/work, /api/users/123, /Users/Shared/x",
@@ -1128,6 +1132,15 @@ describe("maskPrivateDetails (#5911)", () => {
     const once = maskPrivateDetails("on home and act at /home/bob, 10.1.2.3, ann@corp.ca", inside);
     expect(once).toBe("on [redacted] and [redacted] at [home], [address], [email]");
     expect(maskPrivateDetails(once, inside)).toBe(once);
+    expect(maskPrivateDetails("at 10.1.2.3widget", env)).toBe("at [address][redacted]");
+  });
+
+  it("stays fast on long runs", () => {
+    for (const text of ["\\".repeat(65536), "%2F".repeat(21845)]) {
+      const start = performance.now();
+      maskPrivateDetails(text, env);
+      expect(performance.now() - start).toBeLessThan(2000);
+    }
   });
 
   it("matches scripts/ci/leak-guard.py on the same cases (parity)", () => {

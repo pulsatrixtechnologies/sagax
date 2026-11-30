@@ -9,9 +9,14 @@
 // What was read is kept for the session (M-20261129-031, M-20261129-035): one
 // map, per space, language, record and section, of what is on hand and of the
 // record's own change stamp when it was read. A window opened again shows what
-// is on hand at once and reads again only what the record changed since: the
-// stamp of the card it reads anyway is the light check, so a record that did
-// not move costs no read at all. The same map is what a chip's hover warms
+// is on hand at once, with no loading line, and reads it again behind the
+// screen when it may be stale: at once when the record's stamp moved (the
+// stamp of the card it reads anyway is the light check), and, the stamp
+// unchanged, once the entry is older than the card's time to live. The stamp
+// is the record's own last change: it does not move when what a tab lists
+// changes elsewhere (a company's new ticket, note, activity or invoice, a time
+// entry someone else added), so a matching stamp only spares the read inside
+// that time. The same map is what a chip's hover warms
 // before the click (prefetchDetailSections) and what anyone already holding a
 // section seeds (seedDetailSection: the bot read the record with its own tool,
 // a write answered with the new page).
@@ -50,11 +55,12 @@ export const DETAIL_CACHE_MAX = 400;
 const partOf = (scope: DetailScope) => `${scope.record.product}/${scope.record.kind}/${scope.record.id}`;
 const sectionKey = (scope: DetailScope, name: string) => [scope.space, scope.lang, partOf(scope), name].join(SEP);
 
-/** Whether what is on hand still answers for the record: its stamp still matches, or, when one side has no
- * stamp to compare, it is younger than the card's time to live. A record that did not change is never read again. */
+/** Whether what is on hand still answers for the record with no read: younger than the card's time to live, and,
+ * when both sides have a stamp, read under the record's stamp. Not current, it is still shown, and read again behind
+ * it (M-20261129-035): a stamp that moved at once, an unchanged one once the time to live is over. */
 function stillKept<V>(entry: Kept<V> | undefined, stamp?: string): entry is Kept<V> {
   if (!entry) return false;
-  if (stamp && entry.stamp) return entry.stamp === stamp;
+  if (stamp && entry.stamp && entry.stamp !== stamp) return false;
   return Date.now() - entry.at < RECORD_CARD_TTL_MS;
 }
 
@@ -113,8 +119,9 @@ export function readDetailSection<V>(scope: DetailScope, name: string, stamp: st
   return started;
 }
 
-/** Warm the sections a window is about to need, while the person only rests the pointer on its chip. */
-export function prefetchDetailSections<V>(scope: DetailScope, stamp: string | undefined, names: readonly string[], read: (name: string) => Promise<V>): void {
+/** Warm the sections a window is about to need, while the person only rests the pointer on its chip:
+ * a section still current is not read, any other is read once (the read in flight when there is one). */
+export function prefetchDetailSections<S extends string, V>(scope: DetailScope, stamp: string | undefined, names: readonly S[], read: (name: S) => Promise<V>): void {
   for (const name of names) {
     if (stillKept(kept.get(sectionKey(scope, name)) as Kept<V> | undefined, stamp)) continue;
     void readDetailSection(scope, name, stamp, false, () => read(name)).catch(() => {});
@@ -149,7 +156,8 @@ export function useDetailSections<S extends string, V>(
     if (!source) return;
     const token = source.token;
     const held = kept.get(sectionKey(source, name)) as Kept<V> | undefined;
-    // what is on hand and still current is the answer: no read, no loading line
+    // what is on hand and still current is the answer: no read, no loading line; on hand but
+    // older (its stamp moved, or past the card's time to live), it stays shown while read again
     if (!fresh && stillKept(held, source.stamp)) return;
     const put = (next: (before?: SectionState<V>) => SectionState<V>) => setPages((now) => {
       const map: Partial<Record<S, SectionState<V>>> = now.token === token ? now.map : {};

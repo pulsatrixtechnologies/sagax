@@ -1,8 +1,8 @@
 // The detail of one open record window of another plugin (M-20261127-141,
 // M-20261127-146): its counts and the writes the console takes, the sections
 // its tabs read (the window's shared core, useDetailSections.ts: on demand,
-// kept for the session and read again only when the record moved), a file's or
-// a recording's bytes (the
+// kept for the session, shown at once and read again behind it once older than
+// the card's time to live), a file's or a recording's bytes (the
 // one reader, `readDetailBytes`), and its writes (shared/record-actions.ts).
 // The same route as a ticket's tabs (src/lib/record-detail.ts): the console
 // reads the record as the person.

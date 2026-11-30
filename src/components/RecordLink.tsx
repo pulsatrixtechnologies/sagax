@@ -177,7 +177,8 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
   // the window's reads start with the window, not once its card came back: the counts and the
   // first tab are on their way while the head fills in (M-20261129-031). The card's own change
   // stamp is the light check that says whether what the session kept of the record still answers
-  // (M-20261129-035), so a record that did not move is shown from what was read and costs no request.
+  // (M-20261129-035): what was read shows at once, and is read again behind it when the stamp moved
+  // or, the stamp unchanged, once it is older than the card's time to live.
   const detail = useRecordDetail(current.ref, kindWindow, refreshCard, read.card?.dates?.updated);
   const { refresh: refreshDetail } = detail;
   // what a window of this kind reads when it opens goes out with the click, while its card is still

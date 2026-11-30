@@ -1,7 +1,9 @@
 // The session's record cache, the part of a record window that costs no read
 // (M-20261129-031, M-20261129-035): what was read of a record is kept and
-// shown again, a record that did not move is never read again, one that moved
-// is read again behind what is on screen, and a section someone already read
+// shown again, a record that did not move is not read again inside the card's
+// time to live and is read again once behind what is on screen after it (what
+// its tabs list changes without its stamp moving), one that moved is read
+// again behind what is on screen at once, and a section someone already read
 // (the bot with its own tool, a write's answer) needs no read at all. What is
 // kept is keyed by who reads, the language and the record, so one plugin's
 // page is never shown for the console's.
@@ -100,11 +102,38 @@ describe("what a window owes the console", () => {
     await settle();
     expect(asked).toEqual([]);
     expect(peekDetailSection<string>(TICKET, "notes")).toBe("the bot's own page");
-    // the same record a minute later, unmoved: still nothing asked
+    // the same record 40 seconds later, unmoved and inside the card's time to live: still nothing asked
     vi.setSystemTime(NOW + 40_000);
     prefetchDetailSections(TICKET, STAMP, ["notes"], warmer("window"));
     await settle();
     expect(asked).toEqual([]);
+  });
+
+  it("shows a page kept under an unchanged stamp at once past the time to live, and reads it again once behind it (M-20261129-035)", async () => {
+    // the record's own stamp does not move when what a tab lists changes elsewhere (a new ticket, a time entry)
+    seedDetailSection(TICKET, "notes", "kept", STAMP);
+    vi.setSystemTime(NOW + RECORD_CARD_TTL_MS + 1000);
+    // the hover, then the window's open: one read in flight for both, what is kept shown meanwhile
+    prefetchDetailSections(TICKET, STAMP, ["notes"], warmer("new"));
+    prefetchDetailSections(TICKET, STAMP, ["notes"], warmer("twice"));
+    expect(peekDetailSection<string>(TICKET, "notes")).toBe("kept");
+    await settle();
+    expect(asked).toEqual(["notes"]);
+    expect(peekDetailSection<string>(TICKET, "notes")).toBe("new:notes");
+    // read again, the page is current for another time to live
+    vi.setSystemTime(NOW + 2 * RECORD_CARD_TTL_MS);
+    prefetchDetailSections(TICKET, STAMP, ["notes"], warmer("thrice"));
+    await settle();
+    expect(asked).toEqual(["notes"]);
+  });
+
+  it("reads nothing for a page kept under an unchanged stamp while it is younger than the time to live", async () => {
+    seedDetailSection(TICKET, "notes", "kept", STAMP);
+    vi.setSystemTime(NOW + RECORD_CARD_TTL_MS - 1000);
+    prefetchDetailSections(TICKET, STAMP, ["notes"], warmer("new"));
+    await settle();
+    expect(asked).toEqual([]);
+    expect(peekDetailSection<string>(TICKET, "notes")).toBe("kept");
   });
 
   it("reads a seeded section again once its record moves, like any other page", async () => {

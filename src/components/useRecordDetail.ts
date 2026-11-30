@@ -12,15 +12,18 @@
 // What the session already read of the record is on hand at once (M-20261129-031,
 // M-20261129-035): the counts and the sections live in one map per record, and
 // the record's own change stamp (its card's `updated`, which the chip reads
-// anyway) says whether what is on hand still answers. A window opened again
-// therefore paints from what was read, and reads again only what moved; a
-// record that did not change costs no request. The chip warms the same map
-// while the pointer rests on it (prefetchRecordDetail), which is also where a
-// record the bot already read with its own tool is seeded.
+// anyway) is the light check. A window opened again therefore paints from what
+// was read, with no loading line, and reads it again behind the screen: at
+// once when the stamp moved, and, the stamp unchanged, once what is on hand is
+// older than the card's time to live, since a new ticket, note or time entry
+// changes a tab and its count without moving the record's own stamp. Inside
+// that time, a record whose stamp did not move costs no request. The chip
+// warms the same map while the pointer rests on it (prefetchRecordDetail),
+// which is also where a record the bot already read with its own tool is seeded.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { RECORD_CARD_TTL_MS, recordCardLanguage } from "@/lib/record-cards";
-import { forgetDetailSections, readDetailSection, resetDetailSections, useDetailSections } from "@/components/record-window/useDetailSections";
+import { forgetDetailSections, prefetchDetailSections, resetDetailSections, useDetailSections } from "@/components/record-window/useDetailSections";
 import {
   readDetailCounts, readDetailPage, readFieldChoices, readNoteImage, writeAction, writeField,
   RECORD_TITLE_FIELD, RecordDetailMissing, type DetailPage, type DetailPageOf, type DetailSection, type RecordChoice, type RecordDetailCounts, type RecordEditField,
@@ -77,10 +80,12 @@ interface DetailScope { record: RecordRef; lang: string }
 
 const countsKey = (scope: DetailScope) => [RECORD_DETAIL_SPACE, scope.lang, `${scope.record.product}/${scope.record.kind}/${scope.record.id}`].join(SEP);
 
-/** Whether the counts on hand still answer: the record's stamp matches, else the card's time to live. */
+/** Whether the counts on hand still answer with no read: younger than the card's time to live, and, when both
+ * sides have a stamp, read under the record's stamp. Not current, they are still shown, and read again behind them
+ * (M-20261129-035): a stamp that moved at once, an unchanged one once the time to live is over. */
 function countsFresh(entry: CountsKept | undefined, stamp?: string): entry is CountsKept {
   if (!entry) return false;
-  if (stamp && entry.stamp) return entry.stamp === stamp;
+  if (stamp && entry.stamp && entry.stamp !== stamp) return false;
   return Date.now() - entry.at < RECORD_CARD_TTL_MS;
 }
 
@@ -156,10 +161,9 @@ export function prefetchRecordDetail(ref: RecordRef, stamp?: string): void {
   // a kind with no window of its own asks nothing of the detail route, hovered or clicked
   if (!open) return;
   const scope: DetailScope = { record: ref, lang: recordCardLanguage() };
+  // what is on hand and current is not read again; anything else is, once (M-20261129-035)
   void readRecordCounts(scope, stamp, false).catch(() => {});
-  for (const name of open) {
-    void readDetailSection({ ...scope, space: RECORD_DETAIL_SPACE }, name, stamp, false, () => readWholeSection(ref, name, false, () => {})).catch(() => {});
-  }
+  prefetchDetailSections({ ...scope, space: RECORD_DETAIL_SPACE }, stamp, open, (name) => readWholeSection(ref, name, false, () => {}));
 }
 
 /** The title written in place: the console listed it as editable. */

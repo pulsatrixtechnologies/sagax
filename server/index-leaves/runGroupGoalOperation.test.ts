@@ -125,10 +125,9 @@ describe("a goal run stuck on one assignment (review of #5708)", () => {
     });
     await team.start();
 
-    const [end] = team.finished;
-    expect(end?.status).toBe("blocked");
-    expect(end?.turnCount).toBeLessThan(GROUP_GOAL_MAX_TURNS);
-    expect(end?.detail).toContain("same assignment");
+    // A new plan is not ground: the same turn 7 as without one (row 4).
+    expect(team.finished).toEqual([{ status: "blocked", detail: expect.stringContaining("“Verify the draft”"), turnCount: 7 }]);
+    expect(team.handedOut).toEqual(["Verify the draft", "Verify the draft"]);
   });
 
   it("lets a dropped assignment come back as ordinary work once another one ran (fix, then verify again)", async () => {
@@ -146,6 +145,92 @@ describe("a goal run stuck on one assignment (review of #5708)", () => {
     expect(team.finished).toEqual([{ status: "completed", detail: "Draft verified after the parser fix.", turnCount: 10 }]);
     expect(team.handedOut).toEqual(["Verify the draft", "Verify the draft", "Fix the parser", "Verify the draft"]);
     expect(team.progress).toHaveLength(1);
+  });
+});
+
+// The stall rule against every shape of run the second review of #5708 asked
+// for, on the real loop: one row of the table in the PR each. A stall is an
+// assignment handed out again with nothing new run since it last went out;
+// two in a row ask for a new plan, and with both new plans spent the next
+// stall blocks.
+describe("the stall rule, row by row (second review of #5708)", () => {
+  const goal = "Draft the release note, review it and ship it for the team";
+  const done = decision({ status: "completed", detail: "Shipped." });
+
+  it("(a) two assignments alternating for ever end blocked with their reason before the ceiling", async () => {
+    const team = harness({ goal, lead: (call) => assign(call % 2 ? "Write the draft" : "Review the draft") });
+    await team.start();
+
+    // Turn 7 is the first stall (review again, nothing new since) and runs;
+    // turn 9 asks for plan 1, turn 10 for plan 2, turn 11 blocks.
+    expect(team.finished).toEqual([{
+      status: "blocked",
+      detail: `The team kept coming back to the same assignment through ${GROUP_GOAL_MAX_REPLANS} new plans (“Write the draft”).`
+        + " Send the goal again with a different approach, or split it into two goals.",
+      turnCount: 11,
+    }]);
+    expect(team.finished[0]!.turnCount).toBeLessThan(GROUP_GOAL_MAX_TURNS);
+    expect(team.handedOut).toEqual(["Write the draft", "Review the draft", "Write the draft", "Review the draft"]);
+    expect(team.progress).toHaveLength(GROUP_GOAL_MAX_REPLANS);
+  });
+
+  it("(a) with a plan rewritten every round, blocks just the same", async () => {
+    const team = harness({
+      goal,
+      lead: (call) => assign(call % 2 ? "Write the draft" : "Review the draft", {
+        plan: [`Plan ${call}: write the draft`, "Review it", "Ship it"],
+      }),
+    });
+    await team.start();
+
+    expect(team.finished).toEqual([{ status: "blocked", detail: expect.stringContaining("“Write the draft”"), turnCount: 11 }]);
+    expect(team.handedOut).toHaveLength(4);
+  });
+
+  it("(b) fix, test, fix, test in the same words, then done, completes with the second test run", async () => {
+    const script: Record<number, string> = {
+      1: assign("Fix the parser"),
+      2: assign("Run the tests"),
+      3: assign("Fix the parser"),
+      4: assign("Run the tests"),
+    };
+    const team = harness({ goal, lead: (call) => script[call] ?? done });
+    await team.start();
+
+    expect(team.finished).toEqual([{ status: "completed", detail: "Shipped.", turnCount: 9 }]);
+    expect(team.handedOut).toEqual(["Fix the parser", "Run the tests", "Fix the parser", "Run the tests"]);
+    expect(team.progress).toEqual([]);
+    expect(team.leadInstructions.join("\n")).not.toContain("write a NEW plan");
+  });
+
+  it("a long honest run, a new fix before each test, completes on the last turn", async () => {
+    const script: Record<number, string> = {
+      1: assign("Fix the tokenizer"),
+      2: assign("Run the tests"),
+      3: assign("Fix the parser"),
+      4: assign("Run the tests"),
+      5: assign("Fix the printer"),
+      6: assign("Run the tests"),
+    };
+    const team = harness({ goal, lead: (call) => script[call] ?? done });
+    await team.start();
+
+    expect(team.finished).toEqual([{ status: "completed", detail: "Shipped.", turnCount: GROUP_GOAL_MAX_TURNS }]);
+    expect(team.handedOut.filter((step) => step === "Run the tests")).toHaveLength(3);
+    expect(team.progress).toEqual([]);
+  });
+
+  it("a long honest run of different assignments reaches the ceiling, never cut early", async () => {
+    const team = harness({ goal, lead: (call) => assign(`Step ${call} of the release`) });
+    await team.start();
+
+    expect(team.finished).toEqual([{
+      status: "limit-reached",
+      detail: `Paused at the ${GROUP_GOAL_MAX_TURNS}-turn safety limit. Send the goal again to continue with a fresh bounded run.`,
+      turnCount: GROUP_GOAL_MAX_TURNS,
+    }]);
+    expect(team.handedOut).toHaveLength((GROUP_GOAL_MAX_TURNS - 1) / 2);
+    expect(team.progress).toEqual([]);
   });
 });
 

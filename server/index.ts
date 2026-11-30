@@ -14949,8 +14949,12 @@ const coordinator: Coordinator = createCoordinator({
     // A report cut to its reading budget (runtime/envelope.ts) keeps its
     // whole text in the requester's own conversation, where tool_result_read
     // reads it back (review of #5708): never a reason to ask the teammate to
-    // redo the work.
-    holdReport: (reader, text) => toolResults.save({ botId: reader.botId, threadId: reader.threadId }, text),
+    // redo the work. Under the report's own id when it has one, so each
+    // resume that shows it again keeps one entry in place.
+    holdReport: (reader, text, id) => {
+      const owner = { botId: reader.botId, threadId: reader.threadId };
+      return (id ? toolResults.saveAs(owner, id, text) : null) ?? toolResults.save(owner, text);
+    },
     // A teammate ended its turn on a question for the person: one card where
     // the work was asked for, both conversations unread, one notification,
     // never more per park. 2026-10-19 (bot quality, cause B): the card holds
@@ -38023,7 +38027,9 @@ ROUTES.push(createSharedComputersRoutes({
   publishPersonalCopy,
 }));
 
-const toolResults = new ToolResults();
+// A long report the cache lost to a restart is rebuilt from the result the
+// runtime keeps for its requester (review of #5708).
+const toolResults = new ToolResults({ restore: (owner, id) => coordinator.heldReport?.(owner, id) });
 // A saved result lives for the life of its conversation (D-20261128-017), so
 // the conversation ending is what frees it. Task, room and bot deletion all
 // funnel through the store's own record deletion, so this one listener covers

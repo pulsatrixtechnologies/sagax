@@ -10,8 +10,8 @@ import {
 import {
   emptyGroupGoalLedgers,
   GROUP_GOAL_MAX_REPLANS,
-  planHash,
   progressAfterRound,
+  progressAfterWork,
   updateTaskLedger,
 } from "../groups/group-goal-ledgers.ts";
 import { quoteInNote } from "../peers/peer-provenance.ts";
@@ -29,12 +29,6 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
   const run = args.operation.goalRun;
   if (!run) return;
   const skillAuthoringClaim = { claimed: false };
-  const assignmentCounts = new Map<string, number>();
-  // Assignments the harness dropped to ask for a new plan. They keep their
-  // count across the replan, and handed out again they stall at once, so a
-  // team stuck on one assignment ends blocked with its reason, not paused
-  // at the turn ceiling (review of #5708).
-  const droppedAssignments = new Set<string>();
   if (!run.ledgers) run.ledgers = emptyGroupGoalLedgers();
   // The goal card lines this loop writes itself are said in the language of
   // the person who set the goal: the goal's own words, else the language the
@@ -155,16 +149,15 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
     if (run.turnCount >= run.maxTurns) break;
 
     // The lead's task ledger rides its envelope (#5656): a plan sent replaces
-    // the plan that stands, facts add to what the run knows. A genuinely new
-    // plan is ground in itself, so it also clears the stall counter below.
+    // the plan that stands, facts add to what the run knows. Neither counts as
+    // ground for the stall rule below: a lead that rewrites its plan every
+    // round can still circle (review of #5708).
     if (decision.plan || decision.facts) {
       run.ledgers.task = updateTaskLedger(run.ledgers.task, {
         ...(decision.plan ? { plan: decision.plan } : {}),
         ...(decision.facts ? { facts: decision.facts } : {}),
       });
     }
-    const planNow = planHash(run.ledgers.task.plan);
-    const planChanged = Boolean(decision.plan?.length) && planNow !== (run.ledgers.progress.lastPlanHash ?? "");
 
     const worker = resolveGroupGoalMember(decision.next, goalMembers);
     if (!worker) {
@@ -182,21 +175,14 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
       return;
     }
     const assignmentKey = groupGoalAssignmentKey(worker.id, decision.instruction);
-    const handedOut = (assignmentCounts.get(assignmentKey) ?? 0) + 1;
-    assignmentCounts.set(assignmentKey, handedOut);
-    // The progress ledger of the round: an assignment handed out again is a
-    // stall unless the lead changed course, and two stalled rounds ask for a
-    // new plan. The run used to stop dead here; now it replans, and blocks
-    // only once its new plans are spent (#5656). The assignment a replan
-    // dropped is a stall again the moment it comes back.
-    const round = progressAfterRound(run.ledgers.progress, {
-      repeated: handedOut >= 2,
-      handedOut,
-      dropped: droppedAssignments.has(assignmentKey),
-      planChanged,
-      speaker: worker.name,
-    });
-    run.ledgers.progress = { ...round.progress, lastPlanHash: planNow };
+    // The progress ledger of the round: an assignment handed out again with
+    // nothing new run since it last went out is a stall, and two stalled
+    // rounds in a row ask for a new plan. The run used to stop dead on the
+    // third hand-out; now it replans, and blocks once its new plans are spent
+    // (#5656). Each assignment's trail lives for the whole run, so a replan
+    // never wipes what the team already circled (review of #5708).
+    const round = progressAfterRound(run.ledgers.progress, { assignment: assignmentKey, speaker: worker.name });
+    run.ledgers.progress = round.progress;
     const assignment = quoteInNote(decision.instruction, ASSIGNMENT_QUOTE_MAX);
     if (round.verdict === "blocked") {
       host.finishGroupGoalRun(
@@ -212,13 +198,8 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
     }
     if (round.verdict === "replan") {
       // The repeated assignment is dropped rather than run again: the lead
-      // writes a new plan before anybody works again. Its count stays, the
-      // other assignments start over with the new plan.
+      // writes a new plan before anybody works again. Every trail stays.
       run.ledgers.task = updateTaskLedger(run.ledgers.task, { plan: [] });
-      droppedAssignments.add(assignmentKey);
-      for (const key of assignmentCounts.keys()) {
-        if (!droppedAssignments.has(key)) assignmentCounts.delete(key);
-      }
       host.updateGroupGoalRunProgress(
         args.operation,
         personWord(cardLanguage(), "goalRun.replan.progress", {
@@ -233,11 +214,6 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
         + " Write a new plan in your envelope and assign its first step, a different one.";
       continue;
     }
-    // A different assignment goes to work: a dropped one that comes back
-    // after it is an ordinary repeat again (its count kept), not an instant
-    // stall, so "fix it, then verify again" stays possible.
-    droppedAssignments.clear();
-
     const workerTurn = run.turnCount + 1;
     // Lot 3: worker turns run on the job runtime (poll root of the goal run).
     // Busy-wait / Stop / turn-count stay with this loop; same-bot self-assign
@@ -328,6 +304,8 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
     run.ledgers.task = updateTaskLedger(run.ledgers.task, {
       reports: [{ from: workerBot.name, said: workerResult.replyText }],
     });
+    // The assignment ran: the first time, that is ground for the goal.
+    run.ledgers.progress = progressAfterWork(run.ledgers.progress, assignmentKey);
   }
 
   if (!args.operation.cancelled && !run.finished) {

@@ -8,11 +8,12 @@ import {
   foldCoordinateBrief,
   formatLedgersForInstructions,
   GROUP_GOAL_MAX_REPLANS,
-  GROUP_GOAL_PLAN_EXCUSED_HANDOUTS,
+  GROUP_GOAL_SPENT_HANDOUTS,
   GROUP_GOAL_STALL_ROUNDS,
   ledgerLines,
-  planHash,
   progressAfterRound,
+  progressAfterWork,
+  progressCount,
   TASK_LEDGER_LIMITS,
   updateTaskLedger,
   type ProgressLedger,
@@ -53,97 +54,94 @@ describe("task ledger of a goal run (#5656)", () => {
     expect(ledgerLines(undefined, 160, 8)).toEqual([]);
     expect(ledgerLines({ not: "a list" }, 160, 8)).toEqual([]);
   });
-
-  it("planHash follows the plan and ignores how it was written", () => {
-    expect(planHash(["Reproduce", "Fix"])).toBe(planHash(["Reproduce", "Fix"]));
-    expect(planHash(["Reproduce", "Fix"])).not.toBe(planHash(["Reproduce", "Ship"]));
-    expect(planHash(["", "   "])).toBe(planHash([]));
-    expect(planHash([])).not.toBe(planHash(["Reproduce"]));
-  });
 });
 
-/** The rounds of one run: `false` is a fresh assignment, `true` one the lead
- * already handed out. Returns where the progress ledger stands and what the
- * harness decided on the last round. */
-function playRounds(start: ProgressLedger, rounds: boolean[]): { progress: ProgressLedger; verdict: ReplanVerdict } {
+/** The rounds of one run, each the assignment the lead handed out; every
+ * one that is not dropped or blocked runs. Returns where the progress ledger
+ * stands and the verdict of each round. */
+function playRounds(start: ProgressLedger, rounds: string[]): { progress: ProgressLedger; verdicts: ReplanVerdict[] } {
   let progress = start;
-  let verdict: ReplanVerdict = "continue";
-  for (const repeated of rounds) {
-    const round = progressAfterRound(progress, { repeated, speaker: "Ada" });
+  const verdicts: ReplanVerdict[] = [];
+  for (const assignment of rounds) {
+    const round = progressAfterRound(progress, { assignment, speaker: "Ada" });
     progress = round.progress;
-    verdict = round.verdict;
+    verdicts.push(round.verdict);
+    if (round.verdict === "continue") progress = progressAfterWork(progress, assignment);
   }
-  return { progress, verdict };
+  return { progress, verdicts };
 }
 
-describe("progress ledger of a goal run (#5656)", () => {
-  it("counts a repeated assignment as a stall, and the same assignment a third time as a replan", () => {
-    const first = playRounds(emptyProgressLedger(), [false]);
-    expect(first.verdict).toBe("continue");
-    expect(first.progress.stallRounds).toBe(0);
-
-    const second = playRounds(first.progress, [true]);
-    expect(second.verdict).toBe("continue");
-    expect(second.progress.stallRounds).toBe(1);
-    expect(second.progress.inLoop).toBe(true);
-
-    const third = playRounds(second.progress, [true]);
-    expect(third.verdict).toBe("replan");
-    expect(third.progress.replans).toBe(1);
-    expect(third.progress.stallRounds).toBe(0);
-    expect(third.progress.lastSpeaker).toBe("Ada");
+describe("progress ledger of a goal run (#5656, second review of #5708)", () => {
+  it("counts the different assignments that ran as the goal's progress", () => {
+    expect(progressCount(emptyProgressLedger())).toBe(0);
+    const { progress } = playRounds(emptyProgressLedger(), ["fix", "test", "fix"]);
+    expect(progressCount(progress)).toBe(2);
+    expect(progress.trails?.fix).toEqual({ handedOut: 2, groundAt: 2, ran: true });
+    // Handed out and not run (held, busy, dropped): no ground.
+    const handed = progressAfterRound(emptyProgressLedger(), { assignment: "held" });
+    expect(progressCount(handed.progress)).toBe(0);
   });
 
-  it("replans twice, then blocks with its new plans spent", () => {
-    let progress = emptyProgressLedger();
-    for (let replan = 1; replan <= GROUP_GOAL_MAX_REPLANS; replan++) {
-      const cycle = playRounds(progress, [false, true, true]);
-      expect(cycle.verdict).toBe("replan");
-      expect(cycle.progress.replans).toBe(replan);
-      progress = { ...cycle.progress, lastPlanHash: `plan ${replan}` };
-    }
-    const spent = playRounds(progress, [false, true, true]);
-    expect(spent.verdict).toBe("blocked");
-    expect(spent.progress.replans).toBe(GROUP_GOAL_MAX_REPLANS);
+  it("stalls on the same assignment back to back: the first repeat runs, the second asks for a new plan", () => {
+    const { progress, verdicts } = playRounds(emptyProgressLedger(), ["draft", "draft", "draft"]);
+    expect(verdicts).toEqual(["continue", "continue", "replan"]);
+    expect(progress.replans).toBe(1);
+    expect(progress.inLoop).toBe(true);
+    expect(progress.lastSpeaker).toBe("Ada");
   });
 
-  it("treats a new plan and a new assignment as ground, not as a stall", () => {
-    const stalled = progressAfterRound(progressAfterRound(emptyProgressLedger(), { repeated: true }).progress, { repeated: true });
-    expect(stalled.verdict).toBe("replan");
-    expect(progressAfterRound(stalled.progress, { repeated: true, planChanged: true }).verdict).toBe("continue");
-    expect(progressAfterRound(stalled.progress, { repeated: false }).progress.stallRounds).toBe(0);
-    expect(progressAfterRound(stalled.progress, { repeated: false }).progress.inLoop).toBe(false);
+  it("stalls on a whole cycle repeated with nothing new: draft, review, draft, review", () => {
+    const { verdicts } = playRounds(emptyProgressLedger(), ["draft", "review", "draft", "review", "draft", "review", "draft"]);
+    // Rounds 4 (review, nothing new since it ran) and 5 stall; then both new
+    // plans go, and the next stall blocks.
+    expect(verdicts).toEqual(["continue", "continue", "continue", "continue", "replan", "replan", "blocked"]);
   });
 
-  it("stalls at once on the assignment a replan dropped, plan or no plan (review of #5708)", () => {
-    const replanned = playRounds(emptyProgressLedger(), [false, true, true]);
-    expect(replanned.verdict).toBe("replan");
-    expect(replanned.progress.stallRounds).toBe(0);
-    // Handed out again right away: the next new plan, not one more round of the same work.
-    const again = progressAfterRound(replanned.progress, { repeated: true, handedOut: 4, dropped: true, planChanged: true });
+  it("lets fix, test, fix, test run whole: the second test is a single stall, and a single stall runs", () => {
+    const { progress, verdicts } = playRounds(emptyProgressLedger(), ["fix", "test", "fix", "test"]);
+    expect(verdicts).toEqual(["continue", "continue", "continue", "continue"]);
+    expect(progress.stallRounds).toBe(1);
+    expect(progress.replans).toBe(0);
+  });
+
+  it("treats a new assignment as ground and clears the streak, so a test after each new fix runs", () => {
+    const { progress, verdicts } = playRounds(emptyProgressLedger(), ["fix 1", "test", "fix 2", "test", "fix 3", "test"]);
+    expect(verdicts.every((verdict) => verdict === "continue")).toBe(true);
+    expect(progress.stallRounds).toBe(0);
+    expect(progress.inLoop).toBe(false);
+  });
+
+  it("keeps the streak through a replan, so the dropped assignment handed out at once replans again, then blocks", () => {
+    const replanned = playRounds(emptyProgressLedger(), ["draft", "draft", "draft"]);
+    expect(replanned.verdicts.at(-1)).toBe("replan");
+    expect(replanned.progress.stallRounds).toBe(GROUP_GOAL_STALL_ROUNDS);
+    const again = progressAfterRound(replanned.progress, { assignment: "draft" });
     expect(again.verdict).toBe("replan");
-    expect(again.progress.replans).toBe(2);
-    // Once more with the new plans spent: blocked.
-    const spent = progressAfterRound(again.progress, { repeated: true, handedOut: 5, dropped: true });
-    expect(spent.verdict).toBe("blocked");
-    expect(spent.progress.replans).toBe(GROUP_GOAL_MAX_REPLANS);
+    expect(again.progress.replans).toBe(GROUP_GOAL_MAX_REPLANS);
+    expect(progressAfterRound(again.progress, { assignment: "draft" }).verdict).toBe("blocked");
   });
 
-  it("lets a new plan excuse a second hand-out of one assignment, never a third", () => {
-    const second = progressAfterRound(emptyProgressLedger(), {
-      repeated: true, handedOut: GROUP_GOAL_PLAN_EXCUSED_HANDOUTS, planChanged: true,
-    });
-    expect(second.verdict).toBe("continue");
-    expect(second.progress.stallRounds).toBe(0);
-    const third = progressAfterRound(second.progress, {
-      repeated: true, handedOut: GROUP_GOAL_PLAN_EXCUSED_HANDOUTS + 1, planChanged: true,
-    });
-    expect(third.progress.stallRounds).toBe(1);
-    expect(third.progress.inLoop).toBe(true);
+  it("keeps every trail through a replan: a new plan wipes nothing the team circled", () => {
+    const { progress } = playRounds(emptyProgressLedger(), ["draft", "review", "draft", "review", "draft"]);
+    expect(progress.replans).toBe(1);
+    expect(progress.trails?.review).toEqual({ handedOut: 2, groundAt: 2, ran: true });
+    expect(progress.trails?.draft?.handedOut).toBe(3);
+  });
+
+  it("with the new plans spent, blocks a third hand-out even after new ground", () => {
+    const spent = { ...emptyProgressLedger(), replans: GROUP_GOAL_MAX_REPLANS };
+    const { verdicts } = playRounds(spent, ["fix 1", "test", "fix 2", "test", "fix 3", "test"]);
+    expect(verdicts).toEqual(["continue", "continue", "continue", "continue", "continue", "blocked"]);
+    expect(GROUP_GOAL_SPENT_HANDOUTS).toBe(3);
+  });
+
+  it("lets a dropped assignment come back as ordinary work once a new one ran", () => {
+    const { verdicts } = playRounds(emptyProgressLedger(), ["verify", "verify", "verify", "fix", "verify"]);
+    expect(verdicts).toEqual(["continue", "continue", "replan", "continue", "continue"]);
   });
 
   it("records who the lead assigned last", () => {
-    const round = progressAfterRound(emptyProgressLedger(), { repeated: false, speaker: "  Nimbus  " });
+    const round = progressAfterRound(emptyProgressLedger(), { assignment: "draft", speaker: "  Nimbus  " });
     expect(round.progress.lastSpeaker).toBe("Nimbus");
     expect(round.progress).not.toHaveProperty("instruction");
   });

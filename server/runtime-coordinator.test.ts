@@ -16,6 +16,7 @@ import { briefTitle, needsInputQuestion, RuntimeCoordinator, view } from "./runt
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import type { Assignment, Level, Limits } from "./runtime/types.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { ToolResults } from "./tools/tool-results.ts";
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -1227,5 +1228,96 @@ describe("RuntimeCoordinator: a long report in the requester's resume (review of
     expect(said).toMatch(/Read more with tool_result_read id \\"r-11111111-1111-4111-8111-111111111111\\" and offset \d+\./);
     expect(said).not.toContain("ask that teammate again");
     await flush();
+  });
+
+  const chiefOwner = { botId: "chief", threadId: "chief-chat" };
+  const ownerOf = (reader: HandoffView) => ({ botId: reader.botId, threadId: reader.threadId });
+
+  it("holds a long report once, under its own id, on every resume that shows it again (second review of #5708)", async () => {
+    const long = `Built it.\n${"line of build output\n".repeat(400)}Tests: 412 passed.`;
+    // The lead's first resume is held, and hands the tester more work: its
+    // second resume shows the builder's report again beside the tester's.
+    let leadHeld = false;
+    const w = world((node) => {
+      if (node.botId === "builder") return { ok: true, text: long };
+      if (node.botId === "chief" && !leadHeld) {
+        leadHeld = true;
+        return "hold";
+      }
+      return undefined;
+    });
+    const results = new ToolResults();
+    const ids: Array<string | undefined> = [];
+    w.host.holdReport = (reader, text, id) => {
+      ids.push(id);
+      return id ? results.saveAs(ownerOf(reader), id, text) : results.save(ownerOf(reader), text);
+    };
+    // The conversation already holds fifteen results of its own: one short of its sixteen.
+    const others = Array.from({ length: 15 }, (_, at) => results.save(chiefOwner, `earlier tool output ${at}`).id);
+    const built = send(w, chief, "gen-1", undefined, builder, "Build it", { approved: true });
+    w.coordinator.tick();
+    await flush();
+    w.coordinator.sourceSettled("gen-1", true);
+    w.coordinator.tick();
+    await flush();
+    send(w, chief, "gen-1", undefined, tester, "Test it", { approved: true });
+    await w.host.release("gen-1", { ok: true, text: "Asked the tester as well." });
+    for (let step = 0; step < 4; step++) {
+      w.coordinator.tick();
+      await flush();
+    }
+
+    const resumes = w.host.runs.filter((run) => run.resumed && run.node.id === "gen-1");
+    expect(resumes).toHaveLength(2);
+    const heldId = `r-${built.node.id}`;
+    // Every resume holds the builder's report again, always under the same id...
+    expect(ids).toEqual(resumes.map(() => heldId));
+    for (const resume of resumes) expect(resume.text).toContain(`tool_result_read id \\"${heldId}\\"`);
+    // ...so it takes one entry: the conversation's other results are all still there.
+    for (const id of others) expect(results.read(chiefOwner, id, 0)).not.toBeNull();
+    expect(results.read(chiefOwner, heldId, 0)?.text.startsWith("Built it.")).toBe(true);
+    await flush();
+  });
+
+  it("after a restart, reads the middle of a long report from the result the runtime keeps, for its requester only (second review of #5708)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-coordinator-report-"));
+    try {
+      const secret = `sk-ant-api03-${"a".repeat(40)}`;
+      const long = `Built it with key ${secret}.\n${"line of build output\n".repeat(400)}Tests: 412 passed.`;
+      const before = world((node) => node.botId === "builder" ? { ok: true, text: long } : undefined, {}, dir);
+      const cache = new ToolResults({ restore: (owner, id) => before.coordinator.heldReport(owner, id) });
+      before.host.holdReport = (reader, text, id) => id ? cache.saveAs(ownerOf(reader), id, text) : null;
+      const { node } = send(before, chief, "gen-1", undefined, builder, "Build it", { approved: true });
+      before.coordinator.tick();
+      await flush();
+      before.coordinator.sourceSettled("gen-1", true);
+      before.coordinator.tick();
+      await flush();
+      const said = before.host.runs.find((run) => run.resumed)!.text.split("\n").find((line) => line.startsWith("What @builder said:")) ?? "";
+      const heldId = `r-${node.id}`;
+      const offset = Number(new RegExp(`tool_result_read id \\\\"${heldId}\\\\" and offset (\\d+)`).exec(said)?.[1]);
+      expect(offset).toBeGreaterThan(0);
+      // The cut was taken on the masked text: the head shown is the held copy
+      // up to the offset (it ends on a line break, so the marker adds none).
+      const shownHead = JSON.parse(said.slice(said.indexOf('"'))).split(/[[(]… /)[0];
+      expect(cache.read(chiefOwner, heldId, 0)!.text.slice(0, offset)).toBe(shownHead);
+      expect(said).not.toContain(secret);
+      const middle = cache.read(chiefOwner, heldId, offset)!;
+      before.coordinator.close();
+
+      // A new process: the cache starts empty, the runtime's rows are on disk.
+      const after = world(undefined, {}, dir);
+      const restarted = new ToolResults({ restore: (owner, id) => after.coordinator.heldReport(owner, id) });
+      expect(restarted.read(chiefOwner, heldId, offset)).toEqual(middle);
+      expect(middle.text.startsWith("line of build output")).toBe(true);
+      // Only the requester's own conversation reads it, and only a report's id rebuilds anything.
+      expect(after.coordinator.heldReport({ botId: "builder", threadId: "builder-work" }, heldId)).toBeUndefined();
+      expect(after.coordinator.heldReport({ botId: "chief", threadId: "chief-other" }, heldId)).toBeUndefined();
+      expect(after.coordinator.heldReport(chiefOwner, "r-gen-1")).toBeUndefined();
+      expect(after.coordinator.heldReport(chiefOwner, "r-00000000-0000-4000-8000-000000000009")).toBeUndefined();
+      after.coordinator.close();
+    } finally {
+      await removeTempDir(dir);
+    }
   });
 });

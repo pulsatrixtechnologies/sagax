@@ -164,3 +164,55 @@ describe("querying a saved result (#5657)", () => {
     expect(results.query(owner, saved.id, "length(bots)")).toBeNull();
   });
 });
+
+/** Review of #5708: a teammate's long report is held under its assignment's
+ * own id, once, and comes back from the runtime after a restart. */
+describe("a result held under its own id", () => {
+  const reportId = "r-11111111-1111-4111-8111-111111111111";
+
+  it("takes one entry however often it is held again, so the conversation's other results stay", () => {
+    const results = new ToolResults();
+    const others = Array.from({ length: 15 }, (_, at) => results.save(owner, `other result ${at}`).id);
+    for (let resume = 0; resume < 20; resume++) {
+      expect(results.saveAs(owner, reportId, `the whole report, resume ${resume}`)).toMatchObject({ id: reportId });
+    }
+    expect(results.read(owner, reportId, 0)?.text).toBe("the whole report, resume 19");
+    for (const id of others) expect(results.read(owner, id, 0)).not.toBeNull();
+  });
+
+  it("never takes over another owner's id, and takes only the id shape tool_result_read reads", () => {
+    const results = new ToolResults();
+    results.saveAs(owner, reportId, "the requester's report");
+    expect(results.saveAs({ ...owner, botId: "peer" }, reportId, "someone else's text")).toBeNull();
+    expect(results.read(owner, reportId, 0)?.text).toBe("the requester's report");
+    expect(results.saveAs(owner, "as_1", "text")).toBeNull();
+    expect(results.saveAs(owner, "../chat", "text")).toBeNull();
+  });
+
+  it("after a restart, reads the text again from its source, for its owner only, masked like any held result", () => {
+    const secret = `sk-test-${"s".repeat(30)}`;
+    const asked: Array<{ owner: { botId: string; threadId: string }; id: string }> = [];
+    const restarted = new ToolResults({
+      restore: (who, id) => {
+        asked.push({ owner: who, id });
+        return who.botId === owner.botId && who.threadId === owner.threadId && id === reportId
+          ? `head ${"m".repeat(20_000)} key ${secret} tail`
+          : undefined;
+      },
+    });
+    const middle = restarted.read(owner, reportId, 5);
+    expect(middle?.text.startsWith("mmm")).toBe(true);
+    expect(middle?.length).toBe(`head ${"m".repeat(20_000)} key «redacted ${secret.length} chars» tail`.length);
+    const query = restarted.query(owner, reportId, "length(@)");
+    expect(query).toMatchObject({ refusal: expect.stringContaining("is not JSON") });
+    const end = restarted.read(owner, reportId, 20_000);
+    expect(end?.text).toContain("«redacted");
+    expect(end?.text).not.toContain(secret);
+    // Asked once: the rebuilt text is held again.
+    expect(asked).toHaveLength(1);
+    expect(restarted.read({ ...owner, threadId: "sibling" }, reportId, 0)).toBeNull();
+    expect(restarted.read(owner, "r-00000000-0000-4000-8000-000000000009", 0)).toBeNull();
+    const failing = new ToolResults({ restore: () => { throw new Error("store closed"); } });
+    expect(failing.read(owner, reportId, 0)).toBeNull();
+  });
+});

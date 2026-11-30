@@ -9,10 +9,12 @@
 // The lead writes the task ledger in its own control envelope (`plan`, `facts`),
 // so no new tool and no form appears anywhere (#3463 rule: an orchestrator names
 // its plan through the optional fields of its hand-over path). The harness writes
-// the progress ledger once per round from what actually happened: an assignment
-// repeated, a teammate answered, the plan changed. At two stalled rounds it asks
-// for a NEW plan instead of ending the run; after its replans are spent it blocks,
-// saying what repeated.
+// the progress ledger once per round from what actually happened, never from
+// what the lead wrote: the goal's progress count (how many different
+// assignments have run) and each assignment's trail. An assignment handed out
+// again with the count unchanged since it last went out is a stall; at two
+// stalled rounds in a row the harness asks for a NEW plan instead of ending the
+// run, and after its new plans are spent it blocks, saying what repeated.
 //
 // The state lives on the run for the life of the run (server/index-types.ts
 // GroupTurnOperation.goalRun.ledgers). What survives a fresh session is the
@@ -31,15 +33,15 @@
 import { COORDINATE_MESSAGE_MAX_CHARS } from "../../shared/turn-limits.ts";
 import { quoteInNote } from "../peers/peer-provenance.ts";
 
-/** Rounds in a row that repeat an assignment before the harness asks for a new
- * plan. Two, so the replan lands where the run used to stop dead. */
+/** Stalled rounds in a row before the harness asks for a new plan. Two, so a
+ * single "once more" still runs, as it did before #5656. */
 export const GROUP_GOAL_STALL_ROUNDS = 2;
 /** New plans one run is allowed before the goal is reported blocked. */
 export const GROUP_GOAL_MAX_REPLANS = 2;
-/** A changed plan excuses handing one assignment out up to this many times.
- * Past it the repeat is a stall whatever the plan says: before #5656 the
- * third hand-out of one assignment blocked the goal outright. */
-export const GROUP_GOAL_PLAN_EXCUSED_HANDOUTS = 2;
+/** With its new plans spent, a run blocks on the hand-out that reaches this
+ * count whatever else moved: before #5656 the third hand-out of one
+ * assignment blocked the goal outright (review of #5708). */
+export const GROUP_GOAL_SPENT_HANDOUTS = 3;
 
 /** Bounds of the block the lead re-reads every turn. Kept small on purpose: a
  * ledger bigger than the turns it saves is not a ledger. */
@@ -71,17 +73,31 @@ export interface TaskLedger {
   reports?: TeammateReport[];
 }
 
+/** One assignment's trail through a run. Kept for the whole run: a new plan
+ * never resets it, so a team cannot loop by rewriting its plan (review of
+ * #5708). */
+export interface AssignmentTrail {
+  /** Hand-outs so far, the ones the harness dropped for a new plan included. */
+  handedOut: number;
+  /** The goal's progress count right after its last hand-out, after its run
+   * when it ran. */
+  groundAt: number;
+  /** A teammate settled it with a reply at least once. */
+  ran: boolean;
+}
+
 export interface ProgressLedger {
-  /** Rounds in a row that repeated an assignment or made no ground. */
+  /** Stalled rounds in a row. A replan leaves it as it is, so the assignment
+   * it dropped, handed out again at once, asks for the next plan or blocks. */
   stallRounds: number;
   /** New plans this run has already been asked for. */
   replans: number;
-  /** True while the last rounds circled the same assignment. */
+  /** True while the last rounds circled the same assignments. */
   inLoop: boolean;
   /** Who last took an assignment, for the block's one progress line. */
   lastSpeaker?: string;
-  /** Hash of the plan the lead last sent, so a real change of plan counts as ground. */
-  lastPlanHash?: string;
+  /** Each assignment handed out, by groupGoalAssignmentKey. */
+  trails?: Record<string, AssignmentTrail>;
 }
 
 export interface GroupGoalLedgers {
@@ -171,32 +187,10 @@ export function updateTaskLedger(
   };
 }
 
-/** Short stable hash of a plan, for "did the lead actually change course". */
-export function planHash(plan: readonly string[]): string {
-  const joined = plan.map((step) => clipLine(step, TASK_LEDGER_LIMITS.step)).filter(Boolean).join("\n");
-  let hash = 2166136261;
-  for (let i = 0; i < joined.length; i++) {
-    hash ^= joined.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16);
-}
-
 /** What the harness observed when the lead named the next teammate. */
 export interface ProgressRound {
-  /** The lead handed out an assignment an earlier round already handed out. */
-  repeated: boolean;
-  /** How many times this exact assignment has been handed out, this round
-   * included. Past GROUP_GOAL_PLAN_EXCUSED_HANDOUTS a new plan no longer
-   * excuses it. */
-  handedOut?: number;
-  /** The assignment is the one the harness dropped to ask for a new plan, and
-   * no other assignment has run since. Handed out again, it is a full stall at
-   * once, plan or no plan: the lead was told to assign something different
-   * (review of #5708). */
-  dropped?: boolean;
-  /** The lead replaced its plan with a different one this round. */
-  planChanged?: boolean;
+  /** The assignment handed out (groupGoalAssignmentKey). */
+  assignment: string;
   /** Who the lead named, kept for the progress line the next round reads. */
   speaker?: string;
 }
@@ -208,33 +202,63 @@ export interface ProgressRoundResult {
   verdict: ReplanVerdict;
 }
 
-/** One round of the progress ledger, and what to do about it. A lead that
- * changed its plan is not stalling even if it hands one assignment out a
- * second time; a lead that repeats an assignment without one, hands it out a
- * third time, or hands out again the assignment the harness dropped, is.
- * Replan before the turn ceiling is spent, block once the replans are spent:
- * a team stuck on one assignment ends blocked with its reason well before
- * the 13-turn wall, never paused at it. */
+function trailOf(progress: ProgressLedger, assignment: string): AssignmentTrail | undefined {
+  const trails = progress.trails;
+  return trails && Object.hasOwn(trails, assignment) ? trails[assignment] : undefined;
+}
+
+/** The goal's progress count: how many different assignments have run. It
+ * grows only when an assignment runs for the first time, so neither the
+ * lead's words nor a repeat can move it. */
+export function progressCount(progress: ProgressLedger): number {
+  return Object.values(progress.trails ?? {}).filter((trail) => trail.ran).length;
+}
+
+/** One round of the progress ledger, and what to do about it.
+ *
+ * A round is stalled when the lead hands out an assignment it already handed
+ * out and the progress count has not moved since that assignment last went
+ * out: nothing new ran in between. That one test covers the same assignment
+ * back to back and a whole cycle repeated (draft, review, draft, review),
+ * while "fix, test, fix, test" stays ground: the second test follows a fix
+ * that ran, and runs. The first stalled round still runs; at two in a row the
+ * harness drops the assignment and asks for a new plan, and once the new
+ * plans are spent it blocks. With the new plans spent, a third hand-out of
+ * one assignment blocks whatever else moved. Nothing the lead writes (plan,
+ * facts) counts: a lead that rewrites its plan every round circles the same
+ * (review of #5708). */
 export function progressAfterRound(previous: ProgressLedger, round: ProgressRound): ProgressRoundResult {
   const speaker = typeof round.speaker === "string" ? clipLine(round.speaker, TASK_LEDGER_LIMITS.name) : previous.lastSpeaker;
   const named = speaker ? { lastSpeaker: speaker } : {};
-  const excused = Boolean(round.planChanged) && (round.handedOut ?? 0) <= GROUP_GOAL_PLAN_EXCUSED_HANDOUTS;
-  if (!round.dropped && (!round.repeated || excused)) {
-    return { progress: { ...previous, ...named, stallRounds: 0, inLoop: false }, verdict: "continue" };
+  const ground = progressCount(previous);
+  const trail = trailOf(previous, round.assignment);
+  const handedOut = (trail?.handedOut ?? 0) + 1;
+  const trails = { ...previous.trails, [round.assignment]: { handedOut, groundAt: ground, ran: trail?.ran ?? false } };
+  const kept = { ...previous, ...named, trails };
+  const spent = previous.replans >= GROUP_GOAL_MAX_REPLANS;
+  if (spent && handedOut >= GROUP_GOAL_SPENT_HANDOUTS) {
+    return { progress: { ...kept, stallRounds: previous.stallRounds + 1, inLoop: true }, verdict: "blocked" };
   }
-  const stallRounds = round.dropped
-    ? Math.max(previous.stallRounds + 1, GROUP_GOAL_STALL_ROUNDS)
-    : previous.stallRounds + 1;
+  const stalled = trail !== undefined && trail.groundAt === ground;
+  if (!stalled) return { progress: { ...kept, stallRounds: 0, inLoop: false }, verdict: "continue" };
+  const stallRounds = previous.stallRounds + 1;
   if (stallRounds < GROUP_GOAL_STALL_ROUNDS) {
-    return { progress: { ...previous, ...named, stallRounds, inLoop: true }, verdict: "continue" };
+    return { progress: { ...kept, stallRounds, inLoop: true }, verdict: "continue" };
   }
-  if (previous.replans < GROUP_GOAL_MAX_REPLANS) {
-    return {
-      progress: { ...previous, ...named, stallRounds: 0, replans: previous.replans + 1, inLoop: true },
-      verdict: "replan",
-    };
+  if (!spent) {
+    return { progress: { ...kept, stallRounds, replans: previous.replans + 1, inLoop: true }, verdict: "replan" };
   }
-  return { progress: { ...previous, ...named, stallRounds, inLoop: true }, verdict: "blocked" };
+  return { progress: { ...kept, stallRounds, inLoop: true }, verdict: "blocked" };
+}
+
+/** A teammate settled the assignment with a reply. Run for the first time, it
+ * moves the progress count; either way its trail now starts from the count
+ * after it. */
+export function progressAfterWork(previous: ProgressLedger, assignment: string): ProgressLedger {
+  const done: AssignmentTrail = { handedOut: trailOf(previous, assignment)?.handedOut ?? 1, groundAt: 0, ran: true };
+  const trails = { ...previous.trails, [assignment]: done };
+  done.groundAt = progressCount({ ...previous, trails });
+  return { ...previous, trails };
 }
 
 /** The block the lead reads on its next turn. Never more than the bounds
@@ -261,7 +285,7 @@ export function formatLedgersForInstructions(ledgers: GroupGoalLedgers, opts?: {
         ]
       : []),
     `Progress: ${progress.inLoop ? "the last rounds circled" : "making ground"},`
-      + ` stalls ${progress.stallRounds}/${GROUP_GOAL_STALL_ROUNDS},`
+      + ` stalls ${Math.min(progress.stallRounds, GROUP_GOAL_STALL_ROUNDS)}/${GROUP_GOAL_STALL_ROUNDS},`
       + ` new plans used ${progress.replans}/${GROUP_GOAL_MAX_REPLANS}`
       + (lastSpeaker ? `, last assigned ${lastSpeaker}` : "") + ".",
   ];

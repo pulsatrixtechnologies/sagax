@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import { CONSENT_RULE } from "../peers/peer-provenance.ts";
-import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, ENVELOPE_MARK, envelopeNote, escapeEnvelope } from "./envelope.ts";
+import { redactSecretsInText } from "../redact.ts";
+import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, ENVELOPE_MARK, envelopeNote, escapeEnvelope, reportHeldText } from "./envelope.ts";
 import type { Assignment, EnvelopeNames } from "./types.ts";
 
 const base: Assignment = {
@@ -387,6 +388,30 @@ describe("composeReport", () => {
       return { id: "r-x" };
     });
     expect(short).toEqual([]);
+  });
+
+  it("cuts a long report on its masked text, so the pointer's offset holds in the held copy (second review of #5708)", () => {
+    const secret = `sk-ant-api03-${"a".repeat(40)}`;
+    const long = `START token ${secret} ${"detail from the turn ".repeat(1_500)}FAIL: the last line matters`;
+    const held: string[] = [];
+    const text = composeReport(assignment({ ...done, result: long }), names, (full) => {
+      held.push(full);
+      return { id: "r-00000000-0000-4000-8000-000000000000" };
+    });
+    const said = text.split("\n").find((line) => line.includes("What @Scout said:")) ?? "";
+    // What the held copy keeps (ToolResults masks what it holds) is the very
+    // text the cut was taken on, and it is what a restart rebuilds.
+    expect(held).toHaveLength(1);
+    expect(redactSecretsInText(held[0]!)).toBe(held[0]);
+    expect(held[0]).toBe(reportHeldText(long));
+    expect(held[0]).not.toContain(secret);
+    const offset = /tool_result_read id \\"r-00000000-0000-4000-8000-000000000000\\" and offset (\d+)/.exec(said)?.[1];
+    expect(offset).toBeDefined();
+    const shownHead = JSON.parse(said.slice(said.indexOf('"'))).split(/\n[[(]… /)[0];
+    expect(held[0]!.slice(0, Number(offset))).toBe(shownHead);
+    expect(said).not.toContain(secret);
+    // A report that fits reads as it always did.
+    expect(composeReport(assignment({ ...done, result: "Short and done." }), names)).toContain('What @Scout said: "Short and done."');
   });
 
   it("ends with the instruction to check claims against the evidence", () => {

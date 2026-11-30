@@ -89,7 +89,7 @@ export function extractResults(report, root, exitCode) {
 // cases); the private words and patterns come from the FORBIDDEN_TERMS and
 // LEAK_GUARD_TERMS secrets (term-guard format) in the step's environment. The
 // `<!-- known-failures... -->` markers stay exact: they find an issue again.
-const KEEP_MARKER = /<!-- known-failures(?:-run|: .*?) -->/g;
+const KEEP_MARKER = /<!-- known-failures(?:-run|: (?:(?!<!-- known-failures).)*?) -->/g;
 // The placeholders written here are never masked again (a private word that a
 // placeholder contains would make each pass rewrite the text once more).
 const KEEP_ALL = new RegExp(`${KEEP_MARKER.source}|\\[(?:address|tailnet-host|home|email|redacted)\\]`, "g");
@@ -99,7 +99,7 @@ const NOT_A_NAME = "(?![Ss]hared\\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\\d+)?\\b|\\[)";
 const NAME = "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff/\\\\:*?\"<>|[\\]`'(),;]+";
 const HOME = new RegExp(
   `(?:\\\\?/|%2[Ff])(?:Users|home)(?:\\\\?/|%2[Ff])${NOT_A_NAME}${NAME}` +
-    `|(?:[A-Za-z]:(?:\\\\+|/)|(?<!\\\\)\\\\+)[Uu][Ss][Ee][Rr][Ss](?:\\\\+|/)${NOT_A_NAME}(?:[^\\\\/:*?"<>|\\r\\n]{1,40}(?=[\\\\/:*?"<>|'\`),;\\r\\n]|$)|${NAME})`,
+    `|(?:[A-Za-z]:(?:\\\\+|/)|(?<!\\\\)\\\\+)[Uu][Ss][Ee][Rr][Ss](?:\\\\+|/)${NOT_A_NAME}(?:[^\\\\/:*?"<>|\\r\\n]{1,40}(?=[\\\\/*?"<>|'\`),;\\]}\\r\\n]|:(?![\\\\/])|[ \\t]+[A-Za-z]:[\\\\/]|$)|${NAME})`,
   "g",
 );
 const PRIVATE_DETAILS = [

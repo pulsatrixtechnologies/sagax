@@ -42,6 +42,9 @@ class Mask(unittest.TestCase):
                      r"cd C:\Users\Marie Tremblay", "cd C:\\Users\\Marie Tremblay\nnext", r"(C:\Users\Marie Tremblay)",
                      r"'C:\Users\Marie Tremblay'", r"C:\Users\Marie Tremblay: denied", r"C:\Users\Marie Tremblay, then"):
             self.check(text, "Tremblay", "[home]")
+        for text in (r"C:\Users\carol c:/users/dave/x", r"copy C:\Users\carol D:/users/dave/f.txt", r"C:\Users\carol C:/USERS/dave"):
+            self.check(text, "carol", "[home]")
+            self.check(text, "dave", "[home] [home]")
         for text, name in (("jérôme.côté@corp.ca", "côté"), ("Réjean.t@corp.ca", "Réjean")):
             self.check(text, name, "[email]")
 
@@ -74,7 +77,7 @@ class Mask(unittest.TestCase):
         self.assertEqual(lg.mask(glued, TERMS), glued)
 
     def test_long_runs_stay_fast(self):
-        for text in ("\\" * 65536, "%2F" * 21845):
+        for text in ("\\" * 65536, "%2F" * 21845, "<!-- known-failures: " * 3120):
             start = time.monotonic()
             lg.mask(text, TERMS)
             self.assertLess(time.monotonic() - start, 2)

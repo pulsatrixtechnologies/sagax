@@ -1108,6 +1108,7 @@ describe("maskPrivateDetails (#5911)", () => {
     "C:\\Users\\Marie Tremblay>npm test and PS C:\\Users\\Marie Tremblay> npm test",
     '"C:\\Users\\Marie Tremblay" and (C:\\Users\\Marie Tremblay) and C:\\Users\\Marie Tremblay: denied',
     "cd C:\\Users\\Marie Tremblay",
+    "C:\\Users\\carol c:/users/dave/x and copy C:\\Users\\carol D:/users/dave/f.txt",
     "at 10.1.2.3widget",
   ];
   const clean = [
@@ -1119,7 +1120,7 @@ describe("maskPrivateDetails (#5911)", () => {
 
   it("masks private details and keeps generic text", () => {
     const out = leaky.map((t) => maskPrivateDetails(t, env));
-    for (const secret of ["alice", "myhost-01", "Widgetco", "192.168.1.50", "10.9.8.7", "my-net", "ann.lee", "carol", "bob", "2222", "1234:abcd", "Élise", "jean.t@", "Tremblay", "côté"]) {
+    for (const secret of ["alice", "myhost-01", "Widgetco", "192.168.1.50", "10.9.8.7", "my-net", "ann.lee", "carol", "bob", "2222", "1234:abcd", "Élise", "jean.t@", "Tremblay", "côté", "dave"]) {
       expect(out.join("\n")).not.toContain(secret);
     }
     expect(out[6]).toBe("for [redacted]");
@@ -1136,7 +1137,7 @@ describe("maskPrivateDetails (#5911)", () => {
   });
 
   it("stays fast on long runs", () => {
-    for (const text of ["\\".repeat(65536), "%2F".repeat(21845)]) {
+    for (const text of ["\\".repeat(65536), "%2F".repeat(21845), "<!-- known-failures: ".repeat(3120)]) {
       const start = performance.now();
       maskPrivateDetails(text, env);
       expect(performance.now() - start).toBeLessThan(2000);

@@ -42,7 +42,7 @@ _spec.loader.exec_module(term_guard)
 
 LABEL = "leak-masked"
 OWN = "github-actions[bot]"
-KEEP = re.compile(r"<!-- known-failures(?:-run|: .*?) -->")
+KEEP = re.compile(r"<!-- known-failures(?:-run|: (?:(?!<!-- known-failures).)*?) -->")
 # The placeholders this file writes: never masked again, so a private word that a
 # placeholder contains cannot make each pass rewrite the text once more.
 KEEP_ALL = re.compile(KEEP.pattern + r"|\[(?:address|tailnet-host|home|email|redacted)\]")
@@ -63,7 +63,7 @@ _NOT_A_NAME = r"(?![Ss]hared\b|[Rr][Uu][Nn][Nn][Ee][Rr](?:~\d+)?\b|\[)"
 _NAME = r"[^" + _WS + r"/\\:*?\"<>|\[\]`'(),;]+"
 _HOME = re.compile(r"(?:\\?/|%2[Ff])(?:Users|home)(?:\\?/|%2[Ff])" + _NOT_A_NAME + _NAME
                    + r"|(?:[A-Za-z]:(?:\\+|/)|(?<!\\)\\+)[Uu][Ss][Ee][Rr][Ss](?:\\+|/)" + _NOT_A_NAME
-                   + r"(?:[^\\/:*?\"<>|\r\n]{1,40}(?=[\\/:*?\"<>|'`),;\r\n]|$)|" + _NAME + r")", _A)
+                   + r"(?:[^\\/:*?\"<>|\r\n]{1,40}(?=[\\/*?\"<>|'`),;\]}\r\n]|:(?![\\/])|[ \t]+[A-Za-z]:[\\/]|$)|" + _NAME + r")", _A)
 _FILE_EXT = r"(?:png|jpe?g|gif|svg|webp|pdf|ico|icns|txt|md|json|tsx?|m?js|swift|rs|py|zip)"
 _EMAIL = re.compile(r"(?<![\w.+%\u00c0-\u024f-])(?!no-?reply(?:\+[\w.-]+)?@)(?!git@)[A-Za-z0-9._%+\u00c0-\u024f-]+@"
                     r"(?!users\.noreply\.github\.com\b|example\.(?:com|org|net)\b)"

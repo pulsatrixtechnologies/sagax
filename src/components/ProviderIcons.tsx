@@ -145,6 +145,7 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
     case "claudeAgent":
       return <ClaudeMark size={size} className={className} />;
     case "mistral":
+    case "vibeAgent":
       return <PresetProviderMark preset="mistral" size={size} className={className} />;
     case "meta":
     case "museCode":
@@ -219,6 +220,7 @@ export function PresetProviderMark({ preset, size = 16, className }: IconProps &
 const OWN_MARK_DRIVERS = new Set([
   "grok", "grokAgent", "claudeAgent", "mistral", "meta", "museCode", "codex", "kimiAgent", "droidAgent", "cursorAgent",
   "antigravityAgent", "opencodeGo", "qwenAgent", "hermesAgent", "deepseekAgent", "piAgent", "copilotAgent",
+  "vibeAgent",
 ]);
 
 /** Whether the instance has a logo of its own (an override or a known driver), not the generic server or key glyph. */

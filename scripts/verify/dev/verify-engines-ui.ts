@@ -32,6 +32,9 @@ const instances: InstanceInfo[] = [
   ["hermes", "hermesAgent", "Hermes", false, ""],
   ["qwen", "qwenAgent", "Qwen", false, ""],
   ["pi", "piAgent", "Pi", false, ""],
+  ["vibe", "vibeAgent", "Mistral Vibe", false, ""],
+  ["kiro", "kiroAgent", "Kiro CLI", false, ""],
+  ["commandCode", "commandCodeAgent", "Command Code", false, ""],
 ].map(([id, driver, name, ready, version]) => ({
   instanceId: String(id), driverKind: String(driver), displayName: String(name),
   cliDefault: String(id),

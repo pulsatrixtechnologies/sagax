@@ -209,6 +209,24 @@
       "reason": "Added with the OpenMausBot engines port (#2226, native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
     },
     {
+      "id": "vibe",
+      "name": "Mistral Vibe",
+      "drivers": ["vibeAgent"],
+      "reason": "Added for #5700 (D-20261115-055, native ACP through `vibe-acp`), qualified on vibe-acp 3.1.4 on 2026-11-29 (SHA-256 4492735d66b615cb321e19e762199df957744ff9f8e7cccaf39fbebd55cad8a0). Mistral ships it as a release binary, a PyPI package and its own script, never as an npm package, so Settings shows the vendor's install command instead of running one and the server image does not carry it. It is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools)."
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro CLI",
+      "drivers": ["kiroAgent"],
+      "reason": "Added for #5700 (D-20261115-055, native ACP through `kiro-cli acp`), qualified on kiro-cli 3.6.2 on 2026-11-29 (SHA-256 d752571286636c5f69a6115d39c92e3ffb83ce91a6f6061ef19e12f280b50c21). Kiro's licence is proprietary and it publishes no npm package, so the public image never carries it and Settings shows the vendor's installer and the terminal sign-in. It is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools)."
+    },
+    {
+      "id": "commandCode",
+      "name": "Command Code",
+      "drivers": ["commandCodeAgent"],
+      "reason": "Added for #5700 (D-20261115-055, native ACP through `cmd acp`), qualified on command-code 1.93.5 from npm on 2026-11-29; the app can install it itself the way it installs Cline. Its package publishes no open-source licence (UNLICENSED), so the public image never carries it. It is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools)."
+    },
+    {
       "id": "minimax-cli",
       "name": "MiniMax CLI (mmx)",
       "drivers": [],

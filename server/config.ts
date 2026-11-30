@@ -2544,6 +2544,9 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     hermes: { driver: "hermesAgent" },
     cline: { driver: "clineAgent" },
     pi: { driver: "piAgent" },
+    vibe: { driver: "vibeAgent" },
+    kiro: { driver: "kiroAgent" },
+    commandCode: { driver: "commandCodeAgent" },
   };
   const CUSTOM_ONLY = {
     qwen: { driver: "qwenAgent" },
@@ -2565,6 +2568,9 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     meta: { driver: "meta" },
     museCode: { driver: "museCode" },
     deepseek: { driver: "deepseekAgent" },
+    vibe: { driver: "vibeAgent" },
+    kiro: { driver: "kiroAgent" },
+    commandCode: { driver: "commandCodeAgent" },
     ...API_KEY_FLEET,
     ...CUSTOM_ONLY,
   } as const;

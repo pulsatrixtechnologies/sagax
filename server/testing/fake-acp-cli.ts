@@ -541,6 +541,9 @@ const dumpEnv = Object.fromEntries(
     "KIMI_CODE_HOME",
     "GEMINI_API_KEY",
     "MISTRAL_API_KEY",
+    // the engines of #5700, whose login stays the CLI's
+    "KIRO_API_KEY",
+    "CMD_API_KEY",
     "SAGAX_ANTHROPIC_API_KEY",
     "SAGAX_ACP_BACKGROUND_TEXT",
     "SAGAX_GROK_MODEL_PROBE",

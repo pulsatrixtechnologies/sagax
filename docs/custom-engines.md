@@ -43,6 +43,43 @@ instance at it:
   asks, the request becomes a normal approval card in chat.
 - Multiple instances are fine — one per agent.
 
+## Two names that are not cards of their own
+
+Two vendor names you will not find as a card in Settings → Providers (#5700).
+Both run today, on a generic path, and neither is missing support:
+
+- **OMP** runs on the **pi** engine. An OMP install is one pi instance whose
+  `config.cli` names `omp`: pi reads that command
+  (`server/drivers/pi.ts`, default `pi`), already speaks omp's oversized RPC
+  frames (its 1 MiB frame cap, `server/drivers/pi.ts`), and omp's provider
+  errors are read as omp's (`server/drivers/engine-errors.ts`). Choose **pi**
+  in the picker, or add the instance:
+
+  ```json
+  {
+    "instances": {
+      "omp": { "driver": "piAgent", "displayName": "OMP", "config": { "cli": "omp" } }
+    }
+  }
+  ```
+
+- **Devin** runs on the **Custom (ACP)** recipe above: its CLI speaks ACP over
+  stdio, so `config.cli` is the whole command.
+
+  ```json
+  {
+    "instances": {
+      "devin": { "driver": "customAcp", "displayName": "Devin", "config": { "cli": "devin acp" } }
+    }
+  }
+  ```
+
+  It has no card of its own because Sagax has no install command it qualified
+  for Devin. A card needs one it can show or run itself
+  (`server/engines/engine-install.ts`); that is what made the Mistral Vibe,
+  Kiro CLI and Command Code cards. The same note is written in the engine
+  matrix (`shared/harness-matrix.ts`), next to the tool names the picker shows.
+
 ## Any OpenAI-compatible endpoint (no process at all)
 
 The built-in `openai-compat` driver supports multiple instances, so a local
@@ -126,8 +163,28 @@ server" instead of "Not installed"):
   unpacked under Google's own terms; Sagax already downloads and verifies it
   itself (Settings) where it can run. On an organization server it would run
   its own tools on the Sagax host, so organization turns are refused anyway.
+- **Mistral Vibe** (`vibeAgent`): Mistral ships `vibe-acp` as a release
+  binary, a PyPI package and its own install script, never as an npm package,
+  so Settings shows the vendor's command instead of running one. Its sign-in is
+  the CLI's (`vibe` once, or `MISTRAL_API_KEY`), and its model list is the
+  agent's own. Qualified on 2026-11-29 ([verification](verification/named-engines.md)).
+- **Kiro CLI** (`kiroAgent`): Kiro publishes no npm package and its licence is
+  proprietary, so the public image never carries it; Settings shows
+  `curl -fsSL https://cli.kiro.dev/install | bash` and the terminal sign-in
+  (`kiro-cli login`), the way it shows them for Droid. Qualified on 2026-11-29
+  ([verification](verification/named-engines.md)).
+- **Command Code** (`commandCodeAgent`): it does ship on npm, so an app that
+  has npm on PATH installs it itself (`npm install -g command-code`), the way
+  it installs Cline. Its package publishes no open-source licence, so the
+  public image does not carry it. Qualified on 2026-11-29
+  ([verification](verification/named-engines.md)).
 - **mmx-cli**: the MiniMax engine calls the API with a key; the CLI is only
   a sign-in helper and publishes no licence.
+
+None of those three is verified to withhold its own shell and file tools
+(`scripts/verify/dev/verify-org-host-tools.ts`), so on an organization server
+their turns are refused with `409 host_tools` until that capture exists. On a
+single-person server they run normally.
 
 No install needed: Grok (API), OpenAI, OpenRouter and other
 OpenAI-compatible endpoints, Mistral, Cerebras, MiniMax (a key each), the

@@ -50,6 +50,8 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   qwen: "Qwen",
   deepseek: "DeepSeek",
   cline: "Cline",
+  kiro: "Kiro",
+  commandcode: "Command Code",
 };
 
 /** Tools whose vendor no key pays (the key table names the rest). */
@@ -61,6 +63,9 @@ const TOOL_VENDOR: Readonly<Record<string, string>> = {
   clineAgent: "cline",
   museCode: "meta",
   meta: "meta",
+  vibeAgent: "mistral",
+  kiroAgent: "kiro",
+  commandCodeAgent: "commandcode",
 };
 
 /** Engines whose rows come from many vendors: each row lands under the

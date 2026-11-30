@@ -88,6 +88,9 @@ export const MATRIX_ROWS: readonly Row[] = [
   { kind: "deepseekAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   { kind: "copilotAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   { kind: "customAcp", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
+  { kind: "vibeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
+  { kind: "kiroAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
+  { kind: "commandCodeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   // #3286: Qwen's model is a route of its settings file (written in the
   // matrix home below); Cline connects the servers of its own settings file,
   // which the fake ACP CLI reads as Cline does

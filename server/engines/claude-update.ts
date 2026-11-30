@@ -43,13 +43,20 @@ export interface AppCopy {
   reinstall: (cli: string, env: NodeJS.ProcessEnv) => Promise<void>;
 }
 
-const appCopy: AppCopy = {
-  owns: (cli) => isAppInstalledClaude(cli),
-  // The person asked for it (Settings' Update, the chat's "Claude Code is too
-  // old"): the newest release, never below the copy installed. The tested
-  // version is the automatic pass's (server/engines/engine-tested-update.ts).
-  reinstall: (cli, env) => updateNpmEngine(CLAUDE_CODE_PACKAGE, { cli, env }),
-};
+/** The copy the app installed into its prefix under `baseDir` (the data
+ * folder by default), and how the person's own Update moves it. */
+export function appInstalledClaudeCopy(baseDir?: string): AppCopy {
+  return {
+    owns: (cli) => isAppInstalledClaude(cli, enginesBinDir(baseDir)),
+    // The person asked for it (Settings' Update, the chat's "Claude Code is
+    // too old"): the newest release, never below the copy installed
+    // (`pkg@>=<installed>`). The tested version is the automatic pass's
+    // (server/engines/engine-tested-update.ts), never this button's.
+    reinstall: (cli, env) => updateNpmEngine(CLAUDE_CODE_PACKAGE, { cli, env, ...(baseDir ? { baseDir } : {}) }),
+  };
+}
+
+const appCopy: AppCopy = appInstalledClaudeCopy();
 
 function stderrOf(error: unknown): string {
   const stderr = (error as { stderr?: unknown }).stderr;

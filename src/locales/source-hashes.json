@@ -20098,7 +20098,11 @@
       "botProfile.instructions.pill.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
       "botProfile.instructions.pill.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
       "botProfile.instructions.sets": "99235fc7d64ad65cc8c99cf083ef30238e2124a1fa4ae000c60be41156c8d747",
-      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77"
+      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77",
+      "engines.testedUpdate.restoreFailed": "9b7270e0838fbf0fa1341eeb1655d026d6b63f5d660f02f1859d386521c57e63",
+      "engines.testedUpdate.failure.notStarting": "e3450a49bd89970f1ca9a31c0e9f05b0a88baf9ed874c8bb073ca2a8887b6c8c",
+      "engines.testedUpdate.failure.noAnswer": "38661d64f296d5d94c993e5bc5f497a245bc64cc833e5a4801ae75b414513059",
+      "engines.testedUpdate.failure.notFinished": "3a4e13f887472c70f06c9ecbfe292630fdbf65a2cddb33f6130e7f8809df38df"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

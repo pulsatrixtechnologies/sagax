@@ -5,10 +5,14 @@
 // installed itself to it (server/engines/engine-tested-update.ts, #5699). A lock
 // nobody moves ships an engine weeks old to every new install, so this runs on
 // its own every week and at every release cut (.github/workflows/engines-lock-bump.yml),
-// which opens the bump as a pull request.
+// which hands the proposed lock over as an artifact and keeps one issue,
+// "Engines lock: versions to bump". The pull request is made from that
+// artifact by a developer or an agent, with --apply (docs/releasing.md).
 //
 //   node scripts/bump-engines-lock.mjs [--lock engines.lock.json] [--group all|hosts|others]
-//                                      [--write] [--verify] [--summary bump.md] [--doc docs/custom-engines.md]
+//                                      [--write] [--verify] [--summary bump.md] [--plan plan.json]
+//                                      [--doc docs/custom-engines.md]
+//   node scripts/bump-engines-lock.mjs --apply <artifact folder> [--verify] [--summary bump.md]
 //
 // --group   hosts: only the connector hosts (CONNECTOR_HOSTS), whose bump
 //           waits for a check on the new CLI; others: every other npm
@@ -22,6 +26,16 @@
 //           left out of the bump, with the reason in the summary.
 // --summary writes what moved, what was left and what to check by hand as
 //           Markdown (the pull request body).
+// --plan    writes the same as JSON (bumps, refused, unchanged, manual): what
+//           the workflow's issue table is built from, and what --apply reads.
+// --apply   reads <folder>/plan.json from a downloaded artifact
+//           (`gh run download <run id> -n engines-lock-others -D <folder>`)
+//           and moves this checkout's lock and docs/custom-engines.md by it:
+//           each bump is checked against the lock here (same engine, same
+//           package, the version it moves from, a newer stable release and a
+//           sha512 integrity) and written the way --write does, never by
+//           copying the artifact's files over. With --verify, each release is
+//           installed and started again on this machine first.
 //
 // Only `kind: "npm"` engines are moved here, and only up, to a stable release.
 // The native and Python engines are pinned with per-platform archives and
@@ -142,6 +156,47 @@ export function applyDocBumps(text, bumps) {
   }).join("\n");
 }
 
+const INTEGRITY = /^sha512-[A-Za-z0-9+/]+=*$/;
+
+/** The bumps of a plan written by --plan (an artifact of the workflow),
+ * checked against this checkout's lock before anything is written: the
+ * artifact comes from a job that installed and ran third-party releases, so
+ * it is data to check, not a file to copy. Throws on the first bump that does
+ * not fit. */
+export function bumpsFromPlan(lock, plan) {
+  if (!plan || typeof plan !== "object" || !Array.isArray(plan.bumps)) throw new Error("plan.json has no bumps list");
+  const engines = Array.isArray(lock?.engines) ? lock.engines : [];
+  const seen = new Set();
+  return plan.bumps.map((bump) => {
+    const id = typeof bump?.id === "string" ? bump.id : "";
+    const engine = engines.find((candidate) => candidate.id === id);
+    if (!engine) throw new Error(`${id || "a bump"}: not an engine of this lock`);
+    if (seen.has(id)) throw new Error(`${id}: named twice in the plan`);
+    seen.add(id);
+    if (engine.kind !== "npm" || typeof engine.package !== "string") throw new Error(`${id}: not an npm engine here`);
+    if (bump.package !== engine.package) throw new Error(`${id}: the plan names ${String(bump.package)}, this lock ${engine.package}`);
+    if (bump.from !== engine.version) throw new Error(`${id}: the plan moves it from ${String(bump.from)}, this lock has ${engine.version}; download a newer artifact`);
+    if (!isNewerStable(engine.version, bump.to)) throw new Error(`${id}: ${String(bump.to)} is not a stable release newer than ${engine.version}`);
+    if (typeof bump.integrity !== "string" || !INTEGRITY.test(bump.integrity)) throw new Error(`${id}: ${bump.to} has no sha512 integrity`);
+    return {
+      id,
+      name: engine.name ?? id,
+      package: engine.package,
+      bin: engine.bin,
+      installScripts: engine.installScripts === true,
+      from: engine.version,
+      to: bump.to,
+      integrity: bump.integrity,
+    };
+  });
+}
+
+/** Only the lists the summary reads, each entry reduced to its words. */
+function planLists(plan) {
+  const list = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === "object") : []);
+  return { unchanged: list(plan?.unchanged), manual: list(plan?.manual), refused: list(plan?.refused) };
+}
+
 /** The pull request body: what moved, what to check, what stayed. */
 export function bumpSummary({ bumps, unchanged, manual, refused = [] }) {
   const lines = ["Moves the engines of `engines.lock.json` to their newest release (M-20261124-042, #5699).", ""];
@@ -208,8 +263,8 @@ function verifyRelease(bump) {
   }
 }
 
-function parseArgs(argv) {
-  const options = { lock: join(ROOT, "engines.lock.json"), doc: join(ROOT, "docs", "custom-engines.md"), group: "all", write: false, verify: false, summary: "" };
+export function parseArgs(argv) {
+  const options = { lock: join(ROOT, "engines.lock.json"), doc: join(ROOT, "docs", "custom-engines.md"), group: "all", write: false, verify: false, summary: "", plan: "", apply: "" };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--lock") options.lock = resolve(argv[++index] ?? "");
@@ -217,24 +272,61 @@ function parseArgs(argv) {
     else if (arg === "--write") options.write = true;
     else if (arg === "--verify") options.verify = true;
     else if (arg === "--summary") options.summary = resolve(argv[++index] ?? "");
+    else if (arg === "--plan") options.plan = resolve(argv[++index] ?? "");
+    else if (arg === "--apply") options.apply = resolve(argv[++index] ?? "");
     else if (arg === "--doc") options.doc = resolve(argv[++index] ?? "");
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (!["all", "hosts", "others"].includes(options.group)) throw new Error("--group is all, hosts or others");
+  if (options.apply && (options.write || options.plan)) throw new Error("--apply writes the lock itself; it takes neither --write nor --plan");
   return options;
+}
+
+/** Install and start each bump on this machine; the ones that do not are
+ * left out, with why. */
+function verified(bumps) {
+  const refused = [];
+  const kept = bumps.filter((bump) => {
+    const why = verifyRelease(bump);
+    if (why) refused.push({ id: bump.id, to: bump.to, reason: why });
+    return !why;
+  });
+  return { kept, refused };
+}
+
+/** --apply: move this checkout's lock and doc by a downloaded artifact's plan. */
+function applyArtifact(options) {
+  const text = readFileSync(options.lock, "utf8");
+  const plan = JSON.parse(readFileSync(join(options.apply, "plan.json"), "utf8"));
+  let bumps = bumpsFromPlan(JSON.parse(text), plan);
+  const lists = planLists(plan);
+  if (options.verify) {
+    const result = verified(bumps);
+    bumps = result.kept;
+    lists.refused = [...lists.refused, ...result.refused];
+  }
+  if (bumps.length) {
+    writeFileSync(options.lock, applyBumps(text, bumps));
+    if (existsSync(options.doc)) writeFileSync(options.doc, applyDocBumps(readFileSync(options.doc, "utf8"), bumps));
+  }
+  return bumpSummary({ bumps, ...lists });
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.apply) {
+    const summary = applyArtifact(options);
+    if (options.summary) writeFileSync(options.summary, summary);
+    console.log(summary);
+    return;
+  }
   const text = readFileSync(options.lock, "utf8");
   const plan = await planBumps(JSON.parse(text), registryLatest, options.group);
-  const refused = [];
+  let refused = [];
   if (options.verify) {
-    plan.bumps = plan.bumps.filter((bump) => {
-      const why = verifyRelease(bump);
-      if (why) refused.push({ id: bump.id, to: bump.to, reason: why });
-      return !why;
-    });
+    const result = verified(plan.bumps);
+    plan.bumps = result.kept;
+    refused = result.refused;
   }
   if (options.write && plan.bumps.length) {
     writeFileSync(options.lock, applyBumps(text, plan.bumps));
@@ -242,6 +334,7 @@ async function main() {
   }
   const summary = bumpSummary({ ...plan, refused });
   if (options.summary) writeFileSync(options.summary, summary);
+  if (options.plan) writeFileSync(options.plan, `${JSON.stringify({ group: options.group, ...plan, refused }, null, 2)}\n`);
   console.log(summary);
 }
 

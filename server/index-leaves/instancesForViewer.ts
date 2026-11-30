@@ -20,7 +20,8 @@ async function instancesForViewer(person: string | null) {
     : undefined;
   // #4416: an engine that reads a key's own list shows a person the models
   // their own key's account offers, before refusals and filters apply
-  const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances()) : await host.describeInstances();
+  // the rows in the viewer's language (#5699 review 2, point 4)
+  const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances(person)) : await host.describeInstances(person);
   const instances = withoutRefusedModels(described, (instanceId) => host.refusedModelsFor(person, instanceId))
     .filter((instance) => host.personalProviderInstances.visible(instance.instanceId, host.IDENTITY.kind === "perspicax" ? person ?? "" : "solo"))
     // #4415: an account the person took off their own list

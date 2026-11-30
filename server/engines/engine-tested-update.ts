@@ -25,17 +25,21 @@
 //     and, when a model answered through the old one, to answer too, before
 //     the pass calls it done. When it does not, or the install fails, the kept
 //     copy goes back in place; a reinstall of its version is only the way
-//     back when no copy could be kept.
+//     back when no copy could be kept. A copy kept by an update the app was
+//     stopped in the middle of is settled at boot and at the start of every
+//     pass (`recoverInterruptedUpdates`).
 //
 // Only npm engines the lock names and whose copy lives in the app's own prefix
 // are ever touched. A configured path, a wrapper, another machine's copy, a
 // native or Python engine with its own installer, and an engine the lock does
 // not carry are left exactly as they are. A copy newer than the tested version
 // is left alone too: the app never takes a person's engine down a version by
-// itself.
+// itself. The model probe spends only the person's own account, never one an
+// organization provides (M-20261128-333): with no such account on the
+// executable, `--version` alone decides.
 import { findCliCandidates } from "../env-path.ts";
 import { compareVersions } from "../capabilities/capability-updates.ts";
-import { testedEngineForDriver, versionFromLine, type TestedEngine } from "./engine-lock.ts";
+import { testedEngineForDriver, testedEngines, versionFromLine, type TestedEngine } from "./engine-lock.ts";
 import type { PreviousCopy } from "./engine-install.ts";
 
 export { versionFromLine };
@@ -76,9 +80,33 @@ export interface EngineUpdateReport {
 }
 
 /** What a model call through the engine gave: an answer, or nothing to judge
- * by (no sign-in, no one-shot call on this engine). It rejects when the engine
- * could not answer. */
+ * by (no sign-in, no one-shot call on this engine, a usage limit, a sign-in
+ * to renew, no network). It rejects when the engine could not answer. */
 export type ModelCheck = "answered" | "skipped";
+
+/** Why a tested version was put back, for the engine's row. */
+export type UpdateFailure = "notStarting" | "noAnswer" | "notFinished";
+
+/** What an engine's row says when nothing could be put back: the words are
+ * the person's (server/engines/engine-tested-update-host.ts), these are the
+ * facts. */
+export interface EngineUpdateFailure {
+  from: string;
+  to: string;
+  failure: UpdateFailure;
+  /** What the tested version or npm said. */
+  detail: string;
+  /** Why putting `from` back failed too. */
+  reason: string;
+}
+
+/** What the pass tried on this machine, kept across restarts in the data
+ * folder (#5699 review 2, point 6). */
+export interface UpdateAttempts {
+  /** The last attempt for this engine, null when none. */
+  last(engine: TestedEngine): { version: string; status: string } | null;
+  record(engine: TestedEngine, attempt: { version: string; from: string; status: UpdateStatus; at: number }): void;
+}
 
 export interface EngineUpdateDeps {
   /** The instances this server knows, with the executable each is configured
@@ -102,11 +130,15 @@ export interface EngineUpdateDeps {
   hold?: (instanceIds: readonly string[]) => () => void;
   /** One small model call through this instance's engine (the issue's model
    * probe). Asked before the install and after it: a new copy through which a
-   * model no longer answers is put back like one that does not start. */
+   * model no longer answers, twice, is put back like one that does not start. */
   modelProbe?: (instanceId: string) => Promise<ModelCheck>;
+  /** True when this instance's account is the person's own, the only kind
+   * the model probe may spend: never one an organization provides
+   * (M-20261128-333). Absent: every account is the person's (tests). */
+  ownAccount?: (instanceId: string) => boolean;
   /** The engine on these instances does not start and nothing put it back:
-   * said once, on the engine's own row (`message`). */
-  failed?: (instanceIds: readonly string[], message: string) => void;
+   * said once, on the engine's own row. */
+  failed?: (instanceIds: readonly string[], failure: EngineUpdateFailure) => void;
   /** These instances run a copy that starts: whatever was said about them is over. */
   settled?: (instanceIds: readonly string[]) => void;
   /** True when this server's image owns this engine (engines.lock.json). */
@@ -120,9 +152,18 @@ export interface EngineUpdateDeps {
   /** Executables with an update running: the page's Update, Settings' Install
    * and this pass share it, one updater per install. */
   inFlight?: Set<string>;
-  /** Attempts this process has already made, so a version that will not start
-   * is not installed back and forth once an hour. */
-  tried?: Set<string>;
+  /** What was tried on this machine, so a tested version that did not take
+   * is not installed back and forth at every pass and every start; tried
+   * again once the lock names another version. In memory when absent. */
+  attempts?: UpdateAttempts;
+  /** The copy an update of this engine kept aside and never settled (the app
+   * was stopped in the middle of it); null when there is none. */
+  kept?: (engine: TestedEngine) => PreviousCopy | null;
+  /** This engine's command in the app's own prefix, null when the copy in
+   * place is missing. */
+  command?: (engine: TestedEngine) => string | null;
+  /** The engines of the lock; the shipped lock by default. */
+  engines?: () => readonly TestedEngine[];
   /** The copy on disk changed: forget the snapshots and read the engine again. */
   afterUpdate?: (target: EngineUpdateTarget) => void;
   /** Hold an engine process slot while a probe or an install runs (the boot
@@ -145,10 +186,27 @@ export function versionVerdict(installed: string | null | undefined, tested: str
   return diff === 0 ? "current" : "newer";
 }
 
-/** An attempt is remembered per install and tested version, not per instance:
- * several accounts can run one executable. */
+/** Two accounts on one install are decided once per pass: the install and
+ * the tested version, not the instance. */
 export function updateAttemptKey(cliPath: string, testedVersion: string): string {
   return `${cliPath} ${testedVersion}`;
+}
+
+/** True when the last attempt at this tested version did not take here: it
+ * is not tried again until the lock names another version. */
+export function triedHere(last: { version: string; status: string } | null, testedVersion: string): boolean {
+  return last !== null && last.version === testedVersion && last.status !== "updated";
+}
+
+/** Attempts kept in this process only (tests, a host without a data folder). */
+export function memoryAttempts(): UpdateAttempts {
+  const byEngine = new Map<string, { version: string; status: string }>();
+  return {
+    last: (engine) => byEngine.get(engine.id) ?? null,
+    record: (engine, attempt) => {
+      byEngine.set(engine.id, { version: attempt.version, status: attempt.status });
+    },
+  };
 }
 
 function reason(error: unknown): string {
@@ -158,15 +216,75 @@ function reason(error: unknown): string {
 
 type Slot = NonNullable<EngineUpdateDeps["slot"]>;
 
+const directSlot: Slot = <T,>(_label: string, run: () => Promise<T>) => run();
+
+/** The lock entry an instance's driver answers to. */
+const testedFor = (deps: EngineUpdateDeps) => deps.tested ?? ((driverKind: string) => testedEngineForDriver(driverKind));
+
+/** #5699 review 2, point 1: the app was stopped between moving the copy
+ * that ran aside and settling it (killed, a crash, a power cut). The kept
+ * copy goes back when the copy in place is missing or does not start, and
+ * is let go when the copy in place starts. Runs at boot and at the start of
+ * every pass; nothing to do (no kept copy) costs one folder read per engine. */
+export async function recoverInterruptedUpdates(deps: EngineUpdateDeps): Promise<string[]> {
+  if (!deps.kept) return [];
+  const log = deps.log ?? ((line: string) => console.log(line));
+  const slot = deps.slot ?? directSlot;
+  // Settings or the page's Update is writing an engine right now: what is in
+  // place may be half written, and is theirs to finish.
+  if (deps.settingsBusy?.() || (deps.inFlight?.size ?? 0) > 0) return [];
+  const settled: string[] = [];
+  let env: NodeJS.ProcessEnv | null = null;
+  for (const engine of (deps.engines ?? testedEngines)()) {
+    if (engine.kind !== "npm" || !engine.package) continue;
+    let kept: PreviousCopy | null;
+    try {
+      kept = deps.kept(engine);
+    } catch {
+      kept = null;
+    }
+    if (!kept) continue;
+    const probeEnv = (env ??= deps.env());
+    const inPlace = deps.command?.(engine) ?? null;
+    const starts = inPlace ? await slot(`engine ${engine.id} check`, () => deps.probe(inPlace, probeEnv)).then(() => true, () => false) : false;
+    if (starts) {
+      try {
+        kept.discard();
+      } catch {
+        /* the next pass lets it go */
+      }
+      log(`[engines] ${engine.id}: an update was stopped before it finished; the copy in place starts, so the copy kept aside (${kept.version ?? "unknown version"}) is let go`);
+      settled.push(engine.id);
+      continue;
+    }
+    try {
+      kept.restore();
+    } catch (error) {
+      log(`[engines] ${engine.id}: an update was stopped before it finished and the copy in place ${inPlace ? "does not start" : "is missing"}; putting the kept copy back failed: ${reason(error)} The next pass tries again.`);
+      continue;
+    }
+    const back = deps.command?.(engine) ?? null;
+    const restarted = back ? await slot(`engine ${engine.id} check`, () => deps.probe(back, probeEnv)).then(() => true, () => false) : false;
+    log(`[engines] ${engine.id}: an update was stopped before it finished and the copy in place ${inPlace ? "did not start" : "was missing"}; the copy kept aside (${kept.version ?? "unknown version"}) is back in place${restarted ? " and starts" : ", but it does not start either"}`);
+    settled.push(engine.id);
+    for (const target of deps.targets()) {
+      if (testedFor(deps)(target.driverKind)?.id === engine.id) deps.afterUpdate?.(target);
+    }
+  }
+  return settled;
+}
+
 /** One idle pass: every engine the app owns that is behind, one at a time. */
 export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<EngineUpdateReport[]> {
-  const testedFor = deps.tested ?? testedEngineForDriver;
   const find = deps.find ?? findCliCandidates;
-  const slot: Slot = deps.slot ?? (<T,>(_label: string, run: () => Promise<T>) => run());
+  const slot: Slot = deps.slot ?? directSlot;
   const log = deps.log ?? ((line: string) => console.log(line));
+  const attempts = deps.attempts ?? null;
   const reports: EngineUpdateReport[] = [];
   // Settings is replacing these engines right now: its own install wins.
   if (deps.settingsBusy?.()) return reports;
+  // An update the app was stopped in the middle of is settled first.
+  await recoverInterruptedUpdates({ ...deps, log, slot });
   const env = deps.env();
   const targets = deps.targets();
   // Two accounts of one provider share one executable: decide for it once.
@@ -174,7 +292,7 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
   for (const target of targets) {
     const cli = target.cli.trim();
     if (!cli) continue;
-    const engine = testedFor(target.driverKind);
+    const engine = testedFor(deps)(target.driverKind);
     if (!engine?.package) continue;
     // The image owns this engine: its version is the lock's already, and an
     // in-place update would drift until the image is redeployed (engine_pinned).
@@ -187,7 +305,10 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
     const path = find(cli)[0];
     if (!path) continue;
     const key = updateAttemptKey(path, engine.version);
-    if (seen.has(key) || deps.tried?.has(key)) continue;
+    if (seen.has(key)) continue;
+    // Tried on this machine already, this start or an earlier one: the next
+    // release's tested version is tried again.
+    if (triedHere(attempts?.last(engine) ?? null, engine.version)) continue;
     seen.add(key);
     let reported: string;
     try {
@@ -215,22 +336,32 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
       continue;
     }
     deps.inFlight?.add(cli);
-    deps.tried?.add(key);
     const base = { instanceId: target.instanceId, engine: engine.id, cli, from, to: engine.version };
+    // The model probe goes through the person's own account on this
+    // executable, never one an organization provides; none: no probe.
+    const probeAccount = sharing.find((other) => deps.ownAccount?.(other.instanceId) ?? true)?.instanceId ?? null;
     let outcome: EngineUpdateReport;
     try {
       log(`[engines] ${engine.id}: ${from} is older than the version this release was tested with (${engine.version}); updating`);
-      outcome = await updateOne({ deps, engine, path, env, base, slot, log, instanceIds: sharing.map((other) => other.instanceId) });
+      outcome = await updateOne({ deps, engine, path, env, base, slot, log, instanceIds: sharing.map((other) => other.instanceId), probeAccount });
     } finally {
       deps.inFlight?.delete(cli);
       release();
       // Whatever happened, npm may have replaced files under this executable.
       deps.afterUpdate?.(target);
     }
+    try {
+      (attempts ?? fallbackAttempts).record(engine, { version: engine.version, from, status: outcome.status, at: Date.now() });
+    } catch (error) {
+      log(`[engines] ${engine.id}: what this update did could not be saved: ${reason(error)}`);
+    }
     reports.push(outcome);
   }
   return reports;
 }
+
+/** A pass run with no attempts of its own records nowhere. */
+const fallbackAttempts: UpdateAttempts = { last: () => null, record: () => {} };
 
 interface UpdateContext {
   deps: EngineUpdateDeps;
@@ -241,12 +372,22 @@ interface UpdateContext {
   slot: Slot;
   log: (line: string) => void;
   instanceIds: readonly string[];
+  /** The person's own account the model probe goes through, null when the
+   * executable has none. */
+  probeAccount: string | null;
 }
+
+const FAILURE_WORDS: Record<UpdateFailure, string> = {
+  notStarting: "it does not start",
+  noAnswer: "it starts, but no model answers through it",
+  notFinished: "the update did not finish",
+};
 
 async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
   const { deps, engine, env, base, slot, log, instanceIds } = ctx;
   // A model answers through the copy that runs now, or there is nothing to
-  // compare the new one against (no sign-in, no one-shot call, a limit).
+  // compare the new one against (no sign-in, no one-shot call, a limit, no
+  // account of the person's own on this executable).
   const before = await modelCheck(ctx).catch((): ModelCheck => "skipped");
   // The copy that runs now stays on disk until the new one is proved.
   let previous: PreviousCopy | null = null;
@@ -261,22 +402,25 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
   } catch (error) {
     installError = reason(error);
   }
-  let failure: string;
+  let failure: UpdateFailure;
+  let detail: string;
   if (installError === null) {
     const started = await verify(ctx);
     if (started.ok) {
-      const answered = before === "answered" ? await modelCheck(ctx).then(() => null, (error: unknown) => reason(error)) : null;
-      if (answered === null) {
-        try { previous?.discard(); } catch { /* a leftover copy is cleared by the next update */ }
+      const silent = before === "answered" ? await modelAnswersAgain(ctx) : null;
+      if (silent === null) {
+        try { previous?.discard(); } catch { /* a leftover copy is let go by the next pass */ }
         deps.settled?.(instanceIds);
         log(`[engines] ${engine.id}: now on ${started.version || engine.version}, the version this release was tested with`);
         return { ...base, status: "updated" };
       }
-      failure = `it starts, but no model answers through it: ${answered}`;
+      failure = "noAnswer";
+      detail = silent;
     } else {
-      failure = `it does not start: ${started.error}`;
+      failure = "notStarting";
+      detail = started.error;
     }
-    log(`[engines] ${engine.id}: ${engine.version} is installed, but ${failure} Putting ${base.from} back.`);
+    log(`[engines] ${engine.id}: ${engine.version} is installed, but ${FAILURE_WORDS[failure]}: ${detail} Putting ${base.from} back.`);
   } else {
     log(`[engines] ${engine.id}: ${base.from} is older than the tested version (${engine.version}), but the update did not run: ${installError}`);
     // Nothing was kept aside: when the copy there still starts, npm left it
@@ -285,25 +429,42 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
       const still = await verify(ctx);
       if (still.ok) {
         deps.settled?.(instanceIds);
-        log(`[engines] ${engine.id}: ${base.from} still starts. Nothing changed.`);
+        log(`[engines] ${engine.id}: ${base.from} still starts. Nothing changed; the tested version ${engine.version} will be tried again with the next release.`);
         return { ...base, status: "install-failed", error: installError };
       }
     }
     // npm may have replaced files before it failed: whatever it left goes,
     // and the copy that ran comes back.
-    failure = `the update did not finish: ${installError}`;
+    failure = "notFinished";
+    detail = installError;
   }
   const back = await rollback(ctx, previous);
   const status: UpdateStatus = installError === null ? "restored" : "install-failed";
   if (back.ok) {
     deps.settled?.(instanceIds);
     log(`[engines] ${engine.id}: back on ${base.from}, which starts; the tested version ${engine.version} will be tried again with the next release`);
-    return { ...base, status, error: installError ?? failure };
+    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}` };
   }
   const why = back.error;
-  log(`[engines] ${engine.id}: ${engine.version} did not take, ${failure} Putting ${base.from} back failed too: ${why}`);
-  deps.failed?.(instanceIds, `Sagax updated this engine from ${base.from} to ${engine.version}, the version this release was tested with, but ${failure} Putting ${base.from} back failed too: ${why} Install it again here.`);
+  log(`[engines] ${engine.id}: ${engine.version} did not take, ${FAILURE_WORDS[failure]}: ${detail} Putting ${base.from} back failed too: ${why}`);
+  deps.failed?.(instanceIds, { from: base.from, to: engine.version, failure, detail, reason: why });
   return { ...base, status: "restore-failed", error: why };
+}
+
+/** #5699 review 2, point 5: one answer that went wrong is not a verdict on
+ * the new copy. Null when a model answered (or there was nothing to judge
+ * by: a limit, a sign-in to renew, no network), else what the second try said. */
+async function modelAnswersAgain(ctx: UpdateContext): Promise<string | null> {
+  let said = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await modelCheck(ctx);
+      return null;
+    } catch (error) {
+      said = reason(error);
+    }
+  }
+  return said;
 }
 
 /** The copy that ran before goes back: the one kept on disk, else its version
@@ -344,32 +505,37 @@ async function verify(ctx: UpdateContext): Promise<{ ok: true; version: string }
   }
 }
 
-/** One small model call through the engine, when the host offers one. */
+/** One small model call through the person's own account on this engine,
+ * when the host offers one. */
 function modelCheck(ctx: UpdateContext): Promise<ModelCheck> {
-  const { deps, engine, base, slot } = ctx;
-  if (!deps.modelProbe) return Promise.resolve("skipped");
-  return slot(`engine ${engine.id} model check`, () => deps.modelProbe!(base.instanceId));
+  const { deps, engine, slot, probeAccount } = ctx;
+  const probe = deps.modelProbe;
+  if (!probe || !probeAccount) return Promise.resolve("skipped");
+  return slot(`engine ${engine.id} model check`, () => probe(probeAccount));
 }
 
-/** The periodic pass: first past `FIRST_PASS_DELAY_MS`, then every
- * `PASS_INTERVAL_MS`, each wait spread at random. One pass at a time. */
+/** The periodic pass: an update the app was stopped in the middle of is
+ * settled right away (boot), then the first pass past `FIRST_PASS_DELAY_MS`,
+ * then every `PASS_INTERVAL_MS`, each wait spread at random. One at a time. */
 export function startEngineTestedUpdates(deps: EngineUpdateDeps): { stop(): void } {
   const log = deps.log ?? ((line: string) => console.log(line));
   const random = deps.random ?? Math.random;
-  const tried = deps.tried ?? new Set<string>();
+  const attempts = deps.attempts ?? memoryAttempts();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   let running: Promise<unknown> | null = null;
-  const pass = () => {
-    if (running) return;
-    running = runEngineUpdatePass({ ...deps, tried, log })
+  const track = (work: Promise<unknown>, what: string) => {
+    running = work
       .catch((error: unknown) => {
-        log(`[engines] the tested-version pass could not finish: ${reason(error)}`);
-        return [] as EngineUpdateReport[];
+        log(`[engines] ${what} could not finish: ${reason(error)}`);
       })
       .finally(() => {
         running = null;
       });
+  };
+  const pass = () => {
+    if (running) return;
+    track(runEngineUpdatePass({ ...deps, attempts, log }), "the tested-version pass");
   };
   const schedule = (delay: number) => {
     if (stopped) return;
@@ -380,6 +546,9 @@ export function startEngineTestedUpdates(deps: EngineUpdateDeps): { stop(): void
     }, delay);
     timer.unref?.();
   };
+  // Boot: a copy an update kept aside before the app stopped is settled now,
+  // not ten minutes in (an engine left missing would fail every turn till then).
+  track(recoverInterruptedUpdates({ ...deps, log }), "settling an update stopped in the middle");
   schedule(FIRST_PASS_DELAY_MS + Math.floor(random() * PASS_SPREAD_MS));
   return {
     stop: () => {

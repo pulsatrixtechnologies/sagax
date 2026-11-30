@@ -184,6 +184,12 @@ export class ThreadPrewarm {
     return this.jobs.size;
   }
 
+  /** The threads with a warm waiting for its message: their engine process
+   * is up, and the tested-version pass counts it busy (#5699 review 2). */
+  threads(): string[] {
+    return [...this.jobs.keys()];
+  }
+
   private arm(threadId: string, job: Job, windowMs: number): void {
     if (job.timer) clearTimeout(job.timer);
     job.timer = setTimeout(() => {

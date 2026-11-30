@@ -331,6 +331,7 @@ import { augmentedPath, resetPathCache } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engines/engine-install.ts";
 import { startEngineTestedUpdates } from "./engines/engine-tested-update.ts";
 import { EngineUpdateNotices, engineTestedUpdateDeps } from "./engines/engine-tested-update-host.ts";
+import { HeldInstances } from "./engines/instance-holds.ts";
 import { EngineSelfCheck, readEngineManifest, runEngineSelfCheck, type EngineCheck } from "./engines/engines-self-check.ts";
 import { engineStartGate, routineEngineGate, type EngineSlot } from "./engines/engine-start-gate.ts";
 import { IdleEnginePool, markOomVictim, MemoryWatch, memoryGuardSettings } from "./memory/engine-memory-guard.ts";
@@ -24454,7 +24455,10 @@ function threadEngineId(botId: string, threadId: string): string | undefined {
 // and reload sequence single-flight so two settings requests cannot drop one
 // another's changes or dispose an engine while another reload is creating it.
 let providerConfigBusy = false;
-const providerInstancesChanging = new Set<string>();
+// #5699 review 2, point 7: each holder's hold is counted (Settings, a
+// provider reload, the tested-version pass), so one holder's release never
+// frees an instance another still holds (server/engines/instance-holds.ts).
+const providerInstancesChanging = new HeldInstances();
 let mcpConfigBusy = false;
 const MAX_CONCURRENT_MCP_PROBES = 2;
 let mcpProbesInFlight = 0;
@@ -39532,6 +39536,19 @@ const onListening = async () => {
       registry,
       pinned: (instanceId) => selfCheckedEngine(instanceId) !== null,
       busySelections: () => busyProviderSelections(addedAccountRemoval),
+      // #5699 review 2, point 10: a pre-warmed engine process, and a turn's
+      // engine while it starts, hold their executable like a running turn
+      warmInstances: () => [
+        ...[...runningTurnEngines.values()].map((engine) => engine?.instanceId ?? null),
+        ...threadPrewarm.threads().map((threadId) => {
+          const bot = store.botByThread(threadId);
+          return (bot && threadEngineId(bot.id, threadId)) || null;
+        }),
+      ],
+      // M-20261128-333: the model probe spends only the person's own account,
+      // never a Company account on a desktop linked to an organization, nor
+      // an organization server's (no admin setting allows it for this probe)
+      personalAccount: (instanceId) => IDENTITY.kind !== "perspicax" && !managedDesktop.owns(instanceId),
       providerConfigBusy: () => providerConfigBusy,
       providerInstancesChanging,
       // the page's Update, Settings' Install and this pass: one per executable

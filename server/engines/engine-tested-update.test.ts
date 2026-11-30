@@ -6,12 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FIRST_PASS_DELAY_MS,
   PASS_INTERVAL_MS,
+  memoryAttempts,
+  recoverInterruptedUpdates,
   runEngineUpdatePass,
   startEngineTestedUpdates,
-  updateAttemptKey,
+  triedHere,
   versionFromLine,
   versionVerdict,
   type EngineUpdateDeps,
+  type EngineUpdateFailure,
   type EngineUpdateTarget,
 } from "./engine-tested-update.ts";
 import type { TestedEngine } from "./engine-lock.ts";
@@ -52,6 +55,12 @@ interface Script {
   restoreThrows?: boolean;
   /** What each model check answers, in order; the last repeats. Absent: no model probe. */
   models?: (ModelAnswer)[];
+  /** The accounts that are the person's own; absent: every one. */
+  own?: string[];
+  /** A copy an update kept aside before the app stopped (recovery). */
+  leftover?: boolean;
+  /** Whether the copy in place is there (recovery); true by default. */
+  inPlace?: boolean;
 }
 
 type ModelAnswer = "answered" | "skipped" | Error;
@@ -67,14 +76,17 @@ function fixture(script: Script = {}) {
   const logs: string[] = [];
   const slots: string[] = [];
   const inFlight = new Set<string>();
-  const tried = new Set<string>();
+  const attempts = memoryAttempts();
+  const recorded: Array<{ version: string; from: string; status: string }> = [];
+  const modelAccounts: string[] = [];
+  const leftover = { restored: 0, discarded: 0 };
   const refreshed: string[] = [];
   const heldDuringInstall: string[] = [];
   /** The instances held (no turn starts, no picker offers), as each step saw them. */
   const changing = new Set<string>();
   const heldAt: Array<{ step: string; held: string[] }> = [];
   const copy = { kept: 0, restored: 0, discarded: 0 };
-  const failed: Array<{ instanceIds: readonly string[]; message: string }> = [];
+  const failed: Array<{ instanceIds: readonly string[]; failure: EngineUpdateFailure }> = [];
   const settled: string[][] = [];
   const deps: EngineUpdateDeps = {
     targets: () => script.targets ?? [TARGET],
@@ -118,7 +130,8 @@ function fixture(script: Script = {}) {
       };
     },
     ...(script.models ? {
-      modelProbe: async () => {
+      modelProbe: async (instanceId: string) => {
+        modelAccounts.push(instanceId);
         heldAt.push({ step: "model", held: [...changing] });
         const answer = models[Math.min(modelIndex, models.length - 1)]!;
         modelIndex += 1;
@@ -126,9 +139,24 @@ function fixture(script: Script = {}) {
         return answer;
       },
     } : {}),
-    failed: (instanceIds, message) => {
-      failed.push({ instanceIds, message });
+    failed: (instanceIds, failure) => {
+      failed.push({ instanceIds, failure });
     },
+    ...(script.own ? { ownAccount: (instanceId: string) => script.own!.includes(instanceId) } : {}),
+    ...(script.leftover !== undefined ? {
+      kept: (): PreviousCopy | null => (script.leftover && leftover.restored + leftover.discarded === 0 ? {
+        version: "2.1.300",
+        restore: () => {
+          heldAt.push({ step: "restore leftover", held: [...changing] });
+          leftover.restored += 1;
+        },
+        discard: () => {
+          leftover.discarded += 1;
+        },
+      } : null),
+      command: () => ((script.inPlace ?? true) || leftover.restored > 0 ? "/app/claude" : null),
+      engines: () => [TESTED],
+    } : {}),
     settled: (instanceIds) => {
       settled.push([...instanceIds]);
     },
@@ -137,7 +165,13 @@ function fixture(script: Script = {}) {
     tested: () => (script.tested === undefined ? TESTED : script.tested),
     find: (bin) => [`/app/${bin}`],
     inFlight,
-    tried,
+    attempts: {
+      last: (engine) => attempts.last(engine),
+      record: (engine, attempt) => {
+        recorded.push({ version: attempt.version, from: attempt.from, status: attempt.status });
+        attempts.record(engine, attempt);
+      },
+    },
     afterUpdate: (target) => {
       refreshed.push(target.instanceId);
     },
@@ -149,7 +183,7 @@ function fixture(script: Script = {}) {
       logs.push(line);
     },
   };
-  return { deps, installs, logs, slots, inFlight, tried, refreshed, heldDuringInstall, changing, heldAt, copy, failed, settled };
+  return { deps, installs, logs, slots, inFlight, attempts, recorded, modelAccounts, leftover, refreshed, heldDuringInstall, changing, heldAt, copy, failed, settled };
 }
 
 describe("the version inside a --version line", () => {
@@ -213,11 +247,12 @@ describe("an idle pass", () => {
     expect(reports[0]!.status).toBe("restore-failed");
     expect(reports[0]!.error).toContain("Cannot find module");
     expect(f.logs.join("\n")).toContain("Putting 2.1.300 back failed too");
-    // said once, on the rows of the instances that run this executable
+    // said once, on the rows of the instances that run this executable, as
+    // facts the row words in the reader's language
     expect(f.failed).toHaveLength(1);
     expect(f.failed[0]!.instanceIds).toEqual(["claude-acme"]);
-    expect(f.failed[0]!.message).toContain("from 2.1.300 to 2.1.318");
-    expect(f.failed[0]!.message).toContain("Install it again here.");
+    expect(f.failed[0]!.failure).toMatchObject({ from: "2.1.300", to: "2.1.318", failure: "notStarting" });
+    expect(f.failed[0]!.failure.detail).toContain("Cannot find module");
   });
 
   it("changes nothing when npm cannot install, and says why", async () => {
@@ -225,7 +260,7 @@ describe("an idle pass", () => {
     const reports = await runEngineUpdatePass(f.deps);
     expect(reports[0]!.status).toBe("install-failed");
     expect(reports[0]!.error).toContain("npm could not install");
-    expect(f.logs.join("\n")).toContain("Nothing changed.");
+    expect(f.logs.join("\n")).toContain("Nothing changed; the tested version 2.1.318 will be tried again with the next release.");
     // the old version was read once and npm was asked once; npm may have
     // replaced files before it failed, so the copy is checked once, and it
     // starts: nothing is put back
@@ -305,7 +340,7 @@ describe("an idle pass", () => {
     expect(f.installs).toEqual([]);
     expect(f.changing.size).toBe(0);
     // not an attempt: the next pass tries again
-    expect(f.tried.size).toBe(0);
+    expect(f.recorded).toEqual([]);
   });
 
   it("waits while Settings is changing the engines", async () => {
@@ -348,7 +383,7 @@ describe("an idle pass", () => {
       const f = fixture({ probes });
       expect(await runEngineUpdatePass(f.deps)).toEqual([]);
       expect(f.installs).toEqual([]);
-      expect(f.tried.size).toBe(0);
+      expect(f.recorded).toEqual([]);
     }
   });
 
@@ -365,13 +400,25 @@ describe("an idle pass", () => {
   it("does not put back a version that failed to start, once an hour", async () => {
     const f = fixture({ probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)"] });
     expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("restored");
-    // The next pass, an hour later: the same executable, the same tested
+    // The next pass, an hour later: the same engine, the same tested
     // version, already tried. A new release moves the tested version and is
     // tried again on its own.
     const again = await runEngineUpdatePass(f.deps);
     expect(again).toEqual([]);
     expect(f.installs).toHaveLength(2);
-    expect(f.tried).toEqual(new Set([updateAttemptKey("/app/claude", "2.1.318")]));
+    expect(f.recorded).toEqual([{ version: "2.1.318", from: "2.1.300", status: "restored" }]);
+    expect(triedHere(f.attempts.last(TESTED), "2.1.318")).toBe(true);
+    expect(triedHere(f.attempts.last(TESTED), "2.1.330")).toBe(false);
+  });
+
+  it("tries again once the lock names another version", async () => {
+    const f = fixture({ probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.330 (Claude Code)"] });
+    await runEngineUpdatePass(f.deps);
+    const next = { ...TESTED, version: "2.1.330" };
+    const reports = await runEngineUpdatePass({ ...f.deps, tested: () => next });
+    expect(reports.map((report) => [report.to, report.status])).toEqual([["2.1.330", "updated"]]);
+    // an update that took is not a reason to stop: the next lock moves it again
+    expect(triedHere(f.attempts.last(TESTED), "2.1.330")).toBe(false);
   });
 
   it("shares one updater per executable with the page's own Update", async () => {
@@ -415,6 +462,102 @@ describe("an idle pass", () => {
     const f = fixture({ probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"] });
     await runEngineUpdatePass(f.deps);
     expect(f.slots).toEqual(["engine claude version", "engine claude update", "engine check"]);
+  });
+});
+
+describe("a model answer after the update (review 2, point 5)", () => {
+  it("asks once more before putting the version that ran back", async () => {
+    // one answer that went wrong is not a verdict on the new copy
+    const f = fixture({
+      probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+      models: ["answered", new Error("Claude Code exited with code 1: socket closed"), "answered"],
+    });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+    expect(f.slots.filter((label) => label.includes("model"))).toHaveLength(3);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318"]);
+  });
+
+  it("keeps the new copy when the model check says nothing either way (a limit, a sign-in, the network)", async () => {
+    // the host's probe calls those "skipped" (notTheEnginesFault), as before the update
+    const f = fixture({ probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"], models: ["answered", "skipped"] });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+    expect(f.installs).toHaveLength(1);
+  });
+});
+
+describe("the account the model probe spends (review 2, point 10)", () => {
+  const company: EngineUpdateTarget = { instanceId: "company-acme-claude", driverKind: "claudeAgent", cli: "claude" };
+
+  it("goes through the person's own account even when the organization's comes first", async () => {
+    const f = fixture({
+      targets: [company, TARGET],
+      own: ["claude-acme"],
+      probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+      models: ["answered", "answered"],
+    });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+    expect(f.modelAccounts).toEqual(["claude-acme", "claude-acme"]);
+  });
+
+  it("makes no model call when no account on the executable is the person's own", async () => {
+    const f = fixture({ targets: [company], own: [], probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"], models: ["answered"] });
+    expect((await runEngineUpdatePass(f.deps))[0]!.status).toBe("updated");
+    expect(f.modelAccounts).toEqual([]);
+  });
+});
+
+describe("an update the app was stopped in the middle of (review 2, point 1)", () => {
+  it("puts the kept copy back when the copy in place is missing", async () => {
+    const f = fixture({ leftover: true, inPlace: false });
+    expect(await recoverInterruptedUpdates(f.deps)).toEqual(["claude"]);
+    expect(f.leftover).toEqual({ restored: 1, discarded: 0 });
+    expect(f.logs.join("\n")).toContain("was missing; the copy kept aside (2.1.300) is back in place and starts");
+    expect(f.refreshed).toEqual(["claude-acme"]);
+    expect(f.installs).toEqual([]);
+  });
+
+  it("puts the kept copy back when the copy in place does not start", async () => {
+    const f = fixture({ leftover: true, probes: [BROKEN, "2.1.300 (Claude Code)"] });
+    expect(await recoverInterruptedUpdates(f.deps)).toEqual(["claude"]);
+    expect(f.leftover).toEqual({ restored: 1, discarded: 0 });
+    expect(f.logs.join("\n")).toContain("did not start; the copy kept aside (2.1.300) is back in place and starts");
+  });
+
+  it("lets the kept copy go when the copy in place starts", async () => {
+    const f = fixture({ leftover: true, probes: ["2.1.318 (Claude Code)"] });
+    expect(await recoverInterruptedUpdates(f.deps)).toEqual(["claude"]);
+    expect(f.leftover).toEqual({ restored: 0, discarded: 1 });
+  });
+
+  it("leaves a copy Settings or the page's Update is writing alone", async () => {
+    const settings = fixture({ leftover: true, inPlace: false, settingsBusy: true });
+    expect(await recoverInterruptedUpdates(settings.deps)).toEqual([]);
+    const updating = fixture({ leftover: true, inPlace: false });
+    updating.inFlight.add("claude");
+    expect(await recoverInterruptedUpdates(updating.deps)).toEqual([]);
+    expect(updating.leftover).toEqual({ restored: 0, discarded: 0 });
+  });
+
+  it("is settled at the start of every pass, before the version is read", async () => {
+    const f = fixture({ leftover: true, inPlace: false, probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"] });
+    const reports = await runEngineUpdatePass(f.deps);
+    expect(f.leftover.restored).toBe(1);
+    expect(f.slots.slice(0, 2)).toEqual(["engine claude check", "engine claude version"]);
+    expect(reports.map((report) => report.status)).toEqual(["updated"]);
+  });
+
+  it("is settled at boot, without waiting for the first pass", async () => {
+    vi.useFakeTimers();
+    const f = fixture({ leftover: true, inPlace: false });
+    const service = startEngineTestedUpdates({ ...f.deps, random: () => 0 });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.leftover.restored).toBe(1);
+      expect(f.installs).toEqual([]);
+    } finally {
+      service.stop();
+      vi.useRealTimers();
+    }
   });
 });
 

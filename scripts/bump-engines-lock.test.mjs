@@ -1,8 +1,11 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { CONNECTOR_HOSTS, applyBumps, applyDocBumps, bumpSummary, inGroup, isNewerStable, planBumps } from "./bump-engines-lock.mjs";
+import { CONNECTOR_HOSTS, applyBumps, applyDocBumps, bumpSummary, bumpsFromPlan, inGroup, isNewerStable, parseArgs, planBumps } from "./bump-engines-lock.mjs";
 
 const text = readFileSync(join(import.meta.dirname, "..", "engines.lock.json"), "utf8");
 const lock = JSON.parse(text);
@@ -106,5 +109,67 @@ describe("the pull request body", () => {
     expect(body).toContain("grok (native) 1.0.46");
     expect(CONNECTOR_HOSTS).toEqual(["claude", "codex", "grok"]);
     expect(body).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+// #5699 review 2, point 3: the workflow no longer pushes nor opens a pull
+// request. It hands the proposal over as an artifact (plan.json among it);
+// a developer or an agent moves a checkout's lock with --apply.
+describe("applying a downloaded artifact (--apply)", () => {
+  const claude = lock.engines.find((engine) => engine.id === "claude");
+  const bump = { id: "claude", package: claude.package, from: claude.version, to: "99.0.0", integrity: INTEGRITY };
+
+  it("takes each bump only when it fits the lock in the checkout", () => {
+    expect(bumpsFromPlan(lock, { bumps: [bump] })).toEqual([expect.objectContaining({ id: "claude", from: claude.version, to: "99.0.0", integrity: INTEGRITY })]);
+    const refused = [
+      [{ ...bump, id: "nope" }, /not an engine of this lock/],
+      [{ ...bump, package: "@evil/claude-code" }, /the plan names @evil\/claude-code/],
+      [{ ...bump, from: "0.0.1" }, /download a newer artifact/],
+      [{ ...bump, to: claude.version }, /not a stable release newer/],
+      [{ ...bump, to: "99.0.0-beta.1" }, /not a stable release newer/],
+      [{ ...bump, integrity: "sha1-abc" }, /no sha512 integrity/],
+    ];
+    for (const [entry, why] of refused) expect(() => bumpsFromPlan(lock, { bumps: [entry] })).toThrow(why);
+    expect(() => bumpsFromPlan(lock, { bumps: [bump, bump] })).toThrow(/named twice/);
+    expect(() => bumpsFromPlan(lock, {})).toThrow(/no bumps list/);
+    const grok = lock.engines.find((engine) => engine.id === "grok");
+    expect(() => bumpsFromPlan(lock, { bumps: [{ ...bump, id: "grok", from: grok.version }] })).toThrow(/not an npm engine/);
+  });
+
+  it("writes only the moved lines of the lock and the doc, never the artifact's files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "engines-lock-apply-"));
+    try {
+      const artifact = join(dir, "artifact");
+      mkdirSync(artifact);
+      // the artifact's own lock says something else: it is not what is written
+      writeFileSync(join(artifact, "engines.lock.json"), "{\"tampered\": true}\n");
+      writeFileSync(join(artifact, "plan.json"), JSON.stringify({ group: "hosts", bumps: [bump], refused: [], unchanged: [], manual: [] }));
+      const lockCopy = join(dir, "engines.lock.json");
+      const docCopy = join(dir, "custom-engines.md");
+      writeFileSync(lockCopy, text);
+      const doc = readFileSync(join(import.meta.dirname, "..", "docs", "custom-engines.md"), "utf8");
+      writeFileSync(docCopy, doc);
+      const script = fileURLToPath(new URL("./bump-engines-lock.mjs", import.meta.url));
+      const run = spawnSync(process.execPath, [script, "--apply", artifact, "--lock", lockCopy, "--doc", docCopy, "--summary", join(dir, "pr.md")], { encoding: "utf8" });
+      expect(run.status, run.stderr).toBe(0);
+      expect(readFileSync(lockCopy, "utf8")).toBe(applyBumps(text, bumpsFromPlan(lock, { bumps: [bump] })));
+      expect(readFileSync(docCopy, "utf8")).toBe(applyDocBumps(doc, bumpsFromPlan(lock, { bumps: [bump] })));
+      expect(readFileSync(join(dir, "pr.md"), "utf8")).toContain(`Claude Code (\`${claude.package}\`): ${claude.version} to 99.0.0`);
+      // a plan that does not fit leaves the lock as it is
+      writeFileSync(join(artifact, "plan.json"), JSON.stringify({ bumps: [{ ...bump, from: "0.0.1" }] }));
+      writeFileSync(lockCopy, text);
+      const stale = spawnSync(process.execPath, [script, "--apply", artifact, "--lock", lockCopy, "--doc", docCopy], { encoding: "utf8" });
+      expect(stale.status).toBe(1);
+      expect(stale.stderr).toMatch(/download a newer artifact/);
+      expect(readFileSync(lockCopy, "utf8")).toBe(text);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses --apply with --write or --plan", () => {
+    expect(() => parseArgs(["--apply", "x", "--write"])).toThrow(/neither --write nor --plan/);
+    expect(() => parseArgs(["--apply", "x", "--plan", "p.json"])).toThrow(/neither --write nor --plan/);
+    expect(parseArgs(["--plan", "p.json", "--write"]).plan).toMatch(/p\.json$/);
   });
 });

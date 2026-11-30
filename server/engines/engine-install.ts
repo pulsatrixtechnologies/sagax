@@ -4,11 +4,12 @@
 // driver's own install descriptor and never from a request, npm runs with
 // a fixed argument list, and the binary is found on the engines' PATH
 // afterwards because that directory is registered ahead of everything else.
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall } from "../contracts.ts";
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
+import { writeFileAtomic } from "../atomic.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCache } from "../env-path.ts";
 import { execCli, killCliTree, spawnCli } from "../procs.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -83,8 +84,10 @@ interface InstallOptions {
   path?: string;
   /** Which version of the package npm is asked for: an exact version, a range
    * (`>=2.1.325`) or a tag. By default the version this release of the app
-   * was tested with (`engines.lock.json`, #5699), and npm's `latest` for a
-   * package the lock does not name. */
+   * was tested with (`engines.lock.json`, #5699), the version that ran
+   * before it when that tested version did not take on this machine
+   * (`versionBackHere`), and npm's `latest` for a package the lock does not
+   * name. */
   version?: string;
 }
 
@@ -110,7 +113,10 @@ const running = new Map<string, { spec: string; run: Promise<void> }>();
  * install it undoes. */
 export function installNpmEngine(pkg: string, options: InstallOptions = {}): Promise<void> {
   const key = `${options.baseDir ?? DATA_DIR} ${pkg}`;
-  const spec = npmInstallSpec(pkg, options.version);
+  // Settings' Install names no version: the tested one, unless it did not
+  // take on this machine, then the version that ran before it (#5699 review
+  // 2, point 9: "Install it again here" must not ask for what just failed).
+  const spec = npmInstallSpec(pkg, options.version ?? versionBackHere(pkg, options.baseDir));
   const existing = running.get(key);
   if (existing?.spec === spec) return existing.run;
   const before = existing ? existing.run.catch(() => undefined) : Promise.resolve();
@@ -185,19 +191,30 @@ export interface PreviousCopy {
   discard(): void;
 }
 
+interface PrefixOptions {
+  baseDir?: string;
+  platform?: NodeJS.Platform;
+}
+
+/** Where an update keeps the copy it moved aside: inside the prefix, one
+ * folder per package (`package/` and the commands, under `bin/`). */
+function keptFolderOf(pkg: string, baseDir: string): string {
+  return join(enginesPrefix(baseDir), ".previous", pkg.replace(/[^\w.-]/g, "_"));
+}
+
 /** Moves the installed copy of `pkg` (its package folder and the commands
  * npm wrote for it) aside, inside the prefix, so the next install starts
  * clean and the copy can be put back as it was. Null when there is no copy to
  * keep, or it cannot be moved (Windows holds a running program's files): the
  * update then runs over it, and a way back is a reinstall of its version. */
-export function setAsideNpmEngine(pkg: string, options: { baseDir?: string; platform?: NodeJS.Platform } = {}): PreviousCopy | null {
+export function setAsideNpmEngine(pkg: string, options: PrefixOptions = {}): PreviousCopy | null {
   const baseDir = options.baseDir ?? DATA_DIR;
   const platform = options.platform ?? process.platform;
   const packageDir = npmPackageDir(pkg, baseDir, platform);
   const packageJson = packageJsonOf(packageDir);
   if (!packageJson) return null;
   const binDir = enginesBinDir(baseDir, platform);
-  const kept = join(enginesPrefix(baseDir), ".previous", pkg.replace(/[^\w.-]/g, "_"));
+  const kept = keptFolderOf(pkg, baseDir);
   const keptPackage = join(kept, "package");
   const keptBin = join(kept, "bin");
   const moved: Array<[from: string, to: string]> = [];
@@ -223,17 +240,53 @@ export function setAsideNpmEngine(pkg: string, options: { baseDir?: string; plat
     return null;
   }
   resetPathCache();
-  const version = typeof packageJson.version === "string" ? versionFromLine(packageJson.version) : null;
+  return keptNpmEngine(pkg, { baseDir, platform });
+}
+
+/** The copy an update of `pkg` kept aside and has not settled: the one
+ * `setAsideNpmEngine` just moved, or one left on disk by an update the app was
+ * stopped in the middle of (#5699 review 2, point 1). Null when there is none.
+ * Everything it needs is read back from the disk, so the way back is the same
+ * whether the process that kept it is still running or not. */
+export function keptNpmEngine(pkg: string, options: PrefixOptions = {}): PreviousCopy | null {
+  const baseDir = options.baseDir ?? DATA_DIR;
+  const platform = options.platform ?? process.platform;
+  const kept = keptFolderOf(pkg, baseDir);
+  const keptPackage = join(kept, "package");
+  const keptBin = join(kept, "bin");
+  const keptJson = packageJsonOf(keptPackage);
+  if (!keptJson) {
+    // Nothing that can be put back: an empty or damaged leftover.
+    if (present(kept)) rmSync(kept, { recursive: true, force: true });
+    return null;
+  }
+  const packageDir = npmPackageDir(pkg, baseDir, platform);
+  const binDir = enginesBinDir(baseDir, platform);
+  const version = typeof keptJson.version === "string" ? versionFromLine(keptJson.version) : null;
   return {
     version,
     restore: () => {
-      // What the update left: its package and the commands it wrote, under
-      // the new names as well as the old ones.
-      const names = new Set([...binNamesOf(pkg, packageJson), ...binNamesOf(pkg, packageJsonOf(packageDir))]);
+      let files: string[] = [];
+      try {
+        files = readdirSync(keptBin);
+      } catch {
+        files = [];
+      }
+      // What the update left: its package, the commands it wrote under new
+      // names, and, under the old names, what the kept commands replace. A
+      // command the move never reached (the app stopped halfway through it)
+      // is still the old copy's own, and stays.
+      const keptNames = new Set(binNamesOf(pkg, keptJson));
+      const added = binNamesOf(pkg, packageJsonOf(packageDir)).filter((name) => !keptNames.has(name));
       rmSync(packageDir, { recursive: true, force: true });
-      for (const file of binFilesOf([...names], binDir, platform)) rmSync(file, { force: true });
+      for (const file of binFilesOf(added, binDir, platform)) rmSync(file, { force: true });
       mkdirSync(dirname(packageDir), { recursive: true });
-      for (const [from, to] of moved) renameSync(to, from);
+      renameSync(keptPackage, packageDir);
+      if (files.length) mkdirSync(binDir, { recursive: true });
+      for (const file of files) {
+        rmSync(join(binDir, file), { force: true });
+        renameSync(join(keptBin, file), join(binDir, file));
+      }
       rmSync(kept, { recursive: true, force: true });
       resetPathCache();
     },
@@ -241,6 +294,80 @@ export function setAsideNpmEngine(pkg: string, options: { baseDir?: string; plat
       rmSync(kept, { recursive: true, force: true });
     },
   };
+}
+
+/** The command `bin` of `pkg` in the app's own prefix, when the package is in
+ * place there; null when the copy in place is missing (an update stopped
+ * before npm wrote it back). */
+export function npmEngineCommand(pkg: string, bin: string, options: PrefixOptions = {}): string | null {
+  const baseDir = options.baseDir ?? DATA_DIR;
+  const platform = options.platform ?? process.platform;
+  if (!packageJsonOf(npmPackageDir(pkg, baseDir, platform))) return null;
+  const binDir = enginesBinDir(baseDir, platform);
+  const file = platform === "win32" ? join(binDir, `${bin}.cmd`) : join(binDir, bin);
+  return present(file) ? file : null;
+}
+
+/** What the tested-version pass last tried for one npm engine on this
+ * machine (#5699 review 2, point 6): kept in the data folder, so a tested
+ * version that did not take here is not downloaded, installed and taken back
+ * at every start, and Settings' Install knows not to ask npm for it again. */
+export interface TestedUpdateAttempt {
+  /** The tested version the pass installed. */
+  version: string;
+  /** The version that ran before it. */
+  from: string;
+  /** How it ended: updated, install-failed, restored or restore-failed. */
+  status: string;
+  at: number;
+}
+
+/** The file those attempts live in, beside the app's npm prefix. */
+export function testedUpdateAttemptsFile(baseDir = DATA_DIR): string {
+  return join(baseDir, "tools", "engine-updates.json");
+}
+
+function readAttempts(baseDir: string): Record<string, TestedUpdateAttempt> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(testedUpdateAttemptsFile(baseDir), "utf8"));
+  } catch {
+    return {};
+  }
+  const packages = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as { packages?: unknown }).packages : null;
+  if (!packages || typeof packages !== "object" || Array.isArray(packages)) return {};
+  const out: Record<string, TestedUpdateAttempt> = {};
+  for (const [pkg, value] of Object.entries(packages as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const entry = value as Record<string, unknown>;
+    const version = typeof entry.version === "string" ? versionFromLine(entry.version) : null;
+    const from = typeof entry.from === "string" ? versionFromLine(entry.from) : null;
+    // only what a version line can say ever reaches npm from here
+    if (!version || version !== entry.version || !from || from !== entry.from || typeof entry.status !== "string") continue;
+    out[pkg] = { version, from, status: entry.status, at: typeof entry.at === "number" ? entry.at : 0 };
+  }
+  return out;
+}
+
+/** The pass's last attempt for `pkg` on this machine, null when none. */
+export function testedUpdateAttempt(pkg: string, baseDir = DATA_DIR): TestedUpdateAttempt | null {
+  return readAttempts(baseDir)[pkg] ?? null;
+}
+
+/** Remember the pass's attempt for `pkg`; it replaces the one before. */
+export function recordTestedUpdateAttempt(pkg: string, attempt: TestedUpdateAttempt, baseDir = DATA_DIR): void {
+  const packages = { ...readAttempts(baseDir), [pkg]: attempt };
+  mkdirSync(dirname(testedUpdateAttemptsFile(baseDir)), { recursive: true });
+  writeFileAtomic(testedUpdateAttemptsFile(baseDir), `${JSON.stringify({ packages }, null, 2)}\n`);
+}
+
+/** The tested version did not take on this machine: the version that ran
+ * before it, which is what Settings' Install asks npm for until the lock
+ * moves (#5699 review 2, point 9). Undefined otherwise. */
+export function versionBackHere(pkg: string, baseDir = DATA_DIR): string | undefined {
+  const tested = testedVersionOfPackage(pkg);
+  const attempt = tested ? testedUpdateAttempt(pkg, baseDir) : null;
+  return attempt && attempt.version === tested && attempt.status !== "updated" ? attempt.from : undefined;
 }
 
 async function installOnce(pkg: string, wanted: string, options: InstallOptions): Promise<void> {

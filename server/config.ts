@@ -1954,6 +1954,11 @@ export const PROVIDER_CREDENTIAL_ENV = [
   "DEEPSEEK_API_KEY",
   "CURSOR_API_KEY",
   "CURSOR_AUTH_TOKEN",
+  // #5700: the keys Kiro CLI and Command Code read (kiro-cli 3.6.2's
+  // signed-out stderr, Command Code 1.93.5's COMMAND_CODE_API_KEY_ENV_VAR),
+  // so a key exported for one of them never reaches another engine.
+  "KIRO_API_KEY",
+  "COMMAND_CODE_API_KEY",
 ] as const;
 
 /** Provider keys OpenCode reads from its environment, as it does in a
@@ -2544,6 +2549,9 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     hermes: { driver: "hermesAgent" },
     cline: { driver: "clineAgent" },
     pi: { driver: "piAgent" },
+    vibe: { driver: "vibeAgent" },
+    kiro: { driver: "kiroAgent" },
+    commandCode: { driver: "commandCodeAgent" },
   };
   const CUSTOM_ONLY = {
     qwen: { driver: "qwenAgent" },
@@ -2565,6 +2573,9 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     meta: { driver: "meta" },
     museCode: { driver: "museCode" },
     deepseek: { driver: "deepseekAgent" },
+    vibe: { driver: "vibeAgent" },
+    kiro: { driver: "kiroAgent" },
+    commandCode: { driver: "commandCodeAgent" },
     ...API_KEY_FLEET,
     ...CUSTOM_ONLY,
   } as const;

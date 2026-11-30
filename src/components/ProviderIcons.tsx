@@ -145,6 +145,7 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
     case "claudeAgent":
       return <ClaudeMark size={size} className={className} />;
     case "mistral":
+    case "vibeAgent":
       return <PresetProviderMark preset="mistral" size={size} className={className} />;
     case "meta":
     case "museCode":
@@ -171,6 +172,12 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
       return <PiMark size={size} className={className} />;
     case "copilotAgent":
       return <CopilotMark size={size} className={className} />;
+    // #5700: engines signed in through their own CLI, with no logo here: their
+    // letters, never the key glyph of a pasted key.
+    case "kiroAgent":
+      return <ProviderMonogram label="Kiro" size={size} className={className} />;
+    case "commandCodeAgent":
+      return <ProviderMonogram label="Command Code" size={size} className={className} />;
     default:
       // #2080: a provider with no mark of its own gets its type's generic
       // glyph, never a letter ("o" for an Azure Foundry or a personal
@@ -219,6 +226,7 @@ export function PresetProviderMark({ preset, size = 16, className }: IconProps &
 const OWN_MARK_DRIVERS = new Set([
   "grok", "grokAgent", "claudeAgent", "mistral", "meta", "museCode", "codex", "kimiAgent", "droidAgent", "cursorAgent",
   "antigravityAgent", "opencodeGo", "qwenAgent", "hermesAgent", "deepseekAgent", "piAgent", "copilotAgent",
+  "vibeAgent",
 ]);
 
 /** Whether the instance has a logo of its own (an override or a known driver), not the generic server or key glyph. */

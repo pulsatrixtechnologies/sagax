@@ -50,6 +50,9 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   qwen: "Qwen",
   deepseek: "DeepSeek",
   cline: "Cline",
+  vibe: "Mistral Vibe",
+  kiro: "Kiro",
+  commandcode: "Command Code",
 };
 
 /** Tools whose vendor no key pays (the key table names the rest). */
@@ -61,6 +64,12 @@ const TOOL_VENDOR: Readonly<Record<string, string>> = {
   clineAgent: "cline",
   museCode: "meta",
   meta: "meta",
+  // #5700: a provider of its own, beside the Mistral key, not inside it:
+  // Vibe signs in through its own CLI, so Mistral stays a key a person
+  // pastes in one step, as before.
+  vibeAgent: "vibe",
+  kiroAgent: "kiro",
+  commandCodeAgent: "commandcode",
 };
 
 /** Engines whose rows come from many vendors: each row lands under the

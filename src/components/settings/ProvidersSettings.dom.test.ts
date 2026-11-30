@@ -395,6 +395,35 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     expect(more.textContent).toContain("Azure AI Foundry");
   });
 
+  it("#5700: Mistral stays a key pasted in one step; Mistral Vibe, Kiro and Command Code are sign-ins with their own marks, never the key glyph", async () => {
+    const cli = (instanceId: string, driverKind: string, displayName: string) =>
+      instance(instanceId, driverKind, displayName, { access: "custom", snapshot: { state: "unavailable", authenticated: false, reason: "Not installed." }, models: { default: "", options: [] } });
+    fixture.instances = [
+      cli("vibe", "vibeAgent", "Mistral Vibe"),
+      cli("kiro", "kiroAgent", "Kiro CLI"),
+      cli("commandCode", "commandCodeAgent", "Command Code"),
+    ];
+    await render();
+    await click(host.querySelector("[data-add-provider-open]"));
+    const add = host.querySelector<HTMLElement>("[data-add-provider]")!;
+    const signIn = add.querySelector('[data-add-provider-section="signIn"]')!;
+    expect(add.querySelector('[data-add-provider-section="keys"] [data-add-provider-choice="mistral"]'), "Mistral is still under Paste a key").not.toBeNull();
+    expect(signIn.querySelector('[data-add-provider-choice="mistral"]'), "Vibe does not pull Mistral into the sign-ins").toBeNull();
+    const vibe = signIn.querySelector('[data-add-provider-choice="vibe"]')!;
+    expect(vibe.textContent).toContain("Mistral Vibe");
+    // Mistral's own mark (its orange path), as on the Mistral row
+    expect(vibe.querySelector('[data-provider-logo] path[fill="#FA520F"]')).not.toBeNull();
+    for (const [id, letters] of [["kiro", "KI"], ["commandcode", "CC"]] as const) {
+      const choice = signIn.querySelector(`[data-add-provider-choice="${id}"]`)!;
+      expect(choice.querySelector(`[data-provider-monogram="${letters}"]`), id).not.toBeNull();
+      expect(choice.querySelector('[data-provider-generic="key"]'), id).toBeNull();
+    }
+    // a person with only a Mistral API key: one click, then the key field
+    await click(add.querySelector('[data-add-provider-choice="mistral"]'));
+    expect(host.querySelector("[data-add-provider]")!.getAttribute("data-step")).toBe("personalKey");
+    expect(host.querySelectorAll("[data-add-provider] input[type=password]")).toHaveLength(1);
+  });
+
   it("offers nothing already connected (pure)", () => {
     const list = { groups: [{ id: "mistral" }], toConnect: [], instances: [], organization: true, manageKeys: false, accounts: { view: { keys: [{ provider: "openai", last4: null }], servers: [] } }, piServers: { servers: [] }, local: null };
     const choices = addChoices(list as never, null);

@@ -74,7 +74,8 @@ export const USER_PREFERENCE_KEYS = [
   // absent is on (#1661).
   "sagax.sidebarPeopleApart.v1",
   // Settings > Appearance > Sidebar: the account menu kept open above the name in
-  // the wide foot (src/lib/account-menu-above.ts). "on" | "off"; absent is on (#5016).
+  // the wide foot (src/lib/account-menu-above.ts). "on" | "off"; absent is off
+  // (D-20261117-010).
   "sagax.accountMenuAbove.v1",
   // Settings > Appearance > Sidebar: show the Bot threads section, "on" |
   // "off"; absent is off (src/lib/sidebar-bot-threads.ts, #5239)

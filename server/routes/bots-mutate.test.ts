@@ -4,6 +4,7 @@ import { createBotsMutateRoutes, type BotsMutateRouteDeps } from "./bots-mutate.
 import { PASS, dispatchRoutes, type RouteContext } from "./table.ts";
 import { buildBotPatchProfile } from "./bots-mutate-patch-build-profile.ts";
 import { buildBotPatchAccess } from "./bots-mutate-patch-build-access.ts";
+import { commitBotPatch } from "./bots-mutate-patch-commit.ts";
 import { createBotPatchState, type BotPatchState, type BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { forgetToolKeepInMemory, readToolKeep, setToolAlwaysListed, toolKeepTurn } from "../tools/tool-keep.ts";
 
@@ -136,6 +137,36 @@ describe("bots-mutate routes", () => {
     expect(deps.alwaysAllowStepUpGate).toHaveBeenCalledWith("pr_osprey", "worker", "work", "provider-request", "mcp:read", undefined);
     expect(deps.store.patchTask).toHaveBeenCalledOnce();
     expect(deps.store.patchTask).toHaveBeenCalledWith("worker", "work", { alwaysAllow: ["mcp:read"] });
+  });
+
+  // M-20261129-059 (2026-11-29): a bot moved from This computer to Auto
+  // while its turn waited on the server environment; every turn of the bot was
+  // stopped and ended with no words. Auto keeps this computer: nothing stops.
+  it("leaving This computer for Auto stops no turn; Off or another fixed place stops them with the reason", async () => {
+    const run = async (computer: string | null) => {
+      const interruptAllDirectThreads = vi.fn(async () => undefined);
+      const existing = { ...bot, computer: "local" };
+      const known: Record<string, unknown> = {
+        json: vi.fn(), res: {}, req: { headers: {} }, auth: { kind: "session", scopes: ["client"], session: { id: "s1" } },
+        interruptAllDirectThreads,
+        routines: { activeBotRunForBot: () => null },
+        store: { bot: () => existing, bots: [existing], patchBot: (_id: string, patch: Record<string, unknown>) => ({ ...existing, ...patch }),
+          groups: [], setPrimaryBot: () => [], clearAutoSurfacePins: vi.fn() },
+      };
+      const env = new Proxy(known, { get: (target, key: string) => key in target ? target[key] : vi.fn(() => undefined) });
+      const requested = computer === null ? undefined : computer;
+      const state = {
+        ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray),
+        body: { computer }, patch: { computer: requested }, existingBot: existing, profile: { patch: {} },
+        computerSpecified: true, requestedComputer: requested,
+      } as unknown as BotPatchState;
+      await commitBotPatch(env as unknown as BotsMutateEnv, state);
+      return interruptAllDirectThreads;
+    };
+    expect(await run(null)).not.toHaveBeenCalled();
+    expect(await run("local")).not.toHaveBeenCalled();
+    expect(await run("off")).toHaveBeenCalledWith("osprey", "This turn stopped: the bot's Works on changed from This computer to Off while it ran. Send your message again.");
+    expect(await run("cloud")).toHaveBeenCalledWith("osprey", expect.stringContaining("to the cloud computer"));
   });
 
   it("passes unrelated requests to the next route", async () => {

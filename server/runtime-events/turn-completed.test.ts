@@ -3,6 +3,7 @@ import { openSafetyHold, resetSafetyReviewForTests, safetyHoldOpen } from "../sa
 import { limitKindOf } from "../usage/limit-reset-time.ts";
 import { createLimitTakeovers } from "../usage/limit-takeovers.ts";
 import { handleTurnCompleted } from "./turn-completed.ts";
+import { failedTurnTool } from "../../shared/failed-turn.ts";
 
 /** A host whose every member is a callable no-op returning undefined. */
 function stubHost(): any {
@@ -76,6 +77,7 @@ describe("handleTurnCompleted learned routing", () => {
       addTaskUsage: () => undefined,
       patchTask: () => undefined,
       bot: () => undefined,
+      appendMessage: () => undefined,
     };
     const overrides: Record<string, unknown> = {
       store,
@@ -135,5 +137,73 @@ describe("handleTurnCompleted learned routing", () => {
       // later steps of the handler are not under test
     }
     expect(recorded[0]).toMatchObject({ instanceId: "claude-1", model: "fast", ok: false, limited: "rate_limited", stopped: false });
+  });
+});
+
+// M-20261129-059: a direct turn that ends with nothing in its conversation
+// saying what happened says why in a failed-turn row (the app's error row,
+// await_turn's status failed), never an empty answer.
+describe("handleTurnCompleted and a turn that ended silent", () => {
+  const bot = { id: "bot-1", name: "Ada", modelSelection: { instanceId: "claude", model: "sonnet" } };
+  const person = { role: "user", kind: "text", text: "run the status" };
+
+  function settle(event: Record<string, unknown>, rows: unknown[], extra: Record<string, unknown> = {}) {
+    const appended: Array<{ threadId: string; message: any }> = [];
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const store = {
+      messagesFor: () => rows,
+      markTerminalAssistantMessage: () => undefined,
+      patchMessage: () => undefined,
+      activePath: () => [],
+      suggestTaskLink: () => undefined,
+      taskByThread: () => undefined,
+      addTaskUsage: () => undefined,
+      patchTask: () => undefined,
+      bot: () => undefined,
+      appendMessage: (threadId: string, message: any) => { appended.push({ threadId, message }); return message; },
+    };
+    const overrides: Record<string, unknown> = {
+      store,
+      failedTurnTool,
+      limitKindOf,
+      turnFailureCause: (e: { ok: boolean; stopReason?: string }) => (e.ok ? undefined : e.stopReason),
+      readinessFailureClass: () => ({ kind: "other" }),
+      ...extra,
+    };
+    const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+    const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-silent", turnId: "turn-1", providerInstanceId: "claude", ...event }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    return appended;
+  }
+
+  it("a failed turn whose engine said nothing gets one failed-turn row with the cause", () => {
+    const appended = settle({ ok: false, stopReason: "exit_before_result" }, [person]);
+    expect(appended).toEqual([{ threadId: "t-silent", message: expect.objectContaining({
+      role: "bot", kind: "activity", turnId: "turn-1", tool: expect.objectContaining({ name: "error: claude process exited before replying", ok: false }),
+    }) }]);
+  });
+
+  it("an ok turn that left nothing at all says its engine answered nothing", () => {
+    const appended = settle({ ok: true }, [person]);
+    expect(appended).toHaveLength(1);
+    expect(appended[0]!.message.tool.name).toMatch(/^error: The bot's engine ended this turn without an answer/);
+  });
+
+  it("a turn the server stopped with a cause gets no second row: the stop writes its own", () => {
+    const turnStops = { read: () => ({ turnId: "turn-1", cause: "This turn stopped: the bot's Works on changed from This computer to Off while it ran. Send your message again." }) };
+    expect(settle({ ok: false, stopReason: "exit_before_result" }, [person], { turnStops })).toEqual([]);
+  });
+
+  it("a Stop, a failure already said, and an answer add nothing", () => {
+    expect(settle({ ok: false, stopReason: "interrupted" }, [person])).toEqual([]);
+    expect(settle({ ok: false, stopReason: "exit_before_result" }, [person, { role: "bot", kind: "activity", tool: { ...failedTurnTool("provider refused"), ok: false } }])).toEqual([]);
+    expect(settle({ ok: true }, [person, { role: "bot", kind: "text", text: "Here is the status." }])).toEqual([]);
   });
 });

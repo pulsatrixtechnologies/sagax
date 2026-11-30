@@ -8,14 +8,15 @@ import { api, useStore, type InstanceInfo } from "@/state/store";
 import { useOfferedInstances } from "@/lib/offered-instances";
 import { useMyEngines, type MyEngine } from "@/lib/perspicax-org";
 import { loadLocalModels, saveLocalModels, type LocalModelSettings } from "@/lib/desktop-local-models";
-import { pageProviderRows, providerGroups, providerRows, rowUses, splitProviderRows, visibleProviderRows, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
+import { catalogUses, pageProviderRows, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
 import { useProviderAccounts } from "@/lib/provider-accounts";
 import { useModelsVoiceAccess } from "../EnginesSettings";
 import { engineReady } from "../EngineLibrary";
 import { isApiKeyEngine } from "../EngineSetup";
 import { MAIN_KEY_ROWS, MORE_KEY_ROWS, keyRowForEngine, keyRowName, keyRowSaved } from "./ProviderKeys";
 import { usePiServers, type PiServerRow } from "./PiModelServers";
-import { COMPUTER_PROVIDER_ID, joinUses } from "../../../shared/model-provider";
+import { COMPUTER_PROVIDER_ID } from "../../../shared/model-provider";
+import type { ProviderCatalog } from "../../../shared/provider-catalog";
 import { PI_SERVER_PREFIX, rememberProviderNames } from "./provider-page-id";
 
 export { PI_SERVER_PREFIX, focusProviderLine, providerIdOfPage, providerPageId, useProviderFocus, useProviderName, PROVIDER_PAGE_PREFIX } from "./provider-page-id";
@@ -37,15 +38,14 @@ export function useLocalModels(): { value: LocalModelSettings | null; set: (patc
   return { value, set };
 }
 
-/** This computer as one line: on with its models and what its servers
- * announce besides chat (#5742: « Images · Voix · Écoute »), or off. */
-export function computerRow(local: LocalModelSettings | null): ProviderRow | null {
+/** This computer as one line: on with its models and what the served list
+ * says it does besides chat (#5742), or off. */
+export function computerRow(local: LocalModelSettings | null, catalog: ProviderCatalog | null = null): ProviderRow | null {
   if (!local) return null;
   const models = local.published.reduce((sum, entry) => sum + entry.models.length, 0);
   return {
     id: COMPUTER_PROVIDER_ID, kind: "local", name: "", payer: "computer", keyWhere: "none",
-    state: local.expose ? "connected" : "available", instanceIds: [],
-    brings: [{ models }, ...rowUses(joinUses(local.published.map((entry) => entry.uses)))], manage: true,
+    state: local.expose ? "connected" : "available", instanceIds: [], brings: [{ models }, ...catalogUses({ kind: "local", instanceIds: [] }, catalog)], manage: true,
   };
 }
 
@@ -89,6 +89,13 @@ export function useProviderList(): ProviderList {
   const { value: local, set: setLocal } = useLocalModels();
   const piServers = usePiServers();
   const issuer = org?.org.identity.issuer;
+  // #5742: what each line does is read off the served provider list
+  const [catalog, setCatalog] = useState<ProviderCatalog | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<ProviderCatalog>("/api/me/providers/catalog").then((next) => { if (live) setCatalog(next?.providers ? next : null); }, () => {});
+    return () => { live = false; };
+  }, [state.instances, accounts.view, local?.expose]);
 
   const rows = useMemo(() => providerRows({
     organization,
@@ -107,9 +114,10 @@ export function useProviderList(): ProviderList {
     // this computer is one line of its own (computerRow): its servers are its page's
     local: null,
     keyName: keyRowName,
-  }), [organization, offered, member, mine, state.instances, state.config, keys, accounts.view]);
+    catalog,
+  }), [organization, offered, member, mine, state.instances, state.config, keys, accounts.view, catalog]);
 
-  const computer = computerRow(local);
+  const computer = computerRow(local, catalog);
   const groups = useMemo(() => {
     const list = providerGroups(visibleProviderRows(rows), state.instances);
     const servers = (piServers.servers ?? []).map(piServerGroup);

@@ -33,7 +33,6 @@ import { perspicaxKeysUrl, reloadMyEngines, usePerspicaxOrg, type MyEngine } fro
 import {
   connectionAction,
   connectionLabel,
-  groupUses,
   providerGroupKey,
   type ConnectionAction,
   type ProviderGroup,
@@ -62,7 +61,7 @@ import { BotsLinkAdvanced, BotsLinkSection, botsLinkOnPage, useBotsLink } from "
 import { ProviderModels, activeModelProviders, useModelSwitches } from "./ModelSwitchesSettings";
 import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
-import { accountAddress, accountName, accountRows, usesWords } from "./provider-summary";
+import { accountAddress, accountName, accountRows, modelsAndUses, usesWords } from "./provider-summary";
 import { AccountSwitchRows } from "./AccountSwitchRows";
 import { SignInState, SignInSteps, signInWay, useAccountSignIn } from "./AccountSignIn";
 import {
@@ -103,14 +102,12 @@ export function groupName(group: Pick<ProviderGroup, "kind" | "name">): string {
 }
 
 /** The words of a line: who or what it is, and its state when it is not
- * connected ("Session expired"); a server and this computer say their models
- * and what they announce besides chat (#5742). */
+ * connected ("Session expired"); a server says its models and what it does
+ * besides chat, as the list says it (#5742). */
 export function lineWords(row: ProviderRow, group: ProviderGroup, instances: ProviderList["instances"], underName = true): { label: string; state: string | null } {
   const models = row.brings.find((item): item is { models: number } => typeof item === "object")?.models;
-  const modelsAndUses = (count: number) => [t(count === 1 ? "providers.brings.modelOne" : "providers.brings.models", { count }), usesWords(groupUses([row]))].filter(Boolean).join(" · ");
-  if (row.kind === "local") return { label: row.state === "connected" ? modelsAndUses(models ?? 0) : t("providers.state.available"), state: null };
   const label = row.kind === "server" && models !== undefined && row.state === "connected"
-    ? modelsAndUses(models)
+    ? modelsAndUses([row], "server")
     : row.kind === "key" ? t("providers.line.key") : connectionLabel(row, group, instances);
   const state = row.state === "connected" ? null : t(STATE_KEY[row.state]);
   // never the provider's name again under itself: its state says it instead
@@ -297,9 +294,9 @@ function ConnectionAdvanced({ row, list, speakers }: { row: ProviderRow; list: P
   );
   const engineFolds = !row.accountServer && instances.some((instance) => !(list.member && list.mine?.some((engine) => engine.instanceId === instance.instanceId)) && !instance.readOnly);
   const title = instances.length ? instances.map((instance) => instance.displayName).join(", ") : row.name;
-  // what an account or a key does besides chat (images, voice), said once
-  // here; a server's and this computer's line says it already (#5742)
-  const brings = row.kind === "account" || row.kind === "key" ? usesWords(groupUses([row])) : "";
+  // what an account or a key does besides chat (#5742), said once here; a
+  // server's line says it already
+  const brings = row.kind === "account" || row.kind === "key" ? usesWords([row]) : "";
   return (
     <div data-provider-advanced={row.id} className="flex min-w-0 flex-col gap-2 px-3.5 py-2.5 [&_[data-engine-card-bare]>*:first-child]:mt-0">
       <span className="text-[12px] font-medium text-ink">{title}</span>

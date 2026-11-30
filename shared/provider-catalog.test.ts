@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { locateSelection } from "./harness-choices.ts";
-import { providerCatalog, providersFor, type CatalogInstance } from "./provider-catalog.ts";
+import { PROVIDER_USES, providerCatalog, providersFor, type CatalogInstance, type ProviderUse } from "./provider-catalog.ts";
 
 const instance = (fields: Partial<CatalogInstance> & Pick<CatalogInstance, "instanceId" | "driverKind">, models: string[] = []): CatalogInstance => ({
   displayName: fields.instanceId,
@@ -173,8 +173,8 @@ describe("the accounts that offer each model", () => {
 // #5742 (M-20261130-015): the one list says what each provider does
 describe("what each provider does (uses)", () => {
   const announced = { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] };
-  const server = (models: string[], uses?: CatalogInstance["models"]["uses"]): CatalogInstance => ({
-    ...instance({ instanceId: "personal-1", driverKind: "openai-compat", access: "api", displayName: "Demo lab", providerAccount: { provider: "compat:lab", serverId: "lab" } }, models),
+  const server = (models: string[], uses?: CatalogInstance["models"]["uses"], fields: Partial<CatalogInstance> = { providerAccount: { provider: "compat:lab", serverId: "lab" } }): CatalogInstance => ({
+    ...instance({ instanceId: "personal-1", driverKind: "openai-compat", access: "api", displayName: "Demo lab", ...fields }, models),
     ...(uses ? { models: { options: models.map((id) => ({ id, label: id })), uses } } : {}),
   });
   const base: CatalogInstance[] = [
@@ -185,20 +185,37 @@ describe("what each provider does (uses)", () => {
     instance({ instanceId: "grok", driverKind: "grokAgent", access: "subscription", displayName: "Grok" }, ["grok-5"]),
   ];
   const usesOf = (catalog: ReturnType<typeof providerCatalog>) => Object.fromEntries(catalog.providers.map((provider) => [provider.id, provider.uses]));
+  const all = ["chat", "images", "speech", "transcription", "call"];
+
+  it("matches the server's voice and image adapters, way by way (a sign-in, a key)", async () => {
+    const { VOICE_TTS_PROVIDERS, VOICE_STT_PROVIDERS } = await import("./voice-providers.ts");
+    const { IMAGE_PROVIDERS } = await import("../server/media/chat-image.ts");
+    const doing = (way: "account" | "key", use: ProviderUse) => Object.keys(PROVIDER_USES).filter((vendor) => PROVIDER_USES[vendor]![way]?.includes(use)).sort();
+    // the servers (Chatterbox, the custom image API) and the system's voices are no vendor's key
+    const vendors = (list: readonly string[]) => list.filter((id) => !["chatterbox", "custom", "system"].includes(id)).sort();
+    expect(doing("key", "images")).toEqual(vendors(IMAGE_PROVIDERS));
+    expect(doing("key", "speech")).toEqual(vendors(VOICE_TTS_PROVIDERS));
+    expect(doing("key", "transcription")).toEqual(vendors(VOICE_STT_PROVIDERS));
+    // a sign-in: the Grok account makes images, speaks and hears (chat-image xaiAccountImage, voice grokAccount)
+    for (const use of ["images", "speech", "transcription"] as const) expect(doing("account", use)).toEqual(["xai"]);
+    // calls: xAI alone, by its sign-in and its key, until the calls lot
+    expect(doing("account", "call")).toEqual(["xai"]);
+    expect(doing("key", "call")).toEqual(["xai"]);
+  });
 
   it("adds only `uses` when nothing is announced: the same providers, connections and models an older client reads", () => {
     const catalog = providerCatalog({ instances: [...base, server(["qwen3"])], place: "solo" });
     expect(usesOf(catalog)).toEqual({
       anthropic: ["chat"],
-      // a ChatGPT plan and a Codex sign-in only chat; the OpenAI key does everything
-      openai: ["chat", "images", "speech", "transcription", "call"],
-      xai: ["chat", "images", "speech", "transcription", "call"],
+      // a ChatGPT plan and a Codex sign-in only chat; the OpenAI key makes images, speaks and hears
+      openai: ["chat", "images", "speech", "transcription"],
+      xai: all,
       // a server that announces nothing chats, as before
       "server:lab": ["chat"],
       computer: ["chat"],
     });
     expect(catalog.providers.find((provider) => provider.id === "openai")!.connections.map((connection) => [connection.instanceId, connection.uses])).toEqual([
-      ["codex", ["chat"]], ["chatgpt", ["chat"]], ["openai", ["chat", "images", "speech", "transcription", "call"]],
+      ["codex", ["chat"]], ["chatgpt", ["chat"]], ["openai", ["chat", "images", "speech", "transcription"]],
     ]);
     // without `uses`, every object has exactly the fields it had before #5742
     const older = JSON.parse(JSON.stringify(catalog, (key, value: unknown) => (key === "uses" ? undefined : value))) as typeof catalog;
@@ -212,7 +229,8 @@ describe("what each provider does (uses)", () => {
   it("reads a demo server's images, voice and listening from what it announces, its chat model alone a model", () => {
     const catalog = providerCatalog({ instances: [server(["demo-flash"], announced)], place: "organization" });
     const lab = catalog.providers.find((provider) => provider.id === "server:lab")!;
-    expect(lab.uses).toEqual(["chat", "images", "speech", "transcription", "call"]);
+    // a server announces no call: calls are xAI's alone until the calls lot
+    expect(lab.uses).toEqual(["chat", "images", "speech", "transcription"]);
     expect(lab.connections[0]!.uses).toEqual(lab.uses);
     expect(lab.models.map((model) => model.id)).toEqual(["demo-flash"]);
   });
@@ -220,26 +238,64 @@ describe("what each provider does (uses)", () => {
   it("lists a provider with no chat model in no model menu: it has no model, it makes images", () => {
     const catalog = providerCatalog({ instances: [server([], { images: ["demo-image"] })], place: "solo" });
     const lab = catalog.providers.find((provider) => provider.id === "server:lab")!;
-    expect(lab).toMatchObject({ uses: ["images"], models: [] });
+    expect(lab).toMatchObject({ uses: ["images"], models: [], state: "connected" });
     expect(locateSelection(catalog, { instanceId: "personal-1", model: "demo-image" })).toBeNull();
     expect(providersFor(catalog, "chat")).toEqual([]);
     expect(providersFor(catalog, "images").map((provider) => provider.id)).toEqual(["server:lab"]);
   });
 
-  it("says what this computer announces, even with no chat model, and lets the person's voice keys in", () => {
-    const computer = ["chat", "images", "speech", "transcription", "call"] as const;
-    const withComputer = providerCatalog({ instances: base, place: "organization", computer: [...computer], keys: ["elevenlabs", "fish", "anthropic", "openai"] });
-    expect(withComputer.providers.find((provider) => provider.id === "computer")!.uses).toEqual([...computer]);
-    // ElevenLabs and Fish enter by the person's key; a key no table names (Claude) adds nothing; OpenAI keeps its one key
-    expect(withComputer.providers.find((provider) => provider.id === "elevenlabs")).toMatchObject({ kind: "key", state: "connected", models: [], uses: ["speech", "call"] });
-    expect(withComputer.providers.find((provider) => provider.id === "fish")).toMatchObject({ kind: "key", models: [], uses: ["speech"] });
-    expect(withComputer.providers.find((provider) => provider.id === "anthropic")!.connections).toHaveLength(1);
-    expect(withComputer.providers.find((provider) => provider.id === "openai")!.connections.filter((connection) => connection.kind === "key")).toHaveLength(1);
-    // in the list's order, voice vendors after the accounts and the computer last
-    expect(providersFor(withComputer, "speech").map((provider) => provider.id)).toEqual(["openai", "xai", "elevenlabs", "fish", "computer"]);
-    expect(providersFor(withComputer, "transcription").map((provider) => provider.id)).toEqual(["openai", "xai", "computer"]);
+  it("says what a connected computer announces, even with no chat model; a closed one is no provider", () => {
+    const withComputer = providerCatalog({ instances: base, place: "organization", computer: announced });
+    expect(withComputer.providers.find((provider) => provider.id === "computer")!.uses).toEqual(["chat", "images", "speech", "transcription"]);
     // an image-only computer: listed with no model
-    const imagesOnly = providerCatalog({ instances: [base[0]!], place: "organization", computer: ["images"] });
+    const imagesOnly = providerCatalog({ instances: [base[0]!], place: "organization", computer: { images: ["demo-image"] } });
     expect(imagesOnly.providers.find((provider) => provider.id === "computer")).toMatchObject({ kind: "computer", models: [], uses: ["images"] });
+    // closed (the server passes null): no provider of anything
+    const closed = providerCatalog({ instances: [base[0]!], place: "organization", computer: null });
+    expect(closed.providers.some((provider) => provider.id === "computer")).toBe(false);
+    for (const use of ["images", "speech", "transcription"] as const) expect(providersFor(closed, use)).toEqual([]);
+  });
+
+  it("lets the person's own keys in for what they do besides chat, never as a model connection", () => {
+    const catalog = providerCatalog({ instances: base, place: "organization", keys: ["elevenlabs", "fish", "anthropic", "openai"] });
+    // ElevenLabs and Fish enter by the person's key; a key no table names (Claude) adds nothing; OpenAI keeps its one key
+    expect(catalog.providers.find((provider) => provider.id === "elevenlabs")).toMatchObject({ kind: "key", state: "connected", models: [], uses: ["speech"] });
+    expect(catalog.providers.find((provider) => provider.id === "fish")).toMatchObject({ kind: "key", models: [], uses: ["speech"] });
+    expect(catalog.providers.find((provider) => provider.id === "anthropic")!.connections).toHaveLength(1);
+    expect(catalog.providers.find((provider) => provider.id === "openai")!.connections.filter((connection) => connection.kind === "key")).toHaveLength(1);
+    // in the list's order, voice vendors after the accounts
+    expect(providersFor(catalog, "speech").map((provider) => provider.id)).toEqual(["openai", "xai", "elevenlabs", "fish"]);
+    expect(providersFor(catalog, "call").map((provider) => provider.id)).toEqual(["xai"]);
+  });
+
+  it("an OpenAI key beside a signed-out Codex alone: the provider stays signed out, the key runs no model", () => {
+    const codex = instance({ instanceId: "codex", driverKind: "codex", access: "subscription", displayName: "Codex", snapshot: { state: "available", authenticated: false } }, ["gpt-6"]);
+    const openai = providerCatalog({ instances: [codex], place: "organization", keys: ["openai"] }).providers.find((provider) => provider.id === "openai")!;
+    expect(openai.state).toBe("signedOut");
+    expect(openai.connections.map((connection) => [connection.kind, connection.instanceId, connection.uses])).toEqual([
+      ["account", "codex", ["chat"]],
+      ["key", undefined, ["images", "speech", "transcription"]],
+    ]);
+    expect(openai.uses).toEqual(["chat", "images", "speech", "transcription"]);
+  });
+
+  it("what the organization pays for says nothing beyond chat until the admin gives its means to members (M-20261128-333)", () => {
+    const orgKey = instance({ instanceId: "grok-api", driverKind: "grokAgent", access: "api", displayName: "Grok key" }, ["grok-5"]);
+    const orgServer = server(["demo-flash"], announced, { instanceId: "compat-lab" });
+    const ownServer = { ...server(["demo-flash"], announced), instanceId: "personal-2" };
+    const uses = (orgMeansForMembers: boolean, keys: string[] = []) => {
+      const catalog = providerCatalog({ instances: [orgKey, orgServer, ownServer], place: "organization", keys, orgMeansForMembers });
+      return Object.fromEntries(catalog.providers.flatMap((provider) => provider.connections.map((connection) => [connection.instanceId, connection.uses])));
+    };
+    // off: the organization's xAI key and its server chat only; the person's own server says all it does
+    expect(uses(false)).toEqual({ "grok-api": ["chat"], "compat-lab": ["chat"], "personal-2": ["chat", "images", "speech", "transcription"] });
+    // given: the organization's means say what they do
+    expect(uses(true)).toEqual({ "grok-api": all, "compat-lab": ["chat", "images", "speech", "transcription"], "personal-2": ["chat", "images", "speech", "transcription"] });
+    // the person's own xAI key pays their turns: never the organization's
+    expect(uses(false, ["xai"])["grok-api"]).toEqual(all);
+    // a solo server has no organization to ask
+    expect(providerCatalog({ instances: [orgKey], place: "solo" }).providers[0]!.uses).toEqual(all);
+    // the person's own sign-in is theirs
+    expect(providerCatalog({ instances: base, place: "organization" }).providers.find((provider) => provider.id === "xai")!.uses).toEqual(all);
   });
 });

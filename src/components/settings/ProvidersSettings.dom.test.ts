@@ -14,6 +14,8 @@ import type { InstanceInfo } from "@/state/store";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { setLocale } from "@/lib/i18n";
 import { XAI_GROUP_LABEL } from "../../../shared/model-provider";
+import { providerCatalog, type CatalogInstance } from "../../../shared/provider-catalog";
+import type { AnnouncedModels } from "../../../shared/local-model-engines";
 import { createMemberInstanceView } from "../../../server/index-leaves/memberInstanceView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,6 +36,9 @@ const fixture = vi.hoisted(() => ({
   contextByProvider: {} as Record<string, number>,
   /** 2026-11-18: where each bot on an account goes (GET .../moves) */
   moves: { moves: [], noEngine: false } as { moves: Array<{ botId: string; name: string; via: string; engine?: string }>; defaultModel?: { via: string; engine?: string }; noEngine: boolean },
+  /** #5742: what the server's own list is given beside the fixture's engines and keys */
+  computer: null as null | AnnouncedModels,
+  orgMeansForMembers: false,
 }));
 
 const answers = (path: string, init?: RequestInit): unknown => {
@@ -66,6 +71,10 @@ const answers = (path: string, init?: RequestInit): unknown => {
     return { keys: fixture.keys, servers: [] };
   }
   if (path === "/api/me/local-models") return fixture.local;
+  // #5742: the served provider list, built as the server builds it
+  if (path === "/api/me/providers/catalog") {
+    return providerCatalog({ instances: fixture.instances as unknown as CatalogInstance[], place: fixture.org ? "organization" : "solo", keys: fixture.keys.map((key) => key.provider), computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers });
+  }
   if (path === "/api/me/pi-model-servers") return { servers: fixture.piServers };
   if (path.startsWith("/api/me/pi-model-servers/")) return {};
   if (path.startsWith("/api/me/providers/")) return { keys: [], servers: [] };
@@ -158,6 +167,8 @@ beforeEach(() => {
   fixture.answer = null;
   fixture.contextByProvider = {};
   fixture.moves = { moves: [], noEngine: false };
+  fixture.computer = null;
+  fixture.orgMeansForMembers = false;
   forgetContextDefaults();
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   host = document.createElement("div");
@@ -337,12 +348,40 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(server.textContent).not.toContain("127.0.0.1");
   });
 
-  it("says what this computer offers besides its models, never calls yet (#5742)", async () => {
-    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:8000/v1" }],
-      published: [{ id: "e1", label: "", models: ["demo-flash"], uses: ["chat", "images", "speech", "transcription", "call"] }], probes: [] };
+  it("says what this computer does besides its models as the served list says it, nothing it does not say (#5742)", async () => {
+    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:8000/v1" }], published: [{ id: "e1", label: "", models: ["demo-flash"] }], probes: [] };
+    fixture.computer = { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] };
     await render();
-    const computer = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
-    expect(computer.querySelector("[data-provider-summary]")!.textContent).toBe("1 model on this computer · Images · Voice · Listening");
+    const summary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;
+    expect(summary()).toBe("1 model on this computer · Images · Voice · Listening");
+    // closed: the served list says nothing of it, the line its models alone
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.computer = null;
+    await render();
+    expect(summary()).toBe("1 model on this computer");
+  });
+
+  it("says a server with no chat model in the same words on the list and on its page (#5742)", async () => {
+    fixture.config = { ...fixture.config, openaiCompatServers: [{ instanceId: "compat-lab", name: "Demo lab", url: "https://lab.example.test/v1", configured: true }] };
+    const models = { default: "", options: [], uses: { images: ["demo-image"] } };
+    fixture.instances = [instance("compat-lab", "openai-compat", "Demo lab", { models })];
+    await render();
+    expect(host.querySelector('[data-provider="server:compat-lab"] [data-provider-summary]')!.textContent).toBe("Images");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await page("server:compat-lab");
+    const line = host.querySelector('[data-provider-line="server:compat-lab"]')!.textContent;
+    expect(line).toContain("Images");
+    expect(line, "never \"0 models · Images\" on its page").not.toContain("model");
+  });
+
+  it("says in a sign-in's Advanced what it does besides chat, read off the served list (#5742)", async () => {
+    fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+    await page("xai");
+    await click(host.querySelector('[data-settings-card="providers.page.advanced.xai"] button[aria-expanded]'));
+    expect(host.querySelector('[data-provider-advanced="account:grok"] [data-provider-brings]')!.textContent).toBe("Images · Voice · Listening · Calls");
+    expect(vi.mocked(apiMock).mock.calls.some(([path]) => path === "/api/me/providers/catalog")).toBe(true);
   });
 });
 

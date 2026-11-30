@@ -2,7 +2,8 @@ import type { PersonalProviderServer } from "../../shared/provider-accounts.ts";
 import { PERSONAL_VOICE_KEY_PROVIDERS, isPersonalVoiceKeyProvider } from "../../shared/person-voice-keys.ts";
 import { ProviderAccountsError, type ProviderAccountOwner, type ProviderAccounts } from "../engines/provider-accounts.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { providerCatalog, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog, type ProviderUse } from "../../shared/provider-catalog.ts";
+import { providerCatalog, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog.ts";
+import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { azureOpenAIEndpoint } from "../../shared/azure-openai.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -77,7 +78,8 @@ export function createProviderAccountsRoutes(deps: {
   };
 }
 
-/** What GET /api/me/providers/catalog reads (#4329). */
+/** What GET /api/me/providers/catalog reads (#4329), for its route and for
+ * the "Runs with" resolver (lot 5). */
 export interface ProviderCatalogDeps {
   /** GET /api/instances rows (InstanceInfo), read as CatalogInstance. */
   instances(auth: RequestAuth): Promise<readonly unknown[]>;
@@ -89,9 +91,12 @@ export interface ProviderCatalogDeps {
    * sign-in of an account is connected (the instance's own state is the
    * server's). Undefined: the instances' own state. */
   accountConnected?(auth: RequestAuth): ((instanceId: string) => boolean | undefined) | undefined;
-  /** #5742: what this caller's own computer announces (DesktopLocalModels
-   * read().published[].uses, already in memory), or null for none. */
-  computer?(auth: RequestAuth): readonly ProviderUse[] | null;
+  /** #5742: what this caller's own computer announces besides chat, null
+   * while it is not connected (DesktopLocalModels.announced). */
+  computer?(auth: RequestAuth): AnnouncedModels | null;
+  /** #5742: the voice's grant (VoiceModeDeps.orgMeansForMembers): the
+   * organization's means serve a member beyond chat. */
+  orgMeansForMembers?(): boolean;
 }
 
 /** One list by provider for this caller, for the phone, for bots and for
@@ -99,7 +104,6 @@ export interface ProviderCatalogDeps {
  * the person's accounts, never an address. `owner` undefined is solo. */
 export async function providerCatalogFor(catalog: ProviderCatalogDeps, accounts: ProviderAccounts, owner: ProviderAccountOwner | undefined, auth: RequestAuth): Promise<ProviderCatalog> {
   const [instances, view] = await Promise.all([catalog.instances(auth), accounts.list(owner).catch(() => null)]);
-  const computer = catalog.computer?.(auth);
   return providerCatalog({
     instances: instances as readonly CatalogInstance[], place: owner ? "organization" : "solo",
     servers: view?.servers.map((server) => ({
@@ -109,9 +113,10 @@ export async function providerCatalogFor(catalog: ProviderCatalogDeps, accounts:
     azureInstances: azureAddressInstances(catalog.instanceConfigs?.() ?? {}),
     botsLink: catalog.botsLink?.(auth) ?? null,
     accountConnected: catalog.accountConnected?.(auth),
-    // #5742: what the person's keys and computer do, from what is in memory
+    // #5742: what the person's keys and computer do, and who pays
     keys: view?.keys.map((key) => key.provider) ?? [],
-    ...(computer ? { computer } : {}),
+    computer: catalog.computer?.(auth) ?? null,
+    orgMeansForMembers: catalog.orgMeansForMembers?.() === true,
   });
 }
 

@@ -1,3 +1,5 @@
+import { providerCatalog, type CatalogInstance } from "../../shared/provider-catalog";
+
 /** The stand-in /api of the Settings gallery (src/gallery/settings-pages.tsx),
  * also rendered by the one-card-level guard (#2175,
  * src/components/SettingsModal.oneCardLevel.dom.test.ts) so a page is checked
@@ -188,10 +190,9 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     },
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
     "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
-    // &computer=media (#5742 lot 3): this computer announces a chat, an image
-    // and a voice model; the server lists the chat one and says what they do
+    // &computer=media (#5742 lot 3): this computer announces a chat, an image and a voice model
     "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "omlx", baseUrl: "http://127.0.0.1:8000/v1", label: "Local server" }], published: [params.get("computer") === "media"
-      ? { id: "omlx", label: "Local server", models: ["demo-flash"], uses: ["chat", "images", "speech", "transcription", "call"], details: {
+      ? { id: "omlx", label: "Local server", models: ["demo-flash"], details: {
         "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
         "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
         "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
@@ -277,6 +278,12 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
   };
   const accounts = params.get("accounts");
   if (accounts) Object.assign(API, accountScenes(accounts, API["/api/config"] as Record<string, unknown>, params.get("member") ? "member" : "admin"));
+  // #5742: the served provider list, as the server builds it from the data above
+  API["/api/me/providers/catalog"] = providerCatalog({
+    instances: (API["/api/instances"] as { instances: CatalogInstance[] }).instances, place: params.get("org") ? "organization" : "solo",
+    keys: (API["/api/me/providers"] as { keys: Array<{ provider: string }> }).keys.map((key) => key.provider),
+    computer: params.get("computer") === "media" ? { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] } : null,
+  });
   return API;
 }
 

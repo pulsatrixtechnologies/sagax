@@ -64,22 +64,29 @@ connected (`accountConnected`). The phone ports the rule
 
 The same list says what each provider and connection does (#5742, `uses`:
 `chat`, `images`, `speech`, `transcription`, `call`; `ProviderUse` in
-`shared/model-provider.ts`). A vendor announces nothing, so one table beside
-`VENDOR_LABEL` says it by the way in (`PROVIDER_USES`: the xAI sign-in and
-key, the OpenAI key, ElevenLabs, Fish, the system's voices; a ChatGPT plan or
-any vendor left out only chats). A server announces its models' uses in
-`capabilities` on `/v1/models`: the OpenAI-protocol driver keeps the
-non-chat ids in `ModelCatalog.uses` (never in `options`), and the computer's
-`GET /api/me/local-models` gives `published[].uses` from the details the
-desktop sends. A server that announces both speech and transcription takes
-calls. ElevenLabs and Fish enter the catalog by the person's own key;
+`shared/provider-catalog.ts`). A vendor announces nothing, so one table there
+says it by the way in (`PROVIDER_USES`: the xAI sign-in and key, the OpenAI
+key, ElevenLabs, Fish; a ChatGPT plan or any vendor left out only chats;
+calls are xAI's alone until the calls lot). A server announces its models'
+uses in `capabilities` on `/v1/models`: the OpenAI-protocol driver keeps the
+non-chat ids in `ModelCatalog.uses` (never in `options`), and the person's
+computer gives the same from the details its desktop sends
+(`DesktopLocalModels.announced`), only while it is connected: a closed
+computer is a provider of nothing. A key of the person's that no engine reads
+(ElevenLabs, Fish, an OpenAI key with no OpenAI key engine) is a connection
+of its vendor that runs no model, so it never makes the vendor connected.
+What the organization pays for (its key, its own servers) says nothing beyond
+chat until the admin gives the organization's means to members, the voice's
+own grant (`orgMeansForMembers`, M-20261128-333, D-20261130-023).
 `providersFor(catalog, use)` reads the providers of one use in the list's
-order. Settings > Providers says it on the line of this computer and of a
-server ("1 model on this computer · Images · Voice · Listening") and in a
-key's or a sign-in's Advanced. `uses` is one more field: an older client
-reads past it. Tests: `shared/provider-catalog.test.ts`,
-`shared/model-provider.test.ts` (the table against the voice and image
-adapters), `src/lib/provider-rows.test.ts`.
+order, which is not an order to try them in. Settings > Providers reads
+these `uses` off the served list (`GET /api/me/providers/catalog`,
+`catalogUses` in `src/lib/provider-rows.ts`), never works them out again: the
+line of this computer and of a server ("1 model on this computer · Images ·
+Voice · Listening"), and a key's or a sign-in's Advanced. `uses` is one more
+field: an older client reads past it. Tests: `shared/provider-catalog.test.ts`
+(the table against the voice and image adapters, way by way),
+`src/lib/provider-rows.test.ts`, `server/routes/provider-accounts.test.ts`.
 
 A read that cannot be made (an access token past its life, which Claude Code
 renews on its next turn; no network; a restart) serves the list that account

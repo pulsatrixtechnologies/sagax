@@ -11,7 +11,6 @@ import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import type { ModelListIssue } from "../../../shared/azure-openai";
-import type { AnnouncedModels } from "../../../shared/local-model-engines";
 import type { TurnDigest } from "../../../shared/digest";
 import type { MessageReaction } from "../../../shared/reactions";
 import type { AutoModelRecord } from "../../../shared/auto-model";
@@ -1208,9 +1207,7 @@ export interface InstanceInfo {
     /** #3085: a pi row the person's (or the organization's) key pays for. */
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */
-    effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel }>;
-    /** #5742: what a server announces besides chat, ids by use (never in `options`). */
-    uses?: AnnouncedModels };
+    effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel }> };
   capabilities?: {
     computerMcp?: boolean;
     agentsMcp?: boolean;

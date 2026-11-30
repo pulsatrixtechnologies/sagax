@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { instanceConfigs, type AppConfig } from "../server/config.ts";
 import {
-  announcedUses,
   canonicalModelId,
   COMPUTER_PROVIDER_ID,
-  PROVIDER_USES,
   providerOfInstance,
   providerOfModel,
   splitEngine,
   vendorOfDriver,
-  vendorUses,
   XAI_GROUP_LABEL,
-  type ProviderUse,
 } from "./model-provider.ts";
 
 const defaultMap = () => Object.entries(instanceConfigs({} as AppConfig)).map(([instanceId, entry]) => ({
@@ -101,30 +97,5 @@ describe("one provider per instance (#4329)", () => {
     expect(vendorOfDriver("antigravityAgent")).toBe("google");
     expect(vendorOfDriver("piAgent")).toBeUndefined();
     expect(vendorOfDriver("openai-compat")).toBeUndefined();
-  });
-});
-
-// #5742: what a vendor does is said once (PROVIDER_USES), and matches the
-// voice and image adapters the server has; the servers (Chatterbox, the
-// custom image API) are servers of the list, not vendors.
-describe("what each vendor does (PROVIDER_USES)", () => {
-  it("matches the server's voice and image adapters", async () => {
-    const { VOICE_TTS_PROVIDERS, VOICE_STT_PROVIDERS } = await import("./voice-providers.ts");
-    const { IMAGE_PROVIDERS } = await import("../server/media/chat-image.ts");
-    const servers = new Set(["chatterbox", "custom"]);
-    const doing = (use: ProviderUse) => Object.keys(PROVIDER_USES).filter((vendor) => Object.values(PROVIDER_USES[vendor]!).some((uses) => uses?.includes(use))).sort();
-    expect(doing("speech")).toEqual(VOICE_TTS_PROVIDERS.filter((id) => !servers.has(id)).sort());
-    expect(doing("transcription")).toEqual([...VOICE_STT_PROVIDERS].sort());
-    expect(doing("images")).toEqual(IMAGE_PROVIDERS.filter((id) => !servers.has(id)).sort());
-    // calls: the decided list (D-20261130-012), the system's voices never
-    expect(doing("call")).toEqual(["elevenlabs", "openai", "xai"]);
-  });
-
-  it("a vendor or a way the table leaves out only chats; a server takes calls when it speaks and hears", () => {
-    expect(vendorUses("openai", "account")).toEqual(["chat"]);
-    expect(vendorUses("anthropic", "key")).toEqual(["chat"]);
-    expect(vendorUses("xai", "account")).toEqual(["chat", "images", "speech", "transcription", "call"]);
-    expect(announcedUses(["speech"], false)).toEqual(["speech"]);
-    expect(announcedUses(["transcription", "images", "speech"], true)).toEqual(["chat", "images", "speech", "transcription", "call"]);
   });
 });

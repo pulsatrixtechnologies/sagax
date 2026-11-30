@@ -12,7 +12,6 @@
 // - a server added by address is a provider under the name the person gave it;
 // - a `host::model` row is "This computer".
 import { keyProvidersOfDriver } from "./harness-matrix.ts";
-import type { LocalModelUse } from "./local-model-engines.ts";
 import { isModelServerProvider } from "./model-server-option.ts";
 import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
 
@@ -55,51 +54,6 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   kiro: "Kiro",
   commandcode: "Command Code",
 };
-
-/** What a provider does (#5742, M-20261130-015): what a local server
- * announces per model (shared/local-model-engines.ts), plus calls. */
-export type ProviderUse = LocalModelUse | "call";
-
-/** Every use, in the order the list says them. */
-const USE_ORDER: readonly ProviderUse[] = ["chat", "images", "speech", "transcription", "call"];
-
-/** How a vendor is connected: its sign-in, its key, or built in (the
- * system's own voices). */
-export type ProviderWay = "account" | "key" | "builtIn";
-
-/** What a vendor does, by the way it is connected, since a vendor announces
- * nothing. A vendor or a way left out only chats (the ChatGPT plan, Claude).
- * Calls are the decided list (D-20261130-012); the rest is held equal to the
- * server's voice and image adapters by a test (shared/model-provider.test.ts). */
-export const PROVIDER_USES: Readonly<Record<string, Partial<Record<ProviderWay, readonly ProviderUse[]>>>> = {
-  xai: { account: USE_ORDER, key: USE_ORDER },
-  openai: { key: USE_ORDER },
-  // ElevenLabs does not hear: its calls take the ears of the Listening choice
-  elevenlabs: { key: ["speech", "call"] },
-  fish: { key: ["speech"] },
-  system: { builtIn: ["speech"] },
-};
-
-/** What a vendor does through one way in (PROVIDER_USES). */
-export function vendorUses(vendor: string, way: ProviderWay): ProviderUse[] {
-  return [...(PROVIDER_USES[vendor]?.[way] ?? ["chat"])];
-}
-
-/** What a server or this computer announces, in the list's order: it chats
- * when `chat` says so, and takes calls when it both speaks and hears. */
-export function announcedUses(announced: Iterable<string>, chat: boolean): ProviderUse[] {
-  const uses = new Set<string>(announced);
-  if (chat) uses.add("chat");
-  if (uses.has("speech") && uses.has("transcription")) uses.add("call");
-  return USE_ORDER.filter((use) => uses.has(use));
-}
-
-/** Several lists of uses as one, in the list's order. */
-export function joinUses(lists: Iterable<readonly ProviderUse[] | undefined>): ProviderUse[] {
-  const uses = new Set<ProviderUse>();
-  for (const list of lists) for (const use of list ?? []) uses.add(use);
-  return USE_ORDER.filter((use) => uses.has(use));
-}
 
 /** Tools whose vendor no key pays (the key table names the rest). */
 const TOOL_VENDOR: Readonly<Record<string, string>> = {

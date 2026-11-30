@@ -9,8 +9,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
-import { chatCapable, localModelLabels, localModelUnavailable, localModelUses, withServerHints } from "../../shared/local-model-engines.ts";
-import { announcedUses, type ProviderUse } from "../../shared/model-provider.ts";
+import { announcedModels, chatCapable, localModelLabels, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { personForDesktopGrant } from "./desktop-model-grant.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge.ts";
@@ -81,9 +80,7 @@ export interface DesktopLocalModelView {
   share: boolean;
   shareWith: LocalModelRecipients;
   endpoints: LoopbackEndpoint[];
-  /** `models`: its chat models; `uses` (#5742): what it announces, an older
-   * client ignores it. */
-  published: Array<PublishedEndpoint & { uses: ProviderUse[] }>;
+  published: PublishedEndpoint[];
   /** The desktop's last probe outcome per endpoint (Settings panel only). */
   probes: LoopbackProbe[];
   connected: boolean;
@@ -146,12 +143,6 @@ function parseDetails(value: unknown, models: readonly string[]): PublishedEndpo
 /** Models of one published server that talk (a model with no announced use stays). */
 function chatModels(endpoint: PublishedEndpoint): string[] {
   return endpoint.models.filter((model) => chatCapable(endpoint.details?.[model]));
-}
-
-/** What one published server announces (#5742), from the details already
- * kept: it chats when one of its models talks. */
-function serverUses(endpoint: PublishedEndpoint): ProviderUse[] {
-  return announcedUses(endpoint.models.flatMap((model) => localModelUses(endpoint.details?.[model])), chatModels(endpoint).length > 0);
 }
 
 /** Validate the optional per-endpoint probe list a desktop publishes for the
@@ -351,10 +342,18 @@ export class DesktopLocalModels {
       share: settings.share,
       shareWith: { people: [...settings.shareWith.people], teams: [...settings.shareWith.teams] },
       endpoints: settings.endpoints.map((row) => ({ ...row })),
-      published: (pub?.endpoints ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row, models: chatModels(row), uses: serverUses(row) })),
+      published: (pub?.endpoints ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row, models: chatModels(row) })),
       probes: (probes ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row })),
       connected: key ? this.bridges.connected(key) : false,
     };
+  }
+
+  /** #5742: what this person's computer announces besides chat (ids by use,
+   * from the details its desktop sent), for the provider list; null while it
+   * is not connected: a closed computer is a provider of nothing. */
+  announced(person: string): AnnouncedModels | null {
+    const view = this.read(person);
+    return view.connected ? announcedModels(view.published.flatMap((row) => Object.entries(row.details ?? {}).map(([id, detail]) => ({ id, ...detail })))) : null;
   }
 
   update(person: string, body: unknown): { ok: true; value: DesktopLocalModelView } | { ok: false; error: string } {

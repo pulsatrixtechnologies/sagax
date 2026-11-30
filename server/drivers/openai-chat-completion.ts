@@ -14,8 +14,13 @@ import { noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { refusedResponsesOption, refusesModel, refusesResponsesEndpoint, responsesEffort, responsesInput, ResponsesReader, responsesTools } from "./openai-responses.ts";
 import type { Completion, CompletionJson, RuntimeOptions, Usage } from "./openai-chat-types.ts";
-import { ChatSpecialTokenStream, stripChatSpecialTokens } from "../../shared/chat-special-tokens.ts";
+import { CHAT_STOP_SEQUENCES, ChatSpecialTokenStream, stripChatSpecialTokens } from "../../shared/chat-special-tokens.ts";
 import { chatUsageCostUsd } from "./chat-usage-cost.ts";
+
+/** Most `stop` strings the chat completions contract takes: OpenAI's API and
+ * the servers that copy its checks refuse a fifth ("stop must be up to four
+ * strings"), and every turn failed on it (#5932). */
+export const MAX_STOP_SEQUENCES = 4;
 
 /** Optional per-step TTFT markers (SAGAX_TURN_TRACE=1). No secrets. */
 function httpTrace(step: string): void {
@@ -167,6 +172,12 @@ function streamIdleTimer(timeoutMs: number) {
 export function createChatCompletions<Config>(options: RuntimeOptions<Config>, auth: (apiKey: string) => Record<string, string>) {
   const responsesRefused = { include: new Set<string>(), reasoning: new Set<string>(), endpoint: new Set<string>() };
   const idleTimer = () => streamIdleTimer(options.timeoutMs);
+  // A local model's end markers (shared/chat-special-tokens.ts): the first
+  // four go to the server as `stop`, the others end the reply where they show
+  // in the received text.
+  const stops = options.localModel ? CHAT_STOP_SEQUENCES : [];
+  const wireStops = stops.slice(0, MAX_STOP_SEQUENCES);
+  const textStops = stops.slice(MAX_STOP_SEQUENCES);
 
   /** One reply through /responses, read into the chat runtime's shape. */
   const completeResponses = async (
@@ -294,7 +305,8 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
   /** One reply: /responses for the models this endpoint serves there, with
    * one resend without a refused optional part, else /chat/completions. */
   /** A reply without the chat-template tokens a local server can leak as
-   * text (`<|eos|>`, `<|im_end|>`...), streamed and whole. */
+   * text (`<|eos|>`, `<|im_end|>`...), streamed and whole, and ended at the
+   * first stop marker the wire could not carry. */
   const complete = async (
     messages: OpenAIChatMessage[],
     model: string,
@@ -308,17 +320,19 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     effort?: EffortLevel,
     conversationId?: string,
   ): Promise<Completion> => {
-    const streams = { assistant_text: new ChatSpecialTokenStream(), reasoning_text: new ChatSpecialTokenStream() };
-    const forward = onDelta && ((delta: string, kind: "assistant_text" | "reasoning_text") => {
+    const streams = { assistant_text: new ChatSpecialTokenStream(textStops), reasoning_text: new ChatSpecialTokenStream() };
+    /** Returns true once the reply reached a stop marker: the stream is read no further. */
+    const forward = onDelta || textStops.length ? (delta: string, kind: "assistant_text" | "reasoning_text") => {
       const shown = streams[kind].feed(delta);
-      if (shown) onDelta(shown, kind);
-    });
+      if (shown) onDelta?.(shown, kind);
+      return streams[kind].stopped;
+    } : undefined;
     const completion = await completeRaw(messages, model, stream, signal, forward, tools, onUsage, maxTokens, apiKey, effort, conversationId);
     if (onDelta) for (const kind of ["reasoning_text", "assistant_text"] as const) {
       const shown = streams[kind].finish();
       if (shown) onDelta(shown, kind);
     }
-    return { ...completion, text: stripChatSpecialTokens(completion.text), reasoning: stripChatSpecialTokens(completion.reasoning) };
+    return { ...completion, text: stripChatSpecialTokens(completion.text, textStops), reasoning: stripChatSpecialTokens(completion.reasoning) };
   };
 
   const completeRaw = async (
@@ -326,7 +340,8 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     model: string,
     stream: boolean,
     signal?: AbortSignal,
-    onDelta?: (delta: string, kind: "assistant_text" | "reasoning_text") => void,
+    /** Returns true once the reply ended at a stop marker. */
+    onDelta?: (delta: string, kind: "assistant_text" | "reasoning_text") => boolean | void,
     tools: ChatToolDefinition[] = [],
     onUsage?: TextGenerationOptions["onUsage"],
     maxTokens?: number,
@@ -366,7 +381,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     model: string,
     stream: boolean,
     signal?: AbortSignal,
-    onDelta?: (delta: string, kind: "assistant_text" | "reasoning_text") => void,
+    onDelta?: (delta: string, kind: "assistant_text" | "reasoning_text") => boolean | void,
     tools: ChatToolDefinition[] = [],
     onUsage?: TextGenerationOptions["onUsage"],
     maxTokens?: number,
@@ -393,6 +408,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
 
       const payload = JSON.stringify({
         ...options.requestBody(model, messages, stream),
+        ...(wireStops.length ? { stop: wireStops } : {}),
         ...options.chatEffortBody?.(model, effort),
         ...(tools.length ? { tools } : {}),
         ...(typeof maxTokens === "number" ? { max_tokens: maxTokens } : {}),
@@ -480,6 +496,10 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       let sawChoice = false;
       let firstSse = false;
       let firstContent = false;
+      /** The reply reached a stop marker the wire could not carry: as a
+       * server's `stop` would, it ends there and the rest is not read (the
+       * connection closes, so the server stops generating). */
+      let ended = false;
       const calls = new ChatToolCalls();
       const details = new ChatReasoningDetails();
       const reader = response.body.getReader();
@@ -525,11 +545,11 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (contentDelta) {
           if (!firstContent) { firstContent = true; httpTrace("first-content-delta"); }
           text += contentDelta;
-          onDelta?.(contentDelta, "assistant_text");
+          if (onDelta?.(contentDelta, "assistant_text") === true) ended = true;
         }
         const tokenUsage = completionUsage(chunk);
         if (tokenUsage) usage = usageFrom(tokenUsage);
-        return false;
+        return ended;
       };
       try {
         readLoop: for (;;) {
@@ -540,7 +560,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
             if (line && line !== "data: [DONE]") consumeDataLine(line, true);
             // MiniMax's api.minimax.io/v1 closes the connection after the
             // finish_reason chunk and never sends `[DONE]`.
-            if (buffer.trim() === "data: [DONE]" || finishReason) break;
+            if (buffer.trim() === "data: [DONE]" || finishReason || ended) break;
             if (!sawChoice) {
               let body: CompletionJson | undefined;
               try { body = JSON.parse(buffer) as CompletionJson; } catch { body = undefined; }
@@ -564,6 +584,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       }
       activeSignal.throwIfAborted();
       if (!sawChoice) throw new ChatProtocolError("provider returned no streaming completion choice");
+      if (ended) finishReason = "stop";
       return { text, reasoning, usage, toolCalls: calls.finish(finishReason, malformedFrame), finishReason, protocolReasoning, protocolReasoningDetails: details.blocks };
     } finally {
       if (idleTimer) clearTimeout(idleTimer);

@@ -11,9 +11,10 @@ import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { GrokDriver } from "./grok.ts";
+import { MAX_STOP_SEQUENCES } from "./openai-chat-completion.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
-interface ChatRequest { messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }
+interface ChatRequest { stream?: boolean; stop?: unknown; messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }
 type Script = (body: ChatRequest, response: ServerResponse, round: number) => void;
 
 const MCP_SCRIPT = `
@@ -86,6 +87,9 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     requests, recorder, threadId,
     respond: (requestId: string, behavior: "allow" | "deny") => instance.adapter.respondToRequest(threadId, requestId, { behavior }),
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string }) : [],
+    /** A background call (memory capture, skill review): streamed when it takes deltas. */
+    generate: (prompt: string, onDelta?: (delta: string) => void) =>
+      instance.generateText!(prompt, { model: "fixture-model", ...(onDelta ? { onDelta } : {}) }),
     start: (input: Partial<SendTurnInput> = {}) => {
       // #1982: Full MCP asks reach Sagax's gate. Driver unit tests have no
       // index.ts harness, so answer allow here the way the harness would.
@@ -283,5 +287,62 @@ describe("a chat-template token a local model wrote as text", () => {
     expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.shown()).toBe("The <|eos|> token ends a turn.");
     expect(f.replies()).toEqual(["The <|eos|> token ends a turn."]);
+  });
+});
+
+describe("the stop strings a local server is sent (#5932)", () => {
+  const WIRE_STOPS = ["<|eos|>", "<|im_end|>", "<|eot_id|>", "<|endoftext|>"];
+  /** One reply, streamed or whole as the request asked. */
+  const answer = (body: ChatRequest, response: ServerResponse, text: string) => {
+    if (body.stream) return say(response, text);
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ choices: [{ index: 0, message: { content: text }, finish_reason: "stop" }] }));
+  };
+  /** A local OpenAI-format server that applies OpenAI's own check on `stop`. */
+  const strict = (script: Script): Script => (body, response, round) => {
+    if (Array.isArray(body.stop) && body.stop.length > MAX_STOP_SEQUENCES) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: "stop must be up to four strings", type: "invalid_request_error" } }));
+      return;
+    }
+    script(body, response, round);
+  };
+  /** A model whose end marker the server did not stop on: it runs on, and the response never ends. */
+  const endless = (response: ServerResponse, ...parts: string[]) => {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    for (const content of parts) response.write(`data: ${JSON.stringify(chunk({ content }))}\n\n`);
+  };
+
+  it("sends at most four on a turn and on a background call, so a server that refuses a fifth answers both", async () => {
+    const f = await fixture(strict((body, response) => answer(body, response, "pong")));
+    await f.start({ integrations: {}, text: "Reply with exactly one word: pong" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.replies()).toEqual(["pong"]);
+    await expect(f.generate("Reply with exactly one word: pong")).resolves.toBe("pong");
+    await expect(f.generate("Reply with exactly one word: pong", () => {})).resolves.toBe("pong");
+    expect(f.requests.length).toBeGreaterThanOrEqual(3);
+    expect(f.requests.some((body) => body.stream === false)).toBe(true);
+    for (const body of f.requests) {
+      expect((body.stop as unknown[]).length).toBeLessThanOrEqual(MAX_STOP_SEQUENCES);
+      expect(body.stop).toEqual(WIRE_STOPS);
+    }
+  });
+
+  it("ends a turn's reply on a marker the wire could not carry, and reads no further", async () => {
+    const f = await fixture((_body, response) => endless(response, "Pong.", "<|en", "d|>", "<|user|>\nAnd now?"));
+    await f.start({ integrations: {} });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.shown()).toBe("Pong.");
+    expect(f.replies()).toEqual(["Pong."]);
+  });
+
+  it("ends a background call's reply on those markers, whole or streamed", async () => {
+    const f = await fixture((body, response) => body.stream
+      ? endless(response, "Pong.\n", "<|im_start|>", "user\nNext question")
+      : answer(body, response, "Pong.<|end|>\n<|user|>\nAnd now?"));
+    await expect(f.generate("Reply with exactly one word: pong")).resolves.toBe("Pong.");
+    const deltas: string[] = [];
+    await expect(f.generate("Reply with exactly one word: pong", (delta) => deltas.push(delta))).resolves.toBe("Pong.");
+    expect(deltas.join("")).toBe("Pong.\n");
   });
 });

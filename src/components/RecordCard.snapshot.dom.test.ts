@@ -12,7 +12,10 @@
 // the chat's Markdown renderer. M-20261127-101 took the opened ones again: the
 // opened card is the record window (its frame moved by its head and resized
 // by its edges, its size kept per type of window, each side scrolling on its
-// own); the hovered ones did not change.
+// own); the hovered ones did not change. M-20261129-033 (#5761) took the
+// opened ones again for one node only: the window's empty sheet host
+// (`data-record-sheet-host`, `contents`, no box of its own), where a note is
+// edited in a sheet inside the window.
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

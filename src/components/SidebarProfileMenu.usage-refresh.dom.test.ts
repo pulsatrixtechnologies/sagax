@@ -8,6 +8,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { accountMenuAbove } from "@/lib/account-menu-above";
 import { resetAchievementsForTests } from "@/lib/achievements";
 import { setLocale } from "@/lib/i18n";
 import type { AppState } from "@/state/store";
@@ -53,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  localStorage.removeItem(accountMenuAbove.key);
   resetAchievementsForTests();
   vi.useRealTimers();
 });
@@ -118,6 +120,8 @@ describe("the account menu's Usage figures stay current", () => {
   });
 
   it("a menu kept open above the name reads at once and every minute", async () => {
+    // the menu above the name is off by default (D-20261117-010): this person turned it on
+    accountMenuAbove.set("on");
     act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
     await settle();
     expect(planReads()).toHaveLength(1);

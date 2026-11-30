@@ -5,9 +5,12 @@
 // servers as soon as it mounts: main refuses that read to a page that is
 // not on screen, and the menu never asked again. The read is now asked
 // again when the page comes on screen.
+// The menu above the name is off by default (D-20261117-010): this file is
+// a person who turned it on, so it sets "on" itself.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { accountMenuAbove } from "@/lib/account-menu-above";
 import { resetAchievementsForTests } from "@/lib/achievements";
 import type { AppState } from "@/state/store";
 
@@ -42,6 +45,7 @@ const state = vi.fn(async () => {
 const switchTo = vi.fn(async () => ({}));
 
 beforeEach(() => {
+  accountMenuAbove.set("on");
   onScreen = false;
   state.mockClear();
   switchTo.mockClear();
@@ -57,6 +61,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   delete (window as unknown as { ogb?: unknown }).ogb;
+  localStorage.removeItem(accountMenuAbove.key);
   vi.useRealTimers();
   resetAchievementsForTests();
 });
@@ -73,7 +78,7 @@ const organizations = async (): Promise<string[]> => {
 
 describe("Switch organization on Personal (#5353)", () => {
   it("lists the organization the app knows once the page prepared hidden comes on screen", async () => {
-    // the docked menu (on by default) reads with the row, while the page is hidden
+    // the docked menu (switched on) reads with the row, while the page is hidden
     act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
     await settle();
     expect(state).toHaveBeenCalledTimes(1);

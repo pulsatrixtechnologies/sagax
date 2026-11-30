@@ -2,14 +2,15 @@
 // for a provider's page (a settings sub-page that mounts on its own): the
 // rows of src/lib/provider-rows.ts grouped by the shared providers, this
 // computer's models and the person's model servers for pi.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { useOfferedInstances } from "@/lib/offered-instances";
 import { useMyEngines, type MyEngine } from "@/lib/perspicax-org";
 import { loadLocalModels, saveLocalModels, type LocalModelSettings } from "@/lib/desktop-local-models";
-import { catalogUses, pageProviderRows, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
+import { lineUses, pageProviderRows, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
 import { useProviderAccounts } from "@/lib/provider-accounts";
+import type { ProviderAccountsView } from "../../../shared/provider-accounts";
 import { useModelsVoiceAccess } from "../EnginesSettings";
 import { engineReady } from "../EngineLibrary";
 import { isApiKeyEngine } from "../EngineSetup";
@@ -43,10 +44,83 @@ export function useLocalModels(): { value: LocalModelSettings | null; set: (patc
 export function computerRow(local: LocalModelSettings | null, catalog: ProviderCatalog | null = null): ProviderRow | null {
   if (!local) return null;
   const models = local.published.reduce((sum, entry) => sum + entry.models.length, 0);
-  return {
+  const row: ProviderRow = {
     id: COMPUTER_PROVIDER_ID, kind: "local", name: "", payer: "computer", keyWhere: "none",
-    state: local.expose ? "connected" : "available", instanceIds: [], brings: [{ models }, ...catalogUses({ kind: "local", instanceIds: [] }, catalog)], manage: true,
+    state: local.expose ? "connected" : "available", instanceIds: [], brings: [{ models }], manage: true,
   };
+  row.brings.push(...lineUses(row, catalog));
+  return row;
+}
+
+/** What the server builds the served list from, as this window sees it, part
+ * by part: the engines (what the list reads of each, a server's announced
+ * uses too), the person's keys and servers, the installation's keys, who pays
+ * each engine, this computer's switch, connection and models. null: not read
+ * here yet. A new array with the same contents (a refresh on focus,
+ * EngineSetup's probe) changes no part. */
+export function catalogInputs(instances: readonly InstanceInfo[], accounts: ProviderAccountsView | null, savedKeys: readonly string[], mine: readonly MyEngine[] | null, local: LocalModelSettings | null): Array<string | null> {
+  return [
+    JSON.stringify(instances.map((instance) => [
+      instance.instanceId, instance.driverKind, instance.access, instance.displayName, instance.providerAccount?.serverId,
+      instance.snapshot.state, instance.snapshot.authenticated, instance.snapshot.account?.email, instance.snapshot.chatgptPlan,
+      instance.models.options.map((option) => option.id), (instance.models as { uses?: unknown }).uses,
+    ])),
+    accounts && JSON.stringify([accounts.keys.map((key) => key.provider), accounts.servers.map((server) => [server.instanceId, server.protocol, server.url])]),
+    JSON.stringify(savedKeys),
+    mine && JSON.stringify(mine.map((engine) => [engine.instanceId, engine.myTurns])),
+    local && JSON.stringify([local.expose, local.connected, local.published]),
+  ];
+}
+
+/** How long a read of the served list stays fresh when the window comes back. */
+const CATALOG_FRESH_MS = 30_000;
+
+/** #5742 review 2, point 3: the served provider list (GET
+ * /api/me/providers/catalog), read once, then again only when a part of what
+ * it is built from changes (catalogInputs; a part read here for the first
+ * time is this window catching up, not a change), when the window comes back
+ * after a while (the admin's grant and this person's computer change
+ * elsewhere, with no word to this window), and after a failure, a little
+ * later each time. The last list read stays meanwhile; null until the
+ * first: the lines keep their own words (lineUses). */
+export function useServedCatalog(parts: ReadonlyArray<string | null>): ProviderCatalog | null {
+  const [catalog, setCatalog] = useState<ProviderCatalog | null>(null);
+  const [asked, setAsked] = useState(0);
+  const seen = useRef(parts);
+  const readAt = useRef(0);
+  const key = JSON.stringify(parts);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = parts;
+    if (parts.some((part, at) => before[at] !== null && before[at] !== part)) setAsked((count) => count + 1);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onBack = () => {
+      if (document.visibilityState === "hidden" || Date.now() - readAt.current < CATALOG_FRESH_MS) return;
+      setAsked((count) => count + 1);
+    };
+    window.addEventListener("focus", onBack);
+    document.addEventListener("visibilitychange", onBack);
+    return () => {
+      window.removeEventListener("focus", onBack);
+      document.removeEventListener("visibilitychange", onBack);
+    };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = (attempt: number) => {
+      readAt.current = Date.now();
+      api<ProviderCatalog>("/api/me/providers/catalog").then((next) => {
+        if (live && Array.isArray(next?.providers)) setCatalog(next);
+      }, () => {
+        if (live && attempt < 5) retry = setTimeout(() => read(attempt + 1), 2_000 * 2 ** attempt);
+      });
+    };
+    read(0);
+    return () => { live = false; clearTimeout(retry); };
+  }, [asked]);
+  return catalog;
 }
 
 /** A server for pi as a provider of its own (#4329 B7: "Runs with: pi"). */
@@ -89,13 +163,13 @@ export function useProviderList(): ProviderList {
   const { value: local, set: setLocal } = useLocalModels();
   const piServers = usePiServers();
   const issuer = org?.org.identity.issuer;
-  // #5742: what each line does is read off the served provider list
-  const [catalog, setCatalog] = useState<ProviderCatalog | null>(null);
-  useEffect(() => {
-    let live = true;
-    api<ProviderCatalog>("/api/me/providers/catalog").then((next) => { if (live) setCatalog(next?.providers ? next : null); }, () => {});
-    return () => { live = false; };
-  }, [state.instances, accounts.view, local?.expose]);
+  const savedKeys = useMemo(() => [...MAIN_KEY_ROWS, ...MORE_KEY_ROWS].filter((id) => keyRowSaved(id, state.config)), [state.config]);
+  // #5742: what each line does is read off the served provider list, read
+  // again when what the server builds it from changes (catalogInputs)
+  const catalog = useServedCatalog(useMemo(
+    () => catalogInputs(state.instances, accounts.view, savedKeys, mine, local),
+    [state.instances, accounts.view, savedKeys, mine, local],
+  ));
 
   const rows = useMemo(() => providerRows({
     organization,
@@ -104,7 +178,7 @@ export function useProviderList(): ProviderList {
     allowedEngines: state.config?.allowedEngines ?? null,
     mine: organization ? mine : null,
     manageKeys: keys,
-    savedKeys: [...MAIN_KEY_ROWS, ...MORE_KEY_ROWS].filter((id) => keyRowSaved(id, state.config)),
+    savedKeys,
     keyRowOf: keyRowForEngine,
     apiKeyEngine: isApiKeyEngine,
     ready: engineReady,
@@ -115,7 +189,7 @@ export function useProviderList(): ProviderList {
     local: null,
     keyName: keyRowName,
     catalog,
-  }), [organization, offered, member, mine, state.instances, state.config, keys, accounts.view, catalog]);
+  }), [organization, offered, member, mine, state.instances, state.config, keys, accounts.view, savedKeys, catalog]);
 
   const computer = computerRow(local, catalog);
   const groups = useMemo(() => {

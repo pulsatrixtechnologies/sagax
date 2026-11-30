@@ -1082,7 +1082,7 @@ import { withPersonalVoiceKeys } from "./voice/person-voice-keys.ts";
 import { PersonalProviderInstances } from "./engines/personal-provider-instances.ts";
 import type { ProviderAccountsView } from "../shared/provider-accounts.ts";
 import { createProviderAccountsFailureLog, ProviderAccounts, type ProviderAccountOwner } from "./engines/provider-accounts.ts";
-import { createProviderAccountsRoutes, providerCatalogFor, type ProviderCatalogDeps } from "./routes/provider-accounts.ts";
+import { createProviderAccountsRoutes, providerCatalogFor } from "./routes/provider-accounts.ts";
 import type { ProviderCatalog } from "../shared/provider-catalog.ts";
 import type { EffortLevel } from "../shared/model-selection.ts";
 import { cleanHarnessDefaults } from "../shared/harness-matrix.ts";
@@ -1582,7 +1582,7 @@ import { createPlanHistoryStore } from "./usage/plan-history.ts";
 import { createKeysTestRoutes } from "./routes/keys-test.ts";
 import { createDecisionsRoutes } from "./routes/decisions.ts";
 import { createAdminActivityRoutes } from "./routes/admin-activity.ts";
-import { createInstancesRoutes, instancesInView, removeAccountMovingBots, removeAddedAccount, saveOrgEngineKey, type AddedAccountRemovalDeps } from "./routes/instances.ts";
+import { createInstancesRoutes, removeAccountMovingBots, removeAddedAccount, saveOrgEngineKey, type AddedAccountRemovalDeps } from "./routes/instances.ts";
 import { accountOwnedBy, accountOwnerOf, allowedWithOwnedAccounts, describeUnownedAccount, unownedAddedAccounts } from "./engines/account-owner.ts";
 import { accountWords } from "../shared/model-accounts.ts";
 import { providerOfInstance } from "../shared/model-provider.ts";
@@ -1910,7 +1910,7 @@ import { createTurnAnswers } from "./index-leaves/turnAnswers.ts";
 import { createUndoSkillCard } from "./index-leaves/undoSkillCard.ts";
 import { createUpdateGroupGoalRunProgress } from "./index-leaves/updateGroupGoalRunProgress.ts";
 import { createUpdateRoutinePathsAfterTidy } from "./index-leaves/updateRoutinePathsAfterTidy.ts";
-import { createVoiceProviderKeys } from "./index-leaves/voiceProviderKeys.ts";
+import { createVoiceProviderKeys } from "./index-leaves/voiceProviderKeys.ts"; import { createProviderCatalogDeps } from "./index-leaves/providerCatalogDeps.ts";
 import { createWakeFromCloudAgentCompletion } from "./index-leaves/wakeFromCloudAgentCompletion.ts";
 import { createWebhookDelegateRefusal } from "./index-leaves/webhookDelegateRefusal.ts";
 import { createWorkplaceTurnText } from "./index-leaves/workplaceTurnText.ts";
@@ -31565,35 +31565,7 @@ ROUTES.push(createPersonSettingsRoutes({
     }
   }
 }));
-const providerCatalogDeps: ProviderCatalogDeps = {
-  instances: async (auth) => await instancesInView({
-    resetPathCache,
-    instancesForViewer,
-    identityKind: () => IDENTITY.kind,
-    callerCan,
-    memberInstanceView: (instance, viewer) => memberInstanceView(instance as Parameters<typeof memberInstanceView>[0], viewer),
-    clientInstanceView: (instance) => clientInstanceView(instance as object),
-  }, auth),
-  botsLink: (auth) => {
-    const personId = sessionPrincipal(auth);
-    return personId ? grokBridgeService.view(personId) : null;
-  },
-  // an Azure resource behind an address row is served by the built in runtime only
-  instanceConfigs: () => providerConfigs(),
-  // M-20261119-015: the caller's own sign-in of each account, never another person's
-  accountConnected: (auth) => {
-    const person = sessionPrincipal(auth);
-    const logins = engineLogins;
-    if (IDENTITY.kind !== "perspicax" || !logins || !person) return undefined;
-    return (instanceId) => {
-      const driver = instanceConfigs(cfg)[instanceId]?.driver;
-      if (!driver || !isLoginDriver(driver)) return undefined;
-      return logins.signedIn(person, driver, "primary", instanceId) && !logins.expired(person, driver, "primary", instanceId);
-    };
-  },
-  computer: (auth) => (auth.kind === "session" ? desktopLocalModels.announced(personKey(auth.session)) : null),
-  orgMeansForMembers: () => voiceModeDeps.orgMeansForMembers?.() === true,
-};
+const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
 // 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),

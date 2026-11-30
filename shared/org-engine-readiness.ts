@@ -61,6 +61,15 @@ export function myTurnsReady(access: { myTurns: string; subscription?: { expired
   return !(access.myTurns === "subscription" && access.subscription?.expired === true);
 }
 
+/** #5742 review 2: who pays for a person's turns on one engine, from that
+ * verdict (`myTurns`): the organization when its key runs them, the person
+ * otherwise. The one decision the served provider list
+ * (shared/provider-catalog.ts) and Settings > Providers
+ * (src/lib/provider-rows.ts) both read. */
+export function turnsPayer(myTurns: string | undefined): "me" | "org" {
+  return myTurns === "org-key" ? "org" : "me";
+}
+
 export type OrgEngineReadinessState = "loading" | "ready" | "connect" | "blocked";
 
 export interface OrgEngineReadiness<I extends ReadinessInstance = ReadinessInstance, A extends ReadinessAccess = ReadinessAccess> {

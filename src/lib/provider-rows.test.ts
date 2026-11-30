@@ -4,7 +4,7 @@ import type { InstanceInfo } from "@/state/store";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { connectionAction, connectionLabel, pageProviderRows, providerGroupKey, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderInput } from "./provider-rows";
 import { XAI_GROUP_LABEL } from "../../shared/model-provider";
-import { providerCatalog, type CatalogInstance } from "../../shared/provider-catalog";
+import { providerCatalog, type CatalogInput, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog";
 
 const instance = (instanceId: string, driverKind: string, access: InstanceInfo["access"], extra: Partial<InstanceInfo> = {}): InstanceInfo => ({
   instanceId, driverKind, displayName: instanceId, access,
@@ -27,6 +27,21 @@ const base = (input: Partial<ProviderInput>): ProviderInput => ({
   compatServers: [], voiceKeys: null, local: null, keyName: (id) => id,
   ...input,
 });
+
+/** #5742: the served list as the server builds it from what Settings reads
+ * too: the engines, the person's keys, the installation's voice keys, who
+ * pays each engine (myTurns). */
+const served = (input: ProviderInput, extra: Partial<CatalogInput> = {}): ProviderCatalog => providerCatalog({
+  instances: input.instances as unknown as CatalogInstance[], place: input.organization ? "organization" : "solo",
+  // the person's keys, their voice keys among them (the server reads voice-keys.enc into them)
+  keys: [...input.accounts?.keys.map((key) => key.provider) ?? [], ...Object.entries(input.voiceKeys ?? {}).flatMap(([provider, key]) => (key?.configured ? [provider] : []))],
+  installationKeys: input.savedKeys.flatMap((id) => (id === "elevenlabs" ? ["elevenlabs"] : id === "fishAudio" ? ["fish"] : [])),
+  turns: (instanceId) => input.mine?.find((engine) => engine.instanceId === instanceId)?.myTurns,
+  ...extra,
+});
+/** An older server's list: no `uses`, no `payer`. */
+const older = (catalog: ProviderCatalog): ProviderCatalog => JSON.parse(JSON.stringify(catalog, (key, value: unknown) => (key === "uses" || key === "payer" ? undefined : value))) as ProviderCatalog;
+const words = (rows: ReturnType<typeof providerRows>) => new Map(rows.map((row) => [row.id, row.brings.filter((item) => typeof item === "string")]));
 
 describe("providerRows", () => {
   it("lists one sign-in read by two engines as ONE account row, both engines behind it (#4415)", () => {
@@ -74,14 +89,13 @@ describe("providerRows", () => {
       instance("openai-api", "codex", "api"),
       instance("compat-azure", "openaiCompat", "custom", { models: { default: "", options: [{ id: "gpt-4.1", label: "gpt-4.1" }, { id: "o4-mini", label: "o4-mini" }] } }),
     ];
-    const keys = [{ provider: "openai", last4: null }, { provider: "elevenlabs", last4: null }];
-    const rows = providerRows(base({
+    // main's input: the installation's keys only (#5948 review 2, point 1)
+    const input = base({
       instances, allInstances: instances, savedKeys: ["openai", "elevenlabs"],
       compatServers: [{ instanceId: "compat-azure", name: "Azure Foundry", configured: true }],
       local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Ornith" }], published: [{ id: "e1", label: "Ornith", models: ["a", "b"] }], probes: [] },
-      accounts: { keys, servers: [] },
-      catalog: providerCatalog({ instances: instances as CatalogInstance[], place: "solo", keys: keys.map((key) => key.provider) }),
-    }));
+    });
+    const rows = providerRows({ ...input, catalog: served(input) });
     expect(rows.map((row) => [row.id, row.payer, row.keyWhere, row.state])).toEqual([
       ["account:claude", "me", "session", "connected"],
       ["key:me:server:openai", "me", "server", "connected"],
@@ -91,6 +105,8 @@ describe("providerRows", () => {
     ]);
     expect(rows.find((row) => row.id === "key:me:server:openai")?.instanceIds).toEqual(["openai-api"]);
     expect(rows.find((row) => row.id === "key:me:server:elevenlabs")?.brings).toEqual(["speech"]);
+    // while the list loads, and from an older server: the words it had (Voice)
+    expect(providerRows(input).find((row) => row.id === "key:me:server:elevenlabs")?.brings).toEqual(["speech"]);
     expect(rows.find((row) => row.id === "key:me:server:openai")?.brings).toEqual(["images", "speech", "transcription"]);
     // a sign-in that only chats, and a server that announces nothing, bring nothing more
     expect(rows.find((row) => row.id === "account:claude")?.brings).toEqual([]);
@@ -110,14 +126,20 @@ describe("providerRows", () => {
       voiceKeys: { elevenlabs: { configured: true, last4: null }, fish: { configured: false, last4: null }, xai: { configured: false, last4: null }, openai: { configured: false, last4: null } },
     }));
     const byId = new Map(rows.map((row) => [row.id, row]));
+    // the person's voice key, read through their accounts by the served list
+    const listed = providerRows(base({
+      organization: true, manageKeys: false, instances, allInstances: instances, mine: [],
+      voiceKeys: { elevenlabs: { configured: true, last4: null }, fish: { configured: false, last4: null }, xai: { configured: false, last4: null }, openai: { configured: false, last4: null } },
+      catalog: providerCatalog({ instances: [], place: "organization", keys: ["elevenlabs"] }),
+    }));
+    expect(listed.find((row) => row.id === "voice:elevenlabs")?.brings).toEqual(["speech"]);
     // an expired sign-in is never connected
     expect(byId.get("account:claude")?.state).toBe("reconnect");
     // not signed in: the sign-in waits under To connect; their key serves it, and its row carries the engine
     expect(byId.get("account:codex")?.state).toBe("available");
     expect(byId.get("key:me:perspicax:openai")?.instanceIds).toEqual(["codex"]);
     expect(byId.get("key:org:server:xai")).toMatchObject({ payer: "org", manage: false, instanceIds: ["grok"] });
-    // the served list does not read voice-keys.enc yet (#5742 plan, lot voice): no line says it twice
-    expect(byId.get("voice:elevenlabs")).toMatchObject({ payer: "me", keyWhere: "server", brings: [] });
+    expect(byId.get("voice:elevenlabs")).toMatchObject({ payer: "me", keyWhere: "server", brings: ["speech"] });
   });
 
   it("reads what a sign-in, a server and this computer do off the served list, never from the engines again (#5742)", () => {
@@ -148,19 +170,117 @@ describe("providerRows", () => {
 
   it("an organization's key says nothing beyond chat until the admin gives its means to members, as the served list says (M-20261128-333)", () => {
     const instances = [instance("grok", "grokAgent", "subscription"), instance("grok-api", "grokAgent", "api")];
-    const lines = (orgMeansForMembers: boolean) => new Map(providerRows(base({
+    const input = base({
       organization: true, manageKeys: false, instances, allInstances: instances,
       keyRowOf: (driver) => (driver === "grokAgent" ? "xai" : null),
       mine: [
         mine("grok", "grokAgent", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" }),
         mine("grok-api", "grokAgent", { orgKey: true, myTurns: "org-key" }),
       ],
-      catalog: providerCatalog({ instances: instances as CatalogInstance[], place: "organization", orgMeansForMembers }),
-    })).map((row) => [row.id, row.brings]));
+    });
+    const lines = (orgMeansForMembers: boolean) => new Map(providerRows({ ...input, catalog: served(input, { orgMeansForMembers }) }).map((row) => [row.id, row.brings]));
     expect(lines(false).get("key:org:server:xai")).toEqual([]);
     expect(lines(true).get("key:org:server:xai")).toEqual(["images", "speech", "transcription", "call"]);
     // the person's own sign-in is theirs either way
     expect(lines(false).get("account:grok")).toEqual(["images", "speech", "transcription", "call"]);
+  });
+
+  // #5948 review 2, point 2: who pays is decided once (turnsPayer of the
+  // person's verdict), read by the served list and by these lines
+  it("a member's own xAI key while the organization's key runs their turns: each line says what it does for them, the grant off and on", () => {
+    const instances = [instance("grok-api", "grokAgent", "api")];
+    const input = base({
+      organization: true, manageKeys: false, instances, allInstances: instances,
+      keyRowOf: (driver) => (driver === "grokAgent" ? "xai" : null),
+      mine: [mine("grok-api", "grokAgent", { orgKey: true, myTurns: "org-key" })],
+      accounts: { keys: [{ provider: "xai", last4: "abcd" }], servers: [] },
+    });
+    const lines = (orgMeansForMembers: boolean) => words(providerRows({ ...input, catalog: served(input, { orgMeansForMembers }) }));
+    expect(lines(false).get("key:org:server:xai")).toEqual([]);
+    expect(lines(false).get("personal-key:xai")).toEqual(["images", "speech", "transcription", "call"]);
+    expect(lines(true).get("key:org:server:xai")).toEqual(["images", "speech", "transcription", "call"]);
+    expect(lines(true).get("personal-key:xai")).toEqual(["images", "speech", "transcription", "call"]);
+  });
+
+  // #5948 review 2, point 1: the installation's ElevenLabs and Fish keys on
+  // an organization server: the organization's, said once the admin gives them
+  it("the organization's installation voice keys say Voice once the admin gives the organization's means; a member's own beside them is theirs", () => {
+    const input = base({ organization: true, manageKeys: false, savedKeys: ["elevenlabs", "fishAudio"], mine: [], accounts: { keys: [{ provider: "elevenlabs", last4: "abcd" }], servers: [] } });
+    const lines = (orgMeansForMembers: boolean) => words(providerRows({ ...input, catalog: served(input, { orgMeansForMembers }) }));
+    expect([...lines(false)]).toEqual([["key:org:server:elevenlabs", []], ["key:org:server:fishAudio", []], ["personal-key:elevenlabs", ["speech"]]]);
+    expect([...lines(true)]).toEqual([["key:org:server:elevenlabs", ["speech"]], ["key:org:server:fishAudio", ["speech"]], ["personal-key:elevenlabs", ["speech"]]]);
+  });
+
+  // #5948 review 2, point 4: a newer app against an older server
+  it("an older server's list (no `uses`) keeps each line's own words: no key line loses Voice", () => {
+    const instances = [instance("grok-api", "grokAgent", "api"), instance("codex", "codex", "api")];
+    for (const organization of [false, true]) {
+      const input = base({
+        organization, manageKeys: !organization, instances, allInstances: instances, savedKeys: ["elevenlabs", "fishAudio", "openaiImage"],
+        keyRowOf: (driver) => (driver === "grokAgent" ? "xai" : driver === "codex" ? "openai" : null),
+        mine: organization ? [mine("grok-api", "grokAgent", { orgKey: true, myTurns: "org-key" }), mine("codex", "codex", { myKey: true, myTurns: "key", keyWhere: "perspicax" })] : null,
+        accounts: { keys: [{ provider: "fish", last4: "abcd" }], servers: [] },
+      });
+      const loading = words(providerRows(input));
+      expect(words(providerRows({ ...input, catalog: older(served(input)) }))).toEqual(loading);
+      const payer = organization ? "org" : "me";
+      expect(loading.get(`key:${payer}:server:elevenlabs`)).toEqual(["speech"]);
+      expect(loading.get(`key:${payer}:server:fishAudio`)).toEqual(["speech"]);
+      expect(loading.get(`key:${payer}:server:openaiImage`)).toEqual(["images"]);
+    }
+  });
+
+  // #5948 review 2, point 1: Settings' lines, each row kind, on the served
+  // list and on the words a line had before it (loading, an older server):
+  // none says less, but what the organization pays for with the grant off
+  it("no line says less once the served list is read, but the organization's with the admin's grant off", () => {
+    const announced = { images: ["demo-image"], speech: ["demo-voice"] };
+    const instances = [
+      instance("claude", "claudeAgent", "subscription"), instance("grok", "grokAgent", "subscription"), instance("grok-api", "grokAgent", "api"),
+      instance("codex", "codex", "api"), instance("cursor", "cursorAgent", "custom"),
+      instance("compat-lab", "openai-compat", "api", { models: { default: "", options: [{ id: "demo-flash", label: "Demo Flash" }], uses: announced } as InstanceInfo["models"] }),
+      instance("personal-lab", "openai-compat", "api", { providerAccount: { serverId: "lab", provider: "compat:lab" } }),
+    ];
+    const local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Demo gateway" }], published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"] }], probes: [] };
+    const accounts = {
+      keys: ["xai", "openai", "elevenlabs", "fish", "anthropic"].map((provider) => ({ provider, last4: "abcd" })),
+      servers: [{ instanceId: "lab", name: "Demo images", url: "https://images.example.test/v1", protocol: "openai" as const, models: [] }],
+    };
+    const savedKeys = ["xai", "openai", "elevenlabs", "fishAudio", "openaiImage", "customImage"] as const;
+    const voiceKeys = { elevenlabs: { configured: true, last4: null }, fish: { configured: true, last4: null }, xai: { configured: true, last4: null }, openai: { configured: true, last4: null } };
+    const keyRowOf = (driver: string) => (driver === "grokAgent" ? "xai" : driver === "codex" ? "openai" : driver === "claudeAgent" ? "anthropic" : null);
+    const shapes = [
+      base({ instances, allInstances: instances, savedKeys: [...savedKeys], keyRowOf, local, voiceKeys, compatServers: [{ instanceId: "compat-lab", name: "Demo lab", configured: true }] }),
+      base({ instances, allInstances: instances, savedKeys: [...savedKeys], keyRowOf, local, accounts, voiceKeys, compatServers: [{ instanceId: "compat-lab", name: "Demo lab", configured: true }] }),
+      base({
+        organization: true, manageKeys: false, instances, allInstances: instances, savedKeys: [...savedKeys], keyRowOf, local, accounts, voiceKeys,
+        allowedEngines: ["claude", "grok", "grok-api", "codex", "cursor"],
+        compatServers: [{ instanceId: "compat-lab", name: "Demo lab", configured: true }],
+        mine: [
+          mine("claude", "claudeAgent", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" }),
+          mine("grok", "grokAgent", { subscription: { supported: true, signedIn: true }, myTurns: "subscription", accounts: [{ slot: "primary", signedIn: true }, { slot: "second", signedIn: true }] }),
+          mine("grok-api", "grokAgent", { orgKey: true, myTurns: "org-key" }),
+          mine("codex", "codex", { myKey: true, myTurns: "key", keyWhere: "perspicax" }),
+          mine("cursor", "cursorAgent", { keyWhere: "server", myTurns: "key" }),
+        ],
+      }),
+    ];
+    const kinds = new Set<string>();
+    for (const input of shapes) {
+      const before = words(providerRows(input));
+      for (const row of providerRows(input)) kinds.add(row.id.split(":")[0]!);
+      for (const grant of [true, false]) {
+        const after = providerRows({ ...input, catalog: served(input, { orgMeansForMembers: grant, computer: announced }) });
+        const less = after.filter((row) => (before.get(row.id) ?? []).some((use) => !row.brings.includes(use))).map((row) => [row.id, row.payer]);
+        // the grant on (or a solo server): none; off: only what the organization pays for
+        expect(less.filter(([, payer]) => grant || payer !== "org")).toEqual([]);
+        if (input.organization && !grant) expect(less).toEqual([["key:org:server:elevenlabs", "org"], ["key:org:server:fishAudio", "org"]]);
+        // and the models each line counts are the same
+        expect(after.map((row) => row.brings.find((item) => typeof item === "object"))).toEqual(providerRows(input).map((row) => row.brings.find((item) => typeof item === "object")));
+      }
+    }
+    // every row kind was read: accounts, keys of each origin, servers, this computer
+    expect([...kinds].sort()).toEqual(["account", "engine", "key", "local", "personal-key", "personal-server", "server", "voice"]);
   });
 
   it("a key sealed on the server for the person says so", () => {

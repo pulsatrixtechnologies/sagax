@@ -13900,6 +13900,7 @@
   "providers.brings.voice": "Voix",
   "providers.brings.images": "Images",
   "providers.brings.transcription": "Écoute",
+  "providers.brings.calls": "Appels",
   "providers.brings.modelOne": "1 modèle",
   "providers.brings.models": "{count} modèles",
   "providers.copyId": "Copier l'identifiant",

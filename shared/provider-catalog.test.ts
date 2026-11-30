@@ -217,8 +217,8 @@ describe("what each provider does (uses)", () => {
     expect(catalog.providers.find((provider) => provider.id === "openai")!.connections.map((connection) => [connection.instanceId, connection.uses])).toEqual([
       ["codex", ["chat"]], ["chatgpt", ["chat"]], ["openai", ["chat", "images", "speech", "transcription"]],
     ]);
-    // without `uses`, every object has exactly the fields it had before #5742
-    const older = JSON.parse(JSON.stringify(catalog, (key, value: unknown) => (key === "uses" ? undefined : value))) as typeof catalog;
+    // without `uses` and `payer`, every object has exactly the fields it had before #5742
+    const older = JSON.parse(JSON.stringify(catalog, (key, value: unknown) => (key === "uses" || key === "payer" ? undefined : value))) as typeof catalog;
     for (const provider of older.providers) {
       expect(Object.keys(provider).sort()).toEqual(["connections", "id", "kind", "label", "models", "state"]);
       for (const connection of provider.connections) expect(Object.keys(connection).every((key) => ["kind", "instanceId", "label", "name", "state", "harnesses", "recommended"].includes(key))).toBe(true);
@@ -283,19 +283,50 @@ describe("what each provider does (uses)", () => {
     const orgKey = instance({ instanceId: "grok-api", driverKind: "grokAgent", access: "api", displayName: "Grok key" }, ["grok-5"]);
     const orgServer = server(["demo-flash"], announced, { instanceId: "compat-lab" });
     const ownServer = { ...server(["demo-flash"], announced), instanceId: "personal-2" };
-    const uses = (orgMeansForMembers: boolean, keys: string[] = []) => {
-      const catalog = providerCatalog({ instances: [orgKey, orgServer, ownServer], place: "organization", keys, orgMeansForMembers });
-      return Object.fromEntries(catalog.providers.flatMap((provider) => provider.connections.map((connection) => [connection.instanceId, connection.uses])));
+    // the organization's key runs the person's turns on it (GET /api/me/engines)
+    const turns = (instanceId: string) => (instanceId === "grok-api" ? "org-key" : undefined);
+    const uses = (orgMeansForMembers: boolean) => {
+      const catalog = providerCatalog({ instances: [orgKey, orgServer, ownServer], place: "organization", turns, orgMeansForMembers });
+      return Object.fromEntries(catalog.providers.flatMap((provider) => provider.connections.map((connection) => [connection.instanceId, [connection.payer, connection.uses]])));
     };
     // off: the organization's xAI key and its server chat only; the person's own server says all it does
-    expect(uses(false)).toEqual({ "grok-api": ["chat"], "compat-lab": ["chat"], "personal-2": ["chat", "images", "speech", "transcription"] });
+    expect(uses(false)).toEqual({ "grok-api": ["org", ["chat"]], "compat-lab": ["org", ["chat"]], "personal-2": ["me", ["chat", "images", "speech", "transcription"]] });
     // given: the organization's means say what they do
-    expect(uses(true)).toEqual({ "grok-api": all, "compat-lab": ["chat", "images", "speech", "transcription"], "personal-2": ["chat", "images", "speech", "transcription"] });
-    // the person's own xAI key pays their turns: never the organization's
-    expect(uses(false, ["xai"])["grok-api"]).toEqual(all);
+    expect(uses(true)).toEqual({ "grok-api": ["org", all], "compat-lab": ["org", ["chat", "images", "speech", "transcription"]], "personal-2": ["me", ["chat", "images", "speech", "transcription"]] });
+    // the person's own key runs their turns on it: theirs, whatever the grant
+    expect(providerCatalog({ instances: [orgKey], place: "organization", turns: () => "key" }).providers[0]!.connections[0]).toMatchObject({ payer: "me", uses: all });
     // a solo server has no organization to ask
     expect(providerCatalog({ instances: [orgKey], place: "solo" }).providers[0]!.uses).toEqual(all);
     // the person's own sign-in is theirs
     expect(providerCatalog({ instances: base, place: "organization" }).providers.find((provider) => provider.id === "xai")!.uses).toEqual(all);
+  });
+
+  // review 2, point 2: who pays is the person's verdict on the engine, never
+  // whether they hold a key of its vendor somewhere
+  it("a member's own xAI key while the organization's runs their turns: each says what it does for them, the grant off and on", () => {
+    const orgKey = instance({ instanceId: "grok-api", driverKind: "grokAgent", access: "api", displayName: "Grok key" }, ["grok-5"]);
+    const xai = (orgMeansForMembers: boolean) => providerCatalog({
+      instances: [orgKey], place: "organization", keys: ["xai"], turns: () => "org-key", orgMeansForMembers,
+    }).providers.find((provider) => provider.id === "xai")!.connections.map((connection) => [connection.instanceId, connection.payer, connection.uses]);
+    // off: the organization's key chats only; the member's own key says all it does besides chat
+    expect(xai(false)).toEqual([["grok-api", "org", ["chat"]], [undefined, "me", ["images", "speech", "transcription", "call"]]]);
+    // given: the organization's key says it too
+    expect(xai(true)).toEqual([["grok-api", "org", all], [undefined, "me", ["images", "speech", "transcription", "call"]]]);
+  });
+
+  // review 2, point 1: the installation's ElevenLabs and Fish keys (config `tts`)
+  it("lets the installation's voice keys in: the person's on a solo server, the organization's behind the grant", () => {
+    const voice = (place: "solo" | "organization", orgMeansForMembers = false, keys: string[] = []) => providerCatalog({ instances: base, place, keys, installationKeys: ["elevenlabs", "fish"], orgMeansForMembers })
+      .providers.filter((provider) => provider.id === "elevenlabs" || provider.id === "fish")
+      .map((provider) => [provider.id, provider.connections.map((connection) => [connection.payer, connection.uses])]);
+    expect(voice("solo")).toEqual([["elevenlabs", [["me", ["speech"]]]], ["fish", [["me", ["speech"]]]]]);
+    // the same key read twice on a solo server (GET /api/me/providers lists it too) is one connection
+    expect(voice("solo", false, ["elevenlabs"])).toEqual([["elevenlabs", [["me", ["speech"]]]], ["fish", [["me", ["speech"]]]]]);
+    // an organization's: nothing for the person until the admin gives its means, then speech
+    expect(voice("organization")).toEqual([]);
+    expect(voice("organization", true)).toEqual([["elevenlabs", [["org", ["speech"]]]], ["fish", [["org", ["speech"]]]]]);
+    // the member's own ElevenLabs key beside the organization's: two connections, each its payer's
+    expect(voice("organization", false, ["elevenlabs"])).toEqual([["elevenlabs", [["me", ["speech"]]]]]);
+    expect(voice("organization", true, ["elevenlabs"])).toEqual([["elevenlabs", [["me", ["speech"]], ["org", ["speech"]]]], ["fish", [["org", ["speech"]]]]]);
   });
 });

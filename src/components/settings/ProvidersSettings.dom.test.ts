@@ -41,6 +41,18 @@ const fixture = vi.hoisted(() => ({
   orgMeansForMembers: false,
 }));
 
+/** The served list from the fixture: its engines, the person's keys, the
+ * installation's voice keys (config `tts.keys`), who pays (myTurns). */
+const servedCatalog = () => {
+  const voice = (fixture.config as { tts?: { keys?: Record<string, boolean> } }).tts?.keys ?? {};
+  return providerCatalog({
+    instances: fixture.instances as unknown as CatalogInstance[], place: fixture.org ? "organization" : "solo", keys: fixture.keys.map((key) => key.provider),
+    installationKeys: Object.keys(voice).filter((vendor) => voice[vendor]),
+    turns: (instanceId) => fixture.mine?.find((engine) => engine.instanceId === instanceId)?.myTurns,
+    computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers,
+  });
+};
+
 const answers = (path: string, init?: RequestInit): unknown => {
   const own = fixture.answer?.(path, init);
   if (own !== undefined) return own;
@@ -72,9 +84,7 @@ const answers = (path: string, init?: RequestInit): unknown => {
   }
   if (path === "/api/me/local-models") return fixture.local;
   // #5742: the served provider list, built as the server builds it
-  if (path === "/api/me/providers/catalog") {
-    return providerCatalog({ instances: fixture.instances as unknown as CatalogInstance[], place: fixture.org ? "organization" : "solo", keys: fixture.keys.map((key) => key.provider), computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers });
-  }
+  if (path === "/api/me/providers/catalog") return servedCatalog();
   if (path === "/api/me/pi-model-servers") return { servers: fixture.piServers };
   if (path.startsWith("/api/me/pi-model-servers/")) return {};
   if (path.startsWith("/api/me/providers/")) return { keys: [], servers: [] };
@@ -374,6 +384,69 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     const line = host.querySelector('[data-provider-line="server:compat-lab"]')!.textContent;
     expect(line).toContain("Images");
     expect(line, "never \"0 models · Images\" on its page").not.toContain("model");
+  });
+
+  // #5948 review 2, points 3 and 4
+  it("keeps an installation ElevenLabs key's Voice while the served list loads and from an older server whose list says none", async () => {
+    fixture.config = { ...fixture.config, tts: { keys: { elevenlabs: true, fish: false } } };
+    const brings = async () => {
+      await page("elevenlabs");
+      await click(host.querySelector('[data-settings-card="providers.page.advanced.elevenlabs"] button[aria-expanded]'));
+      return host.querySelector('[data-provider-advanced="key:me:server:elevenlabs"] [data-provider-brings]')?.textContent;
+    };
+    // the served list never answers: the line keeps its word
+    fixture.answer = (path) => (path === "/api/me/providers/catalog" ? new Promise(() => {}) : undefined);
+    expect(await brings()).toBe("Voice");
+    // an older server's list: no `uses` anywhere
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.answer = (path) => (path === "/api/me/providers/catalog" ? JSON.parse(JSON.stringify(servedCatalog(), (key, value: unknown) => (key === "uses" || key === "payer" ? undefined : value))) : undefined);
+    expect(await brings()).toBe("Voice");
+    // this server's list says it too
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.answer = null;
+    expect(await brings()).toBe("Voice");
+  });
+
+  it("reads the served list again only when what it is built from changes, after a failure, and when the window comes back after a while", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const asked = () => vi.mocked(apiMock).mock.calls.filter(([path]) => path === "/api/me/providers/catalog").length;
+      fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+      // the first read fails: asked again a little later, by itself
+      let fail = true;
+      fixture.answer = (path) => {
+        if (path !== "/api/me/providers/catalog" || !fail) return undefined;
+        fail = false;
+        throw new Error("offline");
+      };
+      vi.mocked(apiMock).mockClear();
+      await render();
+      expect(asked()).toBe(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      await settle();
+      expect(asked()).toBe(2);
+      // the same engines in a new array (a refresh on focus, EngineSetup's probe): not again
+      fixture.instances = fixture.instances.map((entry) => ({ ...entry, snapshot: { ...entry.snapshot } }));
+      await render();
+      expect(asked()).toBe(2);
+      // a key added: again
+      fixture.keys = [{ provider: "elevenlabs", last4: "abcd" }];
+      await act(async () => { window.dispatchEvent(new Event("sagax:provider-accounts")); });
+      await settle();
+      expect(asked()).toBe(3);
+      // the window back at once: not again; after a while (the grant, the computer): again
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await settle();
+      expect(asked()).toBe(3);
+      vi.setSystemTime(Date.now() + 31_000);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await settle();
+      expect(asked()).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says in a sign-in's Advanced what it does besides chat, read off the served list (#5742)", async () => {

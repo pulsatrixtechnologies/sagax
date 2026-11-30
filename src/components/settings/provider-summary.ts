@@ -28,7 +28,7 @@ const USE_WORDS: Partial<Record<ProviderUse, LocaleKey>> = {
   images: "providers.brings.images",
   speech: "providers.brings.voice",
   transcription: "providers.brings.transcription",
-  call: "shortcuts.group.calls",
+  call: "providers.brings.calls",
 };
 
 /** "Images · Voice · Listening · Calls" for some lines, each said once, or

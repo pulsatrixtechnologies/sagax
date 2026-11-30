@@ -97,6 +97,13 @@ export interface ProviderCatalogDeps {
   /** #5742: the voice's grant (VoiceModeDeps.orgMeansForMembers): the
    * organization's means serve a member beyond chat. */
   orgMeansForMembers?(): boolean;
+  /** #5742 review 2: the voice providers no engine reads whose installation
+   * key serves this caller's voice (installationVoiceKeys, the voice's own
+   * per-person gate on an organization server). */
+  installationKeys?(auth: RequestAuth): readonly string[];
+  /** #5742 review 2: on an organization server, what pays for this caller's
+   * turns on each engine (myEngineAccess `myTurns`). Undefined: solo. */
+  turns?(auth: RequestAuth): ((instanceId: string) => string | undefined) | undefined;
 }
 
 /** One list by provider for this caller, for the phone, for bots and for
@@ -113,10 +120,12 @@ export async function providerCatalogFor(catalog: ProviderCatalogDeps, accounts:
     azureInstances: azureAddressInstances(catalog.instanceConfigs?.() ?? {}),
     botsLink: catalog.botsLink?.(auth) ?? null,
     accountConnected: catalog.accountConnected?.(auth),
-    // #5742: what the person's keys and computer do, and who pays
+    // #5742: what the person's keys, the installation's and the computer do, and who pays
     keys: view?.keys.map((key) => key.provider) ?? [],
+    installationKeys: catalog.installationKeys?.(auth) ?? [],
     computer: catalog.computer?.(auth) ?? null,
     orgMeansForMembers: catalog.orgMeansForMembers?.() === true,
+    turns: catalog.turns?.(auth),
   });
 }
 

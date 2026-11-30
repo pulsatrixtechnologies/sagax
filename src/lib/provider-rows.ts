@@ -24,14 +24,15 @@ import type { KeyRowId } from "@/components/settings/ProviderKeys";
 import type { PersonalVoiceKeyProvider, PersonalVoiceKeysView } from "../../shared/person-voice-keys";
 import { PERSONAL_VOICE_KEY_PROVIDERS } from "../../shared/person-voice-keys";
 import { PERSONAL_PROVIDER_NAMES, type ProviderAccountsView, type PersonalProviderServer } from "../../shared/provider-accounts";
-import { myTurnsReady } from "../../shared/org-engine-readiness";
+import { myTurnsReady, turnsPayer } from "../../shared/org-engine-readiness";
 import { keyProvidersOfDriver } from "../../shared/harness-matrix";
 import { isToolName } from "../../shared/model-accounts";
 import { compareProviders, COMPUTER_PROVIDER_ID, COMPUTER_PROVIDER_LABEL, providerOfInstance, vendorLabel, vendorOfEngineName } from "../../shared/model-provider";
-import type { CatalogConnectionKind, ProviderCatalog, ProviderUse } from "../../shared/provider-catalog";
+import { PROVIDER_USES, type CatalogConnectionKind, type ConnectionPayer, type ProviderCatalog, type ProviderUse } from "../../shared/provider-catalog";
 
-/** Who pays: the person, the organization, or nobody (a model of this computer). */
-export type ProviderPayer = "me" | "org" | "computer";
+/** Who pays: the person, the organization, or nobody (a model of this
+ * computer); the served list's connections say the same (#5742). */
+export type ProviderPayer = ConnectionPayer;
 /** Where its key lives, always said. */
 export type ProviderKeyWhere = "perspicax" | "server" | "session" | "none";
 /** The five honest states, plus `available`: not connected yet (the fold
@@ -104,7 +105,9 @@ export interface ProviderInput {
 }
 
 /** The two keys only images read (imageGen.key, the custom image API), until
- * #5742 lot 8 makes them providers of the list. */
+ * #5742 lot 8 makes them providers of the list. They say Images even on the
+ * organization's line with the admin's grant off: the images lot that checks
+ * the grant (D-20261130-023) takes them out in the same change. */
 const IMAGE_KEY_ROWS: ReadonlySet<KeyRowId> = new Set(["openaiImage", "customImage"]);
 const VOICE_KEY_NAMES: Record<PersonalVoiceKeyProvider, KeyRowId> = { elevenlabs: "elevenlabs", fish: "fishAudio", xai: "xai", openai: "openai" };
 
@@ -173,13 +176,13 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
         });
         // a key also serving it is its own row below, and the engine joins it
         if (mine.myTurns === "key" && keyId) keyRow("me", mine.keyWhere ?? "perspicax", keyId, false).instanceIds.push(instance.instanceId);
-        else if (mine.myTurns === "org-key" && keyId) keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId);
+        else if (turnsPayer(mine.myTurns) === "org" && keyId) keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId);
         continue;
       }
       if (mine.myTurns === "key" && keyId) { keyRow("me", mine.keyWhere ?? "perspicax", keyId, false).instanceIds.push(instance.instanceId); continue; }
-      if ((mine.myTurns === "org-key" || mine.orgKey) && keyId) { keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId); continue; }
+      if ((turnsPayer(mine.myTurns) === "org" || mine.orgKey) && keyId) { keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId); continue; }
       rows.push({
-        id: `engine:${instance.instanceId}`, kind: "key", name: instance.displayName, payer: mine.myTurns === "org-key" ? "org" : "me",
+        id: `engine:${instance.instanceId}`, kind: "key", name: instance.displayName, payer: turnsPayer(mine.myTurns),
         keyWhere: mine.keyWhere ?? (mine.myTurns === "org-key" ? "server" : "none"), state: myTurnsReady(mine) ? "connected" : mine.myTurns === "expired" ? "reconnect" : "keyMissing",
         instanceIds: [instance.instanceId], brings: [], manage: false,
       });
@@ -286,7 +289,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     }
   }
   // #5742: what each line does, read off the served provider list
-  for (const row of all) row.brings.push(...catalogUses(row, input.catalog));
+  for (const row of all) row.brings.push(...lineUses(row, input.catalog).filter((use) => !row.brings.includes(use)));
   // a key row that serves no engine and brings nothing else stays when it is saved: the person sees it and can remove it
   return [...all.sort((a, b) => order[a.kind] - order[b.kind]), ...off];
 }
@@ -294,16 +297,42 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
 /** The connection of the served list a line stands for. */
 const CONNECTION_KIND: Record<ProviderKind, CatalogConnectionKind> = { account: "account", key: "key", server: "address", local: "computer" };
 
-/** What a line does besides chat, as the served provider list says it, never
- * worked out again here (#5742): its engines' connections there, this
- * computer's, or the person's own key that no engine reads (ElevenLabs). */
-export function catalogUses(row: Pick<ProviderRow, "kind" | "instanceIds" | "accountProvider">, catalog: ProviderCatalog | null | undefined): ProviderUse[] {
-  const uses = (catalog?.providers ?? []).flatMap((provider) => provider.connections
-    .filter((connection) => connection.kind === CONNECTION_KIND[row.kind] && (connection.instanceId
-      ? row.instanceIds.includes(connection.instanceId)
-      : provider.id === (row.kind === "local" ? COMPUTER_PROVIDER_ID : row.accountProvider)))
+type UsesRow = Pick<ProviderRow, "kind" | "payer" | "instanceIds" | "accountProvider" | "voiceKey" | "keyRow">;
+
+/** What a line does besides chat (#5742): as the served provider list says
+ * it, never worked out again here. While that list loads, and from an older
+ * server whose list says none (no `uses`), what its key says, the words the
+ * line had before (review 2, points 3 and 4): no line loses a word meanwhile. */
+export function lineUses(row: UsesRow, catalog: ProviderCatalog | null | undefined): ProviderUse[] {
+  return catalog && catalog.providers.every((provider) => provider.uses) ? servedUses(row, catalog) : keyUses(row);
+}
+
+/** The vendor whose key a key line is, for what it does: never an image
+ * key's (IMAGE_KEY_ROWS says those until #5742 lot 8). */
+function keyLineVendor(row: UsesRow): string | undefined {
+  return row.kind === "key" && !(row.keyRow && IMAGE_KEY_ROWS.has(row.keyRow)) ? rowVendor(row) : undefined;
+}
+
+/** The served list's words for a line: the connections of its engines, this
+ * computer's, and, for a key, its vendor's keys paid by the same payer (one
+ * that runs no engine: ElevenLabs, the person's own while the organization's
+ * runs their turns, the installation's voice keys). */
+function servedUses(row: UsesRow, catalog: ProviderCatalog): ProviderUse[] {
+  const vendor = keyLineVendor(row);
+  const uses = catalog.providers.flatMap((provider) => provider.connections
+    .filter((connection) => connection.kind === CONNECTION_KIND[row.kind] && (
+      (connection.instanceId !== undefined && row.instanceIds.includes(connection.instanceId))
+      || (row.kind === "local" ? provider.id === COMPUTER_PROVIDER_ID : vendor !== undefined && provider.id === vendor && connection.payer === row.payer)))
     .flatMap((connection) => connection.uses ?? []));
   return [...new Set(uses)].filter((use) => use !== "chat");
+}
+
+/** A key line's own words, from what its vendor's key does (PROVIDER_USES):
+ * a key no engine reads says it (ElevenLabs, Fish: Voice), and so does a key
+ * the person pays for (their voice keys, merged into their key's line). */
+function keyUses(row: UsesRow): ProviderUse[] {
+  const uses = PROVIDER_USES[keyLineVendor(row) ?? ""]?.key ?? [];
+  return row.payer === "me" || !uses.includes("chat") ? uses.filter((use) => use !== "chat") : [];
 }
 
 function hostOf(url: string): string {
@@ -348,6 +377,11 @@ function keyRowVendor(id: KeyRowId): string | undefined {
   return alias === null ? undefined : alias ?? id;
 }
 
+/** The provider a line names by itself: its account's, its voice key's, its key's. */
+function rowVendor(row: Pick<ProviderRow, "accountProvider" | "voiceKey" | "keyRow">): string | undefined {
+  return row.accountProvider ?? row.voiceKey ?? (row.keyRow ? keyRowVendor(row.keyRow) : undefined);
+}
+
 /** The kind of a provider of the list, which sets its place (#4329 B1):
  * signed-in accounts first, then keys, servers added by address, this computer. */
 export type ProviderGroupKind = "account" | "key" | "server" | "other" | "computer";
@@ -370,7 +404,7 @@ export interface ProviderGroup {
 export function providerGroupKey(row: ProviderRow, instances: ReadonlyArray<Pick<InstanceInfo, "instanceId" | "driverKind" | "displayName" | "providerAccount">>): string {
   if (row.kind === "local") return COMPUTER_PROVIDER_ID;
   if (row.kind === "server") return `server:${row.accountServer?.instanceId ?? row.compatServerId ?? row.id}`;
-  const explicit = row.accountProvider ?? row.voiceKey ?? (row.keyRow ? keyRowVendor(row.keyRow) : undefined);
+  const explicit = rowVendor(row);
   if (explicit) return vendorOfEngineName(explicit) ?? explicit;
   const instance = instances.find((entry) => row.instanceIds.includes(entry.instanceId));
   const home = instance ? providerOfInstance({ instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName, ...(instance.providerAccount ? { providerAccount: instance.providerAccount } : {}) }) : null;

@@ -32,6 +32,7 @@ import {
 } from "./model-provider.ts";
 import type { AnnouncedModels, LocalModelUse } from "./local-model-engines.ts";
 import { onlyAccountOffering } from "./model-accounts.ts";
+import { turnsPayer } from "./org-engine-readiness.ts";
 
 /** One engine instance as GET /api/instances lists it (the fields read here). */
 export interface CatalogInstance extends ProviderInstanceFacts {
@@ -72,10 +73,22 @@ export interface CatalogInput {
    * connected (an organization server, where the instance's own state is
    * the server's); undefined keeps the instance's state. */
   accountConnected?: (instanceId: string) => boolean | undefined;
-  /** #5742: the vendors of the person's own keys (GET /api/me/providers):
-   * a key no engine reads (ElevenLabs, Fish) enters by itself, and a key of
-   * the person's is never paid by the organization. */
+  /** #5742: the vendors of the person's own keys (GET /api/me/providers),
+   * paid by the person: a key that runs no engine of theirs here (ElevenLabs,
+   * Fish, theirs while the organization's key runs their turns) enters by
+   * itself. */
   keys?: readonly string[];
+  /** #5742 review 2: the voice providers no engine reads (ElevenLabs, Fish)
+   * whose key saved for the whole installation serves this person's voice,
+   * read as the voice reads them (server/index-leaves/voiceProviderKeys.ts):
+   * paid by the person on a solo server, by the organization on an
+   * organization server. */
+  installationKeys?: readonly string[];
+  /** #5742 review 2: on an organization server, what pays for this person's
+   * turns on each engine (`myTurns`, server/routes/me-engines.ts
+   * myEngineAccess, the verdict Settings reads too): who pays for its
+   * connection is `turnsPayer` of it. */
+  turns?: (instanceId: string) => string | undefined;
   /** #5742: what this person's computer announces besides chat while it is
    * connected; null or absent: only what its models in `instances` say. */
   computer?: AnnouncedModels | null;
@@ -86,6 +99,9 @@ export interface CatalogInput {
 }
 
 export type CatalogConnectionKind = "account" | "key" | "address" | "computer" | "botsLink";
+/** Who pays for what a connection does: the person, the organization, or
+ * nobody (this computer). Settings' lines say the same (ProviderPayer). */
+export type ConnectionPayer = "me" | "org" | "computer";
 
 /** `signedOut`: not connected yet (Sign in, Add key, Connect). `off`: the
  * person paused it. `adminOff`: the organization turned it off. */
@@ -113,6 +129,13 @@ export const PROVIDER_USES: Readonly<Record<string, Partial<Record<Extract<Catal
 function inOrder(uses: Iterable<string>): ProviderUse[] {
   const set = new Set(uses);
   return USES.filter((use) => set.has(use));
+}
+
+/** What a connection does for this person: all it does, but only chat while
+ * the organization pays for it and the admin has not given the
+ * organization's means to members (M-20261128-333, D-20261130-023). */
+function forPerson(uses: readonly ProviderUse[], payer: ConnectionPayer, input: CatalogInput): ProviderUse[] {
+  return payer === "org" && !input.orgMeansForMembers ? uses.filter((use) => use === "chat") : [...uses];
 }
 
 /** What a server or this computer does: what its models announce besides
@@ -143,6 +166,10 @@ export interface CatalogConnection {
   /** #5742: what it does: a vendor's by the way in (PROVIDER_USES), a
    * server's and this computer's as they announce. Absent from an older server. */
   uses?: ProviderUse[];
+  /** #5742 review 2: who pays for it: the organization for its own server,
+   * its installation keys and an engine its key runs for this person; the
+   * person otherwise; nobody for this computer. Absent from an older server. */
+  payer?: ConnectionPayer;
 }
 
 export interface CatalogEngine {
@@ -237,10 +264,11 @@ function connectionOf(instance: CatalogInstance, provider: ProviderRef, input: C
     source = { kind: "subscription", vendor: provider.id, driver: instance.driverKind };
   }
   const harnesses = harnessPairs(source, input.place);
-  const uses = kind === "address" ? announcedUses(instance.models.options.length, instance.models.uses) : [...(PROVIDER_USES[provider.id]?.[kind] ?? ["chat"])];
-  // #5742: what the organization pays for (its key, its server) says nothing
-  // beyond chat until the admin gives its means to members (M-20261128-333)
-  const organizationPays = input.place === "organization" && (kind === "address" ? !instance.providerAccount?.serverId : kind === "key" && !input.keys?.includes(provider.id));
+  const uses = kind === "address" ? announcedUses(instance.models.options.length, instance.models.uses) : PROVIDER_USES[provider.id]?.[kind] ?? ["chat"];
+  // #5742 review 2: in an organization, its own server (an address that is
+  // not the person's) and an engine its key runs for the person (turnsPayer)
+  const payer = input.place !== "organization" ? "me"
+    : kind === "address" ? (instance.providerAccount?.serverId ? "me" : "org") : turnsPayer(input.turns?.(instance.instanceId));
   return {
     kind,
     instanceId: instance.instanceId,
@@ -250,7 +278,8 @@ function connectionOf(instance: CatalogInstance, provider: ProviderRef, input: C
     state: connectionState(instance),
     harnesses,
     recommended: recommendedHarness(source, input.place, instance.driverKind),
-    uses: organizationPays && !input.orgMeansForMembers ? uses.filter((use) => use === "chat") : uses,
+    uses: forPerson(uses, payer, input),
+    payer,
   };
 }
 
@@ -310,23 +339,30 @@ export function providerCatalog(input: CatalogInput): ProviderCatalog {
     computer.connections.push({
       kind: "computer", label: COMPUTER_PROVIDER_LABEL, state: "connected", harnesses,
       recommended: recommendedHarness(source, input.place, [...computerHarnesses][0]),
-      uses: announcedUses(computer.models.size, input.computer),
+      uses: announcedUses(computer.models.size, input.computer), payer: "computer",
     });
   }
 
-  // #5742: a key of the person's that no engine reads here (ElevenLabs, Fish,
-  // an OpenAI key with no OpenAI key engine) is a connection of its vendor for
-  // what it does besides chat: it runs no model
-  for (const vendor of new Set(input.keys ?? [])) {
-    const uses = (PROVIDER_USES[vendor]?.key ?? []).filter((use) => use !== "chat");
+  // #5742: a key that runs no engine here for whoever pays for it
+  // (ElevenLabs, Fish, an OpenAI key with no OpenAI key engine, the person's
+  // own while the organization's key runs their turns) is a connection of
+  // its vendor for what it does besides chat: it runs no model. The person's
+  // keys, then the installation's (review 2: the organization's on an
+  // organization server, said only once the admin gives its means)
+  const vendorKeys = [
+    ...(input.keys ?? []).map((vendor) => [vendor, "me"] as const),
+    ...(input.installationKeys ?? []).map((vendor) => [vendor, input.place === "organization" ? "org" : "me"] as const),
+  ];
+  for (const [vendor, payer] of vendorKeys) {
+    const uses = forPerson((PROVIDER_USES[vendor]?.key ?? []).filter((use) => use !== "chat"), payer, input);
     const entry = uses.length ? draft(vendorProvider(vendor)) : undefined;
-    if (!entry || entry.connections.some((connection) => connection.kind === "key")) continue;
-    entry.connections.push({ kind: "key", label: entry.ref.label, state: "connected", harnesses: [], recommended: null, uses });
+    if (!entry || entry.connections.some((connection) => connection.kind === "key" && connection.payer === payer)) continue;
+    entry.connections.push({ kind: "key", label: entry.ref.label, state: "connected", harnesses: [], recommended: null, uses, payer });
   }
 
   const link = input.botsLink;
   if (link && botsLinkShown(link)) {
-    draft(vendorProvider("xai")).connections.push({ kind: "botsLink", label: BOTS_LINK_LABEL, state: botsLinkState(link), harnesses: [], recommended: null, uses: [] });
+    draft(vendorProvider("xai")).connections.push({ kind: "botsLink", label: BOTS_LINK_LABEL, state: botsLinkState(link), harnesses: [], recommended: null, uses: [], payer: "me" });
   }
 
   // M-20261119-015: each model keeps the accounts and keys that offer it,

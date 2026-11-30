@@ -155,6 +155,24 @@ export function busyProviderSelections(deps: Pick<InstancesRouteDeps, "bots" | "
   });
 }
 
+/** Settings' Install (#5699): one install or update per executable at a time
+ * (the page's Update, the tested-version pass and its recovery share
+ * `claudeUpdatesInFlight`), and no turn starts on this engine while npm
+ * replaces its files. "busy" while that executable is being installed or
+ * updated; "unavailable" when this server cannot install the engine. */
+async function installFromSettings(deps: Pick<InstancesRouteDeps, "registry" | "claudeUpdatesInFlight" | "providerInstancesChanging">, instanceId: string): Promise<"installed" | "busy" | "unavailable"> {
+  const cli = deps.registry.cliTarget(instanceId)?.cli?.trim() || null;
+  if (cli && deps.claudeUpdatesInFlight.has(cli)) return "busy";
+  if (cli) deps.claudeUpdatesInFlight.add(cli);
+  deps.providerInstancesChanging.add(instanceId);
+  try {
+    return (await deps.registry.installRuntime(instanceId)) ? "installed" : "unavailable";
+  } finally {
+    deps.providerInstancesChanging.delete(instanceId);
+    if (cli) deps.claudeUpdatesInFlight.delete(cli);
+  }
+}
+
 /** What removing an added account needs (the instance routes and a
  * person's own list, server/routes/me-engines.ts, share it). */
 export type AddedAccountRemovalDeps = Pick<InstancesRouteDeps,
@@ -514,21 +532,9 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
           return json(res, 200, { instances: await deps.instancesForViewer(viewerOf(auth)) });
         }
         if (action === "install") {
-          // #5699: one install or update per executable at a time (the page's
-          // Update and the tested-version pass share this set), and no turn
-          // starts on this engine while npm replaces its files.
-          const cli = deps.registry.cliTarget(instanceId)?.cli?.trim() || null;
-          if (cli && deps.claudeUpdatesInFlight.has(cli)) {
-            return json(res, 409, { error: "This engine is already being installed or updated. Try again in a moment." });
-          }
-          if (cli) deps.claudeUpdatesInFlight.add(cli);
-          deps.providerInstancesChanging.add(instanceId);
-          try {
-            if (!(await deps.registry.installRuntime(instanceId))) return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Sagax." });
-          } finally {
-            deps.providerInstancesChanging.delete(instanceId);
-            if (cli) deps.claudeUpdatesInFlight.delete(cli);
-          }
+          const installed = await installFromSettings(deps, instanceId);
+          if (installed === "busy") return json(res, 409, { error: "This engine is already being installed or updated. Try again in a moment." });
+          if (installed === "unavailable") return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Sagax." });
           return json(res, 200, { instances: await deps.instancesForViewer(viewerOf(auth)) });
         }
         if (action === "auth/start") {

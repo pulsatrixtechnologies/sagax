@@ -416,10 +416,17 @@ async function installOnce(pkg: string, wanted: string, options: InstallOptions)
   throw new Error(`npm installed ${pkg}, but \`${options.cli}\` does not start: ${failure}\nnpm can leave out a platform package when its download fails, even after a retry. Check this server's network connection, then install again from Settings.`);
 }
 
+/** npm ran and did not finish: its own failure (its last lines are in the
+ * message) or the time cap. Never a copy that installed and does not start,
+ * nor npm missing (#5699 review 3, point 2: only this one can be the
+ * network's or the registry's, networkOrRegistryFailure in
+ * server/engines/engine-tested-update-host.ts). */
+export class NpmRunError extends Error {}
+
 async function runInstall(pkg: string, args: string[], env: NodeJS.ProcessEnv, prefix: string, timeoutMs: number): Promise<void> {
   const result = await runNpm(args, env, prefix, timeoutMs);
   if (result.code !== 0) {
-    throw new Error(`npm could not install ${pkg} on this server.${tail(result.output)}`);
+    throw new NpmRunError(`npm could not install ${pkg} on this server.${tail(result.output)}`);
   }
 }
 
@@ -464,7 +471,7 @@ function runNpm(args: string[], env: NodeJS.ProcessEnv, cwd: string, timeoutMs: 
     const timer = setTimeout(() => {
       timedOut = true;
       void killCliTree(child).then((stopped) => {
-        rejectRun(new Error(stopped
+        rejectRun(new NpmRunError(stopped
           ? "The install took too long and was stopped. Check the server's network connection and try again."
           : "The install took too long, but npm could not be confirmed stopped. Ask the server administrator to stop the install process before trying again."));
       }).catch(reportBackgroundError);

@@ -18,7 +18,8 @@ function hostWith(snapshots: Record<string, { state: "available" | "unavailable"
     hostedModels: false,
     policyModelRefusal: () => null,
     managedDesktop: { owns: () => false },
-    ...(notices ? { engineUpdateNotices: notices } : {}),
+    // the server's one pass (createEngineTestedUpdates) and what it said
+    ...(notices ? { engineTestedUpdates: { notices } } : {}),
   };
 }
 

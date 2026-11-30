@@ -17,7 +17,9 @@ name: Engines lock bump
 # job, which runs none of that code, keeps one issue, "Engines lock: versions
 # to bump", with the version table and a link to the artifacts. A developer or
 # an agent then makes the pull request from an artifact
-# (`node scripts/bump-engines-lock.mjs --apply <folder>`, docs/releasing.md).
+# (`node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>`,
+# docs/releasing.md): the pull request's body is that file, rebuilt from the
+# checkout and the registry, never a text this workflow wrote.
 
 on:
   schedule:
@@ -52,10 +54,11 @@ jobs:
           ref: main
           persist-credentials: false
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      # No package cache: this job runs third-party install scripts, and
+      # nothing it writes is restored into another run (#5699 review 3, point 6).
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Move the lock to the newest releases that install and start
         id: bump
@@ -145,6 +148,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: "Engines lock: versions to bump"
+          # the account this workflow's token writes as: only its own issue is kept
+          BOT: "github-actions[bot]"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PROPOSED: ${{ runner.temp }}/proposed
         run: |
@@ -182,8 +187,10 @@ jobs:
               | select((.id | isid) and (.to | isver))
               | "- \(.id) \(.to) (\($group)): did not install or start, see the summary in the artifact"' "$plan" >> "$left"
           done
-          number=$(gh api -X GET search/issues -f q="repo:$GITHUB_REPOSITORY is:issue is:open in:title \"$TITLE\"" \
-            --jq ".items[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          # Only an issue this workflow opened is updated or closed, never one
+          # of the same title opened by someone else (#5699 review 3, point 4).
+          number=$(gh api -X GET search/issues -f q="repo:$GITHUB_REPOSITORY is:issue is:open author:app/github-actions in:title \"$TITLE\"" \
+            --jq ".items[] | select(.title == \"$TITLE\" and .user.login == \"$BOT\" and .user.type == \"Bot\") | .number" | head -n 1)
           if [ ! -s "$rows" ] && [ -n "$missing" ]; then
             # a proposal that did not finish says nothing about its engines
             echo "No proposal from:$missing. The issue is left as it is."
@@ -220,7 +227,7 @@ jobs:
             fi
             echo "The proposed lock, \`docs/custom-engines.md\`, the summary and the plan are the artifacts \`engines-lock-others\` and \`engines-lock-hosts\` of run $RUN_URL."
             echo ""
-            echo "To make the pull request: download an artifact (\`gh run download <run id> -n engines-lock-others -D <folder>\`), run \`node scripts/bump-engines-lock.mjs --apply <folder>\` on a branch from main, and open the pull request with \`<folder>/bump.md\` as its body. The hosts' bump also waits for the launch profile check and the shapes capture its summary names (docs/releasing.md)."
+            echo "To make the pull request: download an artifact (\`gh run download <run id> -n engines-lock-others -D <folder>\`), run \`node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>\` on a branch from main, and open the pull request with \`<file>\` as its body: that summary is rebuilt from the checkout and the registry. The hosts' bump also waits for the launch profile check and the shapes capture its summary names (docs/releasing.md)."
           } > "$body"
           if [ -n "$number" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -F "body=@$body" > /dev/null

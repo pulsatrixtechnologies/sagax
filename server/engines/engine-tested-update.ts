@@ -77,6 +77,9 @@ export interface EngineUpdateReport {
   status: UpdateStatus;
   /** Why it failed, in the person's terms, when it did. */
   error?: string;
+  /** npm failed for the network or the registry (`retryLater`): not kept as
+   * tried, so the next pass tries this version again. */
+  retry?: true;
 }
 
 /** What a model call through the engine gave: an answer, or nothing to judge
@@ -120,13 +123,17 @@ export interface EngineUpdateDeps {
   env: () => NodeJS.ProcessEnv;
   /** Install `version` of this engine's package the way it was installed. */
   install: (engine: TestedEngine, version: string, cli: string, env: NodeJS.ProcessEnv) => Promise<void>;
+  /** True when `install` failed for the network or the registry, not for
+   * the version (#5699 review 3, point 2): such an attempt is not kept, and
+   * the next pass tries the version again. Absent: every failure is kept. */
+  retryLater?: (error: unknown) => boolean;
   /** `<cli> --version`, its first line; rejects when the CLI does not start. */
   probe: (cliPath: string, env: NodeJS.ProcessEnv) => Promise<string>;
   /** Keep the copy installed now on disk, out of the install's way; null when
    * it cannot be kept (the way back is then a reinstall of its version). */
   setAside?: (engine: TestedEngine) => PreviousCopy | null;
-  /** Hold these instances for the whole update: no turn starts on them and
-   * no picker offers them until the returned release is called. */
+  /** Hold these instances for the whole update or recovery: no turn starts
+   * on them and no picker offers them until the returned release is called. */
   hold?: (instanceIds: readonly string[]) => () => void;
   /** One small model call through this instance's engine (the issue's model
    * probe). Asked before the install and after it: a new copy through which a
@@ -143,7 +150,8 @@ export interface EngineUpdateDeps {
   settled?: (instanceIds: readonly string[]) => void;
   /** True when this server's image owns this engine (engines.lock.json). */
   pinned?: (instanceId: string) => boolean;
-  /** True while Settings is changing the engines: not a moment to install. */
+  /** True while Settings is changing the engines: not a moment to install.
+   * The holds this pass took itself (`hold`) are not Settings'. */
   settingsBusy?: () => boolean;
   /** The tested version for a driver; the lock by default. */
   tested?: (driverKind: string) => TestedEngine | null;
@@ -193,7 +201,8 @@ export function updateAttemptKey(cliPath: string, testedVersion: string): string
 }
 
 /** True when the last attempt at this tested version did not take here: it
- * is not tried again until the lock names another version. */
+ * is not tried again until the lock names another version. An attempt npm
+ * could not make for the network or the registry is never kept (`retry`). */
 export function triedHere(last: { version: string; status: string } | null, testedVersion: string): boolean {
   return last !== null && last.version === testedVersion && last.status !== "updated";
 }
@@ -221,57 +230,103 @@ const directSlot: Slot = <T,>(_label: string, run: () => Promise<T>) => run();
 /** The lock entry an instance's driver answers to. */
 const testedFor = (deps: EngineUpdateDeps) => deps.tested ?? ((driverKind: string) => testedEngineForDriver(driverKind));
 
+/** The copy an update of `engine` kept aside and never settled; null when
+ * there is none or it cannot be read. */
+function keptCopy(deps: EngineUpdateDeps, engine: TestedEngine): PreviousCopy | null {
+  try {
+    return deps.kept?.(engine) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** #5699 review 2, point 1: the app was stopped between moving the copy
  * that ran aside and settling it (killed, a crash, a power cut). The kept
  * copy goes back when the copy in place is missing or does not start, and
  * is let go when the copy in place starts. Runs at boot and at the start of
- * every pass; nothing to do (no kept copy) costs one folder read per engine. */
+ * every pass; nothing to do (no kept copy) costs one folder read per engine.
+ *
+ * #5699 review 3, point 5: for the whole recovery of each engine, its
+ * executables are taken in `inFlight` (Settings' Install and the page's
+ * Update refuse while they are) and every instance running it is held (no
+ * turn starts on it, no picker offers it), as an update takes them; Settings
+ * is read again for each engine as it is taken, and once more right before
+ * the copy in place is replaced, so nothing writes into a folder being
+ * swapped. */
 export async function recoverInterruptedUpdates(deps: EngineUpdateDeps): Promise<string[]> {
   if (!deps.kept) return [];
   const log = deps.log ?? ((line: string) => console.log(line));
   const slot = deps.slot ?? directSlot;
-  // Settings or the page's Update is writing an engine right now: what is in
-  // place may be half written, and is theirs to finish.
-  if (deps.settingsBusy?.() || (deps.inFlight?.size ?? 0) > 0) return [];
   const settled: string[] = [];
   let env: NodeJS.ProcessEnv | null = null;
   for (const engine of (deps.engines ?? testedEngines)()) {
     if (engine.kind !== "npm" || !engine.package) continue;
-    let kept: PreviousCopy | null;
+    if (!keptCopy(deps, engine)) continue;
+    // Every instance this engine runs, whatever its account, and the
+    // executables they name (the keys Settings' Install and the page's
+    // Update take); the engine's own command name too, an instance's default.
+    const sharing = deps.targets().filter((target) => testedFor(deps)(target.driverKind)?.id === engine.id);
+    const clis = [...new Set([engine.bin, ...sharing.map((target) => target.cli.trim())].filter(Boolean))];
+    // Settings or the page's Update is writing this engine right now: what is
+    // in place may be half written, and is theirs to finish.
+    if (deps.settingsBusy?.() || clis.some((cli) => deps.inFlight?.has(cli))) continue;
+    for (const cli of clis) deps.inFlight?.add(cli);
+    const release = deps.hold?.(sharing.map((target) => target.instanceId)) ?? (() => {});
     try {
-      kept = deps.kept(engine);
-    } catch {
-      kept = null;
-    }
-    if (!kept) continue;
-    const probeEnv = (env ??= deps.env());
-    const inPlace = deps.command?.(engine) ?? null;
-    const starts = inPlace ? await slot(`engine ${engine.id} check`, () => deps.probe(inPlace, probeEnv)).then(() => true, () => false) : false;
-    if (starts) {
-      try {
-        kept.discard();
-      } catch {
-        /* the next pass lets it go */
-      }
-      log(`[engines] ${engine.id}: an update was stopped before it finished; the copy in place starts, so the copy kept aside (${kept.version ?? "unknown version"}) is let go`);
-      settled.push(engine.id);
-      continue;
-    }
-    try {
-      kept.restore();
-    } catch (error) {
-      log(`[engines] ${engine.id}: an update was stopped before it finished and the copy in place ${inPlace ? "does not start" : "is missing"}; putting the kept copy back failed: ${reason(error)} The next pass tries again.`);
-      continue;
-    }
-    const back = deps.command?.(engine) ?? null;
-    const restarted = back ? await slot(`engine ${engine.id} check`, () => deps.probe(back, probeEnv)).then(() => true, () => false) : false;
-    log(`[engines] ${engine.id}: an update was stopped before it finished and the copy in place ${inPlace ? "did not start" : "was missing"}; the copy kept aside (${kept.version ?? "unknown version"}) is back in place${restarted ? " and starts" : ", but it does not start either"}`);
-    settled.push(engine.id);
-    for (const target of deps.targets()) {
-      if (testedFor(deps)(target.driverKind)?.id === engine.id) deps.afterUpdate?.(target);
+      const probeEnv = (env ??= deps.env());
+      if (await recoverOne({ deps, engine, env: probeEnv, slot, log, sharing })) settled.push(engine.id);
+    } finally {
+      for (const cli of clis) deps.inFlight?.delete(cli);
+      release();
     }
   }
   return settled;
+}
+
+interface RecoveryContext {
+  deps: EngineUpdateDeps;
+  engine: TestedEngine;
+  env: NodeJS.ProcessEnv;
+  slot: Slot;
+  log: (line: string) => void;
+  /** The instances running this engine. */
+  sharing: readonly EngineUpdateTarget[];
+}
+
+/** One engine's kept copy, settled while its executables are taken and its
+ * instances held. False when it was left for the next pass. */
+async function recoverOne({ deps, engine, env, slot, log, sharing }: RecoveryContext): Promise<boolean> {
+  const inPlace = deps.command?.(engine) ?? null;
+  const starts = inPlace ? await slot(`engine ${engine.id} check`, () => deps.probe(inPlace, env)).then(() => true, () => false) : false;
+  // Read again after the probe: the copy kept aside is the one settled.
+  const kept = keptCopy(deps, engine);
+  if (!kept) return false;
+  if (starts) {
+    try {
+      kept.discard();
+    } catch {
+      /* the next pass lets it go */
+    }
+    log(`[engines] ${engine.id}: an update was stopped before it finished; the copy in place starts, so the copy kept aside (${kept.version ?? "unknown version"}) is let go`);
+    return true;
+  }
+  // Checked again right before the copy in place is replaced: Settings
+  // started changing the engines while the copy was probed.
+  if (deps.settingsBusy?.()) {
+    log(`[engines] ${engine.id}: an update was stopped before it finished; Settings is changing the engines, so the copy kept aside (${kept.version ?? "unknown version"}) is put back at the next pass`);
+    return false;
+  }
+  try {
+    kept.restore();
+  } catch (error) {
+    log(`[engines] ${engine.id}: an update was stopped before it finished and the copy in place ${inPlace ? "does not start" : "is missing"}; putting the kept copy back failed: ${reason(error)} The next pass tries again.`);
+    return false;
+  }
+  const back = deps.command?.(engine) ?? null;
+  const restarted = back ? await slot(`engine ${engine.id} check`, () => deps.probe(back, env)).then(() => true, () => false) : false;
+  log(`[engines] ${engine.id}: an update was stopped before it finished and the copy in place ${inPlace ? "did not start" : "was missing"}; the copy kept aside (${kept.version ?? "unknown version"}) is back in place${restarted ? " and starts" : ", but it does not start either"}`);
+  for (const target of sharing) deps.afterUpdate?.(target);
+  return true;
 }
 
 /** One idle pass: every engine the app owns that is behind, one at a time. */
@@ -350,10 +405,15 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
       // Whatever happened, npm may have replaced files under this executable.
       deps.afterUpdate?.(target);
     }
-    try {
-      (attempts ?? fallbackAttempts).record(engine, { version: engine.version, from, status: outcome.status, at: Date.now() });
-    } catch (error) {
-      log(`[engines] ${engine.id}: what this update did could not be saved: ${reason(error)}`);
+    // #5699 review 3, point 2: npm failed for the network or the registry (a
+    // wake before the Wi-Fi is back): that says nothing about the version,
+    // so it is not kept as tried and the next pass asks npm for it again.
+    if (!outcome.retry) {
+      try {
+        (attempts ?? fallbackAttempts).record(engine, { version: engine.version, from, status: outcome.status, at: Date.now() });
+      } catch (error) {
+        log(`[engines] ${engine.id}: what this update did could not be saved: ${reason(error)}`);
+      }
     }
     reports.push(outcome);
   }
@@ -397,11 +457,16 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
     previous = null;
   }
   let installError: string | null = null;
+  // npm failed for the network or the registry: tried again at the next pass
+  let retry = false;
   try {
     await slot(`engine ${engine.id} update`, () => deps.install(engine, engine.version, base.cli, env));
   } catch (error) {
     installError = reason(error);
+    retry = deps.retryLater?.(error) ?? false;
   }
+  const again = retry ? "at the next pass" : "with the next release";
+  const retried = retry ? { retry: true as const } : {};
   let failure: UpdateFailure;
   let detail: string;
   if (installError === null) {
@@ -429,8 +494,8 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
       const still = await verify(ctx);
       if (still.ok) {
         deps.settled?.(instanceIds);
-        log(`[engines] ${engine.id}: ${base.from} still starts. Nothing changed; the tested version ${engine.version} will be tried again with the next release.`);
-        return { ...base, status: "install-failed", error: installError };
+        log(`[engines] ${engine.id}: ${base.from} still starts. Nothing changed; the tested version ${engine.version} will be tried again ${again}.`);
+        return { ...base, status: "install-failed", error: installError, ...retried };
       }
     }
     // npm may have replaced files before it failed: whatever it left goes,
@@ -442,13 +507,13 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
   const status: UpdateStatus = installError === null ? "restored" : "install-failed";
   if (back.ok) {
     deps.settled?.(instanceIds);
-    log(`[engines] ${engine.id}: back on ${base.from}, which starts; the tested version ${engine.version} will be tried again with the next release`);
-    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}` };
+    log(`[engines] ${engine.id}: back on ${base.from}, which starts; the tested version ${engine.version} will be tried again ${again}`);
+    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}`, ...retried };
   }
   const why = back.error;
   log(`[engines] ${engine.id}: ${engine.version} did not take, ${FAILURE_WORDS[failure]}: ${detail} Putting ${base.from} back failed too: ${why}`);
   deps.failed?.(instanceIds, { from: base.from, to: engine.version, failure, detail, reason: why });
-  return { ...base, status: "restore-failed", error: why };
+  return { ...base, status: "restore-failed", error: why, ...retried };
 }
 
 /** #5699 review 2, point 5: one answer that went wrong is not a verdict on

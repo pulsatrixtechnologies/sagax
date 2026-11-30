@@ -35,6 +35,12 @@ export class HeldInstances implements Iterable<string> {
     return this.holds.has(instanceId);
   }
 
+  /** How many holds `instanceId` has, whoever took them (the tested-version
+   * pass tells its own from Settings' with it, #5699 review 3, point 5). */
+  holders(instanceId: string): number {
+    return this.holds.get(instanceId) ?? 0;
+  }
+
   /** How many instances are held, whatever the number of holders. */
   get size(): number {
     return this.holds.size;

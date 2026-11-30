@@ -102,6 +102,8 @@ function fixture(script: Script = {}) {
       installIndex += 1;
       if (error) throw new Error(error);
     },
+    // the host's networkOrRegistryFailure, on the npm codes these tests use
+    retryLater: (error) => error instanceof Error && /\bE(NOTFOUND|AI_AGAIN|TIMEDOUT)\b/.test(error.message),
     probe: async () => {
       heldAt.push({ step: "probe", held: [...changing] });
       const answer = probes[Math.min(probeIndex, probes.length - 1)]!;
@@ -411,6 +413,32 @@ describe("an idle pass", () => {
     expect(triedHere(f.attempts.last(TESTED), "2.1.330")).toBe(false);
   });
 
+  it("asks npm again at the next pass when the network was down (review 3, point 2)", async () => {
+    // a wake before the Wi-Fi is back: the registry cannot be reached
+    const f = fixture({
+      installErrors: ["npm could not install @anthropic-ai/claude-code on this server.\nnpm error code ENOTFOUND\nnpm error network request failed", null],
+      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+    });
+    const first = await runEngineUpdatePass(f.deps);
+    expect(first.map((report) => [report.status, report.retry])).toEqual([["install-failed", true]]);
+    // not kept as tried
+    expect(f.recorded).toEqual([]);
+    expect(triedHere(f.attempts.last(TESTED), "2.1.318")).toBe(false);
+    expect(f.logs.join("\n")).toContain("will be tried again at the next pass");
+    // the network is back an hour later: npm is asked again
+    const second = await runEngineUpdatePass(f.deps);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.318"]);
+    expect(second.map((report) => report.status)).toEqual(["updated"]);
+  });
+
+  it("keeps a version npm does not have as tried", async () => {
+    const f = fixture({ installError: "npm could not install @anthropic-ai/claude-code on this server.\nnpm error code ETARGET\nnpm error notarget No matching version found" });
+    expect((await runEngineUpdatePass(f.deps))[0]!.retry).toBeUndefined();
+    expect(f.recorded).toEqual([{ version: "2.1.318", from: "2.1.300", status: "install-failed" }]);
+    expect(await runEngineUpdatePass(f.deps)).toEqual([]);
+    expect(f.installs).toHaveLength(1);
+  });
+
   it("tries again once the lock names another version", async () => {
     const f = fixture({ probes: ["2.1.300 (Claude Code)", BROKEN, "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.330 (Claude Code)"] });
     await runEngineUpdatePass(f.deps);
@@ -536,6 +564,46 @@ describe("an update the app was stopped in the middle of (review 2, point 1)", (
     updating.inFlight.add("claude");
     expect(await recoverInterruptedUpdates(updating.deps)).toEqual([]);
     expect(updating.leftover).toEqual({ restored: 0, discarded: 0 });
+  });
+
+  it("takes the executable and holds every instance of the engine for the whole recovery (review 3, point 5)", async () => {
+    const other: EngineUpdateTarget = { instanceId: "claude-other", driverKind: "claudeAgent", cli: "claude" };
+    const f = fixture({ leftover: true, probes: [BROKEN, "2.1.300 (Claude Code)"], targets: [TARGET, other] });
+    // Settings' Install as server/routes/instances.ts runs it: refused while
+    // the executable is in flight
+    const settingsInstall: number[] = [];
+    const probe = f.deps.probe;
+    f.deps.probe = async (path, env) => {
+      settingsInstall.push(f.inFlight.has("claude") ? 409 : 200);
+      return await probe(path, env);
+    };
+    expect(await recoverInterruptedUpdates(f.deps)).toEqual(["claude"]);
+    expect(settingsInstall).toEqual([409, 409]);
+    expect(f.heldAt.map((step) => step.step)).toEqual(["probe", "restore leftover", "probe"]);
+    for (const step of f.heldAt) expect(step.held.sort(), step.step).toEqual(["claude-acme", "claude-other"]);
+    expect(f.inFlight.size).toBe(0);
+    expect(f.changing.size).toBe(0);
+  });
+
+  it("checks Settings again before putting the kept copy back (review 3, point 5)", async () => {
+    const script: Script = { leftover: true, probes: [BROKEN] };
+    const f = fixture(script);
+    const probe = f.deps.probe;
+    // Settings starts changing the engines while the copy in place is probed
+    f.deps.probe = async (path, env) => {
+      script.settingsBusy = true;
+      return await probe(path, env);
+    };
+    expect(await recoverInterruptedUpdates(f.deps)).toEqual([]);
+    expect(f.leftover).toEqual({ restored: 0, discarded: 0 });
+    expect(f.logs.join("\n")).toContain("Settings is changing the engines");
+    expect(f.inFlight.size).toBe(0);
+    expect(f.changing.size).toBe(0);
+    // Settings is done: the next recovery puts it back
+    script.settingsBusy = false;
+    f.deps.probe = probe;
+    expect(await recoverInterruptedUpdates(f.deps)).toEqual(["claude"]);
+    expect(f.leftover.restored).toBe(1);
   });
 
   it("is settled at the start of every pass, before the version is read", async () => {

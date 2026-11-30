@@ -9,6 +9,8 @@
 //   FAKE_NPM_LATEST        what `latest` and a `>=` range resolve to (9.9.20)
 //   FAKE_NPM_BROKEN        versions whose command does not start
 //   FAKE_NPM_NO_PACKAGE_JSON  install without a package.json (no copy to keep)
+//   FAKE_NPM_OFFLINE       fail as npm does when the registry cannot be reached,
+//                          writing nothing
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -24,6 +26,10 @@ const { appendFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } = requir
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify({ args }) + '\\n');
+if (process.env.FAKE_NPM_OFFLINE) {
+  process.stderr.write('npm error code ENOTFOUND\\nnpm error syscall getaddrinfo\\nnpm error network request to https://registry.example.test/fake-engine failed, reason: getaddrinfo ENOTFOUND registry.example.test\\nnpm error network This is a problem related to network connectivity.\\n');
+  process.exit(1);
+}
 const prefix = args[args.indexOf('--prefix') + 1];
 const wanted = args[args.length - 1];
 const at = wanted.lastIndexOf('@');
@@ -46,7 +52,7 @@ symlinkSync(join('..', 'lib', 'node_modules', ...pkg.split('/'), 'cli.sh'), join
 process.exit(0);
 `;
 
-const ENV_NAMES = ["FAKE_NPM_LOG", "FAKE_NPM_BIN", "FAKE_NPM_LATEST", "FAKE_NPM_BROKEN", "FAKE_NPM_NO_PACKAGE_JSON", "SAGAX_ENGINES_LOCK"];
+const ENV_NAMES = ["FAKE_NPM_LOG", "FAKE_NPM_BIN", "FAKE_NPM_LATEST", "FAKE_NPM_BROKEN", "FAKE_NPM_NO_PACKAGE_JSON", "FAKE_NPM_OFFLINE", "SAGAX_ENGINES_LOCK"];
 
 export interface FakeNpmEngine {
   /** Filled before each test: the scratch folder, the data folder the app's

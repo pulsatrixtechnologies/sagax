@@ -1335,7 +1335,11 @@ app itself, to the version this release was tested with, only while nothing
 rolls on it, and with the copy that worked put back when the new one does
 not start. `server/engines/engine-lock.ts`,
 `server/engines/engine-tested-update.ts` (the pass) and
-`server/engines/engine-tested-update-host.ts` (its typed wiring):
+`server/engines/engine-tested-update-host.ts` (its typed wiring, the whole of
+it: server/index.ts only creates it with `createEngineTestedUpdates(getLeafHost)`,
+starts it once the server listens and stops it at shutdown, and lends the
+parts it reads by their leaf host names, `ENGINE_TESTED_UPDATE_SERVER_NAMES`,
+each checked against index.ts's leaf host by the host test):
 
 - `engines.lock.json` is the one source of the tested version. The desktop app
   ships it among its resources (electron-builder.yml) and the server finds it
@@ -1384,18 +1388,24 @@ not start. `server/engines/engine-lock.ts`,
   of every pass, `recoverInterruptedUpdates` settles it: when the copy in
   place is missing or does not start, the kept copy goes back
   (`keptNpmEngine`, read back from the disk); when it starts, the kept copy is
-  let go.
+  let go. For the whole recovery of each engine, its executables are taken in
+  `claudeUpdatesInFlight` (Settings' Install and the page's Update refuse
+  meanwhile) and every instance of that engine is held, as an update takes
+  them; Settings is read for each engine as it is taken and again right
+  before the copy in place is replaced (the pass's own holds are not
+  Settings': `HeldInstances.holders`).
 - The model check is retried once after the update: one answer that went
   wrong is not a verdict. A usage limit or credit, a sign-in to renew, the
   network or an overloaded provider is "skipped", before the update as after
   it (`notTheEnginesFault`), and the whole probe, status read included, is
   under its 120 second cap.
 - The model probe spends only the person's own account
-  (M-20261128-333): `personalAccount` in server/index.ts excludes a Company
-  account on a desktop linked to an organization and every account of an
-  organization server. With no such account on the executable, `--version`
-  alone decides. No admin setting allows the probe on an organization's
-  account.
+  (M-20261128-333): `personalAccount` (`engineTestedUpdateHostOf`) excludes a
+  Company account on a desktop linked to an organization and every account of
+  an organization server. With no such account on the executable, `--version`
+  alone decides: on an organization server, a new copy that starts but no
+  longer answers a model is not put back. No admin setting allows the probe on
+  an organization's account.
 - A pre-warmed engine process (a conversation opened or typed in, a routine
   about to start) and a turn's engine while it starts count as busy like a
   running turn (`warmInstances`: `threadPrewarm` and `runningTurnEngines`).
@@ -1415,6 +1425,10 @@ not start. `server/engines/engine-lock.ts`,
   machine is not tried again, this start or a later one, until the lock names
   another version. Settings' Install then asks npm for the version that ran
   before it (`versionBackHere`), not for the tested version that just failed.
+  An npm run that failed for the network or the registry (offline, a name
+  that does not resolve, a timeout, the registry limiting or failing:
+  `networkOrRegistryFailure`, on `NpmRunError` only) is not kept: the next
+  pass asks npm for that version again.
   Probes, model checks and installs take a probe slot on `engineStartGate`.
 - A copy newer than the tested version is left alone: the app never takes a
   person's engine down a version by itself. Native and Python engines (grok,
@@ -1427,11 +1441,15 @@ not start. `server/engines/engine-lock.ts`,
   and uploads the proposal per group (connector hosts, other engines) as an
   artifact. The job that runs those releases only reads the repository; a
   separate job that runs none of their code keeps one issue, "Engines lock:
-  versions to bump", with the version table and the artifacts' run. Nothing is
-  pushed and no pull request is opened by the workflow: a developer or an
-  agent makes it with `node scripts/bump-engines-lock.mjs --apply <folder>`
+  versions to bump", with the version table and the artifacts' run; it only
+  ever updates or closes an issue its own account opened. The job that runs
+  the new releases keeps no package cache. Nothing is pushed and no pull
+  request is opened by the workflow: a developer or an agent makes it with
+  `node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>`
   (docs/releasing.md), which checks each bump against the lock in the
-  checkout before writing it.
+  checkout and its integrity against the registry before writing it; the
+  pull request body is that summary, rebuilt from the checkout and the
+  registry.
 - Covered by `server/engines/engine-tested-update.test.ts`,
   `server/engines/engine-tested-update-host.test.ts` (the wiring on a stand-in
   npm: which version is asked on a rollback, the kept copy, an update stopped

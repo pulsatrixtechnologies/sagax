@@ -23,7 +23,7 @@ async function describeInstances(person?: string | null) {
   return engines.map((read) => {
     // #5699: an engine the tested-version pass left broken says so once, as
     // the reason its row shows for an engine that does not start
-    const instance = host.engineUpdateNotices ? host.engineUpdateNotices.overlay(read, language) : read;
+    const instance = host.engineTestedUpdates ? host.engineTestedUpdates.notices.overlay(read, language) : read;
     const entry = configs[instance.instanceId];
     // Image pin (engines.lock.json): the client must not offer an in-place update.
     const imagePinned = host.selfCheckedEngine(instance.instanceId) !== null;

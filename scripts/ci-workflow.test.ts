@@ -548,4 +548,33 @@ describe("engines lock bump (M-20261124-042, #5699)", () => {
     for (const action of uses) expect(action, action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
   });
 
+  // #5699 review 3, point 6: nothing the third-party install scripts write
+  // is saved for another run.
+  it("keeps no package cache in the job that runs third-party install scripts", () => {
+    const steps = bump.jobs.propose.steps as Step[];
+    expect(steps.find((step) => step.uses?.startsWith("actions/setup-node@"))).toBeDefined();
+    for (const step of steps) {
+      expect(step.with?.cache, step.uses ?? step.run).toBeUndefined();
+      expect(step.uses ?? "", "no cache action").not.toMatch(/^actions\/cache\b/);
+    }
+  });
+
+  // #5699 review 3, point 4: an issue of the same title opened by someone
+  // else is never updated nor closed.
+  it("updates or closes only an issue this workflow's own account opened", () => {
+    const step = (bump.jobs.report.steps as Step[]).find((candidate) => candidate.run)!;
+    expect(step.env).toMatchObject({ BOT: "github-actions[bot]" });
+    expect(step.run).toContain("is:issue is:open author:app/github-actions in:title");
+    expect(step.run).toContain('select(.title == \\"$TITLE\\" and .user.login == \\"$BOT\\" and .user.type == \\"Bot\\")');
+  });
+
+  // #5699 review 3, point 3: the pull request body is the summary --apply
+  // rebuilds from the checkout and the registry, never a text the job that
+  // ran the new releases wrote.
+  it("has the developer write the pull request body with --apply --summary", () => {
+    const run = (bump.jobs.report.steps as Step[]).map((step) => step.run ?? "").join("\n");
+    expect(run).toContain("bump-engines-lock.mjs --apply <folder> --summary <file>");
+    expect(run).toContain("\\`<file>\\` as its body");
+    expect(run).not.toMatch(/bump\.md\\?` as its body/);
+  });
 });

@@ -32,10 +32,14 @@
 //           (`gh run download <run id> -n engines-lock-others -D <folder>`)
 //           and moves this checkout's lock and docs/custom-engines.md by it:
 //           each bump is checked against the lock here (same engine, same
-//           package, the version it moves from, a newer stable release and a
-//           sha512 integrity) and written the way --write does, never by
-//           copying the artifact's files over. With --verify, each release is
-//           installed and started again on this machine first.
+//           package, the version it moves from, a newer stable release) and
+//           its sha512 integrity against the registry's for that release,
+//           then written the way --write does, never by copying the
+//           artifact's files over. The summary (--summary, the pull request
+//           body) is rebuilt from the checkout and the registry: of the
+//           plan, only ids and versions are read, each checked. With
+//           --verify, each release is installed and started again on this
+//           machine first.
 //
 // Only `kind: "npm"` engines are moved here, and only up, to a stable release.
 // The native and Python engines are pinned with per-platform archives and
@@ -157,6 +161,9 @@ export function applyDocBumps(text, bumps) {
 }
 
 const INTEGRITY = /^sha512-[A-Za-z0-9+/]+=*$/;
+/** A version a plan may name: three numbers, nothing around them. */
+const STRICT_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
+const GROUPS = ["all", "hosts", "others"];
 
 /** The bumps of a plan written by --plan (an artifact of the workflow),
  * checked against this checkout's lock before anything is written: the
@@ -176,7 +183,7 @@ export function bumpsFromPlan(lock, plan) {
     if (engine.kind !== "npm" || typeof engine.package !== "string") throw new Error(`${id}: not an npm engine here`);
     if (bump.package !== engine.package) throw new Error(`${id}: the plan names ${String(bump.package)}, this lock ${engine.package}`);
     if (bump.from !== engine.version) throw new Error(`${id}: the plan moves it from ${String(bump.from)}, this lock has ${engine.version}; download a newer artifact`);
-    if (!isNewerStable(engine.version, bump.to)) throw new Error(`${id}: ${String(bump.to)} is not a stable release newer than ${engine.version}`);
+    if (typeof bump.to !== "string" || !STRICT_VERSION.test(bump.to) || !isNewerStable(engine.version, bump.to)) throw new Error(`${id}: ${String(bump.to)} is not a stable release newer than ${engine.version}`);
     if (typeof bump.integrity !== "string" || !INTEGRITY.test(bump.integrity)) throw new Error(`${id}: ${bump.to} has no sha512 integrity`);
     return {
       id,
@@ -191,10 +198,55 @@ export function bumpsFromPlan(lock, plan) {
   });
 }
 
-/** Only the lists the summary reads, each entry reduced to its words. */
-function planLists(plan) {
-  const list = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === "object") : []);
-  return { unchanged: list(plan?.unchanged), manual: list(plan?.manual), refused: list(plan?.refused) };
+/** What the summary says of a release the workflow's run left out: the
+ * reason it wrote is in its own summary, never in this one. */
+export const REFUSED_IN_RUN = "did not install or start in the workflow's run (its summary, in the artifact, says why)";
+/** What the summary says of a release --verify left out on this machine
+ * (the reason is printed on the terminal, never written in the summary). */
+export const REFUSED_HERE = "did not install or start on this machine (the reason is printed where --apply ran)";
+
+/** #5699 review 3, point 3: the summary's lists for --apply, rebuilt from
+ * this checkout's lock. Of the plan, only its group and each refused entry's
+ * id and version are read: an id that names an npm engine of this lock in
+ * that group, not moved, and a version of three numbers newer than the
+ * lock's. Everything else in the summary comes from the lock. */
+export function listsFromLock(lock, plan, bumps) {
+  const group = GROUPS.includes(plan?.group) ? plan.group : "all";
+  const engines = (Array.isArray(lock?.engines) ? lock.engines : []).filter((engine) => inGroup(group, engine.id));
+  const npm = (engine) => engine.kind === "npm" && typeof engine.package === "string";
+  const moved = new Set(bumps.map((bump) => bump.id));
+  const refused = [];
+  for (const item of Array.isArray(plan?.refused) ? plan.refused : []) {
+    const engine = engines.find((candidate) => candidate.id === item?.id);
+    const to = item?.to;
+    if (!engine || !npm(engine) || moved.has(engine.id) || refused.some((entry) => entry.id === engine.id)) continue;
+    if (typeof to !== "string" || !STRICT_VERSION.test(to) || !isNewerStable(engine.version, to)) continue;
+    refused.push({ id: engine.id, to, reason: REFUSED_IN_RUN });
+  }
+  const left = new Set([...moved, ...refused.map((entry) => entry.id)]);
+  return {
+    refused,
+    manual: engines.filter((engine) => !npm(engine)).map((engine) => ({ id: engine.id, kind: engine.kind, version: engine.version })),
+    unchanged: engines.filter((engine) => npm(engine) && !left.has(engine.id)).map((engine) => ({ id: engine.id, version: engine.version, reason: "not moved by this plan" })),
+  };
+}
+
+/** #5699 review 3, point 3: each bump's integrity is the registry's own for
+ * that release (`releaseOf(package, version)` -> { version, integrity }),
+ * checked before anything is written. Throws on the first that is not, or
+ * that the registry does not answer for. */
+export async function checkIntegrity(bumps, releaseOf) {
+  for (const bump of bumps) {
+    let release;
+    try {
+      release = await releaseOf(bump.package, bump.to);
+    } catch (error) {
+      throw new Error(`${bump.id}: the registry did not answer for ${bump.to} (${error instanceof Error ? error.message : String(error)}); nothing was written`);
+    }
+    if (release?.version !== bump.to || release?.integrity !== bump.integrity) {
+      throw new Error(`${bump.id}: the plan's integrity for ${bump.to} is not the registry's; nothing was written`);
+    }
+  }
 }
 
 /** The pull request body: what moved, what to check, what stayed. */
@@ -226,12 +278,20 @@ export function bumpSummary({ bumps, unchanged, manual, refused = [] }) {
     lines.push("");
   }
   if (unchanged.length) {
-    lines.push("<details><summary>Already current</summary>", "");
+    lines.push("<details><summary>Not moved</summary>", "");
     for (const item of unchanged) lines.push(`- ${item.id} ${item.version}: ${item.reason}`);
     lines.push("", "</details>", "");
   }
   lines.push("Décisions vérifiées : M-20261124-042, D-20261115-054", "");
   return lines.join("\n");
+}
+
+/** The release `pkg@version` on the public registry. */
+async function registryRelease(pkg, version) {
+  const response = await fetch(`${REGISTRY}/${pkg.replace("/", "%2f")}/${version}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  return { version: body?.version, integrity: body?.dist?.integrity };
 }
 
 /** The newest release of `pkg` on the public registry. */
@@ -294,16 +354,21 @@ function verified(bumps) {
   return { kept, refused };
 }
 
-/** --apply: move this checkout's lock and doc by a downloaded artifact's plan. */
-function applyArtifact(options) {
+/** --apply: move this checkout's lock and doc by a downloaded artifact's
+ * plan, and return the pull request body, rebuilt from the checkout and the
+ * registry (`releaseOf`, the public registry by default). */
+export async function applyArtifact(options, releaseOf = registryRelease) {
   const text = readFileSync(options.lock, "utf8");
+  const lock = JSON.parse(text);
   const plan = JSON.parse(readFileSync(join(options.apply, "plan.json"), "utf8"));
-  let bumps = bumpsFromPlan(JSON.parse(text), plan);
-  const lists = planLists(plan);
+  let bumps = bumpsFromPlan(lock, plan);
+  await checkIntegrity(bumps, releaseOf);
+  const lists = listsFromLock(lock, plan, bumps);
   if (options.verify) {
     const result = verified(bumps);
     bumps = result.kept;
-    lists.refused = [...lists.refused, ...result.refused];
+    for (const item of result.refused) console.error(`${item.id} ${item.to}: ${item.reason}`);
+    lists.refused = [...lists.refused, ...result.refused.map(({ id, to }) => ({ id, to, reason: REFUSED_HERE }))];
   }
   if (bumps.length) {
     writeFileSync(options.lock, applyBumps(text, bumps));
@@ -315,7 +380,7 @@ function applyArtifact(options) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.apply) {
-    const summary = applyArtifact(options);
+    const summary = await applyArtifact(options);
     if (options.summary) writeFileSync(options.summary, summary);
     console.log(summary);
     return;

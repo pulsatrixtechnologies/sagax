@@ -6,6 +6,8 @@
 // version, the executable and the environment were lost and a rollback
 // reinstalled the broken version while saying it was restored. Everything the
 // pass does to the machine goes through this file, so the compiler checks it.
+// server/index.ts itself only creates, starts and stops it
+// (createEngineTestedUpdates) and lends its parts by name.
 import type { ProviderInstance, ProviderSnapshot } from "../contracts.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
@@ -13,6 +15,7 @@ import { problemReason } from "../org/org-problem-log.ts";
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { subscriptionSignInRefused } from "./engine-access.ts";
 import {
+  NpmRunError,
   enginesBinDir,
   installNpmEngine,
   isAppInstalledCli,
@@ -22,7 +25,9 @@ import {
   setAsideNpmEngine,
   testedUpdateAttempt,
 } from "./engine-install.ts";
-import type { EngineUpdateDeps, EngineUpdateFailure, ModelCheck } from "./engine-tested-update.ts";
+import { busyProviderSelections } from "../routes/instances.ts";
+import { engineStartGate } from "./engine-start-gate.ts";
+import { startEngineTestedUpdates, type EngineUpdateDeps, type EngineUpdateFailure, type ModelCheck } from "./engine-tested-update.ts";
 import { probeVersion } from "./engines-self-check.ts";
 
 /** The words of the model probe: one short answer, no tools, no thinking. */
@@ -32,10 +37,12 @@ export const MODEL_PROBE_TIMEOUT_MS = 120_000;
 
 /** The instances held from turns and pickers (HeldInstances in server/index.ts:
  * each holder's hold is counted, server/engines/instance-holds.ts). */
-export interface InstanceHolds {
+export interface InstanceHolds extends Iterable<string> {
   add(instanceId: string): unknown;
   delete(instanceId: string): unknown;
   has(instanceId: string): boolean;
+  /** How many holds `instanceId` has, whoever took them. */
+  holders(instanceId: string): number;
   readonly size: number;
 }
 
@@ -139,10 +146,28 @@ async function askOnce(instance: ProviderInstance, signal: AbortSignal): Promise
   return "answered";
 }
 
+/** The reasons `problemReason` gives a failure that is the network's or the
+ * registry's, never the release's. */
+const NETWORK_OR_REGISTRY = new Set(["network", "timeout", "provider_unavailable", "rate_limited"]);
+
+/** #5699 review 3, point 2: npm ran and failed for the network or the
+ * registry (offline, a name that does not resolve, a connection cut or timed
+ * out, the registry limiting, overloaded or failing). That says nothing about
+ * the version asked for: the pass tries it again at its next pass instead of
+ * keeping it as tried. A version npm does not have, a copy that installed and
+ * does not start, and npm missing are not this. */
+export function networkOrRegistryFailure(error: unknown): boolean {
+  if (!(error instanceof NpmRunError)) return false;
+  return NETWORK_OR_REGISTRY.has(problemReason("failed", error.message)) || /\bE5\d\d\b|\b5\d\d (?:internal server error|bad gateway|gateway time-?out)\b/i.test(error.message);
+}
+
 /** The pass's dependencies, from the server's own parts. */
 export function engineTestedUpdateDeps(host: EngineTestedUpdateHost): EngineUpdateDeps {
   const binDir = enginesBinDir(host.baseDir);
   const probe = host.probe ?? ((cliPath: string, env: NodeJS.ProcessEnv) => probeVersion(cliPath, env));
+  const changing = host.providerInstancesChanging;
+  /** The holds this pass took itself, per instance. */
+  const own = new Map<string, number>();
   return {
     targets: () => host.registry.entries().flatMap((entry) => {
       const target = host.registry.cliTarget(entry.instanceId);
@@ -154,16 +179,27 @@ export function engineTestedUpdateDeps(host: EngineTestedUpdateHost): EngineUpda
       const held = busyExecutables(host);
       return held.all || held.clis.has(cli);
     },
-    settingsBusy: () => host.providerConfigBusy() || host.providerInstancesChanging.size > 0,
+    // Settings (or a reload) holds an instance the pass does not, or holds
+    // one the pass holds too: the pass's own holds are not Settings'
+    // (review 3, point 5: read again with the pass's holds in place).
+    settingsBusy: () => host.providerConfigBusy() || [...changing].some((id) => changing.holders(id) > (own.get(id) ?? 0)),
     hold: (instanceIds) => {
       // Holds are counted per holder (HeldInstances): Settings may hold one
       // of these too, and neither releases the other's.
-      for (const id of instanceIds) host.providerInstancesChanging.add(id);
+      for (const id of instanceIds) {
+        changing.add(id);
+        own.set(id, (own.get(id) ?? 0) + 1);
+      }
       let released = false;
       return () => {
         if (released) return;
         released = true;
-        for (const id of instanceIds) host.providerInstancesChanging.delete(id);
+        for (const id of instanceIds) {
+          changing.delete(id);
+          const left = (own.get(id) ?? 1) - 1;
+          if (left > 0) own.set(id, left);
+          else own.delete(id);
+        }
       };
     },
     env: host.env,
@@ -171,6 +207,7 @@ export function engineTestedUpdateDeps(host: EngineTestedUpdateHost): EngineUpda
       if (!engine.package) throw new Error(`${engine.name} is not installed with npm`);
       await installNpmEngine(engine.package, { version, cli, env, baseDir: host.baseDir });
     },
+    retryLater: networkOrRegistryFailure,
     setAside: (engine) => (engine.package ? setAsideNpmEngine(engine.package, { baseDir: host.baseDir }) : null),
     kept: (engine) => (engine.package ? keptNpmEngine(engine.package, { baseDir: host.baseDir }) : null),
     command: (engine) => (engine.package ? npmEngineCommand(engine.package, engine.bin, { baseDir: host.baseDir }) : null),
@@ -196,6 +233,133 @@ export function engineTestedUpdateDeps(host: EngineTestedUpdateHost): EngineUpda
     // one, as the page's own Update leaves it (no probe burst of our own)
     afterUpdate: () => host.registry.forgetSnapshots(),
     log: host.log ?? ((line) => console.log(line)),
+  };
+}
+
+type BusySelectionDeps = Parameters<typeof busyProviderSelections>[0];
+
+/** What the pass reads from server/index.ts, by the names its leaf host
+ * (getLeafHost) gives them: server/index.ts may not grow (the size ratchet,
+ * #5699 review 3, point 1), so it lends these by name rather than in a block
+ * of its own. Every name is checked against the leaf host's getters by
+ * engine-tested-update-host.test.ts. */
+export interface EngineTestedUpdateServer {
+  registry: EngineTestedUpdateHost["registry"];
+  /** The image's own check of an instance's engine, null when the image does
+   * not own it (engines.lock.json, engine_pinned). */
+  selfCheckedEngine: (instanceId: string) => unknown;
+  store: {
+    readonly bots: ReturnType<BusySelectionDeps["bots"]>;
+    tasks: BusySelectionDeps["tasks"];
+    botByThread(threadId: string): { id: string } | null | undefined;
+  };
+  threadBusy: BusySelectionDeps["threadBusy"];
+  botForThread: BusySelectionDeps["botForThread"];
+  activeGroupTurnForBot: (botId: string) => unknown;
+  /** The engine a turn starts on, from the moment it starts. */
+  runningTurnEngines: { values(): Iterable<{ instanceId: string } | null | undefined> };
+  /** The conversations whose engine process is pre-warmed. */
+  threadPrewarm: { threads(): readonly string[] };
+  threadEngineId: (botId: string, threadId: string) => string | null | undefined;
+  IDENTITY: { kind: string };
+  /** The Company accounts of a desktop linked to an organization. */
+  managedDesktop: { owns(instanceId: string): boolean };
+  providerConfigBusy: boolean;
+  providerInstancesChanging: InstanceHolds;
+  claudeUpdatesInFlight: Set<string>;
+  cliProbeEnvironment: () => NodeJS.ProcessEnv;
+  companyShutdown: boolean;
+}
+
+const SERVER_NAMES: Record<keyof EngineTestedUpdateServer, true> = {
+  registry: true,
+  selfCheckedEngine: true,
+  store: true,
+  threadBusy: true,
+  botForThread: true,
+  activeGroupTurnForBot: true,
+  runningTurnEngines: true,
+  threadPrewarm: true,
+  threadEngineId: true,
+  IDENTITY: true,
+  managedDesktop: true,
+  providerConfigBusy: true,
+  providerInstancesChanging: true,
+  claudeUpdatesInFlight: true,
+  cliProbeEnvironment: true,
+  companyShutdown: true,
+};
+
+/** The leaf host names the pass reads (the guard test checks each). */
+export const ENGINE_TESTED_UPDATE_SERVER_NAMES = Object.keys(SERVER_NAMES) as (keyof EngineTestedUpdateServer)[];
+
+/** The pass's host from the server's parts, each read when it is used. */
+export function engineTestedUpdateHostOf(server: () => EngineTestedUpdateServer, notices: EngineUpdateNotices): EngineTestedUpdateHost {
+  const parts = server();
+  return {
+    registry: parts.registry,
+    pinned: (instanceId) => server().selfCheckedEngine(instanceId) !== null,
+    busySelections: () => {
+      const s = server();
+      return busyProviderSelections({
+        bots: () => s.store.bots,
+        tasks: (botId) => s.store.tasks(botId),
+        threadBusy: s.threadBusy,
+        botForThread: s.botForThread,
+        activeGroupTurnForBot: (botId) => Boolean(s.activeGroupTurnForBot(botId)),
+      });
+    },
+    // #5699 review 2, point 10: a pre-warmed engine process, and a turn's
+    // engine while it starts, hold their executable like a running turn
+    warmInstances: () => {
+      const s = server();
+      return [
+        ...[...s.runningTurnEngines.values()].map((engine) => engine?.instanceId ?? null),
+        ...s.threadPrewarm.threads().map((threadId) => {
+          const bot = s.store.botByThread(threadId);
+          return (bot && s.threadEngineId(bot.id, threadId)) || null;
+        }),
+      ];
+    },
+    // M-20261128-333: the model probe spends only the person's own account,
+    // never a Company account on a desktop linked to an organization, nor
+    // an organization server's (no admin setting allows it for this probe)
+    personalAccount: (instanceId) => server().IDENTITY.kind !== "perspicax" && !server().managedDesktop.owns(instanceId),
+    providerConfigBusy: () => server().providerConfigBusy,
+    providerInstancesChanging: parts.providerInstancesChanging,
+    // the page's Update, Settings' Install and this pass: one per executable
+    updatesInFlight: parts.claudeUpdatesInFlight,
+    env: () => server().cliProbeEnvironment(),
+    slot: (label, run) => engineStartGate.run("probe", label, run),
+    notices,
+    log: (line) => console.log(line),
+  };
+}
+
+/** server/index.ts's whole wiring of the pass (#5699, D-20261115-054): an
+ * engine this app installed from Settings is kept at the version this release
+ * was tested with (engines.lock.json), between turns, and the version that ran
+ * before goes back when the new one does not start. An engine this server's
+ * image owns stays pinned, which is what the page's own Update already answers
+ * (engine_pinned). `start` runs once the server listens (the first pass is
+ * ten minutes in, so no test server and no boot ever waits on npm), and not
+ * while the company shuts down; `stop` at shutdown; `notices` is what the
+ * engine rows read (describeInstances). */
+export function createEngineTestedUpdates(
+  server: () => EngineTestedUpdateServer,
+  begin: (deps: EngineUpdateDeps) => { stop(): void } = startEngineTestedUpdates,
+): { start(): void; stop(): void; readonly notices: EngineUpdateNotices } {
+  const notices = new EngineUpdateNotices();
+  let service: { stop(): void } | null = null;
+  return {
+    notices,
+    start: () => {
+      if (service || server().companyShutdown) return;
+      service = begin(engineTestedUpdateDeps(engineTestedUpdateHostOf(server, notices)));
+    },
+    stop: () => {
+      service?.stop();
+    },
   };
 }
 

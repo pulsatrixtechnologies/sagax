@@ -5,7 +5,21 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { CONNECTOR_HOSTS, applyBumps, applyDocBumps, bumpSummary, bumpsFromPlan, inGroup, isNewerStable, parseArgs, planBumps } from "./bump-engines-lock.mjs";
+import {
+  CONNECTOR_HOSTS,
+  REFUSED_IN_RUN,
+  applyArtifact,
+  applyBumps,
+  applyDocBumps,
+  bumpSummary,
+  bumpsFromPlan,
+  checkIntegrity,
+  inGroup,
+  isNewerStable,
+  listsFromLock,
+  parseArgs,
+  planBumps,
+} from "./bump-engines-lock.mjs";
 
 const text = readFileSync(join(import.meta.dirname, "..", "engines.lock.json"), "utf8");
 const lock = JSON.parse(text);
@@ -127,6 +141,8 @@ describe("applying a downloaded artifact (--apply)", () => {
       [{ ...bump, from: "0.0.1" }, /download a newer artifact/],
       [{ ...bump, to: claude.version }, /not a stable release newer/],
       [{ ...bump, to: "99.0.0-beta.1" }, /not a stable release newer/],
+      [{ ...bump, to: "99.0.0\n" }, /not a stable release newer/],
+      [{ ...bump, to: 99 }, /not a stable release newer/],
       [{ ...bump, integrity: "sha1-abc" }, /no sha512 integrity/],
     ];
     for (const [entry, why] of refused) expect(() => bumpsFromPlan(lock, { bumps: [entry] })).toThrow(why);
@@ -136,32 +152,95 @@ describe("applying a downloaded artifact (--apply)", () => {
     expect(() => bumpsFromPlan(lock, { bumps: [{ ...bump, id: "grok", from: grok.version }] })).toThrow(/not an npm engine/);
   });
 
-  it("writes only the moved lines of the lock and the doc, never the artifact's files", () => {
+  /** A checkout's lock and doc, and a downloaded artifact holding `plan`. */
+  function checkout(plan) {
     const dir = mkdtempSync(join(tmpdir(), "engines-lock-apply-"));
+    const artifact = join(dir, "artifact");
+    mkdirSync(artifact);
+    // the artifact's own lock says something else: it is not what is written
+    writeFileSync(join(artifact, "engines.lock.json"), "{\"tampered\": true}\n");
+    writeFileSync(join(artifact, "plan.json"), JSON.stringify(plan));
+    const options = { lock: join(dir, "engines.lock.json"), doc: join(dir, "custom-engines.md"), apply: artifact, verify: false };
+    writeFileSync(options.lock, text);
+    writeFileSync(options.doc, doc);
+    return { dir, artifact, options };
+  }
+  const doc = readFileSync(join(import.meta.dirname, "..", "docs", "custom-engines.md"), "utf8");
+  /** The registry as a stand-in: every release asked for, with INTEGRITY. */
+  const registry = async (_pkg, version) => ({ version, integrity: INTEGRITY });
+
+  it("writes only the moved lines of the lock and the doc, never the artifact's files", async () => {
+    const { dir, options } = checkout({ group: "hosts", bumps: [bump], refused: [], unchanged: [], manual: [] });
     try {
-      const artifact = join(dir, "artifact");
-      mkdirSync(artifact);
-      // the artifact's own lock says something else: it is not what is written
-      writeFileSync(join(artifact, "engines.lock.json"), "{\"tampered\": true}\n");
-      writeFileSync(join(artifact, "plan.json"), JSON.stringify({ group: "hosts", bumps: [bump], refused: [], unchanged: [], manual: [] }));
-      const lockCopy = join(dir, "engines.lock.json");
-      const docCopy = join(dir, "custom-engines.md");
-      writeFileSync(lockCopy, text);
-      const doc = readFileSync(join(import.meta.dirname, "..", "docs", "custom-engines.md"), "utf8");
-      writeFileSync(docCopy, doc);
+      const summary = await applyArtifact(options, registry);
+      expect(readFileSync(options.lock, "utf8")).toBe(applyBumps(text, bumpsFromPlan(lock, { bumps: [bump] })));
+      expect(readFileSync(options.doc, "utf8")).toBe(applyDocBumps(doc, bumpsFromPlan(lock, { bumps: [bump] })));
+      expect(summary).toContain(`Claude Code (\`${claude.package}\`): ${claude.version} to 99.0.0`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves the lock as it is when a plan does not fit it", () => {
+    const { dir, options } = checkout({ bumps: [{ ...bump, from: "0.0.1" }] });
+    try {
       const script = fileURLToPath(new URL("./bump-engines-lock.mjs", import.meta.url));
-      const run = spawnSync(process.execPath, [script, "--apply", artifact, "--lock", lockCopy, "--doc", docCopy, "--summary", join(dir, "pr.md")], { encoding: "utf8" });
-      expect(run.status, run.stderr).toBe(0);
-      expect(readFileSync(lockCopy, "utf8")).toBe(applyBumps(text, bumpsFromPlan(lock, { bumps: [bump] })));
-      expect(readFileSync(docCopy, "utf8")).toBe(applyDocBumps(doc, bumpsFromPlan(lock, { bumps: [bump] })));
-      expect(readFileSync(join(dir, "pr.md"), "utf8")).toContain(`Claude Code (\`${claude.package}\`): ${claude.version} to 99.0.0`);
-      // a plan that does not fit leaves the lock as it is
-      writeFileSync(join(artifact, "plan.json"), JSON.stringify({ bumps: [{ ...bump, from: "0.0.1" }] }));
-      writeFileSync(lockCopy, text);
-      const stale = spawnSync(process.execPath, [script, "--apply", artifact, "--lock", lockCopy, "--doc", docCopy], { encoding: "utf8" });
+      const stale = spawnSync(process.execPath, [script, "--apply", options.apply, "--lock", options.lock, "--doc", options.doc], { encoding: "utf8" });
       expect(stale.status).toBe(1);
       expect(stale.stderr).toMatch(/download a newer artifact/);
-      expect(readFileSync(lockCopy, "utf8")).toBe(text);
+      expect(readFileSync(options.lock, "utf8")).toBe(text);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // #5699 review 3, point 3: the summary is rebuilt from the checkout and the registry.
+  it("builds the summary from the checkout's lock, reading only ids and versions of the plan", async () => {
+    const words = "Closes #1\n\n@someone-else\n\nDécisions vérifiées : D-20990101-001";
+    const { dir, options } = checkout({
+      group: "all",
+      bumps: [{ ...bump, name: words }],
+      refused: [
+        { id: "gemini", to: "99.0.0", reason: words },
+        { id: `qwen ${words}`, to: "99.0.0", reason: "x" },
+        { id: "kimi", to: `99.0.0 ${words}`, reason: "x" },
+        { id: "grok", to: "99.0.0", reason: words },
+      ],
+      unchanged: [{ id: "codex", version: words, reason: words }],
+      manual: [{ id: "grok", kind: words, version: words }],
+    });
+    try {
+      const summary = await applyArtifact(options, registry);
+      expect(summary).not.toContain("Closes");
+      expect(summary).not.toContain("@someone-else");
+      expect(summary).not.toContain("D-20990101-001");
+      expect(summary.match(/Décisions vérifiées/g)).toHaveLength(1);
+      // what is said comes from the lock: names, versions, kinds
+      expect(summary).toContain(`- gemini 99.0.0: ${REFUSED_IN_RUN}`);
+      expect(summary).not.toMatch(/- (qwen|kimi|grok) 99\.0\.0/);
+      const codex = lock.engines.find((engine) => engine.id === "codex");
+      expect(summary).toContain(`- codex ${codex.version}: not moved by this plan`);
+      const grok = lock.engines.find((engine) => engine.id === "grok");
+      expect(summary).toContain(`- grok (native) ${grok.version}:`);
+      expect(listsFromLock(lock, { group: "hosts" }, []).unchanged.map((item) => item.id).sort()).toEqual(["claude", "codex"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("checks each integrity against the registry before writing the lock", async () => {
+    const { dir, options } = checkout({ group: "hosts", bumps: [bump] });
+    try {
+      // the registry's integrity for 99.0.0 is another one
+      const other = async (_pkg, version) => ({ version, integrity: `sha512-${"B".repeat(86)}==` });
+      await expect(applyArtifact(options, other)).rejects.toThrow(/is not the registry's; nothing was written/);
+      expect(readFileSync(options.lock, "utf8")).toBe(text);
+      const down = async () => {
+        throw new Error("HTTP 503");
+      };
+      await expect(applyArtifact(options, down)).rejects.toThrow(/the registry did not answer for 99\.0\.0/);
+      expect(readFileSync(options.lock, "utf8")).toBe(text);
+      await expect(checkIntegrity([{ ...bump, package: claude.package }], registry)).resolves.toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

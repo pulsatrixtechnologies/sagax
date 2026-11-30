@@ -8,6 +8,11 @@
 // The queue (#4377): waiters are served first come, first served through
 // tickets beside the lock; a dead waiter's ticket and a dead holder's lock
 // are dropped.
+//
+// The lanes (#5784): two gates at once on this machine by default, the second
+// only while memory allows; the commit gated is the one the push started on
+// (#5788). The queue tests run with one lane (SAGAX_GATE_LANES=1), and every
+// test answers memory questions from a stand-in sysctl, never this machine's.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,14 +41,16 @@ function stamp(text: string, sha = git("rev-parse", "HEAD")) {
 }
 const ZERO = "0".repeat(40);
 
-function hookEnv(gateExit: number) {
+function hookEnv(gateExit: number, extra: Record<string, string> = {}) {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("SAGAX_") && !k.startsWith("OMB_")) env[k] = v;
   env.PATH = `${fakeBin}:${env.PATH}`;
   env.FAKE_DIR = fakeBin;
   env.SAGAX_VERIFY_BASE = "main";
   env.GATE_EXIT = String(gateExit);
-  return env;
+  // the queue as it was, one lane; the lanes tests ask for more
+  env.SAGAX_GATE_LANES = "1";
+  return { ...env, ...extra };
 }
 
 function readCalls() {
@@ -51,8 +58,8 @@ function readCalls() {
 }
 
 // stdin: the lines git feeds a pre-push hook ("<local ref> <local sha> <remote ref> <remote sha>").
-function push(gateExit = 0, stdin = "") {
-  const r = spawnSync("sh", [HOOK], { cwd: repo, encoding: "utf8", env: hookEnv(gateExit), input: stdin, timeout: 20000 });
+function push(gateExit = 0, stdin = "", extra: Record<string, string> = {}) {
+  const r = spawnSync("sh", [HOOK], { cwd: repo, encoding: "utf8", env: hookEnv(gateExit, extra), input: stdin, timeout: 20000 });
   return { code: r.status, out: `${r.stdout}${r.stderr}`, calls: readCalls() };
 }
 
@@ -83,8 +90,8 @@ function ticket(second: number, pid: number) {
   return name;
 }
 
-function pushAsync(stdin = "") {
-  const child = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0) });
+function pushAsync(stdin = "", extra: Record<string, string> = {}) {
+  const child = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0, extra) });
   started.push(child);
   child.stdin?.end(stdin);
   let out = "";
@@ -109,10 +116,25 @@ beforeEach(() => {
   git("init", "-q", "-b", "main");
   write(".gitignore", ".fake-bin/\n");
   write("src/a.ts", "export const a = 1;\n");
-  // stand-ins that record their arguments and exit with $GATE_EXIT
+  // stand-ins that record their arguments and exit with $GATE_EXIT; the gate
+  // also notes the sha it was handed and, with $GATE_SLEEP, the second it
+  // started and the second it ended (the lanes tests read them)
   const recorder = (name: string) => `#!/bin/sh\necho "${name} $*" >> "$FAKE_DIR/calls"\nexit "$GATE_EXIT"\n`;
   write("scripts/fast-gate.sh", recorder("fast-gate"), 0o755);
-  write(".fake-bin/pnpm", recorder("pnpm"), 0o755);
+  write(
+    ".fake-bin/pnpm",
+    '#!/bin/sh\necho "pnpm $*" >> "$FAKE_DIR/calls"\necho "$SAGAX_VERIFY_SHA" >> "$FAKE_DIR/verify-sha"\n'
+      + 'if [ -n "$GATE_SLEEP" ]; then echo "start $(date +%s)" >> "$FAKE_DIR/windows"; sleep "$GATE_SLEEP"; echo "end $(date +%s)" >> "$FAKE_DIR/windows"; fi\n'
+      + 'exit "$GATE_EXIT"\n',
+    0o755,
+  );
+  // memory as the lanes see it: $FAKE_MEM_PCT of $FAKE_MEMSIZE available, pressure $FAKE_PRESSURE
+  write(
+    ".fake-bin/sysctl",
+    '#!/bin/sh\ncase "$2" in\n  kern.memorystatus_level) echo "${FAKE_MEM_PCT:-50}" ;;\n  hw.memsize) echo "${FAKE_MEMSIZE:-137438953472}" ;;\n'
+      + '  kern.memorystatus_vm_pressure_level) echo "${FAKE_PRESSURE:-1}" ;;\n  *) exit 1 ;;\nesac\n',
+    0o755,
+  );
   git("add", "-A");
   git("commit", "-qm", "base");
   git("checkout", "-qb", "work");
@@ -296,5 +318,157 @@ describe("pre-push: what already passed, and a release (#4480)", () => {
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toContain("pnpm verify:merge");
     process.kill(earlier, "SIGKILL");
+  }, 30000);
+});
+
+// A lane beyond the first is queue.lock.<k>, beside queue.lock (lane 1).
+function holdLane(k: number, pid: number) {
+  const dir = k === 1 ? lockDir() : `${lockDir()}.${k}`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "pid"), `${pid}\n`);
+  return dir;
+}
+// The order the gate stand-ins started and ended in: two gates side by side
+// read start, start, end, end; one after the other start, end, start, end.
+function windows() {
+  try {
+    return readFileSync(join(fakeBin, "windows"), "utf8").trim().split("\n").map((line) => line.split(" ")[0]);
+  } catch {
+    return [];
+  }
+}
+// 64 GiB of memory, of which pct is available (the default lane wants 10240 MB).
+const memory = (pct: number, pressure = 1) => ({ FAKE_MEMSIZE: String(64 * 1024 ** 3), FAKE_MEM_PCT: String(pct), FAKE_PRESSURE: String(pressure) });
+const LANES2 = { SAGAX_GATE_LANES: "2" };
+
+describe("pre-push lanes on this machine (#5784, D-20261130-004)", () => {
+  it("gates two pushes side by side in two lanes when memory allows", async () => {
+    const a = pushAsync("", { ...LANES2, ...memory(50), GATE_SLEEP: "3" });
+    const b = pushAsync("", { ...LANES2, ...memory(50), GATE_SLEEP: "3" });
+    expect(await a.done, a.out()).toBe(0);
+    expect(await b.done, b.out()).toBe(0);
+    expect(windows()).toEqual(["start", "start", "end", "end"]);
+    expect(`${a.out()}${b.out()}`).toContain("in lane 2 of 2");
+    expect(readCalls()).toBe("pnpm verify:merge --base main\npnpm verify:merge --base main\n");
+    // both lanes and both tickets are gone
+    expect(existsSync(lockDir())).toBe(false);
+    expect(existsSync(`${lockDir()}.2`)).toBe(false);
+    expect(readdirSync(ticketDir())).toEqual([]);
+  }, 30000);
+
+  it("takes two lanes by default", () => {
+    holdLock(live()); // another gate runs in lane 1
+    const r = push(0, "", { ...memory(50), SAGAX_GATE_LANES: "" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("in lane 2 of 2 (1 other gate(s) running)");
+    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+  });
+
+  it("keeps one gate at a time while less than SAGAX_GATE_LANE_MB is available", async () => {
+    // 10 % of 64 GiB is 6553 MB, under the 10240 MB a second lane wants
+    const a = pushAsync("", { ...LANES2, ...memory(10), GATE_SLEEP: "3" });
+    const b = pushAsync("", { ...LANES2, ...memory(10), GATE_SLEEP: "3" });
+    expect(await a.done, a.out()).toBe(0);
+    expect(await b.done, b.out()).toBe(0);
+    expect(windows()).toEqual(["start", "end", "start", "end"]);
+    expect(`${a.out()}${b.out()}`).toContain("6553 MB of memory available, 10240 MB wanted");
+  }, 30000);
+
+  it("reads SAGAX_GATE_LANE_MB for the room a second gate wants", () => {
+    holdLock(live()); // another gate runs in lane 1
+    const r = push(0, "", { ...LANES2, ...memory(10), SAGAX_GATE_LANE_MB: "4096" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("in lane 2 of 2 (1 other gate(s) running)");
+    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(existsSync(`${lockDir()}.2`)).toBe(false);
+    expect(existsSync(join(lockDir(), "pid"))).toBe(true); // the other gate's lane is left alone
+  });
+
+  it("keeps one gate at a time when the kernel says memory is under pressure", async () => {
+    holdLock(live());
+    const hook = pushAsync("", { ...LANES2, ...memory(50, 4) });
+    await until(() => hook.out().includes("no lane beside them: memory pressure 4"));
+    await pause(1500);
+    expect(hook.child.exitCode, hook.out()).toBeNull();
+    expect(readCalls()).toBe("");
+    // the running gate ends: the lane is ours, and the only gate needs no room
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).toBe(0);
+    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+  }, 30000);
+
+  it("takes a second lane beside a hook of an older checkout holding queue.lock, and frees only its own", () => {
+    const other = live();
+    holdLock(other);
+    const r = push(0, "", { ...LANES2, ...memory(50) });
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(other));
+    expect(existsSync(`${lockDir()}.2`)).toBe(false);
+  });
+
+  it("clears a second lane whose holder is dead", () => {
+    holdLock(live());
+    holdLane(2, deadPid());
+    const r = push(0, "", { ...LANES2, ...memory(50) });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock");
+    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+  });
+
+  it("serves the oldest waiter first: one open lane goes to the older ticket", async () => {
+    holdLock(live());
+    const older = live();
+    ticket(1, older);
+    const hook = pushAsync("", { ...LANES2, ...memory(50) });
+    await until(() => hook.out().includes("queue position 2"));
+    await pause(2000);
+    expect(hook.child.exitCode, hook.out()).toBeNull();
+    expect(readCalls()).toBe("");
+    expect(existsSync(`${lockDir()}.2`)).toBe(false);
+    // the running gate ends: two lanes open, the two oldest waiters may go
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).toBe(0);
+    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    process.kill(older, "SIGKILL");
+  }, 30000);
+
+  it("never opens more than four lanes, and reads a value that is not a count as two", async () => {
+    for (let k = 1; k <= 4; k++) holdLane(k, live());
+    const hook = pushAsync("", { SAGAX_GATE_LANES: "9", ...memory(90) });
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.child.exitCode, hook.out()).toBeNull();
+    expect(existsSync(`${lockDir()}.5`)).toBe(false);
+    hook.child.kill("SIGTERM");
+    await hook.done;
+    for (let k = 2; k <= 4; k++) rmSync(`${lockDir()}.${k}`, { recursive: true, force: true });
+    // lane 1 held: "many" is read as 2, so lane 2 is taken
+    const r = push(0, "", { SAGAX_GATE_LANES: "many", ...memory(90) });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("in lane 2 of 2");
+  }, 30000);
+});
+
+describe("pre-push: the commit gated is the one pushed (#5788)", () => {
+  it("hands verify:merge the sha the push started on", () => {
+    const head = git("rev-parse", "HEAD");
+    const r = push(0);
+    expect(r.code, r.out).toBe(0);
+    expect(readFileSync(join(fakeBin, "verify-sha"), "utf8").trim()).toBe(head);
+  });
+
+  it("refuses, with no gate, when HEAD moves while the push waits", async () => {
+    const before = git("rev-parse", "--short", "HEAD");
+    holdLock(live());
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1"));
+    write("src/a.ts", "export const a = 5;\n");
+    git("commit", "-qam", "landed while the push waited");
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).not.toBe(0);
+    expect(hook.out()).toContain(`HEAD moved from ${before}`);
+    expect(readCalls()).toBe("");
+    expect(existsSync(lockDir())).toBe(false); // the lane is given back
   }, 30000);
 });

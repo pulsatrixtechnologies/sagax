@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe } from "./verify-merge.mjs";
+import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
   it("strips every GIT_* key and leaves the rest", () => {
@@ -46,6 +46,36 @@ describe("stampPathFor", () => {
     expect(stampPathFor("/repo/.git", "", "/repo")).toBeNull();
     expect(stampPathFor("/repo/.git", "HEAD", "/repo")).toBeNull();
     expect(stampPathFor("/repo/.git", "abc123", "/repo")).toBe(join("/repo/.git", "sagax-verify-merge", "ok-abc123"));
+  });
+});
+
+// #5788 review: the stamp must name the commit the gate ran on. The pre-push
+// hook hands its HEAD (SAGAX_VERIFY_SHA); a commit that lands while the gate
+// waits or runs gets no stamp it was never gated for.
+describe("the commit the gate runs on (#5788)", () => {
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+  it("lets the gate go while HEAD is the commit asked for, or when nobody asked", () => {
+    expect(headMoved(A, A)).toBeNull();
+    expect(headMoved("", A)).toBeNull();
+    expect(headMoved(undefined, A)).toBeNull();
+  });
+
+  it("refuses, naming both commits, when HEAD is another commit or unknown", () => {
+    expect(headMoved(A, B)).toContain("HEAD is bbbbbbbbbb, not aaaaaaaaaa");
+    expect(headMoved(A, B)).toContain("No stamp");
+    expect(headMoved(A, "")).toContain("HEAD is unknown, not aaaaaaaaaa");
+  });
+
+  it("checks HEAD at the start against SAGAX_VERIFY_SHA and again before the stamp, and stamps and reports the start commit", () => {
+    const source = readFileSync(new URL("./verify-merge.mjs", import.meta.url), "utf8");
+    expect(source).toContain("const startSha = headSha();");
+    expect(source).toContain("headMoved((process.env.SAGAX_VERIFY_SHA ?? \"\").trim(), startSha)");
+    expect(source).toContain("const movedDuring = headMoved(startSha, headSha());");
+    // the end check comes before the stamp, and the stamp and the report name the start commit
+    expect(source.indexOf("const movedDuring")).toBeLessThan(source.indexOf("writeOkStamp(startSha, notes);"));
+    expect(source).toContain("report({ ok: true, seconds, stages: results, notes }, startSha);");
+    expect(source).not.toMatch(/writeOkStamp\(notes\)/);
   });
 });
 

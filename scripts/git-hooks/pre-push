@@ -9,9 +9,10 @@
 # A few minutes. The full suite is deliberately NOT here: it runs once, at
 # the version cut.
 #
-# At normal priority (SAGAX_VERIFY_NICE lowers it), through a one-at-a-time, first come first served queue (mkdir
-# lock and waiter tickets in the common git dir), and with every GIT_* the hook inherited stripped so a test cannot
-# commit into the branch being pushed via a leaked GIT_DIR (issue #1705).
+# At normal priority (SAGAX_VERIFY_NICE lowers it), through a first come first served queue (mkdir locks and
+# waiter tickets in the common git dir) with SAGAX_GATE_LANES gates at once on this machine, two by default, the
+# second only while memory allows (#5784, see "Lanes" below), and with every GIT_* the hook inherited stripped so
+# a test cannot commit into the branch being pushed via a leaked GIT_DIR (issue #1705).
 # Skips at once, before taking a ticket or the lock, when a verify:merge OK
 # stamp already exists for this HEAD sha or for every commit the push sends
 # (read from the hook's stdin, tags peeled; #4392); the check runs again after
@@ -19,6 +20,9 @@
 # stamp means HEAD itself (#3684): verify-merge.mjs takes the diff from the
 # commit and refuses while a tracked file differs from HEAD or the diff imports
 # an untracked file; ignored files and untracked scratch files never block.
+# And HEAD is the commit this push started on (#5788): a commit that lands
+# while the push waits refuses the push before any gate, and verify-merge.mjs,
+# told the sha (SAGAX_VERIFY_SHA), stamps nothing when HEAD moves during it.
 #
 # Only a stamp verify-merge.mjs wrote counts (its first line is "ok <time>"),
 # #4316: a landing step that ran typecheck, lint and terms alone also left an
@@ -120,25 +124,51 @@ mkdir -p "$STAMP_DIR"
 TICKET_DIR="$STAMP_DIR/queue.tickets"
 mkdir -p "$TICKET_DIR"
 
-# One verify:merge at a time across worktrees of this repo (agents saturate
-# the machine otherwise). mkdir is atomic; a dead holder is cleared.
+# Lanes (#5784): up to SAGAX_GATE_LANES gates at once across the worktrees of
+# this repo, 2 by default, 1 for the old one at a time, 4 at most. A gate is
+# mostly one core (vitest runs one file at a time, typecheck and the source
+# terms are single threaded), so a second gate on a 16-core Mac about doubles
+# the pushes gated an hour. The gates stay on this machine (owner, 2026-11-30,
+# D-20261130-004: the build VM is for the night runs and the signing, a push
+# never wakes it). Memory is what binds: the local model keeps most of it, and
+# the Mac swaps when several test runs go at once. So the first lane always
+# runs, as one at a time did, and a lane beyond it opens only while the
+# kernel's memory pressure is normal and at least SAGAX_GATE_LANE_MB (default
+# 10240) is available. A gate peaks near 5 GB (its typecheck, and a guard test
+# that starts a server; measured on this Mac on 2026-11-30), so 10 GB is room
+# for one more gate and for the one that just started to reach its peak, when
+# both start together. A host that says neither (no sysctl
+# kern.memorystatus_level, no /proc/meminfo) keeps one lane. Lane 1 is
+# queue.lock, the old queue's lock, so a hook of an older checkout still waits
+# for it; lane k is queue.lock.k. mkdir is atomic; a dead holder's lane is
+# cleared.
 # First come, first served (#4377): each waiter leaves a ticket named
-# <arrival second>-<pid> and tries the lock only while its ticket is the
-# oldest one whose process is alive; dead waiters' tickets are dropped. A hook
-# of an older checkout (no ticket) still races for the lock and wins or waits.
+# <arrival second>-<pid> and tries for a lane only while the live tickets older
+# than its own are fewer than the lanes it may take; dead waiters' tickets are
+# dropped. A hook of an older checkout (no ticket) still races for lane 1 and
+# wins or waits.
 # A release branch goes to the head of the line (#4480): it carries a version
 # number and notes on top of commits that already passed, and every person
 # waits for the version behind it. Its ticket sorts before any arrival time.
+is_count() {
+  case "$1" in '' | *[!0-9]*) return 1 ;; esac
+}
+LANES="${SAGAX_GATE_LANES:-2}"
+is_count "$LANES" || LANES=2
+[ "$LANES" -ge 1 ] || LANES=1
+[ "$LANES" -le 4 ] || LANES=4
+LANE_MB="${SAGAX_GATE_LANE_MB:-10240}"
+is_count "$LANE_MB" || LANE_MB=10240
 if [ -n "$RELEASE_PUSH" ]; then
   TICKET="0000000001-$$"
 else
   TICKET="$(printf '%010d' "$(date +%s)")-$$"
 fi
 : >"$TICKET_DIR/$TICKET"
-HOLDING=""
+LANE_DIR=""
 leave_queue() {
   rm -f "$TICKET_DIR/$TICKET"
-  if [ -n "$HOLDING" ]; then rm -rf "$LOCK_DIR"; fi
+  if [ -n "$LANE_DIR" ]; then rm -rf "$LANE_DIR"; fi
 }
 trap leave_queue EXIT
 trap 'exit 1' INT TERM HUP
@@ -157,24 +187,107 @@ queue_position() {
   done
 }
 
+lane_dir() {
+  if [ "$1" -eq 1 ]; then echo "$LOCK_DIR"; else echo "$LOCK_DIR.$1"; fi
+}
+
+# Sets free and busy: the lanes nobody holds (a dead holder's lane is cleared
+# and counts as free) and the lanes a live gate holds.
+count_lanes() {
+  free=0
+  busy=0
+  k=1
+  while [ "$k" -le "$LANES" ]; do
+    d="$(lane_dir "$k")"
+    if [ -d "$d" ]; then
+      old="$(cat "$d/pid" 2>/dev/null || true)"
+      if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null; then
+        echo "pre-push: removing stale verify:merge lock (pid $old)"
+        rm -rf "$d"
+        free=$((free + 1))
+      else
+        busy=$((busy + 1))
+      fi
+    else
+      free=$((free + 1))
+    fi
+    k=$((k + 1))
+  done
+}
+
+# The MB of memory available on this host, or nothing when it does not say:
+# macOS gives the percentage the kernel counts as available
+# (kern.memorystatus_level, what memory_pressure prints as "free percentage")
+# of hw.memsize; Linux gives MemAvailable.
+mem_available_mb() {
+  pct="$(sysctl -n kern.memorystatus_level 2>/dev/null)" || pct=""
+  total="$(sysctl -n hw.memsize 2>/dev/null)" || total=""
+  if is_count "$pct" && is_count "$total"; then
+    echo $((total / 1048576 * pct / 100))
+  elif [ -r /proc/meminfo ]; then
+    awk '/^MemAvailable:/ { print int($2 / 1024); exit }' /proc/meminfo
+  fi
+}
+
+# Room for a gate beside the ones running: normal memory pressure and
+# LANE_MB available. Sets why when there is none.
+room_for_another() {
+  level="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" || level=""
+  if is_count "$level" && [ "$level" -gt 1 ]; then
+    why="memory pressure $level"
+    return 1
+  fi
+  avail="$(mem_available_mb)" || avail=""
+  if ! is_count "$avail"; then
+    why="this host does not say how much memory is free"
+    return 1
+  fi
+  if [ "$avail" -lt "$LANE_MB" ]; then
+    why="$avail MB of memory available, $LANE_MB MB wanted"
+    return 1
+  fi
+}
+
+# Takes the first free lane: LANE (its number), LANE_DIR, and the holder's
+# pid in it.
+take_lane() {
+  k=1
+  while [ "$k" -le "$LANES" ]; do
+    d="$(lane_dir "$k")"
+    if mkdir "$d" 2>/dev/null; then
+      LANE="$k"
+      LANE_DIR="$d"
+      echo "$$" >"$d/pid"
+      return 0
+    fi
+    k=$((k + 1))
+  done
+  return 1
+}
+
 start="$(date +%s)"
 shown=""
 while :; do
   queue_position
-  if [ "$pos" -eq 1 ] && mkdir "$LOCK_DIR" 2>/dev/null; then
+  count_lanes
+  open="$free"
+  why=""
+  # Only the one gate of an idle machine goes without asking: anything beside
+  # a running gate, or beside the waiter ahead, needs the room for it.
+  if { [ "$busy" -gt 0 ] || [ "$pos" -gt 1 ]; } && [ "$pos" -le "$free" ] && ! room_for_another; then
+    open=0
+  fi
+  if [ "$pos" -le "$open" ] && take_lane; then
     break
   fi
-  if [ -f "$LOCK_DIR/pid" ]; then
-    old="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-    if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null; then
-      echo "pre-push: removing stale verify:merge lock (pid $old)"
-      rm -rf "$LOCK_DIR"
-      continue
-    fi
+  if [ -n "$why" ]; then
+    state="$pos; $busy gate(s) running, no lane beside them: $why"
+  else
+    state="$pos"
   fi
-  if [ "$pos" != "$shown" ]; then
-    echo "pre-push: waiting for another verify:merge (queue position $pos)"
-    shown="$pos"
+  if [ "$state" != "$shown" ]; then
+    echo "pre-push: waiting for another verify:merge (queue position $state)"
+    shown="$state"
   fi
   if [ $(($(date +%s) - start)) -gt 7200 ]; then
     echo "pre-push: timed out waiting for verify:merge queue" >&2
@@ -182,15 +295,29 @@ while :; do
   fi
   sleep 1
 done
-HOLDING=1
-echo "$$" >"$LOCK_DIR/pid"
 rm -f "$TICKET_DIR/$TICKET"
+if [ "$LANES" -gt 1 ]; then
+  echo "pre-push: verify:merge in lane $LANE of $LANES ($busy other gate(s) running)"
+fi
 
 # Another agent may have stamped this sha while we waited.
 if verified_stamp; then
   echo "pre-push: verify:merge already OK for $SHA_SHORT (stamp after queue)"
   exit 0
 fi
+
+# HEAD is still the commit this push started on (#5788). A commit that landed
+# in this worktree while the push waited was never asked for: gating it would
+# stamp a sha the push does not send, and send one the gate did not run on.
+# Refused before any gate; push again. verify-merge.mjs gets the same sha and
+# stamps nothing when HEAD moves while it runs.
+NOW="$(git rev-parse HEAD)"
+if [ "$NOW" != "$SHA" ]; then
+  echo "pre-push: HEAD moved from $SHA_SHORT to $(git rev-parse --short HEAD) while this push waited: refused, push again" >&2
+  exit 1
+fi
+SAGAX_VERIFY_SHA="$SHA"
+export SAGAX_VERIFY_SHA
 
 # Gate the diff against the branch's real base: SAGAX_VERIFY_BASE, else the
 # candidate (origin/main or an origin/feat/next-*) with the fewest commits of
@@ -208,10 +335,10 @@ if [ -z "$BASE" ]; then
   done
 fi
 BASE="${BASE:-origin/main}"
-# Priority. One gate runs at a time and every waiting push sits behind it, so
-# it runs at normal priority: under nice -n 19 on a machine where other
-# worktrees test at the same time, the head of the queue was starved and each
-# push took about 20 minutes. SAGAX_VERIFY_NICE=<0..19> lowers it again.
+# Priority. A gate holds one of few lanes and every waiting push sits behind
+# them, so it runs at normal priority: under nice -n 19 on a machine where
+# other worktrees test at the same time, the head of the queue was starved and
+# each push took about 20 minutes. SAGAX_VERIFY_NICE=<0..19> lowers it again.
 NICE=""
 case "${SAGAX_VERIFY_NICE:-}" in
   ''|0) ;;

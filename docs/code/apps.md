@@ -339,7 +339,12 @@ Every release has `docs/releases/<version>.md`: the French part first, then a
 `## English` section (`scripts/check-release-notes.mjs` refuses a release
 without it). The `pulsa-vX.Y.Z` tag itself must be an ancestor of `main`:
 squash-merge the release PR first, then tag that squash commit
-(`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). The notes
+(`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). Every pull
+request merged since the previous tag also needs a line in both parts:
+`scripts/check-release-notes-coverage.mjs` refuses a note that forgot one
+(issue #5774, because 0.8.178 shipped the Watch pill #5630 with no line). A
+published version's file can still be amended afterwards, the tag unmoved and
+no package rebuilt: #5339 rewrote the 0.8.171 notes that way. The notes
 files are compiled into the renderer by `import.meta.glob`
 in `src/lib/bundled-release-notes.ts`, so the notes work offline and an
 organization server serves the same bundle. Three ways in, all through

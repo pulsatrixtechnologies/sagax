@@ -72,6 +72,15 @@ describe("an invoice's sections", () => {
     expect(parseDetailCounts({ counts: { payments: 0, history: 3, tickets: 27, nonsense: 4 }, actions: ["payment.add", "invoice.burn"] })).toMatchObject({ counts: { payments: 0, history: 3, tickets: 27 }, actions: new Set(["payment.add"]) });
   });
 
+  it("reads the tabs whose count is a floor: known tabs only, none for a console that names none", () => {
+    const floors = (raw: unknown) => [...parseDetailCounts(raw).floors];
+    expect(floors({ counts: { tickets: 199, notes: 4 }, floors: ["tickets"] })).toEqual(["tickets"]);
+    expect(floors({ counts: { tickets: 199, notes: 4 } })).toEqual([]);
+    // an unknown tab, a tab with no count and a value that is not a name are ignored
+    expect(floors({ counts: { tickets: 199, notes: 4 }, floors: ["nonsense", "contacts", 7, null, "notes"] })).toEqual(["notes"]);
+    expect(floors({ counts: { tickets: 199 }, floors: "tickets" })).toEqual([]);
+  });
+
   it("checks a payment before it is sent: an amount and a day, its own fields only", () => {
     expect(parseRecordAction({ action: "payment.add", set: { amount: "200", date: "2026-11-27" } })).toEqual({ action: "payment.add", set: { amount: 200, date: "2026-11-27" } });
     expect(parseRecordAction({ action: "payment.add", set: { amount: "200" } })).toBeNull();

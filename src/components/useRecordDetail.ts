@@ -54,6 +54,8 @@ export interface DetailSectionState<K extends DetailSection> {
 
 export interface RecordDetail {
   counts: Partial<Record<DetailSection, number>>;
+  /** the tabs whose count is a floor ("199+"); absent: none */
+  floors?: ReadonlySet<DetailSection>;
   /** the counts answer came: the tabs it names can be drawn (a company's tabs wait for it) */
   known: boolean;
   countError: string;
@@ -86,6 +88,8 @@ async function readWholeSection(record: RecordRef, tab: DetailSection, fresh: bo
   return joined;
 }
 
+const NO_FLOORS: ReadonlySet<DetailSection> = new Set();
+
 export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () => void) {
   const { product, kind, id } = ref;
   const lang = recordCardLanguage();
@@ -93,6 +97,7 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
   const [titleEditable, setTitleEditable] = useState(false);
   const [actions, setActions] = useState<ReadonlySet<RecordActionName> | null>(null);
   const [counts, setCounts] = useState<Partial<Record<DetailSection, number>>>({});
+  const [floors, setFloors] = useState<ReadonlySet<DetailSection>>(NO_FLOORS);
   const [countsKnown, setCountsKnown] = useState(false);
   const [countError, setCountError] = useState("");
   // the record the counts answered for: another record is not ready until its own counts answer
@@ -129,6 +134,7 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
     setTitleEditable(false);
     setActions(null);
     setCounts({});
+    setFloors(NO_FLOORS);
     setCountsKnown(false);
     setCountError("");
     setMissing(false);
@@ -145,6 +151,7 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
     readDetailCounts(source.record, revision > 0).then((read) => {
       if (!current) return;
       setCounts(read.counts);
+      setFloors(read.floors);
       setCountsKnown(true);
       setFields(read.fields);
       setTitleEditable(read.title);
@@ -220,6 +227,7 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
     if (!source || missing) return undefined;
     return {
       counts,
+      floors,
       known: countsKnown,
       countError,
       ready: readyFor === source.token,
@@ -245,7 +253,7 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
       readImage: (src) => readNoteImage(source.record, src),
       notice: downloadError ? t("recordCard.related.downloadFailed") : undefined,
     };
-  }, [source, missing, counts, countsKnown, countError, readyFor, actions, pages, want, reread, live, downloadError]);
+  }, [source, missing, counts, floors, countsKnown, countError, readyFor, actions, pages, want, reread, live, downloadError]);
 
   return { detail, edits, title, refresh, missing };
 }

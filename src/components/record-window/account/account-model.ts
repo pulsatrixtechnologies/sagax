@@ -83,7 +83,16 @@ export function accountTabs(kind: AccountKind, card: RecordCard, detail: RecordD
     const count = detail.counts[TAB_SECTION[tab]];
     // Finance and Data hold figures, not entries: no number beside them, hidden only when the console says there is nothing
     const shown = tab === "finance" || tab === "data" ? (count === 0 ? 0 : undefined) : tab === "sheet" ? undefined : count ?? (tab === "tickets" ? fromCard?.total : undefined);
-    return { id: tab, label: tabLabel(kind, tab), ...(shown !== undefined ? { count: shown } : {}), ...(add && detail.can(add) ? { canAdd: true } : {}) };
+    return { id: tab, label: tabLabel(kind, tab), ...(shown !== undefined ? { count: shown } : {}), ...(shown !== undefined && shown === count && detail.floors?.has(TAB_SECTION[tab]) ? { floor: true } : {}), ...(add && detail.can(add) ? { canAdd: true } : {}) };
+  });
+}
+
+/** The Profile's tiles: one that shows the count of its tab, when that count is a floor, shows it the same way ("199+"). */
+export function flooredTiles(tiles: SheetTile[], detail: RecordDetail | undefined): SheetTile[] {
+  if (!detail?.floors?.size) return tiles;
+  return tiles.map((tile) => {
+    const section = tile.tab && tile.tab in TAB_SECTION ? TAB_SECTION[tile.tab as AccountTab] : undefined;
+    return section && detail.floors!.has(section) && tile.value === String(detail.counts[section]) ? { ...tile, value: `${tile.value}+` } : tile;
   });
 }
 

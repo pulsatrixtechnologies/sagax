@@ -48,6 +48,8 @@ export interface RecordTab<T extends string> {
   label: string;
   /** the number of entries, beside the label (unknown: no number) */
   count?: number;
+  /** the count is a floor: at least that many ("199+") */
+  floor?: boolean;
   /** the person can add to it: shown even empty */
   canAdd?: boolean;
 }
@@ -66,7 +68,7 @@ export function RecordWindowTabs<T extends string>({ tabs, tab, onTab, label, id
     <PillTabs
       tabs={shown.map((one) => one.id)} tab={tab} onTab={onTab} ariaLabel={label} idPrefix={idPrefix}
       label={(id) => byId.get(id)?.label ?? id}
-      after={(id) => byId.get(id)?.count === undefined ? null : <PillTabCount count={byId.get(id)!.count!} />}
+      after={(id) => byId.get(id)?.count === undefined ? null : <PillTabCount count={byId.get(id)!.count!} floor={byId.get(id)!.floor} />}
       tabAttributes={(id) => ({ "data-record-tab": id })}
       className={cn("gap-y-1 border-b border-popover-hairline px-4 py-2", className)}
       data-record-tabs=""

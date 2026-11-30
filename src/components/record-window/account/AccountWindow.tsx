@@ -19,7 +19,7 @@ import type { RecordCard as Card } from "../../../../shared/record-cards";
 import { AccountAgreementsTab, AccountDataTab, AccountFinanceTab, AccountOpportunitiesTab, AccountProjectsTab, AccountTicketsTab } from "./AccountBusiness";
 import { AccountActivitiesTab, AccountAttachmentsTab, AccountConfigurationsTab, AccountContactsTab, AccountNotesTab, AccountSitesTab, ContactHistoryTab } from "./AccountLists";
 import { AccountProfile, type When } from "./AccountProfile";
-import { accountTabs, profileView, TAB_SECTION, type AccountKind, type AccountTab } from "./account-model";
+import { accountTabs, flooredTiles, profileView, TAB_SECTION, type AccountKind, type AccountTab } from "./account-model";
 
 export interface AccountWindowProps {
   kind: AccountKind;
@@ -62,9 +62,10 @@ function AccountBody(props: AccountWindowProps) {
     if (!detail || current === "sheet") {
       const state = detail?.section("sheet");
       const loading = Boolean(detail && !state?.page && !state?.error);
-      const view = profileView(kind, card, state?.page?.sheet, activeLocale());
+      const profile = profileView(kind, card, state?.page?.sheet, activeLocale());
+      const view = { ...profile, tiles: flooredTiles(profile.tiles, detail) };
       return (
-        <AccountProfile kind={kind} when={when} shown={new Set(tabs.map((one) => one.id))} contacts={detail?.counts.contacts} onTab={onTab}
+        <AccountProfile kind={kind} when={when} shown={new Set(tabs.map((one) => one.id))} contacts={detail?.counts.contacts} contactsFloor={detail?.floors?.has("contacts")} onTab={onTab}
           view={loading ? { ...view, reach: [], tiles: [], upcoming: [], feed: [], people: [], prefs: [], facts: [] } : view}
           notice={loading ? t("recordCard.loading") : state?.error || undefined} />
       );

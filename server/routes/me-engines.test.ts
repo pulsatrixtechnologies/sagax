@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { createMeEnginesRoutes } from "./me-engines.ts";
+import { createMeEnginesRoutes, myEngineAccess, personSignInState } from "./me-engines.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
 const auth = { kind: "loopback", trust: "owner" } as unknown as RequestAuth;
@@ -248,4 +248,52 @@ describe("createMeEnginesRoutes", () => {
     expect(deps.logins.signOut).toHaveBeenCalledTimes(2);
   });
 
+});
+
+// M-20261129-085: one verdict for "is this engine connected for this
+// person", read by GET /api/me/engines and by GET /api/instances.
+describe("a person's access to one engine, one verdict (M-20261129-085)", () => {
+  const deps = (over: Record<string, unknown> = {}) => ({
+    principals: { byId: () => ({ id: "pr_1", subject: { iss: "iss", sub: "s" } }) },
+    IDENTITY: { issuer: "iss" },
+    consoleEngineAllowed: () => true,
+    engineInstalled: () => true,
+    isLoginDriver: () => true,
+    keyOnlyInstance: () => false,
+    logins: { signedIn: () => false, expired: () => false },
+    perspicaxDirectory: { providerKeys: () => [] },
+    providersOfInstance: () => ["anthropic"],
+    fileKeyConfigured: () => false,
+    DATA_DIR: "/tmp",
+    driverKeyBacked: () => false,
+    cfg: {},
+    serverEngineAllowedFor: () => true,
+    personalProviderInstances: { get: () => null },
+    ...over,
+  });
+  const entry = { instanceId: "claude-2", live: { driverKind: "claudeAgent" } };
+  const state = (over: Record<string, unknown> = {}) => {
+    const access = myEngineAccess(deps(over), "pr_1", entry);
+    return { myTurns: access.myTurns, signIn: personSignInState(access) };
+  };
+
+  it("is connected by the account's own sign-in, the person's key, then the organization's key", () => {
+    const signedIn = vi.fn(() => true);
+    expect(state({ logins: { signedIn, expired: () => false } })).toEqual({ myTurns: "subscription", signIn: true });
+    // #2373: each account's own sign-in, never the first account's
+    expect(signedIn).toHaveBeenCalledWith("pr_1", "claudeAgent", "primary", "claude-2");
+    expect(state({ perspicaxDirectory: { providerKeys: () => ["anthropic"] } })).toEqual({ myTurns: "key", signIn: true });
+    expect(state({ driverKeyBacked: () => true })).toEqual({ myTurns: "org-key", signIn: true });
+  });
+
+  it("asks for a sign-in when nothing pays, or when the provider refused the sign-in since", () => {
+    expect(state()).toEqual({ myTurns: "none", signIn: false });
+    expect(state({ logins: { signedIn: () => true, expired: () => true } })).toEqual({ myTurns: "expired", signIn: false });
+    // the organization's key is not given to this person
+    expect(state({ driverKeyBacked: () => true, serverEngineAllowedFor: () => false })).toEqual({ myTurns: "none", signIn: false });
+  });
+
+  it("makes no sign-in claim for a key engine with no key", () => {
+    expect(state({ isLoginDriver: () => false })).toEqual({ myTurns: "none", signIn: undefined });
+  });
 });

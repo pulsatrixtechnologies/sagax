@@ -1362,7 +1362,7 @@ import { createRecordLinks } from "./perspicax/record-links.ts";
 import { SeenRecords } from "./perspicax/seen-records.ts";
 import { createRecordCardsRoutes, recordReadOrgRule } from "./routes/record-cards.ts";
 import { botProductEnabled, botProductsOff, normalProductId } from "../shared/bot-products.ts";
-import { createMeEnginesRoutes } from "./routes/me-engines.ts"; import { createAccountNames } from "./engines/account-names.ts"; import { accountUserNames } from "./engines/account-users.ts";
+import { createMeEnginesRoutes, myEngineAccess as myEngineAccessOf, type MyEngineAccess } from "./routes/me-engines.ts"; import { createAccountNames } from "./engines/account-names.ts"; import { accountUserNames } from "./engines/account-users.ts";
 import { createOrgBotsRoutes } from "./routes/org-bots.ts";
 import { createPeopleAvatarRoutes } from "./routes/people-avatar.ts";
 import { createRoutineDelegationStubRoutes } from "./routes/routine-delegation-stub.ts";
@@ -7186,6 +7186,7 @@ bindLeafHost({
   get holdSignInRefusal() { return holdSignInRefusal; },
   get accessCardFor() { return accessCardFor; },
   get describeInstances() { return describeInstances; },
+  get myEngineAccess() { return myEngineAccess; },
   get instancesForViewer() { return instancesForViewer; }, get accountNames() { return accountNames; },
   get viewerAccountModels() { return viewerAccountModels; },
   get modelAccessRefusals() { return modelAccessRefusals; },
@@ -7681,6 +7682,9 @@ let _ruleManagerImpl: ReturnType<typeof createRuleManager> | undefined;
 let _shapeAvatarGeneratorImpl: ReturnType<typeof createShapeAvatarGenerator> | undefined;
 let _claudeArtifactWorkspaceFileImpl: ReturnType<typeof createClaudeArtifactWorkspaceFile> | undefined;
 let _personPaysEngineImpl: ReturnType<typeof createPersonPaysEngine> | undefined;
+/** What pays for a person's turns on one engine, as GET /api/me/engines
+ * words it: GET /api/instances repeats it (instancesForViewer). */
+let myEngineAccess: ((principalId: string, entry: unknown) => MyEngineAccess) | undefined;
 let _insideDataDirImpl: ReturnType<typeof createInsideDataDir> | undefined;
 let _agentApiSecretImpl: ReturnType<typeof createAgentApiSecret> | undefined;
 let _agentModelSummaryImpl: ReturnType<typeof createAgentModelSummary> | undefined;
@@ -30496,7 +30500,7 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
       ...(reach ? { connectors: reach.groups.map((group) => ({ label: GROK_CLOUD_CONNECTORS.find((entry) => entry.id === group.id)?.name ?? group.label, tools: group.tools })) } : {})
     };
   });
-  ROUTES.push(createMeEnginesRoutes({
+  const meEnginesDeps = {
     IDENTITY,
     get piKeyProviders() { return piKeyProviders; },
     localPrincipalId,
@@ -30532,7 +30536,9 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
     loginSlotOf,
     logins,
     sessions,
-  }));
+  };
+  ROUTES.push(createMeEnginesRoutes(meEnginesDeps));
+  myEngineAccess = (principalId, entry) => myEngineAccessOf(meEnginesDeps, principalId, entry);
 }
 
 /** #2045 isolation: what each person keeps in their own synced

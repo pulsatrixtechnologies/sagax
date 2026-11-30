@@ -335,6 +335,23 @@ function accountScenes(scene: string, config: Record<string, unknown>, role: "ad
       [`/api/me/engines/${ids[1]}/login/status`]: waiting({ authorizationUrl: "https://claude.ai/oauth/authorize?code=true" }),
     };
   }
+  // M-20261129-085: the person's three Claude accounts and their ChatGPT one
+  // are connected while the server's own sign-ins are missing (they serve no
+  // turn on an organization server): the models window asks for no sign-in.
+  // claude-server-out: the same list with none of theirs connected.
+  if (scene === "claude-server-out" || scene === "claude-server-out-none") {
+    const connected = scene === "claude-server-out";
+    const names = ["Claude", "Work", "Lab"];
+    const ids = ["claude", id("claude", 1), id("claude", 2)];
+    const claude = (instanceId: string, name: string) => ({ ...engine(instanceId, "claudeAgent", name, false), models: { default: "sonnet", options: [{ id: "sonnet", label: "Claude Sonnet 5" }, { id: "opus", label: "Claude Opus 5" }] } });
+    const codex = { ...engine("codex", "codex", "Codex", false), models: { default: "gpt-5.6", options: [{ id: "gpt-5.6", label: "GPT-5.6" }] } };
+    return {
+      ...org,
+      "/api/instances": { instances: [...ids.map((instanceId, at) => claude(instanceId, names[at]!)), codex] },
+      "/api/me/engines": { engines: [...ids.map((instanceId, at) => mine(instanceId, "claudeAgent", names[at]!, connected)), mine("codex", "codex", "Codex", connected)] },
+      "/api/me/providers": { keys: [], servers: [] },
+    };
+  }
   // #4426: a provider's only account, signed in: nothing to remove
   if (scene === "claude-one") {
     return {

@@ -3,6 +3,7 @@
 // Pure helpers only: the page mounts them; the server still enforces ownership
 // and allowed engines on each PATCH.
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
+import { engineSignedOut } from "@/lib/model-health";
 import { orgEngineState, type OrgEngineState } from "@/lib/model-payers";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { withPersonalSections, type PersonalSections } from "@/lib/personal-sections";
@@ -123,7 +124,7 @@ export function botModelWarning(
       if (state === "signInRequired") return "signedOut";
       if (state === "noAccess" || state === "notInstalled" || state === "notAvailable") return "noAccess";
     }
-  } else if (instance.snapshot.state === "available" && instance.snapshot.authenticated === false) {
+  } else if (engineSignedOut(instance)) {
     return "signedOut";
   }
   if (instance.snapshot.state !== "available" || instance.policy) return "notResponding";

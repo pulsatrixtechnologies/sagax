@@ -3,7 +3,6 @@ import { localModelSubtext } from "@/lib/local-model-label";
 import { isDesktopModelId, localModelRows, localRowUnavailable } from "@/lib/local-models";
 import { modelOn } from "../../../shared/offered-models";
 import { needsCli } from "../EngineSetup";
-import { needsSignIn } from "@/lib/engine-sign-in";
 import type { ModelMenuRow, ModelMenuSection } from "../ModelMenu";
 import type { ModelMenuAccount } from "@/lib/model-menu";
 import { equivalentOfferedModel } from "../../../shared/payable-model";
@@ -11,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { orgEngineState } from "@/lib/model-payers";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { favoriteKey } from "@/lib/model-favorites";
-import { engineRuns, modelUsable } from "@/lib/model-health";
+import { engineRuns, modelUsable, signInRequired } from "@/lib/model-health";
 import { effortLabel } from "@/lib/effort-label";
 import { formatTokens } from "@/lib/usage";
 import { effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort } from "../../../shared/model-capabilities";
@@ -96,7 +95,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       || option.keyPaid === true
       || (endpointList && !option.local && !option.id.includes("::"))) : options).filter(runnable);
     const localOptions = offered.filter(isLocal);
-    const signInFirst = !orgMode && needsSignIn(instance);
+    const signInFirst = !orgMode && signInRequired(instance, health);
     const cloudOf = (list: ModelOption[]) => (signInFirst ? list.filter(isModelServerOption) : list);
     const unavailable = (id: string): string | undefined => {
       if (!localIds.has(id)) return undefined;
@@ -332,7 +331,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       || (pool.ref.kind === "vendor" && providerOfInstance(instance)?.id === pool.ref.id));
     const ordered = [...own.filter((instance) => instance.instanceId === selection.instanceId), ...own.filter((instance) => instance.instanceId !== selection.instanceId)];
     const accounts = ordered.map((instance, index): ModelMenuAccount => {
-      const state = needsSignIn(instance) ? t("model.account.signedOut") : !engineRuns(instance, health) ? t("model.notResponding") : undefined;
+      const state = signInRequired(instance, health) ? t("model.account.signedOut") : !engineRuns(instance, health) ? t("model.notResponding") : undefined;
       const label = accountWords({ displayName: instance.displayName, email: instance.snapshot.account?.email }, pool.ref.label)
         ?? (instance.access === "api" ? t("model.simple.apiKey") : ordered.length > 1 ? t("providers.account.numbered", { number: index + 1 }) : instance.displayName);
       return { instanceId: instance.instanceId, label, ...(state ? { state } : {}) };
@@ -344,8 +343,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     .map((pool) => ({
       key: pool.ref.id,
       label: pool.ref.label,
-      // every engine behind it waits for a sign-in
-      note: pool.instances.every((instance) => needsSignIn(instance)) ? t("model.signInRequired") : undefined,
+      // every account behind it waits for a sign-in: the person's own
+      // verdict, the one Providers says (M-20261129-085)
+      note: pool.instances.every((instance) => signInRequired(instance, health)) ? t("model.signInRequired") : undefined,
       ...(() => {
         const accounts = accountListOf(pool);
         return accounts ? { accounts } : {};

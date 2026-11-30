@@ -21,6 +21,70 @@ function signInFolder(deps: MeEnginesRouteDeps, principalId: string, driver: str
   }
 }
 
+/** What pays for one person's turns on one engine, in the order of
+ * engine-credentials.ts: the one verdict GET /api/me/engines words
+ * (`myTurns`) and GET /api/instances repeats to that person as the engine's
+ * `snapshot.authenticated` (personSignInState), so the Providers page and the
+ * model menu never disagree (M-20261129-085). */
+export function myEngineAccess(deps: MeEnginesRouteDeps, principalId: string, entry: any): MyEngineAccess {
+  const person = deps.principals.byId(principalId);
+  const sub = person?.subject?.iss === deps.IDENTITY.issuer ? person.subject.sub : undefined;
+  const driver = entry.shadow?.driverKind ?? entry.live?.driverKind ?? "";
+  // #1098: outside the organization's list only the person's own
+  // account or key runs it, never the organization's key
+  const orgNotAllowed = !deps.consoleEngineAllowed(entry.instanceId);
+  const installed = deps.engineInstalled(entry.instanceId);
+  // #1533: an API-key engine has no sign-in of its own; the person's subscription never runs it
+  const supported = deps.isLoginDriver(driver) && !deps.keyOnlyInstance(entry.instanceId);
+  // #2373: each account's own sign-in, never the first account's
+  const signedIn = supported && deps.logins.signedIn(principalId, driver, "primary", entry.instanceId);
+  // #1533: the provider refused that sign-in since (the card says Reconnect)
+  const expired = signedIn && deps.logins.expired(principalId, driver, "primary", entry.instanceId);
+  const held = sub ? deps.perspicaxDirectory?.providerKeys(sub) ?? [] : [];
+  const myKey = deps.providersOfInstance(entry.instanceId, driver).some((provider: any) => held.includes(provider));
+  // a key sealed for this person on this server serves their turns too (engine-credentials.ts 4b)
+  const localKey = deps.fileKeyConfigured(deps.DATA_DIR, { organization: true, principalId }, driver);
+  const orgKeySet = !orgNotAllowed && deps.driverKeyBacked(deps.cfg, driver, entry.instanceId);
+  // 2026-10-16: the organization's key serves this person only when
+  // Perspicax gives them this engine (an admin always).
+  const orgKey = orgKeySet && deps.serverEngineAllowedFor(principalId, entry.instanceId);
+  // the order of engine-credentials.ts for this person speaking
+  // 2026-10-30: an expired sign-in no longer pays (engine-credentials.ts
+  // step 3): the key or the organization's serves, else "expired",
+  // which is never ready, never Auto's, and counted under Needs setup
+  // A personal endpoint may deliberately accept requests without a key.
+  // Its owner still has working personal access, never the org key.
+  const personalServer = deps.personalProviderInstances.get(entry.instanceId)?.owner === principalId;
+  const myTurns = !installed || person?.disabledAt !== undefined ? "none" : signedIn && !expired ? "subscription" : myKey || localKey || personalServer ? "key" : orgKey ? "org-key" : expired ? "expired" : "none";
+  return { driver, orgNotAllowed, installed, supported, signedIn, expired, myKey, localKey, orgKeySet, orgKey, myTurns };
+}
+
+export interface MyEngineAccess {
+  driver: string;
+  orgNotAllowed: boolean;
+  installed: boolean;
+  supported: boolean;
+  signedIn: boolean;
+  expired: boolean;
+  myKey: boolean;
+  localKey: boolean;
+  orgKeySet: boolean;
+  orgKey: boolean;
+  myTurns: "subscription" | "key" | "org-key" | "expired" | "none";
+}
+
+/** The engine's sign-in state as this person reads it on an organization
+ * server: connected as soon as something of theirs pays for their turns
+ * (their sign-in, their key, then the organization's key given to them),
+ * signed out when the engine takes a sign-in and nothing pays. Undefined:
+ * no sign-in to speak of (a key engine with no key). The server's own
+ * sign-in serves no turn there (engine-credentials.ts, 2026-10-01), so it
+ * never answers for a person. */
+export function personSignInState(access: Pick<MyEngineAccess, "supported" | "myTurns">): boolean | undefined {
+  if (access.myTurns !== "none" && access.myTurns !== "expired") return true;
+  return access.supported ? false : undefined;
+}
+
 /** Injected closures from index.ts. Pure move; host locals stay loosely typed. */
 export type MeEnginesRouteDeps = Record<string, any>;
 
@@ -30,8 +94,6 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
   res.setHeader("cache-control", "no-store");
   const principalId = auth.kind === "session" ? auth.session.principalId?.trim() || "" : deps.localPrincipalId();
   if (!principalId || !deps.isPrincipalId(principalId)) return json(res, 403, { error: "sign in as a person first" });
-  const person = deps.principals.byId(principalId);
-  const sub = person?.subject?.iss === deps.IDENTITY.issuer ? person.subject.sub : undefined;
   if (method === "GET" && path === "/api/me/engines") {
     const owner = deps.providerAccountOwner(principalId);
     if (owner) await deps.syncPersonalProviders(owner).catch(() => undefined);
@@ -43,33 +105,7 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
       // #4415: an account the person took off their own list
       .filter((entry: any) => !deps.accountNames?.removed?.(principalId, entry.instanceId))
       .map((entry: any) => {
-      const driver = entry.shadow?.driverKind ?? entry.live?.driverKind ?? "";
-      // #1098: outside the organization's list only the person's own
-      // account or key runs it, never the organization's key
-      const orgNotAllowed = !deps.consoleEngineAllowed(entry.instanceId);
-      const installed = deps.engineInstalled(entry.instanceId);
-      // #1533: an API-key engine has no sign-in of its own; the person's subscription never runs it
-      const supported = deps.isLoginDriver(driver) && !deps.keyOnlyInstance(entry.instanceId);
-      // #2373: each account's own sign-in, never the first account's
-      const signedIn = supported && deps.logins.signedIn(principalId, driver, "primary", entry.instanceId);
-      // #1533: the provider refused that sign-in since (the card says Reconnect)
-      const expired = signedIn && deps.logins.expired(principalId, driver, "primary", entry.instanceId);
-      const held = sub ? deps.perspicaxDirectory?.providerKeys(sub) ?? [] : [];
-      const myKey = deps.providersOfInstance(entry.instanceId, driver).some((provider: any) => held.includes(provider));
-      // a key sealed for this person on this server serves their turns too (engine-credentials.ts 4b)
-      const localKey = deps.fileKeyConfigured(deps.DATA_DIR, { organization: true, principalId }, driver);
-      const orgKeySet = !orgNotAllowed && deps.driverKeyBacked(deps.cfg, driver, entry.instanceId);
-      // 2026-10-16: the organization's key serves this person only when
-      // Perspicax gives them this engine (an admin always).
-      const orgKey = orgKeySet && deps.serverEngineAllowedFor(principalId, entry.instanceId);
-      // the order of engine-credentials.ts for this person speaking
-      // 2026-10-30: an expired sign-in no longer pays (engine-credentials.ts
-      // step 3): the key or the organization's serves, else "expired",
-      // which is never ready, never Auto's, and counted under Needs setup
-      // A personal endpoint may deliberately accept requests without a key.
-      // Its owner still has working personal access, never the org key.
-      const personalServer = deps.personalProviderInstances.get(entry.instanceId)?.owner === principalId;
-      const myTurns = !installed || person?.disabledAt !== undefined ? "none" : signedIn && !expired ? "subscription" : myKey || localKey || personalServer ? "key" : orgKey ? "org-key" : expired ? "expired" : "none";
+      const { driver, orgNotAllowed, installed, supported, signedIn, expired, myKey, localKey, orgKeySet, orgKey, myTurns } = myEngineAccess(deps, principalId, entry);
       const live = deps.registry.get(entry.instanceId);
       // #3085: pi runs only the models of the providers a key pays for this
       // person (theirs, else the organization's when it serves them): names only

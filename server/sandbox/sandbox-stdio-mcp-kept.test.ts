@@ -121,12 +121,13 @@ describe("SandboxStdioRelay kept tool list (#3623)", () => {
       const again: Array<[string, number]> = [];
       const turn = await engineTurn(relay, { principalId: "pr_a", threadId }, again);
       // zero handshake and zero tools/list reached the server before the
-      // engine had its list; no part of the slow path was paid
+      // engine had its list; the slow path was not paid (open/hello named
+      // as 0 ms on the kept relaunch path, #5976)
       expect({ initializes: state.initializes, lists: state.lists }).toEqual(before);
       expect(turn.hello).toMatchObject({ id: 0, result: { serverInfo: { name: "connector" } } });
       expect(turn.list.id).toBe(1);
       expect(turn.list.result.tools).toHaveLength(120);
-      expect(again).toEqual([]);
+      expect(again).toEqual([["open", 0], ["hello", 0]]);
       // the server still starts with the engine's own initialize, then the
       // list is checked once, in the background
       await settle();

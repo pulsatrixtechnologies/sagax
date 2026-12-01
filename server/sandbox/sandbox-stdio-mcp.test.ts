@@ -394,6 +394,61 @@ describe("SandboxStdioRelay", () => {
     relay.stop();
   });
 
+  // #5976 turn 2 on a real engine: after kept initialize + tools/list, Claude
+  // also sends server/discover (before initialize), prompts/list and
+  // resources/list. Those must not await the beside-the-turn open (sandbox
+  // wake), or the engine hits its 30 s MCP connect timeout (measured ttfa
+  // ~31 s). Answer them at once from the kept path.
+  it("a relaunch answers discover, prompts/list and resources/list without waiting on open (#5976)", async () => {
+    let blockLater = false;
+    let releaseOpen!: () => void;
+    let openBlocked = Promise.resolve();
+    const parts: Array<[string, number]> = [];
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        if (blockLater) await openBlocked;
+        return fakeServer([]);
+      },
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    openBlocked = new Promise<void>((resolve) => { releaseOpen = resolve; });
+    blockLater = true;
+    const input = { ...base, threadId: "t-relaunch-lists", onPart: (part: string, value: number) => { parts.push([part, value]); } };
+    const started = Date.now();
+    const discover = await relay.relay({
+      ...input,
+      frame: {
+        jsonrpc: "2.0", id: "server-discover-probe-1", method: "server/discover",
+        params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
+      },
+    });
+    const hello = await relay.relay({
+      ...input,
+      frame: {
+        jsonrpc: "2.0", id: 0, method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
+      },
+    });
+    const [tools, prompts, resources, ping] = await Promise.all([
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} } }),
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 2, method: "prompts/list", params: {} } }),
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 3, method: "resources/list", params: {} } }),
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 4, method: "ping", params: {} } }),
+    ]);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(discover).toMatchObject({ id: "server-discover-probe-1", error: { code: -32601 } });
+    expect(hello).toMatchObject({ id: 0, result: { protocolVersion: "2025-06-18" } });
+    expect(tools).toMatchObject({ id: 1, result: { tools: [{ name: "whoami" }] } });
+    expect(prompts).toMatchObject({ id: 2, result: { prompts: [] } });
+    expect(resources).toMatchObject({ id: 3, result: { resources: [] } });
+    expect(ping).toMatchObject({ id: 4, result: {} });
+    // relaunch path names the handshake parts (kept = 0 ms) for toolsSlow
+    expect(parts.map(([name]) => name)).toEqual(expect.arrayContaining(["open", "hello"]));
+    releaseOpen();
+    relay.stop();
+  });
+
   // #5976: an engine that asks an older version than the kept one must not
   // receive a version it never offered; renegotiate on a live process.
   it("a relaunch with an older protocol version renegotiates instead of serving kept (#5976)", async () => {

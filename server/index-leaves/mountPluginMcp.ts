@@ -90,6 +90,16 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
   }
   if (pending.length && host.stdioRelay) {
     await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(person, input.botId, name, spec, budgetMs)));
+    // #5976: one short grace for warms that finish just after the shared
+    // deadline, so the first engine's contract already holds them and turn 2
+    // reuses instead of relaunching only to add them.
+    const late = pending.filter(({ name, spec }) =>
+      !host.stdioRelay.hasKept(person, input.botId, name, spec)
+      && !host.stdioRelay.startFailed(person, name, spec));
+    if (late.length) {
+      await Promise.all(late.map(({ name, spec }) =>
+        host.stdioRelay.waitKept(person, input.botId, name, spec, START_WARM_WAIT_PERSON_MS)));
+    }
   }
   for (const row of planned) {
     const ready = row.make();

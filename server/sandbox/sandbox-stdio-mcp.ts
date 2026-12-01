@@ -19,15 +19,19 @@
 // kept protocol version is at most what the engine asked; the process starts
 // beside the turn with that same kept protocol version so tools/call stay on
 // one version. An engine that asks an older version than the kept one goes
-// through a fresh handshake. Every other frame waits for that start, then
-// reaches the server as before. Each list served from the copy is checked
-// again in the background (a tools/list of its own on the new process), and
-// so is a list the server says changed (notifications/tools/list_changed):
-// the next turn gets the fresh one. The copy is never shared between two
-// people, and goes with a changed command or variable (a new sign-in in the
-// server's variables), a removed, changed or stopped server, the person's
-// sign-out, a start that failed and a check that failed. A call to a tool
-// the server no longer serves gets the server's own answer, as before.
+// through a fresh handshake. #5976: Claude also asks prompts/list,
+// resources/list and ping (and probes with server/discover) in parallel; those
+// answer at once from the kept path so a slow beside-the-turn open cannot hit
+// the engine's 30 s MCP connect timeout. Every other frame waits for that
+// start, then reaches the server as before. Each list served from the copy is
+// checked again in the background (a tools/list of its own on the new
+// process), and so is a list the server says changed
+// (notifications/tools/list_changed): the next turn gets the fresh one. The
+// copy is never shared between two people, and goes with a changed command or
+// variable (a new sign-in in the server's variables), a removed, changed or
+// stopped server, the person's sign-out, a start that failed and a check that
+// failed. A call to a tool the server no longer serves gets the server's own
+// answer, as before.
 import { createHash } from "node:crypto";
 import type { Duplex } from "node:stream";
 
@@ -582,6 +586,14 @@ export class SandboxStdioRelay {
       return session;
     };
 
+    // #5976: Claude's MCP client (2.1.x) probes with server/discover before
+    // initialize. That probe is never implemented by a normal server; answer
+    // at once so a slow beside-the-turn open cannot burn the 30 s connect
+    // timeout before the handshake even starts.
+    if (isRequest && frame.method === "server/discover") {
+      return { jsonrpc: "2.0", id: frame.id, error: { code: -32601, message: "Method not found: server/discover" } };
+    }
+
     if (isRequest && frame.method === "initialize") {
       // A new initialize is a new client (the engine relaunched): a new
       // process. When the kept copy can answer, that process is started with
@@ -614,6 +626,9 @@ export class SandboxStdioRelay {
             // ready rejected: close() already ran or the process died
           }
         }).catch(() => undefined);
+        // #5976: name the kept handshake on the relaunch path (toolsSlow)
+        part("open", 0);
+        part("hello", 0);
         return { jsonrpc: "2.0", id: frame.id, result: kept.result };
       }
       const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
@@ -636,6 +651,19 @@ export class SandboxStdioRelay {
         void this.refreshList(keptKey, () => open(false));
         return { jsonrpc: "2.0", id: frame.id, result: kept };
       }
+    }
+
+    // #5976 turn 2: a real Claude CLI, right after initialize, asks
+    // prompts/list, resources/list and sometimes ping in parallel with
+    // tools/list. When initialize was served from the kept copy, those must
+    // not await the beside-the-turn open (measured: 30 s MCP_TIMEOUT / ttfa
+    // ~31 s). Empty lists are enough until tools/call needs the live process.
+    const keptInit = this.kept.get(keptKey)?.init;
+    if (keptInit && isRequest) {
+      if (frame.method === "ping") return { jsonrpc: "2.0", id: frame.id, result: {} };
+      if (frame.method === "prompts/list") return { jsonrpc: "2.0", id: frame.id, result: { prompts: [] } };
+      if (frame.method === "resources/list") return { jsonrpc: "2.0", id: frame.id, result: { resources: [] } };
+      if (frame.method === "resources/templates/list") return { jsonrpc: "2.0", id: frame.id, result: { resourceTemplates: [] } };
     }
 
     if (!isRequest) {

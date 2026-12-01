@@ -108,13 +108,50 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
     expect(first.starting).toEqual([]);
 
     kept.delete("tools");
-    host.stdioRelay.waitKept = async () => false;
+    host.stdioRelay.waitKept = async (_p: string, _b: string, _n: string, _s: unknown, budget: number) => {
+      waits.push(budget);
+      return false;
+    };
     const integrations2: { custom?: Record<string, unknown> } = {};
     const second = await createMountPersonalMcp(() => host)(integrations2, {
       botId: "b1", threadId: "t1", generation: "g2", customMcp: true, principal: "a",
     });
     expect(integrations2.custom?.tools).toBeUndefined();
     expect(second.starting).toEqual(["tools"]);
+    // shared deadline then one grace wait (#5976) before leaving it as starting
+    expect(waits.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("a warm that finishes in the grace wait is mounted so turn 2 need not add it (#5976)", async () => {
+    const kept = new Map<string, boolean>();
+    let waitRound = 0;
+    const host = {
+      IDENTITY: { kind: "perspicax" },
+      personConnections: { servers: () => ({ tools: stdio() }) },
+      personGithub: () => undefined,
+      orgCapabilities: { claimedNames: () => new Set<string>() },
+      userSandbox: {},
+      personalHostRefusalCached: async () => false,
+      personalStdioIntegration: () => ({ command: "proxy", args: [], env: {} }),
+      stdioRelay: {
+        startFailed: () => false,
+        hasKept: (_p: string, _b: string, name: string) => kept.get(name) === true,
+        warm: () => undefined,
+        waitKept: async (_p: string, _b: string, name: string) => {
+          waitRound += 1;
+          if (waitRound === 1) return false;
+          kept.set(name, true);
+          return true;
+        },
+      },
+    };
+    const integrations: { custom?: Record<string, unknown> } = {};
+    const result = await createMountPersonalMcp(() => host)(integrations, {
+      botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "a",
+    });
+    expect(waitRound).toBe(2);
+    expect(integrations.custom?.tools).toBeTruthy();
+    expect(result.starting).toEqual([]);
   });
 
   // #6000: three servers warmed then awaited once, not 1.5 s each in series.

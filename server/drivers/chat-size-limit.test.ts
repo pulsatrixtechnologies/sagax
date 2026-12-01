@@ -163,7 +163,7 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
         return recorder.until((event) => event.type === "turn.completed");
       },
       errors: () => recorder.events.flatMap((event) => event.type === "runtime.error" ? [event.message] : []),
-      retries: () => recorder.events.filter((event) => event.type === "turn.retrying"),
+      retries: () => recorder.events.flatMap((event) => event.type === "turn.retrying" ? [event] : []),
     };
   }
 
@@ -228,16 +228,22 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     expect(f.errors()).toEqual([requestTooLargeMessage("Fixture Flash")]);
   });
 
-  it.each([
-    [400, '{"error":{"message":"invalid model"}}', "upstream HTTP 400: invalid model"],
-    [500, "Internal Server Error", "upstream HTTP 500: Internal Server Error"],
-    [429, '{"error":{"message":"Rate limit reached for requests"}}', "upstream HTTP 429: Rate limit reached for requests"],
-  ])("leaves an HTTP %i failure as it was", async (status, body, message) => {
+  // This fixture answers over loopback, so the driver reads it as a server on
+  // this network: its 500 and 429 are the server being down or busy, in the
+  // words a local model gets (#5933), and a busy one is asked again after a
+  // few seconds. None of them is ever read as a refused size, which is what
+  // this file is about: no smaller copy goes, and no size message appears.
+  const refused: Array<[status: number, body: string, message: string, retryReasons: string[]]> = [
+    [400, '{"error":{"message":"invalid model"}}', "upstream HTTP 400: invalid model", []],
+    [500, "Internal Server Error", "The local model is not answering: the computer that serves it is offline or asleep, or its model server is stopped. Check that Sagax is open on that computer and the model server runs, then try again.", []],
+    [429, '{"error":{"message":"Rate limit reached for requests"}}', 'The local model server is busy with another request. Try again in a moment. (the local server said: "Rate limit reached for requests")', ["rate_limited", "rate_limited"]],
+  ];
+  it.each(refused)("resends no smaller copy for an HTTP %i failure", async (status, body, message, retryReasons) => {
     const f = await provider(() => ({ status, body }));
     const done = await f.run({ transcript: transcript(20, 3_000) });
     expect(done).toMatchObject({ ok: false });
-    expect(f.requests).toHaveLength(1);
-    expect(f.retries()).toEqual([]);
+    expect(f.requests).toHaveLength(1 + retryReasons.length);
+    expect(f.retries().map((event) => event.reason)).toEqual(retryReasons);
     expect(f.errors()).toEqual([message]);
   });
 });

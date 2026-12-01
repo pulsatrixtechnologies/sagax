@@ -84,7 +84,7 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     await removeTempDir(directory);
   });
   return {
-    requests, recorder, threadId,
+    instance, requests, recorder, threadId,
     respond: (requestId: string, behavior: "allow" | "deny") => instance.adapter.respondToRequest(threadId, requestId, { behavior }),
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string }) : [],
     /** A background call (memory capture, skill review): streamed when it takes deltas. */
@@ -344,5 +344,55 @@ describe("the stop strings a local server is sent (#5932)", () => {
     const deltas: string[] = [];
     await expect(f.generate("Reply with exactly one word: pong", (delta) => deltas.push(delta))).resolves.toBe("Pong.");
     expect(deltas.join("")).toBe("Pong.\n");
+  });
+});
+
+describe("a model server on this network that is busy (#5933)", () => {
+  /** The refusal a local gateway writes when its queue is full. */
+  const busy = (response: ServerResponse) => {
+    response.writeHead(429, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: { message: "queue full", type: "server_error" } }));
+  };
+  const waits = (f: Awaited<ReturnType<typeof fixture>>): number[] =>
+    f.recorder.events.flatMap((event) => event.type === "turn.retrying" ? [event.delayMs] : []);
+  const words = (f: Awaited<ReturnType<typeof fixture>>): string[] =>
+    f.recorder.events.flatMap((event) => event.type === "runtime.error" ? [event.message] : []);
+
+  it("knows its own server is on this network, and a hosted engine pointed at one is not", async () => {
+    const local = await fixture((_body, response) => say(response, "pong"));
+    const hosted = await fixture((_body, response) => say(response, "pong"), "hosted");
+    expect(local.instance.localModel).toBe(true);
+    expect(hosted.instance.localModel).toBeUndefined();
+  });
+
+  it("sends the same request again after a short wait and answers in the same turn", async () => {
+    const f = await fixture((_body, response, round) => round === 1 ? busy(response) : say(response, "No longer busy."));
+    await f.start({ integrations: {} });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.replies()).toEqual(["No longer busy."]);
+    // A short wait, not the fifteen minutes a 429's usage limit would give.
+    const [retryWait] = waits(f);
+    expect(waits(f)).toHaveLength(1);
+    expect(retryWait!).toBeGreaterThanOrEqual(500);
+    expect(retryWait!).toBeLessThanOrEqual(1_500);
+    expect(f.recorder.events.filter((event) => event.type === "runtime.error")).toEqual([]);
+  });
+
+  it("gives up within seconds and says the server is busy, never a limit", async () => {
+    const f = await fixture((_body, response) => busy(response));
+    await f.start({ integrations: {} });
+    expect(await f.completed()).toMatchObject({ ok: false });
+    // The shared transient ladder, twice: three requests, a few seconds apart.
+    expect(f.requests).toHaveLength(3);
+    expect(waits(f)).toHaveLength(2);
+    expect(waits(f)[1]).toBeLessThanOrEqual(4_000);
+    // Never "Limit reached", never a wait: the server is busy, and its own
+    // words ride along, as a `host::model` row's failure carries them.
+    const [line] = words(f);
+    expect(words(f)).toHaveLength(1);
+    expect(line!).toContain("The local model server is busy with another request. Try again in a moment.");
+    expect(line!).toContain("queue full");
+    expect(line!).not.toMatch(/limit|quota|reset/i);
   });
 });

@@ -454,7 +454,10 @@ describe("optional built-in question compatibility", () => {
     });
     await f.start({ integrations: undefined });
     expect(await f.completed()).toMatchObject({ ok: false });
-    expect(f.requests).toHaveLength(1);
+    // This fixture answers over loopback, so its bare "429, busy" is a queue
+    // that frees in seconds: the same request goes again, tools intact
+    // (#5933). Every other refusal here names a different problem and ends.
+    expect(f.requests).toHaveLength(status === 429 ? 3 : 1);
     expect(f.requests[0].tools?.map(tool => tool.function.name)).toEqual(["ask_user"]);
   });
 

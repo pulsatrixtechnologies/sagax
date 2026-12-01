@@ -889,6 +889,10 @@ export interface ProviderInstance {
   readonly displayName: string | undefined;
   readonly enabled: boolean;
   readonly models: ModelCatalog;
+  /** This engine answers a model server on this machine or network
+   * (`onThisNetwork`, drivers/openai-compat.ts): its turns draw on no usage
+   * limit, so a refusal there is a busy queue, never a limit (#5933). */
+  readonly localModel?: boolean;
   /** Refresh a live catalog without recreating the provider instance. */
   readonly refreshModels?: () => Promise<void>;
   /** #4416: the models the account an access signs in with offers (an

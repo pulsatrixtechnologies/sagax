@@ -74,9 +74,10 @@ export function AppsGridIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-/** The foot's round Connect apps button: the apps grid on a quiet dark
- * circle. The connected apps are the tooltip's list and a small dot. */
-export function FootConnectApps({ apps, onOpen }: { apps: readonly PluginItem[]; onOpen: () => void }) {
+/** The foot's Connect apps button. Wide foot: apps grid on a quiet dark
+ * circle. Rail foot (M-20261130-140): bare grid, no disc. The connected apps
+ * are the tooltip's list and a small dot. */
+export function FootConnectApps({ apps, onOpen, bare = false }: { apps: readonly PluginItem[]; onOpen: () => void; bare?: boolean }) {
   const label = t("connectApps.title");
   const title = apps.length > 0 ? `${label} (${apps.map((app) => app.name).join(", ")})` : label;
   return (
@@ -84,15 +85,18 @@ export function FootConnectApps({ apps, onOpen }: { apps: readonly PluginItem[];
       type="button"
       data-tour="nav-apps"
       data-sidebar-connect-apps=""
+      data-sidebar-rail-bare={bare ? "" : undefined}
       data-connected-count={apps.length}
       onClick={onOpen}
       aria-label={label}
       title={title}
-      className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-card text-sidebar-ink-secondary outline-none transition-colors hover:bg-sidebar-elevated-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus"
+      className={bare
+        ? "relative flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus"
+        : "relative flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-card text-sidebar-ink-secondary outline-none transition-colors hover:bg-sidebar-elevated-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus"}
     >
       <AppsGridIcon />
       {apps.length > 0 && (
-        <span data-connected-dot="" aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />
+        <span data-connected-dot="" aria-hidden="true" className={bare ? "absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent" : "absolute right-1 top-1 size-1.5 rounded-full bg-accent"} />
       )}
     </button>
   );
@@ -114,21 +118,19 @@ export function SidebarFoot({ places, onOpenApps }: { places?: SidebarMenuItem[]
 }
 
 /** The rail's foot (icons density, chosen or automatic at medium widths):
- * the reference's rail keeps its controls at the bottom (#4093): search and
- * New (`controls`, the head's own buttons at full width), an update in
- * progress and the active routines (each only when there is one), the round
- * apps-grid button, then the avatar (its menu holds Settings, Approvals,
- * Code and the rest). The name has no room; it is the avatar's accessible
- * name and tooltip. */
+ * M-20261130-140: bare New and bare apps (no disc), then the soft avatar
+ * chip. Search and the sidebar toggle stay out of this rail (they sit at the
+ * top of the wide sidebar, and search keeps ⌘K / Ctrl+K). An update in
+ * progress and the active routines still show when there is one. */
 export function SidebarRailFoot({ places, onOpenApps, controls }: { places?: SidebarMenuItem[]; onOpenApps: () => void; controls?: ReactNode }) {
   const apps = useConnectedApps();
   return (
     <>
-      <div data-sidebar-rail-foot="" className="flex flex-col items-center gap-2 pt-1">
+      <div data-sidebar-rail-foot="" className="flex flex-col items-center gap-1.5 pt-1">
         {controls}
         <SidebarUpdatePill layout="compact" />
         <SidebarRoutinesBadge />
-        <FootConnectApps apps={apps} onOpen={onOpenApps} />
+        <FootConnectApps apps={apps} onOpen={onOpenApps} bare />
       </div>
       <div data-sidebar-account-rail="" className="flex h-12 items-center justify-center">
         <SidebarProfileMenu avatarOnly places={places} />

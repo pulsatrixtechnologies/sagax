@@ -52,11 +52,11 @@ export function useShellNavigation() {
     current.bots.filter((bot) => !bot.hidden && botShowsUnread(bot)).length +
     current.groups.filter((group) => group.unread).length);
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  // Phone-only drawer state. From sm up, none of these properties are emitted
-  // at all — Sidebar scopes every phone class with max-sm: rather than
-  // cancelling them with sm:, which would still emit a translate value and
-  // turn the aside into a containing block for its fixed descendants (see
-  // Sidebar.tsx's className comment).
+  // Phone-only drawer state. From the drawer boundary up, none of these
+  // properties are emitted at all — Sidebar scopes every phone class with
+  // max-drawer: rather than cancelling them with drawer:, which would still
+  // emit a translate value and turn the aside into a containing block for its
+  // fixed descendants (see Sidebar.tsx's className comment).
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Apply this device's language, else the server's default, the moment
   // either changes; "" follows the system. The epoch bump re-renders

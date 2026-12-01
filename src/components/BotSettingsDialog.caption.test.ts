@@ -53,12 +53,14 @@ describe("bot settings caption inset", () => {
 });
 
 describe("bot panel header and tabs", () => {
-  it("keeps the header to two round controls, the gear and Close, with no \"...\" button (#2125)", () => {
+  it("keeps gear, share and Close as round controls, with no \"...\" button (#2125, M-20261130-140)", () => {
     vi.stubGlobal("window", { ogb: { platform: "darwin" } });
     const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
     const classOf = (marker: RegExp) => html.match(marker)?.[1] ?? html.match(marker)?.[2];
     const close = classOf(/<button[^>]*aria-label="Close"[^>]*class="([^"]*)"|<button[^>]*class="([^"]*)"[^>]*aria-label="Close"/);
     expect(close).toBe(CIRCLE_BUTTON);
+    expect(html).toContain('data-bot-panel-gear=""');
+    expect(html).toContain('data-bot-profile-share=""');
     // the bot's menu opens on a right click on the mascot or the name
     expect(html).not.toContain("data-bot-actions-button");
     // Export and Inspector moved into the menu; no pencil on the mascot
@@ -68,7 +70,7 @@ describe("bot panel header and tabs", () => {
     expect(html).not.toContain("data-edit-persona");
   });
 
-  it("opens the profile from the round gear at the top left (#2125), and the mascot keeps its own editor", () => {
+  it("opens the profile from the round gear grouped with share and close at the top right (#2125 / #5985), and the mascot keeps its own editor", () => {
     vi.stubGlobal("window", { ogb: { platform: "darwin" } });
     const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
     // the right-panel mascot opens the appearance picker under it [D-20261130-046]

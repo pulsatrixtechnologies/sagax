@@ -1,9 +1,6 @@
-// #4151 (measured on the reference, docs/design/ux-reference-grokbot-cursor.md
-// 2.3): the bot panel's head is a 64px mascot drawn as large as its box, 8px
-// under the top bar, "Name · Title" on one line 16px under it (17/24), then the
-// Activity / Library switch 16px under the name and 10px over the content.
-// Before #4151 the box was 92 (a ~60px form in a padded box), the title sat on a
-// second line and the switch was 40px down.
+// #4151 / M-20261130-140: the bot panel's head is a 64px mascot drawn as large
+// as its box, 8px under the top bar, name and title stacked (the name wraps),
+// then the Activity / Library switch under the name.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,15 +20,19 @@ describe("bot panel head at the reference's measures (#4151)", () => {
     expect(cardSource).toMatch(/fillBox=\{fillBox\}/);
   });
 
-  it("keeps the mascot 8px under the top bar (the card's 12px jump room, -mt-1)", () => {
-    expect(cardSource).toMatch(/size >= 80 \? "pt-5" : "pt-3"/);
+  it("overlaps the mascot on the colour banner's lower edge (M-20261130-140)", () => {
+    expect(cardSource).toMatch(/size >= 80 \? "justify-center pt-5" : "justify-start pt-3"/);
     expect(BOT_PANEL_AVATAR_SIZE).toBeLessThan(80);
-    expect(panelSource).toMatch(/data-bot-panel-head="" className="-mt-1 flex/);
+    expect(panelSource).toMatch(/data-bot-panel-banner-block=""/);
+    expect(panelSource).toMatch(/heightClass="h-\[96px\]"/);
+    expect(panelSource).toMatch(/data-bot-panel-head="" className="-mt-8 flex/);
   });
 
-  it("puts the name line 16px under the mascot and the switch 16px under the name", () => {
-    expect(panelSource).toMatch(/<BotNameTitleStack\s+oneLine\s+className="mt-\[9px\]"/);
-    expect(headingSource).toMatch(/text-\[17px\] font-medium leading-6/);
-    expect(panelSource).toMatch(/data-bot-panel-tabs="" className=\{cn\("flex justify-center px-4 pb-2\.5 pt-4"/);
+  it("puts the stacked name under the mascot and the switch under the name, left-aligned (#5985)", () => {
+    expect(panelSource).toMatch(/<BotNameTitleStack\s+className="mt-\[9px\]"/);
+    expect(panelSource).not.toMatch(/<BotNameTitleStack\s+oneLine/);
+    expect(panelSource).toMatch(/data-bot-panel-head="" className="-mt-8 flex shrink-0 flex-col items-start/);
+    expect(headingSource).toMatch(/mt-5 flex w-full min-w-0 max-w-full flex-col items-start text-left/);
+    expect(panelSource).toMatch(/data-bot-panel-tabs="" className=\{cn\("flex justify-start px-3 pb-2\.5 pt-4/);
   });
 });

@@ -124,7 +124,7 @@ describe("docked panel scrolling", () => {
   it("keeps the header and the tab strip out of the card's scroll region", () => {
     for (const source of [botPanel, personPanel]) {
       expect(source.indexOf('"content-topbar')).toBeLessThan(source.indexOf('className="content-card-body'));
-      expect(source).toMatch(/content-topbar relative flex h-12 shrink-0/);
+      expect(source).toMatch(/content-topbar relative(?:[\s\S]{0,80})?flex h-12 shrink-0/);
     }
   });
 

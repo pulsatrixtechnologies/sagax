@@ -25,7 +25,7 @@ export function WindowCloseButton({ onClose, place, ...data }: { onClose: () => 
       aria-label={t("common.close")}
       title={t("common.close")}
       style={noDragStyle}
-      className={cn(CIRCLE_CLOSE_BUTTON, place ?? "absolute left-3 top-3 max-sm:left-14")}
+      className={cn(CIRCLE_CLOSE_BUTTON, place ?? "absolute left-3 top-3 max-drawer:left-14")}
     >
       <X {...CIRCLE_ICON} aria-hidden="true" />
     </button>

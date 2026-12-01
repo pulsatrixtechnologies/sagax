@@ -137,7 +137,7 @@ describe("the sidebar at 1338 px (wide)", () => {
     expect(aside().getAttribute("data-sidebar-density")).toBe("comfortable");
     expect(savedDensity()).toBe("comfortable");
     // the drawer's controls are phone-only (CSS), and closed
-    expect(classes(drawerButton())).toContain("sm:hidden");
+    expect(classes(drawerButton())).toContain("drawer:hidden");
     expect(container.querySelector("[data-drawer-scrim]")).toBeNull();
   });
 
@@ -184,8 +184,8 @@ describe("the sidebar at 700 px (the automatic rail)", () => {
     expect(aside().getAttribute("data-sidebar-layout")).toBe("auto-rail");
     expect(aside().getAttribute("data-sidebar-density")).toBe("icons");
     expect(aside().style.width).toBe(`${prefs.SIDEBAR_RAIL_WIDTH}px`);
-    // the drawer classes only apply below sm: the rail stays in the flow
-    expect(classes(aside()).filter((name) => /absolute|translate/.test(name)).every((name) => name.startsWith("max-sm:"))).toBe(true);
+    // the drawer classes only apply below the drawer boundary: the rail stays in the flow
+    expect(classes(aside()).filter((name) => /absolute|translate/.test(name)).every((name) => name.startsWith("max-drawer:"))).toBe(true);
     expect(savedDensity()).toBe("comfortable");
     // the window decides here: no edge to drag, no "full sidebar" toggle
     expect(separator()).toBeNull();
@@ -202,12 +202,13 @@ describe("the sidebar at 700 px (the automatic rail)", () => {
     expect(classes(atlas.querySelector("[data-sidebar-row-name]"))).toContain("hidden");
     // the mascot stays one assembled avatar in the rail
     expect(atlas.querySelectorAll("[data-sidebar-row-avatar]")).toHaveLength(1);
-    // search and New keep their names
-    expect(container.querySelector("[data-sidebar-search]")?.getAttribute("aria-label")).toBeTruthy();
+    // M-20261130-140: search leaves the rail; bare New keeps its name
+    expect(container.querySelector("[data-sidebar-search]")).toBeNull();
     expect(container.querySelector("[data-sidebar-new]")?.getAttribute("aria-label")).toBe("New");
+    expect(container.querySelector("[data-sidebar-new]")?.hasAttribute("data-sidebar-rail-bare")).toBe(true);
   });
 
-  it("keeps the foot's avatar menu and apps grid, named and focusable", async () => {
+  it("keeps the foot's avatar menu and bare apps grid, named and focusable", async () => {
     await draw();
     await resize(700);
     const account = container.querySelector<HTMLButtonElement>('[data-sidebar-account-rail] button[aria-haspopup="menu"]');
@@ -218,7 +219,9 @@ describe("the sidebar at 700 px (the automatic rail)", () => {
     expect(apps).not.toBeNull();
     expect(apps!.getAttribute("aria-label")).toBe("Connect Apps");
     expect(apps!.querySelector("[data-apps-grid-icon]")).not.toBeNull();
-    expect(classes(apps)).toEqual(expect.arrayContaining(["rounded-full", "size-9"]));
+    expect(apps!.hasAttribute("data-sidebar-rail-bare")).toBe(true);
+    expect(classes(apps)).toEqual(expect.arrayContaining(["size-9"]));
+    expect(classes(apps)).not.toContain("rounded-full");
     // the apps grid comes before the avatar, like the wide row's pair
     expect(apps!.compareDocumentPosition(account!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     apps!.focus();
@@ -254,12 +257,12 @@ describe("the sidebar at 390 px (a phone)", () => {
     expect(aside().getAttribute("data-sidebar-layout")).toBe("drawer");
     // the person's own density inside the drawer, not the rail
     expect(aside().getAttribute("data-sidebar-density")).toBe("comfortable");
-    expect(classes(aside())).toEqual(expect.arrayContaining(["max-sm:absolute", "max-sm:-translate-x-full"]));
+    expect(classes(aside())).toEqual(expect.arrayContaining(["max-drawer:absolute", "max-drawer:-translate-x-full"]));
     expect(drawerButton().getAttribute("aria-expanded")).toBe("false");
     drawerButton().focus();
     await act(async () => { drawerButton().click(); });
     expect(drawerButton().getAttribute("aria-expanded")).toBe("true");
-    expect(classes(aside())).toContain("max-sm:translate-x-0");
+    expect(classes(aside())).toContain("max-drawer:translate-x-0");
     expect(container.querySelector("[data-drawer-scrim]")).not.toBeNull();
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     expect(drawerButton().getAttribute("aria-expanded")).toBe("false");

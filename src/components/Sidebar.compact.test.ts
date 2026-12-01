@@ -51,13 +51,15 @@ afterEach(() => {
 });
 
 describe("compact sidebar", () => {
-  it("gives the rail an Expand sidebar button back to the full sidebar, in its foot", () => {
+  it("gives the rail a bare Expand sidebar button back to the full sidebar, in its foot", () => {
     fixture.density = "icons";
     const html = render();
     const toggle = (html.match(/<button[^>]*data-sidebar-compact-toggle[^>]*>/g) ?? [])[0] ?? "";
     expect(toggle).toContain('aria-expanded="false"');
     expect(toggle).toContain('aria-label="Expand sidebar"');
     expect(toggle).toContain('title="Expand sidebar"');
+    expect(toggle).toContain('data-sidebar-rail-bare=""');
+    expect(toggle).not.toContain("border-sidebar-circle-ring");
     expect(html).not.toContain("data-sidebar-collapse");
     expect(html).not.toContain("data-sidebar-bot-panel");
     // in the foot, not the head

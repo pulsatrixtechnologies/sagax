@@ -36,3 +36,9 @@ export const CIRCLE_LABEL_BUTTON = `${CIRCLE_LABEL} transition-colors hover:bg-c
 // rounded-full, a 1px border) stays CIRCLE_BUTTON's so the two rows line up.
 export const SIDEBAR_CIRCLE_BUTTON =
   "flex size-9 shrink-0 items-center justify-center rounded-full border border-sidebar-circle-ring bg-sidebar-circle text-sidebar-circle-glyph transition-colors duration-[120ms] ease-out hover:bg-sidebar-circle-hover";
+
+// The rail's foot at a narrow / icons width (M-20261130-140): a bare glyph
+// with no disc, no ring and no fill. Search and the sidebar toggle leave the
+// rail at this width; New and Connect apps keep this bare hit target.
+export const SIDEBAR_RAIL_BARE_BUTTON =
+  "flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors duration-[120ms] ease-out hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-accent/60";

@@ -16,6 +16,8 @@ export function BotProfileBanner({
   scrollRef,
   dragProps,
   reduceMotion,
+  /** Override the default 124px profile cover (docked panel uses a shorter band). */
+  heightClass = "h-[124px]",
 }: {
   bot: Bot;
   wash: { from: string; to: string };
@@ -25,6 +27,7 @@ export function BotProfileBanner({
   scrollRef: RefObject<HTMLElement | null>;
   dragProps: { style?: CSSProperties; [key: string]: unknown };
   reduceMotion: boolean;
+  heightClass?: string;
 }) {
   const profile = botBannerProfile(bot);
   const [scrollY, setScrollY] = useState(0);
@@ -57,7 +60,9 @@ export function BotProfileBanner({
       {...dragRest}
       style={{ ...layers.root, ...dragStyle }}
       className={cn(
-        "bot-profile-banner relative h-[124px] w-full shrink-0 overflow-hidden",
+        "bot-profile-banner relative",
+        heightClass,
+        "w-full shrink-0 overflow-hidden",
         layers.effects.animatedGradient && !reduceMotion && "bot-profile-banner-animated",
         layers.showPattern && `bot-profile-banner-pattern-${layers.pattern}`,
       )}

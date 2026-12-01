@@ -22,15 +22,15 @@ import { AccountMenuUpdateBanner } from "../components/SidebarProfileMenu";
 import { BotRoleTag } from "../components/LabelTag";
 
 describe("the shell by window width, as the reference (#4093)", () => {
-  it("keeps one set of breakpoints: the drawer below 640, the 88px rail below the sidebar plus 424px", () => {
+  it("keeps one set of breakpoints: the drawer below 420, the 88px rail below the sidebar plus 424px (#5985)", () => {
     expect(SIDEBAR_RAIL_WIDTH).toBe(88);
     expect(SIDEBAR_DEFAULT_WIDTH).toBe(280);
     expect(SIDEBAR_CHAT_MIN_WIDTH).toBe(424);
-    expect(SIDEBAR_DRAWER_BELOW).toBe(640);
+    expect(SIDEBAR_DRAWER_BELOW).toBe(420);
     expect(SIDEBAR_AUTO_RAIL_BELOW).toBe(704);
     const at = (width: number) => sidebarViewportFor(width);
-    expect([480, 640, 703, 704, 768, 900, 1024, 1280, 1440, 1800].map(at)).toEqual([
-      "phone", "medium", "medium", "wide", "wide", "wide", "wide", "wide", "wide", "wide",
+    expect([390, 419, 420, 480, 640, 703, 704, 768, 900, 1024, 1280, 1440, 1800].map(at)).toEqual([
+      "phone", "phone", "medium", "medium", "medium", "medium", "wide", "wide", "wide", "wide", "wide", "wide", "wide",
     ]);
   });
 

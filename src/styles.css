@@ -36,6 +36,21 @@
   }
 }
 
+/* Sidebar drawer boundary: SIDEBAR_DRAWER_BELOW in sidebar-preferences.ts
+   (#5985). Below this width the sidebar is a drawer; from here up it is the
+   icons rail (or the person's density past SIDEBAR_AUTO_RAIL_BELOW). Keeps
+   Tailwind's `sm` (640px) for other phone layouts. */
+@custom-variant max-drawer {
+  @media (max-width: 419.98px) {
+    @slot;
+  }
+}
+@custom-variant drawer {
+  @media (min-width: 420px) {
+    @slot;
+  }
+}
+
 /* The keyboard focus ring only (#4156): an element focused by a mouse
    click carries `data-pointer-focus` (src/lib/input-modality.ts, one rule
    for the app) until the keyboard moves, so every `focus-visible:` utility

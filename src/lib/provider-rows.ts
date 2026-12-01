@@ -30,9 +30,6 @@ import { isToolName } from "../../shared/model-accounts";
 import { compareProviders, COMPUTER_PROVIDER_ID, COMPUTER_PROVIDER_LABEL, providerOfInstance, vendorLabel, vendorOfEngineName } from "../../shared/model-provider";
 import { PROVIDER_USES, type CatalogConnectionKind, type ConnectionPayer, type ProviderCatalog, type ProviderUse } from "../../shared/provider-catalog";
 
-/** Who pays: the person, the organization, or nobody (a model of this
- * computer); the served list's connections say the same (#5742). */
-export type ProviderPayer = ConnectionPayer;
 /** Where its key lives, always said. */
 export type ProviderKeyWhere = "perspicax" | "server" | "session" | "none";
 /** The five honest states, plus `available`: not connected yet (the fold
@@ -45,7 +42,9 @@ export interface ProviderRow {
   id: string;
   kind: ProviderKind;
   name: string;
-  payer: ProviderPayer;
+  /** Who pays: the person, the organization, or nobody (this computer); same
+   * type the served list's connections use (#5742). */
+  payer: ConnectionPayer;
   keyWhere: ProviderKeyWhere;
   state: ProviderState;
   /** The engines this row serves (their detail opens in the row). */
@@ -116,7 +115,7 @@ const VOICE_KEY_NAMES: Record<PersonalVoiceKeyProvider, KeyRowId> = { elevenlabs
 export function providerRows(input: ProviderInput): ProviderRow[] {
   const rows: ProviderRow[] = [];
   const keyRows = new Map<string, ProviderRow>();
-  const keyRow = (payer: ProviderPayer, where: ProviderKeyWhere, id: KeyRowId, manage: boolean): ProviderRow => {
+  const keyRow = (payer: ConnectionPayer, where: ProviderKeyWhere, id: KeyRowId, manage: boolean): ProviderRow => {
     const rowId = `key:${payer}:${where}:${id}`;
     let row = keyRows.get(rowId);
     if (!row) {
@@ -126,7 +125,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     return row;
   };
   const compat = new Map(input.compatServers.map((server) => [server.instanceId, server]));
-  const ownPayer: ProviderPayer = input.organization ? "org" : "me";
+  const ownPayer: ConnectionPayer = input.organization ? "org" : "me";
 
   // The organization's (or the server's) saved keys first, so an engine on
   // that key joins its row. On an organization server everyone reads them
@@ -181,6 +180,8 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
       }
       if (mine.myTurns === "key" && keyId) { keyRow("me", mine.keyWhere ?? "perspicax", keyId, false).instanceIds.push(instance.instanceId); continue; }
       if ((turnsPayer(mine.myTurns) === "org" || mine.orgKey) && keyId) { keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId); continue; }
+      // Advanced: nothing of their own (none → keyMissing, expired → reconnect).
+      // brings stay empty: a keyMissing line never says Images · Voice · … (#5948).
       rows.push({
         id: `engine:${instance.instanceId}`, kind: "key", name: instance.displayName, payer: turnsPayer(mine.myTurns),
         keyWhere: mine.keyWhere ?? (mine.myTurns === "org-key" ? "server" : "none"), state: myTurnsReady(mine) ? "connected" : mine.myTurns === "expired" ? "reconnect" : "keyMissing",
@@ -288,8 +289,13 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
         brings: [{ models: instance?.models.options.length ?? server.models.length }], accountServer: server, manage: true });
     }
   }
-  // #5742: what each line does, read off the served provider list
-  for (const row of all) row.brings.push(...lineUses(row, input.catalog).filter((use) => !row.brings.includes(use)));
+  // #5742: what each line does, read off the served provider list. A
+  // keyMissing Advanced line (myTurns none) keeps brings empty: nothing to
+  // pay with announces nothing beyond chat (#5948 review 3).
+  for (const row of all) {
+    if (row.state === "keyMissing") continue;
+    row.brings.push(...lineUses(row, input.catalog).filter((use) => !row.brings.includes(use)));
+  }
   // a key row that serves no engine and brings nothing else stays when it is saved: the person sees it and can remove it
   return [...all.sort((a, b) => order[a.kind] - order[b.kind]), ...off];
 }

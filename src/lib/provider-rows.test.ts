@@ -185,6 +185,22 @@ describe("providerRows", () => {
     expect(lines(false).get("account:grok")).toEqual(["images", "speech", "transcription", "call"]);
   });
 
+  // #5948 review 3: Advanced line for myTurns none (keyMissing) and expired
+  // says nothing beyond chat, grant off
+  it("an Advanced keyMissing or reconnect line for myTurns none or expired says no Images · Voice · Listening · Calls", () => {
+    const instances = [instance("grok-api", "grokAgent", "api")];
+    for (const myTurns of ["none", "expired"] as const) {
+      const input = base({
+        organization: true, manageKeys: false, instances, allInstances: instances,
+        keyRowOf: () => null,
+        mine: [mine("grok-api", "grokAgent", { myTurns })],
+      });
+      const row = providerRows({ ...input, catalog: served(input, { orgMeansForMembers: false }) }).find((entry) => entry.id === "engine:grok-api")!;
+      expect(row.state).toBe(myTurns === "expired" ? "reconnect" : "keyMissing");
+      expect(row.brings).toEqual([]);
+    }
+  });
+
   // #5948 review 2, point 2: who pays is decided once (turnsPayer of the
   // person's verdict), read by the served list and by these lines
   it("a member's own xAI key while the organization's key runs their turns: each line says what it does for them, the grant off and on", () => {

@@ -148,6 +148,24 @@ describe("GET /api/me/providers/catalog (#4329)", () => {
     expect(await speech(org)).toEqual([["elevenlabs", ["speech"], ["org"]]]);
   });
 
+  // #5948 review 3: myTurns none or expired on an organization server, grant off
+  it("serves chat only when the person's verdict is none or expired, grant off", async () => {
+    for (const myTurns of ["none", "expired"] as const) {
+      const handler = createProviderAccountsRoutes({
+        accounts: { list: vi.fn(async () => ({ keys: [], servers: [] })) } as never,
+        owner: () => ({ principalId: "person-a", sub: "sub-a" }),
+        catalog: {
+          instances: async () => [{ instanceId: "grok-api", driverKind: "grokAgent", displayName: "Grok", access: "api", snapshot: { state: "available" }, models: { options: [{ id: "grok-5", label: "Grok 5" }] } }] as never,
+          orgMeansForMembers: () => false,
+          turns: () => () => myTurns,
+        },
+      });
+      const connection = ((await call(handler)) as { body: { providers: Array<{ connections: Array<{ payer?: string; uses?: string[] }> }> } }).body.providers[0]!.connections[0]!;
+      expect(connection).toEqual({ ...connection, payer: "me", uses: ["chat"] });
+      expect(connection.uses).toEqual(["chat"]);
+    }
+  });
+
   // #5948 review 2, point 2
   it("a member with their own xAI key whose turns the organization's key runs: the served list says who pays, the grant off and on", async () => {
     const grant = { given: false };

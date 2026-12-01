@@ -100,7 +100,7 @@ export interface CatalogInput {
 
 export type CatalogConnectionKind = "account" | "key" | "address" | "computer" | "botsLink";
 /** Who pays for what a connection does: the person, the organization, or
- * nobody (this computer). Settings' lines say the same (ProviderPayer). */
+ * nobody (this computer). Settings' lines use this same type. */
 export type ConnectionPayer = "me" | "org" | "computer";
 
 /** `signedOut`: not connected yet (Sign in, Add key, Connect). `off`: the
@@ -264,11 +264,17 @@ function connectionOf(instance: CatalogInstance, provider: ProviderRef, input: C
     source = { kind: "subscription", vendor: provider.id, driver: instance.driverKind };
   }
   const harnesses = harnessPairs(source, input.place);
-  const uses = kind === "address" ? announcedUses(instance.models.options.length, instance.models.uses) : PROVIDER_USES[provider.id]?.[kind] ?? ["chat"];
+  const announced = kind === "address" ? announcedUses(instance.models.options.length, instance.models.uses) : PROVIDER_USES[provider.id]?.[kind] ?? ["chat"];
   // #5742 review 2: in an organization, its own server (an address that is
   // not the person's) and an engine its key runs for the person (turnsPayer)
+  const turns = input.turns?.(instance.instanceId);
   const payer = input.place !== "organization" ? "me"
-    : kind === "address" ? (instance.providerAccount?.serverId ? "me" : "org") : turnsPayer(input.turns?.(instance.instanceId));
+    : kind === "address" ? (instance.providerAccount?.serverId ? "me" : "org") : turnsPayer(turns);
+  // A paying verdict is subscription, key or org-key. none and expired still
+  // make turnsPayer say "me", but on an organization server that connection
+  // announces nothing beyond chat (M-20261128-333, D-20261130-002).
+  const paying = turns === undefined || turns === "subscription" || turns === "key" || turns === "org-key";
+  const uses = input.place === "organization" && !paying ? announced.filter((use) => use === "chat") : announced;
   return {
     kind,
     instanceId: instance.instanceId,

@@ -204,7 +204,7 @@ describe("what each provider does (uses)", () => {
   });
 
   it("adds only `uses` when nothing is announced: the same providers, connections and models an older client reads", () => {
-    const catalog = providerCatalog({ instances: [...base, server(["qwen3"])], place: "solo" });
+    const catalog = providerCatalog({ instances: [...base, server(["demo-flash"])], place: "solo" });
     expect(usesOf(catalog)).toEqual({
       anthropic: ["chat"],
       // a ChatGPT plan and a Codex sign-in only chat; the OpenAI key makes images, speaks and hears
@@ -312,6 +312,23 @@ describe("what each provider does (uses)", () => {
     expect(xai(false)).toEqual([["grok-api", "org", ["chat"]], [undefined, "me", ["images", "speech", "transcription", "call"]]]);
     // given: the organization's key says it too
     expect(xai(true)).toEqual([["grok-api", "org", all], [undefined, "me", ["images", "speech", "transcription", "call"]]]);
+  });
+
+  // #5948 review 3: none and expired are not paying verdicts; turnsPayer still
+  // says "me", but the connection announces nothing beyond chat
+  it("a member with myTurns none or expired, grant off: chat only, never images speech transcription call", () => {
+    const orgKey = instance({ instanceId: "grok-api", driverKind: "grokAgent", access: "api", displayName: "Grok key" }, ["grok-5"]);
+    for (const myTurns of ["none", "expired"] as const) {
+      const connection = providerCatalog({
+        instances: [orgKey], place: "organization", turns: () => myTurns, orgMeansForMembers: false,
+      }).providers.find((provider) => provider.id === "xai")!.connections[0]!;
+      expect(connection).toMatchObject({ payer: "me", uses: ["chat"] });
+      expect(connection.uses).not.toEqual(expect.arrayContaining(["images", "speech", "transcription", "call"]));
+    }
+    // a paying verdict still says what it does
+    expect(providerCatalog({
+      instances: [orgKey], place: "organization", turns: () => "key", orgMeansForMembers: false,
+    }).providers[0]!.connections[0]).toMatchObject({ payer: "me", uses: all });
   });
 
   // review 2, point 1: the installation's ElevenLabs and Fish keys (config `tts`)

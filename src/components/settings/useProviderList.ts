@@ -92,14 +92,19 @@ export function useServedCatalog(parts: ReadonlyArray<string | null>): ProviderC
     if (parts.some((part, at) => before[at] !== null && before[at] !== part)) setAsked((count) => count + 1);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    // focus and visibilitychange both fire on a window return: coalesce to
+    // one read (#5948 review 3).
+    let coalesce: ReturnType<typeof setTimeout> | undefined;
     const onBack = () => {
       // a read under 30 s old stays
       if (document.visibilityState === "hidden" || Date.now() - readAt.current < 30_000) return;
-      setAsked((count) => count + 1);
+      clearTimeout(coalesce);
+      coalesce = setTimeout(() => setAsked((count) => count + 1), 0);
     };
     window.addEventListener("focus", onBack);
     document.addEventListener("visibilitychange", onBack);
     return () => {
+      clearTimeout(coalesce);
       window.removeEventListener("focus", onBack);
       document.removeEventListener("visibilitychange", onBack);
     };

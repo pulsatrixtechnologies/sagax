@@ -437,11 +437,20 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
       await settle();
       expect(asked()).toBe(3);
       // the window back at once: not again; after a while (the grant, the computer): again
-      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      // focus and visibilitychange coalesce to one read
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
       await settle();
       expect(asked()).toBe(3);
       vi.setSystemTime(Date.now() + 31_000);
-      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
       await settle();
       expect(asked()).toBe(4);
     } finally {

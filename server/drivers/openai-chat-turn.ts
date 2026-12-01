@@ -14,7 +14,7 @@ import { createChatToolApproval } from "./chat-tool-approval.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
 import { appendNative } from "./native.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
-import { outOfCreditsMessage } from "./engine-errors.ts";
+import { localModelFailureMessage, outOfCreditsMessage, providerReason } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { RequestTooLargeError, sizeChange, smallerResend } from "./chat-size-limit.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
@@ -242,7 +242,15 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
   }
   if (failure && (!abort.signal.aborted || cleanupFailed)) {
     // "upstream" (an OpenAI-compatible URL) names no provider, and the Cloud trial credit reads its raw line.
-    const message = options.httpErrorLabel === "upstream" ? failure : outOfCreditsMessage(options.httpErrorLabel, failure);
+    // A server on this machine or network has no usage limit, so its refusal
+    // reads as what it is there (a busy queue, a wrong key, a model not
+    // loaded), with the server's own words after it, as a `host::model` row's
+    // failure does (#5933, #1251's rule).
+    const upstream = options.httpErrorLabel === "upstream";
+    const local = upstream && options.localModel ? localModelFailureMessage(failure) : null;
+    const said = local ? providerReason(failure.replace(/^\d{3}\s+/, "")) : null;
+    const message = local ? `${local}${said ? ` (the local server said: "${said}")` : ""}`.slice(0, 2_000)
+      : upstream ? failure : outOfCreditsMessage(options.httpErrorLabel, failure);
     emit({ ...base(turn.threadId, turnId), type: "runtime.error", message, terminal: !abort.signal.aborted });
   }
   // Automatic continuity: a resumable terminal (the step or tool-call
@@ -462,7 +470,17 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           // exactly that protocol error may resend, even where the caller never
           // opted into retries (upstream #5076).
           const truncation = error instanceof StreamTruncatedError;
-          const retryScale = truncation ? options.retryScale ?? 1 : options.retryScale;
+          // A model server on this machine or network answers 429 when its
+          // queue is full: the queue frees in seconds, so the same request goes
+          // again on the shared short ladder (1 s, then 3 s) rather than the
+          // person's message waiting on a limit that server does not have
+          // (#5933); hosted providers keep their own retry choice. Only the
+          // plain refusal an HTTP error leaves the completion layer with counts:
+          // a 429 that names its own problem (the model, the tools, the
+          // request's size) is that problem and keeps its own path.
+          const localBusy = options.localModel === true && verdict.reason === "rate_limited" &&
+            Object.getPrototypeOf(error) === Error.prototype;
+          const retryScale = truncation ? options.retryScale ?? 1 : options.retryScale ?? (localBusy ? 1 : undefined);
           if (retryScale === undefined || abort.signal.aborted || streamed || seenCalls.size ||
               (error instanceof ChatProtocolError && !truncation) || (!verdict.transient && !truncation) || attempt >= RETRY_MAX_ATTEMPTS - 1) throw error;
           const delayMs = computeBackoff(attempt++);

@@ -333,6 +333,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     driverKind: options.driverKind,
     displayName: input.displayName,
     enabled: input.enabled,
+    // The failover and the failure's words read this off the instance: a
+    // server on this network has no usage limit (#5933).
+    ...(options.localModel ? { localModel: true as const } : {}),
     get models() {
       return options.models();
     },

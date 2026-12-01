@@ -349,7 +349,10 @@ export function createPromptStartTurn(host: StartTurnHost) {
     if (!state.warmOnly) limitFailover.noteDispatch(state.threadId, {
       botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
       payer: autoPayerKey(state.bot, state.speaker), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
-      ...(isLocalModelId(state.bot.modelSelection.model) ? { local: true } : {}),
+      // A `host::model` row, or an engine pointed at a server on this network
+      // ("Another server"): neither has a usage limit, so its 429 is a busy
+      // queue and the failover must never put the person's message off (#5933).
+      ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
       ...(state.fastDetour ? { detour: true as const } : {})
     });
     idleEngines.noteBusy(state.threadId);

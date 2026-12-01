@@ -39,6 +39,9 @@ const shots = themes.flatMap(({ theme, skin }) => [
   { name: `w1338-${theme}-full`, skin, width: 1338, height: 809, density: "comfortable" },
   { name: `w1338-${theme}-saved-rail`, skin, width: 1338, height: 809, density: "icons" },
   { name: `w700-${theme}-auto-rail`, skin, width: 700, height: 809, density: "comfortable", widenTo: 1338 },
+  { name: `w480-${theme}-drawer-closed`, skin, width: 480, height: 809, density: "comfortable" },
+  { name: `w480-${theme}-drawer-open`, skin, width: 480, height: 809, density: "comfortable", openDrawer: true },
+  { name: `w700-${theme}-auto-rail-apps-dot`, skin, width: 700, height: 809, density: "comfortable", appsDot: true },
   { name: `w390-${theme}-drawer-closed`, skin, width: 390, height: 844, density: "comfortable" },
   { name: `w390-${theme}-drawer-open`, skin, width: 390, height: 844, density: "comfortable", openDrawer: true },
 ]).concat([
@@ -117,6 +120,19 @@ try {
     if (shot.openDrawer) {
       await page.click("[data-drawer-button]");
       await page.waitForSelector("[data-drawer-scrim]");
+    }
+    // M-20261130-140: show the connected-apps accent dot on the bare apps icon.
+    if (shot.appsDot) {
+      await page.evaluate(() => {
+        const apps = document.querySelector("[data-sidebar-rail-foot] [data-sidebar-connect-apps], [data-sidebar-connect-apps][data-sidebar-rail-bare]");
+        if (!apps || apps.querySelector("[data-connected-dot]")) return;
+        const dot = document.createElement("span");
+        dot.setAttribute("data-connected-dot", "");
+        dot.setAttribute("aria-hidden", "true");
+        dot.className = "absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent";
+        apps.append(dot);
+        apps.setAttribute("data-connected-count", "1");
+      });
     }
     await page.waitForTimeout(500);
     const note = { file: `${shot.name}.png`, ...shot, dom: await page.evaluate(readLayout) };

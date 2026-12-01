@@ -22,7 +22,7 @@ const outDir = resolve(arg("--out") ?? join(root, "docs", "screenshots", "bot-pa
 const port = Number(arg("--port") ?? 5347);
 const prefix = arg("--prefix") ?? "after";
 const skins = [{ id: "daylight", label: "light" }, { id: "pulsatrix", label: "dark" }];
-const widths = [1280, 390];
+const widths = [1280, 700, 480];
 
 async function waitForServer(url, ms = 120_000) {
   const start = Date.now();

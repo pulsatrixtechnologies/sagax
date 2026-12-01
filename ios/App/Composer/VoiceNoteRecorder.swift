@@ -59,6 +59,11 @@ final class VoiceNoteRecorder: ObservableObject {
         guard phase == .idle else { return }
         error = nil
         cancelArmed = false
+        // the clock and the meters are this recording's from now, never the
+        // last one's while the microphone starts
+        levels = []
+        seconds = 0
+        bars = VoiceNoteRecording.waveformBars([])
         // The first permission prompt takes the touch away from a held mic,
         // so that recording carries on with Send and Cancel instead.
         self.mode = mode == .hold && MicrophonePermission.undetermined ? .toggle : mode

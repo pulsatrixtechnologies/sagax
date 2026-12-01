@@ -21,7 +21,10 @@
 // completion block (CarScreen): CarPlay raises an NSGenericException, and the
 // app quits, for an operation it refuses without one (a pop with only the
 // root on screen, a present over a presented template), and the car's Back
-// control closes the voice screen without asking the app.
+// control closes the voice screen without asking the app. Operations run one
+// at a time (`run`, CarScreen.Line): the car applies one after the app asked
+// for it, so a step decided before the last one landed reads a stack that
+// lacks it, and a fourth template ends the app whatever the completion block.
 import CarPlay
 import Combine
 import CompanionCore
@@ -47,6 +50,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// bots whose face was already tried (drawn or not), never redrawn
     private var facesTried: Set<String> = []
     private var subscriptions = Set<AnyCancellable>()
+    /// One template operation: it calls `finish` once, when the car answered
+    /// (or at once when it asks the car for nothing).
+    private typealias Operation = @MainActor (CPInterfaceController, @escaping @MainActor @Sendable () -> Void) -> Void
+    private var line = CarScreen.Line<Operation>()
+    /// a call step already waits in the line: it reads the call when it starts
+    private var followWaits = false
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
         CarRoute.carPlayConnected = true
@@ -88,7 +97,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let call = CallController.shared
         call.$target.combineLatest(call.$state)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] target, state in self?.follow(target: target, state: state) }
+            .sink { [weak self] _, _ in self?.follow() }
             .store(in: &subscriptions)
         call.$unavailable
             .receive(on: DispatchQueue.main)
@@ -105,6 +114,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         CarRoute.carPlayConnected = false
         subscriptions.removeAll()
+        line.reset()
+        followWaits = false
         interface = nil
         tabs = nil
         botsList = nil
@@ -193,7 +204,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func showAsk(_ ask: CarApproval) {
-        guard let interface else { return }
+        guard interface != nil else { return }
         let spoken = DrivingSafety.spokenDetail(ask.detail, driving: true)
         let info = CPInformationTemplate(
             title: ask.botName, layout: .leading,
@@ -211,8 +222,19 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 },
             ]
         )
-        if !CarScreen.canPush(carStack()) { popToRoot() }
-        interface.pushTemplate(info, animated: true, completion: Self.done("push an ask"))
+        // right above the list, once: an ask tapped twice opens one screen,
+        // and the call's voice screen still fits above it
+        run { [weak self] interface, finish in
+            guard let self else { return finish() }
+            switch CarScreen.askStep(self.carStack()) {
+            case .push: finish()
+            case .popToRootThenPush: interface.popToRootTemplate(animated: false, completion: Self.done("pop to the root", then: finish))
+            }
+        }
+        run { [weak self] interface, finish in
+            guard let self, CarScreen.canPush(self.carStack()) else { return finish() }
+            interface.pushTemplate(info, animated: true, completion: Self.done("push an ask", then: finish))
+        }
         if CallController.shared.target == nil {
             CarSpeaker.shared.say(String(localized: "\(ask.botName) asks: \(ask.title). \(spoken)"))
         }
@@ -252,9 +274,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let call = CallController.shared
         if call.target?.id == contact.id {
             // the bot on the call: its voice screen again, when the car's
-            // Back closed it
-            if !carStack().voiceShown { forgetVoice() }
-            follow(target: call.target, state: call.state)
+            // Back closed it (read once the screen on its way has landed)
+            run { [weak self] _, finish in
+                if let self, !self.carStack().voiceShown { self.forgetVoice() }
+                finish()
+            }
+            follow()
             return
         }
         Task { await CarCalls.call(contactId: contact.id) }
@@ -273,8 +298,38 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// Back to the list, when something is above it (CarPlay refuses a pop
     /// with only the root on screen).
     private func popToRoot() {
-        guard let interface, CarScreen.canPopToRoot(carStack()) else { return }
-        interface.popToRootTemplate(animated: true, completion: Self.done("pop to the root"))
+        run { [weak self] interface, finish in
+            guard let self, CarScreen.canPopToRoot(self.carStack()) else { return finish() }
+            interface.popToRootTemplate(animated: true, completion: Self.done("pop to the root", then: finish))
+        }
+    }
+
+    // MARK: - One operation at a time
+
+    /// Adds a template operation: it starts when the one before it finished,
+    /// so the stack it reads is the car's.
+    private func run(_ operation: @escaping Operation) {
+        guard interface != nil else { return }
+        if let start = line.add(operation) { begin(start) }
+    }
+
+    private func begin(_ start: CarScreen.Line<Operation>.Started) {
+        guard let interface else {
+            line.reset()
+            return
+        }
+        let id = start.id
+        let finish: @MainActor @Sendable () -> Void = { [weak self] in self?.finished(id) }
+        start.work(interface, finish)
+        // a car that never answers does not stop the screen for good
+        DispatchQueue.main.asyncAfter(deadline: .now() + CarScreen.operationTimeout) { [weak self] in
+            self?.finished(id)
+        }
+    }
+
+    private func finished(_ id: Int) {
+        guard let next = line.finish(id) else { return }
+        begin(next)
     }
 
     private func forgetVoice() {
@@ -284,43 +339,78 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     /// The completion every template operation passes: a refusal is logged,
-    /// never raised.
-    private nonisolated static func done(_ operation: String) -> @Sendable (Bool, (any Error)?) -> Void {
+    /// never raised, and the next operation starts (`then`).
+    private nonisolated static func done(
+        _ operation: String, then finish: (@MainActor @Sendable () -> Void)? = nil,
+        result: (@MainActor @Sendable (Bool) -> Void)? = nil
+    ) -> @Sendable (Bool, (any Error)?) -> Void {
         { success, error in
-            guard !success else { return }
-            log.error("CarPlay refused to \(operation, privacy: .public): \(error?.localizedDescription ?? "no reason", privacy: .public)")
+            if !success {
+                log.error("CarPlay refused to \(operation, privacy: .public): \(error?.localizedDescription ?? "no reason", privacy: .public)")
+            }
+            guard finish != nil || result != nil else { return }
+            Task { @MainActor in
+                result?(success)
+                finish?()
+            }
         }
     }
 
     // MARK: - The call
 
-    private func follow(target: Chat?, state: CallState) {
-        guard let interface else { return }
-        let carState = target == nil ? nil : CarVoiceState(state)
+    /// The call's screen follows the call. The step waits its turn in the
+    /// line and reads the call and the car's stack when it starts: several
+    /// changes of the call while it waits are one step.
+    private func follow() {
+        guard interface != nil, !followWaits else { return }
+        followWaits = true
+        run { [weak self] interface, finish in
+            guard let self else { return finish() }
+            self.followWaits = false
+            self.followNow(interface, finish)
+        }
+    }
+
+    private func followNow(_ interface: CPInterfaceController, _ finish: @escaping @MainActor @Sendable () -> Void) {
+        let call = CallController.shared
+        let target = call.target
+        let carState = target == nil ? nil : CarVoiceState(call.state)
         let held = voice != nil && voiceFor == target?.id
         switch CarScreen.callStep(calling: carState != nil, held: held, stack: carStack()) {
         case .none:
-            return
+            finish()
         case .forget:
             forgetVoice()
-            return
+            finish()
         case .close:
             forgetVoice()
-            interface.popToRootTemplate(animated: true, completion: Self.done("close the voice screen"))
-            return
+            interface.popToRootTemplate(animated: true, completion: Self.done("close the voice screen", then: finish))
         case let .show(popToRootFirst):
-            if popToRootFirst { popToRoot() }
             let template = CPVoiceControlTemplate(voiceControlStates: CarVoiceState.allCases.map(voiceState))
             voice = template
+            voiceFor = target?.id
             shownState = nil
-            interface.pushTemplate(template, animated: true, completion: Self.done("push the voice screen"))
+            let push: @MainActor @Sendable () -> Void = { [weak self] in
+                interface.pushTemplate(template, animated: true, completion: Self.done("push the voice screen", then: finish) { shown in
+                    guard let self else { return }
+                    // refused: nothing is held, the next change of the call tries again
+                    if !shown, self.voice === template { self.forgetVoice() }
+                    // shown: the state the call has now, or the list again if it is over
+                    if shown { self.follow() }
+                })
+            }
+            if popToRootFirst {
+                interface.popToRootTemplate(animated: false, completion: Self.done("pop to the root", then: push))
+            } else {
+                push()
+            }
         case .update:
-            break
-        }
-        voiceFor = target?.id
-        if let carState, shownState != carState {
-            shownState = carState
-            voice?.activateVoiceControlState(withIdentifier: carState.rawValue)
+            voiceFor = target?.id
+            if let carState, shownState != carState {
+                shownState = carState
+                voice?.activateVoiceControlState(withIdentifier: carState.rawValue)
+            }
+            finish()
         }
     }
 
@@ -357,24 +447,28 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// A call that could not start: its title only. The details are for
     /// the phone, later; nothing here asks to pick it up.
     private func alert(_ title: String) {
-        guard let interface else { return }
+        guard interface != nil else { return }
         let alert = CPAlertTemplate(titleVariants: [title], actions: [
             CPAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
                 self?.dismissAlert()
             },
         ])
-        switch CarScreen.alertStep(carStack()) {
-        case .present:
-            interface.presentTemplate(alert, animated: true, completion: Self.done("present an alert"))
-        case .replace:
-            interface.dismissTemplate(animated: false) { [weak interface] _, _ in
-                interface?.presentTemplate(alert, animated: true, completion: Self.done("present an alert"))
+        run { [weak self] interface, finish in
+            guard let self else { return finish() }
+            switch CarScreen.alertStep(self.carStack()) {
+            case .present: finish()
+            case .replace: interface.dismissTemplate(animated: false, completion: Self.done("dismiss an alert", then: finish))
             }
+        }
+        run { interface, finish in
+            interface.presentTemplate(alert, animated: true, completion: Self.done("present an alert", then: finish))
         }
     }
 
     private func dismissAlert() {
-        guard let interface, carStack().presented else { return }
-        interface.dismissTemplate(animated: true, completion: Self.done("dismiss an alert"))
+        run { [weak self] interface, finish in
+            guard let self, self.carStack().presented else { return finish() }
+            interface.dismissTemplate(animated: true, completion: Self.done("dismiss an alert", then: finish))
+        }
     }
 }

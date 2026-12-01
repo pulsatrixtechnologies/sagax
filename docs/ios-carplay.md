@@ -73,6 +73,23 @@ asking the app. The call then goes on with the list on screen; opening the
 bot on the call shows its voice screen again, and the end of the call pops
 nothing.
 
+One operation at a time (`CarScreen.Line`, #5989). The car applies an
+operation after the app asked for it and says so in the completion block; a
+stack read in between does not hold a template still on its way. Past three
+templates CarPlay raises "Application exceeded the hierarchy depth limit"
+whatever the completion block, so a step decided on such a read (the bot on
+the call tapped again while its screen was still arriving, an ask tapped
+several times) could end the app. Every operation of the scene now waits for
+the one before it and decides when it starts; an ask's information screen
+always sits right above the list, so the call's voice screen still fits above
+it. A call that is over before its voice screen was shown closes that screen
+when it lands, instead of leaving "Calling…" on the car with no call.
+
+A call that ended by itself (the network dropped, the realtime voice refused
+it) stays open on the phone with its reason. With CarPlay connected nobody
+closes it, so it ends and the car shows the reason in an alert
+(`CarScreen.endsDroppedCall`); its bot can be called again at once.
+
 The entitlements and the CarPlay scene (`UIApplicationSceneManifest`) are in
 `ios/project.yml`, so every build carries them: automatic signing needs the
 App ID to have both CarPlay entitlements assigned by Apple (it has, checked
@@ -103,7 +120,8 @@ The root is a tab bar:
 - `swift test --filter CarAssistTests`: names, replies, handles, the car's
   list, the driving rules, the voice screen states.
 - `swift test --filter CarScreenTests`: the car's stack against CarPlay's
-  refusals (the Back control, the depth, a second alert).
+  refusals (the Back control, the depth, a second alert), on a car that
+  applies an operation after the app asked for it.
 - CarPlay screen: CarPlay Simulator (Xcode 27 Device Hub, an iPhone on USB)
   or a car, with a normal build and its CarPlay profile.
   The iOS Simulator's CarPlay window needs Simulator's I/O menu: there is no

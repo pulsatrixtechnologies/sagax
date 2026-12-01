@@ -33,6 +33,7 @@ import { cjkSearchText, cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, wit
 import { reportBackgroundError } from "../background-error.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { deleteThreadRows } from "./thread-rows-delete.ts";
+import { createAttachmentNameIndex } from "./message-db-attachment-names.ts";
 export type { SearchHit } from "./message-search-query.ts";
 
 const DB_FILE = () => join(DATA_DIR, "messages.db");
@@ -278,6 +279,8 @@ function db(): DatabaseSync {
   } catch {}
   // a new database: none of the old one's keys, bindings or queued tokens apply
   forgetSealingState();
+  // and its rows are not the rows the attachment-name index was built from
+  attachmentNameIndex.reset();
   handle = open();
   handlePath = file;
   handleCheckedAt = Date.now();
@@ -313,6 +316,8 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
     } catch (error) {
       database.exec(`ROLLBACK TO ${savepoint}`);
       database.exec(`RELEASE ${savepoint}`);
+      // in-memory name index may have been updated inside the rolled-back work
+      attachmentNameIndex.reset();
       throw error;
     } finally { transactionDepth -= 1; }
   }
@@ -324,6 +329,8 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
     return result;
   } catch (error) {
     database.exec("ROLLBACK");
+    // in-memory name index may have been updated inside the rolled-back work
+    attachmentNameIndex.reset();
     throw error;
   } finally {
     transactionDepth = 0;
@@ -567,6 +574,7 @@ const INDEX_SLICE_MS = 6;
 function writeRow(threadId: string, message: Message): void {
   const { values, key } = rowValues(threadId, message);
   const row = cached(UPSERT_MESSAGE).get(threadId, message.id, message.at, message.role, message.kind, values.text, values.json, values.sealed, values.keyId, cjkSearchText(values.text)) as { rowid: number } | undefined;
+  attachmentNameIndex.written(threadId, message.id, values.json);
   afterWrite(row?.rowid, threadId, message, key);
   tellMessageListeners(threadId, message.id);
 }
@@ -823,6 +831,9 @@ export function eraseContentOwner(owner: string): { keys: number; rows: number }
       ringNow.destroyKeys(keyIds);
     } finally { connection.exec("PRAGMA secure_delete = OFF"); }
   });
+  // rows of many threads went with the key: the next upload-shaped query
+  // rebuilds the name index from the rows that are left
+  attachmentNameIndex.reset();
   for (const [threadId, key] of bindings) if (keyIds.includes(key.keyId)) bindings.delete(threadId);
   checkpointSoon();
   return { keys: keyIds.length, rows };
@@ -831,6 +842,7 @@ export function eraseContentOwner(owner: string): { keys: number; rows: number }
 function rewriteRow(rowid: number, threadId: string, message: Message): void {
   const { values, key } = rowValues(threadId, message);
   cached("UPDATE messages SET text = ?, json = ?, sealed = ?, key_id = ? WHERE rowid = ?").run(values.text, values.json, values.sealed, values.keyId, rowid);
+  attachmentNameIndex.written(threadId, message.id, values.json);
   afterWrite(rowid, threadId, message, key);
 }
 
@@ -992,6 +1004,7 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
               const check = openText(key.dek, values.sealed!, messageAad(key.keyId, key.owner, row.thread_id, String(message.id)));
               if (check !== JSON.stringify(message)) { migration.failed++; advanced = row.rowid; continue; }
               cached("UPDATE messages SET text = ?, json = ?, sealed = ?, key_id = ? WHERE rowid = ?").run(values.text, values.json, values.sealed, values.keyId, row.rowid);
+              attachmentNameIndex.written(row.thread_id, message.id, values.json);
               afterWrite(row.rowid, row.thread_id, message, key);
               migration.sealed++;
               // #3599: only a row that was plain leaves plain text behind (its
@@ -1003,7 +1016,9 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
               let message: Message | null;
               try { message = decodeRow(row, row.thread_id); } catch { migration.failed++; advanced = row.rowid; continue; }
               if (!message) { advanced = row.rowid; continue; }
-              cached("UPDATE messages SET text = ?, json = ?, sealed = NULL, key_id = NULL WHERE rowid = ?").run(message.text ?? null, JSON.stringify(message), row.rowid);
+              const plain = JSON.stringify(message);
+              cached("UPDATE messages SET text = ?, json = ?, sealed = NULL, key_id = NULL WHERE rowid = ?").run(message.text ?? null, plain, row.rowid);
+              attachmentNameIndex.written(row.thread_id, message.id, plain);
               pendingIndex.delete(row.rowid);
               migration.opened++;
             }
@@ -1184,7 +1199,12 @@ function writeFollowups(write: (connection: DatabaseSync) => void, durable = tru
   try {
     connection.exec("BEGIN IMMEDIATE");
     try { write(connection); connection.exec("COMMIT"); }
-    catch (error) { connection.exec("ROLLBACK"); throw error; }
+    catch (error) {
+      connection.exec("ROLLBACK");
+      // in-memory name index may have been updated inside the rolled-back work
+      attachmentNameIndex.reset();
+      throw error;
+    }
   } finally { if (durable) connection.exec("PRAGMA synchronous = NORMAL"); }
 }
 
@@ -1364,6 +1384,8 @@ function importLegacy(threadId: string, legacyFile: string): ThreadRows {
     db().exec("COMMIT");
   } catch (error) {
     db().exec("ROLLBACK");
+    // in-memory name index may have been updated inside the rolled-back work
+    attachmentNameIndex.reset();
     throw error;
   }
   // left beside the DB as a one-time backup, renamed so the import never
@@ -1398,6 +1420,7 @@ export function importThread(threadId: string, messages: Message[], activeLeafId
 export function deleteMessage(threadId: string, messageId: string): boolean {
   const row = cached("DELETE FROM messages WHERE thread_id = ? AND id = ? RETURNING rowid").get(threadId, messageId) as { rowid: number } | undefined;
   if (!row) return false;
+  attachmentNameIndex.messageDeleted(threadId, messageId);
   pendingIndex.delete(Number(row.rowid));
   tellMessageListeners(threadId, messageId);
   return true;
@@ -1450,6 +1473,7 @@ export function updateMessage(threadId: string, message: Message): void {
   const { values, key } = rowValues(threadId, message);
   const row = cached("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, sealed = ?, key_id = ?, search_text = ? WHERE thread_id = ? AND id = ? RETURNING rowid")
     .get(message.at, message.role, message.kind, values.text, values.json, values.sealed, values.keyId, cjkSearchText(values.text), threadId, message.id) as { rowid: number } | undefined;
+  attachmentNameIndex.written(threadId, message.id, values.json);
   afterWrite(row?.rowid, threadId, message, key);
   tellMessageListeners(threadId, message.id);
 }
@@ -1590,7 +1614,7 @@ export function hasUnprojectedSealedRows(): boolean {
 export function reprojectSealedBatch(after: number, limit = 64): { next: number; rewritten: number } | null {
   const rows = cached(
     `SELECT rowid, thread_id, id, json, sealed, key_id FROM messages WHERE ${SEALED_UNPROJECTED} AND rowid > ? ORDER BY rowid LIMIT ?`,
-  ).all(after, limit) as unknown as Array<StoredRow & { rowid: number; thread_id: string }>;
+  ).all(after, limit) as unknown as Array<StoredRow & { rowid: number; thread_id: string; id: string }>;
   if (!rows.length) return null;
   let rewritten = 0;
   transaction(() => {
@@ -1610,6 +1634,7 @@ export function reprojectSealedBatch(after: number, limit = 64): { next: number;
         catch { continue; }
       }
       update.run(json, row.rowid);
+      attachmentNameIndex.written(row.thread_id, row.id, json);
       rewritten += 1;
     }
   });
@@ -1705,6 +1730,9 @@ export function deleteThreads(threadIds: readonly string[], beforeCommit?: () =>
   }, false);
   const gone = new Set(threadIds);
   for (const threadId of gone) bindings.delete(threadId);
+  // after the batch settled: a rolled-back delete left its rows, and the index
+  // must still name them (server/messages/message-db-attachment-names.ts)
+  attachmentNameIndex.threadsDeleted(threadIds);
   for (const [rowid, entry] of pendingIndex) if (gone.has(entry.threadId)) pendingIndex.delete(rowid);
   checkpointSoon();
   for (const threadId of gone) tellMessageListeners(threadId, null);
@@ -1730,11 +1758,20 @@ export function writeThreadRead(threadId: string, participantId: string, message
     .run(threadId, participantId, messageId, at);
 }
 
+/** The stored-upload-name index (server/messages/message-db-attachment-names.ts),
+ * which threadsReferencing answers an upload-shaped name from. Exported so a
+ * test can see how often it was rebuilt. */
+export const attachmentNameIndex = createAttachmentNameIndex({ database: () => db() });
+
 /** Every thread whose stored messages mention `fragment` anywhere (an
  * attachment's file name, say). A scan, like search; used only to decide
- * whether a member on a workspace with a restricted bot may fetch a file. */
+ * whether a member on a workspace with a restricted bot may fetch a file. A
+ * name an upload could have is answered from the name index, which holds the
+ * same answer without reading a row; anything else still scans. */
 export function threadsReferencing(fragment: string): string[] {
   if (!fragment) return [];
+  const indexed = attachmentNameIndex.threadsFor(fragment);
+  if (indexed) return indexed;
   const rows = db().prepare("SELECT DISTINCT thread_id FROM messages WHERE instr(json, ?) > 0").all(fragment) as Array<{ thread_id: string }>;
   return rows.map((row) => row.thread_id);
 }

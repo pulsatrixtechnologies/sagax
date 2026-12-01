@@ -4,10 +4,13 @@ import { stageMissingImages } from "../attachments/attachment-staging.ts";
 export type Host = Record<string, any>;
 
 export function createWorkplaceTurnText(getHost: () => Host): any {
-function workplaceTurnText(text: string, decision: WorkplaceDecision, source?: string): { text: string; staging: TurnWorkplace["staging"]; annotated: boolean } {
+function workplaceTurnText(text: string, decision: WorkplaceDecision, source?: string, opensNoFiles = false): { text: string; staging: TurnWorkplace["staging"]; annotated: boolean } {
   const host = getHost();
   const { ATTACHMENTS_DIR, isArchiveAttachment, soloArchiveText } = host;
-  if (host.IDENTITY.kind !== "perspicax") return { ...soloArchiveText(text), staging: null };
+  // On this machine the uploads sit where the engine's own Read tool opens
+  // them, unless the engine has no file tools at all: then the text of a small
+  // upload rides in the message (server/index-leaves/soloArchiveText.ts).
+  if (host.IDENTITY.kind !== "perspicax") return { ...soloArchiveText(text, opensNoFiles), staging: null };
   const person = decision.principal;
   const own = (file: { file: string }) => person && host.attachmentIsTheirs(person, host.attachmentReferences(file.file));
   const files = host.attachedFilesInText(text, ATTACHMENTS_DIR).filter(own);

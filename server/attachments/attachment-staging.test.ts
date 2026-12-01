@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { attachedFilesInText, attachmentChunks, attachmentIsTheirs, displayName, stageMissingImages, stageTurnAttachments, targetPath } from "./attachment-staging.ts";
+import { attachedFilesInText, attachmentChunks, attachmentIsTheirs, displayName, inlineAttachmentText, INLINE_TOTAL_MAX_BYTES, stageMissingImages, stageTurnAttachments, targetPath } from "./attachment-staging.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "omb-staging-"));
+const dir = mkdtempSync(join(tmpdir(), "sagax-staging-"));
 const store = join(dir, "attachments");
 mkdirSync(store);
 const README = "0b5a3c1e-1111-4111-8111-111111111111.md";
@@ -16,12 +16,14 @@ const CONF = "1c6b4d2f-4444-4444-8444-444444444444.conf";
 const PNG = "2d7c5e30-5555-4555-8555-555555555555.png";
 const PDF = "9d1e2f3a-2222-4222-8222-222222222222.pdf";
 const LARGE = "8c1d2e3f-3333-4333-8333-333333333333.pdf";
+const HUGE = "7ac0a385-aaaa-4aaa-8aaa-aaaaaaaaaaaa.md";
 const LARGE_BYTES = Buffer.alloc(1024 * 1024 + 17, 0x5a);
 writeFileSync(join(store, README), "# Hello\nworld\n");
 writeFileSync(join(store, CONF), "worker_processes 1;\n");
 writeFileSync(join(store, PNG), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]));
 writeFileSync(join(store, PDF), Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0x01]));
 writeFileSync(join(store, LARGE), LARGE_BYTES);
+writeFileSync(join(store, HUGE), "c".repeat(100 * 1024 + 1));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const tag = (file: string, name: string) => `<attached-file path="${join(store, file)}" name="${name}" />`;
@@ -57,6 +59,19 @@ describe("attachments in a turn", () => {
     const out = stageTurnAttachments(text, attachedFilesInText(text, store), { kind: "user-sandbox" });
     expect(out.text).toContain(`<attached-file path="/workspace/attachments/1c6b4d2f-nginx.conf" name="nginx.conf" />`);
     expect(out.text).toContain("<attached-file-content name=\"nginx.conf\">\nworker_processes 1;\n");
+  });
+
+  it("hands one file's content block to a caller that budgets a whole turn itself", () => {
+    const [conf] = attachedFilesInText(tag(CONF, "nginx.conf"), store);
+    const [readme] = attachedFilesInText(tag(README, "README.md"), store);
+    const budget = { left: 30 };
+    expect(inlineAttachmentText(readme!, budget)).toBe(`<attached-file-content name="README.md">\n# Hello\nworld\n\n</attached-file-content>`);
+    expect(budget.left).toBe(30 - Buffer.byteLength("# Hello\nworld\n"));
+    // the budget spent on the turn's newest file leaves the older one a tag
+    expect(inlineAttachmentText(conf!, budget)).toBeNull();
+    // never a picture, and never a text file past the per-file ceiling
+    expect(inlineAttachmentText(attachedFilesInText(tag(PNG, "shot.png"), store)[0]!, { left: INLINE_TOTAL_MAX_BYTES })).toBeNull();
+    expect(inlineAttachmentText(attachedFilesInText(tag(HUGE, "huge.md"), store)[0]!, { left: INLINE_TOTAL_MAX_BYTES })).toBeNull();
   });
 
   it("points the bot at the server environment copy and inlines small text", () => {

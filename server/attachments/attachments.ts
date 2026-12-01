@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -321,12 +322,33 @@ export function cleanupStaleAttachmentPartials(now = Date.now()): number {
   return removed;
 }
 
+/** Real path when the entry exists, otherwise the resolved path. A data folder
+ * reached through a symlink still matches files under the real tree. */
+function realOrResolved(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/** True for a file inside the attachments folder, at any depth (the store also
+ * holds `.model/`, `.office/` and `.archives/` beside the uploads). Only these
+ * bytes are the quota's, and only these files are ours to remove. Compares real
+ * paths so a data folder reached through a symlink still deletes its files. */
+export function isStoredAttachmentPath(path: string): boolean {
+  return realOrResolved(path).startsWith(`${realOrResolved(ATTACHMENTS_DIR)}${sep}`);
+}
+
 /** Delete a committed attachment (e.g. a generated image whose owning
  * message/turn was retired) and keep the quota cache in sync. Every caller
  * outside this module that removes a file saveImage/saveFile created must
  * route through here instead of a raw unlink, or the cache will overcount
- * forever and eventually reject uploads that should fit. */
+ * forever and eventually reject uploads that should fit. A path outside the
+ * attachments folder is somewhere else's file: it is left alone before anything
+ * is unlinked, and its bytes, never counted here, are not subtracted. */
 export function deleteAttachment(path: string): void {
+  if (!isStoredAttachmentPath(path)) return;
   try {
     // Only bother sizing it if the cache is already warm — if it isn't, the
     // eventual first scan just won't see this file, which is correct.

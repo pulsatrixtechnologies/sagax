@@ -104,10 +104,19 @@ function isMetadata(relative) {
 
 // ── zip ────────────────────────────────────────────────────────────────
 
+/** `length` bytes at `position`, or fewer only when the file ends first. One
+ * read can hand back fewer bytes than asked (a fuse or network mount, a read
+ * cut short), and a central directory parsed out of a short read is wrong
+ * bytes: keep asking until the slice is full. */
 async function readAt(handle, position, length) {
   const buffer = Buffer.alloc(length);
-  const { bytesRead } = await handle.read(buffer, 0, length, position);
-  return buffer.subarray(0, bytesRead);
+  let filled = 0;
+  while (filled < length) {
+    const { bytesRead } = await handle.read(buffer, filled, length - filled, position + filled);
+    if (bytesRead === 0) break;
+    filled += bytesRead;
+  }
+  return buffer.subarray(0, filled);
 }
 
 /** The central directory of a zip: one record per entry, sizes from it

@@ -177,6 +177,21 @@ export interface ZipLimits {
   maxEntryBytes: number;
 }
 
+/** Read `length` bytes at `position` into `buffer`, from the start of it.
+ * One readSync can hand back fewer bytes than asked (a pipe, a fuse mount, a
+ * read interrupted by a signal), and a header or a directory parsed out of a
+ * short read is wrong bytes, not a damaged archive: keep asking until the
+ * slice is full. False when the file ends before it is. */
+function readFully(fd: number, buffer: Buffer, length: number, position: number): boolean {
+  let filled = 0;
+  while (filled < length) {
+    const read = readSync(fd, buffer, filled, length - filled, position + filled);
+    if (read === 0) return false;
+    filled += read;
+  }
+  return true;
+}
+
 /** An archive on disk, its directory checked. Close it when done. */
 export class ZipReader {
   readonly entries: ReadonlyMap<string, ZipEntry>;
@@ -215,10 +230,10 @@ export class ZipReader {
     const entry = this.entries.get(name);
     if (!entry) throw new ZipError(`Missing in archive: ${name}`, "missing");
     const header = Buffer.alloc(30);
-    if (readSync(this.fd, header, 0, 30, entry.offset) !== 30 || header.readUInt32LE(0) !== LOCAL) throw new ZipError("The archive is damaged.", "damaged");
+    if (!readFully(this.fd, header, 30, entry.offset) || header.readUInt32LE(0) !== LOCAL) throw new ZipError("The archive is damaged.", "damaged");
     const start = entry.offset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
     const raw = Buffer.alloc(entry.compressed);
-    if (entry.compressed && readSync(this.fd, raw, 0, entry.compressed, start) !== entry.compressed) throw new ZipError("The archive is damaged.", "damaged");
+    if (entry.compressed && !readFully(this.fd, raw, entry.compressed, start)) throw new ZipError("The archive is damaged.", "damaged");
     let data: Buffer;
     if (entry.method === 0) data = raw;
     else {
@@ -257,7 +272,7 @@ function readDirectory(fd: number, limits: ZipLimits): { entries: Map<string, Zi
   if (size < 22) throw new ZipError("This file is not a zip archive.", "not_zip");
   const tail = Math.min(size, 22 + 0xffff);
   const buffer = Buffer.alloc(tail);
-  readSync(fd, buffer, 0, tail, size - tail);
+  if (!readFully(fd, buffer, tail, size - tail)) throw new ZipError("The archive is damaged.", "damaged");
   let at = -1;
   for (let index = tail - 22; index >= 0; index -= 1) {
     if (buffer.readUInt32LE(index) === END) { at = index; break; }
@@ -273,7 +288,7 @@ function readDirectory(fd: number, limits: ZipLimits): { entries: Map<string, Zi
   if (count > limits.maxEntries) throw new ZipError(`The archive holds more than ${limits.maxEntries} files.`, "too_many");
   if (offset + length > size) throw new ZipError("The archive is damaged.", "damaged");
   const central = Buffer.alloc(length);
-  if (length && readSync(fd, central, 0, length, offset) !== length) throw new ZipError("The archive is damaged.", "damaged");
+  if (length && !readFully(fd, central, length, offset)) throw new ZipError("The archive is damaged.", "damaged");
   const entries = new Map<string, ZipEntry>();
   let cursor = 0;
   let total = 0;

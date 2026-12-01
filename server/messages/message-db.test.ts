@@ -9,9 +9,12 @@ import { commandReceipt, runCommand } from "../commands.ts";
 import { DATA_DIR } from "../config.ts";
 import { closeMessageDb,
   closeMessageSearch,
+  attachmentNameIndex,
   threadsReferencing,
   threadsReferencingAsync,
+  deleteMessage,
   deleteThread,
+  deleteThreads,
   indexMemoryFile,
   indexedMemoryFiles,
   insertMessage,
@@ -79,6 +82,115 @@ describe("message-db", () => {
     } finally {
       database.close();
     }
+  });
+
+  // A stored upload's name was answered by one full read of messages.db per
+  // name, per turn, on the server's own thread. The name index answers it from
+  // memory; every other fragment keeps the scan.
+  const UPLOAD = "0b5a3c1e-1111-4111-8111-111111111111.md";
+  const SHOT = "1c6b4d2f-4444-4444-8444-444444444444.png";
+  const ABSENT = "9d1e2f3a-2222-4222-8222-222222222222.pdf";
+  const attached = (name: string) => `read /workspace/attachments/${name} and tell me`;
+
+  it("names an upload's threads from the index, and builds it once for the process", () => {
+    const built = attachmentNameIndex.builds;
+    insertMessage("n-a", msg("a1", attached(UPLOAD)));
+    insertMessage("n-b", msg("b1", attached(SHOT)));
+    insertMessage("n-c", msg("c1", "no upload here"));
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["n-a"]);
+    // a write after the pass goes through the index, not a rebuild
+    insertMessage("n-d", msg("d1", attached(UPLOAD)));
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["n-a", "n-d"]);
+    expect(threadsReferencing(SHOT)).toEqual(["n-b"]);
+    expect(threadsReferencing(ABSENT)).toEqual([]);
+    expect(attachmentNameIndex.builds).toBe(built + 1);
+  });
+
+  it("follows a patch: a name it adds is found, a name it drops is not", () => {
+    insertMessage("p1", msg("m1", attached(UPLOAD)));
+    expect(threadsReferencing(UPLOAD)).toEqual(["p1"]);
+    updateMessage("p1", msg("m1", attached(SHOT)));
+    expect(threadsReferencing(UPLOAD)).toEqual([]);
+    expect(threadsReferencing(SHOT)).toEqual(["p1"]);
+  });
+
+  it("stops naming an upload once its conversation or its one message is gone", () => {
+    insertMessage("d-a", msg("a1", attached(UPLOAD)));
+    insertMessage("d-b", msg("b1", `${attached(UPLOAD)} ${attached(SHOT)}`));
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["d-a", "d-b"]);
+    deleteThread("d-a");
+    expect(threadsReferencing(UPLOAD)).toEqual(["d-b"]);
+    expect(deleteMessage("d-b", "b1")).toBe(true);
+    // only the deleted row named the picture: the index lost it with the row
+    expect(threadsReferencing(SHOT)).toEqual([]);
+    expect(threadsReferencing(UPLOAD)).toEqual([]);
+  });
+
+  it("drops every named upload when a batch of threads is deleted", () => {
+    insertMessage("batch-a", msg("a1", attached(UPLOAD)));
+    insertMessage("batch-b", msg("b1", attached(SHOT)));
+    insertMessage("batch-keep", msg("k1", attached(UPLOAD)));
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["batch-a", "batch-keep"]);
+    expect(threadsReferencing(SHOT)).toEqual(["batch-b"]);
+    deleteThreads(["batch-a", "batch-b"]);
+    expect(threadsReferencing(UPLOAD)).toEqual(["batch-keep"]);
+    expect(threadsReferencing(SHOT)).toEqual([]);
+    expect(readThread("batch-a", legacy("batch-a")).messages).toEqual([]);
+    expect(readThread("batch-b", legacy("batch-b")).messages).toEqual([]);
+    expect(readThread("batch-keep", legacy("batch-keep")).messages).toHaveLength(1);
+  });
+
+  it("keeps the name index aligned when a command deletes or patches then throws", () => {
+    insertMessage("rb-del", msg("m1", attached(UPLOAD)));
+    insertMessage("rb-patch", msg("m2", attached(UPLOAD)));
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["rb-del", "rb-patch"]);
+
+    expect(() => runCommand({ kind: "test.rollback-delete", key: "rb-del:1" }, () => {
+      deleteMessage("rb-del", "m1");
+      throw new Error("rolled back after delete");
+    })).toThrow(/rolled back after delete/);
+    expect(readThread("rb-del", legacy("rb-del")).messages).toHaveLength(1);
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["rb-del", "rb-patch"]);
+
+    expect(() => runCommand({ kind: "test.rollback-patch", key: "rb-patch:1" }, () => {
+      updateMessage("rb-patch", msg("m2", attached(SHOT)));
+      throw new Error("rolled back after patch");
+    })).toThrow(/rolled back after patch/);
+    expect(readMessageText("rb-patch", "m2")?.text).toContain(UPLOAD);
+    expect(threadsReferencing(UPLOAD).sort()).toEqual(["rb-del", "rb-patch"]);
+    expect(threadsReferencing(SHOT)).toEqual([]);
+  });
+
+  it("rebuilds from the rows that are there when the database reopens", () => {
+    const built = attachmentNameIndex.builds;
+    insertMessage("r-old", msg("o1", attached(UPLOAD)));
+    expect(threadsReferencing(UPLOAD)).toEqual(["r-old"]);
+    closeMessageDb();
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(join(DATA_DIR, `messages.db${suffix}`), { force: true });
+    insertMessage("r-new", msg("n1", attached(SHOT)));
+    expect(threadsReferencing(UPLOAD)).toEqual([]);
+    expect(threadsReferencing(SHOT)).toEqual(["r-new"]);
+    expect(attachmentNameIndex.builds).toBe(built + 2);
+  });
+
+  it("still scans a fragment no stored upload could have", () => {
+    const built = attachmentNameIndex.builds;
+    insertMessage("s-a", msg("a1", "wrote /workspace/report.pdf"));
+    expect(threadsReferencing("/workspace/report.pdf")).toEqual(["s-a"]);
+    // a plain substring, the answer instr gives
+    expect(threadsReferencing("report.pdf")).toEqual(["s-a"]);
+    expect(threadsReferencing("notes.txt")).toEqual([]);
+    expect(attachmentNameIndex.builds).toBe(built);
+  });
+
+  // The proof the scan is no longer run for an upload-shaped name: the index
+  // records a name as a whole token, `instr` matches it inside a longer one. A
+  // path this server writes never looks like this (an upload is `${uuid}${ext}`
+  // and the tag ends there); the test pins which side answers.
+  it("answers an upload name from the index, not from a substring match", () => {
+    insertMessage("x-a", msg("a1", `read /workspace/attachments/${SHOT.slice(0, -3)}png2`));
+    expect(threadsReferencing(SHOT)).toEqual([]);
+    expect(threadsReferencing(`${SHOT.slice(0, -3)}png2`)).toEqual(["x-a"]);
   });
 
   it("finds only open permission cards (startup expiry after a restart)", () => {

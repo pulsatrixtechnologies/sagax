@@ -2446,6 +2446,7 @@
   "composer.queued.list": "Messages en file",
   "composer.queued.regionMany": "{count} messages en file",
   "composer.queued.regionOne": "1 message en file",
+  "composer.queued.waitingMany": "{count} en attente",
   "composer.queued.steer": "Réorienter",
   "composer.queued.steerAll": "Tout réorienter",
   "composer.queued.steerAllHint": "Réorienter maintenant les {count} messages en file",

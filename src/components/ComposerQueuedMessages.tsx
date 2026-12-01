@@ -4,6 +4,7 @@ import type { SteerQueueReason } from "../../shared/wire";
 import { t } from "@/lib/i18n";
 import { replySnippet } from "@/lib/replies";
 import { splitTranscriptCitations } from "@/lib/citations";
+import { InlineFold } from "./SettingsPrimitives";
 
 // A queued message with a picture or file carries its <attached-…> tag
 // (path included) in its text; the row names the attachment instead.
@@ -59,6 +60,100 @@ export function doubleEnterSteersQueue(
   return !hasContent && pendingCount > 0 && now < windowExpiresAt;
 }
 
+type QueuedItem = { queueId: string; text: string; reason?: SteerQueueReason };
+
+function QueuedReasonNotes({ items, held }: { items: QueuedItem[]; held: boolean }) {
+  return (
+    <>
+      {held && <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.roomHeld")}</p>}
+      {items.some((item) => item.reason === "group-turn") && (
+        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.groupTurn")}</p>
+      )}
+      {items.some((item) => item.reason === "restart") && (
+        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.restart")}</p>
+      )}
+      {items.some((item) => item.reason === "capacity") && (
+        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.capacity")}</p>
+      )}
+    </>
+  );
+}
+
+function QueuedItemRow({
+  item,
+  index,
+  count,
+  onSteer,
+  steerLabel,
+  steerDescription,
+  steering,
+  onCancel,
+  onEdit,
+}: {
+  item: QueuedItem;
+  index: number;
+  count: number;
+  onSteer?: () => void;
+  steerLabel: string;
+  steerDescription: string;
+  steering: boolean;
+  onCancel: (queueId: string) => void;
+  onEdit?: (queueId: string) => void;
+}) {
+  const label = queuedMessageLabel(item.text);
+  return (
+    <li className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5">
+      <CornerDownRight
+        size={14}
+        strokeWidth={1.8}
+        className="shrink-0 text-ink-secondary"
+        aria-hidden="true"
+      />
+      <span dir="auto" className="min-w-0 flex-1 truncate text-[14px] text-ink" title={label}>
+        {label}
+      </span>
+      {index === 0 && onSteer && (
+        <button
+          type="button"
+          onClick={onSteer}
+          disabled={steering}
+          aria-label={steering ? t("composer.queued.steeringAria") : steerDescription}
+          title={steerDescription}
+          className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait disabled:opacity-60"
+        >
+          <CornerDownRight
+            size={13}
+            strokeWidth={2}
+            className={steering ? "animate-pulse" : undefined}
+            aria-hidden="true"
+          />
+          {steerLabel}
+        </button>
+      )}
+      {onEdit && (
+        <button
+          type="button"
+          onClick={() => onEdit(item.queueId)}
+          aria-label={t("composer.queued.editAria", { index: index + 1, count })}
+          title={t("composer.queued.editTitle")}
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60"
+        >
+          <Pencil size={14} aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => onCancel(item.queueId)}
+        aria-label={t("composer.queued.deleteAria", { index: index + 1, count })}
+        title={t("composer.queued.deleteTitle")}
+        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60"
+      >
+        <Trash2 size={14} aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
 /** Messages held by the harness until the running turn settles.
  *
  * The queue sits directly above the composer rather than pretending these
@@ -67,6 +162,10 @@ export function doubleEnterSteersQueue(
  * items into one follow-up. Edit and Delete remain available on every exact
  * queue id: Edit takes the message out of the queue and hands its words back
  * to the composer, so nothing unsent is ever changed behind the harness.
+ *
+ * Several waiting items collapse to one discreet count line (#5981); opening
+ * it lists every item with the same actions as today. One item keeps the
+ * single row unchanged.
  */
 export function QueuedComposerMessages({
   items,
@@ -113,6 +212,25 @@ export function QueuedComposerMessages({
         : t("composer.queued.steerNextHint")
       : t("composer.queued.steerHint");
 
+  const list = (
+    <ul className="divide-y divide-hairline/25" aria-label={t("composer.queued.list")}>
+      {items.map((item, index) => (
+        <QueuedItemRow
+          key={item.queueId}
+          item={item}
+          index={index}
+          count={items.length}
+          onSteer={onSteer}
+          steerLabel={steerLabel}
+          steerDescription={steerDescription}
+          steering={steering}
+          onCancel={onCancel}
+          onEdit={onEdit}
+        />
+      ))}
+    </ul>
+  );
+
   return (
     <div
       className="relative z-[1] mx-3 -mb-3 max-h-36 overflow-y-auto rounded-t-2xl border border-b-0 border-hairline/40 bg-raised/95 pb-3 shadow-sm backdrop-blur-sm"
@@ -122,71 +240,19 @@ export function QueuedComposerMessages({
           : t("composer.queued.regionMany", { count: items.length })
       }
       aria-live="polite"
+      data-queued-count={items.length}
     >
-      {held && <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.roomHeld")}</p>}
-      {items.some((item) => item.reason === "group-turn") && (
-        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.groupTurn")}</p>
+      {multiple ? (
+        <InlineFold label={t("composer.queued.waitingMany", { count: items.length })} className="px-3 pt-1.5">
+          <QueuedReasonNotes items={items} held={held} />
+          {list}
+        </InlineFold>
+      ) : (
+        <>
+          <QueuedReasonNotes items={items} held={held} />
+          {list}
+        </>
       )}
-      {items.some((item) => item.reason === "restart") && (
-        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.restart")}</p>
-      )}
-      {items.some((item) => item.reason === "capacity") && (
-        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.capacity")}</p>
-      )}
-      <ul className="divide-y divide-hairline/25" aria-label={t("composer.queued.list")}>
-        {items.map((item, index) => {
-          const label = queuedMessageLabel(item.text);
-          return <li key={item.queueId} className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5">
-            <CornerDownRight
-              size={14}
-              strokeWidth={1.8}
-              className="shrink-0 text-ink-secondary"
-              aria-hidden="true"
-            />
-            <span dir="auto" className="min-w-0 flex-1 truncate text-[14px] text-ink" title={label}>
-              {label}
-            </span>
-            {index === 0 && onSteer && (
-              <button
-                type="button"
-                onClick={onSteer}
-                disabled={steering}
-                aria-label={steering ? t("composer.queued.steeringAria") : steerDescription}
-                title={steerDescription}
-                className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait disabled:opacity-60"
-              >
-                <CornerDownRight
-                  size={13}
-                  strokeWidth={2}
-                  className={steering ? "animate-pulse" : undefined}
-                  aria-hidden="true"
-                />
-                {steerLabel}
-              </button>
-            )}
-            {onEdit && (
-              <button
-                type="button"
-                onClick={() => onEdit(item.queueId)}
-                aria-label={t("composer.queued.editAria", { index: index + 1, count: items.length })}
-                title={t("composer.queued.editTitle")}
-                className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60"
-              >
-                <Pencil size={14} aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onCancel(item.queueId)}
-              aria-label={t("composer.queued.deleteAria", { index: index + 1, count: items.length })}
-              title={t("composer.queued.deleteTitle")}
-              className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60"
-            >
-              <Trash2 size={14} aria-hidden="true" />
-            </button>
-          </li>;
-        })}
-      </ul>
     </div>
   );
 }

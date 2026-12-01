@@ -3057,6 +3057,7 @@
   "composer.queued.list": "Queued messages",
   "composer.queued.regionMany": "{count} queued messages",
   "composer.queued.regionOne": "1 queued message",
+  "composer.queued.waitingMany": "{count} waiting",
   "composer.queued.steer": "Steer",
   "composer.queued.steerAll": "Steer all",
   "composer.queued.steerAllHint": "Steer all {count} queued messages now",

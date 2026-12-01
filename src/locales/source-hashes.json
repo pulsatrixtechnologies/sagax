@@ -6041,6 +6041,7 @@
       "composer.queued.list": "f8e64a37950a97d04e40ef2a8e8256f2ec667ad78869f33a5fb810d781d8856f",
       "composer.queued.regionMany": "a8b9ef6aa6899bb2d98270e04b2671533ee914b8528ed1dd9670c964e014004a",
       "composer.queued.regionOne": "cd587302e620b7d2540d55c03dab4b91e46c3318fa11c13fa09043aaf505fdfa",
+      "composer.queued.waitingMany": "15c46d8024fd85cd2b9029cce03b1ac10945114d871cdbead1b7360cd1a345f8",
       "composer.queued.steer": "1cf39ed452541de41e0b1688ef67a1eb19c8823d8de23e2a05a5e9b95192901b",
       "composer.queued.steerAll": "3dbef7d2b69f32c426094bec3d3001a2e9f1abe560012c9d9cded8d0cbc2985d",
       "composer.queued.steerAllHint": "74ec9088c53719d75e98026973d2ddfe69602cf824de02935641b84d49fe031b",
@@ -6466,6 +6467,10 @@
       "engines.setCli": "78f26db7c08d50890c55012bc29ab2088476eab727eb2b1f2288fde58e685f45",
       "engines.testFailed": "c0592b0dc292aedb33db3e4013a36c06d8aec7421bb6f8ca320c92e2f990f523",
       "engines.testPassed": "25f67a6b24bdd1a43cfec0c1f10e95157a105f7b07999656e456a2efbbd31984",
+      "engines.testedUpdate.restoreFailed": "9b7270e0838fbf0fa1341eeb1655d026d6b63f5d660f02f1859d386521c57e63",
+      "engines.testedUpdate.failure.notStarting": "e3450a49bd89970f1ca9a31c0e9f05b0a88baf9ed874c8bb073ca2a8887b6c8c",
+      "engines.testedUpdate.failure.noAnswer": "38661d64f296d5d94c993e5bc5f497a245bc64cc833e5a4801ae75b414513059",
+      "engines.testedUpdate.failure.notFinished": "3a4e13f887472c70f06c9ecbfe292630fdbf65a2cddb33f6130e7f8809df38df",
       "engines.updateClaude": "4b5ad9cf9fba3e1d6e2b6bcfc84a157eb9d2ac49677b1cb7b6015bf650f9aff0",
       "engines.updating": "dfe40efe921fe88e332575a3516f4e8cd6bbb71437cf260b2bb9b947c65d1484",
       "floatingBots.approval": "6fdea822cccffce7323e5b33aa7be87007477f524018f1a4da57a81397391fb2",
@@ -20101,11 +20106,7 @@
       "botProfile.instructions.pill.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
       "botProfile.instructions.pill.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
       "botProfile.instructions.sets": "99235fc7d64ad65cc8c99cf083ef30238e2124a1fa4ae000c60be41156c8d747",
-      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77",
-      "engines.testedUpdate.restoreFailed": "9b7270e0838fbf0fa1341eeb1655d026d6b63f5d660f02f1859d386521c57e63",
-      "engines.testedUpdate.failure.notStarting": "e3450a49bd89970f1ca9a31c0e9f05b0a88baf9ed874c8bb073ca2a8887b6c8c",
-      "engines.testedUpdate.failure.noAnswer": "38661d64f296d5d94c993e5bc5f497a245bc64cc833e5a4801ae75b414513059",
-      "engines.testedUpdate.failure.notFinished": "3a4e13f887472c70f06c9ecbfe292630fdbf65a2cddb33f6130e7f8809df38df"
+      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

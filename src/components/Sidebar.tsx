@@ -79,7 +79,7 @@ import { mascotRowAnimated } from "@/lib/mascot-animate";
 import { useBotUnread } from "./unread-notice";
 import { cn } from "@/lib/cn";
 import { VirtualRow } from "./VirtualRow";
-import { CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON } from "@/lib/circle-button";
+import { CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON, SIDEBAR_RAIL_BARE_BUTTON } from "@/lib/circle-button";
 import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosure";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { navigate } from "@/lib/view-transitions";
@@ -225,6 +225,9 @@ export const SIDEBAR_HEAD_BUTTON = cn(
   SIDEBAR_CIRCLE_BUTTON,
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
 );
+/** Rail foot New (M-20261130-140): bare plus, no disc; search stays on the
+ * wide sidebar head and ⌘K / Ctrl+K. */
+export const SIDEBAR_RAIL_BARE_HEAD_BUTTON = SIDEBAR_RAIL_BARE_BUTTON;
 /** The head's brand row: the chat header's height (ChatView's
  * `.content-topbar`: `min-h-[52px] py-2.5` around 36px circles, so 56px with
  * them centred at 28px), flush under the macOS inset strip (36px, the same
@@ -2545,8 +2548,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const { accountPlaces, archivedBots } = roster;
   // The head's round buttons are Collapse sidebar, search and New (the bot
   // panel toggle lives at the right end of the chat header). Collapse is the
-  // wide sidebar's way back to the rail (#5017). The rail draws search and
-  // New in its foot (#4093) beside its own Expand sidebar button.
+  // wide sidebar's way back to the rail (#5017). The rail foot (M-20261130-140)
+  // keeps only a bare New; search stays on the wide head and ⌘K / Ctrl+K.
   const searchButton = (
     <button
       type="button"
@@ -2569,6 +2572,20 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       title={t("sidebar.new")}
       data-sidebar-new
       className={SIDEBAR_HEAD_BUTTON}
+    >
+      <Plus {...CIRCLE_ICON} aria-hidden="true" />
+    </button>
+  );
+  const railNewButton = (
+    <button
+      type="button"
+      onClick={() => onCompose?.()}
+      aria-expanded={composeOpen}
+      aria-label={t("sidebar.new")}
+      title={t("sidebar.new")}
+      data-sidebar-new
+      data-sidebar-rail-bare=""
+      className={SIDEBAR_RAIL_BARE_HEAD_BUTTON}
     >
       <Plus {...CIRCLE_ICON} aria-hidden="true" />
     </button>
@@ -2620,11 +2637,12 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       {sidebarHeadOrder(sidebarZone).map((id) => wrapHead(id, headById[id] ?? null))}
     </>
   );
+  // M-20261130-140: rail foot is bare New only (no search, no collapse disc).
   const railButtons = (
     <>
       {sidebarHeadOrder(sidebarZone)
-        .filter((id) => id !== "collapse")
-        .map((id) => wrapHead(id, headById[id] ?? null))}
+        .filter((id) => id === "new")
+        .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
   const showPinnedTiles = !sidebarComponentHidden(sidebarZone, "pinnedTiles");
@@ -2684,8 +2702,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           </div>
         )}
         {density === "icons" ? (
-          // #4093: the reference's rail holds no control at its top; search
-          // and New ride in the rail's foot, above the apps grid and the avatar.
+          // M-20261130-140: the rail holds no control at its top; bare New
+          // and apps sit in the foot. Search stays on the wide head.
           <div className="h-2" aria-hidden="true" />
         ) : (
           <>
@@ -2826,11 +2844,12 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           <button
             type="button"
             data-sidebar-compact-toggle
+            data-sidebar-rail-bare=""
             aria-expanded="false"
             onClick={() => setSidebarCollapsed(false)}
             aria-label={t("sidebar.expand")}
             title={t("sidebar.expand")}
-            className={cn(SIDEBAR_HEAD_BUTTON, "mx-auto my-1")}
+            className={cn(SIDEBAR_RAIL_BARE_HEAD_BUTTON, "mx-auto my-1")}
           >
             <PanelLeft {...CIRCLE_ICON} aria-hidden="true" />
           </button>

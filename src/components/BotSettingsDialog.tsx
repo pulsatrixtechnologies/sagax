@@ -12,7 +12,7 @@
 // (#4208: the old computer side panel is gone).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BOT_PANEL_BOUNDS, DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
-import { Settings, X } from "lucide-react";
+import { Lock, Settings, X } from "lucide-react";
 
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { Bot } from "@/state/store";
@@ -39,6 +39,8 @@ import { SuggestionsSection } from "./bot-settings/SuggestionsSection";
 import { BotNameTitleStack } from "./bot-settings/BotNameTitleStack";
 import { PackageProvenance } from "./bot-settings/PackageProvenance";
 import { BotProfileAvatarCard } from "./BotProfileAvatarCard";
+import { BotProfileBanner } from "./bot-profile/BotProfileBanner";
+import { ShareBotButton } from "./bot-profile/ShareBotButton";
 import { useCaptionChrome, useMacInsetChrome } from "./DesktopCapabilities";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -52,6 +54,15 @@ import { PanelPageHostProvider } from "./bot-settings/PanelPage";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { botPanelTabOrder, panelTabComponentId, panelTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
+import { botIsPrivate } from "@/lib/bot-sharing";
+import { viewerOwnsBot } from "@/lib/primary-bot";
+import { viewerActorId } from "@/lib/viewer";
+import { MAUS_COLORS } from "@/lib/mascot";
+import { mascotColorGroup } from "../../shared/mascot-colors";
+import { botAvatarProfile } from "../../shared/bot-avatar";
+import { mascotDominantColor } from "@/lib/mascot-dominant";
+import { profileBannerColors } from "@/lib/profile-banner";
+import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
  * pill reopens the panel it closed. */
@@ -234,6 +245,16 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   }, [dispatch]);
 
   const panelZoneProps = useUiZoneProps("botPage");
+  const viewerId = viewerActorId(state.config);
+  const privateToYou = botIsPrivate(bot) && viewerOwnsBot(bot, viewerId);
+  const shareShown = canEditBotField(state.config, bot, "visibility") || viewerOwnsBot(bot, viewerId);
+  const [shareOpen, setShareOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const bannerPalette = mascotColorGroup(bot.color);
+  const bannerAccent = bannerPalette === "neutral" ? "#8e949e" : (MAUS_COLORS[bot.color] ?? MAUS_COLORS.green);
+  const avatarProfile = botAvatarProfile(bot);
+  const wearsPicture = Boolean(avatarProfile.avatarUrl) && avatarProfile.avatarCrop !== "mascot";
+  const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
   const wrapPanelTab = (id: PanelTab, node: ReactNode): ReactNode => {
     return (
       <UiMovable
@@ -305,23 +326,29 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
         {(macInset || browser) && <div className="content-topbar-strip" />}
-        {/* Top bar: only the controls, the way the reference design's panel opens. On
-            Windows it drops below the caption buttons (padClass). */}
-        <div {...dragProps} className={cn("content-topbar relative flex h-12 shrink-0 items-center justify-between px-3", padClass)}>
+        {/* Sticky controls over the colour banner (M-20261130-140): gear opens
+            the bot's page (M-20261119-082); share and close sit at the right;
+            the mascot opens the appearance picker [D-20261130-046]. */}
+        <div
+          {...dragProps}
+          className={cn(
+            "content-topbar pointer-events-none relative z-20 flex h-12 shrink-0 items-center justify-between px-3",
+            padClass,
+            showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent",
+          )}
+        >
           <button
               type="button"
               data-bot-panel-gear=""
-              // the bot's page on General (M-20261119-082); the mascot itself opens
-              // the appearance picker under it [D-20261130-046]
               onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
               aria-label={t("botPanel.editPersona")}
               title={t("botPanel.editPersona")}
-              className={CIRCLE_BUTTON}
+              className={cn(CIRCLE_BUTTON, "pointer-events-auto")}
             >
               <Settings size={18} strokeWidth={1.75} />
             </button>
           {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{tabList(true)}</div>}
-          <div className="flex items-center gap-2">
+          <div className="pointer-events-auto flex items-center gap-2">
             <BotActionsMenu
               bot={bot}
               anchor={actionsMenu}
@@ -330,6 +357,15 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
               data={dataItem}
               trigger={false}
             />
+            {shareShown && (
+              <ShareBotButton
+                bot={bot}
+                open={shareOpen}
+                onOpenChange={setShareOpen}
+                grants={Boolean(state.config?.viewer?.role)}
+                visibility={canEditBotField(state.config, bot, "visibility")}
+              />
+            )}
             <button
               type="button"
               onClick={closePanel}
@@ -348,16 +384,28 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             panelScroll.set(`${bot.id}:${tab}`, event.currentTarget.scrollTop);
             onBodyScroll();
           }}
-          className="content-card-body relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [&>*]:shrink-0"
+          className="content-card-body relative -mt-12 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [&>*]:shrink-0"
         >
           {viewerBotsReadOnly(state.config) && (
             <p role="note" data-bots-read-only className="mx-4 mb-2 rounded-lg bg-raised/60 px-3 py-2 text-center text-[12.5px] leading-snug text-ink-secondary">{botsReadOnlyText(state.config)}</p>
           )}
           <>
-              {/* Who this is: it scrolls away, the tabs stay. -mt-1 takes the
-                  card's 12px jump room to the reference's 8px under the top
-                  bar (#4151); a jump (8% of 64px) still fits. */}
-              <div data-bot-panel-head="" className="-mt-1 flex shrink-0 flex-col items-center px-4">
+              {/* Colour banner with the avatar overlapping its lower edge
+                  (M-20261130-140); name wraps, title is the one-line
+                  description, then Private to you. */}
+              <div data-bot-panel-banner-block="" className="relative shrink-0">
+                <BotProfileBanner
+                  bot={bot}
+                  wash={bannerWash}
+                  accent={bannerAccent}
+                  palette={bannerPalette}
+                  scrollRef={bodyRef}
+                  dragProps={{}}
+                  reduceMotion={reduceMotion}
+                  heightClass="h-[96px]"
+                />
+              </div>
+              <div data-bot-panel-head="" className="-mt-8 flex shrink-0 flex-col items-center px-3 max-lg:px-2">
                 <BotProfileAvatarCard
                   bot={bot}
                   size={BOT_PANEL_AVATAR_SIZE}
@@ -367,12 +415,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   onPatch={derived.patch}
                   onContextMenu={openActionsAt}
                 />
-                {/* "Name · Title" on one line, as the reference (#4151): the
-                    title cut first, the whole text on hover; both edited
-                    where they show. 16px under the mascot's box (the card's
-                    button keeps 7px of line under the box). */}
                 <BotNameTitleStack
-                  oneLine
                   className="mt-[9px]"
                   name={bot.name}
                   title={bot.title}
@@ -381,16 +424,21 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   renameRequest={renameRequest}
                   onContextMenu={openActionsAt}
                 />
+                {privateToYou && (
+                  <span data-bot-panel-audience="private" className="mt-1 inline-flex items-center gap-1.5 text-[13px] leading-5 text-ink-secondary">
+                    <Lock size={13} aria-hidden="true" /> {t("botProfile.privateToYou")}
+                  </span>
+                )}
               </div>
               {/* The tabs; once scrolled to the top they move into the top bar.
                   16px under the name and 10px over the content, as the
-                  reference's panel (#4151). */}
-              <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex justify-center px-4 pb-2.5 pt-4", showCompact && "invisible")}>
+                  reference's panel (#4151). Full width cards below. */}
+              <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex justify-center px-3 pb-2.5 pt-4 max-lg:px-2", showCompact && "invisible")}>
                 {tabList(false)}
               </div>
 
               {tab === "activity" && (
-                <div className="flex flex-col gap-5 px-4 pb-6">
+                <div className="flex flex-col gap-5 px-3 pb-6 max-lg:px-2">
                   {/* #2941 (the owner, 2026-11-08): the bot's routines are listed
                       here again, first, as Upcoming; the bot page's Routines
                       sub-page keeps them too. Links to a routine and Add to
@@ -437,7 +485,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   #2599, JC 2026-11-07: then the bot's pull requests,
                   branches and commits. */}
               {tab === "coding" && (
-                <div data-bot-panel-coding="" className="flex flex-col gap-5 px-4 pb-6">
+                <div data-bot-panel-coding="" className="flex flex-col gap-5 px-3 pb-6 max-lg:px-2">
                   <div ref={codingHost} data-coding-panel-host="" className="flex flex-col gap-5 empty:hidden" />
                   <CodingWorkSection panel={codingPanel} />
                 </div>

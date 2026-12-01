@@ -20,13 +20,27 @@ import { announcedModels, chatCapable, type AnnouncedModels } from "../../shared
 import { reportBackgroundError } from "../background-error.ts";
 
 const DRIVER_KIND = "openai-compat";
+/** How long a completion may stay silent: between the chunks of a streaming
+ * answer, and from the request to its first byte for a hosted API. A server on
+ * this network runs its own queue and a cold prompt inside
+ * DEFAULT_FIRST_BYTE_TIMEOUT_MS instead, and keeps this limit from the first
+ * byte of its answer onward (#5915). */
 const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
-const idleTimeoutMs = () => {
-  const raw = process.env.SAGAX_OPENAI_COMPAT_IDLE_TIMEOUT_MS;
-  if (!raw) return DEFAULT_IDLE_TIMEOUT_MS;
+/** How long a server on this network may take to send the first byte of its
+ * answer: its own queue and a cold prompt run inside this bound. It is long
+ * enough that a turn is never cut off while the machine works, and short enough
+ * that a turn nobody is watching, on a server that took the connection and
+ * stays silent, ends and gives its engine slot back (#5915). */
+const DEFAULT_FIRST_BYTE_TIMEOUT_MS = 900_000;
+/** A wait in milliseconds read from the environment: a whole number of at least
+ * a second, else the default. */
+const envTimeoutMs = (raw: string | undefined, fallback: number): number => {
+  if (!raw) return fallback;
   const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1_000 && value <= 2_147_483_647 ? value : DEFAULT_IDLE_TIMEOUT_MS;
+  return Number.isSafeInteger(value) && value >= 1_000 && value <= 2_147_483_647 ? value : fallback;
 };
+const idleTimeoutMs = () => envTimeoutMs(process.env.SAGAX_OPENAI_COMPAT_IDLE_TIMEOUT_MS, DEFAULT_IDLE_TIMEOUT_MS);
+const firstByteTimeoutMs = () => envTimeoutMs(process.env.SAGAX_OPENAI_COMPAT_FIRST_BYTE_TIMEOUT_MS, DEFAULT_FIRST_BYTE_TIMEOUT_MS);
 /** Ollama, LM Studio or llama.cpp on this machine or a home or office network. */
 export function onThisNetwork(url: string): boolean {
   let host: string;
@@ -450,7 +464,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       // model writes its end marker ("<|eos|>") as text; a local model's
       // reply ends on it (`stop`, at most four on the wire, #5932:
       // openai-chat-completion.ts).
-      ...(onThisNetwork(config.url) ? { localModel: true } : {}),
+      ...(onThisNetwork(config.url) ? { localModel: true, localFirstByteTimeoutMs: firstByteTimeoutMs() } : {}),
       reasoning: true,
       billing: "metered",
       includeUsageInCompleted: true,

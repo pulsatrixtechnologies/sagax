@@ -278,7 +278,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         ? { ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
         : apiKey ? { authorization: `Bearer ${apiKey}` } : {};
     /** #5935: a server on this network with a typed model list still probes
-     * /models so Providers can say Not responding; the typed list stays. */
+     * /models so Providers can say Not responding; the typed list stays.
+     * A server that answers at all answers: most local servers serve no
+     * /models route (a 404 or 405) and a 500 still answers, so only 401 and
+     * 403 say anything here, and they say the key is refused. Nothing but a
+     * fetch that never reached the host (below) is Not responding. */
     const probeReachability = async () => {
       try {
         const response = await fetch(`${config.url}/models`, {
@@ -286,11 +290,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
         });
-        if (!response.ok) {
-          issue = issueForStatus(response.status, false) ?? "unreachable";
-          return;
-        }
-        issue = undefined;
+        issue = response.status === 401 || response.status === 403 ? "key-refused" : undefined;
       } catch (error) {
         issue = issueForError(error, false);
       }
@@ -310,7 +310,10 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) {
-          issue = issueForStatus(response.status, false) ?? (onThisNetwork(config.url) ? "unreachable" : undefined);
+          // #5935: any answer means the host is up, so this read never says
+          // Not responding: 401 and 403 the key, 404 and 400 the URL, and
+          // every other status leaves the last catalog and its state alone.
+          issue = issueForStatus(response.status, false);
           return;
         }
         type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown };

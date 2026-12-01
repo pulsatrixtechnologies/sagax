@@ -470,6 +470,41 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  // A server that answers at all answers: most local servers serve no /models
+  // route (a 404 or a 405) and a 500 still answers. With a typed model list
+  // such a server keeps its models and its connected state; a refused
+  // connection is what says Not responding, and answering again clears it.
+  it("keeps a typed model list and the connected state when the local server answers without a /models route (#5935)", async () => {
+    let answer: number | "refused" = 200;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (answer === "refused") throw Object.assign(new Error("connect"), { cause: { code: "ECONNREFUSED" } });
+      return new Response(JSON.stringify({ data: [{ id: "ignored" }] }), { status: answer });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "personal-nomodels", displayName: "Demo server", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:9/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY",
+        allowNoKey: true, personal: true, managedModels: ["demo-fast"],
+      }),
+      environment: {},
+    });
+    await vi.waitFor(() => expect(inst.models.issue).toBeUndefined());
+    for (const status of [404, 405, 500]) {
+      answer = status;
+      await inst.refreshModels?.();
+      expect(inst.models.issue, `status ${status}`).toBeUndefined();
+      expect(inst.models.options.map((model) => model.id), `status ${status}`).toEqual(["demo-fast"]);
+    }
+    answer = "refused";
+    await inst.refreshModels?.();
+    expect(inst.models.issue).toBe("unreachable");
+    expect(inst.models.options.map((model) => model.id)).toEqual(["demo-fast"]);
+    answer = 404;
+    await inst.refreshModels?.();
+    expect(inst.models.issue).toBeUndefined();
+    await inst.dispose();
+  });
+
   it("includes streamed token totals and bounds the cancellable stream", async () => {
     const anySignal = vi.spyOn(AbortSignal, "any");
     vi.stubGlobal(

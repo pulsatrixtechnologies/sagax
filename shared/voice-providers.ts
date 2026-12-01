@@ -48,8 +48,12 @@ export interface VoiceTtsCallAnnouncement {
 /** Speeds the hosted TTS providers announce (same steps as the reference). */
 export const VOICE_TTS_ANNOUNCED_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 
-/** Full language-code list the hosted providers that take a language announce
- * (labels live in shared/voice-mode.ts VOICE_MODE_LANGUAGES). */
+/** Speeds ElevenLabs takes on a call (voice_settings.speed is 0.7–1.2). */
+export const VOICE_TTS_ELEVENLABS_SPEEDS = [0.7, 1, 1.2] as const;
+
+/** Full language-code list the call panel offers (labels live in
+ * shared/voice-mode.ts VOICE_MODE_LANGUAGES). Same setting drives STT
+ * recognition and the TTS adapters that take a language. */
 export const VOICE_TTS_ANNOUNCED_LANGUAGE_CODES = [
   "auto", "en", "ar-EG", "ar-SA", "ar-AE", "bn", "ca", "zh", "cs", "da", "nl",
   "fil", "fi", "fr", "de", "hi", "id", "it", "ja", "ko", "ms", "fa", "pl",
@@ -60,12 +64,11 @@ export const VOICE_TTS_ANNOUNCED_LANGUAGE_CODES = [
 export const VOICE_TTS_CALL_ANNOUNCEMENTS: Record<VoiceTtsProvider, VoiceTtsCallAnnouncement> = {
   xai: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
   openai: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
-  // Fish / ElevenLabs: speed yes; language follows the voice / Auto-detect only.
-  elevenlabs: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: ["auto"] },
-  fish: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: ["auto"] },
-  // System and local Chatterbox: no in-app speed or language control.
-  system: { speeds: null, languages: null },
-  chatterbox: { speeds: null, languages: null },
+  elevenlabs: { speeds: VOICE_TTS_ELEVENLABS_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
+  fish: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
+  // System and local Chatterbox: no in-app speed; Language stays (STT + call setting).
+  system: { speeds: null, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
+  chatterbox: { speeds: null, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
 };
 
 /** OpenAI's built-in voices for /v1/audio/speech (gpt-4o-mini-tts). Marin

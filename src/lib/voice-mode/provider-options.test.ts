@@ -2,15 +2,21 @@ import { describe, expect, it } from "vitest";
 import { providerCallOptions } from "./provider-options";
 
 describe("providerCallOptions", () => {
-  it("hides speed and language for system and Chatterbox", () => {
-    expect(providerCallOptions("system")).toEqual({ speeds: null, languages: null });
-    expect(providerCallOptions("chatterbox")).toEqual({ speeds: null, languages: null });
+  it("hides speed for system and Chatterbox, keeps the full language list", () => {
+    expect(providerCallOptions("system").speeds).toBeNull();
+    expect(providerCallOptions("chatterbox").speeds).toBeNull();
+    expect(providerCallOptions("system").languages?.some((l) => l.code === "fr")).toBe(true);
+    expect(providerCallOptions("chatterbox").languages?.some((l) => l.code === "fr")).toBe(true);
   });
 
-  it("keeps speeds for ElevenLabs and Fish, Auto-detect only for language", () => {
+  it("announces ElevenLabs speeds 0.7–1.2 and the full language list for ElevenLabs and Fish", () => {
     const eleven = providerCallOptions("elevenlabs");
-    expect(eleven.speeds?.length).toBeGreaterThan(0);
-    expect(eleven.languages?.map((l) => l.code)).toEqual(["auto"]);
+    expect(eleven.speeds).toEqual([0.7, 1, 1.2]);
+    expect(eleven.languages?.some((l) => l.code === "fr")).toBe(true);
+    expect(eleven.languages?.some((l) => l.code === "auto")).toBe(true);
+    const fish = providerCallOptions("fish");
+    expect(fish.speeds?.length).toBeGreaterThan(0);
+    expect(fish.languages?.some((l) => l.code === "fr")).toBe(true);
   });
 
   it("announces the full speed and language lists for xAI and OpenAI", () => {

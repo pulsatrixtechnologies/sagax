@@ -25,7 +25,7 @@ export interface MascotPickerPopoverProps extends MascotPickerProps {
 }
 
 export function MascotPickerPopover({ anchorRef, onClose, onUseMascot, ...picker }: MascotPickerPopoverProps) {
-  // onClose reaches the picker's title (x) and Use button [D-20261128-027]
+  // onClose: Escape and a press outside (no Use / close chrome [D-20261130-045])
   const panel = useRef<HTMLElement>(null);
   const caret = useRef<HTMLSpanElement>(null);
   // inside: the mascot, its Reset view button (in the stage's wrapper, beside the button), the panel, and the panel's own small panels
@@ -76,7 +76,7 @@ export function MascotPickerPopover({ anchorRef, onClose, onUseMascot, ...picker
 
   return (
     // overflow-hidden + flex column: AnchoredPopover bounds height to the room
-    // under (or over) the mascot; the grid scrolls inside, chrome stays put [D-20261128-027].
+    // under (or over) the mascot; the grid scrolls inside, chrome stays put [D-20261130-044].
     <AnchoredPopover anchorRef={anchorRef} popoverRef={panel} side="bottom" align="start" gap={10} role="dialog" tabIndex={-1} aria-label={t("botProfile.tab.appearance")} data-mascot-picker-popover="" className={`${MENU_BOX} flex flex-col overflow-hidden outline-none`}>
       <span ref={caret} className="mp-caret" aria-hidden="true" />
       {onUseMascot && (
@@ -87,7 +87,7 @@ export function MascotPickerPopover({ anchorRef, onClose, onUseMascot, ...picker
           </button>
         </div>
       )}
-      <Suspense fallback={<div className="h-[min(460px,70vh)] w-[360px] max-w-[calc(100vw-16px)] shrink" />}>
+      <Suspense fallback={<div className="h-[min(460px,70vh)] w-[400px] max-w-[calc(100vw-16px)] shrink" />}>
         <MascotPicker {...picker} onClose={onClose} />
       </Suspense>
     </AnchoredPopover>

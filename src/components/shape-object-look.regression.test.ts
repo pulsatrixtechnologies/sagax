@@ -65,18 +65,19 @@ describe("every shape keeps its approved look", () => {
     expect(body("sprout"), OWNER).toBe("M50 46C40 40 22 34 14 26C6 18 10 6 24 6C38 6 46 22 50 36C54 22 62 6 76 6C90 6 94 18 86 26C78 34 60 40 50 46L68 50C78 52 84 64 82 76L78 94C76 98 62 100 50 100C38 100 24 98 22 94L18 76C16 64 22 52 32 50Z");
   });
 
-  it("the picker draws every shape at 64 px in its cell, four to a row", () => {
-    // [D-20261128-027] compact popover grid: four shapes to a row, larger tiles (was five × 52px under #5369).
+  it("the picker draws every shape at 64 px in its cell, five to a row", () => {
+    // [D-20261130-044] reference grid: five shapes to a row (mp-grid, 20% cells); thumbs stay 64 px.
     // The shapes' own look (outline, size in its box, eyes) is untouched.
     resetAchievementsForTests({ unlocks: NOTHING_LOCKED });
     const html = renderToStaticMarkup(
       createElement(MascotPicker, {
         bot: { color: "blue" as never, mascotSkin: "none" as never, mascotLook: botMascotLook({ character: "shape", shape: "circle" }) },
         onPatch: () => undefined,
-        initialTab: "shapes",
+        initialTab: "bot",
       }),
     );
-    expect(html, OWNER).toContain("grid grid-cols-4");
+    expect(html, OWNER).toContain("mp-grid");
+    expect(html, OWNER).toContain('data-mascot-picker-grid="bot"');
     for (const shape of MASCOT_SHAPES) {
       const at = html.indexOf(`data-character-shape="${shape}"`);
       expect(at, `${shape} tile`).toBeGreaterThan(0);

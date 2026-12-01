@@ -1,11 +1,9 @@
 // The bot's avatar at the top of the bot panel and of the bot's profile page.
-// It plays the bot's moves as they happen (mascotMotion from the store) and
-// opens the bot's profile page when clicked (#2126); on the profile page
-// itself a click opens the mascot picker under the mascot
-// (floating-bots/MascotPickerPopover).
-// A right click opens the bot panel's "..." menu where the pointer is. In
-// the New bot dialog the bot is a draft the store does not hold yet, so the
-// click opens the same mascot picker under the draft's avatar.
+// It plays the bot's moves as they happen (mascotMotion from the store). A
+// click opens the mascot picker under the mascot (MascotPickerPopover)
+// [D-20261130-046]: the bot panel's right-bar mascot, a draft in New bot,
+// and (through onOpen) the profile page's hero all open the same picker.
+// A right click opens the bot panel's "..." menu where the pointer is.
 // A picture dropped on the avatar, or pasted while it has focus, becomes the
 // bot's picture through the same upload as the Appearance pane (25 MB).
 // A shape mascot is turned by hand here, as on the open-bot-avatar site's
@@ -20,8 +18,6 @@ import { cn } from "@/lib/cn";
 import { generateBotShapeAvatar } from "@/lib/shape-avatar-generate-client";
 
 import type { Bot } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-selector";
-import { useBotEditor } from "./bot-settings/BotEditorContext";
 import { t } from "@/lib/i18n";
 import { agentStateForBot, type MausMotion, type MausState } from "@/lib/mascot";
 import { BotAvatar } from "./Avatar";
@@ -53,16 +49,14 @@ export function BotProfileAvatarCard({
   /** The mascot's size: 64 in the bot panel, filled to its box (#4151); 144 on
    * the profile page; the bot wizard's Identity step draws it at 104. */
   size?: number;
-  /** What a click does instead of opening the profile page (the profile
-   * page goes to its Appearance section). */
+  /** What a click does instead of opening the picker here (the profile
+   * page toggles its own anchored picker). */
   onOpen?: () => void;
   /** Draw the mascot as large as its box, as the reference does in its
    * panel (#4151: a 64px mark that fills its box, BotAvatar fillBox). */
   fillBox?: boolean;
 }) {
-  const dispatch = useStoreDispatch();
-  const { draft } = useBotEditor();
-  const [draftOpen, setDraftOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [dropping, setDropping] = useState(false);
   const avatarRef = useRef<HTMLButtonElement>(null);
   const sources = useAvatarSources(bot, onPatch);
@@ -78,9 +72,9 @@ export function BotProfileAvatarCard({
   const open = (event: React.MouseEvent<HTMLButtonElement>) => {
     // the poke below, coming back up: it is the drawing's click, not a second one on the avatar
     if (poking.current) return;
-    if (draft) setDraftOpen((value) => !value);
-    else if (onOpen) onOpen();
-    else dispatch({ type: "openPersonaEditor", botId: bot.id });
+    // profile page: its own picker; everywhere else (right panel, draft): this popover [D-20261130-046]
+    if (onOpen) onOpen();
+    else setPickerOpen((value) => !value);
     // A click pokes the mascot, as it did when the pointer landed on the drawing (a shape winks, ShapeMascot):
     // the pointer lands on the button now, so the button hands its click on to the drawing.
     const drawn = event.currentTarget.querySelector("[data-shape]");
@@ -97,20 +91,21 @@ export function BotProfileAvatarCard({
         <span
           className="relative inline-flex"
           data-mascot-turn={turn.enabled ? (turn.dragging ? "dragging" : "") : undefined}
-          // Escape on a turned-by-hand avatar or its Reset view button, the draft's picker open: once the mascot has
+          // Escape on a turned-by-hand avatar or its Reset view button, the picker open: once the mascot has
           // nothing to cancel the key closes the picker alone, never the window around it (the picker's own Escape,
           // #5369). A character that is not turned keeps the key where it went before.
           onKeyDown={(event) => {
-            if (!turn.enabled || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !(draft && draftOpen)) return;
+            if (!turn.enabled || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !pickerOpen || onOpen) return;
             event.preventDefault();
-            setDraftOpen(false);
+            setPickerOpen(false);
           }}
         >
         <button
           ref={avatarRef}
           type="button"
           aria-label={t("botPanel.avatar.edit")}
-          aria-expanded={draft ? draftOpen : undefined}
+          aria-expanded={!onOpen ? pickerOpen : undefined}
+          aria-haspopup={!onOpen ? "dialog" : undefined}
           data-avatar-edit=""
           onClick={open}
           {...turn.handlers}
@@ -163,12 +158,12 @@ export function BotProfileAvatarCard({
         </span>
       </div>
       {sources.error && <p role="alert" className="-mt-1 pb-2 text-center text-[11.5px] text-danger">{sources.error}</p>}
-      {draft && draftOpen && (
+      {!onOpen && pickerOpen && (
         <MascotPickerPopover
           bot={bot}
           anchorRef={avatarRef}
           onPatch={onPatch}
-          onClose={() => setDraftOpen(false)}
+          onClose={() => setPickerOpen(false)}
           onUseMascot={(bot.avatarCrop ?? "mascot") !== "mascot" ? () => onPatch({ avatarCrop: "mascot" }) : undefined}
           onGenerate={bot.id ? (direction) => generateBotShapeAvatar(bot.id, direction) : undefined}
         />

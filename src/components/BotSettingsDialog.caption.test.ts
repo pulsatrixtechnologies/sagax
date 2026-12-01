@@ -71,9 +71,10 @@ describe("bot panel header and tabs", () => {
   it("opens the profile from the round gear at the top left (#2125), and the mascot keeps its own editor", () => {
     vi.stubGlobal("window", { ogb: { platform: "darwin" } });
     const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
-    // the mascot opens the profile page, a side panel, not a dialog (#2126)
+    // the right-panel mascot opens the appearance picker under it [D-20261130-046]
     expect(html).toContain("data-avatar-edit");
-    expect(html).not.toContain('aria-haspopup="dialog"');
+    const avatar = html.match(/<button[^>]*data-avatar-edit=""[^>]*>/)?.[0] ?? "";
+    expect(avatar).toContain('aria-haspopup="dialog"');
     const gear = html.match(/<button[^>]*data-bot-panel-gear=""[^>]*>/)?.[0] ?? "";
     expect(gear).toContain('aria-label="Edit persona"');
     expect(gear).toContain(CIRCLE_BUTTON);

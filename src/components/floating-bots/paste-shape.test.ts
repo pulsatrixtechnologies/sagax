@@ -23,13 +23,12 @@ const kite = {
   eyes: { x: 50, y: 48, spacing: 14, scale: 1 },
 };
 
-const shapeTab = (mascotLook: unknown, initialLayer?: "add") =>
+const shapeTab = (mascotLook: unknown, tab: "bot" | "upload" = "bot") =>
   renderToStaticMarkup(
     createElement(MascotPicker, {
       bot: { color: "blue" as never, mascotSkin: "none" as never, mascotLook: botMascotLook(mascotLook) },
       onPatch: () => undefined,
-      initialTab: "shapes",
-      initialLayer,
+      initialTab: tab,
     }),
   );
 
@@ -64,31 +63,25 @@ describe("pastedShapeLook", () => {
   });
 });
 
-describe("the Shapes tab", () => {
-  it("has one entry to add a shape, the circled plus at the end of the grid; a definition still arrives as the bot's mascotLook", () => {
-    // [M-20261125-065] "Le Generate et Import peuvent être remplacés par le [+]": the owner had the paste button under
-    // the grid removed on 2026-11-17 (no data-shape-paste, no field under the grid: both still hold); the "+" is the entry now
+describe("the Bot and Upload tabs", () => {
+  it("keeps the Bot grid free of paste chrome; Upload holds the import field [D-20261130-044]", () => {
     const html = shapeTab({ character: "shape", shape: "star" });
     expect(html).not.toContain("data-shape-paste");
-    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain("data-mascot-add-open");
     expect(html).not.toContain("data-own-shape");
-    expect(html.match(/data-mascot-add-open=""/g)).toHaveLength(1);
-    expect(html.lastIndexOf("data-mascot-add-open")).toBeGreaterThan(html.lastIndexOf("data-character-shape="));
     expect(html).toMatch(/data-character-shape="star"[^>]*aria-pressed="true"/);
-    // its small panel: the import (a field for the definition, a file), and no Generate while no model is wired to it
-    const open = shapeTab({ character: "shape", shape: "star" }, "add");
+    const open = shapeTab({ character: "shape", shape: "star" }, "upload");
     expect(open).toMatch(/data-mascot-add-import=""[\s\S]*<textarea[\s\S]*data-mascot-import=""/);
     expect(open).toContain('type="file"');
     expect(open).not.toContain("data-mascot-add-generate");
   });
 
-  it("with onGenerate, the plus panel offers Generate; Keep / Retry / Cancel appear only after a valid reply (#5450)", () => {
+  it("with onGenerate, the Generate tab offers Generate; Keep / Retry / Cancel appear only after a valid reply (#5450)", () => {
     const html = renderToStaticMarkup(
       createElement(MascotPicker, {
         bot: { color: "blue" as never, mascotSkin: "none" as never, mascotLook: botMascotLook({ character: "shape", shape: "star" }) },
         onPatch: () => undefined,
-        initialTab: "shapes",
-        initialLayer: "add",
+        initialTab: "generate",
         onGenerate: async () => "",
       }),
     );
@@ -106,8 +99,7 @@ describe("the Shapes tab", () => {
     expect(html).not.toMatch(/data-character-shape="[a-z-]+"[^>]*aria-pressed="true"/);
     // [M-20261125-064] no text in the grid: the name is the tile's accessible name and its tooltip (it was a caption)
     expect(html).toMatch(/data-own-shape=""[^>]*aria-label="Kite, your own shape"[^>]*title="Kite"/);
-    // it sits after the catalog shapes, before the plus
+    // it sits after the catalog shapes
     expect(html.indexOf("data-own-shape")).toBeGreaterThan(html.lastIndexOf("data-character-shape="));
-    expect(html.indexOf("data-own-shape")).toBeLessThan(html.indexOf("data-mascot-add-open"));
   });
 });

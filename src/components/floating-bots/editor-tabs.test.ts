@@ -97,8 +97,8 @@ describe("skin tabs", () => {
   });
 
   it("has English and French names for the rarities, the owl skins and the picker's colours", () => {
-    // [D-20261128-027] six quick colours (was eleven); labels stay in the catalogs
-    for (const key of [...Object.values(SKIN_TIER_LABEL), ...Object.values(OWL_SKIN_LABEL), ...Object.values(QUICK_COLOR_LABEL), "mascotPicker.color.custom", "mascotPicker.color.reset", "mascot.skin.title"]) {
+    // [D-20261130-044] twelve quick colours; labels stay in the catalogs
+    for (const key of [...Object.values(SKIN_TIER_LABEL), ...Object.values(OWL_SKIN_LABEL), ...Object.values(QUICK_COLOR_LABEL), "mascotPicker.color.custom", "mascotPicker.reset", "mascot.skin.title"]) {
       expect(en).toHaveProperty([key]);
       expect(fr).toHaveProperty([key]);
     }
@@ -131,20 +131,19 @@ describe("color palettes", () => {
   });
 
   it("keeps a color of any palette on the bot and shows it on the free colour ring; a quick colour is pressed", () => {
-    // [D-20261128-027] six quick colours, the free colour and the way back; a bot wearing one of the
-    // older colours (including teal, once in the eleven) keeps it and sees it on the ring
+    // [D-20261130-044] twelve quick colours plus the free ring; a bot wearing another named colour keeps it on the ring
     expect(mascotColorGroup("mint")).toBe("pastel");
     expect(mascotColorGroup("navy")).toBe("deep");
     expect(mascotColorGroup("volt")).toBe("neon");
     expect(mascotColorGroup("black")).toBe("neutral");
     expect(mascotColorGroup("chartreuse")).toBe("vivid");
     expect(mascotColorGroup(undefined)).toBe("vivid");
-    for (const color of ["lavender", "mint", "navy", "volt", "black", "teal"] as const) {
+    for (const color of ["lavender", "mint", "navy", "volt", "black", "purple"] as const) {
       const html = render({ color });
       expect(html, color).toMatch(/data-on="" data-mascot-color-custom=""/);
       expect(html.toLowerCase(), color).toContain(`value="${MASCOT_COLOR_HEX[color].toLowerCase()}"`);
       expect(html, color).not.toMatch(/data-mascot-color="[a-z]+"[^>]*aria-pressed="true"/);
-      expect(html.match(/data-mascot-color="/g), color).toHaveLength(6);
+      expect(html.match(/data-mascot-color="/g), color).toHaveLength(12);
     }
     const quick = render({ color: "green" });
     expect(quick).toMatch(/data-mascot-color="green"[^>]*aria-label="Green"[^>]*aria-pressed="true"/);
@@ -232,13 +231,13 @@ describe("Shape grid thumbnails", () => {
   it("preview the current color and skin, still and cheap, on every shape", () => {
     for (const [color, skin] of [["coral", "galaxy"], ["mint", "plain"], ["navy", "neon"]] as const) {
       const html = render({ color, mascotLook: { character: "shape", shape: "cloud", skins: { shape: skin } } });
-      const thumbs = [...html.matchAll(/data-character-shape="([a-z-]+)"[^>]*>(<span[^>]*>)/g)];
+      const thumbs = [...html.matchAll(/data-character-shape="([a-z-]+)"[^>]*>([\s\S]*?)(?=<button |<\/div>)/g)];
       expect(thumbs.map((match) => match[1])).toEqual([...MASCOT_SHAPES]);
-      for (const [, shape, span] of thumbs) {
-        expect(span, shape).toContain(`data-shape="${shape}"`);
-        expect(span).toContain(`data-shape-skin="${skin}"`);
-        expect(span).toContain('data-fx="static"');
-        expect(span).not.toContain("skin-fx-live");
+      for (const [, shape, cell] of thumbs) {
+        expect(cell, shape).toContain(`data-shape="${shape}"`);
+        expect(cell).toContain(`data-shape-skin="${skin}"`);
+        expect(cell).toContain('data-fx="static"');
+        expect(cell).not.toContain("skin-fx-live");
       }
     }
     // the body is the bot's own colour, one flat fill: each tile is the engine's still in it (#4145)

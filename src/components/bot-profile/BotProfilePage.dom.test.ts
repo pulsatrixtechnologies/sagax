@@ -532,10 +532,12 @@ describe("bot profile page: General cards in place (#3398)", () => {
     expect(panel2, "the picker's panel").not.toBeNull();
     expect(panel2!.getAttribute("role")).toBe("dialog");
     expect(panel2!.getAttribute("aria-label")).toBe(t("botProfile.tab.appearance"));
-    // the picker in place of the old tab's editor: its two tabs, its grid, its colours; [M-20261125-064] no Reset
-    expect(panel2!.querySelectorAll("[data-mascot-picker-tab]").length, "two tabs").toBe(2);
+    // the picker in place of the old tab's editor: Bot / Characters / Generate / Upload, its grid, its colours, Reset [D-20261130-044]
+    expect(panel2!.querySelectorAll("[data-mascot-picker-tab]").length, "four tabs with Generate wired").toBe(4);
+    expect([...panel2!.querySelectorAll("[data-mascot-picker-tab]")].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
     expect(panel2!.querySelector("[data-mascot-cell]"), "the grid").not.toBeNull();
     expect(panel2!.querySelector("[data-mascot-picker-colors]"), "the colours").not.toBeNull();
+    expect(panel2!.querySelector("[data-mascot-picker-reset]"), "Reset").not.toBeNull();
     expect(document.querySelector("[data-appearance-pane], [data-appearance-reset]"), "nothing of the old editor").toBeNull();
     expect(panel2!.contains(document.activeElement) || document.activeElement === document.body, "focus in the panel").toBe(true);
     await act(async () => { panel2!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });

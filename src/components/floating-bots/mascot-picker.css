@@ -10,38 +10,44 @@
   --mp-ring: transparent;
 }
 
-/* Four per row [D-20261128-027]; each cell is the hit target, the drawing takes most of it. */
+/* Five per row, last row centred [D-20261130-044]; each cell is the hit target. */
+.mp-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 .mp-cell {
   display: grid;
   place-items: center;
-  width: 100%;
+  width: 20%;
   aspect-ratio: 1;
-  border-radius: 16px;
+  border-radius: 14px;
   outline: none;
   transition: background-color 120ms ease;
 }
 .mp-cell:hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 .mp-cell[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--color-ink) 9%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-ink) 22%, transparent);
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-ink) 28%, transparent);
 }
 .mp-cell:focus-visible { box-shadow: inset 0 0 0 2px var(--color-accent); }
 .mp-cell[aria-disabled="true"] { cursor: default; }
 
-/* The circled "+" at the end of the shapes. */
-.mp-plus {
+/* Slight playful tilt on each tile; the worn one sits straighter. */
+.mp-tilt {
   display: grid;
   place-items: center;
-  width: 50%;
-  aspect-ratio: 1;
-  border-radius: 999px;
-  border: 1.5px solid color-mix(in srgb, var(--color-ink) 22%, transparent);
-  color: var(--color-ink-tertiary);
-  transition: color 120ms ease, border-color 120ms ease;
+  transform: rotate(var(--mp-tilt, -3deg));
+  transition: transform 160ms ease;
 }
-.mp-cell:hover .mp-plus, .mp-cell[aria-expanded="true"] .mp-plus {
-  color: var(--color-ink);
-  border-color: color-mix(in srgb, var(--color-ink) 40%, transparent);
+.mp-cell:nth-child(5n + 1) { --mp-tilt: -4deg; }
+.mp-cell:nth-child(5n + 2) { --mp-tilt: 3deg; }
+.mp-cell:nth-child(5n + 3) { --mp-tilt: -2deg; }
+.mp-cell:nth-child(5n + 4) { --mp-tilt: 4deg; }
+.mp-cell:nth-child(5n + 5) { --mp-tilt: -3deg; }
+.mp-cell[aria-pressed="true"] .mp-tilt { --mp-tilt: 0deg; }
+@media (prefers-reduced-motion: reduce) {
+  .mp-tilt { transform: none; }
 }
 
 /* A colour: the same ring as a chosen cell, faint on hover. */
@@ -94,18 +100,7 @@
   cursor: pointer;
 }
 
-/* Back to the colour the panel opened on: a swatch-sized ring with the rotate icon. */
-.mp-swatch-reset {
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: var(--color-ink-secondary);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 22%, transparent);
-}
-.mp-swatch-reset:hover:not(:disabled) { color: var(--color-ink); background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
-.mp-swatch-reset:disabled { opacity: 0.35; cursor: default; }
-
-/* The icon pills: the mood as eyes; materials are labeled text [D-20261128-027]. */
+/* The icon pills: the mood as eyes; materials are labeled text [D-20261130-044]. */
 .mp-pill {
   display: flex;
   gap: 2px;

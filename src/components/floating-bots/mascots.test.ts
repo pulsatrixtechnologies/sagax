@@ -188,7 +188,7 @@ describe("the mascot picker's grid, skins and colours", () => {
   // expectation about the old screen says what the mock-up asks, with the id beside it; the others are kept.
   const draw = (mascotLook: Parameters<typeof botMascotLook>[0], mascotSkin: string, extra: object) =>
     renderToStaticMarkup(createElement(MascotPicker, { bot: { color: "blue", mascotSkin: mascotSkin as never, mascotLook: botMascotLook(mascotLook) }, onPatch: () => undefined, ...extra }));
-  /** The picker with each of its two tabs open in turn, then with its skins list open: all it can show. */
+  /** The picker with each tab open in turn, then with its skins list open: all it can show. Generate/Upload are forms (no colour row). */
   const render = (mascotLook?: Parameters<typeof botMascotLook>[0], mascotSkin = "none") =>
     [...PICKER_TABS.map((initialTab) => draw(mascotLook, mascotSkin, { initialTab })), draw(mascotLook, mascotSkin, { initialLayer: "skins" })].join("");
   /** The tab the picker opens on by itself. */
@@ -205,7 +205,7 @@ describe("the mascot picker's grid, skins and colours", () => {
     for (const id of ["owl", "crab", "trombi"]) expect(html).toContain(`data-character-option="${id}"`);
     // [D-20261125-030] Shapes is a tab of its own, no longer a tile among the characters
     expect(html).not.toContain('data-character-option="shape"');
-    expect(html).toContain('data-mascot-picker-tab="shapes"');
+    expect(html).toContain('data-mascot-picker-tab="bot"');
     expect(html).toContain('data-mascot-picker-character="owl"');
     // [D-20261125-029] the skins are one list, every rarity at once (it opened on the current one's rarity, one tab each)
     for (const skin of ["none", "snowy", "barn", "carbon", "frost"]) expect(html).toContain(`data-skin-option="${skin}"`);
@@ -256,7 +256,9 @@ describe("the mascot picker's grid, skins and colours", () => {
     setGrokAccountLinked(false);
     enforce(["character:shape"]);
     expect(shapesLocked(render(undefined))).toBe(false);
-    expect(render(undefined)).toContain("data-mascot-add-open");
+    // [D-20261130-044] Upload is a tab of its own: no "+" that opens an add panel
+    expect(render(undefined)).not.toContain("data-mascot-add-open");
+    expect(render(undefined)).toContain('data-mascot-picker-tab="upload"');
     // an earned skin brings its character: the crab, worn in Pearl
     enforce(["skin:crab:pearl"]);
     expect(lockedIds(render(undefined))).not.toContain("crab");
@@ -289,7 +291,8 @@ describe("the mascot picker's grid, skins and colours", () => {
     expect(html).toMatch(/data-skin-tier-group="common"[\s\S]*?data-skin-option="([a-z-]+)"/);
     expect(/data-skin-option="([a-z-]+)"/.exec(html)?.[1]).toBe("plain");
     expect(html).toContain("data-mascot-picker-colors");
-    expect(html.match(/data-mascot-color="/g)).toHaveLength(6 * 3);
+    // twelve swatches whenever a grid shows: bot, characters, generate (falls back to bot without onGenerate), skins layer; Upload is a form [D-20261130-044]
+    expect(html.match(/data-mascot-color="/g)).toHaveLength(12 * 4);
   });
 
   it("offers Trombi his skins only, no colors", () => {

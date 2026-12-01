@@ -1,22 +1,19 @@
-// The mascot picker (#5369, layout [D-20261128-027]): how a bot's look is
-// chosen. It is a small panel that opens right under the bot's mascot
-// (MascotPickerPopover): no window and no preview of its own, the real mascot
-// above it changes live.
+// The mascot picker (#5369, layout [D-20261130-044]/[D-20261130-045]): how a
+// bot's look is chosen. It is a small panel that opens right under the bot's
+// mascot (MascotPickerPopover): no window and no preview of its own, the real
+// mascot above it changes live.
 //
-//   A title (Appearance) with a close (x), then two pill tabs (Shapes and
-//   Characters) and a gear at the right (eyes follow the pointer; motion).
-//   A grid of mascots, four to a row and larger, in the bot's colour and
-//   material; the one the bot wears is outlined. Shapes ends with a person's
-//   own shape and a circled "+", which opens Generate and Import.
-//   A labeled material row (Flat, Fluffy, Glass, Skins) and the mood pill;
-//   Skins opens the sheet. A control the character does not take is absent.
-//   The colour row: six quick colours, the free colour ring and the arrow
-//   back. A round Use button closes the panel (every pick already saves).
+//   Text tabs in a soft pill: Bot, Characters, Generate (when wired), Upload;
+//   Reset at the far right restores the look the panel opened on. No title,
+//   no close, no Use: a click applies at once. Bot keeps Sagax's Flat /
+//   Fluffy / Glass / Skins row and the eyes (mood) toggle. A grid of five
+//   tiles per row, drawn in the bot's colour, slightly tilted; the worn one
+//   outlined. Two rows of six colour swatches plus the free colour ring.
 //
 // Every pick saves at once. The rules (what shows, what a pick saves) are in
 // mascot-picker.ts.
 import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Check, Lock, Plus, RotateCcw, Settings, Upload, X } from "lucide-react";
+import { Check, Lock, Settings, Upload } from "lucide-react";
 import { characterLock, lockHint, reportAchievement, skinLock, useUnlocks, type LockInfo } from "@/lib/achievements";
 import "@/components/achievements/achievements.css";
 import { cn } from "@/lib/cn";
@@ -24,6 +21,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { MAUS_COLORS, type MausColor } from "@/lib/mascot";
 import { relativeLuminance } from "../../../shared/mascot-colors";
+import type { BotAvatarCrop } from "../../../shared/bot-avatar";
 import { MASCOT_SKIN_IDS, OWL_SKIN_TIER, botMascotSkin, type MascotSkinId } from "../../../shared/mascot-skins";
 import { completeMascotLook, engineLookOf, SHAPE_MOTIONS, withEngineLook, type MascotCharacter, type MascotLook, type MascotShape, type ShapeMaterial, type ShapeMoodSetting, type ShapeMotion, type SkinTier } from "../../../shared/mascot-look";
 import { parseEngineAvatar, type EngineAvatarDef, type EngineAvatarReason } from "../../../shared/engine-avatar-def";
@@ -41,24 +39,23 @@ import "@/components/skin-fx/skin-fx.css";
 import { skinTierTabs } from "./editor-tabs";
 import { CHARACTER_LABEL, OWL_SKIN_LABEL, SHAPE_LABEL, SKIN_TIER_LABEL } from "./mascot-look-labels";
 import { MASCOTS, SHAPE_CHOICES, type CompleteLook } from "./mascots";
-import { bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, pastedShapeLook, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
+import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, pastedShapeLook, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
 import { CHARACTER_SKINS, skinPreview } from "./skin-catalog";
-import { wardrobeStep } from "./wardrobe";
-import "./mascot-picker.css";
+import { wardrobeStep } from "./wardrobe";import "./mascot-picker.css";
 
-/** A small panel of the picker open over it: the skins list, the gear's settings, the "+" panel. */
-export type PickerLayer = "skins" | "gear" | "add";
+/** A small panel of the picker open over it: the skins list or the gear's settings. */
+export type PickerLayer = "skins" | "gear";
 
 export interface MascotPickerProps {
-  bot: { id?: string; name?: string; color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null };
+  bot: { id?: string; name?: string; color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null; avatarCrop?: BotAvatarCrop | null };
   disabled?: boolean;
   onPatch: (patch: PickerPatch) => void;
   /**
    * Asks a model of the app for a shape from a description and answers its
-   * reply (the definition's JSON). Without it the "+" panel offers the import alone.
+   * reply (the definition's JSON). Without it the Generate tab is hidden.
    */
   onGenerate?: (description: string) => Promise<string>;
-  /** Closes the popover: the title's (x) and the round Use button [D-20261128-027]. */
+  /** Closes the popover (Escape / outside). Kept for the host; the chrome no longer shows Use or a close control [D-20261130-045]. */
   onClose?: () => void;
   /** The tab it opens on (the one the bot's character sits under unless told; a gallery or a test opens another). */
   initialTab?: PickerTab;
@@ -81,17 +78,25 @@ export function setGridLiveForMeasure(mode: "all" | "hover") {
 }
 
 const PICKER_TAB_LABEL = {
-  shapes: "mascotPicker.tab.shapes",
+  bot: "mascotPicker.tab.bot",
   characters: "mascotPicker.tab.characters",
+  generate: "mascotPicker.tab.generate",
+  upload: "mascotPicker.tab.upload",
 } satisfies Record<PickerTab, LocaleKey>;
 
 export const QUICK_COLOR_LABEL = {
   white: "mascotPicker.color.white",
+  brown: "mascotPicker.color.brown",
   red: "mascotPicker.color.red",
   orange: "mascotPicker.color.orange",
+  amber: "mascotPicker.color.amber",
+  yellow: "mascotPicker.color.yellow",
   green: "mascotPicker.color.green",
+  teal: "mascotPicker.color.teal",
   blue: "mascotPicker.color.blue",
-  purple: "mascotPicker.color.purple",
+  violet: "mascotPicker.color.violet",
+  pink: "mascotPicker.color.pink",
+  grey: "mascotPicker.color.grey",
 } satisfies Record<(typeof QUICK_COLORS)[number], LocaleKey>;
 
 const MATERIAL_LABEL = {
@@ -307,26 +312,26 @@ const button = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full
 const primary = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium leading-4 text-app outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
 
 /**
- * The "+" panel: the two ways to add a shape of one's own, after the
- * upstream picker's Generate and Import screens, without their tabs.
- * Generate asks a model of the app (through `onGenerate`, the bot's Auto
- * model) and shows an in-panel preview: Keep, Retry or Cancel
- * [D-20261127-005]. During a preview the add panel shows only that card;
- * Cancel or Keep brings Generate and Import back [M-20261127-191]. Import
- * takes a definition's JSON, pasted, typed or dropped as a file. Either way
- * the engine checks the definition (the same parseEngineAvatar path) before
- * it becomes the bot's shape.
+ * Generate and Upload tabs [D-20261130-044]: the two ways to add a shape of
+ * one's own, each on its own tab (the reference layout). Generate asks a
+ * model of the app (through `onGenerate`) and shows an in-panel preview:
+ * Keep, Retry or Cancel [D-20261127-005]. Upload takes a definition's JSON,
+ * pasted, typed or dropped as a file. Either way the engine checks the
+ * definition before it becomes the bot's shape.
  */
 function AddShapePanel({
   onAdd,
   onGenerate,
   disabled,
   preview,
+  mode,
 }: {
   onAdd: (text: string) => EngineAvatarReason[] | null;
   onGenerate?: (description: string) => Promise<string>;
   disabled?: boolean;
   preview: { color: string; shape: MascotShape; skin: string; material: ShapeMaterial; mood: ShapeMoodSetting; eyeColor?: string; depth?: number; motion: ShapeMotion };
+  /** Which tab is showing this panel. */
+  mode: "generate" | "upload";
 }) {
   const [description, setDescription] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -407,11 +412,11 @@ function AddShapePanel({
     void readFile(event.dataTransfer.files[0]);
   };
 
-  // During a preview the add panel shows only Keep / Retry / Cancel: Import
-  // and Generate stay out of the way until Cancel or Keep [M-20261127-191].
-  if (draft) {
+  // During a preview the Generate tab shows only Keep / Retry / Cancel
+  // [M-20261127-191].
+  if (draft && mode === "generate") {
     return (
-      <div className="flex w-[340px] max-w-[calc(100vw-32px)] flex-col gap-3 p-3" data-mascot-add="">
+      <div className="flex w-full flex-col gap-3 px-3 py-3" data-mascot-add="" data-mascot-add-mode="generate">
         <div className="flex flex-col items-center gap-2" data-mascot-generate-preview="">
           <ShapeMascot
             shape={preview.shape}
@@ -436,16 +441,16 @@ function AddShapePanel({
     );
   }
 
-  return (
-    <div className="flex w-[340px] max-w-[calc(100vw-32px)] flex-col gap-3 p-3" data-mascot-add="">
-      {onGenerate && (
+  if (mode === "generate") {
+    return (
+      <div className="flex w-full flex-col gap-3 px-3 py-3" data-mascot-add="" data-mascot-add-mode="generate">
         <section className="flex flex-col gap-2" data-mascot-add-generate="">
           <textarea
             className={cn(field, "resize-none")}
-            rows={2}
+            rows={3}
             maxLength={400}
             value={description}
-            disabled={disabled || generating}
+            disabled={disabled || generating || !onGenerate}
             aria-label={t("mascotPicker.add.describe")}
             placeholder={t("mascotPicker.add.describe")}
             onChange={(event) => { setDescription(event.target.value); setGenerateFailed(false); setGenerateReasons(null); }}
@@ -453,7 +458,7 @@ function AddShapePanel({
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void generate(); }
             }}
           />
-          <button type="button" className={cn(primary, "w-full")} disabled={disabled || generating || !description.trim()} aria-busy={generating} data-mascot-generate="" onClick={() => void generate()}>
+          <button type="button" className={cn(primary, "w-full")} disabled={disabled || generating || !onGenerate || !description.trim()} aria-busy={generating} data-mascot-generate="" onClick={() => void generate()}>
             {generating ? t("mascotPicker.add.generating") : t("mascotPicker.add.generate")}
           </button>
           {generateFailed && <p role="alert" className="m-0 text-[12px] leading-4 text-danger" data-mascot-generate-failed="">{t("mascotPicker.add.generateFailed")}</p>}
@@ -462,9 +467,13 @@ function AddShapePanel({
               {generateReasons.map((reason) => <li key={reason} data-reason={reason}>{t(PASTE_REASON_LABEL[reason])}</li>)}
             </ul>
           )}
-          <div className="menu-divider mt-1 h-px w-full" aria-hidden="true" />
         </section>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-full flex-col gap-3 px-3 py-3" data-mascot-add="" data-mascot-add-mode="upload">
       <section className="flex flex-col gap-2" data-mascot-add-import="">
         <p id={`${ids}-lead`} className="m-0 text-[12px] leading-[18px] text-ink-secondary">{t("mascotPicker.add.importLead")}</p>
         <div className="relative" onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
@@ -572,7 +581,7 @@ function SkinsList({ character, look, color, owlSkin, unlocks, disabled, onPick 
 
 /* ------------------------------------------------------------- the picker */
 
-export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGenerate, onClose, initialTab, initialLayer, live = gridLive }: MascotPickerProps) {
+export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGenerate, onClose: _onClose, initialTab, initialLayer, live = gridLive }: MascotPickerProps) {
   const look = completeMascotLook(bot.mascotLook);
   const settings = engineLookOf(look);
   const owlSkin = botMascotSkin(bot.mascotSkin);
@@ -582,24 +591,27 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
   const color = pickerColor(bot);
   const body = bodyColorOf(bot);
   const systemReduced = useReducedMotion();
+  const tabs = pickerTabs({ generate: Boolean(onGenerate) });
 
   const onPatch = (patch: PickerPatch) => {
     savePatch(patch);
     reportAchievement("bot.customized", { key: patch.mascotLook?.character ?? character });
   };
 
-  const [tab, setTab] = useState<PickerTab>(initialTab ?? tabOf(character));
-  const [layer, setLayer] = useState<PickerLayer | null>(initialLayer ?? null);
+  const [tab, setTab] = useState<PickerTab>(() => {
+    const want = initialTab ?? tabOf(character);
+    return (tabs as readonly string[]).includes(want) ? want : tabOf(character);
+  });
+  const [layer, setLayer] = useState<PickerLayer | null>(initialLayer === "skins" || initialLayer === "gear" ? initialLayer : null);
   const [hovered, setHovered] = useState<string | null>(null);
-  // the colour the panel opened on: where the back arrow returns
-  const opened = useRef({ color: bot.color as string, bodyColor: settings.bodyColor });
-  const changed = bot.color !== opened.current.color || settings.bodyColor !== opened.current.bodyColor;
+  // the look the panel opened on: Reset puts it back whole [D-20261130-045]
+  const opened = useRef(appearanceSnapshot(bot));
+  const changed = appearanceChanged(bot, opened.current);
 
   const gearRef = useRef<HTMLButtonElement>(null);
   const skinsRef = useRef<HTMLButtonElement>(null);
-  const addRef = useRef<HTMLButtonElement>(null);
   const layerRef = useRef<HTMLElement>(null);
-  const anchorOf = { gear: gearRef, skins: skinsRef, add: addRef } satisfies Record<PickerLayer, RefObject<HTMLButtonElement | null>>;
+  const anchorOf = { gear: gearRef, skins: skinsRef } satisfies Record<PickerLayer, RefObject<HTMLButtonElement | null>>;
   useLayerDismiss(layer !== null, [layerRef, layer ? anchorOf[layer] : layerRef], () => setLayer(null));
   const toggle = (next: PickerLayer) => setLayer((now) => (now === next ? null : next));
   const wearsShape = character === "shape";
@@ -607,9 +619,13 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
   const shapesLock: LockInfo = wearsShape ? { locked: false } : characterLock(unlocks, "shape");
   // a layer whose trigger is gone (another tab, another character) closes with it
   useEffect(() => {
-    if (layer === "add" && (tab !== "shapes" || shapesLock.locked)) setLayer(null);
     if (layer === "gear" && !controls.gear) setLayer(null);
-  }, [layer, tab, controls.gear, shapesLock.locked]);
+    if (layer === "skins" && (tab === "generate" || tab === "upload")) setLayer(null);
+  }, [layer, tab, controls.gear]);
+  // a tab that disappeared (Generate unplugged) falls back to Bot
+  useEffect(() => {
+    if (!(tabs as readonly string[]).includes(tab)) setTab(tabOf(character));
+  }, [tabs, tab, character]);
 
   // a person's own shape (imported, generated, or an earlier drawing that is no catalog shape) is a tile of its own
   const ownShape = look.avatarDef && !bakedShapeFor(look.shape, look.avatarDef) ? look.avatarDef : null;
@@ -667,7 +683,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     const added = pastedShapeLook(look, text);
     if (!added.ok) return added.reasons;
     onPatch({ mascotLook: added.mascotLook });
-    setLayer(null);
+    setTab("bot");
     return null;
   };
 
@@ -694,40 +710,38 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     ? t(systemReduced ? "mascotPicker.motion.hint.systemReduced" : "mascotPicker.motion.hint.systemFull")
     : t(settings.motion === "reduced" ? "mascotPicker.motion.hint.reduced" : "mascotPicker.motion.hint.full");
 
+  const showGrid = tab === "bot" || tab === "characters";
+  const addPreview = {
+    color: body,
+    shape: look.shape,
+    skin: look.skins.shape,
+    material: settings.material,
+    mood: settings.mood,
+    eyeColor: settings.eyeColor ?? undefined,
+    depth: settings.depth ?? undefined,
+    motion: settings.motion,
+  };
+
   return (
     // min-h-0: when the popover's height is capped by the window, the grid
-    // shrinks and scrolls; title, materials, colours and Use stay visible [D-20261128-027].
-    <div className="mascot-picker flex min-h-0 w-[360px] max-w-[calc(100vw-16px)] flex-1 flex-col overflow-hidden" data-mascot-picker="" data-mascot-picker-character={character}>
-      {/* title + close [D-20261128-027] */}
-      <div className="flex shrink-0 items-center gap-2 px-3 pb-1 pt-2.5" data-mascot-picker-chrome="title">
-        <span data-mascot-picker-title="" className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 text-ink">{t("botProfile.tab.appearance")}</span>
-        {onClose && (
-          <button
-            type="button"
-            data-mascot-picker-close=""
-            aria-label={t("common.close")}
-            title={t("common.close")}
-            onClick={onClose}
-            className="grid size-8 shrink-0 place-items-center rounded-full text-ink-secondary outline-none transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <X size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      {/* the tabs, and the gear at their right */}
-      <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-2" data-mascot-picker-chrome="tabs">
+    // shrinks and scrolls; tabs, materials and colours stay visible [D-20261130-044].
+    // 400px (= PICKER_PANEL_WIDTH): four tabs + Reset fit on one line in English and French when Generate is present.
+    <div className="mascot-picker flex min-h-0 w-[400px] max-w-[calc(100vw-16px)] flex-1 flex-col overflow-hidden" data-mascot-picker="" data-mascot-picker-character={character}>
+      {/* tabs + gear + Reset on ONE row [D-20261130-044]/[D-20261130-045]: no title, no close */}
+      <div className="flex shrink-0 flex-nowrap items-center gap-0.5 px-2 pb-1.5 pt-2.5" data-mascot-picker-chrome="tabs">
         <PillTabs
-          tabs={PICKER_TABS}
+          tabs={tabs}
           tab={tab}
           onTab={setTab}
           idPrefix="mascot-picker"
           ariaLabel={t("appearance.tabs")}
           data-mascot-picker-tabs=""
+          className="min-w-0 flex-1 flex-nowrap"
           tabAttributes={(id) => ({ "data-mascot-picker-tab": id })}
-          tabClassName={() => "px-3 py-1.5 text-[14px]"}
+          tabClassName={() => "px-1.5 py-1 text-[13px]"}
           label={(id) => t(PICKER_TAB_LABEL[id])}
         />
-        {controls.gear && (
+        {controls.gear && showGrid && (
           <button
             ref={gearRef}
             type="button"
@@ -737,150 +751,154 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
             aria-expanded={layer === "gear"}
             data-mascot-picker-gear=""
             onClick={() => toggle("gear")}
-            className={cn("grid size-8 shrink-0 place-items-center rounded-full text-ink-secondary outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent", layer === "gear" && "bg-ink/[0.1] text-ink")}
+            className={cn("grid size-7 shrink-0 place-items-center rounded-full text-ink-secondary outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent", layer === "gear" && "bg-ink/[0.1] text-ink")}
           >
-            <Settings size={17} strokeWidth={1.8} aria-hidden="true" />
+            <Settings size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
         )}
-      </div>
-      <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
-
-      {/* the grid: only it scrolls; four larger tiles per row [D-20261128-027] */}
-      <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="min-h-0 max-h-[300px] flex-1 overflow-y-auto px-3 py-2.5">
-        <div className="grid grid-cols-4">
-          {tab === "shapes" && SHAPE_CHOICES.map((shape) => {
-            const on = wearsShape && !ownShape && look.shape === shape;
-            const name = t(SHAPE_LABEL[shape]);
-            return (
-              <button key={shape} type="button" className="mp-cell relative" data-mascot-cell="" data-character-shape={shape} aria-pressed={on} {...shapeCell(name)} disabled={disabled} onKeyDown={onCellKey} onClick={() => { if (!shapesLock.locked) onPatch(shapePatch(look, shape, bot.color)); }} {...hover(shape)}>
-                {shapesLock.locked ? <span className="grid place-items-center opacity-60 grayscale">{shapeThumb(shape, shape)}</span> : shapeThumb(shape, shape)}
-                {shapesLock.locked && <LockBadge lock={shapesLock} />}
-              </button>
-            );
-          })}
-          {tab === "shapes" && ownShape && (
-            <button type="button" className="mp-cell relative" data-mascot-cell="" data-own-shape="" aria-pressed={wearsShape} {...shapeCell(t("appearance.shape.ownNamed", { name: ownShapeName }))} title={shapesLock.locked ? `${ownShapeName}. ${shapesHint}` : ownShapeName} disabled={disabled} onKeyDown={onCellKey} onClick={() => { if (!wearsShape && !shapesLock.locked) onPatch(characterPatch(look, "shape")); }} {...hover("own")}>
-              {shapesLock.locked ? <span className="grid place-items-center opacity-60 grayscale">{shapeThumb("own", look.shape, ownShape)}</span> : shapeThumb("own", look.shape, ownShape)}
-              {shapesLock.locked && <LockBadge lock={shapesLock} />}
-            </button>
-          )}
-          {tab === "shapes" && !shapesLock.locked && (
-            <button ref={addRef} type="button" className="mp-cell" data-mascot-cell="" data-mascot-add-open="" aria-label={t("mascotPicker.add.title")} title={layer === "add" ? undefined : t("mascotPicker.add.title")} aria-haspopup="dialog" aria-expanded={layer === "add"} disabled={disabled} onKeyDown={onCellKey} onClick={() => toggle("add")}>
-              <span className="mp-plus"><Plus size={20} strokeWidth={1.8} aria-hidden="true" /></span>
-            </button>
-          )}
-          {tab === "characters" && characters.map((option) => {
-            const on = character === option.id;
-            const lock: LockInfo = on ? { locked: false } : characterLock(unlocks, option.id);
-            const name = t(CHARACTER_LABEL[option.id]);
-            const hint = lock.locked ? lockHint(lock) : "";
-            const fit = thumbFit(option.id);
-            return (
-              <button
-                key={option.id}
-                type="button"
-                className="mp-cell relative"
-                data-mascot-cell=""
-                data-character-option={option.id}
-                data-locked={lock.locked ? "" : undefined}
-                data-unlock-achievement={lock.locked ? lock.achievement?.id : undefined}
-                aria-pressed={on}
-                aria-disabled={lock.locked || undefined}
-                aria-label={lock.locked ? t("appearance.tile.locked", { name, hint }) : name}
-                title={lock.locked ? `${name}. ${hint}` : name}
-                disabled={disabled}
-                onKeyDown={onCellKey}
-                onClick={() => { if (!lock.locked && !on) onPatch(characterPatch(look, option.id)); }}
-              >
-                {/* the one size rule (M-20261129-041): the character's silhouette is the shape tiles' silhouette */}
-                <span className={cn("relative block overflow-hidden", lock.locked && "opacity-60 grayscale")} style={{ width: THUMB, height: THUMB }} aria-hidden="true">
-                  <span className="absolute block" data-mascot-fit="" style={{ left: fit.left, top: fit.top, width: fit.drawn, height: fit.drawn }}>
-                    <option.Thumb color={option.paint.colors ? body : bot.color} skin={owlSkin} look={{ ...look, character: option.id }} size={fit.drawn} />
-                  </span>
-                </span>
-                {lock.locked && <LockBadge lock={lock} />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* the pills: labeled materials + Skins [D-20261128-027]; mood stays as icons */}
-      <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2" data-mascot-picker-pills="" data-mascot-picker-chrome="materials">
-        <IconPill
-          label={t("appearance.tab.material")}
-          data="data-mascot-material"
-          value={controls.materials.length ? settings.material : null}
-          disabled={disabled}
-          labeled
-          options={controls.materials.map((material) => ({ value: material, label: t(MATERIAL_LABEL[material]), icon: <FaceGlyph material={material} /> }))}
-          onPick={(material) => onPatch(materialPatch(look, material))}
-          extra={skinsSegment}
-        />
-        {controls.mood && (
-          <IconPill
-            label={t("appearance.mood.title")}
-            data="data-mascot-mood"
-            value={settings.mood}
-            disabled={disabled}
-            options={(["neutral", "happy"] as const).map((mood) => ({ value: mood, label: t(MOOD_LABEL[mood]), icon: <EyesGlyph mood={mood} /> }))}
-            onPick={(mood) => onPatch({ mascotLook: withEngineLook(look, { mood }) as MascotLook })}
-          />
-        )}
-      </div>
-
-      {/* the colours: six quick ones, the free colour, the way back [D-20261128-027] */}
-      {controls.colors && (
-        <>
-          <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-2 px-3 pb-2 pt-3" role="group" aria-label={t("mascotPicker.color.group", { name: bot.name ?? "" })} data-mascot-picker-colors="" data-mascot-picker-chrome="colors" style={{ "--mp-rainbow": RAINBOW } as CSSProperties}>
-            {QUICK_COLORS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                className="mp-swatch"
-                style={{ "--mp-swatch": MAUS_COLORS[name] } as CSSProperties}
-                data-mascot-color={name}
-                data-edge={relativeLuminance(MAUS_COLORS[name]) > 0.8 || relativeLuminance(MAUS_COLORS[name]) < 0.035 ? "" : undefined}
-                aria-label={t(QUICK_COLOR_LABEL[name])}
-                title={t(QUICK_COLOR_LABEL[name])}
-                aria-pressed={color.quick === name}
-                disabled={disabled}
-                onClick={() => onPatch(colorPatch(look, name))}
-              />
-            ))}
-            {/* any colour: the system picker, the mascot following it as it moves */}
-            <label className="mp-swatch mp-swatch-custom" data-on={color.custom ? "" : undefined} data-mascot-color-custom="" style={color.custom ? ({ "--mp-swatch": color.hex } as CSSProperties) : undefined} title={color.custom ? t("mascotPicker.color.customNamed", { color: color.hex }) : t("mascotPicker.color.custom")}>
-              <input type="color" aria-label={t("mascotPicker.color.custom")} value={color.hex} disabled={disabled} onChange={(event) => onPatch(colorPatch(look, event.target.value))} />
-            </label>
-            <button
-              type="button"
-              className="mp-swatch mp-swatch-reset"
-              data-mascot-color-reset=""
-              aria-label={t("mascotPicker.color.reset")}
-              title={changed ? t("mascotPicker.color.reset") : undefined}
-              disabled={disabled || !changed}
-              onClick={() => onPatch(colorPatch(look, opened.current))}
-            >
-              <RotateCcw size={14} strokeWidth={1.9} aria-hidden="true" />
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Use closes the popover; picks already saved live [D-20261128-027] */}
-      <div className="flex shrink-0 justify-center px-3 pb-3.5 pt-1" data-mascot-picker-chrome="use">
         <button
           type="button"
-          data-mascot-picker-use=""
-          disabled={disabled || !onClose}
-          onClick={() => onClose?.()}
-          className="inline-flex h-9 min-w-[7.5rem] items-center justify-center rounded-full bg-ink px-5 text-[13px] font-medium leading-4 text-app outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+          data-mascot-picker-reset=""
+          aria-label={t("mascotPicker.reset")}
+          title={changed ? t("mascotPicker.reset") : undefined}
+          disabled={disabled || !changed}
+          onClick={() => onPatch(resetPatch(opened.current))}
+          className="shrink-0 rounded-full px-1.5 py-1 text-[13px] leading-[18px] text-ink-secondary outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
         >
-          {t("mascotPicker.use")}
+          {t("mascotPicker.reset")}
         </button>
       </div>
+
+      {showGrid ? (
+        <>
+          {/* the grid: only it scrolls; five tiles per row, last row centred [D-20261130-044] */}
+          <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="min-h-0 max-h-[300px] flex-1 overflow-y-auto px-2 py-2">
+            <div className="mp-grid">
+              {tab === "bot" && SHAPE_CHOICES.map((shape) => {
+                const on = wearsShape && !ownShape && look.shape === shape;
+                const name = t(SHAPE_LABEL[shape]);
+                return (
+                  <button key={shape} type="button" className="mp-cell relative" data-mascot-cell="" data-character-shape={shape} aria-pressed={on} {...shapeCell(name)} disabled={disabled} onKeyDown={onCellKey} onClick={() => { if (!shapesLock.locked) onPatch(shapePatch(look, shape, bot.color)); }} {...hover(shape)}>
+                    <span className="mp-tilt" aria-hidden="true">
+                      {shapesLock.locked ? <span className="grid place-items-center opacity-60 grayscale">{shapeThumb(shape, shape)}</span> : shapeThumb(shape, shape)}
+                    </span>
+                    {shapesLock.locked && <LockBadge lock={shapesLock} />}
+                  </button>
+                );
+              })}
+              {tab === "bot" && ownShape && (
+                <button type="button" className="mp-cell relative" data-mascot-cell="" data-own-shape="" aria-pressed={wearsShape} {...shapeCell(t("appearance.shape.ownNamed", { name: ownShapeName }))} title={shapesLock.locked ? `${ownShapeName}. ${shapesHint}` : ownShapeName} disabled={disabled} onKeyDown={onCellKey} onClick={() => { if (!wearsShape && !shapesLock.locked) onPatch(characterPatch(look, "shape")); }} {...hover("own")}>
+                  <span className="mp-tilt" aria-hidden="true">
+                    {shapesLock.locked ? <span className="grid place-items-center opacity-60 grayscale">{shapeThumb("own", look.shape, ownShape)}</span> : shapeThumb("own", look.shape, ownShape)}
+                  </span>
+                  {shapesLock.locked && <LockBadge lock={shapesLock} />}
+                </button>
+              )}
+              {tab === "characters" && characters.map((option) => {
+                const on = character === option.id;
+                const lock: LockInfo = on ? { locked: false } : characterLock(unlocks, option.id);
+                const name = t(CHARACTER_LABEL[option.id]);
+                const hint = lock.locked ? lockHint(lock) : "";
+                const fit = thumbFit(option.id);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className="mp-cell relative"
+                    data-mascot-cell=""
+                    data-character-option={option.id}
+                    data-locked={lock.locked ? "" : undefined}
+                    data-unlock-achievement={lock.locked ? lock.achievement?.id : undefined}
+                    aria-pressed={on}
+                    aria-disabled={lock.locked || undefined}
+                    aria-label={lock.locked ? t("appearance.tile.locked", { name, hint }) : name}
+                    title={lock.locked ? `${name}. ${hint}` : name}
+                    disabled={disabled}
+                    onKeyDown={onCellKey}
+                    onClick={() => { if (!lock.locked && !on) onPatch(characterPatch(look, option.id)); }}
+                  >
+                    {/* the one size rule (M-20261129-041): the character's silhouette is the shape tiles' silhouette */}
+                    <span className={cn("mp-tilt relative block overflow-hidden", lock.locked && "opacity-60 grayscale")} style={{ width: THUMB, height: THUMB }} aria-hidden="true">
+                      <span className="absolute block" data-mascot-fit="" style={{ left: fit.left, top: fit.top, width: fit.drawn, height: fit.drawn }}>
+                        <option.Thumb color={option.paint.colors ? body : bot.color} skin={owlSkin} look={{ ...look, character: option.id }} size={fit.drawn} />
+                      </span>
+                    </span>
+                    {lock.locked && <LockBadge lock={lock} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* the pills: labeled materials + Skins; mood (eyes) stays as icons [D-20261130-044] */}
+          <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2" data-mascot-picker-pills="" data-mascot-picker-chrome="materials">
+            <IconPill
+              label={t("appearance.tab.material")}
+              data="data-mascot-material"
+              value={controls.materials.length ? settings.material : null}
+              disabled={disabled}
+              labeled
+              options={controls.materials.map((material) => ({ value: material, label: t(MATERIAL_LABEL[material]), icon: <FaceGlyph material={material} /> }))}
+              onPick={(material) => onPatch(materialPatch(look, material))}
+              extra={skinsSegment}
+            />
+            {controls.mood && (
+              <IconPill
+                label={t("appearance.mood.title")}
+                data="data-mascot-mood"
+                value={settings.mood}
+                disabled={disabled}
+                options={(["neutral", "happy"] as const).map((mood) => ({ value: mood, label: t(MOOD_LABEL[mood]), icon: <EyesGlyph mood={mood} /> }))}
+                onPick={(mood) => onPatch({ mascotLook: withEngineLook(look, { mood }) as MascotLook })}
+              />
+            )}
+          </div>
+
+          {/* twelve quick colours in two rows of six, plus the free colour [D-20261130-044] */}
+          {controls.colors && (
+            <>
+              <div className="menu-divider h-px w-full shrink-0" aria-hidden="true" />
+              <div className="mp-colors flex shrink-0 flex-col items-center gap-2 px-3 pb-3 pt-2.5" role="group" aria-label={t("mascotPicker.color.group", { name: bot.name ?? "" })} data-mascot-picker-colors="" data-mascot-picker-chrome="colors" style={{ "--mp-rainbow": RAINBOW } as CSSProperties}>
+                {[QUICK_COLORS.slice(0, 6), QUICK_COLORS.slice(6)].map((row, rowIndex) => (
+                  <div key={rowIndex} className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2" data-mascot-color-row={rowIndex}>
+                    {row.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="mp-swatch"
+                        style={{ "--mp-swatch": MAUS_COLORS[name] } as CSSProperties}
+                        data-mascot-color={name}
+                        data-edge={relativeLuminance(MAUS_COLORS[name]) > 0.8 || relativeLuminance(MAUS_COLORS[name]) < 0.035 ? "" : undefined}
+                        aria-label={t(QUICK_COLOR_LABEL[name])}
+                        title={t(QUICK_COLOR_LABEL[name])}
+                        aria-pressed={color.quick === name}
+                        disabled={disabled}
+                        onClick={() => onPatch(colorPatch(look, name))}
+                      />
+                    ))}
+                    {rowIndex === 1 && (
+                      <label className="mp-swatch mp-swatch-custom" data-on={color.custom ? "" : undefined} data-mascot-color-custom="" style={color.custom ? ({ "--mp-swatch": color.hex } as CSSProperties) : undefined} title={color.custom ? t("mascotPicker.color.customNamed", { color: color.hex }) : t("mascotPicker.color.custom")}>
+                        <input type="color" aria-label={t("mascotPicker.color.custom")} value={color.hex} disabled={disabled} onChange={(event) => onPatch(colorPatch(look, event.target.value))} />
+                      </label>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <div id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-form={tab} className="min-h-0 flex-1 overflow-y-auto">
+          <AddShapePanel
+            mode={tab === "generate" ? "generate" : "upload"}
+            onAdd={addDefinition}
+            onGenerate={onGenerate}
+            disabled={disabled || shapesLock.locked}
+            preview={addPreview}
+          />
+        </div>
+      )}
 
       {layer === "gear" && controls.gear && (
         <Layer anchorRef={gearRef} popoverRef={layerRef} name="gear" align="end" label={t("mascotPicker.settings")} className="w-[288px] py-1">
@@ -911,25 +929,6 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
       {layer === "skins" && (
         <Layer anchorRef={skinsRef} popoverRef={layerRef} name="skins" label={t("mascot.skin.title")} maxHeight={372}>
           <SkinsList character={character} look={look} color={body} owlSkin={owlSkin} unlocks={unlocks} disabled={disabled} onPick={(skin) => onPatch(skinPatch(look, character, skin))} />
-        </Layer>
-      )}
-      {layer === "add" && tab === "shapes" && !shapesLock.locked && (
-        <Layer anchorRef={addRef} popoverRef={layerRef} name="add" label={t("mascotPicker.add.title")}>
-          <AddShapePanel
-            onAdd={addDefinition}
-            onGenerate={onGenerate}
-            disabled={disabled}
-            preview={{
-              color: body,
-              shape: look.shape,
-              skin: look.skins.shape,
-              material: settings.material,
-              mood: settings.mood,
-              eyeColor: settings.eyeColor ?? undefined,
-              depth: settings.depth ?? undefined,
-              motion: settings.motion,
-            }}
-          />
         </Layer>
       )}
     </div>

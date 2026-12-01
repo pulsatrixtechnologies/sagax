@@ -311,8 +311,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
           <button
               type="button"
               data-bot-panel-gear=""
-              // the bot's page on General, nothing open over it (M-20261119-082): the
-              // mascot's modal opens only from Appearance's row (or the header's mascot)
+              // the bot's page on General (M-20261119-082); the mascot itself opens
+              // the appearance picker under it [D-20261130-046]
               onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
               aria-label={t("botPanel.editPersona")}
               title={t("botPanel.editPersona")}

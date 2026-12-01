@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Headless captures of the mascot picker (#5369): the panel open under the
- * bot page's mascot, its two tabs, the skins list with a padlock, the free
- * colour, the gear's settings and the "+" panel, light and dark, English and
- * French. Also measures what the grid costs: the time the panel takes to
- * open, and the frames a second with every thumbnail live and with only the
- * hovered one live.
+ * Headless captures of the mascot picker (#5369 / #5983): the panel open under
+ * the bot page's mascot, Bot / Characters / Upload tabs, the skins list with a
+ * padlock, the free colour, the gear's settings and the Upload form, light and
+ * dark, English and French. Also measures what the grid costs: the time the
+ * panel takes to open, and the frames a second with every thumbnail live and
+ * with only the hovered one live.
  *
  * Starts its own Vite gallery server on a port of its own (never the app's
  * 5173) and stops it by its exact pid. Chrome runs headless: no window.
@@ -173,17 +173,42 @@ try {
         await each("skins-locked", { shape: "cup", shapeSkin: "plain", locked: "1" }, async (page) => { await page.locator("[data-mascot-skins-open]").click(); await page.waitForSelector("[data-mascot-skins]"); });
         await each("free-color", { shape: "star", bodyColor: "#c2185b", color: "pink" }, async (page) => { await page.locator("[data-mascot-color-custom]").hover(); });
         await each("gear", { shape: "cup", material: "glass" }, async (page) => { await page.locator("[data-mascot-picker-gear]").click(); await page.waitForSelector('[data-mascot-picker-layer="gear"]'); });
-        await each("add", { shape: "cup" }, async (page) => {
-          await page.locator("[data-mascot-picker-grid]").evaluate((box) => { box.scrollTop = box.scrollHeight; });
-          await page.locator("[data-mascot-add-open]").click();
+        await each("upload", { shape: "cup" }, async (page) => {
+          await page.locator('[data-mascot-picker-tab="upload"]').click();
           await page.waitForSelector("[data-mascot-add]");
         });
+      }
+    }
+    // one capture of the popover opened from the right panel's mascot [D-20261130-046]
+    {
+      const skin = skins[1];
+      const lang = "en";
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: skin.label, locale: "en-US" });
+      context.setDefaultTimeout(60_000);
+      const page = await context.newPage();
+      try {
+        await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not in this gallery" }) }));
+        await page.goto(`http://127.0.0.1:${port}/src/gallery/bot-panel-head.html?${new URLSearchParams({ skin: skin.id, lang, character: "shape" })}`, { waitUntil: "networkidle" });
+        await page.waitForSelector("[data-bot-panel-head] [data-avatar-edit]");
+        await page.locator("[data-bot-panel-head] [data-avatar-edit]").click();
+        await page.waitForSelector(`${PANEL} [data-mascot-picker]`);
+        await sleep(900);
+        await mascotsDrawn(page);
+        const file = join(outDir, `right-panel-${skin.label}-${lang}.png`);
+        await page.screenshot({ path: file, animations: "disabled" });
+        report.shots.push(file);
+        console.log("shot", file);
+      } catch (error) {
+        console.error(`right-panel: failed: ${error.message.split("\n")[0]}`);
+        process.exitCode = 1;
+      } finally {
+        await context.close();
       }
     }
   }
   // each view beside the upstream picker's own capture (the study's, dark: the upstream site has no light theme)
   if (!measureOnly && upstreamDir) {
-    const views = [["shapes", "upstream-studio-dark-working-happy-glass.png"], ["shapes-flat", "upstream-studio-dark.png"], ["characters", "upstream-studio-dark.png"], ["skins-locked", "upstream-studio-dark.png"], ["free-color", "upstream-studio-dark.png"], ["gear", "upstream-studio-dark-settings.png"], ["add", "upstream-studio-dark-generate.png"], ["add", "upstream-studio-dark-import.png"]];
+    const views = [["shapes", "upstream-studio-dark-working-happy-glass.png"], ["shapes-flat", "upstream-studio-dark.png"], ["characters", "upstream-studio-dark.png"], ["skins-locked", "upstream-studio-dark.png"], ["free-color", "upstream-studio-dark.png"], ["gear", "upstream-studio-dark-settings.png"], ["upload", "upstream-studio-dark-import.png"]];
     for (const skin of skins) {
       for (const lang of langs) {
         const context = await browser.newContext({ viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 });

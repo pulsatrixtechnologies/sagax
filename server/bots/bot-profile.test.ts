@@ -198,6 +198,18 @@ describe("mascotLook", () => {
       expect(parseBotProfilePatch({ mascotLook } as never, true).ok).toBe(false);
     }
   });
+
+  // Reset of a bot that opened with no stored look must not send null: the
+  // schema is optional (key absent), never nullable [D-20261130-045]. The
+  // picker's resetPatch sends completeMascotLook(null) instead.
+  it("refuses mascotLook null and accepts the complete default look Reset sends", async () => {
+    expect(parseBotProfilePatch({ mascotLook: null } as never, true).ok).toBe(false);
+    expect(parseBotProfilePatch({ mascotSkin: "none", mascotLook: null } as never, true).ok).toBe(false);
+    const { completeMascotLook } = await import("../../shared/mascot-look.ts");
+    const look = completeMascotLook(null);
+    const result = parseBotProfilePatch({ mascotSkin: "none", mascotLook: look, avatarCrop: "mascot" } as never, true);
+    expect(result).toEqual({ ok: true, patch: { mascotSkin: "none", mascotLook: look, avatarCrop: "mascot" } });
+  });
 });
 
 describe("parseBotProfilePatch voice chat (#2125)", () => {

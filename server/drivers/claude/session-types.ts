@@ -225,6 +225,15 @@ export type ClaudeSession = {
     steps?: RenewalStep[];
     /** The turn's latest reply text, for the same note. */
     lastText?: string;
+    /** #5910: the CLI emitted compact_boundary during this turn. */
+    sawCompaction?: boolean;
+    /** #5910: after compaction, hold text_delta until the full assistant
+     * message proves it is a real reply (not "No response requested."). */
+    holdTextDeltas?: boolean;
+    /** #5910: a non-empty assistant reply after compaction (tools do not count). */
+    answeredAfterCompact?: boolean;
+    /** #5910: steered post-compaction continuations already sent this turn. */
+    compactContinuations?: number;
   } | null;
   idleTimer: ReturnType<typeof setTimeout> | null;
   budget?: WarmResourceLease;

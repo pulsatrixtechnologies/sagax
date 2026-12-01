@@ -29,6 +29,10 @@ import { COMPACTED_VOLATILE } from "./messages.ts";
 import { noteArtifactPublished } from "../../claude-artifacts/events.ts";
 import { claudeAccountEmail, firstText, readArtifactHtml } from "./helpers.ts";
 import {
+  compactContinueStoppedMessage,
+  isClaudeNoResponseText,
+} from "./compact-continue.ts";
+import {
   STEERED_CONTINUATION_SILENCE_MS,
   steerSilenceScale,
 } from "./session-types.ts";
@@ -91,6 +95,17 @@ case "system":
         // A Stop or a close settles the turn in finalizeClose.
         if (held.stopRequested || session.closing) return;
         held.continuationSilence = null;
+        // #5910: a post-compaction continuation that went silent must not
+        // settle the held empty ok result as a finished turn.
+        if (held.sawCompaction && !held.answeredAfterCompact) {
+          emit({
+            ...base(threadId, held.turnId),
+            type: "runtime.error",
+            message: compactContinueStoppedMessage("Claude"),
+          });
+          settleResult({ ...held.deferred, ok: false, stopReason: "compact_no_response" });
+          return;
+        }
         emit({
           ...base(threadId, held.turnId),
           type: "runtime.error",
@@ -114,8 +129,16 @@ case "system":
     // (the harness hides compactions); what the summary may have
     // dropped is the volatile half of the prompt (memory, roster)
     // that rode an earlier turn, so the next turn delivers it again.
+    // #5910: a settle of "No response requested." right after this is
+    // not a finished turn — hold streamed text until the full assistant
+    // message proves it is a real reply, then continue or fail visibly.
     session.volatile = COMPACTED_VOLATILE;
     session.volatileSections = undefined;
+    if (session.turn) {
+      session.turn.sawCompaction = true;
+      session.turn.holdTextDeltas = true;
+      session.turn.answeredAfterCompact = false;
+    }
   } else if (o.subtype === "thinking_tokens") {
     emit({ ...base(threadId, currentTurnId()), type: "item.updated", itemType: "reasoning", tokens: o.estimated_tokens });
   }
@@ -128,6 +151,9 @@ case "stream_event": {
   if (ev.type !== "content_block_delta") break;
   const d = ev.delta ?? {};
   if (d.type === "text_delta" && typeof d.text === "string" && d.text) {
+    // #5910: after compact_boundary, wait for the full assistant message so
+    // "No response requested." never reaches the conversation as deltas.
+    if (session.turn?.holdTextDeltas) break;
     if (session.turn) {
       session.turn.sawStreamDelta = true;
       const at = Date.now();
@@ -202,14 +228,27 @@ case "assistant": {
     break;
   }
   if (session.turn) session.turn.answered = true;
-  if (text.trim()) {
-    if (session.turn && !o.parent_tool_use_id) {
-      session.turn.lastText = text.slice(-2_000);
-      const at = Date.now();
-      const latency = session.turn.latency;
-      if (latency) {
-        latency.firstActivityAt ??= at;
-        latency.firstTextAt ??= at;
+  // #5910: after a mid-turn condensation, the CLI's own "No response
+  // requested." (or an empty final) is not a reply — never show it; the
+  // result handler steers a continuation instead.
+  const postCompactEmpty = Boolean(session.turn?.sawCompaction) && !o.parent_tool_use_id && isClaudeNoResponseText(text);
+  if (postCompactEmpty) {
+    if (session.turn) {
+      session.turn.holdTextDeltas = true;
+      session.turn.sawStreamDelta = false;
+    }
+  } else if (text.trim()) {
+    if (session.turn) {
+      session.turn.holdTextDeltas = false;
+      if (session.turn.sawCompaction && !o.parent_tool_use_id) session.turn.answeredAfterCompact = true;
+      if (!o.parent_tool_use_id) {
+        session.turn.lastText = text.slice(-2_000);
+        const at = Date.now();
+        const latency = session.turn.latency;
+        if (latency) {
+          latency.firstActivityAt ??= at;
+          latency.firstTextAt ??= at;
+        }
       }
     }
     // fallback delta for CLIs/paths that never streamed the block

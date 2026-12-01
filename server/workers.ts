@@ -411,12 +411,13 @@ export function pullQueuedForSession(input: {
   userId: string;
   workers: Worker[];
   queued: DeviceQueuedTurn[];
-}): { status: 200; ids: string[]; queued: DeviceQueuedTurn[] } | { status: 403; error: "forbidden" } | { status: 409; error: typeof WORKER_NOT_REGISTERED } {
+}): { status: 200; ids: string[]; queued: DeviceQueuedTurn[] } | { status: 409; error: typeof WORKER_NOT_REGISTERED } {
   const owner = input.workers.find((worker) => worker.deviceId === input.deviceId);
   // Registrations live in memory: after a restart the computer is unknown
   // until it registers again. That is a retry, never a refused session.
-  if (!owner) return { status: 409, error: WORKER_NOT_REGISTERED };
-  if (owner.userId !== input.userId) return { status: 403, error: "forbidden" };
+  // A computer someone else registered gets the same answer: a different one
+  // would tell a signed-in member that the id belongs to another person.
+  if (!owner || owner.userId !== input.userId) return { status: 409, error: WORKER_NOT_REGISTERED };
   const pulled = takeQueued(input.deviceId, input.queued, input.userId);
   return { status: 200, ids: pulled.ids, queued: pulled.queued };
 }
@@ -775,7 +776,7 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
         return { beforeQueue, result };
       };
       let { beforeQueue, result } = take();
-      if (result.status !== 200) return json(res, result.status, { error: result.error, ...(result.status === 409 ? { retry: true } : {}) });
+      if (result.status !== 200) return json(res, result.status, { error: result.error, retry: true });
       const waitMs = result.ids.length ? 0 : pullWaitMs(body);
       if (waitMs > 0 && deps.bell) {
         const controller = new AbortController();
@@ -785,7 +786,7 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
         req.off("close", onClose);
         if (controller.signal.aborted || res.writableEnded) return;
         if (hit) ({ beforeQueue, result } = take());
-        if (result.status !== 200) return json(res, result.status, { error: result.error, ...(result.status === 409 ? { retry: true } : {}) });
+        if (result.status !== 200) return json(res, result.status, { error: result.error, retry: true });
       }
       const seen = deps.workers().map((worker) => worker.deviceId === deviceId && worker.userId === userId
         ? { ...worker, online: true, seenAt: Date.now() }

@@ -88,9 +88,10 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   if (destination.kind !== "fleet") {
     // The live queue: a copy taken when the server started would drop every other held turn (#5968).
     const queuedWorkerTurns = host.queuedWorkerTurns;
-    const host = bot.host;
-    const deviceId = destination.kind === "worker" ? destination.deviceId : host?.kind === "machine" ? host.deviceId : null;
-    const deviceUserId = host?.kind === "machine" ? host.userId : "";
+    // Never `host` here: it would shadow the factory's host, read one line above.
+    const botHost = bot.host;
+    const deviceId = destination.kind === "worker" ? destination.deviceId : botHost?.kind === "machine" ? botHost.deviceId : null;
+    const deviceUserId = botHost?.kind === "machine" ? botHost.userId : "";
     const heldMessageId = heldTurnId ?? orchestration?.roomHandoffId ?? operation?.goalRun?.cardMessageId;
     if (deviceId && deviceUserId && heldMessageId) {
       const heldMessage = store.messagesFor(threadId).find((item) => item.id === heldMessageId);

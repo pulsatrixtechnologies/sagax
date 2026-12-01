@@ -177,7 +177,7 @@ describe("workers", () => {
       userId: "ada@example.test",
       workers: registered.workers,
       queued,
-    })).toEqual({ status: 403, error: "forbidden" });
+    })).toEqual({ status: 409, error: WORKER_NOT_REGISTERED });
     expect(pullQueuedForSession({
       deviceId: "laptop",
       userId: "morgan@example.test",
@@ -205,7 +205,7 @@ describe("workers", () => {
       userId: "morgan@example.test",
       workers: stolen,
       queued,
-    })).toEqual({ status: 403, error: "forbidden" });
+    })).toEqual({ status: 409, error: WORKER_NOT_REGISTERED });
     const restored = registerWorker(stolen, { deviceId: "laptop", userId: "morgan@example.test", online: true });
     const pulled = pullQueuedForSession({
       deviceId: "laptop",
@@ -720,9 +720,15 @@ describe("workers", () => {
       expect((await server.call("/api/workers", { deviceId: "demo-computer", engines: demoEngines })).status).toBe(200);
       expect(await server.call("/api/workers/demo-computer/pull")).toEqual({ status: 200, body: { ids: [], turns: [] } });
       expect(assignBotHost({ callerUserId: "morgan@example.test", workers: server.live.registeredWorkers, host: machine }).ok).toBe(true);
-      // someone else's computer stays refused
-      expect(pullQueuedForSession({ deviceId: "demo-computer", userId: "ada@example.test", workers: server.live.registeredWorkers, queued: [] }))
-        .toEqual({ status: 403, error: "forbidden" });
+    });
+
+    it("answers a pull for someone else's computer exactly as it answers one for an unknown computer", async () => {
+      const server = organizationServer();
+      await server.call("/api/workers", { deviceId: "demo-computer", engines: demoEngines });
+      const pullAs = (deviceId: string) => pullQueuedForSession({ deviceId, userId: "ada@example.test", workers: server.live.registeredWorkers, queued: [] });
+      // a different answer would tell a signed-in member that the id belongs to another person
+      expect(pullAs("demo-computer")).toEqual({ status: 409, error: WORKER_NOT_REGISTERED });
+      expect(pullAs("demo-computer")).toEqual(pullAs("no-such-computer"));
     });
 
     it("keeps the published models when a registration names none, and replaces them when it names a list", () => {

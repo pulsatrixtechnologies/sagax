@@ -117,7 +117,8 @@ describe("deferred rare agents tools", () => {
       // before its offset: a narrow query is the cheap way back into a big
       // result. Measured at 35,692 B once its description gave up a third
       // example and its retention sentence.
-      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 35_700 },
+      // 2026-12-01: +28 B so memory_update says supersede, not append.
+      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 35_730 },
       { name: "everything", env: EVERYTHING, maxTools: 66, maxBytes: 66_000 },
     ];
     for (const budget of budgets) {

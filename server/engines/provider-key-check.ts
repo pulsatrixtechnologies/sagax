@@ -76,9 +76,10 @@ export function providerModelsUrl(provider: ProviderKeyKind, base?: string | nul
   return `${root}/models`;
 }
 
-function modelIds(body: unknown): string[] {
+function modelIds(body: unknown): string[] | null {
   const record = body && typeof body === "object" ? (body as { data?: unknown; models?: unknown }) : null;
-  const list = Array.isArray(body) ? body : Array.isArray(record?.data) ? record.data : Array.isArray(record?.models) ? record.models : [];
+  const list = Array.isArray(body) ? body : Array.isArray(record?.data) ? record.data : Array.isArray(record?.models) ? record.models : null;
+  if (!list) return null;
   const ids: string[] = [];
   for (const entry of list) {
     const item = entry && typeof entry === "object" ? (entry as { id?: unknown; name?: unknown }) : null;
@@ -135,7 +136,10 @@ export async function checkProviderKey(
       return { ok: true, check: "authentication", models: [] };
     }
     if (azure) return { ok: true, check: "models", models: azureDeployments(body).slice(0, MAX_MODELS).map((deployment) => deployment.id) };
-    return { ok: true, check: "models", models: modelIds(body) };
+    const models = modelIds(body);
+    return models === null
+      ? { ok: false, reason: "unexpected", status: response.status }
+      : { ok: true, check: "models", models };
   } catch {
     return { ok: false, reason: "unreachable" };
   } finally {

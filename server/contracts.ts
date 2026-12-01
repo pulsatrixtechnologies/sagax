@@ -686,6 +686,8 @@ export interface ProviderSnapshot {
     title: string;
     message: string;
     command: string;
+    /** False when the app installer cannot supply this version; offer the terminal command instead. */
+    serverInstall?: false;
   };
   /** How this instance is paid for, when the driver can tell: a reported
    * cost on a subscription is notional and the UI labels it as such. */

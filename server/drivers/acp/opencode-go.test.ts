@@ -21,6 +21,7 @@ import {
   openCodeProviderKeysAllowed,
   opencodeApplyAccess,
   sagaxOwnsWorkingFolder,
+  openCodeLimitFacts,
   parseOpenCodeModelsOutput,
   preferredOpenCodeModel,
   resetOpenCodeModelCache,
@@ -625,12 +626,19 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     const offered = ["opencode/claude-sonnet-5-5", "opencode/big-pickle", "opencode/longcat-2.5-preview-free"];
     expect(preferredOpenCodeModel(offered, "opencode/longcat-2.5-preview-free")).toBe("opencode/longcat-2.5-preview-free");
     expect(preferredOpenCodeModel(offered, "opencode/claude-sonnet-5-5")).toBe("opencode/longcat-2.5-preview-free");
-    // Zen's price (models --verbose) outranks the name.
-    parseOpenCodeModelsOutput(["opencode/big-pickle", JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n"));
-    expect(preferredOpenCodeModel(offered, "opencode/big-pickle")).toBe("opencode/big-pickle");
+    // Zen's price (models --verbose) outranks the name, scoped to this catalog.
+    const priced = parseOpenCodeModelsOutput(["opencode/big-pickle", JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n"));
+    expect(preferredOpenCodeModel(offered, "opencode/big-pickle", priced!)).toBe("opencode/big-pickle");
     // Only the person's own paid providers: their pick stands.
     expect(preferredOpenCodeModel(["anthropic/claude-sonnet-5", "openai/gpt-6"], "openai/gpt-6")).toBe("openai/gpt-6");
     expect(preferredOpenCodeModel([], null)).toBe("");
+  });
+
+  it("holds a free-model usage limit to that model, not the whole OpenCode account", () => {
+    const said = "AI_APICallError: Free usage limit reached. Free models work in OpenCode; subscribe to OpenCode Go to keep going";
+    expect(openCodeLimitFacts(said, "opencode/deepseek-v4.1-flash-free")).toEqual({ limit: "model" });
+    expect(openCodeLimitFacts("GoUsageLimitError: monthly limit", "opencode-go/deepseek")).toEqual({ limit: "engine" });
+    expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
   });
 
   it("builds the catalog from ACP and adds OpenCode 1's metadata", async () => {

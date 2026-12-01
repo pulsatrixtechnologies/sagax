@@ -31,7 +31,8 @@ export function isCustomOnly(instance: { access?: InstanceInfo["access"] } | und
 export type SignInFamily = "claude" | "openai";
 
 export function signInFamily(instance: { driverKind: string; access?: InstanceInfo["access"] } | undefined): SignInFamily | undefined {
-  if (!instance || instance.access === "api") return undefined;
+  // A custom Anthropic-compatible endpoint or Bedrock is its own provider, not another Claude sign-in.
+  if (!instance || instance.access === "api" || instance.access === "custom") return undefined;
   const vendor = vendorOfDriver(instance.driverKind);
   if (vendor === "anthropic") return "claude";
   if (vendor === "openai") return "openai";

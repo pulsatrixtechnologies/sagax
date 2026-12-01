@@ -10,7 +10,7 @@ import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
 import {
-  classifyCopilotError, CopilotAgentDriver, copilotModelLabel, copilotSignedIn, forgetCopilotDiscoverySession, resolveCopilotModels,
+  classifyCopilotError, CopilotAgentDriver, copilotModelLabel, copilotServerNames, copilotSignedIn, forgetCopilotDiscoverySession, resolveCopilotModels,
 } from "./copilot.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
@@ -73,6 +73,12 @@ describe("GitHub Copilot ACP driver", () => {
     expect(existing.copilot?.driver).toBe("customAcp");
     expect(CopilotAgentDriver.metadata.access).toBe("subscription");
     expect(CopilotAgentDriver.models).toEqual({ default: "auto", options: [{ id: "auto", label: "Auto" }] });
+  });
+
+  it("keeps Copilot's MCP server names out of its reserved browser and computer namespaces", () => {
+    expect(copilotServerNames(["agents", "browser", "computer", "data"])).toEqual(["agents", "sagax_browser", "sagax_computer", "data"]);
+    expect(copilotServerNames(["browser", "sagax_browser", "Computer"])).toEqual(["sagax_browser_2", "sagax_browser", "sagax_Computer"]);
+    expect(copilotServerNames(["agents", "my_browser", "computers"])).toEqual(["agents", "my_browser", "computers"]);
   });
 
   it("lists the advertised models with Auto as the default and each model's own effort levels, without a prompt", async () => {

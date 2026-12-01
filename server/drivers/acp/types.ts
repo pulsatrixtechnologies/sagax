@@ -230,6 +230,9 @@ export interface AcpSupport {
     environment: Record<string, string | undefined>,
     config: AcpConfig,
     instanceId: string,
+    /** True when the person (or the periodic refresher) asked to read past
+     * every cache; OpenCode then runs `models --refresh` when the CLI allows. */
+    fresh?: boolean,
   ): ModelCatalog | Promise<ModelCatalog>;
   /** Some managed agents are intentionally not probed during app startup.
    * Their explicit Refresh action remains the only network/process boundary. */
@@ -412,6 +415,10 @@ export interface AcpSupport {
   /** Plain words for an account failure (bad key, no credit, a used-up
    * quota, no subscription) in place of the provider's raw RPC text. */
   describeAccountError?(code: AccountErrorCode, model?: string): string;
+  /** How far a usage-limit refusal reaches: this model only, or the whole
+   * engine. Sagax emits `limitScope: "model"` for the model case so paid
+   * models on the same login keep working. */
+  limitFacts?(text: string, model?: string): { limit: "engine" | "model" };
   /** Compose the session/prompt text. Default prepends the persona. */
   buildPromptText?(turn: SendTurnInput): string;
   /** The largest session/prompt text the agent takes whole (Grok moves a

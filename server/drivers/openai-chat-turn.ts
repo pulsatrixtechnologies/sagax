@@ -122,6 +122,8 @@ type OpenAIChatTurnState = {
   seenCalls: Set<string>;
   nudged: boolean;
   unread: Array<{ text: string; steerId?: string }>;
+  /** Steering texts delivered into this turn, for the cap handoff. */
+  deliveredAsides: string[];
   model: string;
 };
 
@@ -206,9 +208,9 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
 }
 
 async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatTurnState): Promise<void> {
-  const { turn, turnId, abort, approval, turnEntry, resolveDone, messages } = ctx;
+  const { turn, turnId, abort, approval, turnEntry, resolveDone, messages, request } = ctx;
   const { options, emit, base, active, warmToolSessions } = ctx.deps;
-  let { tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure, seenCalls, denials, unread, model } = state;
+  let { tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure, seenCalls, denials, unread, deliveredAsides, model } = state;
   turnEntry.ending = true;
   approval.close();
   let cleanupFailed = false;
@@ -254,14 +256,10 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
     const continuable = classifyContinuable(stopReason, failure);
     if (continuable) {
       const handoffPath = writeTurnHandoff({
-        threadId: turn.threadId,
-        turnId,
-        model,
-        usage,
-        hasUsage,
-        failure,
-        toolCalls: seenCalls.size,
-        messages,
+        threadId: turn.threadId, turnId, model,
+        usage, hasUsage, failure, toolCalls: seenCalls.size,
+        task: turn.text, updates: deliveredAsides,
+        messages: messages.slice(messages.indexOf(request) + 1),
       });
       if (handoffPath) emit({ ...base(turn.threadId, turnId), type: "cap.exhausted", handoffPath, reason: continuable });
     }
@@ -308,6 +306,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   // model answers that request. Still set when the turn ends means the
   // model never read them.
   let unread: Array<{ text: string; steerId?: string }> = [];
+  const deliveredAsides: string[] = [];
   try {
     const mounted = await mountOpenAIChatTurnTools(ctx);
     tools = mounted.tools;
@@ -324,7 +323,10 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       // user message lands on a consistent array (never inside a tool
       // batch) and the provider sees it as the newest input.
       unread = turnEntry.asides.splice(0);
-      if (unread.length) messages.push({ role: "user", content: unread.map((aside) => aside.text).join("\n\n") });
+      if (unread.length) {
+        messages.push({ role: "user", content: unread.map((aside) => aside.text).join("\n\n") });
+        deliveredAsides.push(...unread.map((aside) => aside.text));
+      }
       // The last step cannot take another round. Refuse a steer now so
       // the harness queues it as the next turn instead of losing it
       // under "Stopped after N steps".
@@ -688,7 +690,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   } finally {
     await finalizeOpenAIChatTurn(ctx, {
       tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure,
-      toolFailed, toolStopped, correctiveRounds, denials, seenCalls, nudged, unread, model,
+      toolFailed, toolStopped, correctiveRounds, denials, seenCalls, nudged, unread, deliveredAsides, model,
     });
   }
 }

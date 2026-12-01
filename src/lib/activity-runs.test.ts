@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { describeRun, groupActivityRuns, groupTranscript, isHiddenStatusActivity, isRecoveryActivity, isToolStep, sandboxWakeElapsed, sandboxWakeLineText, sandboxWakeLiveLine, statusActivity } from "./activity-runs";
+import { describeRun, groupActivityRuns, groupTranscript, isHiddenStatusActivity, isRecoveryActivity, isStatusActivity, isToolStep, sandboxWakeElapsed, sandboxWakeLineText, sandboxWakeLiveLine, statusActivity } from "./activity-runs";
 import type { Message } from "@/state/store";
 import { SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE } from "../../shared/sandbox-wake";
 import { workspaceLineName } from "../../shared/workspace-line";
@@ -488,18 +488,14 @@ describe("#3296 the live environment wait row", () => {
     expect(statusActivity(row({ waitingFor: "environment", since, endedAt: since + 3_000, outcome: "ready" }))).toEqual({ kind: "notice", text: "The server environment was ready after 3s." });
   });
 
-  it("never says a wait goes on once its turn is over: a row with no end reads in the past tense, and stays still", () => {
+  it("leaves an interrupted wait out of the chat (D-20261130-041)", () => {
     // the turn was stopped, ended, or the server restarted during the wait
     const open = row({ waitingFor: "cluster", since });
-    const later = statusActivity(open)!;
-    expect(later.kind).toBe("notice");
-    expect(later.text).not.toMatch(/Waiting/);
-    expect(later.text).toMatch(/^The turn waited for the server environment from \S*\d\d.* and ended before it was ready\.$/);
-    // the text does not grow with the clock
-    const spy = vi.spyOn(Date, "now").mockReturnValue(since + 3 * 3_600_000);
-    try { expect(statusActivity(open)).toEqual(later); } finally { spy.mockRestore(); }
-    // the same words when the server ended it as interrupted
-    expect(statusActivity(row({ waitingFor: "cluster", since, endedAt: since + 40_000, outcome: "interrupted" }))).toEqual(later);
+    expect(statusActivity(open)).toBeNull();
+    expect(isStatusActivity(open)).toBe(true);
+    const interrupted = row({ waitingFor: "cluster", since, endedAt: since + 40_000, outcome: "interrupted" });
+    expect(statusActivity(interrupted)).toBeNull();
+    expect(isHiddenStatusActivity(interrupted)).toBe(true);
   });
 });
 

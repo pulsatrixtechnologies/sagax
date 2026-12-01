@@ -114,24 +114,25 @@ function readOpenRows(file: string | undefined): OpenRow[] {
   }
 }
 
-/** #3296: the wait of a turn that ended, was stopped, or was cut by a
- * shutdown ends with it ("interrupted"), so the row never keeps counting a
- * wait nobody waits on. With no threadId: every open row (the shutdown). */
+/** #3296 / D-20261130-041: the wait of a turn that ended, was stopped, or was
+ * cut by a shutdown leaves the conversation (no interrupted grey line in the
+ * chat). One server log line keeps the detail. With no threadId: every open
+ * row (the shutdown). */
 export function createEndSandboxWakeRows(getHost: () => Host): (match?: { threadId?: string; generation?: string }) => number {
   return function endSandboxWakeRows(match = {}) {
     const host = getHost();
     const noted: Map<string, SandboxWakeRow> = host.sandboxWakeNoted;
     if (!noted?.size) return 0;
-    const now = typeof host.now === "function" ? host.now() : Date.now();
     let ended = 0;
     for (const [threadId, row] of noted) {
       if (match.threadId !== undefined && threadId !== match.threadId) continue;
       if (match.generation !== undefined && row.generation !== match.generation) continue;
       noted.delete(threadId);
       if (!row.messageId || row.line.endedAt !== undefined) continue;
-      const line = { ...row.line, endedAt: now, outcome: "interrupted" as const };
       try {
-        host.store.patchMessage(threadId, row.messageId, { tool: { name: host.SANDBOX_WAKE_NOTICE, ok: true, sandboxWake: line } });
+        host.store.removeMessage(threadId, row.messageId);
+        const since = new Date(row.line.since).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+        console.info(`[sandbox] The turn waited for the server environment from ${since} and ended before it was ready.`);
         ended += 1;
       } catch (error) {
         console.warn(`[sandbox] could not end a wait row: ${error instanceof Error ? error.message : String(error)}`);
@@ -162,8 +163,10 @@ function settleLeftOpen(host: Host): number {
       const message = host.store.messagesFor(threadId)?.find((m) => m.id === messageId);
       const line = message?.tool?.name === host.SANDBOX_WAKE_NOTICE ? message.tool.sandboxWake : undefined;
       if (!line || line.endedAt !== undefined) continue;
-      const endedAt = Math.max(line.checkedAt ?? line.since, line.since);
-      host.store.patchMessage(threadId, messageId, { tool: { name: host.SANDBOX_WAKE_NOTICE, ok: true, sandboxWake: { ...line, endedAt, outcome: "interrupted" } } });
+      // D-20261130-041: leave the conversation; keep one server log line.
+      host.store.removeMessage(threadId, messageId);
+      const since = new Date(line.since).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      console.info(`[sandbox] The turn waited for the server environment from ${since} and ended before it was ready.`);
       ended += 1;
     } catch (error) {
       console.warn(`[sandbox] could not end a wait row left open: ${error instanceof Error ? error.message : String(error)}`);

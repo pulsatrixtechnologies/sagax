@@ -70,10 +70,12 @@ export function statusActivity(message: Message): { kind: "recovery" | "notice" 
   // (server/sandbox/sandbox-k8s-wake.ts): the server's fixed rows, in the person's language.
   if (name === SANDBOX_WAKE_NOTICE) {
     const wake = message.kind === "activity" ? message.tool?.sandboxWake : undefined;
-    // Not the live row (StatusActivityRow draws that while its turn works):
-    // a wait with no end is one whose turn is over, said in the past tense.
+    // Live wait: StatusActivityRow draws it while the turn works. Interrupted
+    // (turn over before ready) leaves the chat (D-20261130-041); ready and
+    // timeout still say how the wait ended.
     if (!wake) return { kind: "notice", text: t("chat.sandboxWakingAsleep") };
-    return { kind: "notice", text: sandboxWakeLineText(wake.endedAt === undefined ? { ...wake, endedAt: wake.checkedAt ?? wake.since, outcome: "interrupted" } : wake, Date.now()) };
+    if (wake.endedAt === undefined || wake.outcome === "interrupted") return null;
+    return { kind: "notice", text: sandboxWakeLineText(wake, Date.now()) };
   }
   if (name === SANDBOX_WAKE_TIMEOUT_NOTICE) return { kind: "notice", text: t("chat.sandboxWakeTimeout") };
   // A fill reads 1Password, which may ask the person first (parité R10).
@@ -184,6 +186,9 @@ export function isHiddenStatusActivity(message: Message): boolean {
   const limit = message.tool?.limitFailover?.kind;
   // the wait on a busy member speaks through the working line (turn-tail.ts)
   if (isBusyElsewhereWait(message)) return true;
+  // D-20261130-041: an interrupted server-environment wait stays in the
+  // server log only; older stored interrupted rows leave the chat too.
+  if (name === SANDBOX_WAKE_NOTICE && message.tool?.sandboxWake?.outcome === "interrupted") return true;
   return isQuietWorkspaceLine(name) || isTechnicalNoticeName(name) || limit === "switched" || limit === "back";
 }
 
@@ -193,6 +198,10 @@ export function isRecoveryActivity(message: Message): boolean {
 }
 
 export function isStatusActivity(message: Message): boolean {
+  // An open sandbox-wake row (no end yet) is still a status row so
+  // StatusActivityRow can draw the live wait while the turn works; once the
+  // turn is over it draws nothing (D-20261130-041).
+  if (message.kind === "activity" && message.tool?.name === SANDBOX_WAKE_NOTICE) return true;
   return statusActivity(message) !== null;
 }
 

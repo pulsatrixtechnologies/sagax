@@ -340,18 +340,19 @@ describe("an unattended run only its owner can fix", () => {
     expect(h.deferred[0]!.alert?.detail).toContain(CODEX_SIGN_IN_EXPIRED);
   });
 
-  it("pauses Claude extra-usage credits exhaustion as waiting (Claude needs reconnecting)", async () => {
+  it("treats Claude extra-usage credits as a limit surface, never a reconnect wait (D-20261130-040)", async () => {
     const h = harness();
     const credits = "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up. " +
       "Your plan's own usage is not affected: switch this bot to a model your plan includes, or add extra usage in your Claude account.";
     const run = await h.start(h.routine("maus-1").id);
     h.fail("thread-1", credits, { stopReason: "quota", limitScope: "model" } as { stopReason: string });
-    expect(h.run(run.id)).toMatchObject({
-      status: "waiting",
-      attention: CLAUDE_NEEDS_RECONNECTING,
+    // No limit-failover host in this harness: the existing credits surface
+    // says so. With a backup, limit-failover moves the run (limit-failover-runs).
+    expect(h.run(run.id)).toMatchObject({ status: "blocked", error: credits });
+    expect(h.failed[0]!.alert).toEqual({
+      detail: `Inbox sweep: "${credits}" This bot's engine account is out of credit. Add credit with the provider, or choose another engine for this bot.`,
     });
-    expect(h.run(run.id).error).toBeUndefined();
-    expect(h.failed).toEqual([]);
+    expect(h.run(run.id).attention).not.toBe(CLAUDE_NEEDS_RECONNECTING);
   });
 
   it("resumes Claude reconnect waits once after sign-in, without duplicating the run", async () => {

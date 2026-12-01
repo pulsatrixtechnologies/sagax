@@ -107,6 +107,12 @@ describe("isEngineLimitFailure", () => {
     expect(isEngineLimitFailure({ name: "error: the engine stalled" })).toBe(false);
     expect(isEngineLimitFailure({ name: "Read file" })).toBe(false);
   });
+
+  it("hides Claude extra-usage credits exhaustion in the chat (D-20261130-040)", () => {
+    const credits = "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up. " +
+      "Your plan's own usage is not affected: switch this bot to a model your plan includes, or add extra usage in your Claude account.";
+    expect(isEngineLimitFailure({ name: `error: ${credits}` })).toBe(true);
+  });
 });
 
 describe("isPreSendRefusal (#2013)", () => {

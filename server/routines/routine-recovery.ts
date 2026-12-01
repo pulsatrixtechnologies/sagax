@@ -4,7 +4,7 @@
 // of that bot's runs completes.
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { RoutineRetryCause } from "../../shared/routines.ts";
-import { CLAUDE_SIGN_IN_EXPIRED, isClaudeReconnectCondition } from "../drivers/claude-errors.ts";
+import { CLAUDE_SIGN_IN_EXPIRED, claudeCreditsExhausted } from "../drivers/claude-errors.ts";
 import {
   engineNameFromReconnectFailure,
   engineNeedsReconnecting,
@@ -106,8 +106,10 @@ export function classifyRoutineFailure(failure: string, facts: RoutineFailureFac
   }
   const { reason, transient } = classifyError({ text: failure });
   if (OUT_OF_CREDITS.test(failure)) return { kind: "owner", cause: "credits" };
-  // Claude extra-usage credits: model-only, no reset to wait for. Never a plan window.
-  if (isClaudeReconnectCondition(failure) && (facts.limitScope === "model" || !facts.limitResetsAt) &&
+  // Claude extra-usage credits: model-only, no reset to wait for. Never a plan
+  // window. Detected by the words (and optional model scope), not as a
+  // reconnect condition (D-20261130-040).
+  if (claudeCreditsExhausted(failure) && (facts.limitScope === "model" || !facts.limitResetsAt) &&
     (facts.stopReason === "quota" || reason === "quota" || /extra usage/i.test(failure))) {
     return { kind: "owner", cause: "credits" };
   }
@@ -300,10 +302,12 @@ export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailu
     }
     return { queued: false, error: failure, alert: told() ? { detail: routineLimitUnknownEngineText(said) } : null };
   }
-  // Auth expired / signed out, or Claude extra-usage credits: pause until
-  // reconnect. No failed status, so the proactive waker never loops on the
-  // same cause (Claude, Codex, Grok, Kimi, or the generic signed-out line).
-  if (verdict.cause === "signed_out" || (verdict.cause === "credits" && isClaudeReconnectCondition(failure))) {
+  // Auth expired / signed out: pause until reconnect. No failed status, so the
+  // proactive waker never loops on the same cause (Claude, Codex, Grok, Kimi,
+  // or the generic signed-out line). Extra-usage credits are a limit: the
+  // host's takeover (limit?.to above) moves the run, else the credits surface
+  // below says so (D-20261130-040).
+  if (verdict.cause === "signed_out") {
     const engine = engineNameFromReconnectFailure(failure);
     delete run.error;
     delete run.retryAt;

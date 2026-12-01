@@ -18651,31 +18651,26 @@ function botTextEngine(botId: string, purpose: string): { generateText: (prompt:
   const own = (instance.generateText ?? instance.generateMemoryText)?.bind(instance);
   if (!own) return null;
   const generate = botOneShotText(bot, instance, own);
-  // Memory capture, skill review and soul sort name the bot's model (or its
-  // fast model on the same engine), never the server's first /models row (#5928).
+  // Memory capture, skill review and soul sort name the bot's model, never the server's first /models row (#5928).
   const defaultModel = backgroundTextModel(bot.modelSelection);
   return {
     generateText: async (prompt, options) => {
       // a workspace at its spend limit runs no review
       assertWithinBudget(cfg, DATA_DIR);
       const threadId = `${purpose}-${randomUUID()}`;
-      return generate(prompt, {
-        ...options,
-        model: options?.model ?? defaultModel,
-        onUsage: (usage) => bookTurnUsage({
-          botId: bot.id,
-          botName: bot.name,
-          threadId,
-          instanceId: instance.instanceId,
-          driverKind: instance.driverKind,
-          model: usage.model,
-          input: usage.input ?? 0,
-          output: usage.output ?? 0,
-          ...(usage.cachedInput !== undefined ? { cachedInput: usage.cachedInput } : {}),
-          costUsd: usage.costUsd ?? null,
-          trigger: { kind: "bot", botId: bot.id },
-        }, usage.input !== undefined && usage.output !== undefined),
-      });
+      return generate(prompt, { ...options, model: options?.model ?? defaultModel, onUsage: (usage) => bookTurnUsage({
+        botId: bot.id,
+        botName: bot.name,
+        threadId,
+        instanceId: instance.instanceId,
+        driverKind: instance.driverKind,
+        model: usage.model,
+        input: usage.input ?? 0,
+        output: usage.output ?? 0,
+        ...(usage.cachedInput !== undefined ? { cachedInput: usage.cachedInput } : {}),
+        costUsd: usage.costUsd ?? null,
+        trigger: { kind: "bot", botId: bot.id },
+      }, usage.input !== undefined && usage.output !== undefined) });
     },
   };
 }
@@ -18691,8 +18686,7 @@ const soulSorter = createSoulSorter({
   classifier: (botId) => {
     const engine = botTextEngine(botId, "soul-sort");
     if (!engine) return null;
-    // Model comes from botTextEngine (backgroundTextModel): the bot's fast
-    // model on the same engine, else the bot's own model.
+    // botTextEngine already named it: the fast model on the bot's engine, else its own.
     return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000 });
   },
   botName: (botId) => store.bot(botId)?.name ?? "",

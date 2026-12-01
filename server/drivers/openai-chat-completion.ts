@@ -209,7 +209,6 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         ...(reasons && !responsesRefused.include.has(model) ? { include: ["reasoning.encrypted_content"] } : {}),
         ...(level ? { reasoning: { effort: level } } : {}),
         ...(typeof maxTokens === "number" ? { max_output_tokens: maxTokens } : {}),
-        ...(localBackground ? { priority: "background" } : {}),
       });
       httpTrace("endpoint-/responses");
       httpTrace("request-sent");
@@ -326,8 +325,11 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
-    /** One-shot helper on a local server: mark the request so a local queue
-     * can serve interactive turns first (#5928). */
+    /** One-shot helper on a local server: the request carries a background
+     * mark so a local queue can serve interactive turns first (#5928). The
+     * mark goes in a header alone: a server that does not know a header
+     * ignores it, while a strict one answers 400 on a body field it does not
+     * know, and every background helper on it would break. */
     background?: boolean,
   ): Promise<Completion> => {
     const streams = { assistant_text: new ChatSpecialTokenStream(textStops), reasoning_text: new ChatSpecialTokenStream() };
@@ -425,7 +427,6 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         ...options.chatEffortBody?.(model, effort),
         ...(tools.length ? { tools } : {}),
         ...(typeof maxTokens === "number" ? { max_tokens: maxTokens } : {}),
-        ...(localBackground ? { priority: "background" } : {}),
       });
       httpTrace("chat-request-sent");
       const response = options.chatRequest ? await options.chatRequest(payload, apiKey, activeSignal) : await fetch(`${options.apiUrl}/chat/completions`, {

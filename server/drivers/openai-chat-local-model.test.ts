@@ -54,12 +54,27 @@ const say = (response: ServerResponse, ...parts: string[]) =>
   sse(response, [...parts.map((content) => chunk({ content })), chunk({}, "stop")]);
 const structured = (response: ServerResponse, name: string, id: string) =>
   sse(response, [chunk({ tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: '{"name":"same"}' } }] }, "tool_calls")]);
+const replyOk = (response: ServerResponse, text = "ok") => {
+  response.setHeader("content-type", "application/json");
+  response.end(JSON.stringify({ choices: [{ index: 0, message: { content: text }, finish_reason: "stop" }] }));
+};
+/** A whole reply, the way a one-shot helper that asks for no deltas reads one. */
+const plain: Script = (_body, response) => replyOk(response);
+/** The fields a strict OpenAI-format server accepts on /chat/completions. */
+const CHAT_FIELDS = new Set(["model", "messages", "stream", "stream_options", "stop", "max_tokens", "temperature", "top_p", "tools", "tool_choice", "reasoning_effort"]);
+/** A strict server: a body field it does not know is a 400, not a free pass. */
+const strictServer: Script = (body, response) => {
+  const unknown = Object.keys(body).filter((field) => !CHAT_FIELDS.has(field));
+  if (!unknown.length) return replyOk(response);
+  response.writeHead(400, { "content-type": "application/json" });
+  response.end(JSON.stringify({ error: { message: `Unrecognized field: ${unknown.join(", ")}` } }));
+};
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 async function fixture(script: Script, driver: "local" | "hosted" = "local") {
-  const directory = mkdtempSync(join(tmpdir(), "omb-chat-local-"));
+  const directory = mkdtempSync(join(tmpdir(), "fixture-chat-local-"));
   const captured: CapturedRequest[] = [];
   const requests: ChatRequest[] = [];
   const server = createServer(async (request, response) => {
@@ -466,24 +481,33 @@ describe("a local server that answers with a failure", () => {
 
 describe("a background call on a local server (#5928)", () => {
   it("names the model the caller passed, not the server's first catalog row", async () => {
-    const f = await fixture((_body, response) => {
-      response.setHeader("content-type", "application/json");
-      response.end(JSON.stringify({ choices: [{ index: 0, message: { content: "ok" }, finish_reason: "stop" }] }));
-    });
+    const f = await fixture(plain);
     expect(f.instance.models.default).toBe("demo-fast");
     await expect(f.generate("review this", undefined, "demo-large")).resolves.toBe("ok");
     expect(f.requests.at(-1)?.model).toBe("demo-large");
   });
 
   it("marks the one-shot as background so a local queue can serve interactive work first", async () => {
-    const f = await fixture((_body, response) => {
-      response.setHeader("content-type", "application/json");
-      response.end(JSON.stringify({ choices: [{ index: 0, message: { content: "ok" }, finish_reason: "stop" }] }));
-    });
+    const f = await fixture(plain);
     await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
-    const last = f.captured.at(-1)!;
-    expect(last.body.priority).toBe("background");
-    expect(last.headers["x-gate-priority"]).toBe("background");
+    const oneShot = f.captured.at(-1)!;
+    expect(oneShot.headers["x-gate-priority"]).toBe("background");
+    expect(oneShot.body.priority).toBeUndefined();
+  });
+
+  it("still answers a server that refuses a body field it does not know", async () => {
+    const f = await fixture(strictServer);
+    await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
+    expect(f.requests).toHaveLength(1);
+    expect(f.captured.at(-1)?.headers["x-gate-priority"]).toBe("background");
+  });
+
+  it("sends neither the mark nor a body field to a model on a hosted server", async () => {
+    const f = await fixture(plain, "hosted");
+    await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
+    const oneShot = f.captured.at(-1)!;
+    expect(oneShot.headers["x-gate-priority"]).toBeUndefined();
+    expect(oneShot.body.priority).toBeUndefined();
   });
 
   it("leaves an interactive turn unmarked", async () => {

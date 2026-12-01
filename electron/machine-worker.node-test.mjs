@@ -246,3 +246,148 @@ test("a newer stop cancels a restart queued while an interrupted turn settles", 
   await Promise.all([first, restarted]);
   assert.equal(starts, 1);
 });
+
+// #5968: an organization server keeps its registrations in memory. This
+// fake does the same, so a restart forgets every computer.
+function organizationServer() {
+  const state = { registered: new Map(), mode: "up", registrations: 0 };
+  const refuse = (status) => ({ ok: false, status, json: async () => ({}) });
+  return {
+    state,
+    restart() { state.registered.clear(); },
+    fetch: async (url, init) => {
+      if (state.mode === "frozen") {
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(new Error("This operation was aborted")), { once: true });
+        });
+      }
+      if (state.mode === "down") return refuse(503);
+      if (state.mode === "network") throw new Error("net::ERR_NETWORK_CHANGED");
+      const body = init?.body ? JSON.parse(init.body) : {};
+      if (url.endsWith("/api/workers")) {
+        state.registrations++;
+        const before = state.registered.get(body.deviceId);
+        state.registered.set(body.deviceId, { engines: body.engines ?? before?.engines ?? [] });
+        return json({ worker: { deviceId: body.deviceId } });
+      }
+      const device = /\/api\/workers\/([\w-]+)\/pull$/.exec(url)?.[1];
+      if (device && !state.registered.has(device)) return refuse(409);
+      return json({ turns: [] });
+    },
+  };
+}
+
+const demoEngines = [{ instanceId: "pi", label: "pi", models: [{ id: "demo", label: "Demo" }] }];
+
+for (const outage of ["down", "network", "frozen"]) {
+  test(`a registration refused while the server is ${outage} ends registered once it is healthy`, async () => {
+    const server = organizationServer();
+    let now = 0;
+    const logs = [];
+    const worker = createMachineWorker({
+      origins: () => ["https://org.example.test"], localOrigin: () => "http://127.0.0.1:8799",
+      identity: () => ({ deviceId: "demo-computer", name: "Demo" }), engines: async () => demoEngines,
+      now: () => now, random: () => 0, waitMs: 0, requestTimeoutMs: 20, log: (line) => logs.push(line),
+      fetchLocal: async () => assert.fail("no local turn is due"),
+      fetchOrg: server.fetch,
+    });
+    server.state.mode = outage;
+    // two hours of an outage, one attempt a minute at most
+    for (let minute = 0; minute < 120; minute++) {
+      now = minute * 60_000;
+      await worker.cycle();
+    }
+    assert.equal(server.state.registered.size, 0);
+    assert.ok(logs.length >= 100, "it never gives up asking");
+    server.state.mode = "up";
+    now += 60_000;
+    await worker.cycle();
+    assert.deepEqual(server.state.registered.get("demo-computer"), { engines: demoEngines });
+  });
+}
+
+test("a server restart while this computer is registered ends registered again without an app restart", async () => {
+  const server = organizationServer();
+  let now = 0;
+  const worker = createMachineWorker({
+    origins: () => ["https://org.example.test"], localOrigin: () => "http://127.0.0.1:8799",
+    identity: () => ({ deviceId: "demo-computer", name: "Demo" }), engines: async () => demoEngines,
+    now: () => now, random: () => 0, waitMs: 0,
+    fetchLocal: async () => assert.fail("no local turn is due"),
+    fetchOrg: async (url, init) => {
+      // the restart lands between this computer's registration and its pull
+      if (url.endsWith("/pull") && server.state.registrations === 2) server.restart();
+      return server.fetch(url, init);
+    },
+  });
+  await worker.cycle();
+  assert.equal(server.state.registered.has("demo-computer"), true);
+  await worker.cycle();
+  assert.equal(server.state.registered.has("demo-computer"), false, "the server forgot it");
+  now = 5_000;
+  await worker.cycle();
+  assert.equal(server.state.registered.has("demo-computer"), true, "registered again five seconds later, not a minute or more");
+});
+
+test("the loop survives a cycle that throws and registers on the next one", async () => {
+  const server = organizationServer();
+  let reads = 0;
+  const logs = [];
+  const worker = createMachineWorker({
+    origins: () => ["https://org.example.test"], localOrigin: () => "http://127.0.0.1:8799",
+    identity: () => {
+      if (reads++ === 0) throw new Error("the identity file could not be written");
+      return { deviceId: "demo-computer", name: "Demo" };
+    },
+    engines: async () => demoEngines, waitMs: 0, log: (line) => logs.push(line),
+    fetchLocal: async () => assert.fail("no local turn is due"),
+    fetchOrg: async (url, init) => {
+      const answer = await server.fetch(url, init);
+      if (url.endsWith("/pull")) void worker.stop();
+      return answer;
+    },
+  });
+  await worker.start();
+  assert.deepEqual(logs, ["machine worker: the identity file could not be written"]);
+  assert.equal(server.state.registered.has("demo-computer"), true);
+});
+
+test("a model list this computer could not read is unknown, never published as empty", async () => {
+  const server = organizationServer();
+  const logs = [];
+  let local = "ready";
+  const worker = createMachineWorker({
+    origins: () => ["https://org.example.test"], localOrigin: () => "http://127.0.0.1:8799",
+    identity: () => ({ deviceId: "demo-computer", name: "Demo" }),
+    waitMs: 0, requestTimeoutMs: 20, log: (line) => logs.push(line),
+    fetchLocal: async (url, init) => {
+      assert.equal(url, "http://127.0.0.1:8799/api/instances");
+      if (local === "refused") return { ok: false, status: 500 };
+      if (local === "silent") {
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(new Error("This operation was aborted")), { once: true });
+        });
+      }
+      return json({ instances: local === "none" ? [] : [{ instanceId: "pi", displayName: "pi", snapshot: { state: "available" }, models: { options: [{ id: "demo", label: "Demo" }] } }] });
+    },
+    fetchOrg: server.fetch,
+  });
+  await worker.cycle();
+  assert.deepEqual(server.state.registered.get("demo-computer"), { engines: demoEngines });
+  for (const failure of ["refused", "silent", "refused"]) {
+    local = failure;
+    await worker.cycle();
+    assert.deepEqual(server.state.registered.get("demo-computer"), { engines: demoEngines }, failure);
+  }
+  assert.deepEqual(logs, [
+    "machine worker: this computer's models could not be listed (status 500)",
+    "machine worker: this computer's models could not be listed (This operation was aborted)",
+    "machine worker: this computer's models could not be listed (status 500)",
+  ]);
+  local = "none";
+  await worker.cycle();
+  await worker.cycle();
+  assert.deepEqual(server.state.registered.get("demo-computer"), { engines: [] }, "a list it did read replaces the old one");
+  assert.equal(logs.at(-1), "machine worker: no model is ready on this computer, so it publishes none");
+  assert.equal(logs.length, 4, "said once, not at every cycle");
+});

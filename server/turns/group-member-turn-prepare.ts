@@ -34,8 +34,6 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     ownerModelOfflineRefusal,
     policyModelRefusal,
     providerInstancesChanging,
-    queuedWorkerTurns,
-    registeredWorkers,
     registry,
     replaceQueuedWorkerTurns,
     revokeEarlierTurnCapabilities,
@@ -86,8 +84,10 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     ? group.threadId === threadId
     : Boolean(group && store.groupTaskByThread(group.id, threadId));
   if (!group || !bot || !ownsThread) return { kind: "return", value: false };
-  const destination = destinationForBot({ host: bot.host, workers: registeredWorkers });
+  const destination = destinationForBot({ host: bot.host, workers: host.registeredWorkers });
   if (destination.kind !== "fleet") {
+    // The live queue: a copy taken when the server started would drop every other held turn (#5968).
+    const queuedWorkerTurns = host.queuedWorkerTurns;
     const host = bot.host;
     const deviceId = destination.kind === "worker" ? destination.deviceId : host?.kind === "machine" ? host.deviceId : null;
     const deviceUserId = host?.kind === "machine" ? host.userId : "";

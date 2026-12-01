@@ -38177,7 +38177,8 @@ ROUTES.push(createBotsMutateRoutes({
   recordPersonaSave,
   recordProfileChange,
   recordedBotOwner,
-  registeredWorkers,
+  // Reassigned on every registration and pull: read live, never a copy taken at boot (#5968).
+  get registeredWorkers() { return registeredWorkers; },
   registry,
   remoteSessions,
   requestConflict,
@@ -38466,7 +38467,8 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   promptSectionPaths,
   providerInstancesChanging,
   providerTransitionForTurn,
-  queuedWorkerTurns,
+  // Reassigned on every registration and pull: read live, never a copy taken at boot (#5968).
+  get queuedWorkerTurns() { return queuedWorkerTurns; },
   randomUUID,
   reachable,
   reachablePeers,
@@ -38476,7 +38478,8 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   recentWorkPrompt,
   refreshMcpOAuth,
   registerComputerResume,
-  registeredWorkers,
+  // Reassigned on every registration and pull: read live, never a copy taken at boot (#5968).
+  get registeredWorkers() { return registeredWorkers; },
   registry,
   releaseLocalVmThread,
   releaseTurnResources,
@@ -38904,7 +38907,8 @@ const startTurnRunner = createStartTurn({
   refreshMcpOAuth,
   refreshStreamDigests,
   registerComputerResume,
-  registeredWorkers,
+  // Reassigned on every registration and pull: read live, never a copy taken at boot (#5968).
+  get registeredWorkers() { return registeredWorkers; },
   registry,
   accountManagedPlugins,
   noteAccountPick,

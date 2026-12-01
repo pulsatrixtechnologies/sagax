@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import type { RouteContext } from "./routes/table.ts";
 import { requiredScope } from "./auth/request-auth.ts";
 import { turnDestination } from "./turns/turn-route.ts";
 import {
@@ -26,6 +28,10 @@ import {
   registerWorkerBody,
   takeQueued,
   workersForSession,
+  createWorkerRoutes,
+  WORKER_NOT_REGISTERED,
+  type DeviceQueuedTurn,
+  type Worker,
 } from "./workers.ts";
 
 describe("workers", () => {
@@ -642,5 +648,93 @@ describe("workers", () => {
       tool: "Bash",
     });
     expect("error" in parseTurnWrite({ kind: "nope" })).toBe(true);
+  });
+
+  // #5968: a computer showed online, yet "Runs on" answered "That computer is
+  // not registered on your account." every time.
+  describe("a registered computer can be chosen, and registers again by itself", () => {
+    const demoEngines = [{ instanceId: "pi", label: "pi", models: [{ id: "demo", label: "Demo" }] }];
+    const machine = { kind: "machine", deviceId: "demo-computer", model: { instanceId: "pi", model: "demo" } };
+
+    /** One organization server: the two lists are `let`s replaced on every write, as in server/index.ts. */
+    function organizationServer() {
+      let workers: Worker[] = [];
+      let queued: DeviceQueuedTurn[] = [];
+      const routes = createWorkerRoutes({
+        workers: () => workers,
+        replace: (next) => { workers = next; },
+        queued: () => queued,
+        replaceQueued: (next) => { queued = next; },
+        userId: () => "morgan@example.test",
+        authorId: () => "p_morgan",
+      });
+      const call = async (path: string, body: unknown = {}, method = "POST") => {
+        const json = vi.fn();
+        const url = new URL(`http://fixture${path}`);
+        await routes({
+          req: { once: vi.fn(), off: vi.fn(), socket: { once: vi.fn() } }, res: { once: vi.fn() }, url, path: url.pathname, method,
+          auth: { kind: "loopback", scopes: ["client"], trust: "owner" }, json, readBody: vi.fn(async () => body),
+        } as unknown as RouteContext);
+        return { status: json.mock.calls[0]?.[1] as number, body: json.mock.calls[0]?.[2] as Record<string, unknown> };
+      };
+      return {
+        call,
+        restart() { workers = []; queued = []; },
+        // what another route module is handed when the server starts
+        live: { get registeredWorkers() { return workers; } },
+        copiedAtBoot: { registeredWorkers: workers },
+      };
+    }
+
+    it("is chosen through a list read live; a copy taken when the server started never holds it", async () => {
+      const server = organizationServer();
+      expect((await server.call("/api/workers", { deviceId: "demo-computer", name: "Demo", engines: demoEngines })).status).toBe(200);
+      expect((await server.call("/api/workers", undefined, "GET")).body).toEqual({
+        workers: [{ deviceId: "demo-computer", name: "Demo", online: true, engines: demoEngines }],
+      });
+      expect(assignBotHost({ callerUserId: "morgan@example.test", workers: server.copiedAtBoot.registeredWorkers, host: machine }))
+        .toEqual({ ok: false, status: 403, error: "That computer is not registered on your account." });
+      expect(assignBotHost({ callerUserId: "morgan@example.test", workers: server.live.registeredWorkers, host: machine }))
+        .toMatchObject({ ok: true, host: { kind: "machine", userId: "morgan@example.test", deviceId: "demo-computer" } });
+    });
+
+    it("server/index.ts hands the two lists live to every module that reads them", () => {
+      const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+      // `registeredWorkers,` in an object built once is the list as it was at boot: empty, forever
+      expect(index.match(/^\s+(?:registeredWorkers|queuedWorkerTurns),\s*$/gm) ?? []).toEqual([]);
+      expect(index.match(/^\s+get registeredWorkers\(\) \{ return registeredWorkers; \},$/gm)?.length).toBe(4);
+      for (const leaf of ["./turns/start-turn-prepare-validate.ts", "./turns/group-member-turn-prepare.ts"]) {
+        const source = readFileSync(new URL(leaf, import.meta.url), "utf8");
+        // a factory that unpacks its host once would freeze the list the same way
+        expect(source.match(/^\s+(?:registeredWorkers|queuedWorkerTurns),\s*$/gm) ?? [], leaf).toEqual([]);
+        expect(source, leaf).toContain("workers: host.registeredWorkers");
+      }
+    });
+
+    it("answers a pull from a computer it forgot at a restart with a retry and a reason, never a refused session", async () => {
+      const server = organizationServer();
+      await server.call("/api/workers", { deviceId: "demo-computer", engines: demoEngines });
+      expect((await server.call("/api/workers/demo-computer/pull")).status).toBe(200);
+      server.restart();
+      expect(await server.call("/api/workers/demo-computer/pull")).toEqual({ status: 409, body: { error: WORKER_NOT_REGISTERED, retry: true } });
+      expect((await server.call("/api/workers", { deviceId: "demo-computer", engines: demoEngines })).status).toBe(200);
+      expect(await server.call("/api/workers/demo-computer/pull")).toEqual({ status: 200, body: { ids: [], turns: [] } });
+      expect(assignBotHost({ callerUserId: "morgan@example.test", workers: server.live.registeredWorkers, host: machine }).ok).toBe(true);
+      // someone else's computer stays refused
+      expect(pullQueuedForSession({ deviceId: "demo-computer", userId: "ada@example.test", workers: server.live.registeredWorkers, queued: [] }))
+        .toEqual({ status: 403, error: "forbidden" });
+    });
+
+    it("keeps the published models when a registration names none, and replaces them when it names a list", () => {
+      const first = registerWorkerBody({ workers: [], userId: "morgan@example.test", body: { deviceId: "demo-computer", engines: demoEngines } });
+      if (first.status !== 200) throw new Error("registration refused");
+      const unknown = registerWorkerBody({ workers: first.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer" } });
+      expect(unknown.status === 200 && unknown.worker.engines).toEqual(demoEngines);
+      const none = registerWorkerBody({ workers: first.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer", engines: [] } });
+      expect(none.status === 200 && none.worker.engines).toBeUndefined();
+      // another person registering the same id inherits nothing
+      const other = registerWorkerBody({ workers: first.workers, userId: "ada@example.test", body: { deviceId: "demo-computer" } });
+      expect(other.status === 200 && other.worker.engines).toBeUndefined();
+    });
   });
 });

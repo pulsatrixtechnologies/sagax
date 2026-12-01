@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BotHostForm, type PublishedComputer } from "./BotHostSettings";
+import { BotHostForm, hostChoiceRefusal, type PublishedComputer } from "./BotHostSettings";
+import { t } from "@/lib/i18n";
 
 const laptop: PublishedComputer = {
   deviceId: "laptop",
@@ -47,5 +48,14 @@ describe("where a bot runs", () => {
     expect(markup).not.toContain("while this computer is on");
     expect(markup).not.toContain("data-bot-host=\"studio\"");
     expect(markup).toContain("disabled");
+  });
+
+  it("says the real state of a computer that cannot be chosen (#5968)", () => {
+    expect(hostChoiceRefusal(laptop)).toBeNull();
+    // not in the list: it has not checked in
+    expect(t(hostChoiceRefusal(undefined)!)).toContain("has not checked in yet");
+    // in the list with no model: it did check in, and no model answers there
+    expect(t(hostChoiceRefusal({ ...laptop, engines: [] })!)).toBe("No model is answering yet.");
+    expect(hostChoiceRefusal({ ...laptop, engines: [{ instanceId: "pi", label: "pi", models: [] }] })).toBe("localModels.none");
   });
 });

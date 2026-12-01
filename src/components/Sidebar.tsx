@@ -95,7 +95,7 @@ import { useOrgPeople } from "@/lib/perspicax-org";
 import { peopleDmPeer } from "@/lib/people-dm";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
-import { LiveCallPill } from "./LiveCallPill";
+import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
 import { nudgeLineText } from "@/lib/nudge-line";
 import { Layers, LogOut, PanelLeft, UserRound } from "lucide-react";
 import { backgroundThreads, isListedBotThread, listedRows, personThreads, type ThreadListChoice } from "../../shared/background-threads";
@@ -2047,6 +2047,7 @@ export function BotListItem({
           {share && !renaming && <BotShareIcon state={share} />}
           {title && !renaming && <BotRoleTag text={title} />}
           {!renaming && <ListeningBadge botId={bot.id} />}
+          {!renaming && <LiveCallRowPill botId={bot.id} />}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
         {(!quiet || statusLine) && <div className="flex min-h-[18px] min-w-0 items-center gap-1">

@@ -1,27 +1,51 @@
 // A Live call, or a listening (#4100), seen from elsewhere in the app: the
-// green phone badge on the bot's sidebar row, a pill at the bottom of the
+// green activity pill on the bot's sidebar row (#5982), a pill at the bottom of the
 // sidebar while this window's call (or listening) runs in a chat that is not
-// on screen, and the same as a chip in the chat header for windows too
-// narrow to show the sidebar. The call bar itself (LiveCallBar) and the
+// on screen, and the same as a chip in the chat header when another bot is
+// on the line. The call bar itself (LiveCallBar / VoiceModeBar) and the
 // listening card (ListeningCard) live in their own chat. The listening
 // variant is the same pill in the recording red, with Stop for its buttons.
-import type { ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Ear, Mic, MicOff, Phone, PhoneOff, Square } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { hangUpLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted, useLiveMedia, type LiveMediaState } from "@/lib/live-call-media";
 import { stopListening, useListening } from "@/lib/listening/listening-session";
+import { useOnCall } from "@/lib/call";
+import { formatCallTime } from "@/lib/voice-mode/call-labels";
+import { useLiveCall } from "@/lib/voice-mode/live-call-store";
+import { mascotHex } from "@/lib/mascot";
+import { BotAvatar } from "./Avatar";
 import { useStore, type Bot } from "@/state/store";
 import type { LiveCallState } from "../../shared/wire";
 
 export type LivePillVariant = "call" | "listening";
 
-/** Pure: whether a bot's row shows the green phone badge — this window is
- * calling it, or the harness reports a call on it (a phone, another window). */
-export function liveBadgeFor(botId: string, media: LiveMediaState, server: LiveCallState | null): boolean {
+/** Pure: whether a bot's row shows the live call mark — this window is
+ * calling it (Live media or voice mode), or the harness reports a call on it. */
+export function liveBadgeFor(
+  botId: string,
+  media: LiveMediaState,
+  server: LiveCallState | null,
+  voiceCallBotId: string | null = null,
+): boolean {
+  if (voiceCallBotId === botId) return true;
   if (media.botId === botId && isLiveCallRunning(media.phase)) return true;
   return Boolean(server && server.status !== "ended" && server.botId === botId);
+}
+
+/** When the call with this bot started, or null when it is not on a call. */
+export function liveCallStartedAt(
+  botId: string,
+  media: LiveMediaState,
+  server: LiveCallState | null,
+  voice: { botId: string; startedAt: number } | null,
+): number | null {
+  if (voice && voice.botId === botId) return voice.startedAt;
+  if (media.botId === botId && isLiveCallRunning(media.phase) && media.startedAt !== null) return media.startedAt;
+  if (server && server.status !== "ended" && server.botId === botId) return server.startedAt;
+  return null;
 }
 
 /** This window's call (or listening), when it runs in a chat that is not on
@@ -31,18 +55,84 @@ function useElsewhere(variant: LivePillVariant, currentBotId: string | null) {
   const { state } = useStore();
   const media = useLiveMedia();
   const listening = useListening();
+  const voice = useLiveCall();
+  const onCall = useOnCall();
   const live = variant === "listening"
-    ? (listening ? { botId: listening.botId, threadId: listening.threadId } : null)
-    : (isLiveCallRunning(media.phase) && media.threadId ? { botId: media.botId, threadId: media.threadId } : null);
+    ? (listening ? { botId: listening.botId, threadId: listening.threadId, startedAt: null as number | null } : null)
+    : (isLiveCallRunning(media.phase) && media.threadId
+      ? { botId: media.botId!, threadId: media.threadId, startedAt: media.startedAt }
+      : (voice && onCall === voice.botId
+        ? { botId: voice.botId, threadId: state.bots.find((b) => b.id === voice.botId)?.threadId ?? "", startedAt: voice.startedAt }
+        : null));
   const bot: Bot | undefined = live ? state.bots.find((candidate) => candidate.id === live.botId) : undefined;
   const onScreen = Boolean(bot && live && bot.id === currentBotId && bot.threadId === live.threadId);
-  return { media, listening, bot: onScreen ? undefined : bot, threadId: live?.threadId ?? null };
+  return { media, listening, bot: onScreen ? undefined : bot, threadId: live?.threadId || null, startedAt: live?.startedAt ?? null };
 }
 
 const TONE: Record<LivePillVariant, { border: string; text: string; dot: string }> = {
   call: { border: "border-success/40", text: "text-success", dot: "bg-success" },
   listening: { border: "border-danger/40", text: "text-danger", dot: "bg-danger" },
 };
+
+/** Four white activity dots for the green live-call mark (#5982). */
+export function LiveActivityDots({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex items-center gap-[3px]", className)} aria-hidden>
+      {[0, 1, 2, 3].map((i) => (
+        <span
+          key={i}
+          className="size-[3.5px] rounded-full bg-white/95 animate-status-pulse motion-reduce:animate-none"
+          style={{ animationDelay: `${i * 120}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function useTickingElapsed(startedAt: number | null, frozen = false): string {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (startedAt === null || frozen) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [startedAt, frozen]);
+  if (startedAt === null) return "0:00";
+  return formatCallTime(now - startedAt);
+}
+
+/** The green fully-rounded pill on a bot's sidebar row while a call with
+ * that bot is live: four white activity dots, then the elapsed time. */
+export function LiveCallRowPill({
+  botId,
+  forceStartedAt,
+}: {
+  botId: string;
+  /** gallery / tests: freeze the clock start */
+  forceStartedAt?: number;
+}) {
+  const { state } = useStore();
+  const media = useLiveMedia();
+  const voice = useLiveCall();
+  const onCall = useOnCall();
+  const voiceRef = voice && onCall === voice.botId ? { botId: voice.botId, startedAt: voice.startedAt } : null;
+  const live = liveBadgeFor(botId, media, state.liveCall, onCall);
+  const started = forceStartedAt ?? liveCallStartedAt(botId, media, state.liveCall, voiceRef);
+  const time = useTickingElapsed(live || forceStartedAt !== undefined ? started : null, forceStartedAt !== undefined);
+  if (!live && forceStartedAt === undefined) return null;
+  return (
+    <span
+      data-live-row-pill=""
+      role="status"
+      aria-label={t("call.live.badge")}
+      title={t("call.live.badge")}
+      className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-success px-2 py-[3px] text-[11px] font-medium tabular-nums text-white"
+    >
+      <LiveActivityDots />
+      <span data-live-row-time="">{time}</span>
+    </span>
+  );
+}
 
 /** Bottom of the sidebar while this window is on a Live call, or listens,
  * with another chat open. */
@@ -147,26 +237,55 @@ export function LiveCallPill({ onOpen, currentBotId, iconOnly = false, variant =
   );
 }
 
-/** The same, for windows too narrow to show the sidebar: a chip in the chat header. */
-export function LiveCallChip({ currentBotId, onOpen, variant = "call" }: {
+/** Tint the floating header pill with a dark wash of the calling bot's colour. */
+export function callChipTintStyle(color: string | undefined): CSSProperties {
+  const hex = mascotHex(color ?? "green");
+  return {
+    backgroundColor: `color-mix(in srgb, ${hex} 38%, #0b0f14)`,
+    borderColor: `color-mix(in srgb, ${hex} 55%, transparent)`,
+    color: "#fff",
+  };
+}
+
+/** Floating pill next to the conversation header while a call runs with
+ * another bot: that bot's avatar and the elapsed time, tinted with its colour. */
+export function LiveCallChip({ currentBotId, onOpen, variant = "call", forceStartedAt }: {
   currentBotId: string;
   onOpen: (botId: string, threadId: string) => void;
   variant?: LivePillVariant;
+  /** gallery / tests: freeze the clock start */
+  forceStartedAt?: number;
 }) {
-  const { bot, threadId } = useElsewhere(variant, currentBotId);
+  const { bot, threadId, startedAt } = useElsewhere(variant, currentBotId);
+  const time = useTickingElapsed(forceStartedAt ?? startedAt, forceStartedAt !== undefined);
   if (!bot || !threadId) return null;
-  const tone = TONE[variant];
-  const listening = variant === "listening";
+  if (variant === "listening") {
+    const tone = TONE.listening;
+    return (
+      <button
+        type="button"
+        data-live-chip={variant}
+        onClick={() => onOpen(bot.id, threadId)}
+        title={t("listening.pill", { name: bot.name })}
+        className={cn("flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] text-ink hover:bg-raised md:hidden", tone.border)}
+      >
+        <span className={cn("size-2 animate-pulse rounded-full", tone.dot)} aria-hidden />
+        {t("listening.back")}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
-      data-live-chip={variant}
+      data-live-chip="call"
       onClick={() => onOpen(bot.id, threadId)}
-      title={listening ? t("listening.pill", { name: bot.name }) : t("call.live.pill", { name: bot.name })}
-      className={cn("flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] text-ink hover:bg-raised md:hidden", tone.border)}
+      title={t("call.live.back")}
+      aria-label={t("call.live.pill", { name: bot.name })}
+      style={callChipTintStyle(bot.color)}
+      className="flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[12.5px] font-medium tabular-nums shadow-sm hover:brightness-110"
     >
-      <span className={cn("size-2 animate-pulse rounded-full", tone.dot)} aria-hidden />
-      {listening ? t("listening.back") : t("call.live.back")}
+      <BotAvatar bot={bot} size={20} animated={false} forward={false} trackPointer={false} />
+      <span data-live-chip-time="">{time}</span>
     </button>
   );
 }

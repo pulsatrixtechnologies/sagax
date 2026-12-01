@@ -142,15 +142,17 @@ export function ChatViewHeader({
     />
   ) : null;
 
+  const openLiveCall = (botId: string, threadId: string) => {
+    const target = bots.find((candidate) => candidate.id === botId);
+    if (target) openBotThread(dispatch, target, threadId, showThreads);
+  };
+  // Listening stays a narrow-window chip; a voice/Live call with another bot
+  // floats next to the header pill on every width (#5982).
   const liveCall = (
-    <LiveCallChip
-      variant="listening"
-      currentBotId={bot.id}
-      onOpen={(botId, threadId) => {
-        const target = bots.find((candidate) => candidate.id === botId);
-        if (target) openBotThread(dispatch, target, threadId, showThreads);
-      }}
-    />
+    <>
+      <LiveCallChip variant="listening" currentBotId={bot.id} onOpen={openLiveCall} />
+      <LiveCallChip currentBotId={bot.id} onOpen={openLiveCall} />
+    </>
   );
 
   const watchScreen = !side ? (

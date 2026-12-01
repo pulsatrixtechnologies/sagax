@@ -148,15 +148,17 @@ describe("the pill's expanded card", () => {
     expect(render("listening", { defaultPanel: "transcript" })).toContain("Nothing said yet.");
   });
 
-  it("settings: Voice, Speed and Language rows, the gear ringed, hold inside the card", () => {
+  it("settings: speed slider, voice cards wrap, language row, the gear ringed, hold inside the card", () => {
     const html = render("listening", { defaultPanel: "settings" });
     expect(html).toContain('data-voice-panel="settings"');
     expect(classOf(html, "data-voice-gear")).toContain("ring-2");
     expect(html).toMatch(/aria-expanded="true"[^>]*data-voice-gear/);
-    const rows = ["voice", "speed", "language"].map((list) => html.indexOf(`data-voice-list="${list}"`));
-    expect(rows.every((index) => index > 0)).toBe(true);
-    expect(rows).toEqual([...rows].sort((a, b) => a - b));
-    expect(html).toContain(">Voice<");
+    expect(html).toContain("data-voice-speed-slider");
+    expect(html).toContain("data-voice-cards-wrap");
+    expect(html).toContain("data-voice-language-row");
+    const order = ["data-voice-speed-row", "data-voice-cards-wrap", "data-voice-language-row"].map((mark) => html.indexOf(mark));
+    expect(order.every((index) => index > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html).toContain(">Speed<");
     expect(html).toContain(">Language<");
     expect(html).toContain("data-voice-hold");

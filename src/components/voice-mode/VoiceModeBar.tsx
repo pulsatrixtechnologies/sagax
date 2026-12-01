@@ -9,7 +9,7 @@
 // column the waveform shrinks first, then folds away; the controls never
 // shrink.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Hand, MessageSquareMore, Mic, MicOff, Pause, Play, Settings, X } from "lucide-react";
+import { Hand, MessageSquareMore, Mic, MicOff, Pause, PhoneOff, Play, Settings } from "lucide-react";
 
 import { useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -21,7 +21,9 @@ import type { CallControls } from "@/lib/voice-mode/live-call-store";
 import type { CallState } from "@/lib/voice-mode/call-machine";
 import { notifyCallSettings, useCallSettings, writeCallSettings } from "@/lib/voice-mode/call-settings";
 import { useVoiceModeSettings, voiceSettingsForBot, writeVoiceForBot, writeVoiceModeSettings } from "@/lib/voice-mode/settings";
+import { providerCallOptions } from "@/lib/voice-mode/provider-options";
 import { forgetVoiceprint } from "@/lib/voice-mode/speaker-id";
+import { mascotHex } from "@/lib/mascot";
 import { VOICE_PROVIDER_LABELS } from "../../../shared/voice-providers";
 import { BotAvatar } from "../Avatar";
 import { REVEAL_MOTION_MS, REVEAL_SHELL_CLASS, reducedMotion, useReveal } from "../MenuMotion";
@@ -71,6 +73,8 @@ export interface VoiceModeBarProps {
   startedAt?: number;
   /** the card open at first (tests draw each state with it) */
   defaultPanel?: "settings" | "transcript";
+  /** gallery / tests: voices without hitting the server */
+  galleryVoices?: VoiceOption[];
 }
 
 const COLUMN = 7; // px between dot columns (CSS pixels)
@@ -164,7 +168,7 @@ const ICON = 18;
 type Panel = "settings" | "transcript" | null;
 
 export function VoiceModeBar(props: VoiceModeBarProps) {
-  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt } = props;
+  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices } = props;
   const { dispatch } = useStore();
   // the voice of the provider this bot speaks with for this person
   const stored = useVoiceModeSettings();
@@ -182,7 +186,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
   const settingsOpen = panel === "settings";
   const transcriptOpen = panel === "transcript";
   const [list, setList] = useState<VoiceModeList | null>(null);
-  const [voices, setVoices] = useState<VoiceOption[] | null>(null);
+  const [voices, setVoices] = useState<VoiceOption[] | null>(galleryVoices ?? null);
   const [voicesError, setVoicesError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<{ id: string; loading: boolean } | null>(null);
   const elapsed = useCallElapsed(startedAt);
@@ -192,15 +196,23 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
   const gear = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
   const cardId = useId();
+  const callOptions = useMemo(() => providerCallOptions(settings.tts), [settings.tts]);
+  const accent = mascotHex(bot.color);
 
   // another provider picked: its own voices
   const [voicesOf, setVoicesOf] = useState(settings.tts);
   if (voicesOf !== settings.tts) {
     setVoicesOf(settings.tts);
-    setVoices(null);
-    setVoicesError(null);
+    if (!galleryVoices) {
+      setVoices(null);
+      setVoicesError(null);
+    }
   }
   useEffect(() => {
+    if (galleryVoices) {
+      setVoices(galleryVoices);
+      return;
+    }
     if (!settingsOpen || voices !== null) return;
     const controller = new AbortController();
     fetchVoiceModeVoices(bot.id, controller.signal).then(
@@ -210,7 +222,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
       },
     );
     return () => controller.abort();
-  }, [bot.id, settingsOpen, voices]);
+  }, [bot.id, settingsOpen, voices, galleryVoices]);
 
   // Expanded, the card closes on Escape (an open list first) or a click
   // anywhere outside the pill.
@@ -344,6 +356,10 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
         onForget={forget}
         latency={callDebug() ? metrics?.stages ?? null : null}
         keyLine={keyLine}
+        speeds={callOptions.speeds}
+        languages={callOptions.languages}
+        bot={bot}
+        accent={accent}
       />
       <button
         type="button"
@@ -501,7 +517,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
             onClick={onEnd}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger text-white hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <X size={ICON} strokeWidth={2.5} />
+            <PhoneOff size={ICON} strokeWidth={2.25} />
           </button>
         </div>
       </div>

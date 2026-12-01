@@ -646,6 +646,9 @@ describe("workers", () => {
     expect(expireWorkers(fresh, 1_000 + 45_000)).toBe(fresh);
     expect(expireWorkers(fresh, 1_000 + 45_001)[0]?.online).toBe(false);
     expect(parseTurnWrite({ kind: "reply", text: "bonjour" })).toEqual({ kind: "reply", text: "bonjour" });
+    expect(parseTurnWrite({ kind: "progress", text: " " })).toEqual({ kind: "progress", text: " " });
+    expect(parseTurnWrite({ kind: "progress", text: "\n" })).toEqual({ kind: "progress", text: "\n" });
+    expect("error" in parseTurnWrite({ kind: "reply", text: " " })).toBe(true);
     expect(parseTurnWrite({ kind: "approval", requestId: "req-1", tool: "Bash", summary: "list" })).toMatchObject({
       kind: "approval",
       requestId: "req-1",

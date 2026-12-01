@@ -1,10 +1,23 @@
 // @ts-nocheck
 /** readWorkerTurn (#1388). Pure move from server/index.ts. */
-import { deviceLacksModel, machineDeviceName, machineTurnNote } from "../workers.ts";
+import {
+  deviceHasModel,
+  deviceLacksModel,
+  machineDeviceNameForThread,
+  machineLog,
+  machineTurnActivity,
+} from "../workers.ts";
 export type Host = Record<string, any>;
 
 export function createReadWorkerTurn(getHost: () => Host): any {
-function readWorkerTurn(input: { deviceId: string; userId: string; messageId: string; botId?: string }): WorkerTurnView | { status: number; error: string } | null {
+function readWorkerTurn(input: {
+  deviceId: string;
+  userId: string;
+  messageId: string;
+  botId?: string;
+  /** Skip the model-on-computer check (a failed write must still settle). */
+  allowMissingModel?: boolean;
+}): WorkerTurnView | { status: number; error: string } | null {
   const host = getHost();
   const { machineApprovals } = host;
 
@@ -31,12 +44,29 @@ function readWorkerTurn(input: { deviceId: string; userId: string; messageId: st
   // gets a reason instead of a turn that stops on that computer for nothing
   // (#6019): the model its list names, and this one, no longer agree.
   const selection = bot.modelSelection;
-  if (selection?.instanceId && selection.model &&
+  if (!input.allowMissingModel && selection?.instanceId && selection.model &&
     deviceLacksModel(host.registeredWorkers, input.deviceId, input.userId, selection.instanceId, selection.model)) {
-    return {
-      status: 409,
-      error: machineTurnNote("modelNotHere", machineDeviceName(host.registeredWorkers, input.deviceId, input.userId), selection.model)
-    };
+    const deviceName = machineDeviceNameForThread({
+      workers: host.registeredWorkers,
+      deviceId: input.deviceId,
+      userId: input.userId,
+      botThreadId: bot.threadId,
+      threadId,
+      hostUserId: bot.host?.userId,
+    });
+    const tool = machineTurnActivity("modelNotHere", deviceName, false, { model: selection.model });
+    const from = { botId: bot.id, name: bot.name, color: bot.color };
+    host.store.appendMessage(threadId, { role: "bot", kind: "activity", from, tool });
+    // Settle server-side: a failed write used to hit the same 409 and stay silent.
+    if (host.machineTurnDone.has(input.messageId)) {
+      host.finishMachineTurn(input.messageId, { ok: false, text: tool.name });
+    } else {
+      host.queuedWorkerTurns = host.queuedWorkerTurns.filter((item) => item.messageId !== input.messageId);
+      host.forgetInflight(input.messageId);
+      host.store.setTaskActivity(bot.id, threadId, "idle");
+    }
+    machineLog("turnRefused", { device: input.deviceId, turn: input.messageId, status: 409, code: "model_not_here" });
+    return { status: 409, error: tool.name };
   }
   const messages = host.store.messagesFor(threadId);
   const current = messages.find((message) => message.id === input.messageId);
@@ -52,12 +82,18 @@ function readWorkerTurn(input: { deviceId: string; userId: string; messageId: st
     ...(row.behavior ? { behavior: row.behavior } : {}),
     ...(row.message ? { message: row.message } : {})
   }));
+  // Prefer the conversation's model when that computer has it; otherwise the bot's.
+  const taskModel = host.store.taskByThread?.(bot.id, threadId)?.modelSelection;
+  const model = taskModel?.instanceId && taskModel?.model && !taskModel.auto &&
+    deviceHasModel(host.registeredWorkers, input.deviceId, input.userId, taskModel.instanceId, taskModel.model)
+    ? taskModel
+    : bot.modelSelection;
   return {
     messageId: input.messageId,
     botId: bot.id,
     threadId,
     prompt,
-    model: bot.modelSelection,
+    model,
     bot: { id: bot.id, name: bot.name, ...(bot.soul ? { soul: bot.soul.slice(0, 8_000) } : {}) },
     history,
     approvals

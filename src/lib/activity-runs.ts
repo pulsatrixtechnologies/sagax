@@ -20,6 +20,7 @@ import { ONE_PASSWORD_WAITING } from "../../shared/credential-vault";
 import { HOST_CONTROL_NOTICE } from "../../shared/host-control";
 import { isQuietWorkspaceLine, parseWorkspaceLine, workspaceLineWords, type WorkspaceLine } from "../../shared/workspace-line";
 import { isTechnicalNoticeName } from "../../shared/chat-notices";
+import { machineTurnLineWords, type MachineTurnLine } from "../../shared/machine-turn-line";
 import type { LocaleKey } from "@/locales";
 import type { SoloGoalLine, SoloGoalLineStatus } from "../../shared/solo-goal-line";
 import type { LearnedSkillLine } from "../../shared/learned-skill-line";
@@ -82,6 +83,9 @@ export function statusActivity(message: Message): { kind: "recovery" | "notice" 
   if (name === ONE_PASSWORD_WAITING) return { kind: "notice", text: t("vault.onePassword.waiting") };
   // A bot took this computer's own screen (shared/host-control.ts).
   if (name === HOST_CONTROL_NOTICE) return { kind: "notice", text: t("hostControl.notice") };
+  // #6019: a turn waiting on, or failing on, a person's computer.
+  const machineTurn = message.kind === "activity" ? message.tool?.machineTurn : undefined;
+  if (machineTurn) return { kind: "notice", text: machineTurnLineLocalized(machineTurn) };
   // Auto changed where the bot works (shared/workspace-line.ts).
   const workspace = parseWorkspaceLine(name);
   if (workspace) return { kind: "notice", text: workspaceLineText(workspace) };
@@ -168,6 +172,11 @@ export function finishUntilLineLocalized(line: FinishUntilLine): string {
  * hors ligne" when Auto could not work where it wanted (shared/workspace-line.ts). */
 export function workspaceLineText(line: WorkspaceLine): string {
   return workspaceLineWords(line, (key, vars) => t(key as LocaleKey, vars));
+}
+
+/** #6019: a computer-turn notice in the reader's language. */
+export function machineTurnLineLocalized(line: MachineTurnLine): string {
+  return machineTurnLineWords(line, (key, vars) => t(key as LocaleKey, vars));
 }
 
 /** A status row the thread keeps but never draws: a technical notice

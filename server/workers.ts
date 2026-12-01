@@ -2,6 +2,16 @@ import type { RequestAuth } from "./auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 import { turnDestination, type BotHost } from "./turns/turn-route.ts";
 import { isEffortLevel, type ModelSelection } from "../shared/wire.ts";
+import {
+  machineTurnLineName,
+  machineTurnMayNameDevice,
+  machineTurnTool,
+  type MachineTurnLine,
+  type MachineTurnStage,
+} from "../shared/machine-turn-line.ts";
+
+export type { MachineTurnLine, MachineTurnStage };
+export { machineTurnLineName, machineTurnMayNameDevice, machineTurnTool };
 
 /** One engine on a person's computer, as that computer published it. No keys. */
 export interface WorkerEngine {
@@ -34,6 +44,8 @@ export const WORKER_NOT_REGISTERED = "This computer is not registered here yet. 
  * the moment the turn lands. Past this, something on that computer is wrong
  * and the person hears about it instead of waiting in silence (#6019). */
 export const MACHINE_TURN_WAIT_MS = 20_000;
+/** Bound on a local engine run while the computer stays online (#6019). */
+export const MACHINE_RUN_TIMEOUT_MS = 15 * 60_000;
 
 /** One line per step of a computer's turn, on the server: held, offered,
  * started, finished, failed. Ids only, never a person's name and never the
@@ -48,22 +60,62 @@ export function machineLog(step: string, fields: Record<string, string | number 
 }
 
 /** What the conversation says about a turn waiting on a computer. One place,
- * so the two hold paths and the waiting sweep never disagree. */
-export type MachineTurnStage = "offline" | "notTaken" | "modelNotHere";
-
+ * so the two hold paths and the waiting sweep never disagree. Returns the
+ * English activity name; prefer `machineTurnActivity` for the structured row. */
 export function machineTurnNote(stage: MachineTurnStage, deviceName: string, detail?: string): string {
-  const name = deviceName.trim().slice(0, 80) || "your computer";
-  if (stage === "offline") return `${name} is off. This bot answers when that computer is on, or run this bot on the organization server.`;
-  if (stage === "notTaken") {
-    return `${name} did not take this turn: its Sagax app is not answering. Ask again once it is running, or run this bot on the organization server.`;
-  }
-  return `${name} does not have ${detail?.trim().slice(0, 200) || "that model"}: this bot's model is not on it. Pick a model that computer has, or run this bot on the organization server.`;
+  return machineTurnLineName(machineTurnLineFrom(stage, deviceName, detail));
 }
 
-/** The name a computer gave itself, so a waiting line can name it (#6019). */
+/** Structured activity row for a computer-turn notice. */
+export function machineTurnActivity(
+  stage: MachineTurnStage,
+  deviceName: string | undefined,
+  ok: boolean,
+  detail?: { model?: string; botName?: string; mine?: string },
+): { name: string; ok: boolean; machineTurn: MachineTurnLine } {
+  return machineTurnTool(machineTurnLineFrom(stage, deviceName, detail?.model, detail), ok);
+}
+
+function machineTurnLineFrom(
+  stage: MachineTurnStage,
+  deviceName: string | undefined,
+  model?: string,
+  extra?: { botName?: string; mine?: string },
+): MachineTurnLine {
+  const name = (deviceName ?? "").trim().slice(0, 80);
+  return {
+    stage,
+    ...(name ? { deviceName: name } : {}),
+    ...(model?.trim() ? { model: model.trim().slice(0, 200) } : {}),
+    ...(extra?.botName?.trim() ? { botName: extra.botName.trim().slice(0, 80) } : {}),
+    ...(extra?.mine?.trim() ? { mine: extra.mine.trim().slice(0, 200) } : {}),
+  };
+}
+
+/** The name a computer gave itself, so a waiting line can name it (#6019).
+ * Empty when the computer is unknown (no worker, or no published name). */
 export function machineDeviceName(workers: Worker[], deviceId: string, userId: string): string {
   const worker = workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId);
-  return (worker?.name || worker?.deviceId || "").trim().slice(0, 80);
+  return (worker?.name || "").trim().slice(0, 80);
+}
+
+/** Name to show in a thread: the computer's name only in the owner's 1:1. */
+export function machineDeviceNameForThread(input: {
+  workers: Worker[];
+  deviceId: string;
+  userId: string;
+  botThreadId?: string | null;
+  threadId: string;
+  hostUserId?: string | null;
+}): string | undefined {
+  if (!machineTurnMayNameDevice({
+    botThreadId: input.botThreadId,
+    threadId: input.threadId,
+    hostUserId: input.hostUserId,
+    deviceUserId: input.userId,
+  })) return undefined;
+  const named = machineDeviceName(input.workers, input.deviceId, input.userId);
+  return named || undefined;
 }
 
 /** Does this computer publish this model? */
@@ -353,6 +405,8 @@ export interface DeviceQueuedTurn {
   /** When the conversation last spoke about this wait, epoch ms. One line per
    * hold, never one line per sweep (#6019). */
   noticedAt?: number;
+  /** The activity row that spoke about this wait, removed when the turn is taken. */
+  noticedMessageId?: string;
 }
 
 export function destinationForBot(input: { host?: BotHost; workers: Worker[] }): ReturnType<typeof turnDestination> {
@@ -698,9 +752,15 @@ export function parseTurnWrite(body: unknown): TurnWrite {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "body must be a JSON object" };
   const row = body as { kind?: unknown; text?: unknown; requestId?: unknown; tool?: unknown; summary?: unknown };
   const text = typeof row.text === "string" ? row.text.slice(0, TEXT_LIMIT) : "";
-  if (row.kind === "progress" || row.kind === "reply") {
+  // A local model's first streamed chunk is often a line break or a space:
+  // progress accepts that so the turn does not fail on whitespace alone.
+  if (row.kind === "progress") {
+    if (typeof row.text !== "string") return { error: "text is required" };
+    return { kind: "progress", text };
+  }
+  if (row.kind === "reply") {
     if (!text.trim()) return { error: "text is required" };
-    return { kind: row.kind, text };
+    return { kind: "reply", text };
   }
   if (row.kind === "failed") return { kind: "failed", text };
   if (row.kind === "done") return { kind: "done" };

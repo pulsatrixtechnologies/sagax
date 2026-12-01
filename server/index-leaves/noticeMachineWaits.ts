@@ -1,7 +1,8 @@
 // @ts-nocheck
 /** noticeMachineWaits (#6019): a turn held for a computer that never took it
- * says so in its conversation, once, naming that computer. */
-import { machineDeviceName, machineLog, machineTurnNote, machineTurnWaits } from "../workers.ts";
+ * says so in its conversation, once. A computer busy with another turn says
+ * that instead of "not answering". */
+import { machineDeviceNameForThread, machineLog, machineTurnActivity, machineTurnWaits } from "../workers.ts";
 export type Host = Record<string, any>;
 
 export function createNoticeMachineWaits(getHost: () => Host): any {
@@ -15,14 +16,26 @@ function noticeMachineWaits(now = Date.now()) {
     const bot = row.botId ? host.store.bot(row.botId) : undefined;
     const threadId = host.locateChannelMessage(row.messageId)?.threadId ?? bot?.threadId;
     if (!threadId) continue;
+    const inflight = host.inflightWorkerTurns?.get(row.deviceId) ?? [];
+    const busy = inflight.some((id: string) => id !== row.messageId);
     const answering = (host.registeredWorkers as any[]).some((worker) => worker.online && worker.deviceId === row.deviceId && worker.userId === row.userId);
-    machineLog(answering ? "notTaken" : "notTakenOffline", { device: row.deviceId, turn: row.messageId, bot: row.botId });
-    host.store.appendMessage(threadId, {
+    const stage = busy ? "busy" : "notTaken";
+    machineLog(busy ? "busy" : answering ? "notTaken" : "notTakenOffline", { device: row.deviceId, turn: row.messageId, bot: row.botId });
+    const deviceName = machineDeviceNameForThread({
+      workers: host.registeredWorkers,
+      deviceId: row.deviceId,
+      userId: row.userId,
+      botThreadId: bot?.threadId,
+      threadId,
+      hostUserId: bot?.host?.userId ?? row.userId,
+    });
+    const appended = host.store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
       ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
-      tool: { name: machineTurnNote("notTaken", machineDeviceName(host.registeredWorkers, row.deviceId, row.userId)), ok: false }
+      tool: machineTurnActivity(stage, deviceName, false),
     });
+    if (appended?.id) row.noticedMessageId = appended.id;
   }
 
 }

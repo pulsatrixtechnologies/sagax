@@ -4,6 +4,7 @@ import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { NO_ENGINE_PERSON } from "../bots/bot-engine.ts";
 import { followHostModel } from "../machine-turn-model.ts";
 import { noteGroupTurn } from "../room-round-turns.ts";
+import { machineTurnActivity } from "../workers.ts";
 import type { GroupMemberTurnCtx, GroupPrepareResult } from "./group-member-turn-ctx.ts";
 
 export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
@@ -121,7 +122,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
         role: "bot",
         kind: "activity",
         from: { botId: bot.id, name: bot.name, color: bot.color },
-        tool: { name: `${bot.name} runs on a computer, and this message could not be sent to it. Ask again, or run this bot on the organization server.`, ok: false }
+        tool: machineTurnActivity("cannotHold", undefined, false, { botName: bot.name }),
       });
     }
     if (orchestration) {

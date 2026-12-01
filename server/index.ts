@@ -1518,7 +1518,7 @@ import { OFFICE_IMAGE_MAX_COUNT, OFFICE_IMAGES_MAX_TOTAL_BYTES, officeKind, offi
 import { archiveInlineTexts, archiveNote, extractedFolderName, localExtractedPath, recoverArchiveUpload, sandboxArchiveArgv, storedArchiveManifest } from "./attachments/attachment-archives.ts";
 import { BOT_WORKPLACE_PREFERENCE, DESKTOP_BRIDGE_MCP_NAME, parseBotWorkplace } from "../shared/bot-workplace.ts";
 import { accessCardAudience, accessCardForViewer, engineNameForViewer, keyEngineProvider, orgKeyEngineName, signInExpiredCard, accessCardVisibleTo, adminApprovalDecision, claudeAiOwnerScopedServer, engineAccessNotice, engineAccountConnectorCall, fileViewToolPaths, keyRefusedCard, memberBotAdminApproval, memberBotAdminReason, memberOwnedBot, personPlaceServer, perspicaxOwnerScopedServer, resolveTurnSpeaker, routineAccessNotifications, routineLineage, speakerPrincipal, type EngineAccessRefusal, type TurnSpeaker } from "./engines/engine-access.ts";
-import { assignBotHost, createTurnBell, createWorkerRoutes, destinationForBot, directMachinePlan, enqueueOfflineTurn, expireWorkers, failPulledOnAuthorCancel, selectionOnMachine, type DeviceQueuedTurn, type Worker } from "./workers.ts";
+import { assignBotHost, createTurnBell, createWorkerRoutes, destinationForBot, directMachinePlan, enqueueOfflineTurn, expireWorkers, failPulledOnAuthorCancel, machineLog, machineTurnActivity, selectionOnMachine, type DeviceQueuedTurn, type Worker } from "./workers.ts";
 import { createMachineRunRoutes, createMachineRuns } from "./machine-run.ts";
 import { createDeciderRoutes } from "./routes/decider.ts";
 import { createBrowserSiteRoutes } from "./routes/browser-sites.ts";
@@ -2249,6 +2249,7 @@ import { createRevokeAllInternalCapabilities } from "./index-leaves/revokeAllInt
 import { createRetryDelegationsWaitingOn } from "./index-leaves/retryDelegationsWaitingOn.ts";
 import { createResolveReplyTarget } from "./index-leaves/resolveReplyTarget.ts";
 import { createNoticeMachineWaits } from "./index-leaves/noticeMachineWaits.ts";
+import { createReleaseMachineTurnsForBot } from "./index-leaves/releaseMachineTurnsForBot.ts";
 import { createReplaceQueuedWorkerTurns } from "./index-leaves/replaceQueuedWorkerTurns.ts";
 import { createRemoteMcpServers } from "./index-leaves/remoteMcpServers.ts";
 import { createReleaseWarmEngine } from "./index-leaves/releaseWarmEngine.ts";
@@ -6548,6 +6549,7 @@ bindLeafHost({
   get readWorkerTurn() { return readWorkerTurn; },
   get writeWorkerTurn() { return writeWorkerTurn; },
   get maySetBotHost() { return maySetBotHost; },
+  get releaseMachineTurnsForBot() { return releaseMachineTurnsForBot; },
   get holdDirectMachineTurn() { return holdDirectMachineTurn; },
   get failWorkerTurns() { return failWorkerTurns; },
   get roomHandoffProblem() { return roomHandoffProblem; },
@@ -7900,6 +7902,7 @@ const commitFailedTurn = createCommitFailedTurn(getLeafHost);
 const failQueuedMessage = createFailQueuedMessage(getLeafHost);
 const failTurnIfMemberLeft = createFailTurnIfMemberLeft(getLeafHost);
 const noticeMachineWaits = createNoticeMachineWaits(getLeafHost);
+const releaseMachineTurnsForBot = createReleaseMachineTurnsForBot(getLeafHost);
 const replaceQueuedWorkerTurns = createReplaceQueuedWorkerTurns(getLeafHost);
 const finishMachineTurn = createFinishMachineTurn(getLeafHost);
 const readWorkerTurn = createReadWorkerTurn(getLeafHost);
@@ -38136,6 +38139,7 @@ ROUTES.push(createBotsMutateRoutes({
   localPrincipalId,
   lockedLookRefusal,
   maySetBotHost,
+  releaseMachineTurnsForBot,
   mcpServerNameError,
   memberAutoRefused,
   memberBotFieldRefusal,
@@ -39691,6 +39695,22 @@ settleMemberAutoLevelsFor(store.bots.map((bot) => bot.id), "at start");
 hideEarlierAgentThreads();
 hideBotThreadsOnce();
 migrateBotRuntimeSettings();
+// Queue and in-flight lists are memory only: a restart leaves machine bots
+// stuck on "working". Tell each conversation and clear the activity (#6019).
+for (const bot of store.bots) {
+  if (bot.host?.kind !== "machine") continue;
+  for (const task of store.tasks(bot.id)) {
+    if (task.activity !== "working") continue;
+    store.appendMessage(task.threadId, {
+      role: "bot",
+      kind: "activity",
+      from: { botId: bot.id, name: bot.name, color: bot.color },
+      tool: machineTurnActivity("serverRestart", undefined, false),
+    });
+    store.setTaskActivity(bot.id, task.threadId, "idle");
+    machineLog("failed", { bot: bot.id, code: "server_restart" });
+  }
+}
 if (earlyListener) {
   earlyListener.adopt(handleRequest);
   void onListening();

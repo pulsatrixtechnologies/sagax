@@ -89,6 +89,7 @@ export async function admitBotPatch(env: BotsMutateEnv, state: BotPatchState): P
       env.json(env.res, assigned.status, { error: assigned.error });
       return true;
     }
+    const wasMachine = target.host?.kind === "machine";
     const hosted = env.store.patchBot(target.id, {
       host: assigned.host,
       ...(assigned.model ? { modelSelection: assigned.model } : {})
@@ -96,6 +97,11 @@ export async function admitBotPatch(env: BotsMutateEnv, state: BotPatchState): P
     if (!hosted) {
       env.json(env.res, 404, { error: "no such bot" });
       return true;
+    }
+    // A turn waiting on that computer never answers after the bot leaves it:
+    // fail each held turn with a line asking to send again (#6019).
+    if (wasMachine && assigned.host.kind === "fleet" && typeof env.releaseMachineTurnsForBot === "function") {
+      env.releaseMachineTurnsForBot(hosted.id);
     }
     delete (body as { host?: unknown }).host;
     if (Object.keys(body).length === 0) {

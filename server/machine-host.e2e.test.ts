@@ -260,4 +260,45 @@ posixOnly("a bot set to run on the person's computer", () => {
     expect(off.join("\n"), "the line says why, names the computer and gives the way out")
       .toMatch(/Quiet Desk is off.*organization server/);
   }, 300_000);
+
+  // The bot's model is removed from the computer's published list: the
+  // conversation must say so instead of staying on the person's message alone.
+  it("MH-4: says so when the bot's model is not on that computer", async () => {
+    const bot = await machineBot("Model Gap Bot", "demo-mac");
+    computer.setEngines([{
+      instanceId: "pi",
+      displayName: "pi",
+      snapshot: { state: "available" },
+      models: { options: [{ id: "other-local", label: "Other local" }] },
+    }]);
+    // Republish so the organization sees the new list.
+    await waitFor(async () => {
+      const list = (await api("GET", "/api/workers")).body.workers as Array<Record<string, any>> | undefined;
+      const worker = list?.find((entry) => entry.deviceId === "demo-mac");
+      const models = worker?.engines?.flatMap((engine: any) => engine.models?.map((m: any) => m.id) ?? []) ?? [];
+      return models.includes("other-local") && !models.includes(MODEL.model) ? true : null;
+    }, 30_000, "the computer to publish the other model only");
+    const sent = await api("POST", `/api/bots/${bot.id}/messages`, { text: "are you there" });
+    expect([200, 202], sent.body.error).toContain(sent.status);
+    const noted = await waitFor(async () => {
+      const lines = await activityLines(bot.threadId);
+      const hit = lines.filter((line) => /does not have|not on/i.test(line) || line.includes(MODEL.model));
+      return hit.length ? hit : null;
+    }, 60_000, "the conversation to say the model is not on that computer");
+    expect(noted.join("\n")).toMatch(/organization server|not on/i);
+    expect(noted.join("\n"), "never carries the person's words").not.toMatch(/are you there/);
+    // Restore the model the other cases need.
+    computer.setEngines([{
+      instanceId: MODEL.instanceId,
+      displayName: "pi",
+      snapshot: { state: "available" },
+      models: { options: [{ id: MODEL.model, label: "Qwen local" }] },
+    }]);
+    await waitFor(async () => {
+      const list = (await api("GET", "/api/workers")).body.workers as Array<Record<string, any>> | undefined;
+      const worker = list?.find((entry) => entry.deviceId === "demo-mac");
+      const models = worker?.engines?.flatMap((engine: any) => engine.models?.map((m: any) => m.id) ?? []) ?? [];
+      return models.includes(MODEL.model) ? true : null;
+    }, 30_000, "the computer to publish the bot's model again");
+  }, 120_000);
 });

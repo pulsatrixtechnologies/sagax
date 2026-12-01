@@ -23,6 +23,8 @@ describe("preSendRefusalKind (#2013)", () => {
     expect(preSendRefusalKind("Claude's sign-in has expired. Reconnect Claude in Settings → Model providers and accounts. Claude said: Not logged in · Please run /login")).toBe("signed_out");
     // A bare 401 mid-turn stays a chat row when setup was not set.
     expect(preSendRefusalKind("401 Unauthorized")).toBeNull();
+    // An injected local model's quoted "Not logged in" is not Claude's reconnect line.
+    expect(preSendRefusalKind("The server of this bot's local model refused the turn, so no reply came back. It said: Not logged in · Please run /login")).toBeNull();
   });
 
   it("reads limits and credit", () => {

@@ -32,9 +32,10 @@ const SIGNED_OUT = /\bsign(?:ed)?[- ]?(?:in|out)\b.*\b(?:expired|refused|again|r
 /** Canonical reconnect lines the drivers write (#674 / #2013). These are
  * always a pre-send refusal, even when `setup` was not copied onto the
  * runtime event (solo automatic-recovery path). Broad tokens like `401`
- * still need `setup` so a mid-turn HTTP error stays a chat row. */
+ * or a quoted "Not logged in" inside another engine's refusal still need
+ * `setup` so a mid-turn or injected-model row stays in the chat. */
 const CANONICAL_SIGNED_OUT =
-  /\bsign(?:ed)?[- ]?in has expired\b|\bReconnect (?:Claude|Codex|Grok)\b|\bNot logged in\b|\bPlease run \/login\b|\bisn't signed in\b|\bSign in to (?:Claude|Codex|Grok) again\b/i;
+  /\bsign(?:ed)?[- ]?in has expired\b|\bReconnect (?:Claude|Codex|Grok)\b|\bisn't signed in\b|\bSign in to (?:Claude|Codex|Grok) again\b/i;
 
 /** What kind of pre-send refusal a failed turn's cause is, or null when the
  * turn failed after the model started (that stays a row in the chat). */

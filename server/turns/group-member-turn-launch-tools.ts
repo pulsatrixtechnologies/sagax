@@ -354,12 +354,14 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
   store.setActivity(bot.id, "working");
   // Claim cleanup ownership before browser preparation can yield or reject.
   // The finally block must release exactly this setup, never a newer turn.
-  roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color };
+  // `since`: when the claim took the room, so the stale-speaker sweep can tell a turn still setting up (its grace)
+  // from one that died and left its entry behind (server/host/room-speaker.ts, upstream #7886).
+  roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color, since: Date.now() };
   ctx.roomSpeaker = roomSpeaker;
   groupSpeakers.set(threadId, roomSpeaker);
   store.patchGroup(readyGroup.id, { busyBotId: bot.id });
   orchestration?.onClaimed?.();
-  // Every room turn is a root of the runtime (OpenMausBot beginTurn, #2204):
+  // Every room turn is a root of the runtime (upstream beginTurn, #2204):
   // a node the runtime dispatched settles through its run hook, a hand-off
   // into the room keeps its own node, any other turn opens its root here and
   // ends it at the finally (it parks on the computer or on its cards there).

@@ -30,8 +30,8 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39805,
-  "server/routines/routines.ts": 6790,
+  "server/index.ts": 39811,
+  "server/routines/routines.ts": 6784,
   "electron/main.mjs": 6262,
   "server/store.ts": 4550,
   "server/perspicax/perspicax-mcp.ts": 3096,
@@ -88,9 +88,9 @@ const LINES: Record<string, number> = {
   "server/data/tools.ts": 1153,
   "server/plugins/plugin-marketplaces.ts": 1150,
   "src/components/SidebarProfileMenu.tsx": 1144,
-  "server/routes/internal-bot-chat-handlers.ts": 1139,
+  "server/routes/internal-bot-chat-handlers.ts": 1074,
   "server/auth/idp-session.ts": 1131,
-  "server/drivers/agents-tools/core.ts": 1119,
+  "server/drivers/agents-tools/core.ts": 1148,
   "src/components/PageViewer.tsx": 1113,
   "server/remote-support/remote-sessions.ts": 1112,
   "server/proactive/flow-watches.ts": 1111,
@@ -99,7 +99,7 @@ const LINES: Record<string, number> = {
   "src/components/RoutineCalendarPage.tsx": 1085,
   "server/drivers/pi-mcp-extension.ts": 1074,
   "server/workspace/workspace.ts": 1070,
-  "server/runtime-coordinator.ts": 1062,
+  "server/runtime-coordinator.ts": 1087,
   "server/drivers/claude.ts": 1061,
   "server/auth/sessions.ts": 1053,
   "server/routes/internal-requests-handlers.ts": 1041,

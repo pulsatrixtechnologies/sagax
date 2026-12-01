@@ -15,11 +15,11 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAutoPaused } from "./routine-loaders.ts";
+import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAutoPaused, loadInstalledPackage } from "./routine-loaders.ts";
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
-import { saveSoon } from "../save-batch.ts";
+import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
 import { ROUTINE_PROBLEM_STREAK_TOLD, routineProblemToldAt, routineReportsByStreak, routineRunsSeveralTimesADay } from "../../shared/routine-repeat.ts";
@@ -88,7 +88,7 @@ import {
   OUTCOMES_PER_BOT,
   type OutcomeRecord,
 } from "../../shared/outcome-records.ts";
-import { ROUTINE_PARTS, type PartPair, type RoutinePart } from "../packages/package-parts.ts";
+import type { PartPair, RoutinePart } from "../packages/package-parts.ts";
 import {
   engineNeedsReconnecting,
   engineReconnectAhead,
@@ -331,20 +331,6 @@ export interface RoutinePackageStamp {
   installId: string;
   key: string;
   parts: Record<RoutinePart, PartPair>;
-}
-
-const HASH = /^[a-f0-9]{64}$/;
-function loadInstalledPackage(value: unknown): RoutinePackageStamp | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const stamp = value as Partial<RoutinePackageStamp>;
-  if (typeof stamp.installId !== "string" || !/^[a-f0-9]{32}$/.test(stamp.installId) || typeof stamp.key !== "string" || !stamp.key || stamp.key.length > 80) return undefined;
-  const parts = stamp.parts as Record<string, Partial<PartPair>> | undefined;
-  if (!parts || typeof parts !== "object" || !ROUTINE_PARTS.every((part) => HASH.test(String(parts[part]?.r)) && HASH.test(String(parts[part]?.w)))) return undefined;
-  return {
-    installId: stamp.installId,
-    key: stamp.key,
-    parts: Object.fromEntries(ROUTINE_PARTS.map((part) => [part, { r: parts[part]!.r!, w: parts[part]!.w! }])) as Record<RoutinePart, PartPair>,
-  };
 }
 
 /** One tool however an engine titled the call: without the `mcp__` prefix
@@ -2155,6 +2141,8 @@ export class RoutineManager {
   /** Run ids the constructor kept running after a restart (takeRestartResumes). */
   private readonly restartResumes: string[] = [];
   private ticking = false;
+  /** upstream #4260: the scheduler pass's save batch; what the pass shows is written first (emitRun, emitRoutine). */
+  private readonly pass = new SaveStretches(this);
   /** #4250: what was told once (owner notices, engine sign-in notices). */
   private readonly signals: SignalLedger;
   private readonly failureFacts = new Map<string, RoutineFailureFacts>();
@@ -4330,6 +4318,7 @@ export class RoutineManager {
       const stillDue = dueRoutines.filter((routine) => this.routines.includes(routine) && routine.enabled &&
         !routine.suspended && routine.nextRunAt != null && routine.nextRunAt <= now);
       dueRoutines.splice(0, dueRoutines.length, ...stillDue);
+      this.pass.begin(); // upstream #4260: one save batch per stretch of this pass, closed around each await
       const scheduledRuns = this.scheduleDueRuns(dueRoutines, now);
       // Reporting may persist transcript cards, so publish only after the
       // scheduler batch (including each destination) is durable.
@@ -4348,6 +4337,7 @@ export class RoutineManager {
         // #3322: a pause that came while this pass awaited a dispatch leaves
         // the runs still queued untouched, for the next start.
         if (this.paused) return;
+        this.pass.begin();
         if (indexed !== this.runs) [indexed, byId] = [this.runs, new Map(this.runs.map((run) => [run.id, run]))];
         const run = byId.get(id);
         if (!run || run.status !== "queued") continue;
@@ -4428,7 +4418,7 @@ export class RoutineManager {
         // wait on teammates or on handed-off work still open never does.
         if (ahead?.status === "waiting" && ahead.waitingOn !== "teammates" && ahead.attention !== ROUTINE_WAITING_ON_TEAMMATES &&
           supersededBy(now, ahead, this.options.handedOffWorkLive)) {
-          await this.cancelRun(ahead.id, ROUTINE_SUPERSEDED_BY_NEW_RUN);
+          await this.pass.around(() => this.cancelRun(ahead!.id, ROUTINE_SUPERSEDED_BY_NEW_RUN));
           if (run.status !== "queued") continue;
           ahead = aheadOf();
         }
@@ -4492,7 +4482,7 @@ export class RoutineManager {
               this.watchSettled.delete(run.id);
               verdict = settled;
             } else {
-              verdict = await this.precheckRun(routine, routine.precheck);
+              verdict = await this.pass.around(() => this.precheckRun(routine, routine.precheck!));
             }
             // The run may have been cancelled while the pre-check ran.
             if (run.status !== "queued") continue;
@@ -4521,7 +4511,7 @@ export class RoutineManager {
           const routine = this.routines.find((candidate) => candidate.id === run.routineId);
           let admission: RoutineAdmission;
           try {
-            admission = await this.options.admit(cloneRun(run), routine ? cloneRoutine(routine) : undefined);
+            admission = await this.pass.around(() => this.options.admit!(cloneRun(run), routine ? cloneRoutine(routine) : undefined));
           } catch (error) {
             admission = { ok: false, error: error instanceof Error ? error.message : String(error) };
           }
@@ -4674,7 +4664,7 @@ export class RoutineManager {
           // #4098: the goal lines leave the instructions; the goal block says the goal.
           const prompt = run.target === "bot" ? routineRunInstructions(stored) : stored;
           if (run.target === "bot" && this.options.prepareTurn) {
-            await this.options.prepareTurn(cloneRun(run));
+            await this.pass.around(() => this.options.prepareTurn!(cloneRun(run)));
             if (run.status !== "running") continue;
             // #3322: a pause during the preparation starts no turn.
             if (this.paused) { this.requeueAfterPause(run); continue; }
@@ -4686,7 +4676,7 @@ export class RoutineManager {
           // a run the person started is never a duplicate to question; the
           // memory note only guards automatic runs.
           const askMemory = Boolean(this.options.memoryHint) && !routineRunStartedByPerson(run);
-          const memoryNote = askMemory ? await this.memoryNote(run, prompt) : "";
+          const memoryNote = askMemory ? await this.pass.around(() => this.memoryNote(run, prompt)) : "";
           turnTrace(task.threadId, "routine-memory");
           // The run may have been cancelled while the memory answered.
           if (askMemory && run.status !== "running") continue;
@@ -4697,17 +4687,17 @@ export class RoutineManager {
               this.failThread(task.threadId, "Room goal routines are unavailable");
               continue;
             }
-            await this.options.startGoal(
-              run.groupId,
+            await this.pass.around(() => this.options.startGoal!(
+              run.groupId!,
               task.threadId,
               withMemoryNote(prompt, memoryNote),
               run.botId,
               run.id,
               (message) => this.failThread(task.threadId, message),
               cloneRun(run),
-            );
+            ));
           } else {
-            await this.options.startTurn(
+            await this.pass.around(() => this.options.startTurn(
               run.botId,
               task.threadId,
               withMemoryNote(composeExecutionPrompt(prompt, run.attachments, this.continuityCarry(run), run.retried, run.watchNote, this.goalBlockFor(run), this.problemsNote(run), this.answersNote(run)), memoryNote),
@@ -4715,7 +4705,7 @@ export class RoutineManager {
               triggerSource,
               (message) => this.failThread(task.threadId, message),
               cloneRun(run),
-            );
+            ));
           }
         } catch (error) {
           // The joined conversation started working between the check and
@@ -4733,6 +4723,7 @@ export class RoutineManager {
         }
       }
     } finally {
+      this.pass.end();
       this.ticking = false;
       // Interval ended with no further run, or a finished once with the option on.
       for (const id of this.routines.filter((routine) => routine.deleteWhenFinished).map((routine) => routine.id)) {
@@ -6003,6 +5994,7 @@ export class RoutineManager {
     run.finishedAt = this.now();
     this.saveLater();
     this.consumeManualOnce(run);
+    this.pass.shown();
     this.options.emit?.({ kind: "routine.run", run: cloneRun(run) });
     this.maybeDeleteWhenFinished(run.routineId);
   }
@@ -6589,6 +6581,7 @@ export class RoutineManager {
   }
 
   private emitRoutine(routine: Routine) {
+    this.pass.shown();
     this.options.emit?.({ kind: "routine", routine: this.routineWithHealth(routine) });
   }
 
@@ -6622,6 +6615,7 @@ export class RoutineManager {
   }
 
   private emitRun(run: RoutineRun) {
+    this.pass.shown();
     // #4205: a cancelled or superseded run's cards die with it
     if (run.status === "cancelled" && run.threadId && run.startedAt !== undefined && run.target !== "room-goal") {
       try { this.options.closeRunCards?.(run.threadId, run.startedAt, run.roomCards); } catch (error) { reportBackgroundError(error); }

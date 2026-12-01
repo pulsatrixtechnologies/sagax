@@ -3,6 +3,7 @@
 // ids only, never per tool call. Module state, so the runtime may report a
 // change at any point of the server's boot.
 import { TEAM_WORK_FRAME, type TeamWorkFrame } from "../../shared/team-work.ts";
+import type { Assignment } from "../runtime/types.ts";
 
 export const TEAM_WORK_FRAME_MS = 1_000;
 
@@ -29,4 +30,18 @@ export function queueTeamWorkFrames(
     for (const change of due) send({ kind: TEAM_WORK_FRAME, botId: change.botId, ...(change.person ? { audience: change.person } : {}) });
   }, delayMs);
   timer.unref?.();
+}
+
+/** #3461: the requester bots whose hand-overs are among these changed rows
+ * (a bot's turn handed them out, in a direct thread), with the person each
+ * tree acts for, once each. */
+export function handedOutChanges(rows: Iterable<Assignment>): Array<{ botId: string; person?: string }> {
+  const seen = new Map<string, { botId: string; person?: string }>();
+  for (const row of rows) {
+    if (!row.parentId || row.requester.kind !== "bot_turn" || !row.requester.botId) continue;
+    if (row.assignee.destination.groupId !== undefined || row.assignee.botId === row.requester.botId) continue;
+    const key = `${row.requester.botId}\n${row.person ?? ""}`;
+    if (!seen.has(key)) seen.set(key, { botId: row.requester.botId, ...(row.person ? { person: row.person } : {}) });
+  }
+  return [...seen.values()];
 }

@@ -12,11 +12,11 @@ import {
   handleAssignmentStatus,
   handleDelegateBot,
   handleDelegationStatus,
-  handleRetryThread,
   handleRoomCoordination,
   handleSendStatus,
   openInternalBotChat,
 } from "./internal-bot-chat-handlers.ts";
+import { handleRetryThread } from "./internal-retry-thread.ts";
 
 export type {
   InternalBotChatBot,

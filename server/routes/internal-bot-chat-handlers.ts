@@ -1,5 +1,5 @@
 // Internal harness routes for bot-to-bot chat (#1388 slice I5a):
-// ask-bot, delegations status, retry-thread, delegate-bot, room-targets, coordinate-bots.
+// ask-bot, delegations status, delegate-bot, room-targets, coordinate-bots (retry-thread: internal-retry-thread.ts).
 //
 // Answers only behind the per-turn capability the internal block of
 // server/index.ts checks first. Capability gate and refusal checks stay there.
@@ -10,10 +10,8 @@ import { asideEnvelope, recordInjectedAside } from "../peers/aside.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { SteerOutcome } from "../contracts.ts";
 import { findDelegationReceipt, summarizeDelegatedActivity } from "../peers/delegation-receipts.ts";
-import { isEngineEmptyFailure } from "../peers/incidents.ts";
 import { peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "../peers/peer-approval.ts";
 import { peerDeliveryReceipt, receiptName, type PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
-import { quoteInNote } from "../peers/peer-provenance.ts";
 import { threadRefUrl } from "../../src/lib/thread-refs.ts";
 import {
   PEER_ACCESS_HELP,
@@ -21,7 +19,6 @@ import {
   canReachPeer,
   peerAllowed,
   peerInScope,
-  peerName,
   reachablePeers,
   resolveTeammate,
   type RosterMember,
@@ -35,7 +32,6 @@ import { TEAM_WORK_WINDOW_MS, type TeamWorkEnded } from "../../shared/team-work.
 import { COORDINATE_MESSAGE_MAX_CHARS } from "../../shared/turn-limits.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { coordinateTooLong } from "../too-long.ts";
-import { queuedThreadPosition } from "../turns/steer-queue.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import type { WireMessage as Message, TaskOpenedBy } from "../../shared/wire.ts";
@@ -114,6 +110,8 @@ export interface InternalBotChatCoordinator {
   status(id: string): AssignmentStatusView | undefined;
   poll(owner: { botId?: string; threadId?: string; runId?: string }): unknown;
   outstandingFor(threadId: string): Array<{ id: string }>;
+  /** Every assignment whose turns run in this thread, oldest first (upstream #7611: retry_thread reads the newest). */
+  inThread?(botId: string, threadId: string): Array<{ status: string; reply?: string; parentId?: string; mode?: string }>;
   /** #3463: the work this bot's turns handed out (the open names echoed). */
   handedOutBy?(botId: string, since: number): HandedOver[];
   /** #4421: end a piece of work on these hand-overs (coordinate_bots end_work). */
@@ -525,75 +523,6 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
 
 }
 
-export async function handleRetryThread(opened: OpenedBotChat): Promise<typeof PASS | void> {
-  const {
-    res, json, internalCapability, readInternalBody, store,
-    startTurn,
-    incidentLedger,
-    threadBusy,
-    peerSpeaker, isUnattended,
-    latestFailedTurnCause, internalSender,
-    requireActiveInternalCapability,
-  } = opened;
-  const body = await readInternalBody();
-  const from = internalSender;
-  const fromThreadId = internalCapability.threadId;
-  if (!from.chiefOfStaff || from.hidden) return json(res, 403, { error: "only a Primary Bot can retry a teammate's thread" });
-  // `toBotId`/`toThreadId`: the guard above reads bare botId/threadId as
-  // the caller's own identity, the way every internal route does.
-  const botId = typeof body.toBotId === "string" ? body.toBotId : "";
-  const threadId = typeof body.toThreadId === "string" ? body.toThreadId : "";
-  const note = typeof body.note === "string" ? body.note.trim() : "";
-  const target = store.bot(botId);
-  if (!target || target.id === from.id) return json(res, 404, { error: "no such teammate" });
-  if (target.hidden || !canAccessBot(from, target) || !peerAllowed(from, target) || !peerInScope(from, target)) {
-    return json(res, 403, { error: "that bot is not on this Primary Bot's team — call list_bots for the ones you can reach" });
-  }
-  if (store.groupByThread(threadId)) return json(res, 400, { error: "that is a room thread — use coordinate_bots in the room instead" });
-  const task = store.taskByThread(target.id, threadId);
-  // a confidential thread is its owner's alone: no Primary Bot resumes it
-  if (!task || task.confidential === true) return json(res, 404, { error: "no such thread on that bot" });
-  if (threadBusy(target.id, threadId) || queuedThreadPosition(target.id, threadId) !== null) {
-    return json(res, 409, { error: "that thread is still running — wait for it to settle before retrying" });
-  }
-  // A report can reach the Chief after a wait, and a retry can be
-  // asked twice: a thread that has finished a run since it was last
-  // reported has nothing left to resume, and resuming it would redo
-  // finished work.
-  const reportedAt = incidentLedger.lastAt(threadId);
-  if (reportedAt !== undefined && store.activePath(threadId).some(line => line.turnSucceeded === true && (line.at ?? 0) > reportedAt)) {
-    return json(res, 409, { error: "that thread has finished a run since it was reported — there is nothing to retry; read what it did before deciding anything else" });
-  }
-  // reasoning_only / empty model: at most one identical retry_thread.
-  // After that the Primary Bot must lower effort or switch model (#1820).
-  const lastCause = latestFailedTurnCause(threadId);
-  const engineEmpty = isEngineEmptyFailure(lastCause);
-  if (engineEmpty && incidentLedger.countInWindow(threadId) > 1) {
-    return json(res, 409, {
-      error: `that thread already had an empty model response retried — lower ${target.name}'s reasoning effort or switch its model before retrying again`,
-    });
-  }
-  requireActiveInternalCapability();
-  const unattended = isUnattended(from.id, fromThreadId);
-  const retryLead = engineEmpty
-    ? `after this thread's last run ended with an empty model response`
-    : `after this thread's last run failed`;
-  const text = `[Retry requested by ${peerName(from.name)}, your Primary Bot, ${retryLead}.${note ? ` Note from ${peerName(from.name)}: ${quoteInNote(note, 300)}` : ""} Continue the request above and finish it. If the same problem comes back, say exactly what is blocking and stop${engineEmpty ? "; do not identical-retry an empty reasoning response — lower reasoning effort or switch model first" : ""}.]`;
-  try {
-    await startTurn(target.id, text, { threadId, unattended, peerAsk: { botId: from.id, name: from.name, ...(unattended ? { unattended: true } : {}) }, speaker: peerSpeaker(from.id, fromThreadId) });
-  } catch (error) {
-    return json(res, 409, { error: error instanceof Error ? error.message : String(error) });
-  }
-  store.appendMessage(fromThreadId, {
-    role: "bot",
-    kind: "activity",
-    tool: { name: `Retried ${target.name}'s thread #${task.title}`, ok: true },
-    threadRef: { botId: target.id, threadId, title: task.title },
-  });
-  return json(res, 200, { started: true, message: `${target.name}'s thread #${task.title} is running again. Its result stays in that thread; you are not woken for it — check later with list_threads or session_search if you need to.` });
-
-}
-
 export async function handleDelegateBot(opened: OpenedBotChat): Promise<typeof PASS | void> {
   const {
     res, json, internalCapability, readInternalBody, req, store,
@@ -647,7 +576,9 @@ export async function handleDelegateBot(opened: OpenedBotChat): Promise<typeof P
 
 }
 
-export async function handleRoomCoordination(opened: OpenedBotChat): Promise<typeof PASS | void> {
+/** `pinned` (upstream #7611, retry_thread only, never a body field): the one teammate's work goes into this existing
+ * thread of its, the one its earlier request failed in, instead of this conversation's work thread or a new one. */
+export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { threadId: string }): Promise<typeof PASS | void> {
   const {
     res, path, method, json, internalCapability, readInternalBody, store,
     coordinator, approvalBus,
@@ -755,6 +686,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat): Promise<typ
     // work thread, else an ordinary one of the teammate's. The real
     // thread is checked again when the work is queued.
     const directThread = (botId: string): string => {
+      if (pinned) return pinned.threadId;
       const work = store.workThread(botId, internalSender.id, address.threadId);
       if (work) return work.threadId;
       const bot = store.bot(botId);
@@ -841,7 +773,10 @@ export async function handleRoomCoordination(opened: OpenedBotChat): Promise<typ
         // teammate: the first request opens it, everything after
         // continues it and runs once the work already there is done.
         // thread "new" opens one more, named by the call.
-        const continued = destination || fresh ? undefined : store.workThread(target.botId, internalSender.id, address.threadId);
+        const continued = destination || fresh ? undefined
+          : pinned ? store.taskByThread(target.botId, pinned.threadId) ?? undefined
+          : store.workThread(target.botId, internalSender.id, address.threadId);
+        if (pinned && !continued) throw new Error("no such thread on that bot");
         if (!destination) {
           const opened = { botId: internalSender.id, name: internalSender.name, threadId: address.threadId, at: Date.now() };
           const task = continued ?? (fresh

@@ -6,13 +6,47 @@ let depth = 0;
 const pending = new Map<object, () => void>();
 
 export function batchSaves<T>(run: () => T): T {
-  depth += 1;
+  beginSaves();
   try {
     return run();
   } finally {
-    depth -= 1;
-    if (depth === 0) writePending();
+    endSaves();
   }
+}
+
+/** The same pass, opened by hand, for one that yields between stretches of synchronous work: open before a stretch,
+ * close before each yield, so the stretch's saveSoon writes land once, at its end, not once per change. */
+export function beginSaves(): void {
+  depth += 1;
+}
+
+/** Closes one stretch (or the whole pass): what its saves asked for writes now. */
+export function endSaves(): void {
+  if (depth === 0) return;
+  depth -= 1;
+  if (depth === 0) writePending();
+}
+
+/** Writes `owner`'s pending save now, if the running batch holds one: what is about to be shown lands on disk first.
+ * A failed write throws here, as it would outside a batch, so nothing is shown that the file does not hold. */
+export function flushSaves(owner: object): void {
+  const write = pending.get(owner);
+  if (!write) return;
+  pending.delete(owner);
+  write();
+}
+
+/** One pass that yields between stretches of synchronous work (the routine scheduler's, upstream #4260): `begin` a
+ * stretch, run each await `around` (closed while it runs, its own synchronous start included), `end` the pass. `shown`
+ * comes before anything the pass shows: while a stretch is open, `owner`'s pending save is written first. */
+export class SaveStretches {
+  private open = false;
+  private readonly owner: object;
+  constructor(owner: object) { this.owner = owner; }
+  begin(): void { if (!this.open) { beginSaves(); this.open = true; } }
+  end(): void { if (this.open) { this.open = false; endSaves(); } }
+  async around<T>(work: () => Promise<T>): Promise<T> { this.end(); try { return await work(); } finally { this.begin(); } }
+  shown(): void { if (this.open) flushSaves(this.owner); }
 }
 
 /** Writes now, or once at the end of the running batch; `owner` keeps one pending write per file. */

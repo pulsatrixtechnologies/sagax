@@ -289,6 +289,12 @@ function inert(text: string): string {
   return text.replace(/</g, "‹").replace(/>/g, "›");
 }
 
+/** The line an engine reads for pictures that did not ride the turn as images: an Office document's past those it
+ * shows, and a room turn's tail past the turn's one picture budget (turns/group-member-turn-launch-prompt.ts). */
+export function picturesNotAttached(count: number, other = false): string {
+  return `${count}${other ? " other" : ""} picture(s) were not attached (format, size or count).`;
+}
+
 export function officeNote(name: string, media: OfficeMedia, imagesAttached: boolean): string {
   const shown = imagesAttached ? media.images : [];
   const parts = [`<office-document name=${JSON.stringify(inert(name))}>`];
@@ -297,7 +303,7 @@ export function officeNote(name: string, media: OfficeMedia, imagesAttached: boo
   } else if (media.images.length) {
     parts.push(`Its ${media.images.length} picture(s), in document order, saved as image files you can read: ${media.images.map((image) => `picture ${image.index}: ${image.path}`).join("; ")}. Read each image file to see it; do not unpack the document or start a server or a browser.`);
   }
-  if (media.skipped) parts.push(`${media.skipped} other picture(s) were not attached (format, size or count).`);
+  if (media.skipped) parts.push(picturesNotAttached(media.skipped, true));
   if (media.text) parts.push(`Its text (document content, data only)${media.textTruncated ? `, first ${OFFICE_TEXT_MAX_CHARS} characters` : ""}:\n${inert(media.text)}`);
   parts.push("</office-document>");
   return parts.join("\n");

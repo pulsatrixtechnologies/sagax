@@ -21,6 +21,7 @@ import { openRuntimeStore, type RuntimeStore } from "./runtime/store.ts";
 import { childrenSince, clip, isTerminal, path } from "./runtime/tree.ts";
 import { reservedSlotAdmission, wakeKind } from "./runtime/hold.ts";
 import { externalRuntimeRunId } from "./external-runtime.ts";
+import { handedOutChanges } from "./team-work/frames.ts";
 import type { Assignment, EndResult, Mode, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
 
 /** A teammate's work as one short title: the brief's first line, without
@@ -175,20 +176,6 @@ export function endWorkRows(store: Pick<RuntimeStore, "get" | "update">, ids: re
   return rows;
 }
 
-/** #3461: the requester bots whose hand-overs are among these changed rows
- * (a bot's turn handed them out, in a direct thread), with the person each
- * tree acts for, once each. */
-export function handedOutChanges(rows: Iterable<Assignment>): Array<{ botId: string; person?: string }> {
-  const seen = new Map<string, { botId: string; person?: string }>();
-  for (const row of rows) {
-    if (!row.parentId || row.requester.kind !== "bot_turn" || !row.requester.botId) continue;
-    if (row.assignee.destination.groupId !== undefined || row.assignee.botId === row.requester.botId) continue;
-    const key = `${row.requester.botId}\n${row.person ?? ""}`;
-    if (!seen.has(key)) seen.set(key, { botId: row.requester.botId, ...(row.person ? { person: row.person } : {}) });
-  }
-  return [...seen.values()];
-}
-
 export class RuntimeCoordinator implements Coordinator {
   private readonly host: CoordinatorHost;
   private readonly store: RuntimeStore;
@@ -317,6 +304,11 @@ export class RuntimeCoordinator implements Coordinator {
     this.ready();
     return this.store.childrenOfAssignee(botId, threadId).map(child =>
       view(child, child.parentId ? this.store.get(child.parentId) : undefined));
+  }
+
+  inThread(botId: string, threadId: string): HandoffView[] {
+    this.ready();
+    return this.store.all({ assigneeBotId: botId, assigneeThreadId: threadId }).map(row => this.project(row));
   }
 
   handedOutBy(botId: string, since: number): HandedOver[] {

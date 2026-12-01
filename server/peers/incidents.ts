@@ -142,6 +142,31 @@ export function isEngineEmptyFailure(detail: string | null | undefined): boolean
     || /\bonly its reasoning and no final answer\b/i.test(text);
 }
 
+/** The bot that asked, with its result to come back (reply resume), for a thread's newest assignment, and whether it
+ * asked a question (consult), once that assignment failed. */
+export interface FailedRequest { botId: string; consult: boolean }
+
+/** What retry_thread reads before it runs a thread again (upstream #7611): who asked for the work the thread's newest
+ * assignment was, when that assignment failed. Undefined for anything else: a person's own work, a one-way notice,
+ * an assignment still running or one that finished. Only that bot's work there: an indexed read. */
+export function failedRequester(
+  coordinator: { inThread(botId: string, threadId: string): ReadonlyArray<{ status: string; reply?: string; parentId?: string; mode?: string }>; node(id: string): { botId?: string } | null | undefined },
+  assigneeId: string,
+  threadId: string,
+): FailedRequest | undefined {
+  const last = coordinator.inThread(assigneeId, threadId).at(-1);
+  const botId = last?.status === "failed" && last.reply === "resume" && last.parentId ? coordinator.node(last.parentId)?.botId : undefined;
+  return last && botId ? { botId, consult: last.mode === "consult" } : undefined;
+}
+
+/** What retry_thread tells the Primary Bot: a retry of its own failed request comes back to it; any other runs in the
+ * thread and its result stays there. */
+export function retriedMessage(botName: string, title: string, how: "request" | "turn"): string {
+  return how === "request"
+    ? `${botName}'s thread #${title} is running again as a new request from you: its result comes back to this conversation and resumes you.`
+    : `${botName}'s thread #${title} is running again. Its result stays in that thread; you are not woken for it — check later with list_threads or session_search if you need to.`;
+}
+
 function whatHappened(incident: Incident): string {
   const where = incident.room ? `in the room "${incident.room}"` : incident.title ? `in its thread #${fold(incident.title, 60)}` : "in its main conversation";
   const detail = incident.detail ? `: "${fold(incident.detail, 240)}"` : "";

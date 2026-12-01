@@ -142,6 +142,12 @@ export interface ExtractTurnImagesOptions {
   maxCount?: number;
   maxBytes?: number;
   maxVideoCount?: number;
+  /** The pictures the turn already carries from its other sources (its latest message and burst, a video's frames).
+   * This text then shares the turn's one budget with them (upstream #6463: a room hand-off's brief and a card's
+   * continuation ride the same turn): its pictures are admitted in order while they fit, and one past the budget keeps
+   * its tag in the text (its path, as an engine that reads pictures by path gets it), counted in `leftOut`, instead of
+   * a 413 that fails the whole turn. */
+  carried?: readonly TurnImageInput[];
 }
 
 /** Resolve and remove trusted image tags from provider-facing text. The
@@ -152,11 +158,11 @@ export interface ExtractTurnImagesOptions {
 export function extractTurnImages(
   text: string,
   options: ExtractTurnImagesOptions = {},
-): { text: string; images: TurnImageInput[]; videos: TurnVideoInput[] } {
+): { text: string; images: TurnImageInput[]; videos: TurnVideoInput[]; leftOut?: number } {
   // Almost every turn is plain text. Skipping the Markdown tree for those
   // turns keeps image transport work out of the hot send path.
   if (!text.includes("<attached-image") && !text.includes("<attached-file")) {
-    return { text, images: [], videos: [] };
+    return { text, images: [], videos: [], ...(options.carried ? { leftOut: 0 } : {}) };
   }
 
   const attachmentsDir = options.attachmentsDir ?? ATTACHMENTS_DIR;
@@ -167,10 +173,11 @@ export function extractTurnImages(
   const maxVideoCount = options.maxVideoCount ?? TURN_VIDEO_MAX_COUNT;
   const candidates = attachmentTagCandidates(text);
 
-  const admittedImages = candidates
+  const owned = candidates
     .filter((tag) => tag.kind === "image")
     .map((tag) => ({ tag, image: ownedImage(tag.path, attachmentsDir) }))
     .filter((item): item is { tag: TagCandidate; image: TurnImageInput } => item.image !== null);
+  const admittedImages = options.carried ? withinBudget(owned, options.carried, maxCount, maxBytes) : owned;
 
   if (admittedImages.length > maxCount) {
     throw statusError(413, `Send no more than ${maxCount} images at a time`);
@@ -190,7 +197,21 @@ export function extractTurnImages(
   const removedTags = admittedImages.map((item) => item.tag).sort((a, b) => b.start - a.start);
   for (const tag of removedTags) providerText = providerText.slice(0, tag.start) + providerText.slice(tag.end);
 
-  return { text: providerText, images: admittedImages.map((item) => item.image), videos };
+  return { text: providerText, images: admittedImages.map((item) => item.image), videos,
+    ...(options.carried ? { leftOut: owned.length - admittedImages.length } : {}) };
+}
+
+/** The pictures that still fit a turn already carrying `carried`, in order: each one is taken while the turn stays
+ * within its count and its bytes, the others are left out. */
+function withinBudget<T extends { image: TurnImageInput }>(owned: readonly T[], carried: readonly TurnImageInput[], maxCount: number, maxBytes: number): T[] {
+  let count = carried.length;
+  let bytes = carried.reduce((total, image) => total + image.bytes, 0);
+  return owned.filter(({ image }) => {
+    if (count >= maxCount || bytes + image.bytes > maxBytes) return false;
+    count += 1;
+    bytes += image.bytes;
+    return true;
+  });
 }
 
 /** Stills sampled from a message's video, never taking a turn that already carries `earlier` images past its image count. */

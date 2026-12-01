@@ -159,8 +159,8 @@ describe("PluginsPanel modal", () => {
     expect(dialog?.className).toContain(CATEGORY_MODAL.frame.split(" ")[0]!);
     expect(host.querySelector("[data-tour=\"apps-close\"]")).not.toBeNull();
     expect(host.querySelector("[data-apps-back]")).toBeNull();
-    // the window's name since #4169 (owner request #4153)
-    expect(host.textContent).toMatch(/Connect Apps/);
+    // the window's name since #4169 (owner request #4153); sentence case #5988
+    expect(host.textContent).toMatch(/Connect apps/);
   });
 
   it.each(["en", "fr"])("a member removes only the obsolete bot copy in one click (%s)", async (lang) => {

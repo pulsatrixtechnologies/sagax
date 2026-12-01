@@ -33,63 +33,63 @@ describe("Plugins panel views", () => {
     discover: createElement(DiscoverView, discoverProps), installed: "INSTALLED", pages: "PAGES", sources: "SOURCES", ...overrides,
   }));
 
-  it("#4453: Connect Apps is three kind tabs with their counts, Yours and Discover, the scope, the one search and Add; Bots, Pages and Sources under \"...\"", () => {
-    const html = page({ tab: "installed", search: createElement("input", { "data-plugins-search": "", placeholder: "ONE SEARCH" }), manageActions: createElement("button", { "data-test-add": "" }) });
-    expect(html).toMatch(/id="plugins-title"[^>]*>Connect Apps<\/h2>/);
+  it("#5988: Connect apps title + N connected + \"...\"; full-width search + Bot templates + Add; category pills; kinds and Yours/Discover on a quiet row", () => {
+    const html = page({
+      tab: "installed",
+      search: createElement("input", { "data-plugins-search": "", placeholder: "ONE SEARCH" }),
+      manageActions: createElement("button", { "data-test-add": "" }),
+      connected: { count: 2, icons: items.filter((item) => item.status === "connected").slice(0, 2) },
+      categoryPills: {
+        chips: ["all", "productivity"] as const,
+        more: ["data"] as const,
+        filter: "all" as const,
+        onPick: noop,
+        label: (chip: string) => chip,
+      },
+    });
+    expect(html).toMatch(/id="plugins-title"[^>]*>Connect apps<\/h2>/);
+    expect(html).toContain("data-plugins-chips");
+    expect(html).toContain('data-plugins-chip="all"');
+    expect(html).toContain("data-plugins-more-chips");
     expect(html).not.toContain("Manage plugins and skills");
-    // the kinds, in the reference's order, the chosen one pressed, a count only where there is one
+    // #5988: title row has N connected (opens Yours) and "..."
+    expect(html).toContain("data-plugins-connected");
+    expect(html).toMatch(/data-plugins-connected[\s\S]*?2 connected/);
+    expect(html).toContain("data-plugins-more-button");
+    // full-width search row: search, Bot templates, Add
+    expect(html).toMatch(/data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?ONE SEARCH[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add/);
+    expect(html.match(/data-plugins-search=""/g)).toHaveLength(1);
+    // kinds + Yours/Discover stay reachable on the quiet second row
     expect([...html.matchAll(/data-plugins-kind-tab="([a-z]+)"/g)].map((match) => match[1])).toEqual(["connectors", "plugins", "skills"]);
     expect(html).toMatch(/role="tab"[^>]*data-plugins-kind-tab="connectors"[^>]*aria-selected="true"/);
-    // the owner's layout (2026-11-16): the pill tabs carry no counts
-    expect(html).toMatch(/data-plugins-kind-tab="skills"[\s\S]*?>Skills<\/span><\/button>/);
     expect(html).not.toContain("data-plugins-kind-count");
-    // the title line: the title and "..."; then ONE row: the kinds, a separator, Yours | Discover, the search, Add
-    expect(html).toMatch(/data-plugins-head[\s\S]*?data-plugins-more-button[\s\S]*?data-plugins-kind-row[\s\S]*?data-plugins-kinds=""[\s\S]*?data-plugins-separator[\s\S]*?data-plugins-views=""[\s\S]*?data-plugins-search-slot[\s\S]*?ONE SEARCH[\s\S]*?data-test-add/);
-    expect(html.match(/data-plugins-search=""/g)).toHaveLength(1);
+    expect(html).toMatch(/data-plugins-kind-row[\s\S]*?data-plugins-kinds=""[\s\S]*?data-plugins-separator[\s\S]*?data-plugins-views=""/);
     expect(html).toMatch(/data-plugins-view="installed"[^>]*>Yours<[\s\S]*?data-plugins-view="discover"[^>]*>Discover</);
-    // no third line, and Refresh is not in the head: it is the "..." menu's first line
     expect(html).not.toContain("data-plugins-view-row");
     expect(html).not.toContain("data-plugins-refresh");
-    // #4453 (2026-11-16): no scope control in the header: it is chosen on the item
     expect(html).not.toContain("data-plugins-scope-slot");
-    expect(html).not.toContain("SCOPE");
-    // the shared pill tabs (PillTabs): the chosen one carries the sliding fill, the others do not; no underline
-    expect(html).not.toMatch(/data-plugins-kinds=""[\s\S]*?after:h-0\.5/);
     expect(html).toMatch(/role="tablist"[^>]*data-plugins-kinds=""/);
-    const tab = (id: string) => html.match(new RegExp(`<button[^>]*data-plugins-kind-tab="${id}"[^>]*>([\\s\\S]*?)</button>`))?.[1] ?? "";
-    expect(tab("connectors")).toContain("data-tab-indicator");
-    for (const id of ["skills", "plugins"]) expect(tab(id)).not.toContain("data-tab-indicator");
-    // Yours | Discover is the shared segmented control, arrows move its choice
-    expect(html).toMatch(/data-plugins-views=""/);
     expect(html).toMatch(/role="radio" aria-checked="true"[^>]*data-plugins-view="installed"/);
     expect(html).toContain("INSTALLED");
-    // the title row stays out of the list, which alone scrolls
     expect(html.indexOf("data-plugins-title-row")).toBeLessThan(html.indexOf("data-plugins-list"));
-    // Bots, Pages and Sources: the "..." of the title bar, never a tab
-    expect(html).toContain("data-plugins-more-button");
-    // the "..." is always there now (Refresh), even with no view past Yours and Discover
     expect(page({ tabs: ["installed", "discover"], tab: "installed" })).toContain("data-plugins-more-button");
-    expect(html).not.toContain("data-plugins-bot-templates");
-    expect(html).not.toContain("data-plugins-connected");
-    // Discover: the same head, its list
+    // without the bots tab, Bot templates stays off the search row
+    expect(page({ tabs: ["installed", "discover"], tab: "installed" })).not.toContain("data-plugins-bot-templates");
     const discover = page({});
     expect(discover).toContain("data-plugins-discover");
     expect(discover).toMatch(/role="radio" aria-checked="true"[^>]*data-plugins-view="discover"/);
-    // the filter button of Discover sits on the same row when the panel gives one
-    const filtered = page({ search: createElement("input"), filterControl: createElement("button", { "data-test-filter": "" }) });
-    expect(filtered).toMatch(/data-plugins-kind-row[\s\S]*?data-plugins-search-slot[\s\S]*?data-test-filter/);
-    // ...and Yours has none
+    // filter sits inside the search field (trailing), not on the kind row
+    const filtered = page({ search: createElement("input", { "data-plugins-search": "" }), filterControl: createElement("button", { "data-test-filter": "" }) });
+    expect(filtered).toMatch(/data-plugins-search-slot[\s\S]*?data-test-filter/);
     expect(page({ tab: "installed", filterControl: createElement("button", { "data-test-filter": "" }) })).not.toContain("data-test-filter");
-    // with text, the results take the list's place
     const results = page({ results: "RESULTS" });
     expect(results).toContain("data-plugins-results");
     expect(results).toContain("RESULTS");
     expect(results).not.toContain("data-plugins-discover");
-    // Bots: its pane under the back bar to Connect Apps, no scope
     const bots = page({ tab: "bots", bots: "BOTS" });
     expect(bots).toContain("BOTS");
     expect(bots).toMatch(/data-plugins-manage="bots"/);
-    expect(bots).toMatch(/data-plugins-home[^>]*>[\s\S]*?Connect Apps/);
+    expect(bots).toMatch(/data-plugins-home[^>]*>[\s\S]*?Connect apps/);
     expect(bots).not.toContain("data-apps-back");
     expect(page({ tab: "sources" })).toContain("SOURCES");
     expect(page({ tab: "pages" })).toContain("PAGES");
@@ -192,7 +192,7 @@ describe("Plugins panel views", () => {
       tools: { list: [{ name: "search", enabled: true }, { name: "delete", enabled: false }], loading: false, onToggle: noop },
       details: [{ label: "Source", value: "Added manually" }, { label: "Transport", value: "HTTP" }],
     }));
-    expect(html).toContain('aria-label="Back to Connect Apps"');
+    expect(html).toContain('aria-label="Back to Connect apps"');
     // the switch sits at the header's right, by the one "..." menu (Uninstall is in it, never a second pill)
     expect(html).toContain('data-row-switch=""');
     expect(html).toContain("data-entry-menu");

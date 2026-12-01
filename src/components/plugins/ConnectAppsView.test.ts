@@ -59,20 +59,20 @@ describe("Plugins tabs", () => {
     installed: createElement(InstalledView, props()), discover: "D", bots: "B", pages: "G", sources: "S",
   }));
 
-  it("#4453: one head on Yours and Discover: the title, \"...\", the kinds (underlined tabs), the search, Add, then the view; no scope", () => {
+  it("#5988: title + N connected + \"...\"; search row then kinds + Yours/Discover; no scope", () => {
     for (const tab of ["installed", "discover"] as const) {
       const html = renderToStaticMarkup(createElement(ConnectAppsView, {
         tab, onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
         search: createElement("input", { "data-plugins-search": "" }),
-        manageActions: createElement("button", { "data-test-add": "" }), installed: "I", discover: "D",
+        manageActions: createElement("button", { "data-test-add": "" }),
+        connected: { count: 0, icons: [] },
+        installed: "I", discover: "D",
       }));
-      expect(html).toMatch(/id="plugins-title"[^>]*>Connect Apps</);
-      // the title is never cut (French at phone width, #4153)
+      expect(html).toMatch(/id="plugins-title"[^>]*>Connect apps</);
       const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0] ?? "";
       expect(title).not.toMatch(/\btruncate\b|\bline-clamp|\bwhitespace-nowrap\b/);
-      // the title line keeps the title and "..."; ONE row under it: the kinds (no counts), a separator,
-      // Yours | Discover, then the search, Add (the owner's layout, 2026-11-16)
-      expect(html).toMatch(/id="plugins-title"[\s\S]*?data-plugins-more-button[\s\S]*?role="tablist"[\s\S]*?data-plugins-separator[\s\S]*?data-plugins-views[\s\S]*?data-plugins-search-slot[\s\S]*?data-test-add/);
+      expect(html).toContain("data-plugins-connected");
+      expect(html).toMatch(/data-plugins-head[\s\S]*?data-plugins-more-button[\s\S]*?data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add[\s\S]*?data-plugins-kind-row[\s\S]*?role="tablist"[\s\S]*?data-plugins-separator[\s\S]*?data-plugins-views/);
       expect(html).not.toContain("data-plugins-view-row");
       expect(html).not.toContain("data-plugins-kind-count");
       expect(html).not.toMatch(/aria-label="Refresh/);
@@ -269,7 +269,9 @@ describe("the \"...\" menu of an entry", () => {
     expect([...host.querySelectorAll("[data-plugins-kind-tab]")].map((node) => node.textContent)).toEqual(["Connecteurs", "Plugins", "Skills"]);
     expect([...host.querySelectorAll("[data-plugins-view]")].map((node) => node.textContent)).toEqual(["Les tiens", "Découvrir"]);
     click(host.querySelector("[data-plugins-more-button]"));
-    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Modèles de bots", "Pages publiées", "Sources"]);
+    // #5988: "..." is Pages/Sources only; kinds + Yours/Discover on the quiet row; Bot templates by the search
+    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Pages publiées", "Sources"]);
+    expect(host.querySelector("[data-plugins-bot-templates]")?.textContent).toBe("Modèles de bots");
   });
 });
 
@@ -542,7 +544,7 @@ describe("Connect Apps (once Capabilities, then Plugins), the engine accounts (o
   it("the window is Connect Apps, in both languages; Pages keeps its name (#4153)", () => {
     expect(CONNECT_APPS_TABS).toEqual(["installed", "discover", "bots", "pages", "sources"]);
     expect(SCOPELESS_TABS).toEqual(["bots", "pages"]);
-    expect(t("connectApps.title")).toBe("Connect Apps");
+    expect(t("connectApps.title")).toBe("Connect apps");
     expect(t("connectApps.search.short")).toBe("Search");
     expect(connectAppsTabLabel("pages")).toBe("Pages");
     setLocale("fr");
@@ -733,30 +735,8 @@ describe("#4453 (2026-11-16): the organization console's own section, apart, at 
   });
 });
 
-describe("the control row is ONE line at every width (the owner: it should not be jumping line)", () => {
-  // the real widths of the row's parts, measured in the headless gallery (scripts/capture/connect-apps-header-row.mjs)
-  const PARTS = {
-    fr: { kinds: 244, views: 168, controls: 63, add: 108, update: 47 },
-    en: { kinds: 237, views: 142, controls: 63, add: 87, update: 47 },
-  } as const;
-  let widths: { row: number; kinds: number; views: number; controls: number; add: number; update: number };
-  let watched: (() => void) | null = null;
-  beforeEach(() => {
-    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { watched = callback; } observe() {} disconnect() {} });
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const w = this.hasAttribute("data-plugins-kind-row") ? widths.row
-        : this.hasAttribute("data-plugins-kinds") ? widths.kinds
-          : this.hasAttribute("data-plugins-views") ? widths.views
-            : this.hasAttribute("data-plugins-search-controls") ? widths.controls
-              : this.hasAttribute("data-plugins-add") ? widths.add
-                : this.hasAttribute("data-plugins-update-all") ? widths.update : 0;
-      return { width: w, height: 32, top: 0, left: 0, right: w, bottom: 32, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-    });
-  });
-  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-
-  const mount = async (language: "fr" | "en", pill: boolean, row: number) => {
-    widths = { row, kinds: PARTS[language].kinds, views: PARTS[language].views, controls: PARTS[language].controls, add: PARTS[language].add, update: pill ? PARTS[language].update : 0 };
+describe("#5988 Connect apps header: full-width search, no shrink row", () => {
+  const mount = async () => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -766,128 +746,78 @@ describe("the control row is ONE line at every width (the owner: it should not b
         search: createElement("input", { "data-plugins-search": "" }),
         manageActions: createElement("button", { "data-plugins-add": "", "data-test-add": "" }),
         filterControl: createElement("button", { "data-test-filter": "" }), sortControl: createElement("button", { "data-test-sort": "" }),
-        ...(pill ? { updateControl: createElement("button", { "data-plugins-update-all": "" }) } : {}),
+        updateControl: createElement("button", { "data-plugins-update-all": "" }),
+        connected: { count: 3, icons: [] },
         installed: "I", discover: "D",
       }));
     });
     return { host, root };
   };
-  const resize = async (row: number) => { widths.row = row; await act(async () => { watched?.(); }); };
-  const layoutOf = (host: HTMLElement) => host.querySelector("[data-plugins-kind-row]")!.getAttribute("data-plugins-layout");
 
-  it("never wraps: no flex-wrap, one fixed line height, the parts keep their size", async () => {
-    const { host, root } = await mount("fr", true, 834);
-    const row = host.querySelector("[data-plugins-kind-row]")!;
-    expect(row.className).toContain("flex-nowrap");
-    expect(row.className).not.toMatch(/(?:^|\s)flex-wrap(?:\s|$)/);
-    expect(row.className).toMatch(/\bh-8\b/);
-    await act(async () => root.unmount());
-    host.remove();
-  });
-
-  it("shrinks in the owner's order as the row narrows: the field, then the icon, then \"+ Add\" as an icon, then the filter and sort inside the field", async () => {
-    const { host, root } = await mount("fr", true, 834);
-    expect(layoutOf(host)).toBe("full");
-    expect(host.querySelector("[data-plugins-search-slot] [data-plugins-search]")).not.toBeNull();
-    await resize(740);
-    // 244 + 9 + 168 + 30 + (63 + 32 + 47 + 108 + 30) = 731 <= 740: the search is an icon, the filter and sort beside it
-    expect(layoutOf(host)).toBe("icon");
-    await resize(700);
-    // 731 > 700: "+ Add" is a "+" button too
-    expect(layoutOf(host)).toBe("compact");
-    expect(host.querySelector("[data-plugins-search]")).toBeNull();
-    expect(host.querySelector("[data-plugins-search-toggle]")).not.toBeNull();
-    expect(host.querySelector("[data-plugins-actions] [data-test-filter]")).not.toBeNull();
-    await resize(640);
-    expect(layoutOf(host)).toBe("minimal");
-    // the narrowest window: the filter and sort leave the row and are inside the opened field
-    expect(host.querySelector("[data-plugins-actions] [data-test-filter]")).toBeNull();
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-search-toggle]")!.click(); });
-    expect(host.querySelector("[data-plugins-search-expanded] [data-test-filter]")).not.toBeNull();
-    expect(host.querySelector("[data-plugins-search-expanded] [data-test-sort]")).not.toBeNull();
-    await resize(900);
-    expect(layoutOf(host)).toBe("full");
+  it("keeps search full width beside Bot templates; search row may wrap at phone width; kinds row stays nowrap", async () => {
+    const { host, root } = await mount();
+    expect(host.querySelector("[data-plugins-connected]")).not.toBeNull();
+    expect(host.querySelector("[data-plugins-search-row] [data-plugins-search-slot] [data-plugins-search]")).not.toBeNull();
+    expect(host.querySelector("[data-plugins-bot-templates]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-search-toggle]")).toBeNull();
-    expect(host.querySelectorAll("[data-plugins-search]")).toHaveLength(1);
-    await act(async () => root.unmount());
-    host.remove();
-  });
-
-  it("the collapsed search is keyboard sound: focus goes into the field, the covered controls are inert, aria-expanded says it, Escape folds it first and returns focus to its button", async () => {
-    const { host, root } = await mount("fr", true, 640);
-    const toggle = () => host.querySelector<HTMLButtonElement>("[data-plugins-search-toggle]")!;
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    await act(async () => { toggle().click(); });
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    const field = host.querySelector<HTMLInputElement>("[data-plugins-search-expanded] input")!;
-    expect(document.activeElement).toBe(field);
-    // nothing under the overlay can be reached with Tab
-    for (const covered of ["[data-plugins-kinds]", "[data-plugins-views]", "[data-plugins-actions]"]) expect(host.querySelector(covered)!.hasAttribute("inert")).toBe(true);
-    expect(host.querySelector("[data-plugins-search-expanded]")!.hasAttribute("inert")).toBe(false);
-    // and none of it paints under the field
-    for (const covered of ["[data-plugins-kinds]", "[data-plugins-views]", "[data-plugins-actions]"]) expect(host.querySelector<HTMLElement>(covered)!.style.visibility).toBe("hidden");
-    expect(host.querySelector<HTMLElement>("[data-plugins-search-expanded]")!.style.visibility).toBe("");
-    // Escape on the empty field folds the search; the window's own Escape never hears the first one
-    const heard = vi.fn();
-    document.addEventListener("keydown", heard);
-    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    expect(heard).not.toHaveBeenCalled();
     expect(host.querySelector("[data-plugins-search-expanded]")).toBeNull();
-    expect(document.activeElement).toBe(toggle());
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(host.querySelector("[data-plugins-actions]")!.hasAttribute("inert")).toBe(false);
-    expect(host.querySelector<HTMLElement>("[data-plugins-actions]")!.style.visibility).toBe("");
-    // the second Escape is the window's
-    await act(async () => { toggle().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    expect(heard).toHaveBeenCalledTimes(1);
-    document.removeEventListener("keydown", heard);
-    // the close button folds it too, with focus back on the toggle
-    await act(async () => { toggle().click(); });
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-search-close]")!.click(); });
-    expect(document.activeElement).toBe(toggle());
+    const searchRow = host.querySelector("[data-plugins-search-row]")!;
+    expect(searchRow.className).toContain("flex-wrap");
+    const kinds = host.querySelector("[data-plugins-kind-row]")!;
+    expect(kinds.getAttribute("data-plugins-layout")).toBe("full");
+    expect(kinds.className).toContain("flex-nowrap");
+    // filter/sort trail inside the search slot when no category pills
+    expect(host.querySelector("[data-plugins-search-slot] [data-test-filter]")).not.toBeNull();
+    expect(host.querySelector("[data-plugins-search-slot] [data-test-sort]")).not.toBeNull();
     await act(async () => root.unmount());
     host.remove();
   });
 
-  it("Escape in the opened search closes an open filter or sort menu first, then empties the field, then folds it", async () => {
+  it("N connected opens Yours", async () => {
+    const onTab = vi.fn();
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    widths = { row: 440, kinds: PARTS.fr.kinds, views: PARTS.fr.views, controls: PARTS.fr.controls, add: 0, update: 0 };
+    await act(async () => {
+      root.render(createElement(ConnectAppsView, {
+        tab: "discover", onTab, refreshing: false, onRefresh: noop,
+        connected: { count: 1, icons: [] }, installed: "I", discover: "D",
+      }));
+    });
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!.click(); });
+    expect(onTab).toHaveBeenCalledWith("installed");
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it("Escape empties the search field while it stays on the row (no fold toggle)", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
     let query = "tick";
     const render = async () => act(async () => {
       root.render(createElement(ConnectAppsView, {
         tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
         search: createElement(ConnectAppsSearchField, { query, onQuery: (next: string) => { query = next; void render(); }, groups: [], opened: new Set<never>(), active: -1, onActive: noop, onOpen: noop }),
         filterControl: createElement(DiscoverFilter, { chips: ["all", "productivity"], filter: "all", onPick: noop, label: (chip: string) => chip }),
-        sortControl: createElement(SortControl, { sort: "default", onSort: noop, options: ["default", "name"] }),
         installed: "I", discover: "D",
       }));
     });
     await render();
-    await act(async () => { watched?.(); });
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-search-toggle]")!.click(); });
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-search-expanded] [data-plugins-filter-button]")!.click(); });
+    const input = () => host.querySelector<HTMLInputElement>("[data-plugins-search-box] input")!;
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-filter-button]")!.click(); });
     expect(document.querySelector("[role='menu']")).not.toBeNull();
-    const press = async (target: Element) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    const input = () => host.querySelector<HTMLInputElement>("[data-plugins-search-expanded] input")!;
-    // 1: the menu closes, the text and the opened search stay
-    await press(input());
-    expect(document.querySelector("[data-plugins-search-expanded] [role='menu']")).toBeNull();
+    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(document.querySelector("[data-plugins-search-slot] [role='menu']")).toBeNull();
     expect(query).toBe("tick");
-    expect(host.querySelector("[data-plugins-search-expanded]")).not.toBeNull();
-    // 2: the field empties, the search stays opened
-    await press(input());
+    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(query).toBe("");
-    expect(host.querySelector("[data-plugins-search-expanded]")).not.toBeNull();
-    // 3: the search folds
-    await press(input());
-    expect(host.querySelector("[data-plugins-search-expanded]")).toBeNull();
+    expect(host.querySelector("[data-plugins-search-box]")).not.toBeNull();
     await act(async () => root.unmount());
     host.remove();
   });
 
-  it("the compact \"+\" button has a tooltip", async () => {
+  it("the Add button has a tooltip", async () => {
     const { AddMenu } = await import("./InstalledView");
     const host = document.createElement("div");
     document.body.append(host);
@@ -896,33 +826,6 @@ describe("the control row is ONE line at every width (the owner: it should not b
     expect(host.querySelector("[data-plugins-add]")?.getAttribute("title")).toBe(t("connectApps.add"));
     await act(async () => root.unmount());
     host.remove();
-  });
-
-  it("from the narrowest window (656) to 1400, in French and English, with and without the update pill, the chosen layout fits its row", async () => {
-    const { rowNeeds, rowLayout } = await import("./connect-apps-row");
-    const failures: string[] = [];
-    for (const language of ["fr", "en"] as const) {
-      for (const pill of [true, false]) {
-        const parts = { kinds: PARTS[language].kinds, views: PARTS[language].views, controls: PARTS[language].controls, addFull: PARTS[language].add, update: pill ? PARTS[language].update : 0 };
-        const needs = rowNeeds(parts);
-        // even the narrowest layout fits the narrowest window the app allows (760 px: a 720 px frame less 64 px of gutters)
-        if (needs.minimal > 656) failures.push(`${language} ${pill ? "pill" : "no pill"}: minimal needs ${needs.minimal}`);
-        for (let width = 656; width <= 1400; width += 2) {
-          const layout = rowLayout(width, parts);
-          if (layout !== "minimal" && needs[layout] > width) failures.push(`${language} ${pill} ${width}: ${layout} needs ${needs[layout]}`);
-          // it only gives up what it must: the layout before it did not fit
-          const order = ["full", "icon", "compact", "minimal"] as const;
-          for (const earlier of order.slice(0, order.indexOf(layout))) if (needs[earlier] <= width) failures.push(`${language} ${pill} ${width}: ${earlier} fitted but ${layout} was used`);
-        }
-      }
-    }
-    expect(failures).toEqual([]);
-  });
-
-  it("is the field at 834 px in French with the pill (the owner's window, about 950 px wide)", async () => {
-    const { rowLayout } = await import("./connect-apps-row");
-    // 244 + 9 + 168 + 30 + (140 + 47 + 108 + 20) = 766 <= 834
-    expect(rowLayout(834, { kinds: 244, views: 168, controls: 63, addFull: 108, update: 47 })).toBe("full");
   });
 });
 

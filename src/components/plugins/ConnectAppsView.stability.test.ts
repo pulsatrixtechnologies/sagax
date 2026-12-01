@@ -87,11 +87,12 @@ describe("the header", () => {
     expect(onKind).toHaveBeenCalledWith("plugins");
     flushSync(() => host.querySelector<HTMLButtonElement>('[data-plugins-view="discover"]')!.click());
     expect(onTab).toHaveBeenCalledWith("discover");
-    // "...": Bot templates, Published pages, Sources, each opening its view
+    // #5988: "..." is Pages/Sources only (kinds + Yours/Discover on quiet row); Bot templates by the search
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-plugins-more-button]")!.click());
     const links = [...document.querySelectorAll<HTMLButtonElement>("[data-plugins-view-link]")];
-    expect(links.map((link) => link.textContent)).toEqual(["Bot templates", "Published pages", "Sources"]);
-    flushSync(() => links[1]!.click());
+    expect(links.map((link) => link.textContent)).toEqual(["Published pages", "Sources"]);
+    expect(host.querySelector("[data-plugins-bot-templates]")?.textContent).toBe("Bot templates");
+    flushSync(() => links[0]!.click());
     expect(onTab).toHaveBeenCalledWith("pages");
   });
 
@@ -116,7 +117,7 @@ describe("a plugin's page in its tab", () => {
     const html = view("installed", { page: createElement("div", { "data-test-page": "" }, "PAGE") });
     expect(html).toMatch(/data-plugins-main="installed"[^>]*data-plugins-subpage=""[\s\S]*?data-test-page/);
     // the window keeps its accessible name, hidden from view
-    expect(html).toMatch(/<h2 id="plugins-title" class="sr-only">Connect Apps<\/h2>/);
+    expect(html).toMatch(/<h2 id="plugins-title" class="sr-only">Connect apps<\/h2>/);
     expect(html).not.toMatch(/>I</);
   });
 

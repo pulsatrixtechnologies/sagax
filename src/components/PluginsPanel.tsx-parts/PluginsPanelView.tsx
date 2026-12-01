@@ -34,7 +34,9 @@ import { statusState, type RowState } from "../plugins/StateIcon";
 import { UpdateNotice } from "../plugins/UpdateNotice";
 import { lastUpdateOf, updateKindOf, updateOf, useCapabilityUpdates, type UpdateKind } from "@/lib/capability-updates";
 import { usePersonProducts } from "@/lib/person-products";
-import { ConnectAppsView, DiscoverFilter, SortControl, UpdateAllPill, connectAppsTabLabel, filterChips, filterLabel, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
+import { ConnectAppsView, SortControl, UpdateAllPill, categoryPills, connectAppsTabLabel, filterLabel, moreCategoryPills, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
+import { connectedSummary } from "@/lib/plugins-model";
+import { connectedAccountRows } from "../plugins/HarnessConnectorGroups";
 import type { Crumb } from "../Breadcrumb";
 import { CATEGORY_MODAL } from "../category-modal";
 import { BotCatalogPane } from "../lazy-bot-catalog";
@@ -497,18 +499,18 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
         action: <button type="button" data-bundle-open={vendor.key} onClick={() => push({ page: "vendor", key: vendor.key })} aria-label={t("connectApps.featured.seeProducts")} title={t("connectApps.featured.seeProducts")} className={cn(PLUGINS.fillPill, "size-8 px-0")}><ChevronRight size={16} aria-hidden="true" /></button>,
       };
     }) : [];
-  // the filter of Discover: the categories of the chosen kind, in a menu
-  const filterControl = tab === "discover" ? (
-    <DiscoverFilter
-      chips={filterChips([
-        ...discoverItems(scopedItems, state.pluginsFocusApps ?? undefined).filter((item) => kindOf(item) === kind),
-        ...(kind === "connectors" ? accountSections.flatMap((section) => section.rows) : []),
-      ], filter)}
-      filter={filter}
-      onPick={(chip) => { setFilter(chip); setType("any"); }}
-      label={(chip) => filterLabel(chip, pluginSourceLabel)}
-    />
-  ) : undefined;
+  // #5988: All / categories / More as a pill row (the reference); items of the chosen kind
+  const categoryItems = [
+    ...discoverItems(scopedItems, state.pluginsFocusApps ?? undefined).filter((item) => kindOf(item) === kind),
+    ...(kind === "connectors" ? accountSections.flatMap((section) => section.rows) : []),
+  ];
+  const categoryControl = {
+    chips: categoryPills(categoryItems, filter),
+    more: moreCategoryPills(categoryItems, filter),
+    filter,
+    onPick: (chip: typeof filter) => { setFilter(chip); setType("any"); },
+    label: (chip: typeof filter) => filterLabel(chip, pluginSourceLabel),
+  };
 
   // #4453: the count on each kind's tab, what the person has of it in the
   // chosen scope (the rows Yours lists)
@@ -577,7 +579,8 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
           home={s.homeView}
           kindCounts={kindCounts}
           botName={scope === "bot" ? scopeBot?.name : undefined}
-          filterControl={filterControl}
+          connected={connectedSummary(scopedItems, connectedAccountRows(groups))}
+          categoryPills={categoryControl}
           sortControl={<SortControl sort={sort} onSort={setSort} options={tab === "discover" ? ["default", "name"] : (updates.data?.count ?? 0) > 0 ? ["default", "name", "on", "update"] : ["default", "name", "on"]} />}
           updateControl={<UpdateAllPill count={updates.data?.count ?? 0} running={updates.updatingAll} onUpdateAll={() => void updates.updateAll()} />}
           scopeNote={scopeControl}

@@ -1,22 +1,25 @@
-// Settings > Vault (Coffre), the reference's way (#4094): the New item menu,
-// tabs with counts and the search, one list of items. A row is an icon, a
-// label, a grey line and Manage; reveal, notes, bots, edit and delete live
-// in the item's centered window.
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Contact, CreditCard, FileDown, FileUp, KeyRound, KeySquare, LockKeyhole, MapPin, StickyNote } from "lucide-react";
+// Settings > Vault (Coffre), the reference's way (#4094, #5988): one toolbar
+// row (filter pills with More, Search Vault, New item), title alone; a row
+// is a coloured icon tile, a label, a grey line and Manage. Reveal, notes,
+// bots, edit and delete live in the item's centered window.
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Contact, CreditCard, FileDown, FileUp, KeyRound, KeySquare, LockKeyhole, MapPin, StickyNote } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { allowBotAlways, deleteCredential, importOnePasswordItem, loadCredentials, loadOnePasswordItems, onePasswordCanAdd, revealCredential, revealCredentialNotes, revokeBot, type CredentialVaultState, type OnePasswordItem, type VaultItemListing } from "@/lib/credential-vault";
 import { copyText } from "@/lib/copy-text";
 import { botLabel } from "@/lib/human-label";
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
-import { filterVaultItems, resolveVaultFilterTab, vaultTabCounts, VAULT_FILTER_TABS, type VaultFilterTab } from "@/lib/vault-filter";
+import { filterVaultItems, resolveVaultFilterTab, vaultTabCounts, VAULT_MAIN_TABS, VAULT_MORE_TABS, type VaultFilterTab } from "@/lib/vault-filter";
 import type { LocaleKey } from "@/locales";
 import { useStore } from "@/state/store";
 import type { VaultItemKind } from "../../../shared/credential-vault";
 import { PageSearch } from "../content-page";
 import { AddMenu, type AddMenuItem } from "../bot-profile/BotProfilePage.tsx-parts/AddMenu";
-import { DANGER_PILL, DescribedRow, PILL, PillSelect, PRIMARY_PILL, SettingsGroup, SettingsNotice, SettingsPageActions, SettingsTextRow, peekRequestedSettingsCard } from "../SettingsPrimitives";
+import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
+import { MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
+import { DANGER_PILL, DescribedRow, PILL, PillSelect, PRIMARY_PILL, SettingsGroup, SettingsNotice, SettingsTextRow, peekRequestedSettingsCard } from "../SettingsPrimitives";
 import { DisclosurePill } from "./AppearanceSettings";
 import { ExportPanel, ImportPanel, importOutcomeText } from "./CredentialsTransfer";
 import { FilterChips, StatusText } from "./SettingsPatterns";
@@ -46,6 +49,15 @@ const NEW_KINDS: readonly VaultItemKind[] = ["login", "apiKey", "note", "card", 
 const KIND_ICON: Record<VaultItemKind, typeof KeyRound> = {
   login: KeyRound, apiKey: KeySquare, note: StickyNote, card: CreditCard, address: MapPin, contact: Contact,
 };
+/** #5988: coloured icon tile per kind (the reference's card row); app tokens only. */
+const KIND_TILE: Record<VaultItemKind, string> = {
+  login: "border-accent/25 bg-accent/15 text-accent-text",
+  apiKey: "border-accent/40 bg-accent/10 text-accent-text",
+  note: "border-warning/25 bg-warning/15 text-warning",
+  card: "border-success/25 bg-success/15 text-success",
+  address: "border-border bg-raised text-ink-secondary",
+  contact: "border-danger/25 bg-danger/15 text-danger",
+};
 
 /** The items a search keeps: their name, sites, user name, card or contact words. */
 export function searchVaultItems(items: readonly VaultItemListing[], query: string): VaultItemListing[] {
@@ -64,10 +76,10 @@ const EMPTY_LINE: Record<VaultFilterTab, LocaleKey> = {
   contacts: "vault.empty.contacts",
 };
 
-/** Settings > Vault the reference's way (#4094): one New item menu at the
- * top right, the tabs with their counts and the search on one row, one list
- * of items (each with Manage), the grey sentence under it. New item, Manage,
- * Import and Export open centered windows. */
+/** Settings > Vault the reference's way (#4094, #5988): one toolbar row
+ * (filter pills with More, Search Vault, white New item), title alone above,
+ * one list of items (each with Manage), the grey sentence under it. New item,
+ * Manage, Import and Export open centered windows. */
 export function CredentialsSettings() {
   const { state } = useStore();
   // Unreadable saved keys hold the vault key: restarting never opens it, "Reset saved keys" starts it empty.
@@ -134,30 +146,32 @@ export function CredentialsSettings() {
   const renderItem = (item: VaultItemListing) => <ItemRow item={item} botName={botName} bots={state.bots} onChanged={refresh} />;
   const searching = query.trim().length > 0;
 
+  const moreActive = (VAULT_MORE_TABS as readonly VaultFilterTab[]).includes(tab);
+
   return (
     <div className="flex min-w-0 flex-col gap-6" data-credentials-settings data-vault-tab={tab}>
-      <SettingsPageActions>
-        <div data-vault-new="">
-          <AddMenu items={menu} label={t("vault.new")} primary />
-        </div>
-      </SettingsPageActions>
       {data.unavailable && (keysUnreadable
         ? <SettingsNotice tone="danger" action={<SavedKeysResetButton />}>{t("savedKeys.unreadable")}</SettingsNotice>
         : <SettingsNotice tone="danger">{t("vault.settings.unavailable")}</SettingsNotice>)}
       {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
       {imported && <SettingsTextRow live><span data-credential-import-result>{imported}</span></SettingsTextRow>}
-      <div className="flex min-w-0 flex-wrap items-center gap-3" data-vault-toolbar="">
-        <div className="min-w-0 flex-[1_1_260px]">
+      {/* #5988: one row inside the page width: main pills + More, Search, New item */}
+      <div className="flex min-w-0 flex-nowrap items-center gap-2 max-sm:flex-wrap" data-vault-toolbar="">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain">
           <FilterChips
             tabs
             controls={listId}
             label={t("vault.payments.title")}
             value={tab}
             onChange={setTab}
-            chips={VAULT_FILTER_TABS.map((id) => ({ id, label: t(TAB_LABEL[id]), count: counts[id] }))}
+            chips={VAULT_MAIN_TABS.map((id) => ({ id, label: t(TAB_LABEL[id]), count: counts[id] }))}
           />
+          <VaultMoreTabs value={tab} counts={counts} onChange={setTab} active={moreActive} />
         </div>
         <PageSearch compact value={query} onChange={setQuery} placeholder={t("vault.search")} label={t("vault.search")} data-vault-search="" />
+        <div data-vault-new="" className="shrink-0">
+          <AddMenu items={menu} label={t("vault.new")} primary />
+        </div>
       </div>
       <div id={listId} role="tabpanel" className="flex min-w-0 flex-col gap-1.5">
         {tab === "payments"
@@ -230,9 +244,62 @@ function itemGreyLine(item: VaultItemListing): string {
   return [site, who].filter(Boolean).join(" · ");
 }
 
-/** One row of the list: the kind's icon, the name, the account line and
- * Manage, which opens the item in the Vault's window (reveal, note, bots,
- * Edit, Delete); Edit turns that window into the item's form. */
+/** #5988: Contacts (and later more) under a More chevron beside the main pills. */
+function VaultMoreTabs({ value, counts, onChange, active }: {
+  value: VaultFilterTab;
+  counts: Record<VaultFilterTab, number>;
+  onChange: (tab: VaultFilterTab) => void;
+  active: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useAnchoredDismiss(open, ref, menuRef, () => setOpen(false));
+  const chosen = active ? value : null;
+  return (
+    <div ref={ref} className="relative shrink-0" data-vault-more="">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-vault-more-button=""
+        onClick={() => setOpen((next) => !next)}
+        className={cn(
+          "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[5px] text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70 motion-reduce:transition-none",
+          active ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover",
+        )}
+      >
+        {chosen ? <>{t(TAB_LABEL[chosen])}<span className="tabular-nums text-ink-tertiary">{counts[chosen]}</span></> : t("vault.tab.more")}
+        <ChevronDown size={13} aria-hidden="true" className={cn("opacity-70 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+      {open && (
+        <AnchoredMenu anchor={ref} menuRef={menuRef} role="menu" aria-label={t("vault.tab.more")} className={cn(MENU_SURFACE, "min-w-40")}>
+          {VAULT_MORE_TABS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === id}
+              data-vault-more-item={id}
+              onClick={() => { setOpen(false); onChange(id); }}
+              className={value === id ? MENU_ROW_ACTIVE : MENU_ROW}
+            >
+              <span className="min-w-0 flex-1 truncate">{t(TAB_LABEL[id])}</span>
+              <span className="tabular-nums text-ink-tertiary">{counts[id]}</span>
+              {value === id && <Check size={14} className="shrink-0" aria-hidden="true" />}
+            </button>
+          ))}
+        </AnchoredMenu>
+      )}
+    </div>
+  );
+}
+
+/** One row of the list: the kind's coloured icon tile, the name, the account
+ * line and Manage, which opens the item in the Vault's window (reveal, note,
+ * bots, Edit, Delete); Edit turns that window into the item's form. */
 export function ItemRow({ item, botName, bots, onChanged }: {
   item: VaultItemListing;
   botName: (id: string) => string;
@@ -247,7 +314,13 @@ export function ItemRow({ item, botName, bots, onChanged }: {
   const Icon = KIND_ICON[item.kind];
   return (
     <div data-credential-item={item.id}>
-      <DescribedRow label={item.name} description={grey ? `${grey} · ${used}` : used} icon={<Icon size={15} />} rowId={`credential-${item.id}`}>
+      <DescribedRow
+        label={item.name}
+        description={grey ? `${grey} · ${used}` : used}
+        icon={<Icon size={15} data-vault-kind-tile={item.kind} />}
+        iconClassName={KIND_TILE[item.kind]}
+        rowId={`credential-${item.id}`}
+      >
         <button type="button" className={PILL} data-vault-manage="" aria-label={t("vault.manage.label", { name: item.name })} onClick={() => setOpen("detail")}>
           {t("vault.item.manage")}
         </button>

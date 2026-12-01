@@ -107,12 +107,13 @@ describe("Settings search keywords", () => {
     expect(twice).toEqual([]);
   });
 
-  it("draws the seven pages of the rail (#4457), each with its intro line, no Grok Import card", async () => {
+  it("draws the seven pages of the rail (#4457), each with its intro line (Vault alone has none, #5988), no Grok Import card", async () => {
     const { SECTIONS, CARD_KEYWORDS, railSections } = await import("./settings-nav");
     expect(railSections(SECTIONS)).toHaveLength(7);
     expect(SECTIONS).toHaveLength(8); // and Organization, off the rail
-    // Permissions keeps the id "security"; every other page its own intro line
-    expect(SECTIONS.every((entry) => entry.introKey === `settings.intro.${entry.id}`)).toBe(true);
+    // Permissions keeps the id "security"; Vault drops its intro (#5988 title alone)
+    expect(SECTIONS.filter((entry) => entry.id !== "credentials").every((entry) => entry.introKey === `settings.intro.${entry.id}`)).toBe(true);
+    expect(SECTIONS.find((entry) => entry.id === "credentials")?.introKey).toBeUndefined();
     expect(Object.keys(CARD_KEYWORDS)).toEqual(expect.arrayContaining(["about.help", "about.about", "general.system", "general.input", "general.interface"]));
     for (const gone of ["about.holding", "about.startup", "about.input", "backups.import", "about.updates"]) {
       expect(Object.keys(CARD_KEYWORDS), gone).not.toContain(gone);

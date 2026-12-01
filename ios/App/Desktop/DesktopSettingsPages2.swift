@@ -287,10 +287,9 @@ struct DesktopVaultSettings: View {
             }
             .task { await load() }
         } else if let list {
-            // #2080 (L0): the page intro lives under the title (settings.intro.credentials).
-            // the filter chips, each with its count (`categoryChipClass`, vaultTabCounts)
+            // #5988: main pills All / Logins / Payments; Contacts under More; no page intro.
             HStack(spacing: 8) {
-                ForEach([("all", AppStrings.localized("Everything in the vault")), ("login", AppStrings.localized("Logins")), ("payment", AppStrings.localized("Payments")), ("contact", AppStrings.localized("Contacts"))], id: \.0) { option in
+                ForEach([("all", AppStrings.localized("Everything in the vault")), ("login", AppStrings.localized("Logins")), ("payment", AppStrings.localized("Payments"))], id: \.0) { option in
                     let active = filter == option.0
                     Button { filter = option.0 } label: {
                         Text(verbatim: "\(option.1) · \(Self.count(option.0, list))")
@@ -305,6 +304,33 @@ struct DesktopVaultSettings: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
                     .accessibilityIdentifier("desktop-settings.vault.filter.\(option.0)")
                 }
+                Menu {
+                    Button {
+                        filter = "contact"
+                    } label: {
+                        HStack {
+                            Text(verbatim: "\(AppStrings.localized("Contacts")) · \(Self.count("contact", list))")
+                            if filter == "contact" { Image(systemName: "checkmark") }
+                        }
+                    }
+                    .accessibilityIdentifier("desktop-settings.vault.filter.contact")
+                } label: {
+                    let active = filter == "contact"
+                    HStack(spacing: 4) {
+                        Text(active
+                             ? "\(AppStrings.localized("Contacts")) · \(Self.count("contact", list))"
+                             : AppStrings.localized("More"))
+                            .font(theme.font(12.5))
+                        Image(systemName: "chevron.down")
+                            .font(theme.font(10))
+                    }
+                    .foregroundStyle(active ? theme.accentInk : theme.inkSecondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(active ? theme.accent : .clear, in: Capsule())
+                    .overlay(Capsule().strokeBorder(active ? Color.clear : theme.border, lineWidth: 1))
+                }
+                .accessibilityIdentifier("desktop-settings.vault.filter.more")
                 Spacer(minLength: 0)
             }
             if filter != "payment" {

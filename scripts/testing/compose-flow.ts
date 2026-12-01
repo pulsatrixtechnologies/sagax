@@ -68,7 +68,7 @@ export async function openTemplatesCatalog(flow: CatalogFlow): Promise<void> {
   await flow.flag("features.templates=true");
   if (catalogTemplateTools(await flow.snapshot())) return;
   const snap = await flow.snapshot();
-  const inWindow = snap.includes('dialog "Connect Apps"')
+  const inWindow = snap.includes(`dialog "${CONNECT_APPS_BUTTON}"`)
     || snap.includes('heading "Browse Bots"')
     || nestedTemplatesCatalog(snap);
   if (!inWindow) await flow.click(CONNECT_APPS_BUTTON);

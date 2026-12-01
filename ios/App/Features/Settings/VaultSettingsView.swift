@@ -10,6 +10,10 @@ struct VaultSettingsView: View {
         case all, logins, payments, contacts
         var id: String { rawValue }
 
+        /// #5988: main pills All / Logins / Payments; Contacts under More.
+        static var main: [Filter] { [.all, .logins, .payments] }
+        static var more: [Filter] { [.contacts] }
+
         var title: String {
             switch self {
             case .all: String(localized: "All")
@@ -109,38 +113,76 @@ struct VaultSettingsView: View {
         .task { await load() }
     }
 
-    // MARK: Filter pills
+    // MARK: Filter pills (#5988: main + More)
 
     private var filterPills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Filter.allCases) { tab in
-                    let selected = filter == tab
-                    Button {
-                        filter = tab
-                    } label: {
-                        Text(verbatim: "\(tab.title) \(count(for: tab))")
-                            .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                            .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(selected ? Theme.card : Color.clear)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(Theme.hairline, lineWidth: selected ? 1 : 0)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("vault-filter-\(tab.rawValue)")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                ForEach(Filter.main) { tab in
+                    filterChip(tab)
                 }
+                Menu {
+                    ForEach(Filter.more) { tab in
+                        Button {
+                            filter = tab
+                        } label: {
+                            HStack {
+                                Text(verbatim: "\(tab.title) \(count(for: tab))")
+                                if filter == tab { Image(systemName: "checkmark") }
+                            }
+                        }
+                        .accessibilityIdentifier("vault-filter-\(tab.rawValue)")
+                    }
+                } label: {
+                    let moreSelected = Filter.more.contains(filter)
+                    HStack(spacing: 4) {
+                        Text(moreSelected ? "\(filter.title) \(count(for: filter))" : String(localized: "More"))
+                            .font(.system(size: 13, weight: moreSelected ? .semibold : .regular))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .opacity(0.7)
+                    }
+                    .foregroundStyle(moreSelected ? Theme.textPrimary : Theme.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(moreSelected ? Theme.card : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Theme.hairline, lineWidth: moreSelected ? 1 : 0)
+                    )
+                }
+                .accessibilityIdentifier("vault-filter-more")
             }
             .padding(.horizontal, SettingsMetrics.cardMargin)
             .padding(.bottom, 8)
         }
+    }
+
+    private func filterChip(_ tab: Filter) -> some View {
+        let selected = filter == tab
+        return Button {
+            filter = tab
+        } label: {
+            Text(verbatim: "\(tab.title) \(count(for: tab))")
+                .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(selected ? Theme.card : Color.clear)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Theme.hairline, lineWidth: selected ? 1 : 0)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("vault-filter-\(tab.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: Payments

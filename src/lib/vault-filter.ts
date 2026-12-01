@@ -8,6 +8,10 @@ import type { PurchaseListing } from "./credential-vault";
 export const VAULT_FILTER_TABS = ["all", "logins", "payments", "contacts"] as const;
 export type VaultFilterTab = (typeof VAULT_FILTER_TABS)[number];
 
+/** #5988: pills on the row (All, Logins, Payments); Contacts sits under More. */
+export const VAULT_MAIN_TABS = ["all", "logins", "payments"] as const satisfies readonly VaultFilterTab[];
+export const VAULT_MORE_TABS = ["contacts"] as const satisfies readonly VaultFilterTab[];
+
 const LOGIN_KINDS = new Set<VaultItemKind>(["login", "apiKey", "note"]);
 const CONTACT_KINDS = new Set<VaultItemKind>(["address", "contact"]);
 

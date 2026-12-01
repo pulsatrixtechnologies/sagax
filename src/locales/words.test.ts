@@ -121,9 +121,10 @@ it("iOS string catalogs have no em or en dashes", () => {
 // connectors, and no text that points to a tab that is gone or calls the window by an old name.
 it("names the Connect Apps page and no retired tab", () => {
   const fr = JSON.parse(readFileSync(new URL("./fr.json", import.meta.url), "utf8")) as Record<string, string>;
-  expect(en["connectApps.title"]).toBe("Connect Apps");
+  expect(en["connectApps.title"]).toBe("Connect apps");
   expect(fr["connectApps.title"]).toBe("Connecter des apps");
-  const retiredEn = [/Connect apps/, /Connected apps/i, /Plugins →/, /Plugins >/, /Manage > Advanced/, /> Manage\b/, /Managed on Grok/, /under Plugins/];
+  // Title is sentence case "Connect apps" (#5988); retire old wrong names only.
+  const retiredEn = [/Connected apps/i, /Plugins →/, /Plugins >/, /Manage > Advanced/, /> Manage\b/, /Managed on Grok/, /under Plugins/];
   const retiredFr = [/Connecter des Apps/, /Applications connectées/i, /plugiciel/i, /Plugins >/, /Gérer > Avancé/, /Géré dans Grok/];
   const offending = [
     ...Object.entries(en).filter(([, value]) => retiredEn.some((word) => word.test(value))).map(([key]) => `en ${key}`),

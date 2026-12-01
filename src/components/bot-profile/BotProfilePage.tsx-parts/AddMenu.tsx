@@ -50,7 +50,7 @@ function AddItem({ icon, title, description, onChoose, id, separatorBefore }: Ad
 export function AddMenu({ items, className, label = t("botProfile.add"), disabled, primary = false }: {
   items: readonly AddMenuItem[];
   className?: string;
-  /** the page's one primary action (the Vault's "New item"): a filled pill, the words then a chevron */
+  /** the page's one primary action (the Vault's "New item"): the white pill (ui-button-primary), the words then a chevron */
   primary?: boolean;
   /** the pill's words and the menu's name */
   label?: string;

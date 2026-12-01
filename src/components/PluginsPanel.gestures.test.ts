@@ -149,10 +149,12 @@ const home = async () => {
   while ($("[data-plugins-subpage]") && $("[data-plugins-back]")) await click($("[data-plugins-back]"));
   if (selected() !== "installed" && selected() !== "discover") await click($("[data-plugins-home]"));
 };
-/** The way a person reaches a view: Yours and Discover by the segment, Bots, Pages and Sources by "...". */
+/** The way a person reaches a view: Yours and Discover by the segment, Bots by Bot templates, Pages and Sources by "...". */
 const go = async (view: "installed" | "discover" | "bots" | "pages" | "sources") => {
   await home();
   if (view === "installed" || view === "discover") return click($(`[data-plugins-view="${view}"]`));
+  // #5988: Bots sits on the search row as Bot templates; Pages and Sources stay under "..."
+  if (view === "bots") return click($("[data-plugins-bot-templates]"));
   await click($("[data-plugins-more-button]"));
   await click($(`[data-plugins-view-link="${view}"]`));
 };
@@ -221,7 +223,7 @@ describe("Plugins, driven like the owner does", () => {
       await openFromBot();
       await go("installed");
       expect($("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("bot");
-      expect(title()).toBe("Connect Apps \u00b7 Rocket");
+      expect(title()).toBe("Connect apps \u00b7 Rocket");
       await kind("plugins");
       expect(host.textContent).not.toContain("Personal Review");
     } finally {
@@ -293,26 +295,29 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-subpage]")).not.toBeNull();
   });
 
-  it("#4453: three kind tabs, Yours and Discover; every other view one click away under \"...\" with its way back", async () => {
+  it("#4453/#5988: three kind tabs, Yours and Discover; Bot templates on the search row; Pages and Sources under \"...\" with a way back", async () => {
     paneProps = null;
     await open();
     expect(["installed", "discover"]).toContain(selected());
-    expect(title()).toBe("Connect Apps");
+    expect(title()).toBe("Connect apps");
     expect([...document.querySelectorAll("[data-plugins-kind-tab]")].map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual(["Connectors", "Plugins", "Skills"]);
     expect($("[data-plugins-search]")).not.toBeNull();
+    expect($("[data-plugins-bot-templates]")).not.toBeNull();
     await go("installed");
     expect(selected()).toBe("installed");
-    expect(title()).toBe("Connect Apps");
+    expect(title()).toBe("Connect apps");
     await go("discover");
     expect(selected()).toBe("discover");
     await click($("[data-plugins-more-button]"));
-    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((link) => link.getAttribute("data-plugins-view-link"))).toEqual(["bots", "pages", "sources"]);
+    // #5988: kinds and Yours/Discover stay on the quiet row (said once); "..." has Pages and Sources; Bots is Bot templates on the search row
+    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((link) => link.getAttribute("data-plugins-view-link"))).toEqual(["pages", "sources"]);
+    expect(document.querySelector("[data-plugins-kind-menu]")).toBeNull();
     await click($("[data-plugins-more-button]"));
     for (const view of ["pages", "sources", "bots"] as const) {
       await go(view);
       expect(selected(), view).toBe(view);
       expect($(`[data-plugins-manage="${view}"]`), view).not.toBeNull();
-      expect($("[data-plugins-home]")?.textContent, view).toBe("Connect Apps");
+      expect($("[data-plugins-home]")?.textContent, view).toBe("Connect apps");
     }
     // back where the person was
     await click($("[data-plugins-home]"));
@@ -369,19 +374,22 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-discover]")).not.toBeNull();
   });
 
-  it("#4453: the title line keeps the title and \"...\"; ONE row holds the kinds, a separator, Yours | Discover, the search and Add; the head stays out of the scrolling list", async () => {
+  it("#5988: title + N connected + \"...\"; search row holds search, Bot templates and Add; quiet kinds | Yours/Discover row; head stays out of the scrolling list", async () => {
     await open();
     const head = $("[data-plugins-head]")!;
     expect(head.querySelector("#plugins-title")).not.toBeNull();
+    expect(head.querySelector("[data-plugins-connected]")).not.toBeNull();
     expect(head.querySelector("[data-plugins-more-button]")).not.toBeNull();
     expect(head.querySelector("[data-plugins-search]")).toBeNull();
     expect(head.querySelector("[data-plugins-add]")).toBeNull();
+    const searchRow = $("[data-plugins-search-row]")!;
+    expect(searchRow.querySelector("[data-plugins-search-slot] [data-plugins-search]")).not.toBeNull();
+    expect(searchRow.querySelector("[data-plugins-bot-templates]")).not.toBeNull();
+    expect(searchRow.querySelector("[data-plugins-add]")).not.toBeNull();
+    expect(searchRow.querySelector("[data-plugins-sort-button]")).not.toBeNull();
     const row = $("[data-plugins-kind-row]")!;
-    expect([...row.children].map((child) => child.matches("[data-plugins-kinds]") ? "kinds" : child.matches("[data-plugins-separator]") ? "separator" : child.matches("[data-plugins-views]") ? "views" : child.matches("[data-plugins-actions]") ? "actions" : "other")).toEqual(["kinds", "separator", "views", "actions"]);
-    const actions = row.querySelector("[data-plugins-actions]")!;
-    expect(actions.querySelector("[data-plugins-search-slot] [data-plugins-search]")).not.toBeNull();
-    expect(actions.querySelector("[data-plugins-sort-button]")).not.toBeNull();
-    expect(actions.querySelector("[data-plugins-add]")).not.toBeNull();
+    expect([...row.children].map((child) => child.matches("[data-plugins-kinds]") ? "kinds" : child.matches("[data-plugins-separator]") ? "separator" : child.matches("[data-plugins-views]") ? "views" : child.matches("[data-plugins-actions]") ? "actions" : "other")).toEqual(["kinds", "separator", "views"]);
+    expect(row.querySelector("[data-plugins-actions]")).toBeNull();
     expect($("[data-plugins-view-row]")).toBeNull();
     expect($("[data-plugins-list]")?.contains($("[data-plugins-title-row]"))).toBe(false);
   });
@@ -519,16 +527,19 @@ describe("Plugins, driven like the owner does", () => {
     }
   });
 
-  it("keeps one row of controls on Yours, with no scope anywhere, Sources included (#4453)", async () => {
+  it("keeps search + Bot templates + Add on the search row; kinds | Yours/Discover quiet; no scope anywhere, Sources included (#4453, #5988)", async () => {
     await open();
     await go("installed");
     expect($("[data-plugins-scope-bar]")).toBeNull();
     expect($("[data-plugins-scope-slot]")).toBeNull();
     expect($("[data-plugins-kind-row] [data-plugins-kinds]")).not.toBeNull();
     expect($("[data-plugins-kind-row] [data-plugins-views]")).not.toBeNull();
-    expect($("[data-plugins-kind-row] [data-plugins-search]")).not.toBeNull();
-    expect($("[data-plugins-kind-row] [data-plugins-add]")).not.toBeNull();
-    // the filter is Discover's alone; the sort is on both
+    expect($("[data-plugins-kind-row] [data-plugins-search]")).toBeNull();
+    expect($("[data-plugins-kind-row] [data-plugins-add]")).toBeNull();
+    expect($("[data-plugins-search-row] [data-plugins-search]")).not.toBeNull();
+    expect($("[data-plugins-search-row] [data-plugins-add]")).not.toBeNull();
+    expect($("[data-plugins-bot-templates]")).not.toBeNull();
+    // the filter is Discover's alone; the sort trails inside the search field
     expect($("[data-plugins-filter]")).toBeNull();
     expect($("[data-plugins-sort]")).not.toBeNull();
     await go("sources");

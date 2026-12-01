@@ -28,6 +28,8 @@ function world(options: {
   /** Models per instance id; defaults keep one model each. */
   models?: Record<string, string[]>;
   defaultModel?: Record<string, string>;
+  /** Access via per instance (D-20261130-040 own vs organization). */
+  via?: Record<string, "subscription" | "owner-key" | "speaker-key" | "server" | "org-key" | "org-account">;
 } = {}) {
   const clock = { now: options.now ?? Date.UTC(2026, 9, 19, 16, 0) };
   const state = {
@@ -58,6 +60,7 @@ function world(options: {
     candidates: async () => allowed.map((id): LimitCandidate => ({
       instanceId: id, driverKind: DRIVERS[id]!, models: modelsOf(id),
       ...(options.defaultModel?.[id] ? { defaultModel: options.defaultModel[id] } : {}),
+      ...(options.via?.[id] ? { via: options.via[id] } : {}),
     })),
     preferred: () => options.preferred ?? [],
     config: () => undefined,
@@ -138,12 +141,13 @@ describe("a turn its engine's limit refused", () => {
     expect(w.state.lines[0]!.line).toMatchObject({ kind: "switched", resetsAt: w.clock.now + 5 * 60_000 });
   });
 
-  // port de OpenMausBot #3213: a model's extra-usage credits, or its own
-  // weekly window, do not hold the whole engine for the payer's other models.
+  // port de OpenMausBot #3213: a model's own weekly window does not hold the
+  // whole engine for the payer's other models. Extra-usage (credits + model
+  // scope) is D-20261130-040: same-account move or the credit line, covered below.
   it("takes the turn over without holding the engine when the refusal binds only its model", async () => {
     const w = world();
     w.dispatch();
-    w.host.noteError("thread", "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up.", undefined, "model");
+    w.host.noteError("thread", "You've hit your weekly usage limit for this model. Try again in 2 hours.", undefined, "model");
     expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
     await w.host.idle();
     expect(w.state.resent).toEqual([{ messageId: "m1", on: B }]);
@@ -921,15 +925,17 @@ describe("a person's message that ran on a quick model Sagax picked", () => {
 
   it("never holds the conversation's own model for its quick picks when a refusal bound to it refused that model", async () => {
     const refused: ModelSelection[] = [];
-    const w = world();
+    const included: ModelSelection = { instanceId: "claude", model: "sonnet" };
+    const w = world({ models: { claude: ["opus", "sonnet"] }, via: { claude: "subscription" } });
     const host = createLimitFailoverHost({ ...w.deps, refuseModel: (_payer, selection) => { refused.push(selection); } });
     host.noteDispatch("thread", { botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "server", at: w.clock.now });
     host.noteError("thread", "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up.", undefined, "model");
     expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
     await host.idle();
-    // Not a quick pick: the conversation's own turn moves to a backup and comes back at the reset, as before.
+    // Not a quick pick: D-20261130-040 moves to an included model of the same account; refuseModel stays for quick picks.
     expect(refused).toEqual([]);
-    expect(w.state.resent).toEqual([{ messageId: "m1", on: B }]);
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: included }]);
+    expect(w.store.blockedUntil("server", "claude")).toBeNull();
   });
 });
 
@@ -1582,6 +1588,7 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
       allowed: ["claude"],
       models: { claude: ["opus", "sonnet", "haiku"] },
       defaultModel: { claude: "sonnet" },
+      via: { claude: "subscription" },
       // Organization default of another provider: must stay unused for this case.
       preferred: [{ instanceId: "org-codex", model: "gpt" }],
     });
@@ -1597,10 +1604,15 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
     expect(w.store.blockedUntil("server", "claude")).toBeNull();
     // Conversation moved; the bot's saved model is not this store (switchTaskModel only).
     expect(w.state.selection).toEqual(included);
+    // switched → notice: (hidden); never an exhausted / access row.
+    expect(w.state.lines).toEqual([{
+      threadId: "thread", replaced: "turn-1",
+      line: expect.objectContaining({ kind: "switched", from: "Claude", to: "Claude" }),
+    }]);
   });
 
   it("with one Claude account and no other included model, tells credit once and never an access card from a move", async () => {
-    const w = world({ allowed: ["claude"], models: { claude: ["opus"] } });
+    const w = world({ allowed: ["claude"], models: { claude: ["opus"] }, via: { claude: "subscription" } });
     w.dispatch(A);
     w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
     expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
@@ -1619,6 +1631,7 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
       allowed: ["claude", "codex"],
       models: { claude: ["opus", "haiku"], codex: ["gpt"] },
       defaultModel: { claude: "haiku" },
+      via: { claude: "subscription", codex: "org-key" },
       preferred: [{ instanceId: "codex", model: "gpt" }],
     });
     w.dispatch(A);
@@ -1628,5 +1641,58 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
     expect(w.state.switches).toEqual([included]);
     expect(w.state.resent).toEqual([{ messageId: "m1", on: included }]);
     expect(w.state.creditFallbacks).toEqual([]);
+  });
+
+  it("tries each model of the account at most once, then the credit line (never cycles)", async () => {
+    const sonnet: ModelSelection = { instanceId: "claude", model: "sonnet" };
+    const haiku: ModelSelection = { instanceId: "claude", model: "haiku" };
+    const w = world({
+      allowed: ["claude", "codex"],
+      models: { claude: ["opus", "sonnet", "haiku"], codex: ["gpt"] },
+      via: { claude: "subscription", codex: "org-key" },
+      preferred: [{ instanceId: "codex", model: "gpt" }],
+    });
+    w.dispatch(A);
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: sonnet }]);
+
+    w.dispatch(sonnet);
+    w.state.request = { messageId: "m1", turnId: "turn-2", origin: { kind: "user" } };
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: sonnet }, { messageId: "m1", on: haiku }]);
+
+    w.dispatch(haiku);
+    w.state.request = { messageId: "m1", turnId: "turn-3", origin: { kind: "user" } };
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-3", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    // No fourth try, no return to sonnet, no silent move to org Codex.
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: sonnet }, { messageId: "m1", on: haiku }]);
+    expect(w.state.switches).toEqual([sonnet, haiku]);
+    expect(w.state.creditFallbacks).toEqual([]);
+    expect(w.state.lines.at(-1)).toEqual({
+      threadId: "thread", replaced: "turn-3",
+      line: { kind: "exhausted", tried: ["Claude"], cause: "credits" },
+    });
+  });
+
+  it("a weekly model-scope limit without credits does not silent-move to another model", async () => {
+    const weekly = "You've hit your weekly usage limit for this model. Try again in 2 hours.";
+    const w = world({
+      allowed: ["claude", "codex"],
+      models: { claude: ["opus", "sonnet"], codex: ["gpt"] },
+      via: { claude: "subscription", codex: "subscription" },
+    });
+    w.dispatch(A);
+    w.host.noteError("thread", weekly, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    // Normal failover to another engine the person has, not a quiet same-account model hop.
+    expect(w.state.switches).toEqual([B]);
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: B }]);
   });
 });

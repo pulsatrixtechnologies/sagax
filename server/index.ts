@@ -38975,7 +38975,6 @@ const startTurnRunner = createStartTurn({
   speakerTurnSelection,
   signedOutTurnSelection,
   noteSignedOutTurn,
-  preSendRefusals,
   spokenLineFields,
   startScreenPoller,
   stopScreenPoller,

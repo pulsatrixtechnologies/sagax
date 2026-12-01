@@ -279,22 +279,14 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // M-20261129-059: a direct turn that ended with nothing in its
       // conversation saying what happened says why in a failed-turn row
       // (server/turns/silent-turn.ts), never an empty answer.
-      // #2013: when runtime-lifecycle already noted a pre-send refusal for the
-      // composer (sign-in, not ready, config conflict), do not fill that quiet
-      // with a silent-turn red card. engine_limit is never quieted here: the
-      // conversation's limit line says it (#3552), and a limit the failover
-      // does not take must never end silent. Extra-usage (D-20261130-040) is
-      // owned by limit-failover (move or exhausted line), not by this guard.
       if (bot) {
         const routineTurn = Boolean(routineRun || host.routines?.runForThread(event.threadId));
-        const refusedInstance = event.providerInstanceId ?? bot.modelSelection?.instanceId;
-        const preSendQuiet = Boolean(refusedInstance && host.preSendRefusals?.for?.(event.threadId, refusedInstance));
         const silentCause = silentTurnCause({
           ok: event.ok,
           stopped: stopped || cutCallTurn,
           rows: host.store.messagesFor(event.threadId),
           handedOn: limitTaken || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked ||
-            emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() || preSendQuiet ||
+            emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() ||
             host.computerSelectionTurns?.get(event.threadId)?.selected === true ||
             Boolean(host.turnStops?.read(event.threadId, completedTurnId)?.handoffPath) ||
             // an engine may answer a teammate or a call with nothing on purpose

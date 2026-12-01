@@ -241,12 +241,16 @@ export async function createClaudeInstance(
   const probeVersion = cliVersionProbe(config.cli);
   const readCliVersion = async (env: NodeJS.ProcessEnv) => {
     const at = findCliCandidates(config.cli, env.PATH ?? "")[0];
-    const reprobed = cliVersionChecked;
-    if (reprobed && at === cliProbedAt) {
-      await helpRead?.done;
-      return cliProbedVersion
-        ? { version: cliProbedVersion }
-        : { reason: `\`${config.cli}\` CLI not found` };
+    // A different absolute path means another copy of the CLI won on PATH
+    // (nvm ahead of Homebrew, for example): drop the previous copy's flags
+    // so the next help probe and turn args match the one we will launch.
+    if (cliVersionChecked && at !== cliProbedAt) {
+      cliVersion = null;
+      cliVersionChecked = false;
+      cliHasAutocompact = null;
+      cliHelpVersion = null;
+      helpRead = null;
+      cliProbedVersion = undefined;
     }
     const probe = await probeVersion(env);
     if ("version" in probe) {
@@ -254,7 +258,7 @@ export async function createClaudeInstance(
       cliProbedVersion = probe.version;
       return probe;
     }
-    if (reprobed) {
+    if (cliProbedAt !== undefined && at !== cliProbedAt) {
       cliVersion = null;
       cliVersionChecked = false;
       cliHasAutocompact = null;

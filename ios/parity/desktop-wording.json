@@ -118,7 +118,7 @@
   "Bots": "palette.group.bots",
   "Messages": "palette.group.messages",
   "Navigation": "palette.group.navigation",
-  "Search bots, conversations, commands, messages…": "palette.placeholder",
+  "Search Bots, chats, settings…": "palette.placeholder",
   "Searching messages…": "palette.searching",
   "Nothing to show yet": "palette.empty.none",
   "Nothing matches “%@”": "palette.empty.query",

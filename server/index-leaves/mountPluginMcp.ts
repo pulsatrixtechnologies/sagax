@@ -89,6 +89,9 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
     planned.push({ name: server.name, make: () => ready });
   }
   if (pending.length && host.stdioRelay) {
+    // #5976: one shared deadline only (personal + plugin). No extra grace
+    // after it: turn-2 relaunch no longer pays 30 s, so buying late warms
+    // with another 1.5 s per mount on every turn is not worth it.
     await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(person, input.botId, name, spec, budgetMs)));
   }
   for (const row of planned) {

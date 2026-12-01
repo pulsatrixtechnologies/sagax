@@ -19,15 +19,23 @@
 // kept protocol version is at most what the engine asked; the process starts
 // beside the turn with that same kept protocol version so tools/call stay on
 // one version. An engine that asks an older version than the kept one goes
-// through a fresh handshake. Every other frame waits for that start, then
-// reaches the server as before. Each list served from the copy is checked
-// again in the background (a tools/list of its own on the new process), and
-// so is a list the server says changed (notifications/tools/list_changed):
-// the next turn gets the fresh one. The copy is never shared between two
-// people, and goes with a changed command or variable (a new sign-in in the
-// server's variables), a removed, changed or stopped server, the person's
-// sign-out, a start that failed and a check that failed. A call to a tool
-// the server no longer serves gets the server's own answer, as before.
+// through a fresh handshake. #5976: Claude also asks prompts/list,
+// resources/list, resources/templates/list and ping (and probes with
+// server/discover) in parallel. Those answer from the kept path like
+// tools/list so a slow beside-the-turn open cannot hit the engine's 30 s MCP
+// connect timeout: warm keeps each list the server advertised; when the kept
+// initialize does not advertise prompts or resources the answer is empty at
+// once; when it advertises them and no copy is kept yet the live process is
+// waited on within a short bound. Ping answers {} only while the
+// beside-the-turn open is still pending and passes a failed open through.
+// Every other frame waits for that start, then reaches the server as before.
+// Each list served from the copy is checked again in the background, and so
+// is a list the server says changed (notifications/tools/list_changed): the
+// next turn gets the fresh one. The copy is never shared between two people,
+// and goes with a changed command or variable (a new sign-in in the server's
+// variables), a removed, changed or stopped server, the person's sign-out, a
+// start that failed and a check that failed. A call to a tool the server no
+// longer serves gets the server's own answer, as before.
 import { createHash } from "node:crypto";
 import type { Duplex } from "node:stream";
 
@@ -82,6 +90,17 @@ function canServeKeptProtocol(keptProtocol: string | undefined, asked: unknown):
   return keptProtocol !== undefined && typeof asked === "string" && keptProtocol <= asked;
 }
 
+/** Whether the kept initialize advertised prompts and/or resources (#5976). */
+function initLists(result: unknown): { prompts: boolean; resources: boolean } {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return { prompts: false, resources: false };
+  const caps = (result as { capabilities?: unknown }).capabilities;
+  if (!caps || typeof caps !== "object" || Array.isArray(caps)) return { prompts: false, resources: false };
+  const row = caps as Record<string, unknown>;
+  return { prompts: row.prompts != null, resources: row.resources != null };
+}
+
+type KeptListField = "list" | "prompts" | "resources" | "resourceTemplates";
+
 export class StdioRelayError extends Error {
   readonly code: string;
   constructor(message: string, code: string) {
@@ -117,6 +136,10 @@ interface Kept {
   init?: { version: unknown; result: unknown };
   /** the server's unpaged tools/list result */
   list?: unknown;
+  /** #5976: prompts/list, resources/list and resources/templates/list */
+  prompts?: unknown;
+  resources?: unknown;
+  resourceTemplates?: unknown;
   refreshing?: boolean;
 }
 
@@ -197,11 +220,17 @@ export class SandboxStdioRelay {
     }
   }
 
-  /** Asks the server for its tool list again and keeps the answer (#3623):
-   * after a list served from the copy, and when the server says it changed.
-   * A failed check drops only the list: the kept initialize (started-once)
-   * stays so a mount mid-conversation is not torn down (#5976). */
-  private async refreshList(keptKey: string, open: () => Promise<Session>): Promise<void> {
+  /** Asks the server for one kept list again (#3623, #5976): after a list
+   * served from the copy, and when the server says tools changed. A failed
+   * check drops only that list: the kept initialize (started-once) stays so
+   * a mount mid-conversation is not torn down. */
+  private async refreshKeptField(
+    keptKey: string,
+    field: KeptListField,
+    method: string,
+    open: () => Promise<Session>,
+    accept?: (result: unknown) => boolean,
+  ): Promise<void> {
     const entry = this.kept.get(keptKey);
     if (!entry || entry.refreshing) return;
     entry.refreshing = true;
@@ -209,15 +238,19 @@ export class SandboxStdioRelay {
       const session = await open();
       if (session.closed) throw session.failure ?? new StdioRelayError("The MCP server stopped.", "stopped");
       if (session.ready) await session.ready;
-      const answer = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method: "tools/list", params: {} });
+      const answer = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method, params: {} });
       if (this.kept.get(keptKey) !== entry) return;
-      if (answer.error === undefined && wholeToolList(answer.result)) entry.list = answer.result;
-      else delete entry.list;
+      if (answer.error === undefined && (!accept || accept(answer.result))) entry[field] = answer.result;
+      else delete entry[field];
     } catch {
-      if (this.kept.get(keptKey) === entry) delete entry.list;
+      if (this.kept.get(keptKey) === entry) delete entry[field];
     } finally {
       entry.refreshing = false;
     }
+  }
+
+  private async refreshList(keptKey: string, open: () => Promise<Session>): Promise<void> {
+    return this.refreshKeptField(keptKey, "list", "tools/list", open, wholeToolList);
   }
 
   private ensureSweeper(): void {
@@ -397,6 +430,27 @@ export class SandboxStdioRelay {
       const list = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method: "tools/list", params: {} });
       if (list.error === undefined && wholeToolList(list.result)) this.keep(keptKey).list = list.result;
       else delete this.keep(keptKey).list;
+      // #5976: keep prompts / resources / templates the server advertised,
+      // same shape as tools/list, so a relaunch never answers empty for a
+      // server that had them.
+      if (!pastBudget() && !session.closed) {
+        const caps = initLists(answer.result);
+        if (caps.prompts) {
+          const prompts = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method: "prompts/list", params: {} });
+          if (prompts.error === undefined) this.keep(keptKey).prompts = prompts.result;
+          else delete this.keep(keptKey).prompts;
+        }
+        if (caps.resources && !session.closed) {
+          const resources = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method: "resources/list", params: {} });
+          if (resources.error === undefined) this.keep(keptKey).resources = resources.result;
+          else delete this.keep(keptKey).resources;
+          if (!session.closed) {
+            const templates = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method: "resources/templates/list", params: {} });
+            if (templates.error === undefined) this.keep(keptKey).resourceTemplates = templates.result;
+            else delete this.keep(keptKey).resourceTemplates;
+          }
+        }
+      }
       // The warm's own session is done: drop it so an engine turn opens a
       // fresh process with the engine's initialize (kept answers the
       // handshake; the new process starts in the background).
@@ -582,6 +636,16 @@ export class SandboxStdioRelay {
       return session;
     };
 
+    // #5976: Claude's MCP client (2.1.x) probes with server/discover before
+    // initialize. A normal MCP server does not implement that probe; answer
+    // method-not-found at once so a slow beside-the-turn open cannot burn
+    // the 30 s connect timeout before the handshake starts. Limit: a server
+    // that does implement server/discover never receives that request
+    // through this relay.
+    if (isRequest && frame.method === "server/discover") {
+      return { jsonrpc: "2.0", id: frame.id, error: { code: -32601, message: "Method not found: server/discover" } };
+    }
+
     if (isRequest && frame.method === "initialize") {
       // A new initialize is a new client (the engine relaunched): a new
       // process. When the kept copy can answer, that process is started with
@@ -614,6 +678,9 @@ export class SandboxStdioRelay {
             // ready rejected: close() already ran or the process died
           }
         }).catch(() => undefined);
+        // #5976: name the kept handshake on the relaunch path (toolsSlow)
+        part("open", 0);
+        part("hello", 0);
         return { jsonrpc: "2.0", id: frame.id, result: kept.result };
       }
       const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
@@ -638,6 +705,62 @@ export class SandboxStdioRelay {
       }
     }
 
+    // #5976 turn 2: a real Claude CLI, right after initialize, asks
+    // prompts/list, resources/list, resources/templates/list and sometimes
+    // ping in parallel with tools/list. Serve kept copies (and empty when
+    // the kept initialize did not advertise them) so a slow beside-the-turn
+    // open cannot burn the engine's 30 s MCP_TIMEOUT.
+    const keptInit = this.kept.get(keptKey)?.init;
+    if (keptInit && isRequest) {
+      if (frame.method === "ping") {
+        // {} only while the beside-the-turn open is still pending; once that
+        // open has failed, pass the failure through.
+        const current = this.sessions.get(key);
+        if (current?.closed && current.failure) throw current.failure;
+        if (this.opening.has(key)) {
+          return { jsonrpc: "2.0", id: frame.id, result: {} };
+        }
+      } else if (frame.method === "prompts/list" || frame.method === "resources/list" || frame.method === "resources/templates/list") {
+        const field: KeptListField = frame.method === "prompts/list" ? "prompts"
+          : frame.method === "resources/list" ? "resources"
+          : "resourceTemplates";
+        const empty = frame.method === "prompts/list" ? { prompts: [] }
+          : frame.method === "resources/list" ? { resources: [] }
+          : { resourceTemplates: [] };
+        const entry = this.kept.get(keptKey);
+        const keptList = entry?.[field];
+        if (keptList !== undefined) {
+          void this.refreshKeptField(keptKey, field, frame.method, () => open(false));
+          return { jsonrpc: "2.0", id: frame.id, result: keptList };
+        }
+        const caps = initLists(keptInit.result);
+        const advertised = frame.method === "prompts/list" ? caps.prompts : caps.resources;
+        if (!advertised) {
+          return { jsonrpc: "2.0", id: frame.id, result: empty };
+        }
+        // Advertised and no copy yet: wait for the live process within a
+        // short bound so a first spawn still returns the real lists, without
+        // holding a relaunch for the engine's full MCP timeout.
+        const boundMs = START_WARM_WAIT_PERSON_MS;
+        const opened = open(false).then(async (session) => {
+          live(session);
+          if (session.ready) {
+            try { await session.ready; } catch (error) { throw session.failure ?? error; }
+          }
+          return live(session);
+        });
+        const timed = new Promise<"timeout">((resolve) => {
+          const timer = setTimeout(() => resolve("timeout"), boundMs);
+          timer.unref?.();
+        });
+        const raced = await Promise.race([opened, timed]);
+        if (raced === "timeout") return { jsonrpc: "2.0", id: frame.id, result: empty };
+        const answer = await this.request(raced, frame);
+        if (answer.error === undefined) this.keep(keptKey)[field] = answer.result;
+        return answer;
+      }
+    }
+
     if (!isRequest) {
       // a notification never holds the engine: it reaches the server once
       // the server's start is answered, in the order it came
@@ -658,6 +781,10 @@ export class SandboxStdioRelay {
       part("list", this.now() - at);
       if (input.onPart) part("kb", Math.round(Buffer.byteLength(JSON.stringify(answer)) / 1024));
       if (answer.error === undefined && wholeToolList(answer.result)) this.keep(keptKey).list = answer.result;
+    } else if (isRequest && answer.error === undefined && keptInit) {
+      if (frame.method === "prompts/list") this.keep(keptKey).prompts = answer.result;
+      else if (frame.method === "resources/list") this.keep(keptKey).resources = answer.result;
+      else if (frame.method === "resources/templates/list") this.keep(keptKey).resourceTemplates = answer.result;
     }
     return answer;
   }

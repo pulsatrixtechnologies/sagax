@@ -1,12 +1,10 @@
-// The voice bar's settings (the gear): Voice, Speed and Language, then an
-// Advanced zone, closed by default and remembered with the call's settings,
-// that holds the rest of the call's own settings on this computer (hands-free
-// or push to talk, end of turn, "Only my voice" with its enrollment, call
-// sounds, the soft tone). Stateless and hook-free: the bar holds which list is
-// open and what the voices are, so this draws the same thing for the same
-// props and the tests can read it directly. The Advanced zone opens with a
-// height motion done in CSS (grid rows 0fr to 1fr), so it needs no
-// measuring here and its content never reflows.
+// The voice bar's settings (the gear): Speed slider, a two-column grid of
+// voice cards, Language at the bottom, then an Advanced zone (closed by
+// default) for the rest of the call's own settings on this computer
+// (hands-free or push to talk, end of turn, "Only my voice", call sounds).
+// Voices, speeds and languages come from what the chosen provider announces
+// (#5982, M-20261130-015): a missing option is hidden. Stateless and
+// hook-free: the bar holds which list is open and what the voices are.
 import type { ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, Play, Square } from "lucide-react";
 
@@ -18,7 +16,9 @@ import { t } from "@/lib/i18n";
 import type { VoiceOption } from "@/lib/voice-mode/api";
 import { languageLabel, speedLabel } from "@/lib/voice-mode/settings";
 import { SwitchRow } from "../SettingsPrimitives";
-import { VOICE_MODE_LANGUAGES, VOICE_MODE_SPEEDS, type VoiceModeSettings } from "../../../shared/voice-mode";
+import { BotAvatar } from "../Avatar";
+import type { Bot } from "@/state/store";
+import { VOICE_MODE_LANGUAGES, VOICE_MODE_MAX_SPEED, VOICE_MODE_MIN_SPEED, VOICE_MODE_SPEEDS, type VoiceModeSettings } from "../../../shared/voice-mode";
 import { progressClip } from "@/lib/motion";
 
 export type VoiceModeList = "voice" | "speed" | "language";
@@ -47,6 +47,14 @@ export interface VoiceModeSettingsPanelProps {
   latency?: Partial<Record<LatencyStage | "total", number>> | null;
   /** "Voice: xAI with your voice key ···Wez8": which key the voice runs on */
   keyLine?: string | null;
+  /** Speeds the chosen provider announces; null/empty hides the slider. */
+  speeds?: readonly number[] | null;
+  /** Languages the chosen provider announces; null/empty hides Language. */
+  languages?: readonly { code: string; label: string }[] | null;
+  /** The bot on the line: its avatar marks the voice in use. */
+  bot?: Bot;
+  /** Accent colour for the speed slider fill (bot colour hex). */
+  accent?: string;
 }
 
 /** An on/off row: the app's standard switch (SettingsPrimitives). */
@@ -109,7 +117,6 @@ function CallSection({ call, enrollment, onCallChange, onEnroll, onForget }: Req
           <div className="flex w-full flex-col gap-1">
             <span className="text-[12.5px] text-ink">{t("voiceMode.call.enrolling", { percent: Math.round(enrollment.share * 100) })}</span>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised">
-              {/* the fill grows by its clip (paint only), never its width (layout) */}
               <div className="h-full w-full rounded-full bg-accent transition-[clip-path] duration-base ease-out-quint motion-reduce:transition-none" style={{ clipPath: progressClip(enrollment.share * 100) }} />
             </div>
           </div>
@@ -138,7 +145,6 @@ function CallSection({ call, enrollment, onCallChange, onEnroll, onForget }: Req
   );
 }
 
-/** The last answer's stages, stage ids and milliseconds (a debug view). */
 function LatencyLine({ latency }: { latency: NonNullable<VoiceModeSettingsPanelProps["latency"]> }) {
   const stages = LATENCY_STAGES.filter((stage) => latency[stage] !== undefined);
   return (
@@ -151,9 +157,6 @@ function LatencyLine({ latency }: { latency: NonNullable<VoiceModeSettingsPanelP
   );
 }
 
-/** The Advanced zone: a disclosure row, then its rows growing out of it.
- * Closed, the rows stay laid out at their width (no reflow when it opens)
- * but are inert and hidden from assistive technology. */
 function Advanced({ open, onToggle, children }: { open: boolean; onToggle(): void; children: ReactNode }) {
   const id = "voice-call-advanced";
   return (
@@ -184,102 +187,152 @@ function Advanced({ open, onToggle, children }: { open: boolean; onToggle(): voi
   );
 }
 
-function Row({ label, value, list, open, onOpen }: { label: string; value: string; list: VoiceModeList; open: VoiceModeList | null; onOpen(list: VoiceModeList | null): void }) {
-  const expanded = open === list;
-  return (
-    <div className="flex items-center justify-between gap-3 py-1.5">
-      <span className="text-[13px] text-ink-secondary">{label}</span>
-      <button
-        type="button"
-        data-voice-list={list}
-        aria-haspopup="listbox"
-        aria-expanded={expanded}
-        onClick={() => onOpen(expanded ? null : list)}
-        className="flex min-w-[8.5rem] items-center justify-between gap-2 rounded-lg bg-raised px-3 py-1.5 text-[13px] text-ink hover:brightness-110"
-      >
-        <span className="truncate">{value}</span>
-        <ChevronDown size={14} className={cn("shrink-0 transition-transform", expanded && "rotate-180")} />
-      </button>
-    </div>
-  );
-}
-
-function Option({ selected, label, onSelect, children, value }: { selected: boolean; label: string; value: string; onSelect(): void; children?: ReactNode }) {
-  return (
-    <li
-      role="option"
-      aria-selected={selected}
-      data-value={value}
-      className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-ink hover:bg-raised", selected && "bg-raised/60")}
-    >
-      {children}
-      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left">
-        <span className="truncate">{label}</span>
-        {selected && <Check size={14} className="shrink-0 text-accent" aria-label={t("voiceMode.selected")} />}
-      </button>
-    </li>
-  );
+/** Two-word description under a voice name; falls back to a short id hint. */
+function voiceBlurb(voice: VoiceOption): string {
+  const raw = (voice.description ?? "").trim();
+  if (!raw) return "";
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return words.join(" ");
+  return `${words[0]} ${words[1]}`;
 }
 
 export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
-  const { settings, voices, voicesError, open, previewing, onOpen, onChange, onPreview, call, enrollment, onCallChange, onEnroll, onForget } = props;
-  const voiceName = settings.voice ? voices?.find((voice) => voice.id === settings.voice)?.label ?? settings.voice : t("voiceMode.notSet");
-  const select = (patch: Partial<VoiceModeSettings>) => {
-    onChange(patch);
-    onOpen(null);
-  };
+  const {
+    settings, voices, voicesError, open, previewing, onOpen, onChange, onPreview,
+    call, enrollment, onCallChange, onEnroll, onForget, bot, accent,
+  } = props;
+  const speeds = props.speeds === undefined ? VOICE_MODE_SPEEDS : props.speeds;
+  const languages = props.languages === undefined ? VOICE_MODE_LANGUAGES : props.languages;
+  const showSpeed = Boolean(speeds && speeds.length > 0);
+  const showLanguage = Boolean(languages && languages.length > 0);
+  const minSpeed = showSpeed ? Math.min(...speeds!) : VOICE_MODE_MIN_SPEED;
+  const maxSpeed = showSpeed ? Math.max(...speeds!) : VOICE_MODE_MAX_SPEED;
+  const accentColor = accent || "var(--color-accent)";
+
   return (
     <div className="flex flex-col px-1 pb-2" data-voice-settings>
-      <Row label={t("voiceMode.voice")} value={voiceName} list="voice" open={open} onOpen={onOpen} />
-      {open === "voice" && (
-        <ul role="listbox" aria-label={t("voiceMode.voice")} className="max-h-56 overflow-y-auto rounded-lg border border-hairline/60 bg-panel p-1">
-          <Option selected={settings.voice === ""} value="" label={t("voiceMode.notSet")} onSelect={() => select({ voice: "" })} />
-          {voices === null && !voicesError && (
-            <li className="flex items-center gap-2 px-2 py-1.5 text-[12.5px] text-ink-tertiary">
-              <Loader2 size={13} className="animate-spin" /> {t("voiceMode.loadingVoices")}
-            </li>
-          )}
-          {voicesError && <li className="px-2 py-1.5 text-[12.5px] text-danger">{voicesError}</li>}
-          {(voices ?? []).map((voice) => {
-            const playing = previewing?.id === voice.id;
-            return (
-              <Option key={voice.id} selected={settings.voice === voice.id} value={voice.id} label={voice.label} onSelect={() => select({ voice: voice.id })}>
-                <button
-                  type="button"
-                  data-preview={voice.id}
-                  aria-label={t("voiceMode.preview", { voice: voice.label })}
-                  onClick={() => onPreview(voice.id)}
-                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-raised text-ink-secondary hover:text-ink"
+      {showSpeed && (
+        <div className="flex items-center gap-3 py-2" data-voice-speed-row>
+          <span className="shrink-0 text-[13px] text-ink-secondary">{t("voiceMode.speed")}</span>
+          <input
+            type="range"
+            min={minSpeed}
+            max={maxSpeed}
+            step={0.05}
+            value={settings.speed}
+            aria-label={t("voiceMode.speed")}
+            data-voice-speed-slider=""
+            data-voice-list="speed"
+            onChange={(event) => onChange({ speed: Number(event.target.value) })}
+            className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-raised accent-current [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-current"
+            style={{ color: accentColor, accentColor }}
+          />
+          <span className="w-10 shrink-0 text-right text-[13px] tabular-nums text-ink" data-voice-speed-value="">
+            {speedLabel(Number(settings.speed.toFixed(2)))}
+          </span>
+        </div>
+      )}
+
+      <div className="relative" data-voice-cards-wrap>
+        {voices === null && !voicesError && (
+          <div className="flex items-center gap-2 px-1 py-3 text-[12.5px] text-ink-tertiary">
+            <Loader2 size={13} className="animate-spin" /> {t("voiceMode.loadingVoices")}
+          </div>
+        )}
+        {voicesError && <div className="px-1 py-2 text-[12.5px] text-danger">{voicesError}</div>}
+        {voices && (
+          <ul
+            role="listbox"
+            aria-label={t("voiceMode.voice")}
+            data-voice-list="voice"
+            className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto py-1"
+          >
+            {voices.map((voice) => {
+              const selected = settings.voice === voice.id;
+              const playing = previewing?.id === voice.id;
+              const blurb = voiceBlurb(voice);
+              return (
+                <li
+                  key={voice.id}
+                  role="option"
+                  aria-selected={selected}
+                  data-value={voice.id}
+                  data-voice-card={voice.id}
+                  className={cn(
+                    "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors",
+                    selected ? "border-accent/50 bg-accent/10" : "border-hairline/60 bg-raised/40 hover:bg-raised",
+                  )}
                 >
-                  {playing ? (previewing?.loading ? <Loader2 size={11} className="animate-spin" /> : <Square size={10} />) : <Play size={11} />}
-                </button>
-              </Option>
-            );
-          })}
-        </ul>
+                  {selected && bot && (
+                    <span className="absolute left-2 top-2" data-voice-card-avatar="">
+                      <BotAvatar bot={bot} size={18} animated={false} forward={false} trackPointer={false} />
+                    </span>
+                  )}
+                  {selected && !bot && (
+                    <span className="absolute left-2 top-2 flex size-[18px] items-center justify-center rounded-full bg-accent text-accent-ink" aria-hidden>
+                      <Check size={10} strokeWidth={3} />
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    data-preview={voice.id}
+                    aria-label={t("voiceMode.preview", { voice: voice.label })}
+                    onClick={() => onPreview(voice.id)}
+                    className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-panel text-ink-secondary shadow-sm hover:text-ink"
+                  >
+                    {playing ? (previewing?.loading ? <Loader2 size={11} className="animate-spin" /> : <Square size={10} />) : <Play size={11} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { onChange({ voice: voice.id }); onOpen(null); }}
+                    className="flex min-w-0 flex-col items-start text-left"
+                  >
+                    <span className="truncate text-[13px] font-medium text-ink">{voice.label}</span>
+                    {blurb ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary">{blurb}</span> : null}
+                    {selected && <span className="sr-only">{t("voiceMode.selected")}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {showLanguage && (
+        <div className="mt-1 flex items-center justify-between gap-3 border-t border-hairline/50 pt-2" data-voice-language-row>
+          <span className="text-[13px] text-ink-secondary">{t("voiceMode.language")}</span>
+          <div className="relative">
+            <button
+              type="button"
+              data-voice-list="language"
+              aria-haspopup="listbox"
+              aria-expanded={open === "language"}
+              onClick={() => onOpen(open === "language" ? null : "language")}
+              className="flex min-w-[9rem] items-center justify-between gap-2 rounded-lg bg-raised px-3 py-1.5 text-[13px] text-ink hover:brightness-110"
+            >
+              <span className="truncate">{settings.language === "auto" ? t("voiceMode.autoDetect") : languageLabel(settings.language)}</span>
+              <ChevronDown size={14} className={cn("shrink-0 transition-transform", open === "language" && "rotate-180")} />
+            </button>
+            {open === "language" && (
+              <ul role="listbox" aria-label={t("voiceMode.language")} className="absolute bottom-full right-0 z-10 mb-1 max-h-48 w-[14rem] overflow-y-auto rounded-lg border border-hairline/60 bg-panel p-1 shadow-lg">
+                {languages!.map((language) => (
+                  <li key={language.code} role="option" aria-selected={settings.language === language.code} data-value={language.code}>
+                    <button
+                      type="button"
+                      onClick={() => { onChange({ language: language.code }); onOpen(null); }}
+                      className={cn("flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-ink hover:bg-raised", settings.language === language.code && "bg-raised/60")}
+                    >
+                      <span className="truncate">{language.code === "auto" ? t("voiceMode.autoDetect") : language.label}</span>
+                      {settings.language === language.code && <Check size={14} className="shrink-0 text-accent" aria-label={t("voiceMode.selected")} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       )}
-      <Row label={t("voiceMode.speed")} value={speedLabel(settings.speed)} list="speed" open={open} onOpen={onOpen} />
-      {open === "speed" && (
-        <ul role="listbox" aria-label={t("voiceMode.speed")} className="rounded-lg border border-hairline/60 bg-panel p-1">
-          {VOICE_MODE_SPEEDS.map((speed) => (
-            <Option key={speed} selected={settings.speed === speed} value={String(speed)} label={speedLabel(speed)} onSelect={() => select({ speed })} />
-          ))}
-        </ul>
-      )}
-      <Row label={t("voiceMode.language")} value={settings.language === "auto" ? t("voiceMode.autoDetect") : languageLabel(settings.language)} list="language" open={open} onOpen={onOpen} />
-      {open === "language" && (
-        <ul role="listbox" aria-label={t("voiceMode.language")} className="max-h-56 overflow-y-auto rounded-lg border border-hairline/60 bg-panel p-1">
-          {VOICE_MODE_LANGUAGES.map((language) => (
-            <Option
-              key={language.code}
-              selected={settings.language === language.code}
-              value={language.code}
-              label={language.code === "auto" ? t("voiceMode.autoDetect") : language.label}
-              onSelect={() => select({ language: language.code })}
-            />
-          ))}
-        </ul>
-      )}
+
       {call && enrollment && onCallChange && onEnroll && onForget ? (
         <Advanced open={call.advancedOpen} onToggle={() => onCallChange({ advancedOpen: !call.advancedOpen })}>
           <CallSection call={call} enrollment={enrollment} onCallChange={onCallChange} onEnroll={onEnroll} onForget={onForget} />

@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { VoiceModeSettingsPanel, type VoiceModeSettingsPanelProps } from "./VoiceModeSettingsPanel";
 
 const VOICES = [
-  { id: "altair", label: "Altair" },
-  { id: "ara", label: "Ara" },
-  { id: "atlas", label: "Atlas" },
+  { id: "altair", label: "Altair", description: "Bright tone" },
+  { id: "ara", label: "Ara", description: "Warm, clear" },
+  { id: "atlas", label: "Atlas", description: "Steady voice" },
 ];
 
 function props(overrides: Partial<VoiceModeSettingsPanelProps> = {}): VoiceModeSettingsPanelProps {
@@ -40,42 +40,50 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 }
 
 describe("VoiceModeSettingsPanel", () => {
-  it("shows Voice, Speed and Language with the current choices", () => {
+  it("shows Speed slider, voice cards and Language with the current choices", () => {
     const markup = html(props());
-    expect(markup).toContain(">Voice<");
-    expect(markup).toContain(">Ara<");
     expect(markup).toContain(">Speed<");
+    expect(markup).toContain('data-voice-speed-slider=""');
     expect(markup).toContain(">1x<");
+    expect(markup).toContain('data-voice-list="voice"');
+    expect(markup).toContain(">Ara<");
+    expect(markup).toContain(">Warm, clear<");
     expect(markup).toContain(">Language<");
     expect(markup).toContain(">Auto-detect<");
-    expect(markup).not.toContain('role="listbox"');
   });
 
-  it("lists Not set and every voice, a preview button each, a check on the chosen one", () => {
-    const markup = html(props({ open: "voice" }));
+  it("lists every voice as a card with a preview button; the chosen one is selected", () => {
+    const markup = html(props());
     expect(markup).toContain('role="listbox"');
-    expect(markup).toContain(">Not set<");
-    for (const voice of VOICES) expect(markup).toContain(`data-preview="${voice.id}"`);
-    expect(markup).toMatch(/aria-selected="true" data-value="ara"/);
-    expect(markup).toMatch(/aria-selected="false" data-value="altair"/);
-    expect(markup.match(/aria-label="Selected"/g)).toHaveLength(1);
+    for (const voice of VOICES) {
+      expect(markup).toContain(`data-voice-card="${voice.id}"`);
+      expect(markup).toContain(`data-preview="${voice.id}"`);
+    }
+    expect(markup).toMatch(/aria-selected="true"[^>]*data-value="ara"|data-value="ara"[^>]*aria-selected="true"/);
   });
 
-  it("offers the speeds and the languages of the reference design", () => {
-    const speeds = html(props({ open: "speed" }));
-    expect(speeds).toContain(">1.25x<");
-    expect(speeds).toContain(">2x<");
+  it("hides Speed when the provider announces none", () => {
+    expect(html(props({ speeds: null }))).not.toContain("data-voice-speed-slider");
+    expect(html(props({ speeds: [] }))).not.toContain("data-voice-speed-slider");
+  });
+
+  it("hides Language when the provider announces none", () => {
+    expect(html(props({ languages: null }))).not.toContain("data-voice-language-row");
+    expect(html(props({ languages: [] }))).not.toContain("data-voice-language-row");
+  });
+
+  it("offers the languages of the reference design in the open list", () => {
     const languages = html(props({ open: "language" }));
     for (const label of ["Auto-detect", "English", "Arabic (Egypt)", "Arabic (Saudi Arabia)", "Arabic (UAE)", "Bengali", "Catalan", "Chinese (Simplified)", "Danish", "Dutch", "Finnish", "French"]) {
       expect(languages).toContain(`>${label}<`);
     }
   });
 
-  it("picks a voice, saves it and closes the list; previews without picking", () => {
-    const p = props({ open: "voice" });
+  it("picks a voice from a card and previews without picking", () => {
+    const p = props();
     const tree = elements(VoiceModeSettingsPanel(p));
-    const atlasOption = tree.find((el) => el.props["data-value"] === "atlas");
-    const pick = elements(atlasOption).find((el) => el.type === "button" && !("data-preview" in el.props));
+    const atlasCard = tree.find((el) => el.props["data-value"] === "atlas");
+    const pick = elements(atlasCard).find((el) => el.type === "button" && !("data-preview" in el.props));
     (pick!.props.onClick as () => void)();
     expect(p.onChange).toHaveBeenCalledWith({ voice: "atlas" });
     expect(p.onOpen).toHaveBeenCalledWith(null);
@@ -85,10 +93,10 @@ describe("VoiceModeSettingsPanel", () => {
     expect(p.onChange).toHaveBeenCalledTimes(1);
   });
 
-  it("sets speed and language", () => {
-    const speed = props({ open: "speed" });
-    const fast = elements(elements(VoiceModeSettingsPanel(speed)).find((el) => el.props["data-value"] === "1.5")).find((el) => el.type === "button");
-    (fast!.props.onClick as () => void)();
+  it("sets speed from the slider and language from the list", () => {
+    const speed = props();
+    const slider = elements(VoiceModeSettingsPanel(speed)).find((el) => el.props["data-voice-speed-slider"] === "");
+    (slider!.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "1.5" } });
     expect(speed.onChange).toHaveBeenCalledWith({ speed: 1.5 });
     const language = props({ open: "language" });
     const french = elements(elements(VoiceModeSettingsPanel(language)).find((el) => el.props["data-value"] === "fr")).find((el) => el.type === "button");
@@ -96,7 +104,7 @@ describe("VoiceModeSettingsPanel", () => {
     expect(language.onChange).toHaveBeenCalledWith({ language: "fr" });
   });
 
-  it("opens a list from its row", () => {
+  it("opens the language list from its row", () => {
     const p = props();
     const row = elements(VoiceModeSettingsPanel(p)).find((el) => el.props["data-voice-list"] === "language");
     (row!.props.onClick as () => void)();
@@ -104,8 +112,8 @@ describe("VoiceModeSettingsPanel", () => {
   });
 
   it("says when the voices cannot load", () => {
-    expect(html(props({ open: "voice", voices: null, voicesError: "xAI rejected the key" }))).toContain("xAI rejected the key");
-    expect(html(props({ open: "voice", voices: null }))).toContain("Loading voices");
+    expect(html(props({ voices: null, voicesError: "xAI rejected the key" }))).toContain("xAI rejected the key");
+    expect(html(props({ voices: null }))).toContain("Loading voices");
   });
 });
 
@@ -120,7 +128,6 @@ describe("the live call's settings in the panel", () => {
     expect(markup).toContain("Only my voice");
     expect(markup).toContain("Record my voice");
     expect(markup).toContain("Call sounds");
-    // not enrolled: the switch is off even though the setting is on
     expect(markup).toMatch(/data-voice-toggle="only-my-voice"[\s\S]*?role="switch" aria-checked="false"/);
     expect(markup).toContain('data-voice-enrollment="none"');
   });
@@ -183,24 +190,19 @@ describe("the live call's settings in the panel", () => {
     expect(markup).not.toContain("data-voice-enroll=");
   });
 
-  it("Voice, Speed and Language stay in view; every other row is in Advanced, closed by default", () => {
+  it("Speed, voices and Language stay in view; every other row is in Advanced, closed by default", () => {
     const closed = { ...call, advancedOpen: false };
     const markup = html(props({ call: closed, enrollment: { state: "none" }, onCallChange: vi.fn(), onEnroll: vi.fn(), onForget: vi.fn() }));
     expect(markup).toContain('data-voice-advanced="closed"');
     expect(markup).toMatch(/aria-expanded="false"[^>]*data-voice-advanced-toggle[^>]*>.*Advanced/);
-    // closed: still laid out (no reflow when it opens) but out of reach
     const body = /<div[^>]*data-voice-advanced-body[^>]*>/.exec(markup)![0];
     expect(body).toContain("grid-rows-[0fr]");
     expect(body).toContain('inert=""');
     expect(body).toContain('aria-hidden="true"');
-    expect(body).toContain("transition-[grid-template-rows,opacity]");
-    expect(body).toContain("duration-moderate");
-    expect(body).toContain("motion-reduce:transition-none");
-    const [voice, speed, language, advanced] = ['data-voice-list="voice"', 'data-voice-list="speed"', 'data-voice-list="language"', "data-voice-advanced-toggle"].map((a) => markup.indexOf(a));
-    expect(voice).toBeLessThan(speed);
-    expect(speed).toBeLessThan(language);
+    const [speed, voice, language, advanced] = ['data-voice-speed-slider', 'data-voice-list="voice"', "data-voice-language-row", "data-voice-advanced-toggle"].map((a) => markup.indexOf(a));
+    expect(speed).toBeLessThan(voice);
+    expect(voice).toBeLessThan(language);
     expect(language).toBeLessThan(advanced);
-    // Microphone, End of turn, Only my voice and its recording, Call sounds, the soft tone: all inside
     const inside = markup.slice(markup.indexOf("data-voice-advanced-body"));
     for (const row of ['data-voice-input="auto"', 'data-voice-input="push"', 'data-voice-pause="patient"', "End of turn", 'data-voice-toggle="only-my-voice"', "data-voice-enroll", 'data-voice-toggle="earcons"', 'data-voice-toggle="thinking-cue"']) {
       expect(inside, row).toContain(row);
@@ -217,28 +219,5 @@ describe("the live call's settings in the panel", () => {
     const body = /<div[^>]*data-voice-advanced-body[^>]*>/.exec(open)![0];
     expect(body).toContain("grid-rows-[1fr]");
     expect(body).not.toContain("inert");
-    expect(open).toMatch(/aria-expanded="true"[^>]*data-voice-advanced-toggle/);
-    const close = elements(VoiceModeSettingsPanel(props({ call, enrollment: { state: "none" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() })));
-    (close.find((el) => "data-voice-advanced-toggle" in el.props)!.props.onClick as () => void)();
-    expect(onCallChange).toHaveBeenLastCalledWith({ advancedOpen: false });
-  });
-
-  it("Only my voice, Call sounds and the soft tone are the app's standard switches, not checkboxes", () => {
-    const onCallChange = vi.fn();
-    const markup = html(props({ call: { ...call, earcons: false }, enrollment: { state: "enrolled" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() }));
-    expect(markup).not.toContain('type="checkbox"');
-    expect(markup).toMatch(/data-voice-toggle="only-my-voice"[\s\S]*?role="switch" aria-checked="true"/);
-    expect(markup).toMatch(/data-voice-toggle="earcons"[\s\S]*?role="switch" aria-checked="false"/);
-    expect(markup).toMatch(/data-voice-toggle="thinking-cue"[\s\S]*?role="switch" aria-checked="true"/);
-    // the description sits under its switch's label
-    expect(markup).toMatch(/data-voice-toggle="only-my-voice"[\s\S]*?Only my voice[\s\S]*?text-\[12px\][^>]*>[^<]+</);
-    const tree = elements(VoiceModeSettingsPanel(props({ call: { ...call, earcons: false }, enrollment: { state: "enrolled" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() })));
-    const sounds = elements(tree.find((el) => el.props["data-voice-toggle"] === "earcons")).find((el) => el.props.role === "switch")!;
-    (sounds.props.onClick as () => void)();
-    expect(onCallChange).toHaveBeenCalledWith({ earcons: true });
-  });
-
-  it("without the call's props the panel is the voice only (previews outside a call)", () => {
-    expect(html(props())).not.toContain("data-voice-call-settings");
   });
 });

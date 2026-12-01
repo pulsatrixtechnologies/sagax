@@ -168,7 +168,7 @@ export function BotHeaderPill({ name, label, panelOpen, onToggle, avatar, group 
  * the bot panel. No sharing pill and no gear above the chat (JC 2026-11-06):
  * sharing lives in the bot panel, the pill already toggles it.
  */
-export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain = false }: {
+export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain = false, trailing }: {
   name: string;
   label?: string;
   panelOpen: boolean;
@@ -176,6 +176,8 @@ export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain 
   avatar: ReactNode;
   /** The conversation title: no pill fill. A coding window keeps the pill. */
   plain?: boolean;
+  /** To the right of the pill while a call is live (#5982): lock, etc. */
+  trailing?: ReactNode;
 }) {
   return (
     <div data-bot-chat-header="" className="flex min-w-0 items-center gap-2">
@@ -198,6 +200,7 @@ export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain 
         <span className="flex shrink-0 items-center">{avatar}</span>
         <PillName name={name} label={label} />
       </button>
+      {trailing}
     </div>
   );
 }

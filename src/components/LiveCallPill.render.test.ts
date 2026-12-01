@@ -154,12 +154,14 @@ describe("LiveCallPill, listening variant (#4100)", () => {
 });
 
 describe("LiveCallChip", () => {
-  it("takes the narrow window back to the call, and hides from md up", () => {
+  it("floats next to the header with the calling bot's avatar and elapsed time", () => {
     expect(renderToStaticMarkup(createElement(LiveCallChip, { currentBotId: "juniper", onOpen: vi.fn() }))).toBe("");
     callAtlas();
     const markup = renderToStaticMarkup(createElement(LiveCallChip, { currentBotId: "juniper", onOpen: vi.fn() }));
-    expect(markup).toContain("Back to the call");
-    expect(markup).toContain("md:hidden");
+    expect(markup).toContain('data-live-chip="call"');
+    expect(markup).toContain("data-live-chip-time");
+    expect(markup).toContain("On a Live call with Atlas");
+    expect(markup).not.toContain("md:hidden");
     expect(renderToStaticMarkup(createElement(LiveCallChip, { currentBotId: "atlas", onOpen: vi.fn() }))).toBe("");
   });
 });

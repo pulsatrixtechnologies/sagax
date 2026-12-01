@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
-import { chatCapable, localModelLabels, localModelUnavailable, withServerHints } from "../../shared/local-model-engines.ts";
+import { announcedModels, chatCapable, localModelLabels, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { personForDesktopGrant } from "./desktop-model-grant.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge.ts";
@@ -346,6 +346,14 @@ export class DesktopLocalModels {
       probes: (probes ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row })),
       connected: key ? this.bridges.connected(key) : false,
     };
+  }
+
+  /** #5742: what this person's computer announces besides chat (ids by use,
+   * from the details its desktop sent), for the provider list; null while it
+   * is not connected: a closed computer is a provider of nothing. */
+  announced(person: string): AnnouncedModels | null {
+    const view = this.read(person);
+    return view.connected ? announcedModels(view.published.flatMap((row) => Object.entries(row.details ?? {}).map(([id, detail]) => ({ id, ...detail })))) : null;
   }
 
   update(person: string, body: unknown): { ok: true; value: DesktopLocalModelView } | { ok: false; error: string } {

@@ -420,6 +420,23 @@ describe("desktop local models", () => {
     expect(service.modelsFor(owner)).toHaveLength(4);
   });
 
+  it("says what a connected computer announces besides chat, and nothing once it is closed (#5742)", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const details = [
+      { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions"] },
+      { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"] },
+      { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+    ];
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models: details.map((row) => row.id), details }] }).ok).toBe(true);
+    expect(service.announced(owner)).toEqual({ images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] });
+    // closed: what it published stays (Settings still names it), it is a provider of nothing
+    bridge.online.delete(owner);
+    expect(service.read(owner).published[0]?.details?.["demo-image"]).toBeDefined();
+    expect(service.announced(owner)).toBeNull();
+  });
+
   it("holds the desktop's capability list equal to the shared one", async () => {
     const { LOCAL_MODEL_CAPABILITIES: desktop } = await import("../../electron/local-models.mjs");
     const { LOCAL_MODEL_CAPABILITIES: shared } = await import("../../shared/local-model-engines.ts");

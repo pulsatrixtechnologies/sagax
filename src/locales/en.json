@@ -13933,6 +13933,8 @@
   "providers.state.available": "Not connected",
   "providers.brings.voice": "Voice",
   "providers.brings.images": "Images",
+  "providers.brings.transcription": "Listening",
+  "providers.brings.calls": "Calls",
   "providers.brings.modelOne": "1 model",
   "providers.brings.models": "{count} models",
   "providers.copyId": "Copy the identifier",

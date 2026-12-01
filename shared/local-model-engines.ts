@@ -79,6 +79,26 @@ export function localModelUses(record: unknown): LocalModelUse[] {
   return uses;
 }
 
+/** #5742: a server's models that announce something besides chat, ids by
+ * use (ModelCatalog.uses). Absent use: no model announces it. */
+export type AnnouncedModels = Partial<Record<Exclude<LocalModelUse, "chat">, string[]>>;
+
+/** The ids of the /v1/models records that announce each use besides chat,
+ * in the list's order. Records that announce nothing add nothing. */
+export function announcedModels(records: readonly unknown[]): AnnouncedModels {
+  const out: AnnouncedModels = {};
+  for (const record of records) {
+    const id = record && typeof record === "object" ? (record as { id?: unknown }).id : undefined;
+    if (typeof id !== "string" || !id) continue;
+    for (const use of localModelUses(record)) {
+      if (use === "chat") continue;
+      const ids = (out[use] ??= []);
+      if (!ids.includes(id)) ids.push(id);
+    }
+  }
+  return out;
+}
+
 /** True for a model that talks: it announces a chat capability, or announces
  * no capability we know (a server that says nothing stays as it was). */
 export function chatCapable(record: unknown): boolean {

@@ -50,6 +50,18 @@ final class ModelPickerRulesTests: XCTestCase {
         XCTAssertEqual(ModelEffort.defaultLevel(option("grok-4.5"), engine: engine), "high")
     }
 
+    // #5742: a server says its image and voice models beside the chat list
+    // (`models.uses`); this build reads past it and lists the chat models only.
+    func testAServersAnnouncedUsesAreReadPastAndNeverEnterThePicker() throws {
+        let json = """
+        {"instanceId":"personal-lab","driverKind":"openai-compat","snapshot":{"state":"available","authenticated":true},
+         "models":{"default":"demo-flash","options":[{"id":"demo-flash","label":"Demo Flash"}],
+           "uses":{"images":["demo-image"],"speech":["demo-voice"],"transcription":["demo-voice"]}}}
+        """
+        let lab = try JSONDecoder().decode(Instance.self, from: Data(json.utf8))
+        XCTAssertEqual(lab.models.options.map(\.id), ["demo-flash"])
+    }
+
     func testCloudAndLocalGroups() throws {
         let options = try JSONDecoder().decode([ModelOption].self, from: Data(#"""
         [{"id":"gpt-5","label":"GPT-5"},

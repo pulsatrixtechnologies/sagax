@@ -8,7 +8,9 @@
 // person can rename it), its sign-in address under the name.
 import type { InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { isToolName, type ConnectionAction, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
+import type { ProviderUse } from "../../../shared/provider-catalog";
 
 /** The words of a provider's one line on the list, and their tone. */
 export interface ProviderSummary {
@@ -21,14 +23,37 @@ const modelsWords = (count: number, where: "computer" | "server") =>
     ? t(count === 1 ? "providers.summary.computerModelOne" : "providers.summary.computerModels", { count })
     : t(count === 1 ? "providers.brings.modelOne" : "providers.brings.models", { count });
 
+/** #5742: the words of what a provider does besides chat, in this order. */
+const USE_WORDS: Partial<Record<ProviderUse, LocaleKey>> = {
+  images: "providers.brings.images",
+  speech: "providers.brings.voice",
+  transcription: "providers.brings.transcription",
+  call: "providers.brings.calls",
+};
+
+/** "Images · Voice · Listening · Calls" for some lines, each said once, or
+ * "" when they only chat. */
+export function usesWords(rows: readonly Pick<ProviderRow, "brings">[]): string {
+  const brings = rows.flatMap((row) => row.brings);
+  return (Object.keys(USE_WORDS) as ProviderUse[]).filter((use) => brings.includes(use)).map((use) => t(USE_WORDS[use]!)).join(" · ");
+}
+
+/** A server's or this computer's models, then what it does besides chat
+ * (#5742): "1 model on this computer · Images", "Images" with no chat model. */
+export function modelsAndUses(rows: readonly ProviderRow[], where: "computer" | "server"): string {
+  const models = rows.reduce((sum, row) => sum + (row.brings.find((item): item is { models: number } => typeof item === "object")?.models ?? 0), 0);
+  const uses = usesWords(rows);
+  return [models > 0 || !uses ? modelsWords(models, where) : "", uses].filter(Boolean).join(" · ");
+}
+
 /** What the list says of one provider (#4376): "Connected", "2 accounts
  * connected", "Connected · your bots there too", "Sign in to use it",
- * "6 models on this computer"; a state to fix in its own words. */
+ * "6 models on this computer", "1 model on this computer · Images · Voice ·
+ * Listening" (#5742); a state to fix in its own words. */
 export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
-  const models = group.rows.reduce((sum, row) => sum + (row.brings.find((item): item is { models: number } => typeof item === "object")?.models ?? 0), 0);
-  if (group.kind === "computer") return { text: modelsWords(models, "computer"), tone: "neutral" };
+  if (group.kind === "computer") return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
   if (group.state === "connected") {
-    if (group.kind === "server") return { text: modelsWords(models, "server"), tone: "neutral" };
+    if (group.kind === "server") return { text: modelsAndUses(group.rows, "server"), tone: "neutral" };
     const accounts = group.rows.filter((row) => row.kind === "account" && row.state === "connected").length;
     const base = accounts > 1 ? t("providers.summary.accounts", { count: accounts }) : t("providers.state.connected");
     const state = botsThere ? t("providers.summary.withBots", { state: base }) : base;

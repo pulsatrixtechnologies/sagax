@@ -3,6 +3,7 @@ import { PERSONAL_VOICE_KEY_PROVIDERS, isPersonalVoiceKeyProvider } from "../../
 import { ProviderAccountsError, type ProviderAccountOwner, type ProviderAccounts } from "../engines/provider-accounts.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { providerCatalog, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog.ts";
+import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { azureOpenAIEndpoint } from "../../shared/azure-openai.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -77,7 +78,8 @@ export function createProviderAccountsRoutes(deps: {
   };
 }
 
-/** What GET /api/me/providers/catalog reads (#4329). */
+/** What GET /api/me/providers/catalog reads (#4329), for its route and for
+ * the "Runs with" resolver (lot 5). */
 export interface ProviderCatalogDeps {
   /** GET /api/instances rows (InstanceInfo), read as CatalogInstance. */
   instances(auth: RequestAuth): Promise<readonly unknown[]>;
@@ -89,6 +91,19 @@ export interface ProviderCatalogDeps {
    * sign-in of an account is connected (the instance's own state is the
    * server's). Undefined: the instances' own state. */
   accountConnected?(auth: RequestAuth): ((instanceId: string) => boolean | undefined) | undefined;
+  /** #5742: what this caller's own computer announces besides chat, null
+   * while it is not connected (DesktopLocalModels.announced). */
+  computer?(auth: RequestAuth): AnnouncedModels | null;
+  /** #5742: the voice's grant (VoiceModeDeps.orgMeansForMembers): the
+   * organization's means serve a member beyond chat. */
+  orgMeansForMembers?(): boolean;
+  /** #5742 review 2: the voice providers no engine reads whose installation
+   * key serves this caller's voice (installationVoiceKeys, the voice's own
+   * per-person gate on an organization server). */
+  installationKeys?(auth: RequestAuth): readonly string[];
+  /** #5742 review 2: on an organization server, what pays for this caller's
+   * turns on each engine (myEngineAccess `myTurns`). Undefined: solo. */
+  turns?(auth: RequestAuth): ((instanceId: string) => string | undefined) | undefined;
 }
 
 /** One list by provider for this caller, for the phone, for bots and for
@@ -105,6 +120,12 @@ export async function providerCatalogFor(catalog: ProviderCatalogDeps, accounts:
     azureInstances: azureAddressInstances(catalog.instanceConfigs?.() ?? {}),
     botsLink: catalog.botsLink?.(auth) ?? null,
     accountConnected: catalog.accountConnected?.(auth),
+    // #5742: what the person's keys, the installation's and the computer do, and who pays
+    keys: view?.keys.map((key) => key.provider) ?? [],
+    installationKeys: catalog.installationKeys?.(auth) ?? [],
+    computer: catalog.computer?.(auth) ?? null,
+    orgMeansForMembers: catalog.orgMeansForMembers?.() === true,
+    turns: catalog.turns?.(auth),
   });
 }
 

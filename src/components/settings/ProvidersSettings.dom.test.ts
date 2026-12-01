@@ -14,6 +14,8 @@ import type { InstanceInfo } from "@/state/store";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { setLocale } from "@/lib/i18n";
 import { XAI_GROUP_LABEL } from "../../../shared/model-provider";
+import { providerCatalog, type CatalogInstance } from "../../../shared/provider-catalog";
+import type { AnnouncedModels } from "../../../shared/local-model-engines";
 import { createMemberInstanceView } from "../../../server/index-leaves/memberInstanceView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,7 +36,22 @@ const fixture = vi.hoisted(() => ({
   contextByProvider: {} as Record<string, number>,
   /** 2026-11-18: where each bot on an account goes (GET .../moves) */
   moves: { moves: [], noEngine: false } as { moves: Array<{ botId: string; name: string; via: string; engine?: string }>; defaultModel?: { via: string; engine?: string }; noEngine: boolean },
+  /** #5742: what the server's own list is given beside the fixture's engines and keys */
+  computer: null as null | AnnouncedModels,
+  orgMeansForMembers: false,
 }));
+
+/** The served list from the fixture: its engines, the person's keys, the
+ * installation's voice keys (config `tts.keys`), who pays (myTurns). */
+const servedCatalog = () => {
+  const voice = (fixture.config as { tts?: { keys?: Record<string, boolean> } }).tts?.keys ?? {};
+  return providerCatalog({
+    instances: fixture.instances as unknown as CatalogInstance[], place: fixture.org ? "organization" : "solo", keys: fixture.keys.map((key) => key.provider),
+    installationKeys: Object.keys(voice).filter((vendor) => voice[vendor]),
+    turns: (instanceId) => fixture.mine?.find((engine) => engine.instanceId === instanceId)?.myTurns,
+    computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers,
+  });
+};
 
 const answers = (path: string, init?: RequestInit): unknown => {
   const own = fixture.answer?.(path, init);
@@ -66,6 +83,8 @@ const answers = (path: string, init?: RequestInit): unknown => {
     return { keys: fixture.keys, servers: [] };
   }
   if (path === "/api/me/local-models") return fixture.local;
+  // #5742: the served provider list, built as the server builds it
+  if (path === "/api/me/providers/catalog") return servedCatalog();
   if (path === "/api/me/pi-model-servers") return { servers: fixture.piServers };
   if (path.startsWith("/api/me/pi-model-servers/")) return {};
   if (path.startsWith("/api/me/providers/")) return { keys: [], servers: [] };
@@ -158,6 +177,8 @@ beforeEach(() => {
   fixture.answer = null;
   fixture.contextByProvider = {};
   fixture.moves = { moves: [], noEngine: false };
+  fixture.computer = null;
+  fixture.orgMeansForMembers = false;
   forgetContextDefaults();
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   host = document.createElement("div");
@@ -335,6 +356,114 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     const server = host.querySelector<HTMLElement>('[data-provider="pi-server:sx-1"]')!;
     expect(server.textContent).toContain("oMLX");
     expect(server.textContent).not.toContain("127.0.0.1");
+  });
+
+  it("says what this computer does besides its models as the served list says it, nothing it does not say (#5742)", async () => {
+    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:8000/v1" }], published: [{ id: "e1", label: "", models: ["demo-flash"] }], probes: [] };
+    fixture.computer = { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] };
+    await render();
+    const summary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;
+    expect(summary()).toBe("1 model on this computer · Images · Voice · Listening");
+    // closed: the served list says nothing of it, the line its models alone
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.computer = null;
+    await render();
+    expect(summary()).toBe("1 model on this computer");
+  });
+
+  it("says a server with no chat model in the same words on the list and on its page (#5742)", async () => {
+    fixture.config = { ...fixture.config, openaiCompatServers: [{ instanceId: "compat-lab", name: "Demo lab", url: "https://lab.example.test/v1", configured: true }] };
+    const models = { default: "", options: [], uses: { images: ["demo-image"] } };
+    fixture.instances = [instance("compat-lab", "openai-compat", "Demo lab", { models })];
+    await render();
+    expect(host.querySelector('[data-provider="server:compat-lab"] [data-provider-summary]')!.textContent).toBe("Images");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await page("server:compat-lab");
+    const line = host.querySelector('[data-provider-line="server:compat-lab"]')!.textContent;
+    expect(line).toContain("Images");
+    expect(line, "never \"0 models · Images\" on its page").not.toContain("model");
+  });
+
+  // #5948 review 2, points 3 and 4
+  it("keeps an installation ElevenLabs key's Voice while the served list loads and from an older server whose list says none", async () => {
+    fixture.config = { ...fixture.config, tts: { keys: { elevenlabs: true, fish: false } } };
+    const brings = async () => {
+      await page("elevenlabs");
+      await click(host.querySelector('[data-settings-card="providers.page.advanced.elevenlabs"] button[aria-expanded]'));
+      return host.querySelector('[data-provider-advanced="key:me:server:elevenlabs"] [data-provider-brings]')?.textContent;
+    };
+    // the served list never answers: the line keeps its word
+    fixture.answer = (path) => (path === "/api/me/providers/catalog" ? new Promise(() => {}) : undefined);
+    expect(await brings()).toBe("Voice");
+    // an older server's list: no `uses` anywhere
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.answer = (path) => (path === "/api/me/providers/catalog" ? JSON.parse(JSON.stringify(servedCatalog(), (key, value: unknown) => (key === "uses" || key === "payer" ? undefined : value))) : undefined);
+    expect(await brings()).toBe("Voice");
+    // this server's list says it too
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.answer = null;
+    expect(await brings()).toBe("Voice");
+  });
+
+  it("reads the served list again only when what it is built from changes, after a failure, and when the window comes back after a while", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const asked = () => vi.mocked(apiMock).mock.calls.filter(([path]) => path === "/api/me/providers/catalog").length;
+      fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+      // the first read fails: asked again a little later, by itself
+      let fail = true;
+      fixture.answer = (path) => {
+        if (path !== "/api/me/providers/catalog" || !fail) return undefined;
+        fail = false;
+        throw new Error("offline");
+      };
+      vi.mocked(apiMock).mockClear();
+      await render();
+      expect(asked()).toBe(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      await settle();
+      expect(asked()).toBe(2);
+      // the same engines in a new array (a refresh on focus, EngineSetup's probe): not again
+      fixture.instances = fixture.instances.map((entry) => ({ ...entry, snapshot: { ...entry.snapshot } }));
+      await render();
+      expect(asked()).toBe(2);
+      // a key added: again
+      fixture.keys = [{ provider: "elevenlabs", last4: "abcd" }];
+      await act(async () => { window.dispatchEvent(new Event("sagax:provider-accounts")); });
+      await settle();
+      expect(asked()).toBe(3);
+      // the window back at once: not again; after a while (the grant, the computer): again
+      // focus and visibilitychange coalesce to one read
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await settle();
+      expect(asked()).toBe(3);
+      vi.setSystemTime(Date.now() + 31_000);
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await settle();
+      expect(asked()).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says in a sign-in's Advanced what it does besides chat, read off the served list (#5742)", async () => {
+    fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+    await page("xai");
+    await click(host.querySelector('[data-settings-card="providers.page.advanced.xai"] button[aria-expanded]'));
+    expect(host.querySelector('[data-provider-advanced="account:grok"] [data-provider-brings]')!.textContent).toBe("Images · Voice · Listening · Calls");
+    expect(vi.mocked(apiMock).mock.calls.some(([path]) => path === "/api/me/providers/catalog")).toBe(true);
   });
 });
 

@@ -1,3 +1,5 @@
+import { providerCatalog, type CatalogInstance } from "../../shared/provider-catalog";
+
 /** The stand-in /api of the Settings gallery (src/gallery/settings-pages.tsx),
  * also rendered by the one-card-level guard (#2175,
  * src/components/SettingsModal.oneCardLevel.dom.test.ts) so a page is checked
@@ -7,7 +9,9 @@
  * `botslink=none|off|org|paused-delivery`: the bots link's states, `noxai=1`:
  * no xAI account, `people=alone|others` (#4360): a server with no organization
  * whose owner is alone on it, or that has let one more person in,
- * `accounts=claude|claude-one|openai|openai-solo|xai` (#4415, #4426): a provider's Accounts). */
+ * `accounts=claude|claude-one|openai|openai-solo|xai` (#4415, #4426): a provider's Accounts,
+ * `computer=media` with providers=1 (#5742): this computer announces images and voice,
+ * `grant=1` with org=1 (#5742): the admin gave the organization's means to members). */
 export function settingsPagesApi(params: URLSearchParams): Record<string, unknown> {
   const DAY = 86_400_000;
   const NOW = Date.UTC(2026, 9, 28, 14);
@@ -187,7 +191,14 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     },
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
     "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
-    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "omlx", baseUrl: "http://127.0.0.1:8000/v1", label: "Local server" }], published: [{ id: "omlx", label: "Local server", models: ["local-large", "local-fast"] }], probes: [] } : undefined,
+    // &computer=media (#5742 lot 3): this computer announces a chat, an image and a voice model
+    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "omlx", baseUrl: "http://127.0.0.1:8000/v1", label: "Local server" }], published: [params.get("computer") === "media"
+      ? { id: "omlx", label: "Local server", models: ["demo-flash"], details: {
+        "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
+        "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
+        "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+      } }
+      : { id: "omlx", label: "Local server", models: ["local-large", "local-fast"] }], probes: [] } : undefined,
     "/api/bots": { bots: [
       { id: "bot-0", name: "Scout", section: "Clients", ownerUserId: "p-1", instanceId: "claude", model: "sonnet", threadId: "thread-0", modelSelection: { instanceId: "claude", model: "sonnet", effort: "high" }, fallback: [{ instanceId: "grok", model: "grok-4" }], turnPayerDefault: "owner", turnPayer: "speaker", threads: [], messages: [] },
       { id: "bot-1", name: "Atlas", section: "Clients", ownerUserId: "p-1", instanceId: "grok", model: "grok-4", threadId: "thread-1", modelSelection: { instanceId: "grok", model: "grok-4", ...(params.has("auto") ? { auto: true } : {}) }, threads: [], messages: [] },
@@ -268,6 +279,18 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
   };
   const accounts = params.get("accounts");
   if (accounts) Object.assign(API, accountScenes(accounts, API["/api/config"] as Record<string, unknown>, params.get("member") ? "member" : "admin"));
+  // #5742: the served provider list, as the server builds it from the data above
+  // (&grant=1: the admin gave the organization's means to members)
+  const engines = (API["/api/me/engines"] as { engines?: Array<{ instanceId: string; myTurns: string }> } | undefined)?.engines;
+  const voiceKeys = ((API["/api/config"] as { tts?: { keys?: Record<string, boolean> } }).tts?.keys) ?? {};
+  API["/api/me/providers/catalog"] = providerCatalog({
+    instances: (API["/api/instances"] as { instances: CatalogInstance[] }).instances, place: params.get("org") ? "organization" : "solo",
+    keys: (API["/api/me/providers"] as { keys: Array<{ provider: string }> }).keys.map((key) => key.provider),
+    installationKeys: Object.keys(voiceKeys).filter((vendor) => voiceKeys[vendor]),
+    turns: engines ? (instanceId) => engines.find((engine) => engine.instanceId === instanceId)?.myTurns : undefined,
+    orgMeansForMembers: params.has("grant"),
+    computer: params.get("computer") === "media" ? { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] } : null,
+  });
   return API;
 }
 
@@ -294,7 +317,7 @@ function accountProviders(accounts: string | null): { providers?: unknown[] } {
   return { providers: lists.slice(0, Math.max(1, Math.min(3, Number(accounts) || 1))) };
 }
 
-/** &accounts=claude|claude-one|openai|openai-solo|xai (#4415, #4426): a provider's Accounts in
+/** &accounts=claude|claude-one|openai|openai-solo|xai|xai-org-key (#4415, #4426, #5948): a provider's Accounts in
  * each state the owner met: several accounts all signed out, one sign-in
  * read by two engines (one row), a second sign-in of one engine, and the
  * answers a sign-in in progress gets (a pasted code, a device code, the
@@ -379,6 +402,16 @@ function accountScenes(scene: string, config: Record<string, unknown>, role: "ad
       "/api/me/providers": { keys: [], servers: [] },
       "/api/instances/chatgpt/auth/start": waiting({ authorizationUrl: "https://auth.openai.com/api/accounts/authorize?client_id=app_example" }),
       "/api/instances/chatgpt/auth/status": waiting({ authorizationUrl: "https://auth.openai.com/api/accounts/authorize?client_id=app_example" }),
+    };
+  }
+  // #5948 review 2: a member's own xAI key saved while the organization's
+  // xAI key runs their turns on the Grok key engine (&grant=1: given)
+  if (scene === "xai-org-key") {
+    return {
+      ...org,
+      "/api/instances": { instances: [{ ...engine("grok-api", "grokAgent", "Grok key", true), access: "api" }, pi] },
+      "/api/me/engines": { engines: [mine("grok-api", "grokAgent", "Grok key", false, { subscription: { supported: false, signedIn: false }, orgKey: true, myTurns: "org-key" }), piMine] },
+      "/api/me/providers": { keys: [{ provider: "xai", last4: "demo" }], servers: [] },
     };
   }
   if (scene === "xai") {

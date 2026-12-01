@@ -76,6 +76,115 @@ describe("GET /api/me/providers/catalog (#4329)", () => {
     expect(answer.body.providers[1]!.connections.map((connection) => connection.kind)).toEqual(["botsLink"]);
   });
 
+  it("says what each provider does from the caller's keys and computer, as one more field an older client ignores (#5742)", async () => {
+    const handler = createProviderAccountsRoutes({
+      accounts: { list: vi.fn(async () => ({ keys: [{ provider: "elevenlabs", last4: "abcd" }], servers: [] })) } as never,
+      owner: (auth) => ({ principalId: (auth as unknown as { principal: string }).principal, sub: "sub-a" }),
+      catalog: {
+        instances: async () => [...instances, { instanceId: "pi", driverKind: "piAgent", displayName: "pi", access: "custom", snapshot: { state: "available" }, models: { options: [{ id: "deskabc::demo-flash", label: "Demo Flash", local: true }] } }] as never,
+        // the caller's computer while it is connected; null once it is closed
+        computer: (auth) => (auth as unknown as { principal: string }).principal === "person-a" ? { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] } : null,
+      },
+    });
+    const answer = await call(handler) as { status: number; body: { providers: Array<{ id: string; label: string; uses?: string[] }> } };
+    expect(answer.status).toBe(200);
+    expect(answer.body.providers.map((provider) => [provider.label, provider.uses])).toEqual([
+      ["OpenAI", ["chat"]],
+      ["ElevenLabs", ["speech"]],
+      ["Home server", ["chat"]],
+      ["This computer", ["chat", "images", "speech", "transcription"]],
+    ]);
+    const closed = await call(handler, { principal: "person-b" }) as typeof answer;
+    expect(closed.body.providers.find((provider) => provider.label === "This computer")?.uses).toEqual(["chat"]);
+    // the older shape is all there: an older client reads past `uses` and `payer`
+    const older = JSON.parse(JSON.stringify(answer.body, (key, value: unknown) => (key === "uses" || key === "payer" ? undefined : value))) as typeof answer.body;
+    expect(older.providers.every((provider) => Object.keys(provider).sort().join() === "connections,id,kind,label,models,state")).toBe(true);
+  });
+
+  it("serves the organization's key beyond chat only once the admin gave its means to members (M-20261128-333)", async () => {
+    const grant = { given: false };
+    const handler = createProviderAccountsRoutes({
+      accounts: { list: vi.fn(async () => ({ keys: [], servers: [] })) } as never,
+      owner: () => ({ principalId: "person-a", sub: "sub-a" }),
+      catalog: {
+        instances: async () => [{ instanceId: "grok-api", driverKind: "grokAgent", displayName: "Grok", access: "api", snapshot: { state: "available" }, models: { options: [{ id: "grok-5", label: "Grok 5" }] } }] as never,
+        orgMeansForMembers: () => grant.given,
+        // the organization's key runs this person's turns on it (myEngineAccess)
+        turns: () => () => "org-key",
+      },
+    });
+    const uses = async () => ((await call(handler)) as { body: { providers: Array<{ uses?: string[] }> } }).body.providers[0]!.uses;
+    expect(await uses()).toEqual(["chat"]);
+    grant.given = true;
+    expect(await uses()).toEqual(["chat", "images", "speech", "transcription", "call"]);
+  });
+
+  // #5948 review 2, point 1: the installation's ElevenLabs and Fish keys live
+  // in its voice configuration, not in GET /api/me/providers
+  it("serves the installation's voice keys: the person's on a solo server, the organization's behind the grant and the voice's own gate", async () => {
+    const grant = { given: false };
+    const gated = { allowed: ["elevenlabs", "fish"] };
+    const served = (owner: { principalId: string; sub: string } | undefined) => createProviderAccountsRoutes({
+      accounts: { list: vi.fn(async () => ({ keys: [], servers: [] })) } as never,
+      owner: () => owner,
+      catalog: {
+        instances: async () => [] as never,
+        orgMeansForMembers: () => grant.given,
+        // installationVoiceKeys: what serverEngineAllowedFor gives this caller
+        installationKeys: () => gated.allowed,
+      },
+    });
+    const speech = async (handler: ReturnType<typeof createProviderAccountsRoutes>) => ((await call(handler)) as { body: { providers: Array<{ id: string; uses?: string[]; connections: Array<{ payer?: string }> }> } }).body.providers
+      .map((provider) => [provider.id, provider.uses, provider.connections.map((connection) => connection.payer)]);
+    // solo (no owner): the person's own
+    expect(await speech(served(undefined))).toEqual([["elevenlabs", ["speech"], ["me"]], ["fish", ["speech"], ["me"]]]);
+    // an organization server: paid by the organization, said once the admin gives its means
+    const org = served({ principalId: "person-a", sub: "sub-a" });
+    expect(await speech(org)).toEqual([]);
+    grant.given = true;
+    expect(await speech(org)).toEqual([["elevenlabs", ["speech"], ["org"]], ["fish", ["speech"], ["org"]]]);
+    // the voice's own gate (Perspicax gives this person the ElevenLabs key only): both read, no third rule
+    gated.allowed = ["elevenlabs"];
+    expect(await speech(org)).toEqual([["elevenlabs", ["speech"], ["org"]]]);
+  });
+
+  // #5948 review 3: myTurns none or expired on an organization server, grant off
+  it("serves chat only when the person's verdict is none or expired, grant off", async () => {
+    for (const myTurns of ["none", "expired"] as const) {
+      const handler = createProviderAccountsRoutes({
+        accounts: { list: vi.fn(async () => ({ keys: [], servers: [] })) } as never,
+        owner: () => ({ principalId: "person-a", sub: "sub-a" }),
+        catalog: {
+          instances: async () => [{ instanceId: "grok-api", driverKind: "grokAgent", displayName: "Grok", access: "api", snapshot: { state: "available" }, models: { options: [{ id: "grok-5", label: "Grok 5" }] } }] as never,
+          orgMeansForMembers: () => false,
+          turns: () => () => myTurns,
+        },
+      });
+      const connection = ((await call(handler)) as { body: { providers: Array<{ connections: Array<{ payer?: string; uses?: string[] }> }> } }).body.providers[0]!.connections[0]!;
+      expect(connection).toEqual({ ...connection, payer: "me", uses: ["chat"] });
+      expect(connection.uses).toEqual(["chat"]);
+    }
+  });
+
+  // #5948 review 2, point 2
+  it("a member with their own xAI key whose turns the organization's key runs: the served list says who pays, the grant off and on", async () => {
+    const grant = { given: false };
+    const handler = createProviderAccountsRoutes({
+      accounts: { list: vi.fn(async () => ({ keys: [{ provider: "xai", last4: "abcd" }], servers: [] })) } as never,
+      owner: () => ({ principalId: "person-a", sub: "sub-a" }),
+      catalog: {
+        instances: async () => [{ instanceId: "grok-api", driverKind: "grokAgent", displayName: "Grok", access: "api", snapshot: { state: "available" }, models: { options: [{ id: "grok-5", label: "Grok 5" }] } }] as never,
+        orgMeansForMembers: () => grant.given,
+        turns: () => (instanceId) => (instanceId === "grok-api" ? "org-key" : undefined),
+      },
+    });
+    const xai = async () => ((await call(handler)) as { body: { providers: Array<{ connections: Array<{ instanceId?: string; payer?: string; uses?: string[] }> }> } }).body.providers[0]!.connections
+      .map((connection) => [connection.instanceId ?? null, connection.payer, connection.uses]);
+    expect(await xai()).toEqual([["grok-api", "org", ["chat"]], [null, "me", ["images", "speech", "transcription", "call"]]]);
+    grant.given = true;
+    expect(await xai()).toEqual([["grok-api", "org", ["chat", "images", "speech", "transcription", "call"]], [null, "me", ["images", "speech", "transcription", "call"]]]);
+  });
+
   it("reads a solo server's catalog without an owner, and keeps refusing a session without a personal identity", async () => {
     const handler = createProviderAccountsRoutes({
       accounts: { list: vi.fn(async () => ({ keys: [], servers: [] })) } as never,

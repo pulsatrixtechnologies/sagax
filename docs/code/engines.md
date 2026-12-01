@@ -62,6 +62,45 @@ organization server the person's own sign-in decides which accounts are
 connected (`accountConnected`). The phone ports the rule
 (`ios/Sources/CompanionCore/ModelMenu.swift` `namingAccounts`).
 
+The same list says what each provider and connection does (#5742, `uses`:
+`chat`, `images`, `speech`, `transcription`, `call`; `ProviderUse` in
+`shared/provider-catalog.ts`). A vendor announces nothing, so one table there
+says it by the way in (`PROVIDER_USES`: the xAI sign-in and key, the OpenAI
+key, ElevenLabs, Fish; a ChatGPT plan or any vendor left out only chats;
+calls are xAI's alone until the calls lot). A server announces its models'
+uses in `capabilities` on `/v1/models`: the OpenAI-protocol driver keeps the
+non-chat ids in `ModelCatalog.uses` (never in `options`), and the person's
+computer gives the same from the details its desktop sends
+(`DesktopLocalModels.announced`), only while it is connected: a closed
+computer is a provider of nothing. A key that runs no engine for whoever
+pays for it (ElevenLabs, Fish, an OpenAI key with no OpenAI key engine, the
+person's own while the organization's key runs their turns) is a connection
+of its vendor that runs no model, so it never makes the vendor connected.
+The installation's ElevenLabs and Fish keys (config `tts`, the cloud plan's
+included voice too) enter the same way, read where the voice reads them
+(`installationVoiceKeys` in `server/index-leaves/voiceProviderKeys.ts`, under
+the voice's per-person gate on an organization server). Each connection says
+who pays (`payer`): one decision, `turnsPayer` of the person's verdict on the
+engine (`myTurns`, `shared/org-engine-readiness.ts`), which Settings reads
+too; the organization pays for its own servers and its installation keys.
+What the organization pays for says nothing beyond chat until the admin gives
+the organization's means to members, the voice's own grant
+(`orgMeansForMembers`, M-20261128-333, D-20261130-023).
+`providersFor(catalog, use)` reads the providers of one use in the list's
+order, which is not an order to try them in. Settings > Providers reads
+these `uses` off the served list (`GET /api/me/providers/catalog`,
+`lineUses` in `src/lib/provider-rows.ts`), never works them out again: the
+line of this computer and of a server ("1 model on this computer · Images ·
+Voice · Listening"), and a key's or a sign-in's Advanced. While the list
+loads, and from an older server whose list has no `uses`, a key line keeps
+the words it had (what its vendor's key does, `PROVIDER_USES`). Settings
+reads the list again only when a part of what it is built from changes
+(`catalogInputs`), when the window comes back after a while, and after a
+failure (`useServedCatalog`). `uses` and `payer` are more fields: an older
+client reads past them. Tests: `shared/provider-catalog.test.ts`
+(the table against the voice and image adapters, way by way),
+`src/lib/provider-rows.test.ts`, `server/routes/provider-accounts.test.ts`.
+
 A read that cannot be made (an access token past its life, which Claude Code
 renews on its next turn; no network; a restart) serves the list that account
 gave last (`accountModelsOrKept`, kept under

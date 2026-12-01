@@ -16,7 +16,7 @@ import {
   type ModelListIssue,
 } from "../../shared/azure-openai.ts";
 import { stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
-import { chatCapable } from "../../shared/local-model-engines.ts";
+import { announcedModels, chatCapable, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 const DRIVER_KIND = "openai-compat";
@@ -209,6 +209,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const deployedModel = new Map<string, string>();
     const underlying = (id: string) => deployedModel.get(id) ?? id;
     let issue: ModelListIssue | undefined = azureWrongUrl ? "azure-bad-url" : undefined;
+    /** #5742: what the server's own list announces besides chat (its image
+     * and voice models), kept apart from the chat list. */
+    let announced: AnnouncedModels = {};
     /** Models OpenAI refused for a conversation (openai-chat.ts): they leave
      * the catalog, so neither the picker nor Auto offers them again. Loaded
      * from the durable store (#1696) so a restart does not retry them. */
@@ -296,7 +299,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             .map((row) => (typeof row.id === "string" ? row : { ...row, id: row.name }));
         }
         // A local gateway also lists image and voice models, tagged by
-        // `capabilities`: chat models only (a row that announces nothing stays).
+        // `capabilities`: they are said by use (#5742), the chat list keeps
+        // chat models only (a row that announces nothing stays).
+        announced = announcedModels(rows);
         rows = rows.filter((row) => chatCapable(row));
         // OpenAI lists its catalog unordered and mixed with non-chat models:
         // keep chat models, newest first.
@@ -345,7 +350,10 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     };
     const models = (): ModelCatalog => {
       const current = listed();
-      return { ...current, ...(issue ? { issue } : {}), options: current.options.map((option) => ({ ...option, label: config.modelNames?.[option.id] || option.label })) };
+      return {
+        ...current, ...(issue ? { issue } : {}), ...(Object.keys(announced).length ? { uses: announced } : {}),
+        options: current.options.map((option) => ({ ...option, label: config.modelNames?.[option.id] || option.label })),
+      };
     };
 
     return createOpenAIChatRuntime({

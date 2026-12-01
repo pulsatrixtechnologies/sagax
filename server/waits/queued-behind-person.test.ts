@@ -42,6 +42,8 @@ interface Options {
   sourceRoom?: readonly string[];
   /** People marked out (disabledAt): authz opens nothing to them until they sign in again. */
   out?: readonly string[];
+  /** People erased (erasedAt): they can never sign in again and do not count toward operatorAlone. */
+  erased?: readonly string[];
   /** On a solo server, people on record beside its operator and those its rooms list (a guest signed out, in no room).
    * An organization server holds every one of PEOPLE. */
   people?: readonly string[];
@@ -61,9 +63,10 @@ function fixture(options: Options = {}) {
   const cardTask = { threadId: "private-card", title: "Private deployment", ownerPrincipalId: options.cardOwner ?? "alice", activity: "waiting-on-you" };
   const state = { occupied: true };
   const out = new Set(options.out ?? []);
+  const erased = new Set(options.erased ?? []);
   // The server's people (its principals): a room lists only people on record.
   const people = new Set(options.organization ? PEOPLE
-    : ["operator", ...(options.sourceRoom ?? []), ...(options.opsRoom ?? []), ...(options.people ?? [])]);
+    : ["operator", ...(options.sourceRoom ?? []), ...(options.opsRoom ?? []), ...(options.people ?? []), ...(options.erased ?? [])]);
   const rooms = new Map<string, { id: string; name: string; threadId: string; humanIds: string[]; memberIds: string[] }>([
     ["shared-room", { id: "shared-room", name: "Shared room", threadId: "shared-room", memberIds: ["chief", "mira"],
       humanIds: [...(options.sourceRoom ?? (options.organization ? ["alice", "bob"] : []))] }],
@@ -84,7 +87,7 @@ function fixture(options: Options = {}) {
     principals: {
       list: () => [...people].map((id) => context.principals.byId(id)),
       byId: (id: string) => people.has(id) ? { id, ...(id === "operator" ? { local: true } : {}), ...(id === "admin" ? { orgRole: "admin" } : {}),
-        ...(out.has(id) ? { disabledAt: 1 } : {}) } : null,
+        ...(out.has(id) ? { disabledAt: 1 } : {}), ...(erased.has(id) ? { erasedAt: 1 } : {}) } : null,
     },
     personBotsReadOnly: () => false, isPeopleDmParticipant: () => false, roomSectionAccess: () => null,
     effectiveBotOwner: (bot: { ownerUserId: string }) => bot.ownerUserId,
@@ -313,10 +316,10 @@ describe("who may read a place a queued line names (PR #5798 table)", () => {
     expectNamed(places, true);
   });
 
-  it("row 4, organization, a thread with no person of its own follows its bot's owner, whom a console transfer replaces: not named, even to an owner who reads both", () => {
+  it("row 4, organization, a thread with no person of its own follows its bot's owner (main's fallback): named when that owner reads both", () => {
     const places = namedPlaces({ organization: true, sourcePerson: null, chiefOwner: "bot-owner", cardOwner: "bot-owner", opsRoom: ["bot-owner"] });
     expect(places.card.reads("ops-room", "bot-owner")).toBe(true);
-    expectNamed(places, false);
+    expectNamed(places, true);
   });
 
   it("row 5, organization, a bot's own thread: an admin or a manager reads no private thread and does not count", () => {
@@ -339,6 +342,10 @@ describe("who may read a place a queued line names (PR #5798 table)", () => {
       expect(places.card.reads("shared-room", "guest")).toBe(false);
       expectNamed(places, false);
     }
+  });
+
+  it.each(SOLO_SOURCES)("%s, operator plus one erased person: alone (erased never signs in again)", (_row, source) => {
+    expectNamed(namedPlaces({ ...source, erased: ["guest"] }), true);
   });
 
   it("row 7, solo, a bot's own thread a guest reads through a room that holds the bot: not named, even when the guest reads both", () => {

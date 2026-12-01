@@ -331,6 +331,30 @@ describe("what each provider does (uses)", () => {
     }).providers[0]!.connections[0]).toMatchObject({ payer: "me", uses: all });
   });
 
+  // #5948 review 4: the none/expired strip applies only to key/account, never
+  // to an address (payer org + forPerson already rule the grant)
+  it("a keyless organization model server with myTurns none: grant on announces images and speech, grant off chat only", () => {
+    const orgServer = server(["demo-flash"], announced, { instanceId: "compat-lab" });
+    const connection = (orgMeansForMembers: boolean) => providerCatalog({
+      instances: [orgServer], place: "organization", turns: () => "none", orgMeansForMembers,
+    }).providers.find((provider) => provider.id === "server:compat-lab")!.connections[0]!;
+    expect(connection(false)).toMatchObject({ kind: "address", payer: "org", uses: ["chat"] });
+    expect(connection(true)).toMatchObject({ kind: "address", payer: "org", uses: ["chat", "images", "speech", "transcription"] });
+  });
+
+  // #5948 review 4: a chat-only engine connection must not hide the person's
+  // own saved key
+  it("a member's own xAI key while myTurns is none: the key announces its uses, payer me", () => {
+    const orgKey = instance({ instanceId: "grok-api", driverKind: "grokAgent", access: "api", displayName: "Grok key" }, ["grok-5"]);
+    const connections = providerCatalog({
+      instances: [orgKey], place: "organization", keys: ["xai"], turns: () => "none", orgMeansForMembers: false,
+    }).providers.find((provider) => provider.id === "xai")!.connections.map((connection) => [connection.instanceId, connection.payer, connection.uses]);
+    expect(connections).toEqual([
+      ["grok-api", "me", ["chat"]],
+      [undefined, "me", ["images", "speech", "transcription", "call"]],
+    ]);
+  });
+
   // review 2, point 1: the installation's ElevenLabs and Fish keys (config `tts`)
   it("lets the installation's voice keys in: the person's on a solo server, the organization's behind the grant", () => {
     const voice = (place: "solo" | "organization", orgMeansForMembers = false, keys: string[] = []) => providerCatalog({ instances: base, place, keys, installationKeys: ["elevenlabs", "fish"], orgMeansForMembers })

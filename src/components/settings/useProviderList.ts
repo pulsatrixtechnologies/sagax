@@ -96,8 +96,10 @@ export function useServedCatalog(parts: ReadonlyArray<string | null>): ProviderC
     // one read (#5948 review 3).
     let coalesce: ReturnType<typeof setTimeout> | undefined;
     const onBack = () => {
-      // a read under 30 s old stays
+      // a read under 30 s old stays; stamp so focus and visibilitychange
+      // never schedule two reads for one return
       if (document.visibilityState === "hidden" || Date.now() - readAt.current < 30_000) return;
+      readAt.current = Date.now();
       clearTimeout(coalesce);
       coalesce = setTimeout(() => setAsked((count) => count + 1), 0);
     };

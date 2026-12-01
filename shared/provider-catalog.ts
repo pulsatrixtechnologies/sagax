@@ -272,9 +272,13 @@ function connectionOf(instance: CatalogInstance, provider: ProviderRef, input: C
     : kind === "address" ? (instance.providerAccount?.serverId ? "me" : "org") : turnsPayer(turns);
   // A paying verdict is subscription, key or org-key. none and expired still
   // make turnsPayer say "me", but on an organization server that connection
-  // announces nothing beyond chat (M-20261128-333, D-20261130-002).
+  // announces nothing beyond chat (M-20261128-333, D-20261130-002). An
+  // address is already ruled by payer org plus forPerson: do not strip it
+  // here (a keyless organization model server with myTurns none still
+  // announces what it does once the admin grant is on).
   const paying = turns === undefined || turns === "subscription" || turns === "key" || turns === "org-key";
-  const uses = input.place === "organization" && !paying ? announced.filter((use) => use === "chat") : announced;
+  const uses = input.place === "organization" && kind !== "address" && !paying
+    ? announced.filter((use) => use === "chat") : announced;
   return {
     kind,
     instanceId: instance.instanceId,
@@ -362,7 +366,11 @@ export function providerCatalog(input: CatalogInput): ProviderCatalog {
   for (const [vendor, payer] of vendorKeys) {
     const uses = forPerson((PROVIDER_USES[vendor]?.key ?? []).filter((use) => use !== "chat"), payer, input);
     const entry = uses.length ? draft(vendorProvider(vendor)) : undefined;
-    if (!entry || entry.connections.some((connection) => connection.kind === "key" && connection.payer === payer)) continue;
+    // Skip only when an existing key connection of this payer already carries
+    // those uses. A chat-only engine connection (verdict none or expired) must
+    // not hide the person's own saved key.
+    if (!entry || entry.connections.some((connection) => connection.kind === "key" && connection.payer === payer
+      && uses.every((use) => connection.uses?.includes(use)))) continue;
     entry.connections.push({ kind: "key", label: entry.ref.label, state: "connected", harnesses: [], recommended: null, uses, payer });
   }
 

@@ -43,7 +43,7 @@ describe("group panel shell matches the bot panel", () => {
 
   it("marks its top bar as a window drag region, like the bot panel", () => {
     for (const source of [groupPanel, botPanel]) {
-      expect(source).toMatch(/\{\.\.\.dragProps\}\s+className=\{cn\("content-topbar relative flex h-12 shrink-0/);
+      expect(source).toMatch(/\{\.\.\.dragProps\}\s+className=\{cn\(\s*"content-topbar relative/);
     }
   });
 

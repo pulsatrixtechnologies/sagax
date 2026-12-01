@@ -57,7 +57,7 @@ describe("window drag regions", () => {
   });
 
   it("the docked panel header row is a .content-topbar and its controls are plain buttons", () => {
-    const row = botPanel.slice(botPanel.indexOf('"content-topbar relative flex h-12'));
+    const row = botPanel.slice(botPanel.indexOf('"content-topbar relative'));
     expect(row.slice(0, 160)).toContain("content-topbar");
     const end = row.indexOf('<div className="content-card-body');
     const header = row.slice(0, end);

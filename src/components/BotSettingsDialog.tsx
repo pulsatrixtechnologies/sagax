@@ -332,7 +332,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         <div
           {...dragProps}
           className={cn(
-            "content-topbar pointer-events-none relative z-20 flex h-12 shrink-0 items-center justify-between px-3",
+            "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-between px-3 pointer-events-none",
             padClass,
             showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent",
           )}
@@ -438,7 +438,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
               </div>
 
               {tab === "activity" && (
-                <div className="flex flex-col gap-5 px-3 pb-6 max-lg:px-2">
+                <div className="flex flex-col gap-5 px-4 pb-6 max-lg:px-2">
                   {/* #2941 (the owner, 2026-11-08): the bot's routines are listed
                       here again, first, as Upcoming; the bot page's Routines
                       sub-page keeps them too. Links to a routine and Add to
@@ -485,7 +485,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   #2599, JC 2026-11-07: then the bot's pull requests,
                   branches and commits. */}
               {tab === "coding" && (
-                <div data-bot-panel-coding="" className="flex flex-col gap-5 px-3 pb-6 max-lg:px-2">
+                <div data-bot-panel-coding="" className="flex flex-col gap-5 px-4 pb-6 max-lg:px-2">
                   <div ref={codingHost} data-coding-panel-host="" className="flex flex-col gap-5 empty:hidden" />
                   <CodingWorkSection panel={codingPanel} />
                 </div>

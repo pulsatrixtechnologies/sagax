@@ -60,8 +60,9 @@ export function BotProfileBanner({
       {...dragRest}
       style={{ ...layers.root, ...dragStyle }}
       className={cn(
-        "bot-profile-banner relative w-full shrink-0 overflow-hidden",
+        "bot-profile-banner relative",
         heightClass,
+        "w-full shrink-0 overflow-hidden",
         layers.effects.animatedGradient && !reduceMotion && "bot-profile-banner-animated",
         layers.showPattern && `bot-profile-banner-pattern-${layers.pattern}`,
       )}

@@ -3,6 +3,15 @@ import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
 import { botTextIn, personLanguageCode, personWord, serverLineIn } from "./person-words.ts";
 import { MCP_CREDENTIALS_REFUSED } from "../../shared/connector-refusal.ts";
+import {
+  EMERGENCY_ASK_DOWNGRADE_CAUSE,
+  engineTokenCause,
+  NO_REASON_CAUSE,
+  NOTHING_ANSWERED_CAUSE,
+  TURN_SAID_NOTHING_NOTE,
+  TURN_STOPPED_ERROR,
+  worksOnStoppedTurnCause,
+} from "../../shared/turn-cause-words.ts";
 
 describe("#3512: the words of a server-posted card come from the locale catalogs", () => {
   it("reads the person's language, French unless it names English", () => {
@@ -63,5 +72,41 @@ describe("#3515: a failed or partial run, said for a text-only reader", () => {
       .toBe("Je n'ai pas pu entrer.\n\nNon terminée : the login was refused");
     expect(botTextIn("en", "", { state: "partial" })).toBe("Partly done: The bot reported that only part of the work was done.");
     expect(botTextIn("fr", "Rien de spécial.", undefined)).toBe("Rien de spécial.");
+  });
+});
+
+describe("M-20261129-059: turn stop and silent causes in the reader's language", () => {
+  const causes = [
+    worksOnStoppedTurnCause("off"),
+    worksOnStoppedTurnCause("cloud"),
+    worksOnStoppedTurnCause("vm"),
+    worksOnStoppedTurnCause("browser"),
+    EMERGENCY_ASK_DOWNGRADE_CAUSE,
+    NOTHING_ANSWERED_CAUSE,
+    NO_REASON_CAUSE,
+    engineTokenCause("exit_code"),
+    TURN_STOPPED_ERROR,
+    TURN_SAID_NOTHING_NOTE,
+  ];
+
+  it("keeps English unchanged for an English reader", () => {
+    for (const cause of causes) {
+      expect(serverLineIn("en", cause)).toBe(cause);
+      expect(serverLineIn(undefined, cause)).toBe(cause);
+    }
+  });
+
+  it("says each cause in French for a French reader, with no dash", () => {
+    for (const cause of causes) {
+      const said = serverLineIn("fr-CA", cause);
+      expect(said, cause).not.toBe(cause);
+      expect(said).not.toMatch(/[–—]/);
+    }
+    expect(serverLineIn("fr", worksOnStoppedTurnCause("off"))).toBe((fr as Record<string, string>)["chat.turnCause.worksOnStopped"]!.replace("{place}", (fr as Record<string, string>)["chat.turnCause.place.off"]!));
+    expect(serverLineIn("fr", EMERGENCY_ASK_DOWNGRADE_CAUSE)).toBe((fr as Record<string, string>)["chat.turnCause.emergencyAsk"]);
+    expect(serverLineIn("fr", NOTHING_ANSWERED_CAUSE)).toBe((fr as Record<string, string>)["chat.turnCause.nothingAnswered"]);
+    expect(serverLineIn("fr", NO_REASON_CAUSE)).toBe((fr as Record<string, string>)["chat.turnCause.noReason"]);
+    expect(serverLineIn("fr", TURN_STOPPED_ERROR)).toBe((fr as Record<string, string>)["chat.turnCause.stopped"]);
+    expect(serverLineIn("fr", TURN_SAID_NOTHING_NOTE)).toBe((fr as Record<string, string>)["chat.turnCause.saidNothing"]);
   });
 });

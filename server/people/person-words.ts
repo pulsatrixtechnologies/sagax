@@ -13,6 +13,7 @@
 import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
 import { outwardDetailIn, restartSentenceKey, RESUMING_STEP } from "../../shared/restart-words.ts";
+import { turnCauseIn, turnCauseSentenceKey } from "../../shared/turn-cause-words.ts";
 import { parseWorkspaceLine, workspaceLineWords } from "../../shared/workspace-line.ts";
 import { connectorRefusalIn } from "../../shared/connector-refusal.ts";
 import { runStatusReason, type RunStatusNote } from "../../shared/person-attention.ts";
@@ -83,6 +84,8 @@ export function serverLineIn(language: string | undefined, text: string): string
   if (workspace) return workspaceLineWords(workspace, say);
   const asked = ASKED_BY.exec(words);
   if (asked) return `${asked[1]} ${say("chat.askLine.incoming")}`;
+  const turnCause = turnCauseSentenceKey(words);
+  if (turnCause) return turnCauseIn(turnCause, say);
   const known = restartSentenceKey(words);
   if (!known) return text;
   if (known.key === "restart.outward") return say(RESTART_KEYS[known.key], { detail: outwardDetailIn(known, say) });

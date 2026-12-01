@@ -16527,5 +16527,17 @@
   "botProfile.instructions.pill.skills": "Compétences",
   "botProfile.instructions.pill.memory": "Mémoire",
   "botProfile.instructions.sets": "Ensembles :",
-  "botProfile.instructions.budgetBytes": "{bytes} / {maxBytes}"
+  "botProfile.instructions.budgetBytes": "{bytes} / {maxBytes}",
+  "chat.turnCause.worksOnStopped": "Ce tour s'est arrêté : la Zone de travail du bot est passée de Cet ordinateur à {place} pendant qu'il tournait. Renvoie ton message.",
+  "chat.turnCause.place.off": "Désactivé",
+  "chat.turnCause.place.cloud": "l'ordinateur infonuagique",
+  "chat.turnCause.place.vm": "la VM locale",
+  "chat.turnCause.place.local": "cet ordinateur",
+  "chat.turnCause.place.browser": "le navigateur intégré",
+  "chat.turnCause.emergencyAsk": "Ce tour s'est arrêté : l'autorisation du bot a été remise à Demander pendant qu'il tournait. Renvoie ton message.",
+  "chat.turnCause.nothingAnswered": "Le moteur du bot a terminé ce tour sans réponse et sans erreur. Renvoie ton message.",
+  "chat.turnCause.noReason": "Ce tour s'est terminé sans réponse et son moteur n'a donné aucune raison. Renvoie ton message.",
+  "chat.turnCause.engineToken": "Ce tour s'est terminé sans réponse (le moteur s'est arrêté avec « {token} »). Renvoie ton message.",
+  "chat.turnCause.stopped": "Ce tour a été arrêté (Stop) avant de répondre.",
+  "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt."
 }

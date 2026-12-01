@@ -10,14 +10,16 @@
 import { isStoppedTurnName } from "../../shared/client-cancel.ts";
 import { engineExitedLine } from "../../shared/engine-exit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
+import {
+  engineTokenCause,
+  NO_REASON_CAUSE,
+  NOTHING_ANSWERED_CAUSE,
+} from "../../shared/turn-cause-words.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 
-type Row = Pick<WireMessage, "role" | "kind" | "text" | "tool" | "attachments">;
+export { NO_REASON_CAUSE, NOTHING_ANSWERED_CAUSE };
 
-/** The words of an ok turn whose engine answered nothing at all. */
-export const NOTHING_ANSWERED_CAUSE = "The bot's engine ended this turn without an answer and without an error. Send your message again.";
-/** A failed turn whose engine gave no reason. */
-export const NO_REASON_CAUSE = "This turn ended without an answer and its engine gave no reason. Send your message again.";
+type Row = Pick<WireMessage, "role" | "kind" | "text" | "tool" | "attachments">;
 
 /** The rows written since the person's (or the requester's) last message:
  * what this turn left in the conversation. */
@@ -42,7 +44,7 @@ function causeWords(failureCause: string | undefined, engine: string | undefined
   if (!cause) return NO_REASON_CAUSE;
   // the app and await_turn already word an engine that ended before replying
   if (cause === "exit_before_result") return engineExitedLine(engine || "engine", "");
-  if (!/\s/.test(cause)) return `This turn ended without an answer (the engine stopped with "${cause}"). Send your message again.`;
+  if (!/\s/.test(cause)) return engineTokenCause(cause);
   return cause;
 }
 

@@ -9,6 +9,13 @@ import {
 } from "../../shared/bot-engine-error";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../shared/model-access-disabled";
 import { CUT_TWICE, PARALLEL_NOT_STARTED, TURN_CUT_BY_RESTART, TURN_RESUME_FAILED_PREFIX, outwardSentence, outwardUnknownSentence } from "../../shared/restart-words";
+import {
+  EMERGENCY_ASK_DOWNGRADE_CAUSE,
+  NOTHING_ANSWERED_CAUSE,
+  NO_REASON_CAUSE,
+  TURN_STOPPED_ERROR,
+  worksOnStoppedTurnCause,
+} from "../../shared/turn-cause-words";
 import { engineErrorMessage, localizedEngineCause, restartSentence } from "./engine-error-text";
 
 afterEach(() => setLocale("en"));
@@ -63,6 +70,29 @@ describe("the lines a restart leaves, in the app's language", () => {
   it("keeps the English words equal to the server's", () => {
     setLocale("en");
     expect(localizedEngineCause(TURN_CUT_BY_RESTART)).toBe(en["chat.restart.cut"]);
+  });
+});
+
+describe("M-20261129-059: turn stop and silent causes in the app's language", () => {
+  it("keeps the English catalog equal to the server's lines", () => {
+    setLocale("en");
+    expect(localizedEngineCause(worksOnStoppedTurnCause("off"))).toBe(worksOnStoppedTurnCause("off"));
+    expect(localizedEngineCause(EMERGENCY_ASK_DOWNGRADE_CAUSE)).toBe(EMERGENCY_ASK_DOWNGRADE_CAUSE);
+    expect(localizedEngineCause(NOTHING_ANSWERED_CAUSE)).toBe(NOTHING_ANSWERED_CAUSE);
+    expect(localizedEngineCause(NO_REASON_CAUSE)).toBe(NO_REASON_CAUSE);
+    expect(localizedEngineCause(TURN_STOPPED_ERROR)).toBe(TURN_STOPPED_ERROR);
+  });
+
+  it("says them in French with no dash", () => {
+    setLocale("fr");
+    for (const cause of [worksOnStoppedTurnCause("cloud"), EMERGENCY_ASK_DOWNGRADE_CAUSE, NOTHING_ANSWERED_CAUSE, NO_REASON_CAUSE, TURN_STOPPED_ERROR]) {
+      const said = localizedEngineCause(cause);
+      expect(said, cause).not.toBeNull();
+      expect(said).not.toBe(cause);
+      expect(said).not.toMatch(/[–—]/);
+    }
+    expect(localizedEngineCause(worksOnStoppedTurnCause("off"))).toContain("Désactivé");
+    expect(localizedEngineCause(EMERGENCY_ASK_DOWNGRADE_CAUSE)).toContain("Demander");
   });
 });
 

@@ -20122,7 +20122,19 @@
       "botProfile.instructions.pill.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
       "botProfile.instructions.pill.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
       "botProfile.instructions.sets": "99235fc7d64ad65cc8c99cf083ef30238e2124a1fa4ae000c60be41156c8d747",
-      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77"
+      "botProfile.instructions.budgetBytes": "6c9b7a6a5f9bf55c136224d761497a1b54c1978e94f498b4c8893da021a81d77",
+      "chat.turnCause.worksOnStopped": "1f25eba72d7ee9dc7b05cd436a82925bf5628b1a33d6f73f3435007cacfe370e",
+      "chat.turnCause.place.off": "ca7981b46ecf2c1787b6d76d81d9fd7fa0ca95842e2fcc2a452869891a9334d1",
+      "chat.turnCause.place.cloud": "93064b620d8f2a1d0320a135dd353f4abb6ff296d5f364b9396b8c52c64bc505",
+      "chat.turnCause.place.vm": "376cb90c2ddb684bfcc86b61edb8e0119c913b573d6e59e28204455cf5eb8665",
+      "chat.turnCause.place.local": "058bf37c9767891850a04e77e252c5bcd5036c4a1d0cec568d498dc4c8437379",
+      "chat.turnCause.place.browser": "5d4111ea560989be9f3da46163e1d429828820f1773142ac255eeb71cdcd6f25",
+      "chat.turnCause.emergencyAsk": "dcd72ba6b97227581fa0ae96bb2d3f2046451e397d4b3066f5b44314943f47fd",
+      "chat.turnCause.nothingAnswered": "40a7c0315ec7ffcfea658681676eeec00479a2b1e62ba05c907f43c8c74ca448",
+      "chat.turnCause.noReason": "059011e4be7011ea671a54a89172b3d487a7555dd7ff593aa674f383b5088a35",
+      "chat.turnCause.engineToken": "8e394ff2292616c7a25ac1ab6168595ebf94bbdaa85f894183161774efaedb03",
+      "chat.turnCause.stopped": "7ed1ebf45a58be929215fe1f8cd29acde5b21436c17e820b94d4c71e23c36750",
+      "chat.turnCause.saidNothing": "5bdd371d08c51a83fd483b74b6f38aa6c713d2e67f2c284e6bcdae315920059a"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

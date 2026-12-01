@@ -213,10 +213,10 @@ export function worksOnTakesThisComputer(before: Destination, after: Destination
   return before === "local" && after !== undefined && after !== "local";
 }
 
-/** Why a turn stopped by such a change ended, in its failed-turn row. */
-export function worksOnStoppedTurnCause(after: Exclude<Destination, undefined>): string {
-  return `This turn stopped: the bot's Works on changed from This computer to ${after === "off" ? "Off" : surfaceLabel(after)} while it ran. Send your message again.`;
-}
+/** Why a turn stopped by such a change ended, in its failed-turn row.
+ * English source; readers get it in their language via turnCauseSentenceKey
+ * (shared/turn-cause-words.ts) and serverLineIn / the app's failed-turn path. */
+export { worksOnStoppedTurnCause } from "../shared/turn-cause-words.ts";
 
 /** Said once per task, so the person hears the place before the first click
  * lands there. Same words as the panel and the composer chip. */

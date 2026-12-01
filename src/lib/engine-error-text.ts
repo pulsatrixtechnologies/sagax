@@ -13,6 +13,7 @@ import {
 } from "../../shared/bot-engine-error";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../shared/model-access-disabled";
 import { outwardDetailIn, restartSentenceKey } from "../../shared/restart-words";
+import { turnCauseIn, turnCauseSentenceKey } from "../../shared/turn-cause-words";
 
 /** The no-engine, removed-engine or model-turned-off sentence in the app's language, or null
  * when `text` is some other cause. */
@@ -21,6 +22,9 @@ export function localizedEngineCause(text: string): string | null {
   if (text === ENGINE_REMOVED_MESSAGE || text === ENGINE_REMOVED_PERSON) return t("composer.error.engineRemoved");
   // #1450: a model turned off on the account that pays for it
   if (text === MODEL_ACCESS_DISABLED_MESSAGE) return t("composer.error.modelAccessDisabled");
+  // M-20261129-059: a turn that stopped or ended silent (#5758)
+  const turnCause = turnCauseSentenceKey(text);
+  if (turnCause) return turnCauseIn(turnCause, (key, vars) => t(key as LocaleKey, vars));
   return restartSentence(text);
 }
 

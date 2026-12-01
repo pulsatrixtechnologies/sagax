@@ -419,7 +419,11 @@ describe("the reference's Usage page (#4095)", () => {
     const html = renderToStaticMarkup(createElement(UsageBreakdown, { usage, detail }));
     // #5987, the reference's usage card: the headline figure, the period in grey under it, then the rest
     expect(html).toMatch(/text-\[26px\][^>]*data-usage-cycle-cost="">\$30\.00</);
-    expect(html).toMatch(/data-usage-period="">This month · \w+ 1 to \w+ \d+, \d{4}</);
+    // #6016: headline period matches the chart (last 30 days), not the calendar month alone
+    expect(html).toMatch(/data-usage-period="">This month · \w+ \d+ to \w+ \d+, \d{4}</);
+    const periodMatch = html.match(/data-usage-period="">This month · ([^<]+)</);
+    const chartRange = html.match(/data-usage-chart-range=""[^>]*>([^<]+)</);
+    expect(periodMatch?.[1]).toBe(chartRange?.[1]);
     expect(html).toMatch(/data-usage-rest="">9 turns · <span data-usage-trend="50"/);
     expect(html.indexOf("data-usage-cycle-cost")).toBeLessThan(html.indexOf("data-usage-period"));
     expect(html.indexOf("data-usage-period")).toBeLessThan(html.indexOf("data-usage-rest"));

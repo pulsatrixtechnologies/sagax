@@ -188,13 +188,13 @@ export function LimitRow({ name, detail, accessory, children, ...data }: {
 } & { [key: `data-${string}`]: string | undefined }) {
   return (
     <div className="@container min-w-0">
-      <div {...data} data-plan-line="" className="group/plan grid min-w-0 grid-cols-2 grid-rows-[auto_46px] items-center gap-x-6 gap-y-1.5 px-3.5 py-2 @[520px]:min-h-[62px] @[520px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] @[520px]:grid-rows-1">
+      <div {...data} data-plan-line="" className="group/plan grid min-w-0 grid-cols-2 grid-rows-[auto_minmax(46px,auto)] items-center gap-x-6 gap-y-1.5 px-3.5 py-2 @[520px]:min-h-[62px] @[520px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] @[520px]:grid-rows-1">
         <div className="col-span-2 flex min-w-0 flex-col @[520px]:col-span-1">
           <div className="flex min-h-5 min-w-0 items-center gap-1">
             <span className="truncate text-[13px] leading-[18px] text-ink" data-plan-name="">{name}</span>
             {accessory}
           </div>
-          {detail && <div className="min-w-0 truncate text-[12px] leading-4 text-ink-secondary" data-plan-detail="">{detail}</div>}
+          {detail && <div className="min-w-0 text-[12px] leading-4 text-ink-secondary" data-plan-detail="">{detail}</div>}
         </div>
         <div data-plan-meters="" className="contents">{children}</div>
       </div>
@@ -301,13 +301,30 @@ function asOfText(asOf: string | null): string | null {
   }
 }
 
-/** An account's row (#4418, #4445, #5987): its name and plan at the left,
+/** Retry control next to a failed or stale read's reason (#6016). */
+function PlanRetry({ loading, onRefresh }: { loading?: boolean; onRefresh?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRefresh}
+      disabled={loading}
+      aria-label={t("planUsage.tryAgain")}
+      title={t("planUsage.tryAgain")}
+      data-plan-retry=""
+      className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-50"
+    >
+      <RotateCw size={11} aria-hidden="true" className={loading ? "animate-spin" : undefined} />
+    </button>
+  );
+}
+
+/** An account's row (#4418, #4445, #5987, #6016): its name and plan at the left,
  * then the short window and the week in the two columns every row shares. A
- * failed read stays inside this row, on the grey line under the name (after
- * the plan), with a small retry button, so the row keeps its height and its
- * columns; the last figures stay, with "as of <time>". The account menu's
- * Usage and the chat bar's usage detail draw the same row (M-20261125-084):
- * one row per account, never one per window. */
+ * failed read with no meters puts its full reason in those empty columns, on
+ * as many lines as it needs (readable without hover). When older figures are
+ * kept, the reason stays under the name and "as of <time>" stays visible. The
+ * account menu's Usage and the chat bar's usage detail draw the same row
+ * (M-20261125-084): one row per account, never one per window. */
 export function AccountLimits({ provider, name, favorite, loading, onRefresh }: {
   provider: PlanRow;
   /** The row's name where the provider is not said around it (the account
@@ -317,25 +334,22 @@ export function AccountLimits({ provider, name, favorite, loading, onRefresh }: 
   const meters = provider.state === "error" ? [] : planMeters(provider);
   const line = provider.state === "error" ? provider.message : provider.note;
   const asOf = asOfText(provider.asOf ?? null);
-  const reason = line ? [line, asOf].filter(Boolean).join(" · ") : null;
-  const detail = provider.plan || reason ? (
-    <div className="flex min-w-0 items-center gap-1.5">
-      {provider.plan && <span className={cn("truncate", reason && "shrink-0")}>{provider.plan}</span>}
-      {reason && (
-        <span data-plan-state={provider.state === "error" ? "error" : "stale"} className="flex min-w-0 flex-1 items-center gap-1.5">
+  const reasonInMeters = meters.length === 0 && !!line;
+  const reasonText = line ? (
+    <>
+      <span className="break-words">{line}</span>
+      {asOf && <span className="whitespace-nowrap"> · {asOf}</span>}
+    </>
+  ) : null;
+  // Plan alone, or plan + stale note under the name when meters stay.
+  const detail = provider.plan || (line && !reasonInMeters) ? (
+    <div className="flex min-w-0 items-start gap-1.5">
+      {provider.plan && <span className={cn(line && !reasonInMeters ? "shrink-0" : "truncate")}>{provider.plan}</span>}
+      {line && !reasonInMeters && (
+        <span data-plan-state="stale" className="flex min-w-0 flex-1 items-start gap-1.5">
           {provider.plan && <span aria-hidden="true" className="shrink-0 text-ink-tertiary">·</span>}
-          <span data-plan-reason="" title={reason} className="min-w-0 truncate text-ink-tertiary">{reason}</span>
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            aria-label={t("planUsage.tryAgain")}
-            title={t("planUsage.tryAgain")}
-            data-plan-retry=""
-            className="flex size-4 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-50"
-          >
-            <RotateCw size={11} aria-hidden="true" className={loading ? "animate-spin" : undefined} />
-          </button>
+          <span data-plan-reason="" className="min-w-0 flex-1 text-ink-tertiary">{reasonText}</span>
+          <PlanRetry loading={loading} onRefresh={onRefresh} />
         </span>
       )}
     </div>
@@ -347,11 +361,22 @@ export function AccountLimits({ provider, name, favorite, loading, onRefresh }: 
       detail={detail}
       accessory={favorite ? <FavoriteStar provider={provider} favorite={favorite} /> : null}
     >
-      {meters.map((meter) => (
-        <LimitCell key={meter.kind} col={meter.kind === "weekly" ? 2 : 1}>
-          <Meter provider={provider} meter={meter} />
-        </LimitCell>
-      ))}
+      {reasonInMeters ? (
+        <div
+          data-plan-col="reason"
+          data-plan-state="error"
+          className="col-span-2 row-start-2 flex min-w-0 items-start gap-1.5 self-center @[520px]:col-span-2 @[520px]:col-start-2 @[520px]:row-start-1"
+        >
+          <span data-plan-reason="" className="min-w-0 flex-1 text-[12px] leading-4 text-ink-tertiary">{reasonText}</span>
+          <PlanRetry loading={loading} onRefresh={onRefresh} />
+        </div>
+      ) : (
+        meters.map((meter) => (
+          <LimitCell key={meter.kind} col={meter.kind === "weekly" ? 2 : 1}>
+            <Meter provider={provider} meter={meter} />
+          </LimitCell>
+        ))
+      )}
     </LimitRow>
   );
 }

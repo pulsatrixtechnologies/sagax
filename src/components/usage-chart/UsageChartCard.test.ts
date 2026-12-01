@@ -36,9 +36,28 @@ describe("the usage chart's area shape (#5987)", () => {
     expect(area).toContain('role="img" aria-label="Cost per day"');
     expect(area.match(/bg-hairline/g)).toHaveLength(5);
     expect(area).not.toContain("rounded-t-[4px]");
+    expect(area).not.toContain("data-usage-chart-point");
     const bars = renderToStaticMarkup(createElement(UsageChartCard, props));
     expect(bars).not.toContain("data-usage-chart-area");
     expect(bars).toContain("rounded-t-[4px]");
     expect(bars).not.toContain("data-usage-chart-days");
+  });
+
+  it("draws a point when the area chart has a single day (#6016)", () => {
+    const [path] = areaPaths([one([8])], 1, 10);
+    expect(path!.line).toBe("M0.5,20.00");
+    expect(path!.area).toBe("M0.5,20.00L0.5,100.00Z");
+    const html = renderToStaticMarkup(createElement(UsageChartCard, {
+      rangeLabel: "One day",
+      days: days(1),
+      series: [one([8])],
+      formatValue: (value: number) => `$${value}`,
+      chartLabel: "Cost",
+      legend: "none",
+      shape: "area",
+    }));
+    expect(html).toContain('data-usage-chart-area=""');
+    expect(html).toContain('data-usage-chart-point=""');
+    expect(html).toContain('aria-label="Day 1, $8"');
   });
 });

@@ -326,7 +326,9 @@ describe("Usage limits: one row per account, a failed read inside its row", () =
     expect(kept.providers[0]).toMatchObject({ state: "windows", staleSince: "2026-10-02T08:40:00Z", failure: { kind: "network" } });
     const html = render(kept);
     expect(html).toContain(">100%</span>");
-    expect(html).toMatch(/Could not reach Claude: network error · as of /);
+    // #6016: reason and "as of" stay in the text (as of in its own nowrap span so it is not cut)
+    expect(html).toContain("Could not reach Claude: network error");
+    expect(html).toMatch(/whitespace-nowrap[^>]*> · as of /);
   });
 
   it("a rate limit retries by itself after the provider's delay, never sooner than a minute", () => {

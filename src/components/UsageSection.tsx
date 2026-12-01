@@ -431,9 +431,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
   const range = previousCycle ? previousCyclePeriod() : personalUsagePeriods().days30;
   const values = dailyCosts(previousCycle ? detail?.total : usage.days30, range);
   const days = rangeDays(range);
-  // the headline's period: the days of the shown month ("Nov 1 to Nov 30, 2026")
-  const cycleDays = rangeDays(previousCycle ? previousCyclePeriod() : monthPeriod());
-  const periodLabel = cycleDays.length > 0 ? t("botProfile.usage.chart.rangeTo", { from: chartDay(cycleDays[0]!), to: chartDay(cycleDays[cycleDays.length - 1]!, true) }) : "";
+  // One period for the headline and the chart (#6016): the days the chart plots.
   const rangeLabel = days.length > 0 ? t("botProfile.usage.chart.rangeTo", { from: chartDay(days[0]!), to: chartDay(days[days.length - 1]!, true) }) : "";
   const groupCost = (group: PersonalUsageGroup) => (typeof group.costUsd === "number" && Number.isFinite(group.costUsd) ? group.costUsd : 0);
   const sum = groups.reduce((total, group) => total + groupCost(group), 0);
@@ -447,7 +445,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
               <span className="text-[26px] font-medium leading-8 tabular-nums text-ink" data-usage-cycle-cost="">{formatCost(current)}</span>
               <span className="mt-0.5 text-[13px] leading-[18px] text-ink-secondary" data-usage-period="">
                 {previousCycle ? previousCycleLabel() : t("usage.personal.breakdownSummary")}
-                {periodLabel && <> · {periodLabel}</>}
+                {rangeLabel && <> · {rangeLabel}</>}
               </span>
               <span className="mt-2 text-[13px] leading-[18px] text-ink" data-usage-rest="">
                 {shownTotal ? t("usage.personal.turns", { turns: shownTotal.total.turns }) : t("planUsage.loading")}
@@ -548,12 +546,6 @@ export function UsageDetail({ planHistory = null, onOpenTraces }: {
       </SettingsGroup>
     </div>
   );
-}
-
-/** The whole current month, first to last day (UTC, as the cost is counted). */
-function monthPeriod(now = new Date()): { from: string; to: string } {
-  const day = (date: number) => new Date(date).toISOString().slice(0, 10);
-  return { from: day(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), to: day(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)) };
 }
 
 /** "septembre 2026": the month a previous-cycle figure is for. */

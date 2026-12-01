@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Headless screenshots of Settings > Usage > Usage limits (#4445, Playwright,
- * no window): 1, 3 and 6 accounts (the sixth set has one account with no
- * short window), one account whose read failed, phone width, dark and light,
- * English and French, with the bots' usage group below as the neighbour.
+ * Headless screenshots of Settings > Usage > Usage limits (#4445, #5987,
+ * Playwright, no window): 1, 2 and 5 accounts (the fifth set has one account
+ * with no short window), one account whose read failed, phone width, dark
+ * and light, English and French, with the bots' usage group below it.
  * Mocked accounts only; no server.
  * Usage: node scripts/capture/usage-limits.mjs [--out DIR] [--port N]
+ *   [--prefix before|after] [--accounts 1,2,5] [--langs en,fr]
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
@@ -17,15 +18,17 @@ const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
-const outDir = resolve(arg("--out", join(root, "docs", "screenshots", "usage-limits-4445")));
+const outDir = resolve(arg("--out", join(root, "docs", "screenshots", "usage-limits-5987")));
 const port = Number(arg("--port", "5197"));
+const prefix = arg("--prefix", "after");
+const counts = arg("--accounts", "1,2,5").split(",").filter(Boolean).map(Number);
 
 const shots = [];
-for (const lang of ["en", "fr"]) {
-  for (const [skin, label] of [["pulsatrix", "dark"], ["daylight", "light"]]) {
-    for (const accounts of [1, 3, 6]) shots.push({ skin, label, lang, query: `accounts=${accounts}`, name: `${accounts}-accounts` });
-    shots.push({ skin, label, lang, query: "accounts=6&failed=1", name: "6-accounts-failed" });
-    shots.push({ skin, label, lang, query: "accounts=6&failed=1&width=375", name: "phone", viewport: 407 });
+for (const lang of arg("--langs", "en,fr").split(",").filter(Boolean)) {
+  for (const [skin, label] of [["pulsatrix", "dark"], ["pulsatrix-light", "light"]]) {
+    for (const accounts of counts) shots.push({ skin, label, lang, query: `accounts=${accounts}`, name: `${accounts}-accounts` });
+    shots.push({ skin, label, lang, query: "accounts=5&failed=1", name: "5-accounts-failed" });
+    shots.push({ skin, label, lang, query: "accounts=5&failed=1&width=375", name: "phone", viewport: 407 });
   }
 }
 
@@ -66,7 +69,7 @@ try {
     await page.waitForSelector('[data-settings-group="usage-limits"]', { state: "attached", timeout: 60_000 });
     await page.waitForTimeout(300);
     const heights = await page.$$eval("[data-plan-row], [data-settings-row='cap-state']", (rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)));
-    const path = join(outDir, `usage-limits-${name}-${lang}-${label}.png`);
+    const path = join(outDir, `${prefix}-usage-limits-${name}-${lang}-${label}.png`);
     await page.locator('[data-gallery-sample="usage"]').screenshot({ path });
     console.log(`wrote ${path} rows=${heights.join(",")}`);
     await page.close();

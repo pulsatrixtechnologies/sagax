@@ -4,8 +4,10 @@
 // (#4418), one slim row each with two meters on one line (#4445). The "My
 // plan" card that held only the month's renewal is gone (#4445): the renewal
 // is said on the spending limit's row.
-// The bots' usage: the cycle's cost, a segmented control (by source, by bot,
-// by model), the coloured share bar with its legend, the daily cost chart.
+// The bots' usage (#5987, the reference's usage card): the cycle's cost as
+// the headline figure, the period in grey under it, the tabs at the right (by
+// source, by bot, by model), one thin stacked bar, its legend in equal
+// columns, the period's area chart.
 // Detail: the plan history and the per-job traces on a sub-page. With
 // nothing to show it says so once, with Try again.
 // Every figure comes from GET /api/me/usage (or, on a 0.5.3 server,
@@ -392,11 +394,13 @@ function plainWords(raw: string): string {
   return text ? text[0]!.toUpperCase() + text.slice(1) : raw;
 }
 
-/** The reference's "<app> usage" group (#4095): one card. Its head is the
- * shown cycle's cost in large figures with the turns and the trend under it,
- * and the segmented control at the right (by source, by bot, by model); then
- * the coloured share bar, its legend (each group's cost, share and turns),
- * and the daily cost chart, whose arrows step between this cycle and the
+/** The reference's "<app> usage" group (#4095, #5987): one card. Its head
+ * is the shown cycle's cost as the large headline figure, a grey line under
+ * it with the period (the month and its days), then a sentence with the rest
+ * (the turns and the trend), and the tabs at the right (by source, by bot, by
+ * model); then one thin stacked bar, its legend in equal columns (a coloured
+ * square and a name, the figures under it), and the period's area chart on a
+ * light grid with day labels, whose arrows step between this cycle and the
  * previous one. Figures and lists are the ones the page always read. */
 export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = null, initialSegment = "source", engineName }: {
   /** The name the app gives an engine (its driver kind in): the instance's display name. */
@@ -427,6 +431,9 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
   const range = previousCycle ? previousCyclePeriod() : personalUsagePeriods().days30;
   const values = dailyCosts(previousCycle ? detail?.total : usage.days30, range);
   const days = rangeDays(range);
+  // the headline's period: the days of the shown month ("Nov 1 to Nov 30, 2026")
+  const cycleDays = rangeDays(previousCycle ? previousCyclePeriod() : monthPeriod());
+  const periodLabel = cycleDays.length > 0 ? t("botProfile.usage.chart.rangeTo", { from: chartDay(cycleDays[0]!), to: chartDay(cycleDays[cycleDays.length - 1]!, true) }) : "";
   const rangeLabel = days.length > 0 ? t("botProfile.usage.chart.rangeTo", { from: chartDay(days[0]!), to: chartDay(days[days.length - 1]!, true) }) : "";
   const groupCost = (group: PersonalUsageGroup) => (typeof group.costUsd === "number" && Number.isFinite(group.costUsd) ? group.costUsd : 0);
   const sum = groups.reduce((total, group) => total + groupCost(group), 0);
@@ -434,13 +441,15 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
   return (
     <div data-settings-card="usage.breakdown" className="contents">
       <SettingsGroup title={t("usage.group.breakdown")} groupId="usage-breakdown">
-        <div className="usage-chart flex min-w-0 flex-col gap-5 px-3.5 pb-2 pt-2" data-usage-breakdown={active}>
+        <div className="usage-chart @container flex min-w-0 flex-col gap-5 px-3.5 pb-3 pt-3" data-usage-breakdown={active}>
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-settings-row="month">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-[22px] leading-7 tabular-nums text-ink" data-usage-cycle-cost="">{formatCost(current)}</span>
-              <span className="text-[12px] leading-4 text-ink-tertiary">
+            <div className="flex min-w-0 flex-col">
+              <span className="text-[26px] font-medium leading-8 tabular-nums text-ink" data-usage-cycle-cost="">{formatCost(current)}</span>
+              <span className="mt-0.5 text-[13px] leading-[18px] text-ink-secondary" data-usage-period="">
                 {previousCycle ? previousCycleLabel() : t("usage.personal.breakdownSummary")}
-                {" · "}
+                {periodLabel && <> · {periodLabel}</>}
+              </span>
+              <span className="mt-2 text-[13px] leading-[18px] text-ink" data-usage-rest="">
                 {shownTotal ? t("usage.personal.turns", { turns: shownTotal.total.turns }) : t("planUsage.loading")}
                 {trend !== null && (
                   <> · <span data-usage-trend={trend} className={cn(trend > 0 ? "text-warning" : "text-success")}>
@@ -448,10 +457,11 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                   </span></>
                 )}
               </span>
-              {estimated && <span className="text-[12px] leading-4 text-ink-tertiary">{t("usage.personal.estimated")}</span>}
+              {estimated && <span className="text-[12px] leading-4 text-ink-secondary">{t("usage.personal.estimated")}</span>}
             </div>
             <div data-usage-segments={active} className="shrink-0">
               <PageSegment<UsageSegment>
+                compact
                 label={t("usage.breakdown.segmentAria")}
                 value={active}
                 options={offered.map((id) => ({ value: id, label: t(SEGMENT_LABEL[id]) }))}
@@ -460,8 +470,8 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
             </div>
           </div>
           {waiting ? <p role="status" className="text-[13px] text-ink-secondary">{t("planUsage.loading")}</p> : (
-            <div className="flex min-w-0 flex-col gap-3">
-              <div aria-hidden="true" data-usage-share-bar="" className="flex h-2 min-w-0 gap-0.5 overflow-clip rounded-[4px] bg-inset">
+            <div className="flex min-w-0 flex-col gap-4">
+              <div aria-hidden="true" data-usage-share-bar="" className="flex h-1.5 min-w-0 gap-0.5 overflow-clip rounded-full bg-inset">
                 {groups.map((group, index) => groupCost(group) > 0 && (
                   <span key={group.key} className="block h-full min-w-[2px]" style={{ flexGrow: groupCost(group), flexBasis: 0, backgroundColor: color(index) }} />
                 ))}
@@ -469,18 +479,20 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
               {groups.length === 0 ? (
                 <p className="text-[13px] text-ink-secondary">{t("usage.personal.none")}</p>
               ) : (
-                <ul data-usage-list={active} className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(136px,1fr))] gap-x-4 gap-y-3 p-0">
+                <ul data-usage-list={active} className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-4 p-0 @[520px]:grid-cols-3">
                   {groups.map((group, index) => (
                     <li key={group.key} className="flex min-w-0 flex-col gap-0.5" data-usage-group={group.key}>
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color(index) }} />
-                        <span className="min-w-0 truncate text-[12px] leading-4 text-ink-secondary" title={group.label}>{group.label}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span aria-hidden="true" data-usage-swatch="" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: color(index) }} />
+                        <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary" title={group.label}>{group.label}</span>
                       </span>
-                      <span className="text-[12px] leading-4 tabular-nums text-ink">
-                        {typeof group.costUsd === "number" ? formatCost(group.costUsd) : t("usage.personal.included")}
-                        {typeof group.costUsd === "number" && sum > 0 && <> · {formatTileShare(groupCost(group) / sum)}</>}
+                      <span className="min-w-0 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
+                        <span className="whitespace-nowrap">
+                          {typeof group.costUsd === "number" ? formatCost(group.costUsd) : t("usage.personal.included")}
+                          {typeof group.costUsd === "number" && sum > 0 && <> · {formatTileShare(groupCost(group) / sum)}</>}
+                        </span>
+                        <span className="whitespace-nowrap text-ink-secondary"> · {t("usage.personal.turns", { turns: group.turns })}</span>
                       </span>
-                      <span className="text-[11px] leading-4 tabular-nums text-ink-tertiary">{t("usage.personal.turns", { turns: group.turns })}</span>
                     </li>
                   ))}
                 </ul>
@@ -498,6 +510,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
               formatValue={formatCost}
               formatAxis={(value) => formatMoneyCompact(value, null, usageLocale())}
               legend="none"
+              shape="area"
               chartLabel={t("usage.breakdown.chartAria")}
               empty={t("usage.personal.none")}
             />
@@ -535,6 +548,12 @@ export function UsageDetail({ planHistory = null, onOpenTraces }: {
       </SettingsGroup>
     </div>
   );
+}
+
+/** The whole current month, first to last day (UTC, as the cost is counted). */
+function monthPeriod(now = new Date()): { from: string; to: string } {
+  const day = (date: number) => new Date(date).toISOString().slice(0, 10);
+  return { from: day(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), to: day(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)) };
 }
 
 /** "septembre 2026": the month a previous-cycle figure is for. */

@@ -417,7 +417,12 @@ describe("the reference's Usage page (#4095)", () => {
 
   it("heads the bots' usage with the large cost and a segmented control: by source, by bot, by model", () => {
     const html = renderToStaticMarkup(createElement(UsageBreakdown, { usage, detail }));
-    expect(html).toMatch(/text-\[22px\][^>]*data-usage-cycle-cost="">\$30\.00</);
+    // #5987, the reference's usage card: the headline figure, the period in grey under it, then the rest
+    expect(html).toMatch(/text-\[26px\][^>]*data-usage-cycle-cost="">\$30\.00</);
+    expect(html).toMatch(/data-usage-period="">This month · \w+ 1 to \w+ \d+, \d{4}</);
+    expect(html).toMatch(/data-usage-rest="">9 turns · <span data-usage-trend="50"/);
+    expect(html.indexOf("data-usage-cycle-cost")).toBeLessThan(html.indexOf("data-usage-period"));
+    expect(html.indexOf("data-usage-period")).toBeLessThan(html.indexOf("data-usage-rest"));
     expect(html).toContain('role="group" class=');
     expect(html.match(/aria-pressed=/g)).toHaveLength(3);
     expect(html.indexOf(">By source<")).toBeLessThan(html.indexOf(">By bot<"));
@@ -427,6 +432,18 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain('data-usage-list="source"');
     expect(html).toContain("Engine one");
     expect(html.indexOf("data-usage-share-bar")).toBeLessThan(html.indexOf("data-usage-chart-card"));
+    // one thin bar; the legend in equal columns (two when narrow, three otherwise), a coloured square per group
+    expect(html).toMatch(/data-usage-share-bar="" class="[^"]*\bh-1\.5\b/);
+    expect(html).toMatch(/data-usage-list="source" class="[^"]*grid-cols-2[^"]*@\[520px\]:grid-cols-3/);
+    expect(html).toMatch(/data-usage-swatch="" class="[^"]*rounded-\[2px\]/);
+    // the period's chart is an area on the shared chart's grid, with day labels; no bars
+    const today = new Date().toISOString().slice(0, 10);
+    const charted = renderToStaticMarkup(createElement(UsageBreakdown, { usage: { ...usage, days30: summary(30, 9, [{ key: `day:${today}`, label: today, turns: 9, costUsd: 30 }]) }, detail }));
+    expect(charted).toContain('data-usage-chart-area=""');
+    expect(charted).toContain('data-usage-chart-days=""');
+    expect(charted).not.toContain("rounded-t-[4px]");
+    // what Sagax has and the reference lacks stays: the amount, the turns, By model
+    expect(html).toContain(">By model<");
   });
 
   it("by source: the app's engine names, never a raw id; an unpriced engine says it is included and stays out of the share", () => {

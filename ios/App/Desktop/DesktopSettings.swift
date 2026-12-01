@@ -535,11 +535,11 @@ struct DesktopBackupsAndImportSettings: View {
 /// that pays for a turn or a voice, in one page; API keys are its card.
 struct DesktopProvidersSettings: View {
     var body: some View {
-        // Accounts list, then What serves what (#5180), then cloud agent keys
-        // inside DesktopEnginesSettings.
+        // Accounts list, then cloud agent keys inside DesktopEnginesSettings.
+        // "What serves what" (#5180, DesktopWhatServesWhat) is hidden since
+        // #5987 (the owner, 2026-11-30), as on the desktop.
         VStack(alignment: .leading, spacing: 24) {
             AnyView(DesktopEnginesSettings())
-            DesktopWhatServesWhat()
         }
     }
 }

@@ -97,31 +97,6 @@ function useExperimentalToggle() {
   return { mayToggle, toggle, busy, error, personalMissing };
 }
 
-/** Generated conversation titles (2026-10-26, owner: on only after a hand
- * edit of config.json, they got their switch on Experimental; #4457: a row
- * of Providers > Models). Not drawn where this server does not serve it or
- * this viewer may not flip it. */
-export function GeneratedTitlesRow() {
-  const { state } = useStore();
-  const { mayToggle, toggle, busy, error } = useExperimentalToggle();
-  const checked = llmThreadTitlesEnabled(state.config);
-  if (typeof state.config?.features?.llmThreadTitles !== "boolean" || !mayToggle("llmThreadTitles")) return null;
-  return (
-    <>
-      <FeatureRow
-        feature="llmThreadTitles"
-        label={t("settings.experimental.llmThreadTitles")}
-        ariaKey="settings.experimental.llmThreadTitlesAria"
-        checked={checked}
-        note={t("settings.experimental.llmThreadTitlesDescription")}
-        busy={busy}
-        onToggle={() => void toggle("llmThreadTitles", !checked)}
-      />
-      {error ? <p role="alert" className="px-3.5 pb-2 text-[12px] text-danger">{error}</p> : null}
-    </>
-  );
-}
-
 export function ExperimentalSettings() {
   const { state, dispatch } = useStore();
   const skillAuthoring = skillAuthoringEnabled(state.config);
@@ -179,7 +154,19 @@ export function ExperimentalSettings() {
     });
   }
 
-  // #4457: Generated conversation titles is a row of Providers > Models (GeneratedTitlesRow).
+  // Generated conversation titles (2026-10-26, owner: on only after a hand
+  // edit of config.json, they got their switch here; #4457 moved it to
+  // Providers > Models; #5987: that card is hidden, the switch is here again).
+  // Not drawn where this server does not serve it.
+  if (typeof state.config?.features?.llmThreadTitles === "boolean") {
+    main.push({
+      feature: "llmThreadTitles",
+      label: "settings.experimental.llmThreadTitles",
+      aria: "settings.experimental.llmThreadTitlesAria",
+      description: "settings.experimental.llmThreadTitlesDescription",
+      checked: llmThreadTitlesEnabled(state.config),
+    });
+  }
 
   // #2729: a switch this viewer may not flip (the installation's, on an
   // organization server) is not shown, never greyed (hiddenWhenUnavailable).

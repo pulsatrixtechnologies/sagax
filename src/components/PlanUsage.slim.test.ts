@@ -108,6 +108,47 @@ describe("Usage limits: one slim row per account (#4445)", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  it("every row shares the same two fixed columns and the same height: both windows, the week alone, a failed read, figures kept after a failure (#5987)", () => {
+    const page = view([
+      account("both", open(10), open(20)),
+      account("weekonly", CLOSED, open(57)),
+      account("broken", CLOSED, CLOSED, { state: "error", ok: false, failure: { kind: "http", status: 429 } }),
+      account("kept", open(12), open(41), { error: "Could not reach Claude: network error", failure: { kind: "network" }, staleSince: "2026-11-16T14:40:00Z" }),
+    ]);
+    const rows = [...page.querySelectorAll("[data-plan-row]")];
+    expect(rows).toHaveLength(4);
+    // one grid for every row: the name, then two columns of the same width; a narrow card stacks the name over them
+    const grids = new Set(rows.map((row) => row.className));
+    expect(grids.size).toBe(1);
+    const grid = [...grids][0]!;
+    expect(grid).toContain("@[520px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]");
+    expect(grid).toContain("@[520px]:min-h-[62px]");
+    expect(grid).toContain("grid-rows-[auto_46px]");
+    // each window always in its own column, whatever the row holds
+    for (const row of rows) {
+      for (const cell of row.querySelectorAll("[data-plan-col]")) {
+        const kind = cell.querySelector("[data-plan-window-kind]")!.getAttribute("data-plan-window-kind");
+        expect(cell.getAttribute("data-plan-col")).toBe(kind === "weekly" ? "2" : "1");
+        expect(cell.className).toContain(kind === "weekly" ? "@[520px]:col-start-3" : "@[520px]:col-start-2");
+        // label and percent on one line over the bar, the reset time under it
+        const parts = [...cell.querySelector("[data-limit-meter]")!.children];
+        expect(parts[0]!.hasAttribute("data-limit-figure")).toBe(true);
+        expect(parts[1]!.getAttribute("role")).toBe("meter");
+        expect(parts[2]!.hasAttribute("data-limit-footer")).toBe(true);
+      }
+    }
+    const cells = (id: string) => page.querySelectorAll(`[data-plan-row="${id}"] [data-plan-col]`).length;
+    expect([cells("both"), cells("weekonly"), cells("broken"), cells("kept")]).toEqual([2, 1, 0, 2]);
+    // a reason never adds a line to the row: it follows the plan on the grey line under the name
+    for (const id of ["broken", "kept"]) {
+      const reason = page.querySelector(`[data-plan-row="${id}"] [data-plan-detail] [data-plan-reason]`);
+      expect(reason, id).not.toBeNull();
+      expect(reason!.closest("[data-plan-col]"), id).toBeNull();
+    }
+    expect(page.querySelector('[data-plan-row="kept"] [data-plan-state="stale"]')?.textContent).toContain("network error");
+    expect(page.querySelector('[data-plan-row="both"] [data-plan-reason]')).toBeNull();
+  });
+
   it("in French: the short window in hours, Semaine, the percent used and the renewal", () => {
     setLocale("fr");
     const page = view([account("perso", open(27, "2026-11-16T17:00:00Z", 5), open(40))]);

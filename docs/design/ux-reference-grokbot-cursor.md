@@ -1125,6 +1125,30 @@ puis trois groupes, chacun un petit titre gris au-dessus d'une seule carte :
   précédent).
 - Sagax garde en plus un groupe Détail : l'historique des limites et les traces par job.
 
+**Mise à jour (#5987, le propriétaire, 2026-11-30), qui remplace ce qui précède là où
+les deux diffèrent.**
+
+- Limites d'utilisation : chaque rangée est une grille de trois colonnes (`LimitRow`) :
+  le nom et sa ligne grise, puis deux colonnes fixes de même largeur, la fenêtre courte
+  et la semaine, alignées d'une rangée à l'autre. Une fenêtre absente laisse sa colonne
+  vide en place. Dans chaque colonne : le libellé et le pourcentage sur une ligne, la
+  barre de 4 px, la remise à zéro dessous. Toutes les rangées ont la même hauteur (62) ;
+  la raison d'une lecture échouée suit le forfait sur la ligne grise sous le nom, avec
+  son bouton Réessayer, et n'ajoute jamais de ligne. Carte étroite (téléphone, menu) :
+  le nom sur sa ligne, les deux colonnes côte à côte dessous.
+- Utilisation de tes bots : le grand chiffre en 26/32 graisse 500 ; dessous, en gris
+  13/18, la période (« Ce mois-ci · 1 nov. au 30 nov. 2026 ») ; puis une phrase avec le
+  reste (les tours, la tendance) ; les onglets en pilule à droite (Par source, Par bot,
+  Par modèle) ; une seule barre de parts mince (6 px, rayon plein) ; la légende en
+  colonnes égales (trois, deux quand la carte est étroite), chaque entrée un carré de
+  couleur et son nom, puis les chiffres dessous (coût, part, tours) ; puis le graphique
+  de la période en aire (`UsageChartCard`, `shape="area"`) sur la même grille légère,
+  avec une étiquette de jour à intervalles réguliers.
+- Réglages > Fournisseurs n'affiche plus « Ce qui sert quoi » ni la carte Modèles.
+  « Modèles et taille du contexte » est une rangée d'Avancé ; les défauts des nouveaux
+  bots ouvrent cette page ; « Titres de conversation générés » est un interrupteur de
+  Général > Avancé > Fonctions expérimentales.
+
 iPhone (à suivre, pas encore fait) : les mêmes trois groupes et le même ordre ; le
 grand pourcentage, la barre et la ligne de remise pour chaque limite ; le contrôle
 segmenté sous le grand chiffre quand la largeur manque ; la légende en deux colonnes ;

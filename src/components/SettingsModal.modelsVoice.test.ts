@@ -130,13 +130,19 @@ describe("Settings > Models and voice", () => {
     expect(cardsMatching("cloud coding")).toContain("connections.cloudAgents");
   });
 
-  it("is the Models and Voice cards of Providers (#4457), between Accounts and Advanced: no Integrations, no Models and accounts", async () => {
+  it("is the Voice card of Providers between Accounts and Advanced; the Models card and What serves what are hidden (#5987): no Integrations, no Models and accounts", async () => {
     const { SECTIONS } = await import("./SettingsModal");
     expect(SECTIONS.map((entry) => entry.id)).not.toContain("connections");
     const html = await page("providers");
-    // Accounts, Models (Defaults for new bots, Models and context size ▸), Voice (who speaks, Live calls ▸), then Advanced
-    expect(html).toMatch(/data-settings-card="providers\.list"[\s\S]*data-settings-card="providers\.models"[\s\S]*data-voice-providers="person"[\s\S]*data-settings-card="providers\.advanced"/);
+    // Accounts, Voice (who speaks, Live calls ▸), then Advanced, which holds Models and context size ▸
+    expect(html).toMatch(/data-settings-card="providers\.list"[\s\S]*data-voice-providers="person"[\s\S]*data-settings-card="providers\.advanced"[\s\S]*data-settings-card="providers\.models"/);
     expect(part(html, 'data-settings-card="providers.models"')).toContain(">Models and context size</span>");
+    // #5987 (the owner, 2026-11-30): neither block is drawn on the page
+    expect(html).not.toContain('data-settings-card="providers.serves"');
+    expect(html).not.toContain("What serves what");
+    expect(html).not.toContain(">Models</h3>");
+    expect(html).not.toContain('data-settings-row="models.newBotDefaults"');
+    expect(html).not.toContain('data-experimental-feature="llmThreadTitles"');
     expect(html).toContain('data-settings-card="providers.voice"');
     expect(html).toContain(">Live calls</span>");
     // Other services sit under Advanced

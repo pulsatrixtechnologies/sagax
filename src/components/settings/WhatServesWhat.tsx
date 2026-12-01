@@ -2,6 +2,8 @@
 // which credential form serves each aspect, in the order Sagax tries them,
 // with the live state. Reads GET /api/me/credential-serves (resolver
 // verdicts only; never a second probe, never a secret).
+// #5987 (the owner, 2026-11-30: "Hide this"): no page draws it for now;
+// the component and its route stay.
 import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";

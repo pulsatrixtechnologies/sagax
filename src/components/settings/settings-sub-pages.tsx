@@ -23,6 +23,7 @@ import { subPageShown } from "./sub-page-entry";
 import { PeopleToolAccessSettings } from "../ToolAccessSettings";
 import { AboutPage } from "./AppPage";
 import { BotHotkeysRows, FloatingHotkeyRow } from "./AppearanceSettings";
+import { NewBotDefaultsRow } from "./BotModelsSettings";
 import { MyApprovalRules } from "./MyApprovalRules";
 import { MyToolGrants } from "./MyToolGrants";
 import { OsPermissionsSection } from "./OsPermissions";
@@ -72,6 +73,12 @@ const SUB_PAGE_CONTENT: Record<SettingsSubPageId, { render: (scope: SettingsPage
   "providers.models": {
     render: (scope) => (
       <div className="flex min-w-0 flex-col gap-6">
+        {/* #5987: the defaults for new bots, from the hidden Models card of Providers */}
+        <div data-settings-card="providers.newBotDefaults">
+          <SettingsGroup groupId="providersNewBotDefaults">
+            <NewBotDefaultsRow />
+          </SettingsGroup>
+        </div>
         <EnginesSettings />
         {/* Decision model (2026-10-14): a group of Models, shown while its experiment is on. */}
         {scope.allowed("decisionModel") && <DecisionModelSettings />}

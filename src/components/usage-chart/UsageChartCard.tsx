@@ -4,7 +4,9 @@
 // grouping menu), then a rounded card: the period with arrows, the total in
 // a big figure, a stacked daily histogram (wide bars, rounded tops, a faint
 // grid, three x labels) and a legend of tiles (a color bar, a name, a big
-// share) or of dots. Theme tokens only; the series colors are the validated
+// share) or of dots. `shape="area"` draws the same days as one filled area
+// per series under a line, on the same grid, with a label every few days
+// (Settings > Usage, #5987). Theme tokens only; the series colors are the validated
 // categorical steps (`.usage-chart` in styles.css). It draws what it is
 // given: the caller groups, folds the rest into "Others" and formats.
 import { useState, type ReactNode } from "react";
@@ -55,6 +57,34 @@ export function niceMax(max: number): number {
   const power = 10 ** Math.floor(Math.log10(max));
   for (const step of [1, 2, 4, 8, 10]) if (max <= step * power) return step * power;
   return 10 * power;
+}
+
+/** The area chart's x labels: about `count` days, evenly spaced, the first
+ * and the last day always; each with its day's index. A narrow chart shows
+ * one in two. */
+export function spacedLabels(days: readonly ChartDay[], count = 5): Array<{ index: number; label: string }> {
+  if (days.length === 0) return [];
+  const last = days.length - 1;
+  const steps = Math.max(1, Math.min(count - 1, last));
+  const picked = new Set<number>();
+  for (let step = 0; step <= steps; step += 1) picked.add(Math.round((last * step) / steps));
+  return [...picked].sort((a, b) => a - b).map((index) => ({ index, label: days[index]!.label }));
+}
+
+/** The area chart's shapes, one per series, stacked: `line` the series' top
+ * edge and `area` the band under it, in a box `days` wide and 100 high (a
+ * day's point sits at the middle of its slot). */
+export function areaPaths(series: readonly ChartSeries[], days: number, max: number): Array<{ id: string; color: string; line: string; area: string }> {
+  if (days === 0) return [];
+  const base = Array.from({ length: days }, () => 0);
+  const y = (value: number) => (100 - (Math.max(0, value) / (max || 1)) * 100).toFixed(2);
+  return series.map((one) => {
+    const lower = base.slice();
+    for (let index = 0; index < days; index += 1) base[index] = lower[index]! + Math.max(0, one.values[index] ?? 0);
+    const top = base.map((value, index) => `${index + 0.5},${y(value)}`);
+    const bottom = lower.map((value, index) => `${index + 0.5},${y(value)}`).reverse();
+    return { id: one.id, color: one.color, line: `M${top.join("L")}`, area: `M${top.join("L")}L${bottom.join("L")}Z` };
+  });
 }
 
 /** The x labels: first, middle, last (a single one when there is one day). */
@@ -142,6 +172,8 @@ export interface UsageChartCardProps {
   /** "none": the caller draws its own legend (Settings > Usage, #4095). */
   legend?: "tiles" | "dots" | "none";
   chartLabel: string;
+  /** "area": a filled area under a line instead of the bars, with a label every few days (#5987). */
+  shape?: "bars" | "area";
   /** One color for every bar (a single series, no legend). */
   empty?: ReactNode;
   className?: string;
@@ -153,7 +185,7 @@ export interface UsageChartCardProps {
 
 const GRID_LINES = 5;
 
-export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, days, series, formatValue, formatAxis, legend = "tiles", chartLabel, empty, className, controls, children }: UsageChartCardProps) {
+export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, days, series, formatValue, formatAxis, legend = "tiles", chartLabel, shape = "bars", empty, className, controls, children }: UsageChartCardProps) {
   const [hover, setHover] = useState<number | null>(null);
   const totals = days.map((_, index) => series.reduce((sum, one) => sum + (one.values[index] ?? 0), 0));
   const max = niceMax(Math.max(0, ...totals));
@@ -161,6 +193,7 @@ export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, 
   const ticks = Array.from({ length: GRID_LINES }, (_, index) => (max * (GRID_LINES - 1 - index)) / (GRID_LINES - 1));
   const nothing = totals.every((value) => value <= 0);
   const labels = axisLabels(days);
+  const area = shape === "area";
 
   const tooltip = hover === null ? null : (
     <div
@@ -208,13 +241,28 @@ export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, 
           <div aria-hidden="true" className="flex h-[176px] w-10 shrink-0 flex-col justify-between text-right text-[11px] leading-3 tabular-nums text-ink-tertiary">
             {ticks.map((tick, index) => <span key={index} className={index === 0 ? "-mt-1" : index === GRID_LINES - 1 ? "-mb-1" : ""}>{tick === 0 ? "0" : axis(tick)}</span>)}
           </div>
-          <div className="relative min-w-0 flex-1">
+          <div className={cn("relative min-w-0 flex-1", area && "@container")}>
             {tooltip}
             <div role="img" aria-label={chartLabel} data-usage-chart-plot="" className="relative h-[176px]" onMouseLeave={() => setHover(null)}>
               <div aria-hidden="true" className="absolute inset-0 flex flex-col justify-between">
                 {ticks.map((_, index) => <span key={index} className="block h-px w-full bg-hairline opacity-60" />)}
               </div>
-              <div className="absolute inset-0 flex items-end gap-[3px]">
+              {area && (
+                <svg aria-hidden="true" data-usage-chart-area="" viewBox={`0 0 ${Math.max(1, days.length)} 100`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+                  {areaPaths(series, days.length, max).map((path) => (
+                    <g key={path.id} data-usage-chart-segment={path.id}>
+                      <path d={path.area} fill={path.color} fillOpacity={0.16} />
+                      <path d={path.line} fill="none" stroke={path.color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                    </g>
+                  ))}
+                </svg>
+              )}
+              {area && hover !== null && (
+                <span aria-hidden="true" data-usage-chart-cursor="" className="pointer-events-none absolute inset-y-0 w-px bg-ink-tertiary/60" style={{ left: `${((hover + 0.5) / Math.max(1, days.length)) * 100}%` }}>
+                  <span className="absolute left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card" style={{ top: `${100 - ((totals[hover] ?? 0) / max) * 100}%`, backgroundColor: series[series.length - 1]?.color }} />
+                </span>
+              )}
+              <div className={cn("absolute inset-0 flex items-end", !area && "gap-[3px]")}>
                 {days.map((day, index) => {
                   const parts = series.map((one) => ({ one, value: one.values[index] ?? 0 })).filter((part) => part.value > 0);
                   const top = parts.length - 1;
@@ -229,7 +277,7 @@ export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, 
                       onBlur={() => setHover(null)}
                       className="flex h-full min-w-0 flex-1 items-end justify-center outline-none focus-visible:bg-hover"
                     >
-                      <div className="flex w-full max-w-[56px] flex-col-reverse gap-[2px]" style={{ height: `${((totals[index] ?? 0) / max) * 100}%` }}>
+                      {!area && <div className="flex w-full max-w-[56px] flex-col-reverse gap-[2px]" style={{ height: `${((totals[index] ?? 0) / max) * 100}%` }}>
                         {parts.map((part, position) => (
                           <span
                             key={part.one.id}
@@ -238,15 +286,29 @@ export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, 
                             style={{ flexGrow: part.value / (totals[index] || 1), flexBasis: 0, backgroundColor: part.one.color }}
                           />
                         ))}
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
               </div>
             </div>
-            <div aria-hidden="true" className="mt-2 flex justify-between text-[11px] leading-3 text-ink-tertiary">
-              {labels.map((label, index) => <span key={index}>{label}</span>)}
-            </div>
+            {area ? (
+              <div aria-hidden="true" data-usage-chart-days="" className="relative mt-2 h-3 text-[11px] leading-3 text-ink-tertiary">
+                {spacedLabels(days).map(({ index, label }, position, all) => (
+                  <span
+                    key={index}
+                    className={cn("absolute top-0 whitespace-nowrap", all.length === 5 && position % 2 === 1 && "hidden @[420px]:inline", position === 0 ? "left-0" : position === all.length - 1 ? "right-0" : "-translate-x-1/2")}
+                    style={position === 0 || position === all.length - 1 ? undefined : { left: `${((index + 0.5) / days.length) * 100}%` }}
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div aria-hidden="true" className="mt-2 flex justify-between text-[11px] leading-3 text-ink-tertiary">
+                {labels.map((label, index) => <span key={index}>{label}</span>)}
+              </div>
+            )}
           </div>
         </div>
       )}

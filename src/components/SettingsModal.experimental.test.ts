@@ -104,12 +104,11 @@ describe("Settings > Developer > Experimental", () => {
     expect(html).toContain('data-settings-group="experimental"');
     expect(html).toContain("Experimental features");
     // skill authoring on; browser on Computer (#2080 L3); two served switches off; no Decision model (#2093)
-    expect(html).toContain("· 1 of 3 on");
-    for (const feature of ["skillAuthoring", "dataWindow", "meetingNotetaker"]) {
+    // #5987: Generated conversation titles is a switch here again (the Models card of Providers is hidden)
+    expect(html).toContain("· 1 of 4 on");
+    for (const feature of ["skillAuthoring", "dataWindow", "meetingNotetaker", "llmThreadTitles"]) {
       expect(html, feature).toContain(`data-experimental-feature="${feature}"`);
     }
-    // #4457: Generated conversation titles is a row of Providers > Models
-    expect(html).not.toContain('data-experimental-feature="llmThreadTitles"');
     // #2729: Experimental is a card of Developer itself, no link back to Developer
     expect(html).not.toContain('data-experimental-feature="devPods"');
     expect(html).not.toContain('data-developer-link=""');
@@ -141,12 +140,18 @@ describe("Settings > Developer > Experimental", () => {
     await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalled());
   });
 
-  it("gives generated conversation titles a switch: no more hand edit of config.json (2026-10-26), on Providers > Models (#4457)", async () => {
-    fixture.section = "providers";
+  it("gives generated conversation titles a switch: no more hand edit of config.json (2026-10-26), in General > Advanced > Experimental features (#5987)", async () => {
+    fixture.section = "developer";
     fixture.features = { llmThreadTitles: false };
     fixture.api.mockResolvedValue({ features: {} });
     const html = await render();
-    expect(html).toMatch(/data-settings-card="providers\.models"[\s\S]*data-experimental-feature="llmThreadTitles"/);
+    expect(html).toMatch(/data-settings-card="experimental\.features"[\s\S]*data-experimental-feature="llmThreadTitles"/);
+    expect(html).toContain("Generated conversation titles");
+    // a server that does not serve it draws no switch
+    fixture.features = {};
+    expect(await render()).not.toContain('data-experimental-feature="llmThreadTitles"');
+    fixture.features = { llmThreadTitles: false };
+    await render();
     expect(html).not.toMatch(/[–—]/);
     switchNamed("Turn on generated conversation titles")!.onClick!({} as never);
     expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { llmThreadTitles: true } }) });

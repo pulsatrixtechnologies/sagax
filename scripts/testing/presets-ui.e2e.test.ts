@@ -9,7 +9,7 @@ import { runControlOmb } from "../control-omb.ts";
 import { request } from "../mcp-server.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { chooseStartFromJs, NEW_BOT_ROOT_JS, openNewBotDialog, openTemplatesCatalog, START_FROM, startFromGroupsJs } from "./compose-flow.ts";
-import { openAccountMenu, clickAccessible, openSettingsPageJs } from "./ui-click.ts";
+import { openAccountMenu, clickAccessible, openSettingsSubPageJs } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -65,11 +65,12 @@ describe("Preset bots in the real renderer", () => {
     // Settings > Providers > Defaults for new bots > Share as preset…: counts
     // from the server, then Save file. The card left the Models page for
     // Developer on 2026-11-08 (ModelsDeveloperCards, EnginesSettings.tsx), and
-    // it is a row of Providers > Models since #4457 (NewBotDefaultsRow).
+    // it was a row of Providers > Models from #4457 (NewBotDefaultsRow), and
+    // #5987 hid that card: it opens the "Models and context size" page.
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "You"');
     await openAccountMenu({ click, snapshot });
     await click("Settings");
-    await expect.poll(() => evaluate(openSettingsPageJs("Providers")), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => evaluate(openSettingsSubPageJs("Providers", "providers.models")), { timeout: 10_000 }).toBe(true);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Share as preset…");
     // The Providers page paints in steps: a click that lands while it still
     // lays out opens nothing, so click again until the share dialog shows.

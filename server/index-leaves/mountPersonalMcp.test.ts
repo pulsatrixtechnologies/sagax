@@ -16,20 +16,20 @@ const remote = (url: string, extra: Partial<PersonalMcpServer> = {}): PersonalMc
   ({ kind: "remote", type: "http", url, auth: "none", enabled: true, addedAt: now, ...extra }) as PersonalMcpServer;
 
 /** One shared bot; each person has their own servers and GitHub connection. */
-function host(people: Record<string, { servers: Record<string, PersonalMcpServer>; github?: GithubConnection }>) {
+function host(people: Record<string, { servers: Record<string, PersonalMcpServer>; github?: GithubConnection }>, refusal?: (url: string, principal?: string) => Promise<boolean>) {
   return {
     IDENTITY: { kind: "perspicax" },
     personConnections: { servers: (person: string) => people[person]?.servers ?? {} },
     personGithub: (person: string) => people[person]?.github,
     orgCapabilities: { claimedNames: () => new Set<string>() },
     userSandbox: {},
-    personalHostRefusalCached: async () => false,
+    personalHostRefusalCached: async (url: string, principal?: string) => (refusal ? await refusal(url, principal) : false),
   };
 }
 
-async function mount(people: Parameters<typeof host>[0], principal: string) {
+async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: (url: string, principal?: string) => Promise<boolean>) {
   const integrations: { custom?: Record<string, any> } = {};
-  const result = await createMountPersonalMcp(() => host(people))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal });
+  const result = await createMountPersonalMcp(() => host(people, refusal))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal });
   return { custom: integrations.custom ?? {}, withheld: (result?.githubWithheld ?? []) as string[] };
 }
 
@@ -198,5 +198,32 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
     // shared deadline: three 30 ms waits in parallel finish near 30 ms, not 90
     expect(elapsed).toBeLessThan(200);
     expect(Object.keys(integrations.custom ?? {}).sort()).toEqual(["a", "b", "c"]);
+  });
+});
+
+// A personal server inside one person's Tailscale network: its address is
+// private to that person, so the mount asks the address check about the turn's
+// person and never about the server as a whole. Example names only.
+const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
+
+describe("a personal server on the turn's person's tailnet mounts for that person only", () => {
+  const people = { a: { servers: { lab: remote(TAILNET_URL) } }, b: { servers: { lab: remote(TAILNET_URL) } } };
+
+  it("asks the address check with the turn's person, not with the address alone", async () => {
+    const asked: Array<[string, string | undefined]> = [];
+    // the person whose own network answers: a mounts, b does not
+    const refusal = async (url: string, principal?: string) => { asked.push([url, principal]); return principal !== "a"; };
+    expect((await mount(people, "a", refusal)).custom.lab).toMatchObject({ url: TAILNET_URL });
+    expect((await mount(people, "b", refusal)).custom.lab).toBeUndefined();
+    expect(asked).toEqual([[TAILNET_URL, "a"], [TAILNET_URL, "b"]]);
+  });
+
+  it("keeps a public address mounted for both, so only the tailnet answers differ", async () => {
+    const both = { a: { servers: { docs: remote("https://docs.example.com/mcp") } }, b: { servers: { docs: remote("https://docs.example.com/mcp") } } };
+    const asked: Array<[string, string | undefined]> = [];
+    const refusal = async (url: string, principal?: string) => { asked.push([url, principal]); return false; };
+    expect((await mount(both, "a", refusal)).custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect((await mount(both, "b", refusal)).custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(asked.map(([url]) => url)).toEqual(["https://docs.example.com/mcp", "https://docs.example.com/mcp"]);
   });
 });

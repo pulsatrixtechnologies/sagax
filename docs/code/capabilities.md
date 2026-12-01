@@ -746,9 +746,25 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token
-  or GitHub. A remote one must resolve to a public address (checked at add
-  and, cached, at mount; `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or
-  a test only). A command runs in the person's server environment through
+  or GitHub. A remote one must resolve to a public address, or live on that
+  person's own Tailscale network: a MagicDNS `*.ts.net` name or an address in
+  `100.64.0.0/10` / `fd7a:115c:a1e0::/48`, over `http://` as much as `https://`
+  there and nowhere else, and only while that person's own node is on that
+  network. One rule, `server/people/personal-mcp-path.ts` (names and ranges, no
+  DNS), answered per person by `server/people/personal-tailnet.ts`, which reads
+  that principal's own sealed tailnet store (`server/bots/bot-tailscale.ts`) and
+  never wakes their computer: another person's network is never an answer, and
+  every other private range stays refused. Saving and mounting are two answers
+  of that one rule: a mount also needs a path into that network (`dialable`,
+  `host.tailnetRouteReady`), because the engine connects from this host and
+  cannot dial a tailnet address on its own; without the path the address is
+  saved and stays out of the turns with its own reason, never mounted onto an
+  address nobody can reach. Checked at add and, cached per person
+  (`personalHostCheckKey`, so the capabilities list reads the same answer), at
+  mount; `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
+  person's own listing says `tailnet: true`, and My connections names that path
+  once, on the row of the server that takes it. A command runs in the person's
+  server environment through
   `sagax-stdio` (`server/sandbox/sandbox-stdio-mcp.ts`, sandboxd's signed stdio
   stream), never on the host; without server environments it is refused.
 - A server-wide MCP command is never added (403 `org_host_command`) nor

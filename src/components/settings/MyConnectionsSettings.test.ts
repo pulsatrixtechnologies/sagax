@@ -93,7 +93,7 @@ describe("Mes connexions", () => {
 
   it("lists a person's servers with where they run and what they need", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
-      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "needs_sign_in" },
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "needs_sign_in" },
       { name: "tools", kind: "stdio", command: "npx", args: ["-y", "x"], envKeys: ["API_KEY"], runsIn: "environment", enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(html).toContain('data-personal-server="notes"');
@@ -102,9 +102,27 @@ describe("Mes connexions", () => {
     expect(html).toContain("npx in your server environment");
   });
 
+  // A server that lives inside the person's own Tailscale network is reached
+  // through their own node: the row names that path once, next to its address.
+  // Example name only.
+  it("names the path a tailnet server takes, once", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html).toContain("workstation.example.ts.net");
+    expect(html.match(/on your Tailscale network/g)?.length).toBe(1);
+  });
+
+  it("names no path for a server on the public internet", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html).not.toContain("Tailscale network");
+  });
+
   it("the person manages them with no admin, even when an older server still sends managedByAdmin", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, managedByAdmin: true, github: { state: "connected", deviceFlow: true, login: "octo", via: "device", connectedAt: 1 }, servers: [
-      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "connected" },
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "connected" },
     ] } as never }));
     expect(html).not.toContain("administrator");
     expect(html).toContain('data-personal-server="notes"');

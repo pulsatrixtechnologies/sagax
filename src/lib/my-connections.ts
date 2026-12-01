@@ -23,8 +23,11 @@ export function githubUnreadable(status: GithubStatus): boolean {
 
 export type PersonalAuthState = "connected" | "ready" | "needs_sign_in" | "needs_github" | "needs_token" | "expired" | "error" | "no_environment";
 
+// `tailnet`: the server's address is on a Tailscale network, so the person's
+// bots reach it through their own node and nobody else's (the server answers
+// this, per person; the row says which path the server takes).
 export type PersonalServer =
-  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
+  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState };
 
 export interface MyConnections {

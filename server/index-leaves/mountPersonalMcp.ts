@@ -52,9 +52,10 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     if (server.kind !== "remote") continue;
     let headers = check.headers;
-    // Checked again at each mount (cached): a name that now resolves to a
-    // private address is not handed to the engine on this host.
-    if (await host.personalHostRefusalCached(server.url)) continue;
+    // Checked again at each mount (cached, and per person): a name that now
+    // resolves to a private address is not handed to the engine on this host,
+    // and a tailnet address is handed over only for the person it belongs to.
+    if (await host.personalHostRefusalCached(server.url, principalId)) continue;
     if (server.auth === "oauth") {
       const manager = host.personOAuth(principalId);
       const spec = { [name]: host.personalRemoteSpec(server) };

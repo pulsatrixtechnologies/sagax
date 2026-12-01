@@ -94,6 +94,8 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
               <span className={PLUGINS.rowName}>{server.name}</span>
               <span className={PLUGINS.rowSub}>
                 {server.kind === "remote" ? server.domain : t("myConnections.servers.runsInEnvironment", { command: server.command })}
+                {/* which path a tailnet server takes, named once, next to its address */}
+                {server.kind === "remote" && server.tailnet && <>{" · "}{t("myConnections.servers.onTailnet")}</>}
                 {/* "connected" is the status on the right already */}
                 {server.authState !== "connected" && <>{" · "}{stateLabel(server)}</>}
               </span>

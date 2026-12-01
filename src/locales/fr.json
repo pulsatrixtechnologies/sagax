@@ -16597,5 +16597,6 @@
   "chat.turnCause.noReason": "Ce tour s'est terminé sans réponse et son moteur n'a donné aucune raison. Renvoie ton message.",
   "chat.turnCause.engineToken": "Ce tour s'est terminé sans réponse (le moteur s'est arrêté avec « {token} »). Renvoie ton message.",
   "chat.turnCause.stopped": "Ce tour a été arrêté (Stop) avant de répondre.",
-  "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt."
+  "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt.",
+  "myConnections.servers.onTailnet": "sur ton réseau Tailscale"
 }

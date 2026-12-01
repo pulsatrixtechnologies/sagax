@@ -6,6 +6,7 @@ import { builtinRuntimeMissing } from "../capabilities/builtin-plugin-mounts.ts"
 import { BUILTIN_PLUGINS, builtinPluginEnabled } from "../../shared/builtin-plugins.ts";
 import { skillsLibraryEnabled, customMcpServers } from "../config.ts";
 import { parseStoredMcpServer, reservedMcpServerName, isRemoteMcpServer } from "../mcp/mcp-registry.ts";
+import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
 import { guarded as orgFlowGuarded } from "../org/org-flow-plugins.ts";
 import { skillDiscoveryAvailable } from "../skills/skill-discovery.ts";
 import { installedPluginDir } from "../plugins/product-skills.ts";
@@ -66,7 +67,7 @@ async function botCapabilitiesAs(
       servers,
       github: host.personGithub(principal),
       hasEnvironment: Boolean(host.userSandbox),
-      hostRefused: (url) => host.personalHostChecks.get(url)?.refused,
+      hostRefused: (url) => host.personalHostChecks.get(personalHostCheckKey(principal, url))?.refused,
       signedIn: (name, server) => server.kind === "remote" && host.personOAuth(principal).status(name, host.personalRemoteSpec(server))?.auth === "connected"
     };
   }
@@ -109,7 +110,7 @@ async function botCapabilitiesAs(
       runtimeMissing: !organization && builtinRuntimeMissing(plugin),
     })),
     ...(products ? { products } : {}),
-    pluginHostRefused: (url) => host.personalHostChecks.get(url)?.refused,
+    pluginHostRefused: (url) => host.personalHostChecks.get(personalHostCheckKey(null, url))?.refused,
     workspacePlugins: host.pluginMarketplaces.installed().map((plugin) => ({
       key: plugin.key, name: plugin.name, marketplace: plugin.marketplace, servers: plugin.servers, skills: plugin.skills,
       ...(plugin.version ? { version: plugin.version } : {}),

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LOCAL_REFRESH_FRESH_MS, localModelRows, localRowUnavailable, refreshLocalModelsOnOpen, resetLocalRefreshCache, runsLoopbackModels } from "./local-models";
-import { localModelLabels, localModelUnavailable, withServerHints } from "../../shared/local-model-engines";
+import { localModelLabels, localModelModalities, localModelUnavailable, withServerHints } from "../../shared/local-model-engines";
 
 const rows = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
@@ -108,6 +108,29 @@ describe("server hint on duplicate names", () => {
       { id: "b", label: "Ornith-1.5-122B", server: ":9000" },
       { id: "c", label: "Solo" },
     ]);
+  });
+});
+
+describe("what a server's model says it can hold in a chat (#5929)", () => {
+  it("reads the media a row names, under either spelling", () => {
+    expect(localModelModalities({ id: "demo-fast", supported_input_modalities: ["text"], supported_output_modalities: ["text"] })).toEqual({ chat: true, images: false });
+    expect(localModelModalities({ id: "demo-vision", supported_input_modalities: ["text", "image"] })).toEqual({ chat: true, images: true });
+    expect(localModelModalities({ id: "demo-vision", architecture: { input_modalities: ["TEXT", "Image"] } })).toEqual({ chat: true, images: true });
+    // a flat capabilities list, the way Ollama writes it
+    expect(localModelModalities({ id: "demo-vision", capabilities: ["completion", "vision"] })).toEqual({ chat: true, images: true });
+  });
+
+  it("refuses a chat with the model that paints and the model that speaks", () => {
+    expect(localModelModalities({ id: "demo-paint", supported_output_modalities: ["image"] })).toEqual({ chat: false, images: false });
+    expect(localModelModalities({ id: "demo-voice", supported_output_modalities: ["audio"] })).toEqual({ chat: false, images: false });
+    expect(localModelModalities({ id: "demo-captions", supported_input_modalities: ["image"] })).toEqual({ chat: false, images: true });
+  });
+
+  it("says nothing when the server says nothing, so the row stays as it was", () => {
+    expect(localModelModalities({ id: "demo-fast" })).toBeNull();
+    expect(localModelModalities({ id: "demo-fast", supported_input_modalities: [], supported_output_modalities: [] })).toBeNull();
+    // the dotted uses of #5742 are not media: they stay with the capability filter
+    expect(localModelModalities({ id: "demo-fast", capabilities: ["chat.completions"] })).toBeNull();
   });
 });
 

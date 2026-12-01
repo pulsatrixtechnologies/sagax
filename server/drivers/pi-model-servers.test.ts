@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  MODEL_SERVER_DEFAULT_CONTEXT,
   modelServerAccess,
   modelServerEffort,
   modelServerKeyEnv,
@@ -13,6 +14,7 @@ import {
   parseModelServers,
   piProviderEntry,
   writePiModelServers,
+  type PiModelServer,
 } from "./pi-model-servers.ts";
 
 const ANSWER = {
@@ -134,6 +136,24 @@ describe("catalog", () => {
     expect(rows[1]!.effortLevels).toBeUndefined();
     expect(rows[2]!.effortLevels).toEqual([]);
     expect(modelServerEffort({ id: "m", label: "m", contextWindow: 1, maxTokens: 1, reasoning: true, input: ["text"], thinkingLevelMap: { high: "h", off: null } })).toEqual({ effortLevels: ["high"] });
+  });
+
+  it("shows no size for a model nobody sized, and still gives pi one (#5929)", () => {
+    const unsized: PiModelServer = {
+      instanceId: "sx-0123456789",
+      name: "Demo server",
+      url: "http://127.0.0.1:8000/v1",
+      protocol: "openai",
+      scope: "personal",
+      provider: "px-own-sx-0123456789",
+      keyEnv: "SAGAX_PI_KEY_OWN_SX_0123456789",
+      models: [{ id: "demo-mini", label: "Demo Mini", maxTokens: 16_384, reasoning: true, input: ["text"] }],
+    };
+    // the menu row carries no invented number
+    expect(modelServerOptions([unsized])[0]!.contextWindow).toBeUndefined();
+    // pi manages its context with a size, so the contract's default goes in the file
+    const entry = piProviderEntry(unsized).models as Array<Record<string, unknown>>;
+    expect(entry[0]!.contextWindow).toBe(MODEL_SERVER_DEFAULT_CONTEXT);
   });
 
   it("overlays only pi engines and replaces an earlier overlay", () => {

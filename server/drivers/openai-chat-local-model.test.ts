@@ -14,8 +14,15 @@ import { GrokDriver } from "./grok.ts";
 import { MAX_STOP_SEQUENCES } from "./openai-chat-completion.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
-interface ChatRequest { stream?: boolean; stop?: unknown; messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }
+interface ChatRequest {
+  stream?: boolean;
+  stop?: unknown;
+  model?: string;
+  priority?: unknown;
+  messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }>;
+}
 type Script = (body: ChatRequest, response: ServerResponse, round: number) => void;
+interface CapturedRequest { body: ChatRequest; headers: Record<string, string | string[] | undefined> }
 
 const MCP_SCRIPT = `
 import { appendFileSync } from "node:fs";
@@ -53,12 +60,23 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) awai
 
 async function fixture(script: Script, driver: "local" | "hosted" = "local") {
   const directory = mkdtempSync(join(tmpdir(), "omb-chat-local-"));
+  const captured: CapturedRequest[] = [];
   const requests: ChatRequest[] = [];
   const server = createServer(async (request, response) => {
-    if (request.url === "/v1/models" || request.url === "/v1/language-models") { response.setHeader("content-type", "application/json"); response.end('{"data":[]}'); return; }
+    if (request.url === "/v1/models" || request.url === "/v1/language-models") {
+      response.setHeader("content-type", "application/json");
+      // Three chat models: catalog default is the first row (demo-fast).
+      response.end(JSON.stringify({ data: [
+        { id: "demo-fast", name: "Demo fast" },
+        { id: "demo-mid", name: "Demo mid" },
+        { id: "demo-large", name: "Demo large" },
+      ] }));
+      return;
+    }
     let data = "";
     for await (const part of request) data += part.toString();
     const body = JSON.parse(data) as ChatRequest;
+    captured.push({ body, headers: { ...request.headers } });
     requests.push(body);
     script(body, response, requests.length);
   });
@@ -69,10 +87,13 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
   const effectsFile = join(directory, "effects.ndjson");
   writeFileSync(helper, MCP_SCRIPT);
   const instance: ProviderInstance = await (driver === "hosted" ? GrokDriver : OpenAICompatDriver).create({
-    instanceId: randomUUID(), displayName: "Local fixture", enabled: true,
+    instanceId: randomUUID(), displayName: "Demo server", enabled: true,
     config: { url: `http://127.0.0.1:${address.port}/v1`, apiKeyEnv: "FIXTURE_CHAT_KEY" },
     environment: { FIXTURE_CHAT_KEY: "fixture-key" },
   });
+  // Wait for /models so catalog.default is demo-fast before a one-shot with no model.
+  await instance.startupModelRefresh?.catch(() => undefined);
+  if (instance.refreshModels) await instance.refreshModels().catch(() => undefined);
   const recorder = recordEvents(instance.adapter);
   const threadId = randomUUID();
   const integrations: SendTurnInput["integrations"] = { custom: { audit: { command: process.execPath, args: [helper, effectsFile], env: {} } } };
@@ -84,12 +105,12 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     await removeTempDir(directory);
   });
   return {
-    instance, requests, recorder, threadId,
+    requests, captured, recorder, threadId, instance,
     respond: (requestId: string, behavior: "allow" | "deny") => instance.adapter.respondToRequest(threadId, requestId, { behavior }),
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string }) : [],
     /** A background call (memory capture, skill review): streamed when it takes deltas. */
-    generate: (prompt: string, onDelta?: (delta: string) => void) =>
-      instance.generateText!(prompt, { model: "fixture-model", ...(onDelta ? { onDelta } : {}) }),
+    generate: (prompt: string, onDelta?: (delta: string) => void, model = "fixture-model") =>
+      instance.generateText!(prompt, { model, ...(onDelta ? { onDelta } : {}) }),
     start: (input: Partial<SendTurnInput> = {}) => {
       // #1982: Full MCP asks reach Sagax's gate. Driver unit tests have no
       // index.ts harness, so answer allow here the way the harness would.
@@ -440,5 +461,37 @@ describe("a local server that answers with a failure", () => {
     await f.start({ integrations: {} });
     await f.completed();
     expect(failureMessage(f.recorder.events)).toBe("xAI HTTP 502: upstream unreachable");
+  });
+});
+
+describe("a background call on a local server (#5928)", () => {
+  it("names the model the caller passed, not the server's first catalog row", async () => {
+    const f = await fixture((_body, response) => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ choices: [{ index: 0, message: { content: "ok" }, finish_reason: "stop" }] }));
+    });
+    expect(f.instance.models.default).toBe("demo-fast");
+    await expect(f.generate("review this", undefined, "demo-large")).resolves.toBe("ok");
+    expect(f.requests.at(-1)?.model).toBe("demo-large");
+  });
+
+  it("marks the one-shot as background so a local queue can serve interactive work first", async () => {
+    const f = await fixture((_body, response) => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ choices: [{ index: 0, message: { content: "ok" }, finish_reason: "stop" }] }));
+    });
+    await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
+    const last = f.captured.at(-1)!;
+    expect(last.body.priority).toBe("background");
+    expect(last.headers["x-gate-priority"]).toBe("background");
+  });
+
+  it("leaves an interactive turn unmarked", async () => {
+    const f = await fixture((_body, response) => say(response, "hi"));
+    await f.start({ integrations: {}, text: "hi", model: "demo-large" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    const turn = f.captured.find((entry) => entry.body.messages?.some((message) => message.role === "user"));
+    expect(turn?.body.priority).toBeUndefined();
+    expect(turn?.headers["x-gate-priority"]).toBeUndefined();
   });
 });

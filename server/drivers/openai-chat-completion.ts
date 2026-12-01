@@ -191,6 +191,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     maxTokens: number | undefined,
     apiKey: string,
     effort: EffortLevel | undefined,
+    background?: boolean,
   ): Promise<Completion> => {
     const idle = idleTimer();
     idle.reset();
@@ -198,6 +199,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       const activeSignal = signal ? AbortSignal.any([signal, idle.signal]) : idle.signal;
       const reasons = options.reasoningModel?.(model) === true;
       const level = reasons && !responsesRefused.reasoning.has(model) ? responsesEffort(effort) : undefined;
+      const localBackground = Boolean(background && options.localModel);
       const payload = JSON.stringify({
         model,
         input: responsesInput(messages),
@@ -207,13 +209,18 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         ...(reasons && !responsesRefused.include.has(model) ? { include: ["reasoning.encrypted_content"] } : {}),
         ...(level ? { reasoning: { effort: level } } : {}),
         ...(typeof maxTokens === "number" ? { max_output_tokens: maxTokens } : {}),
+        ...(localBackground ? { priority: "background" } : {}),
       });
       httpTrace("endpoint-/responses");
       httpTrace("request-sent");
       const response = await fetch(`${options.apiUrl}/responses`, {
         method: "POST",
         ...(messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
-        headers: { ...auth(apiKey), "content-type": "application/json" },
+        headers: {
+          ...auth(apiKey),
+          "content-type": "application/json",
+          ...(localBackground ? { "x-gate-priority": "background" } : {}),
+        },
         body: payload,
         signal: activeSignal,
       });
@@ -319,6 +326,9 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
+    /** One-shot helper on a local server: mark the request so a local queue
+     * can serve interactive turns first (#5928). */
+    background?: boolean,
   ): Promise<Completion> => {
     const streams = { assistant_text: new ChatSpecialTokenStream(textStops), reasoning_text: new ChatSpecialTokenStream() };
     /** Returns true once the reply reached a stop marker: the stream is read no further. */
@@ -327,7 +337,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       if (shown) onDelta?.(shown, kind);
       return streams[kind].stopped;
     } : undefined;
-    const completion = await completeRaw(messages, model, stream, signal, forward, tools, onUsage, maxTokens, apiKey, effort, conversationId);
+    const completion = await completeRaw(messages, model, stream, signal, forward, tools, onUsage, maxTokens, apiKey, effort, conversationId, background);
     if (onDelta) for (const kind of ["reasoning_text", "assistant_text"] as const) {
       const shown = streams[kind].finish();
       if (shown) onDelta(shown, kind);
@@ -348,12 +358,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
+    background?: boolean,
   ): Promise<Completion> => {
     if (options.responsesApi?.(model) && !responsesRefused.endpoint.has(model)) {
       httpTrace("try-/responses");
       for (let resend = 0; ; resend++) {
         try {
-          return await completeResponses(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort);
+          return await completeResponses(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort, background);
         } catch (error) {
           if (error instanceof ResponsesOptionError && resend < 2) {
             responsesRefused[error.option].add(model);
@@ -373,7 +384,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     } else {
       httpTrace("endpoint-/chat/completions");
     }
-    return completeChat(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort, conversationId);
+    return completeChat(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort, conversationId, background);
   };
 
   const completeChat = async (
@@ -388,6 +399,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
+    background?: boolean,
   ): Promise<Completion> => {
     // Idle timer that is renewed on every received chunk during streaming
     const timeoutController = new AbortController();
@@ -406,12 +418,14 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         ? AbortSignal.any([signal, timeoutController.signal])
         : timeoutController.signal;
 
+      const localBackground = Boolean(background && options.localModel);
       const payload = JSON.stringify({
         ...options.requestBody(model, messages, stream),
         ...(wireStops.length ? { stop: wireStops } : {}),
         ...options.chatEffortBody?.(model, effort),
         ...(tools.length ? { tools } : {}),
         ...(typeof maxTokens === "number" ? { max_tokens: maxTokens } : {}),
+        ...(localBackground ? { priority: "background" } : {}),
       });
       httpTrace("chat-request-sent");
       const response = options.chatRequest ? await options.chatRequest(payload, apiKey, activeSignal) : await fetch(`${options.apiUrl}/chat/completions`, {
@@ -421,6 +435,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
           ...auth(apiKey),
           "content-type": "application/json",
           ...(conversationId ? options.conversationHeaders?.(conversationId) : {}),
+          ...(localBackground ? { "x-gate-priority": "background" } : {}),
         },
         body: payload,
         signal: activeSignal,

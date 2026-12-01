@@ -46,6 +46,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { backgroundTextModel } from "../shared/model-selection.ts";
 import { helperModelAllowed } from "../shared/wire.ts";
 import type { ProviderAdapter, ProviderInstance, TextGenerationOptions } from "./contracts.ts";
 import type { UsageRow, UsageTrigger } from "./usage/usage-ledger.ts";
@@ -95,7 +96,10 @@ export type SideJobInstance = Pick<ProviderInstance, "instanceId" | "driverKind"
 export interface SideJobBot {
   id: string;
   name: string;
-  modelSelection: { instanceId: string };
+  /** The bot's engine and model. `model` is required for the own-engine
+   * path to name that model on a background call; absent keeps the
+   * driver's catalog default (tests that only name an instance). */
+  modelSelection: { instanceId: string; model?: string; fast?: { instanceId: string; model: string } };
   /** The bot's own switch (WireBot.helperModel): only absent or true lets
    * the helper model write for it. */
   helperModel?: boolean;
@@ -242,10 +246,26 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const unsigned = ownCall(job, own);
       const call = unsigned && deps.signIn ? deps.signIn(bot.id, own, unsigned) : unsigned;
       if (call) {
+        // Name the bot's own model (or its fast model on the same engine),
+        // never the server's first /models row (#5928).
+        const model = bot.modelSelection.model
+          ? backgroundTextModel({
+            instanceId: bot.modelSelection.instanceId,
+            model: bot.modelSelection.model,
+            ...(bot.modelSelection.fast ? { fast: bot.modelSelection.fast } : {}),
+          })
+          : undefined;
         // The summary is part of a turn that already passed the spend limit,
         // and is not booked on its own (docs/verification/context-compaction.md).
-        if (job === "compaction") return { via: "engine", generateText: call };
-        return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }) };
+        if (job === "compaction") {
+          return {
+            via: "engine",
+            generateText: model
+              ? (prompt, options) => call(prompt, { ...options, model })
+              : call,
+          };
+        }
+        return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }, model) };
       }
       // The bot's own switch, read closed: unless it is absent or a strict
       // true, the helper never writes this bot's jobs, and the answer is the

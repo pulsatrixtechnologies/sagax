@@ -445,6 +445,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             messages, model, stream, signal,
             onDelta ? (delta, kind) => { if (kind === "assistant_text") { streamed = true; onDelta(delta); } } : undefined,
             [], onUsage, maxTokens, resolveKey(oneShotTurn(access)), backgroundEffort,
+            undefined,
+            // Local queue: one-shot helpers yield to interactive turns (#5928).
+            Boolean(options.localModel),
           );
           break;
         } catch (error) {
@@ -469,6 +472,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           options.driverKind === "grok"
             ? effortForTurn({ kind: "background", driverKind: options.driverKind, levels: options.effortLevels })
             : undefined,
+          undefined,
+          Boolean(options.localModel),
         );
         if (toolCalls.length) throw new ChatProtocolError("permission review returned a tool call");
         const answer = (text.trim() ? text : reasoning).trim();

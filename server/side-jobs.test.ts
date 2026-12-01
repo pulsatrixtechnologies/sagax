@@ -236,6 +236,34 @@ describe("who writes a small job", () => {
     await jobs.text("memory", "pi")!.generateText("p", { signal: controller.signal });
     expect(claude.calls[0]!.options?.signal).toBe(controller.signal);
   });
+
+  it("names the bot's own model on memory and skill-review, never the server's first row (#5928)", async () => {
+    const { jobs, state, openrouter } = setup();
+    // Third model on a shared local-format server: the catalog default would be demo-fast.
+    state.bots.set("openrouter", {
+      id: "openrouter",
+      name: "Bot openrouter",
+      modelSelection: { instanceId: "openrouter", model: "demo-large" },
+    });
+    await jobs.text("memory", "openrouter")!.generateText("capture");
+    await jobs.text("skill-review", "openrouter")!.generateText("review");
+    expect(openrouter.calls.map((call) => call.options?.model)).toEqual(["demo-large", "demo-large"]);
+  });
+
+  it("prefers the chosen fast model on the same engine for those background calls", async () => {
+    const { jobs, state, openrouter } = setup();
+    state.bots.set("openrouter", {
+      id: "openrouter",
+      name: "Bot openrouter",
+      modelSelection: {
+        instanceId: "openrouter",
+        model: "demo-large",
+        fast: { instanceId: "openrouter", model: "demo-fast" },
+      },
+    });
+    await jobs.text("memory", "openrouter")!.generateText("capture");
+    expect(openrouter.calls[0]!.options?.model).toBe("demo-fast");
+  });
 });
 
 describe("the account a bot's own engine signs in with (#3519)", () => {

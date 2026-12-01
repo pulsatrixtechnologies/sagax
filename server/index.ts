@@ -1085,7 +1085,7 @@ import type { ProviderAccountsView } from "../shared/provider-accounts.ts";
 import { createProviderAccountsFailureLog, ProviderAccounts, type ProviderAccountOwner } from "./engines/provider-accounts.ts";
 import { createProviderAccountsRoutes, providerCatalogFor } from "./routes/provider-accounts.ts";
 import type { ProviderCatalog } from "../shared/provider-catalog.ts";
-import type { EffortLevel } from "../shared/model-selection.ts";
+import { backgroundTextModel, type EffortLevel } from "../shared/model-selection.ts";
 import { cleanHarnessDefaults } from "../shared/harness-matrix.ts";
 import { cleanContextDefaults, contextSizeForTurn } from "../shared/context-size.ts";
 import { createHarnessChoice, harnessChoices } from "./models/resolve-harness.ts";
@@ -18651,24 +18651,31 @@ function botTextEngine(botId: string, purpose: string): { generateText: (prompt:
   const own = (instance.generateText ?? instance.generateMemoryText)?.bind(instance);
   if (!own) return null;
   const generate = botOneShotText(bot, instance, own);
+  // Memory capture, skill review and soul sort name the bot's model (or its
+  // fast model on the same engine), never the server's first /models row (#5928).
+  const defaultModel = backgroundTextModel(bot.modelSelection);
   return {
     generateText: async (prompt, options) => {
       // a workspace at its spend limit runs no review
       assertWithinBudget(cfg, DATA_DIR);
       const threadId = `${purpose}-${randomUUID()}`;
-      return generate(prompt, { ...options, onUsage: (usage) => bookTurnUsage({
-        botId: bot.id,
-        botName: bot.name,
-        threadId,
-        instanceId: instance.instanceId,
-        driverKind: instance.driverKind,
-        model: usage.model,
-        input: usage.input ?? 0,
-        output: usage.output ?? 0,
-        ...(usage.cachedInput !== undefined ? { cachedInput: usage.cachedInput } : {}),
-        costUsd: usage.costUsd ?? null,
-        trigger: { kind: "bot", botId: bot.id },
-      }, usage.input !== undefined && usage.output !== undefined) });
+      return generate(prompt, {
+        ...options,
+        model: options?.model ?? defaultModel,
+        onUsage: (usage) => bookTurnUsage({
+          botId: bot.id,
+          botName: bot.name,
+          threadId,
+          instanceId: instance.instanceId,
+          driverKind: instance.driverKind,
+          model: usage.model,
+          input: usage.input ?? 0,
+          output: usage.output ?? 0,
+          ...(usage.cachedInput !== undefined ? { cachedInput: usage.cachedInput } : {}),
+          costUsd: usage.costUsd ?? null,
+          trigger: { kind: "bot", botId: bot.id },
+        }, usage.input !== undefined && usage.output !== undefined),
+      });
     },
   };
 }
@@ -18684,10 +18691,9 @@ const soulSorter = createSoulSorter({
   classifier: (botId) => {
     const engine = botTextEngine(botId, "soul-sort");
     if (!engine) return null;
-    // the bot's fast model when it is on the same engine as the bot
-    const selection = store.bot(botId)?.modelSelection;
-    const fast = selection?.fast && selection.fast.instanceId === selection.instanceId ? selection.fast.model : undefined;
-    return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000, ...(fast ? { model: fast } : {}) });
+    // Model comes from botTextEngine (backgroundTextModel): the bot's fast
+    // model on the same engine, else the bot's own model.
+    return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000 });
   },
   botName: (botId) => store.bot(botId)?.name ?? "",
   writers: soulSortWriters({ memoryOn: (botId) => store.bot(botId)?.memoryEnabled !== false }),

@@ -279,14 +279,18 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // M-20261129-059: a direct turn that ended with nothing in its
       // conversation saying what happened says why in a failed-turn row
       // (server/turns/silent-turn.ts), never an empty answer.
+      // #2013: a pre-send refusal (sign-in, not ready, config conflict, or
+      // engine limit) leaves no chat row on purpose; the composer says it.
+      // Do not fill that quiet with a silent-turn red card.
       if (bot) {
         const routineTurn = Boolean(routineRun || host.routines?.runForThread(event.threadId));
+        const preSendQuiet = Boolean(failureCause && host.preSendRefusalKind?.(failureCause, {}) != null);
         const silentCause = silentTurnCause({
           ok: event.ok,
           stopped: stopped || cutCallTurn,
           rows: host.store.messagesFor(event.threadId),
           handedOn: limitTaken || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked ||
-            emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() ||
+            emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() || preSendQuiet ||
             host.computerSelectionTurns?.get(event.threadId)?.selected === true ||
             Boolean(host.turnStops?.read(event.threadId, completedTurnId)?.handoffPath) ||
             // an engine may answer a teammate or a call with nothing on purpose

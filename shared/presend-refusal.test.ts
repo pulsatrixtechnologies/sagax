@@ -19,6 +19,10 @@ describe("preSendRefusalKind (#2013)", () => {
   it("reads an expired sign-in only on a setup failure", () => {
     expect(preSendRefusalKind("Codex sign-in expired. Sign in again.", { setup: true })).toBe("signed_out");
     expect(preSendRefusalKind("401 Unauthorized", { setup: true })).toBe("signed_out");
+    // Canonical reconnect line without setup still hides the red card (#2013).
+    expect(preSendRefusalKind("Claude's sign-in has expired. Reconnect Claude in Settings → Model providers and accounts. Claude said: Not logged in · Please run /login")).toBe("signed_out");
+    // A bare 401 mid-turn stays a chat row when setup was not set.
+    expect(preSendRefusalKind("401 Unauthorized")).toBeNull();
   });
 
   it("reads limits and credit", () => {

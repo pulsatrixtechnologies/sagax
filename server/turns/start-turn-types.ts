@@ -421,6 +421,8 @@ export type StartTurnHost = {
   speakerTurnSelection: any,
   signedOutTurnSelection: any,
   noteSignedOutTurn: any,
+  /** #2013: last pre-send refusal per conversation (composer send-state). */
+  preSendRefusals: any,
   spokenLineFields: any,
   startScreenPoller: any,
   stopScreenPoller: any,

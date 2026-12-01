@@ -319,7 +319,17 @@ let e: any = cause;
       settleDirectFollowup(state.dispatchClaimId, { ok: false, text: message });
       // The wait already wrote its failure resolution; keep all dispatch
       // failure bookkeeping below without adding the same error twice.
-      if (!(e instanceof EngineAccessLost) && !startExpired) store.appendMessage(state.threadId, {
+      // #2013: a sign-in refused before any prompt went out is no red card in
+      // the chat on a solo server either (subscriptionExpiredCard is null
+      // there). The composer says it (preSendRefusals → send-state).
+      if (e instanceof TurnAuthenticationRefusedError && !startExpired) {
+        host.preSendRefusals?.note(state.threadId, {
+          kind: "signed_out",
+          cause: redactSecretsInText(e.message).slice(0, 600),
+          instanceId: state.instance.instanceId,
+          at: Date.now(),
+        });
+      } else if (!(e instanceof EngineAccessLost) && !startExpired) store.appendMessage(state.threadId, {
         role: "bot",
         kind: "activity",
         turnSucceeded: false,

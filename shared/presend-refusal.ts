@@ -29,6 +29,12 @@ const CONFIG_CONFLICT = /\bMCP (?:server|connection)s? outside the (?:selected c
 const NOT_READY = /\brejected its configuration as invalid\b|\bCould not read Codex configuration\b|\bcould not turn its shell off\b|\bcould not confirm (?:its|the) selected (?:MCP configuration|MCP catalog|model)\b/i;
 /** A sign-in that expired or was refused. */
 const SIGNED_OUT = /\bsign(?:ed)?[- ]?(?:in|out)\b.*\b(?:expired|refused|again|required)\b|\b(?:log|sign) in again\b|\bnot (?:signed|logged) in\b|\bauthentication required\b|\b401\b|\bunauthorized\b|\bmissing bearer\b|\bre-?authenticate\b/i;
+/** Canonical reconnect lines the drivers write (#674 / #2013). These are
+ * always a pre-send refusal, even when `setup` was not copied onto the
+ * runtime event (solo automatic-recovery path). Broad tokens like `401`
+ * still need `setup` so a mid-turn HTTP error stays a chat row. */
+const CANONICAL_SIGNED_OUT =
+  /\bsign(?:ed)?[- ]?in has expired\b|\bReconnect (?:Claude|Codex|Grok)\b|\bNot logged in\b|\bPlease run \/login\b|\bisn't signed in\b|\bSign in to (?:Claude|Codex|Grok) again\b/i;
 
 /** What kind of pre-send refusal a failed turn's cause is, or null when the
  * turn failed after the model started (that stays a row in the chat). */
@@ -40,7 +46,7 @@ export function preSendRefusalKind(
   if (!words) return null;
   if (flags.limitResetsAt !== undefined || isEngineLimitWords(words)) return "engine_limit";
   if (CONFIG_CONFLICT.test(words)) return "config_conflict";
-  if (flags.setup && SIGNED_OUT.test(words)) return "signed_out";
+  if (SIGNED_OUT.test(words) && (flags.setup || CANONICAL_SIGNED_OUT.test(words))) return "signed_out";
   if (flags.setup || flags.claudeUpdate) return "engine_not_ready";
   if (NOT_READY.test(words) || NO_PROMPT_SENT.test(words)) return "engine_not_ready";
   return null;

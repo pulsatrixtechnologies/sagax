@@ -1659,7 +1659,7 @@
   "Plugins for members of the organization.": "connectApps.scope.workspaceNote",
   "No marketplace yet. Add one in Connect Apps > Sources.": "connectApps.scope.noMarketplaces",
   "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.": "onboarding.tour.tools",
-  "Connect Apps": "connectApps.title",
+  "Connect apps": "connectApps.title",
   "Manage in Connect Apps": "botPanel.skills.manageInConnectApps",
   "These plugins serve all of your bots. You manage them here.": "connectApps.scope.meNote",
   "Switched off in Connect Apps > Installed. Test it and turn it on there first.": "botAccess.mcpDisabled",

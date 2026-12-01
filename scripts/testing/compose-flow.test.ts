@@ -39,14 +39,14 @@ describe("openTemplatesCatalog", () => {
     const viewAll = ['button "Back"', 'heading "Templates"', "Browse Bots"].join("\n");
     expect(nestedTemplatesCatalog(viewAll)).toBe(true);
     expect(nestedTemplatesCatalog(HOME)).toBe(false);
-    expect(nestedTemplatesCatalog('dialog "Connect Apps"\nmenuitem "Bot templates"')).toBe(false);
+    expect(nestedTemplatesCatalog(`dialog "${CONNECT_APPS_BUTTON}"\nmenuitem "Bot templates"`)).toBe(false);
   });
 
   it("clicks the sidebar foot's button by the name the app shows, connectApps.title", () => {
     // #4169 renamed the window from Plugins to Connect Apps; the smokes kept
     // clicking "Plugins", which names nothing any more (#3568).
     expect(CONNECT_APPS_BUTTON).toBe(EN["connectApps.title"]);
-    expect(CONNECT_APPS_BUTTON).toBe("Connect Apps");
+    expect(CONNECT_APPS_BUTTON).toBe("Connect apps");
   });
 
   it("opens Connect Apps, then its \"...\" menu, then Bot templates, and stops once Import and Share a team show", async () => {
@@ -54,13 +54,13 @@ describe("openTemplatesCatalog", () => {
     // connectApps.more.aria, not a button of the page.
     expect(CONNECT_APPS_MORE).toBe(EN["connectApps.more.aria"]);
     const { flow: catalog, clicks } = flow([
-      'button "Connect Apps"',
-      `dialog "Connect Apps"\nbutton "${CONNECT_APPS_MORE}"`,
-      'dialog "Connect Apps"\nmenuitem "Bot templates"',
+      `button "${CONNECT_APPS_BUTTON}"`,
+      `dialog "${CONNECT_APPS_BUTTON}"\nbutton "${CONNECT_APPS_MORE}"`,
+      `dialog "${CONNECT_APPS_BUTTON}"\nmenuitem "Bot templates"`,
       HOME,
     ]);
     await openTemplatesCatalog(catalog);
-    expect(clicks).toEqual(["Connect Apps", CONNECT_APPS_MORE, "Bot templates"]);
+    expect(clicks).toEqual([CONNECT_APPS_BUTTON, CONNECT_APPS_MORE, "Bot templates"]);
   });
 
   it("leaves the hosted home's Back alone", async () => {

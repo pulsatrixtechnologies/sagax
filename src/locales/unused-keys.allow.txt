@@ -17,7 +17,6 @@ apps.filter.all
 apps.filter.aria
 apps.filter.connected
 apps.filter.mcp
-apps.more
 apps.moreCategories
 apps.section.all
 apps.section.connected
@@ -183,7 +182,6 @@ composer.tray.toolsHint
 connectApps.detail.appToolsNote
 connectApps.detail.noAccountNeeded
 connectApps.detail.uninstallAppConfirm
-connectApps.filter.category
 connectApps.status.notConnected
 connectApps.subtitle
 connectApps.unavailable.checking

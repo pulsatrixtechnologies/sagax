@@ -1,9 +1,8 @@
-// ⌘K palette, grouped like Cursor's command palette and the reference design's quick
-// search: Recent, Conversations, Bots, Messages, Navigation, Settings, Goal,
-// Help, each under its heading, with the shortcut at the right edge. The
-// rows and the search live in src/lib/palette-commands.ts; this file owns the
-// open state, the global chord, the transcript search and the actions, so
-// App.tsx only mounts it.
+// ⌘K palette, grouped like the reference design's quick search: Recent,
+// Conversations, Bots, Messages, Navigation, Settings, Goal, Help, each under
+// its heading, with the shortcut at the right edge. The rows and the search
+// live in src/lib/palette-commands.ts; this file owns the open state, the
+// global chord, the transcript search and the actions, so App.tsx only mounts it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -28,7 +27,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { api, openBot, useStore } from "@/state/store";
+import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
@@ -42,9 +41,11 @@ import { requestReleaseNotes } from "@/lib/release-notes-ui";
 import { setComposerChannelMode } from "@/lib/drafts";
 import { useAllArtifacts } from "@/lib/artifacts";
 import { openArtifact } from "@/lib/artifact-events";
-import { viewerCanCreateBots } from "@/lib/viewer";
+import { viewerActorId, viewerCanCreateBots } from "@/lib/viewer";
 import { requestBotHistory } from "@/lib/panel-visibility";
 import { readableError } from "@/lib/plain-error";
+import { peopleDmPeer, personInitials } from "@/lib/people-dm";
+import { useOrgPeople } from "@/lib/perspicax-org";
 import {
   buildPaletteSections,
   latestGoalRun,
@@ -56,6 +57,9 @@ import {
 } from "@/lib/palette-commands";
 import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
 import { openBotProfile } from "@/lib/open-bot-profile";
+import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
+import { PersonAvatar } from "@/components/MessageAuthor";
+import { GroupAvatarStack } from "@/components/GroupPanel";
 
 export { OPEN_PALETTE_EVENT, openCommandPalette } from "@/lib/command-palette-open";
 
@@ -80,6 +84,8 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
   tour: Compass,
 };
 
+const AVATAR = 28;
+
 function focusComposer(): void {
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
 }
@@ -99,6 +105,45 @@ function Keys({ keys }: { keys: string[] }) {
   );
 }
 
+/** Soft round chip behind an action icon (reference quick search).
+ * Uses raised-hover: on the default skins raised equals card, so a raised
+ * chip would disappear into the panel. */
+function IconChip({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span
+      data-palette-icon-chip=""
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-raised-hover text-ink-secondary"
+      aria-hidden="true"
+    >
+      <Icon size={14} strokeWidth={2} />
+    </span>
+  );
+}
+
+function RoomLeading({
+  group,
+  viewerId,
+  people,
+  bots,
+}: {
+  group: Group;
+  viewerId: string;
+  people: ReturnType<typeof useOrgPeople>;
+  bots: Bot[];
+}) {
+  const peer = peopleDmPeer(group, viewerId, people);
+  if (peer) {
+    return <PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={AVATAR} />;
+  }
+  const members = group.memberIds
+    .map((id) => bots.find((bot) => bot.id === id))
+    .filter((bot): bot is Bot => Boolean(bot));
+  if (members.length > 0) {
+    return <GroupAvatarStack members={members} size={AVATAR} />;
+  }
+  return <InitialsAvatar initials={personInitials(group.name)} size={AVATAR} />;
+}
+
 export function CommandPalette({
   onOpenChange,
   onNewConversation,
@@ -110,6 +155,8 @@ export function CommandPalette({
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const advanced = useAdvancedMode();
+  const orgPeople = useOrgPeople();
+  const viewerId = viewerActorId(state.config);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [messageHits, setMessageHits] = useState<SearchHit[]>([]);
@@ -320,10 +367,32 @@ export function CommandPalette({
     }
   };
 
-  const row = (item: PaletteItem, index: number, recent: boolean) => {
+  const leading = (item: PaletteItem) => {
     const Icon = ICONS[item.action.kind];
+    // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
+    if (item.action.kind === "bot") {
+      return <BotAvatar bot={item.action.bot} size={AVATAR} animated={false} motion="none" />;
+    }
+    if (item.action.kind === "room") {
+      return (
+        <RoomLeading
+          group={item.action.group}
+          viewerId={viewerId}
+          people={orgPeople}
+          bots={state.bots}
+        />
+      );
+    }
+    return <IconChip icon={Icon} />;
+  };
+
+  const row = (item: PaletteItem, index: number, recent: boolean) => {
     const hit = item.action.kind === "message" ? item.action.hit : null;
     const label = recent ? paletteCategoryLabel(item) : item.label;
+    // Bots: name + role. Actions: title + where it acts. Recent keeps the
+    // "Category: Command" line alone with the entity's own avatar.
+    const stackDetail = !recent && item.detail ? item.detail : undefined;
+    const stacked = Boolean(stackDetail) || (item.action.kind === "bot" && !recent);
     return (
       <button
         key={`${recent ? "recent:" : ""}${item.id}`}
@@ -331,26 +400,29 @@ export function CommandPalette({
         id={`command-palette-option-${index}`}
         role="option"
         aria-selected={index === selected}
+        data-palette-row={item.id}
+        data-palette-selected={index === selected ? "" : undefined}
         ref={index === selected ? selectedRef : undefined}
         onClick={() => activate(item)}
         // mousemove, not mouseenter: rows shifting under a resting pointer
         // (hits arriving) must not steal the keyboard selection
         onMouseMove={() => setCursor(index)}
         className={cn(
-          "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left",
+          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left",
           hit && "flex-col items-stretch gap-0.5",
-          // accent tint + inset ring: raised on card is too faint in dark skins
-          index === selected ? "bg-accent/20 ring-1 ring-inset ring-accent/60" : "hover:bg-raised/50",
+          // raised-hover contrasts with card on every skin (raised equals card
+          // on the two default skins, so a raised band was invisible)
+          index === selected ? "bg-raised-hover" : "hover:bg-raised-hover/50",
         )}
       >
         {hit ? (
           <>
             <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
-              <Icon size={13} className="shrink-0 text-ink-secondary" />
+              <IconChip icon={MessageSquare} />
               {hit.name}
               {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
             </span>
-            <span className="line-clamp-2 text-[12.5px] text-ink-secondary">
+            <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
               {hit.snippet.slice(0, hit.matchStart)}
               <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
                 {hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}
@@ -360,20 +432,19 @@ export function CommandPalette({
           </>
         ) : (
           <>
-            <Icon size={16} className="shrink-0 text-ink-secondary" />
-            {item.group === "bots" && item.detail && !recent ? (
-              // a bot's title sits UNDER its name, smaller and grey (JC 2026-11-06)
-              <span data-palette-bot-name-stack="" className="flex min-w-0 flex-col">
+            {leading(item)}
+            {stacked ? (
+              <span
+                data-palette-row-stack={item.action.kind === "bot" ? "bot" : "action"}
+                className="flex min-w-0 flex-1 flex-col"
+              >
                 <span className="truncate text-[14px] leading-[18px] text-ink">{label}</span>
-                <span className="truncate text-[12px] leading-[15px] text-ink-secondary">{item.detail}</span>
+                {stackDetail ? (
+                  <span className="truncate text-[12px] leading-[15px] text-ink-secondary">{stackDetail}</span>
+                ) : null}
               </span>
             ) : (
-              <>
-                <span className="truncate text-[14px] text-ink">{label}</span>
-                {item.detail && !recent && (
-                  <span className="min-w-0 truncate text-[12.5px] text-ink-secondary">{item.detail}</span>
-                )}
-              </>
+              <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{label}</span>
             )}
             {item.shortcut && <Keys keys={item.shortcut} />}
           </>
@@ -393,10 +464,11 @@ export function CommandPalette({
         role="dialog"
         aria-modal="true"
         aria-label={t("palette.aria")}
-        className="flex max-h-[min(520px,72vh)] w-full max-w-[600px] flex-col overflow-hidden rounded-xl border border-hairline/50 bg-card shadow-2xl shadow-black/60"
+        data-command-palette=""
+        className="flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60"
       >
-        <div className="flex items-center gap-3 border-b border-hairline/40 px-4 py-3">
-          <Search size={16} className="shrink-0 text-ink-secondary" />
+        <div className="flex items-center gap-3 border-b border-hairline/40 px-5 py-4">
+          <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />
           <input
             autoFocus
             value={query}
@@ -405,13 +477,10 @@ export function CommandPalette({
             aria-label={t("palette.placeholder")}
             aria-controls="command-palette-list"
             aria-activedescendant={entries.length ? `command-palette-option-${selected}` : undefined}
-            className="w-full bg-transparent text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
+            className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
           />
-          <kbd className="shrink-0 rounded-md border border-hairline/40 px-1.5 py-0.5 text-[11px] text-ink-secondary">
-            esc
-          </kbd>
         </div>
-        <div id="command-palette-list" role="listbox" aria-label={t("palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div id="command-palette-list" role="listbox" aria-label={t("palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
             <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center">
               {q && searching ? (
@@ -431,7 +500,8 @@ export function CommandPalette({
             <div key={section.group} role="group" aria-label={section.label}>
               <div
                 className={cn(
-                  "px-3 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary",
+                  // sentence-case section labels (reference); no uppercase
+                  "px-3 pb-1 text-[12px] font-medium text-ink-secondary",
                   sectionIndex === 0 ? "pt-1.5" : "mt-1 border-t border-hairline/30 pt-2.5",
                 )}
               >
@@ -443,22 +513,6 @@ export function CommandPalette({
           {q && searching && entries.length > 0 && (
             <div className="px-3 py-2 text-[12px] text-ink-secondary">{t("palette.searching")}</div>
           )}
-        </div>
-        <div className="flex items-center gap-4 border-t border-hairline/40 px-4 py-2 text-[11.5px] text-ink-secondary">
-          <span className="flex items-center gap-1.5">
-            <kbd className="rounded border border-hairline/40 px-1 text-[10.5px]">↑</kbd>
-            <kbd className="rounded border border-hairline/40 px-1 text-[10.5px]">↓</kbd>
-            {t("palette.footer.move")}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <kbd className="rounded border border-hairline/40 px-1 text-[10.5px]">↵</kbd>
-            {t("palette.footer.open")}
-          </span>
-          <span className="ml-auto flex items-center gap-1.5">
-            <kbd className="rounded border border-hairline/40 px-1 text-[10.5px]">{isMac ? "⌘" : "Ctrl"}</kbd>
-            <kbd className="rounded border border-hairline/40 px-1 text-[10.5px]">K</kbd>
-            {t("palette.footer.toggle")}
-          </span>
         </div>
       </div>
     </div>

@@ -118,14 +118,11 @@
   "Bots": "palette.group.bots",
   "Messages": "palette.group.messages",
   "Navigation": "palette.group.navigation",
-  "Search bots, conversations, commands, messages…": "palette.placeholder",
+  "Search Bots, chats, settings…": "palette.placeholder",
   "Searching messages…": "palette.searching",
   "Nothing to show yet": "palette.empty.none",
   "Nothing matches “%@”": "palette.empty.query",
   "Try a bot name, a conversation or a command such as Settings.": "palette.empty.hint",
-  "to move": "palette.footer.move",
-  "to open": "palette.footer.open",
-  "to open or close": "palette.footer.toggle",
   "%@ settings": "palette.cmd.botSettings",
   "Command palette": "palette.aria",
   "Added %@": "security.keys.added",
@@ -1716,5 +1713,7 @@
   "Watched resources": "routineTrigger.product.resources",
   "One per line, as Perspicax lists it. The routine runs only when one of them changes.": "routineTrigger.product.resourcesHint",
   "To complete: fill in the {...} part in the field": "routineTrigger.product.templates",
-  "Enter at least one watched address (perspicax://...), with any {...} part filled in.": "routineTrigger.product.invalid"
+  "Enter at least one watched address (perspicax://...), with any {...} part filled in.": "routineTrigger.product.invalid",
+  "Current Bot": "palette.hint.currentBot",
+  "Search across apps and skills": "palette.hint.connectApps"
 }

@@ -26826,6 +26826,22 @@
         }
       }
     },
+    "Current Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Bot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot actuel"
+          }
+        }
+      }
+    },
     "Current agent voice": {
       "localizations": {
         "fr": {
@@ -74071,6 +74087,16 @@
         }
       }
     },
+    "Search Bots, chats, settings…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher bots, chats, réglages…"
+          }
+        }
+      }
+    },
     "Search a city": {
       "localizations": {
         "en": {
@@ -74126,7 +74152,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chercher apps et compétences"
+            "value": "Recherche dans les apps et les skills"
           }
         },
         "pt-BR": {
@@ -116946,36 +116972,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "durée maximale atteinte"
-          }
-        }
-      }
-    },
-    "to move": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "pour naviguer"
-          }
-        }
-      }
-    },
-    "to open": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "pour ouvrir"
-          }
-        }
-      }
-    },
-    "to open or close": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "pour ouvrir ou fermer"
           }
         }
       }

@@ -1,8 +1,8 @@
-// The ⌘K palette's rows, grouped the way Cursor's command palette and the reference
-// design's quick search are: a heading per group, recently used first, the
-// keyboard shortcut at the right edge, and a fuzzy search that keeps the
-// groups. Pure (no React, no store), so the grouping and the search are
-// tested without a renderer; CommandPalette.tsx renders and runs them.
+// The ⌘K palette's rows, grouped the way the reference design's quick search
+// is: a heading per group, recently used first, the keyboard shortcut at the
+// right edge, and a fuzzy search that keeps the groups. Pure (no React, no
+// store), so the grouping and the search are tested without a renderer;
+// CommandPalette.tsx renders and runs them.
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { rankFuzzy } from "@/lib/palette-rank";
@@ -21,7 +21,7 @@ export type PaletteGroupId =
   | "goal"
   | "help";
 
-/** Fixed order of the headings; a search keeps it (Cursor does too). */
+/** Fixed order of the headings; a search keeps it. */
 export const PALETTE_GROUP_ORDER: readonly PaletteGroupId[] = [
   "recent",
   "conversations",
@@ -155,10 +155,20 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
   const goal = t("palette.group.goal");
   const help = t("palette.group.help");
 
+  // Second grey line on action rows (reference quick search): where the
+  // command acts. Bots keep their role in `detail`; commands use these hints.
+  const hintSidebar = t("palette.hint.sidebar");
+  const hintHelp = t("palette.hint.help");
+  const hintSettings = t("palette.hint.settings");
+  const hintCurrentBot = t("palette.hint.currentBot");
+  const hintConnect = t("palette.hint.connectApps");
+  const hintGoal = t("palette.hint.goal");
+
   items.push({
     id: "cmd:newConversation",
     group: "navigation",
     label: t("palette.cmd.newConversation"),
+    detail: hintSidebar,
     words: [nav, "new", "chat", "nouveau", "message", "compose"],
     shortcut: keys(isMac, "N"),
     action: { kind: "newConversation" },
@@ -168,6 +178,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "cmd:newBot",
       group: "navigation",
       label: t("palette.cmd.newBot"),
+      detail: hintSidebar,
       words: [nav, "create", "créer", "add", "ajouter"],
       action: { kind: "newBot" },
     });
@@ -177,6 +188,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "cmd:routines",
       group: "navigation",
       label: t("palette.cmd.routines"),
+      detail: hintSidebar,
       words: [nav, "routines", "schedule", "calendar", "calendrier", "horaire"],
       action: { kind: "routines" },
     },
@@ -184,6 +196,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "cmd:teamMap",
       group: "navigation",
       label: t("palette.cmd.teamMap"),
+      detail: hintSidebar,
       words: [nav, "team", "map", "équipe", "carte", "canvas"],
       action: { kind: "teamMap" },
     },
@@ -193,6 +206,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "cmd:connectApps",
       group: "navigation",
       label: t("connectApps.title"),
+      detail: hintConnect,
       words: [nav, "plugins", "apps", "mcp", "applications", "connect"],
       action: { kind: "connectApps" },
     });
@@ -202,6 +216,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
     id: "cmd:settings",
     group: "settings",
     label: t("palette.cmd.openSettings"),
+    detail: hintSettings,
     words: [settings, "settings", "preferences", "préférences", "réglages"],
     ...(context.desktop ? { shortcut: keys(isMac, ",") } : {}),
     action: { kind: "settings" },
@@ -223,6 +238,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: `settings:${section}`,
       group: "settings",
       label: t(labelKey),
+      detail: hintSettings,
       words: [settings, ...words],
       action: { kind: "settings", section },
     });
@@ -233,6 +249,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "cmd:botSettings",
       group: "settings",
       label: t("palette.cmd.botSettings", { name: currentBot.name }),
+      detail: hintCurrentBot,
       words: [settings, "bot", "persona", "instructions"],
       action: { kind: "botSettings", botId: currentBot.id },
     });
@@ -240,6 +257,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "cmd:botHistory",
       group: "navigation",
       label: t("palette.cmd.botHistory", { name: currentBot.name }),
+      detail: hintCurrentBot,
       words: [nav, "history", "historique", "activity", "activité", "coding", "runs"],
       action: { kind: "botHistory", botId: currentBot.id },
     });
@@ -255,6 +273,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "goal:start",
       group: "goal",
       label: t("palette.cmd.goalStart"),
+      detail: hintGoal,
       words: [goal, "/goal", "goal", "objectif", "start", "démarrer", "team", "équipe"],
       action: { kind: "goalStart", groupId, threadId },
     });
@@ -272,6 +291,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
           id: "goal:stop",
           group: "goal",
           label: t("palette.cmd.goalStop"),
+          detail: hintGoal,
           words: [goal, "/goal", "stop", "arrêter", "cancel", "annuler"],
           action: { kind: "goalStop", groupId, threadId },
         });
@@ -284,6 +304,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "help:shortcuts",
       group: "help",
       label: t("palette.cmd.shortcuts"),
+      detail: hintHelp,
       words: [help, "keyboard", "clavier", "keys", "touches", "shortcuts", "raccourcis"],
       shortcut: keys(isMac, "/"),
       action: { kind: "shortcuts" },
@@ -292,6 +313,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "help:releaseNotes",
       group: "help",
       label: t("palette.cmd.releaseNotes"),
+      detail: hintHelp,
       words: [help, "release notes", "notes de version", "what's new", "nouveautés", "changelog"],
       action: { kind: "releaseNotes" },
     },
@@ -299,6 +321,7 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       id: "help:tour",
       group: "help",
       label: t("palette.cmd.tour"),
+      detail: hintHelp,
       words: [help, "tour", "visite", "guide", "onboarding"],
       action: { kind: "tour" },
     },

@@ -66,17 +66,10 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers } };
   }
   if (pending.length && host.stdioRelay) {
+    // #5976: one shared deadline only (personal + plugin). No extra grace
+    // after it: turn-2 relaunch no longer pays 30 s, so buying late warms
+    // with another 1.5 s per mount on every turn is not worth it.
     await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, budgetMs)));
-    // #5976: one short grace for warms that finish just after the shared
-    // deadline, so the first engine's contract already holds them and turn 2
-    // reuses instead of relaunching only to add them.
-    const late = pending.filter(({ name, spec }) =>
-      !host.stdioRelay.hasKept(principalId, input.botId, name, spec)
-      && !host.stdioRelay.startFailed(principalId, name, spec));
-    if (late.length) {
-      await Promise.all(late.map(({ name, spec }) =>
-        host.stdioRelay.waitKept(principalId, input.botId, name, spec, START_WARM_WAIT_PERSON_MS)));
-    }
     for (const { name, spec } of pending) {
       if (host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
         integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };

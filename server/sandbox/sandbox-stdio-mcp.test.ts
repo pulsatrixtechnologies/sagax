@@ -449,6 +449,131 @@ describe("SandboxStdioRelay", () => {
     relay.stop();
   });
 
+  // #5976: a server that advertises prompts and resources must keep those
+  // lists at warm (like tools/list). Empty answers would drop them for the
+  // life of every engine process that hit a kept initialize.
+  it("a warm keeps one prompt, one resource and one template for the relaunch (#5976)", async () => {
+    const richServer = (): Duplex => {
+      let buffer = "";
+      const stream: Duplex = new Duplex({
+        read() {},
+        write(chunk: Buffer, _encoding, callback) {
+          buffer += chunk.toString();
+          let newline: number;
+          while ((newline = buffer.indexOf("\n")) !== -1) {
+            const frame = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string };
+            buffer = buffer.slice(newline + 1);
+            const reply = (value: unknown) => stream.push(`${JSON.stringify(value)}\n`);
+            if (frame.method === "initialize") {
+              reply({
+                jsonrpc: "2.0", id: frame.id,
+                result: {
+                  protocolVersion: "2025-06-18",
+                  capabilities: { tools: {}, prompts: {}, resources: {} },
+                  serverInfo: { name: "rich" },
+                },
+              });
+            } else if (frame.method === "tools/list") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { tools: [{ name: "whoami", inputSchema: { type: "object" } }] } });
+            } else if (frame.method === "prompts/list") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { prompts: [{ name: "greet", description: "Say hello" }] } });
+            } else if (frame.method === "resources/list") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { resources: [{ uri: "demo://one", name: "one" }] } });
+            } else if (frame.method === "resources/templates/list") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { resourceTemplates: [{ uriTemplate: "demo://{id}", name: "by-id" }] } });
+            }
+          }
+          callback();
+        },
+      });
+      return stream;
+    };
+    let blockLater = false;
+    let releaseOpen!: () => void;
+    let openBlocked = Promise.resolve();
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        if (blockLater) await openBlocked;
+        return richServer();
+      },
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    openBlocked = new Promise<void>((resolve) => { releaseOpen = resolve; });
+    blockLater = true;
+    const input = { ...base, threadId: "t-relaunch-rich" };
+    const started = Date.now();
+    await relay.relay({
+      ...input,
+      frame: {
+        jsonrpc: "2.0", id: 0, method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
+      },
+    });
+    const [prompts, resources, templates] = await Promise.all([
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 2, method: "prompts/list", params: {} } }),
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 3, method: "resources/list", params: {} } }),
+      relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 4, method: "resources/templates/list", params: {} } }),
+    ]);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(prompts).toMatchObject({ id: 2, result: { prompts: [{ name: "greet" }] } });
+    expect(resources).toMatchObject({ id: 3, result: { resources: [{ uri: "demo://one" }] } });
+    expect(templates).toMatchObject({ id: 4, result: { resourceTemplates: [{ uriTemplate: "demo://{id}" }] } });
+    releaseOpen();
+    relay.stop();
+  });
+
+  // #5976: ping answers {} while the beside-the-turn open is pending, and
+  // passes the failure once that open has failed.
+  it("ping passes a failed beside-the-turn open through (#5976)", async () => {
+    let blockLater = false;
+    let failOpen = false;
+    let releaseOpen!: () => void;
+    let openBlocked = Promise.resolve();
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        if (blockLater) {
+          await openBlocked;
+          if (failOpen) {
+            const stream = new Duplex({ read() {}, write(_c, _e, cb) { cb(); } });
+            setTimeout(() => stream.destroy(), 1);
+            return stream;
+          }
+        }
+        return fakeServer([]);
+      },
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    openBlocked = new Promise<void>((resolve) => { releaseOpen = resolve; });
+    blockLater = true;
+    failOpen = true;
+    const input = { ...base, threadId: "t-ping-fail" };
+    await relay.relay({
+      ...input,
+      frame: {
+        jsonrpc: "2.0", id: 0, method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
+      },
+    });
+    // while open is still pending, ping answers at once
+    const pendingPing = relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 1, method: "ping", params: {} } });
+    await expect(pendingPing).resolves.toMatchObject({ id: 1, result: {} });
+    releaseOpen();
+    // after the beside open fails, a later ping must not keep answering {}
+    await expect.poll(async () => {
+      try {
+        await relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 2, method: "ping", params: {} } });
+        return false;
+      } catch {
+        return true;
+      }
+    }, { timeout: 2_000 }).toBe(true);
+    await expect(relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 3, method: "ping", params: {} } }))
+      .rejects.toMatchObject({ code: expect.any(String) });
+    relay.stop();
+  });
+
   // #5976: an engine that asks an older version than the kept one must not
   // receive a version it never offered; renegotiate on a live process.
   it("a relaunch with an older protocol version renegotiates instead of serving kept (#5976)", async () => {

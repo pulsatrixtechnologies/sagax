@@ -118,13 +118,14 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
     });
     expect(integrations2.custom?.tools).toBeUndefined();
     expect(second.starting).toEqual(["tools"]);
-    // shared deadline then one grace wait (#5976) before leaving it as starting
-    expect(waits.length).toBeGreaterThanOrEqual(3);
+    // shared deadline only (#5976): one wait per pending server, no grace
+    expect(waits.length).toBe(2);
   });
 
-  it("a warm that finishes in the grace wait is mounted so turn 2 need not add it (#5976)", async () => {
-    const kept = new Map<string, boolean>();
-    let waitRound = 0;
+  it("an unattended turn waits only the shared deadline, with no extra grace (#5976)", async () => {
+    const waits: number[] = [];
+    const started = Date.now();
+    const deadlineAt = started + 80;
     const host = {
       IDENTITY: { kind: "perspicax" },
       personConnections: { servers: () => ({ tools: stdio() }) },
@@ -135,23 +136,25 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
       personalStdioIntegration: () => ({ command: "proxy", args: [], env: {} }),
       stdioRelay: {
         startFailed: () => false,
-        hasKept: (_p: string, _b: string, name: string) => kept.get(name) === true,
+        hasKept: () => false,
         warm: () => undefined,
-        waitKept: async (_p: string, _b: string, name: string) => {
-          waitRound += 1;
-          if (waitRound === 1) return false;
-          kept.set(name, true);
-          return true;
+        waitKept: async (_p: string, _b: string, _n: string, _s: unknown, budget: number) => {
+          waits.push(budget);
+          await new Promise((resolve) => setTimeout(resolve, Math.min(budget, 20)));
+          return false;
         },
       },
     };
     const integrations: { custom?: Record<string, unknown> } = {};
     const result = await createMountPersonalMcp(() => host)(integrations, {
       botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "a",
+      unattended: true, deadlineAt,
     });
-    expect(waitRound).toBe(2);
-    expect(integrations.custom?.tools).toBeTruthy();
-    expect(result.starting).toEqual([]);
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeLessThanOrEqual(80);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(integrations.custom?.tools).toBeUndefined();
+    expect(result.starting).toEqual(["tools"]);
   });
 
   // #6000: three servers warmed then awaited once, not 1.5 s each in series.

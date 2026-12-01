@@ -224,7 +224,6 @@ export async function createClaudeInstance(
   /** Absolute path of the CLI copy whose version we last accepted; re-check
    * when PATH resolves another copy (for example nvm ahead of Homebrew). */
   let cliProbedAt: string | undefined;
-  let cliProbedVersion: string | undefined;
   // Whether `claude --help` lists --autocompact, read once per CLI version
   // by snapshot(). The flag is not in every build above its version floor
   // (2.1.129 rejects it), so the listing wins over the floor; null until
@@ -250,12 +249,10 @@ export async function createClaudeInstance(
       cliHasAutocompact = null;
       cliHelpVersion = null;
       helpRead = null;
-      cliProbedVersion = undefined;
     }
     const probe = await probeVersion(env);
     if ("version" in probe) {
       cliProbedAt = at;
-      cliProbedVersion = probe.version;
       return probe;
     }
     if (cliProbedAt !== undefined && at !== cliProbedAt) {
@@ -265,7 +262,6 @@ export async function createClaudeInstance(
       cliHelpVersion = null;
       helpRead = null;
       cliProbedAt = undefined;
-      cliProbedVersion = undefined;
     }
     return probe;
   };

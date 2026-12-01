@@ -96,8 +96,10 @@ export function useVoiceModeSettings(): VoiceModeSettings {
   return useSyncExternalStore(subscribe, () => readVoiceModeSettings(), () => DEFAULT_VOICE_MODE_SETTINGS);
 }
 
-/** "1x", "1.25x" */
+/** "1.0x", "1.25x" — one decimal when the step is tenths, else two. */
 export function speedLabel(speed: number): string {
+  const one = Number(speed.toFixed(1));
+  if (Math.abs(speed - one) < 1e-9) return `${one.toFixed(1)}x`;
   return `${Number(speed.toFixed(2))}x`;
 }
 

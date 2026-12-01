@@ -279,7 +279,7 @@ export function LiveCallChip({ currentBotId, onOpen, variant = "call", forceStar
       type="button"
       data-live-chip="call"
       onClick={() => onOpen(bot.id, threadId)}
-      title={t("call.live.pill", { name: bot.name })}
+      title={t("call.live.back")}
       aria-label={t("call.live.pill", { name: bot.name })}
       style={callChipTintStyle(bot.color)}
       className="flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[12.5px] font-medium tabular-nums shadow-sm hover:brightness-110"

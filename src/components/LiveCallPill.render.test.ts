@@ -161,7 +161,21 @@ describe("LiveCallChip", () => {
     expect(markup).toContain('data-live-chip="call"');
     expect(markup).toContain("data-live-chip-time");
     expect(markup).toContain("On a Live call with Atlas");
+    expect(markup).toContain('title="Back to the call"');
     expect(markup).not.toContain("md:hidden");
     expect(renderToStaticMarkup(createElement(LiveCallChip, { currentBotId: "atlas", onOpen: vi.fn() }))).toBe("");
+  });
+
+  it("takes the person back to the call when pressed", () => {
+    callAtlas();
+    const onOpen = vi.fn();
+    let tree: ReactNode = null;
+    function Capture() {
+      tree = LiveCallChip({ currentBotId: "juniper", onOpen });
+      return tree;
+    }
+    renderToStaticMarkup(createElement(Capture));
+    findElement(tree, (props) => props["data-live-chip"] === "call")?.props.onClick?.();
+    expect(onOpen).toHaveBeenCalledWith("atlas", "thread-atlas");
   });
 });

@@ -44,7 +44,7 @@ describe("VoiceModeSettingsPanel", () => {
     const markup = html(props());
     expect(markup).toContain(">Speed<");
     expect(markup).toContain('data-voice-speed-slider=""');
-    expect(markup).toContain(">1x<");
+    expect(markup).toContain(">1.0x<");
     expect(markup).toContain('data-voice-list="voice"');
     expect(markup).toContain(">Ara<");
     expect(markup).toContain(">Warm, clear<");
@@ -52,14 +52,26 @@ describe("VoiceModeSettingsPanel", () => {
     expect(markup).toContain(">Auto-detect<");
   });
 
-  it("lists every voice as a card with a preview button; the chosen one is selected", () => {
+  it("lists Not set and every voice as a card; the chosen one is selected", () => {
     const markup = html(props());
     expect(markup).toContain('role="listbox"');
+    expect(markup).toContain(">Not set<");
+    expect(markup).toContain('data-voice-card=""');
     for (const voice of VOICES) {
       expect(markup).toContain(`data-voice-card="${voice.id}"`);
       expect(markup).toContain(`data-preview="${voice.id}"`);
     }
     expect(markup).toMatch(/aria-selected="true"[^>]*data-value="ara"|data-value="ara"[^>]*aria-selected="true"/);
+  });
+
+  it("picks Not set and clears the voice", () => {
+    const p = props();
+    const tree = elements(VoiceModeSettingsPanel(p));
+    const unset = tree.find((el) => el.props["data-voice-card"] === "");
+    const pick = elements(unset).find((el) => el.type === "button");
+    (pick!.props.onClick as () => void)();
+    expect(p.onChange).toHaveBeenCalledWith({ voice: "" });
+    expect(p.onOpen).toHaveBeenCalledWith(null);
   });
 
   it("hides Speed when the provider announces none", () => {

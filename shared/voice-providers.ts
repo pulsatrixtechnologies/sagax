@@ -32,6 +32,42 @@ export const VOICE_PROVIDER_LABELS: Record<VoiceProviderId, string> = {
   chatterbox: "Chatterbox",
 };
 
+/** What one TTS provider announces for the call panel (M-20261130-015):
+ * speeds and language codes. Same pattern as the one provider list
+ * (shared/provider-catalog.ts): the provider's own definition carries what
+ * it supports; the panel reads that, never an if-chain on names.
+ * `null` = the control is hidden. Language codes resolve against
+ * VOICE_MODE_LANGUAGES in shared/voice-mode.ts. */
+export interface VoiceTtsCallAnnouncement {
+  /** Speeds this provider takes on a call; null hides the slider. */
+  speeds: readonly number[] | null;
+  /** BCP-47 codes (and "auto") this provider takes; null hides Language. */
+  languages: readonly string[] | null;
+}
+
+/** Speeds the hosted TTS providers announce (same steps as the reference). */
+export const VOICE_TTS_ANNOUNCED_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+
+/** Full language-code list the hosted providers that take a language announce
+ * (labels live in shared/voice-mode.ts VOICE_MODE_LANGUAGES). */
+export const VOICE_TTS_ANNOUNCED_LANGUAGE_CODES = [
+  "auto", "en", "ar-EG", "ar-SA", "ar-AE", "bn", "ca", "zh", "cs", "da", "nl",
+  "fil", "fi", "fr", "de", "hi", "id", "it", "ja", "ko", "ms", "fa", "pl",
+  "pt-BR", "pt-PT", "ro", "ru", "es-MX", "es-ES", "sv", "th", "tr", "vi",
+] as const;
+
+/** Each TTS provider's own announcement for the call panel. */
+export const VOICE_TTS_CALL_ANNOUNCEMENTS: Record<VoiceTtsProvider, VoiceTtsCallAnnouncement> = {
+  xai: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
+  openai: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
+  // Fish / ElevenLabs: speed yes; language follows the voice / Auto-detect only.
+  elevenlabs: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: ["auto"] },
+  fish: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: ["auto"] },
+  // System and local Chatterbox: no in-app speed or language control.
+  system: { speeds: null, languages: null },
+  chatterbox: { speeds: null, languages: null },
+};
+
 /** OpenAI's built-in voices for /v1/audio/speech (gpt-4o-mini-tts). Marin
  * and Cedar are OpenAI's own recommendation for quality. */
 export const OPENAI_TTS_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"] as const;

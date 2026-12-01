@@ -49,7 +49,7 @@ describe("voice mode settings", () => {
     expect(sttLanguage("pt-BR")).toBe("pt");
     expect(sttLanguage("zh")).toBeUndefined();
     expect(sttLanguage("auto")).toBeUndefined();
-    expect(speedLabel(1)).toBe("1x");
+    expect(speedLabel(1)).toBe("1.0x");
     expect(speedLabel(1.25)).toBe("1.25x");
   });
 

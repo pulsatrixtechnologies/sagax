@@ -18,6 +18,7 @@ import {
   isProviderVoiceId,
   isVoiceTtsProvider,
   spokenVoice,
+  VOICE_TTS_ANNOUNCED_SPEEDS,
   type BotVoiceChoice,
   type ProviderVoices,
   type VoiceProviderId,
@@ -31,8 +32,9 @@ import {
  * (shared/user-preferences.ts). */
 export const VOICE_MODE_STORAGE_KEY = "omb.voiceMode.v1";
 
-/** Call speed picker (reference voice UX): 0.75x … 2x. TTS providers may clamp. */
-export const VOICE_MODE_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+/** Call speed picker (reference voice UX): 0.75x … 2x. Same steps the TTS
+ * providers announce (shared/voice-providers.ts). */
+export const VOICE_MODE_SPEEDS = VOICE_TTS_ANNOUNCED_SPEEDS;
 export const VOICE_MODE_MIN_SPEED = 0.7;
 export const VOICE_MODE_MAX_SPEED = 2;
 

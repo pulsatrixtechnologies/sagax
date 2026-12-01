@@ -9,7 +9,7 @@
 // column the waveform shrinks first, then folds away; the controls never
 // shrink.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Hand, MessageSquareMore, Mic, MicOff, Pause, Play, Settings, X } from "lucide-react";
+import { Hand, MessageSquareMore, Mic, MicOff, Pause, PhoneOff, Play, Settings } from "lucide-react";
 
 import { useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -517,7 +517,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
             onClick={onEnd}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger text-white hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <X size={ICON} strokeWidth={2.5} />
+            <PhoneOff size={ICON} strokeWidth={2.25} />
           </button>
         </div>
       </div>

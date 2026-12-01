@@ -208,27 +208,38 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
   const minSpeed = showSpeed ? Math.min(...speeds!) : VOICE_MODE_MIN_SPEED;
   const maxSpeed = showSpeed ? Math.max(...speeds!) : VOICE_MODE_MAX_SPEED;
   const accentColor = accent || "var(--color-accent)";
+  const speedSpan = maxSpeed - minSpeed;
+  const speedFill = speedSpan > 0 ? ((settings.speed - minSpeed) / speedSpan) * 100 : 0;
+  const unsetSelected = settings.voice === "";
 
   return (
     <div className="flex flex-col px-1 pb-2" data-voice-settings>
       {showSpeed && (
         <div className="flex items-center gap-3 py-2" data-voice-speed-row>
           <span className="shrink-0 text-[13px] text-ink-secondary">{t("voiceMode.speed")}</span>
-          <input
-            type="range"
-            min={minSpeed}
-            max={maxSpeed}
-            step={0.05}
-            value={settings.speed}
-            aria-label={t("voiceMode.speed")}
-            data-voice-speed-slider=""
-            data-voice-list="speed"
-            onChange={(event) => onChange({ speed: Number(event.target.value) })}
-            className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-raised accent-current [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-current"
-            style={{ color: accentColor, accentColor }}
-          />
+          <div className="relative h-2.5 min-w-0 flex-1" data-voice-speed-track="" style={{ color: accentColor }}>
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 rounded-full bg-raised"
+              style={{
+                backgroundImage: `linear-gradient(to right, ${accentColor} 0%, ${accentColor} ${speedFill}%, transparent ${speedFill}%)`,
+              }}
+            />
+            <input
+              type="range"
+              min={minSpeed}
+              max={maxSpeed}
+              step={0.05}
+              value={settings.speed}
+              aria-label={t("voiceMode.speed")}
+              data-voice-speed-slider=""
+              data-voice-list="speed"
+              onChange={(event) => onChange({ speed: Number(event.target.value) })}
+              className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent [&::-webkit-slider-runnable-track]:h-2.5 [&::-webkit-slider-runnable-track]:appearance-none [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:relative [&::-webkit-slider-thumb]:-mt-[3px] [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-2.5 [&::-moz-range-track]:bg-transparent [&::-moz-range-track]:border-0 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-current"
+            />
+          </div>
           <span className="w-10 shrink-0 text-right text-[13px] tabular-nums text-ink" data-voice-speed-value="">
-            {speedLabel(Number(settings.speed.toFixed(2)))}
+            {speedLabel(settings.speed)}
           </span>
         </div>
       )}
@@ -247,6 +258,35 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
             data-voice-list="voice"
             className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto py-1"
           >
+            <li
+              role="option"
+              aria-selected={unsetSelected}
+              data-value=""
+              data-voice-card=""
+              className={cn(
+                "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors",
+                unsetSelected ? "border-accent/50 bg-accent/10" : "border-hairline/60 bg-raised/40 hover:bg-raised",
+              )}
+            >
+              {unsetSelected && bot && (
+                <span className="absolute left-2 top-2" data-voice-card-avatar="">
+                  <BotAvatar bot={bot} size={18} animated={false} forward={false} trackPointer={false} />
+                </span>
+              )}
+              {unsetSelected && !bot && (
+                <span className="absolute left-2 top-2 flex size-[18px] items-center justify-center rounded-full bg-accent text-accent-ink" aria-hidden>
+                  <Check size={10} strokeWidth={3} />
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => { onChange({ voice: "" }); onOpen(null); }}
+                className="flex min-w-0 flex-col items-start text-left"
+              >
+                <span className="truncate text-[13px] font-medium text-ink">{t("voiceMode.notSet")}</span>
+                {unsetSelected && <span className="sr-only">{t("voiceMode.selected")}</span>}
+              </button>
+            </li>
             {voices.map((voice) => {
               const selected = settings.voice === voice.id;
               const playing = previewing?.id === voice.id;

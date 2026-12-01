@@ -19,7 +19,16 @@ const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", grok: 
 const LIMIT = "You've hit your usage limit. Try again in 2 hours.";
 
 /** A small world: one bot, one thread, the engines this speaker may use. */
-function world(options: { allowed?: string[]; preferred?: Array<{ instanceId: string; model?: string }>; busy?: boolean; file?: string; now?: number } = {}) {
+function world(options: {
+  allowed?: string[];
+  preferred?: Array<{ instanceId: string; model?: string }>;
+  busy?: boolean;
+  file?: string;
+  now?: number;
+  /** Models per instance id; defaults keep one model each. */
+  models?: Record<string, string[]>;
+  defaultModel?: Record<string, string>;
+} = {}) {
   const clock = { now: options.now ?? Date.UTC(2026, 9, 19, 16, 0) };
   const state = {
     selection: { ...A } as ModelSelection,
@@ -31,8 +40,11 @@ function world(options: { allowed?: string[]; preferred?: Array<{ instanceId: st
     request: { messageId: "m1", turnId: "turn-1", origin: { kind: "user" } } as LimitRequest | undefined,
     busy: options.busy ?? false,
     switches: [] as ModelSelection[],
+    creditFallbacks: [] as Array<{ threadId: string; backup: ModelSelection }>,
   };
   const allowed = options.allowed ?? ["claude", "codex", "grok"];
+  const modelsOf = (id: string): string[] => options.models?.[id]
+    ?? [id === "codex" ? "gpt" : id.startsWith("grok") ? "grok-4.5" : "opus"];
   const store = new LimitFailoverStore({ file: options.file ?? null, now: () => clock.now });
   const timers: Array<{ at: number; run: () => void; cancelled: boolean }> = [];
   const refusals = new Map<string, EngineRefusal>();
@@ -44,7 +56,8 @@ function world(options: { allowed?: string[]; preferred?: Array<{ instanceId: st
     engine: (id) => DRIVERS[id] ? { instanceId: id, driverKind: DRIVERS[id]! } : undefined,
     // Only what this speaker may use: allowedEngines, sign-ins, policy.
     candidates: async () => allowed.map((id): LimitCandidate => ({
-      instanceId: id, driverKind: DRIVERS[id]!, models: [id === "codex" ? "gpt" : id.startsWith("grok") ? "grok-4.5" : "opus"],
+      instanceId: id, driverKind: DRIVERS[id]!, models: modelsOf(id),
+      ...(options.defaultModel?.[id] ? { defaultModel: options.defaultModel[id] } : {}),
     })),
     preferred: () => options.preferred ?? [],
     config: () => undefined,
@@ -60,6 +73,9 @@ function world(options: { allowed?: string[]; preferred?: Array<{ instanceId: st
     },
     note: (threadId, line) => { state.lines.push({ threadId, line }); },
     replaceFailure: (threadId, turnId, line) => { state.lines.push({ threadId, line, replaced: turnId }); },
+    onCreditFallback: (_dispatch, threadId, backup) => {
+      state.creditFallbacks.push({ threadId, backup: { ...backup } });
+    },
     request: () => state.request,
     resend: async (_bot, _thread, messageId) => {
       if (state.busy) return false;
@@ -1542,5 +1558,75 @@ describe("an engine out of credit (#3552)", () => {
     expect(w.host.heldUntil("bot", "thread")).not.toBeNull();
     // one way to resume: an earlier "Continue at" automation is dropped
     expect(held).toEqual(["thread"]);
+  });
+
+  it("still raises the credit access card when a real out-of-credit move succeeds (#4233)", async () => {
+    const w = world();
+    w.dispatch();
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "Payment required" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: B }]);
+    expect(w.state.creditFallbacks).toEqual([{ threadId: "thread", backup: B }]);
+  });
+});
+
+const EXTRA_USAGE =
+  "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up. " +
+  "Your plan's own usage is not affected: switch this bot to a model your plan includes, or add extra usage in your Claude account.";
+
+// D-20261130-040: nothing in the chat; the bot moves to a model the plan includes.
+describe("extra-usage model-scope refusal (D-20261130-040)", () => {
+  it("moves to another model of the same Claude account, resends once, and raises no access card", async () => {
+    const included: ModelSelection = { instanceId: "claude", model: "sonnet" };
+    const w = world({
+      allowed: ["claude"],
+      models: { claude: ["opus", "sonnet", "haiku"] },
+      defaultModel: { claude: "sonnet" },
+      // Organization default of another provider: must stay unused for this case.
+      preferred: [{ instanceId: "org-codex", model: "gpt" }],
+    });
+    // One Claude account only in candidates; preferred names an engine this speaker may not use.
+    w.dispatch(A);
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    // Real path: noteError → turnFailed → pick same-instance model → switch → resend.
+    expect(w.state.switches).toEqual([included]);
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: included }]);
+    expect(w.state.creditFallbacks).toEqual([]);
+    expect(w.store.blockedUntil("server", "claude")).toBeNull();
+    // Conversation moved; the bot's saved model is not this store (switchTaskModel only).
+    expect(w.state.selection).toEqual(included);
+  });
+
+  it("with one Claude account and no other included model, tells credit once and never an access card from a move", async () => {
+    const w = world({ allowed: ["claude"], models: { claude: ["opus"] } });
+    w.dispatch(A);
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.resent).toEqual([]);
+    expect(w.state.creditFallbacks).toEqual([]);
+    expect(w.state.lines).toEqual([{
+      threadId: "thread", replaced: "turn-1",
+      line: { kind: "exhausted", tried: ["Claude"], cause: "credits" },
+    }]);
+  });
+
+  it("prefers an included model of the same account over the organization's preferred engine", async () => {
+    const included: ModelSelection = { instanceId: "claude", model: "haiku" };
+    const w = world({
+      allowed: ["claude", "codex"],
+      models: { claude: ["opus", "haiku"], codex: ["gpt"] },
+      defaultModel: { claude: "haiku" },
+      preferred: [{ instanceId: "codex", model: "gpt" }],
+    });
+    w.dispatch(A);
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.switches).toEqual([included]);
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: included }]);
+    expect(w.state.creditFallbacks).toEqual([]);
   });
 });

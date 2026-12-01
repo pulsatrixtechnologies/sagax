@@ -94,6 +94,42 @@ describe("pickLimitBackup", () => {
     expect(pickLimitBackup({ from: claude, preferred: [{ instanceId: "api" }], candidates, blocked: () => false, config }))
       .toEqual({ instanceId: "api", model: "m1" });
   });
+
+  // D-20261130-040: extra-usage / model-scope refusal — another model of the
+  // same account first; never the organization's default of another provider.
+  it("for modelScope takes another model of the same instance before any other engine", () => {
+    const candidates = [
+      engine("claude", "claudeAgent", ["opus", "sonnet", "haiku"], "sonnet"),
+      engine("grok", "grokAgent"),
+      engine("codex", "codex"),
+    ];
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex" }], candidates, blocked: () => false, config: () => undefined,
+      modelScope: { refusedModel: "opus" },
+    })).toEqual({ instanceId: "claude", model: "sonnet" });
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex" }], candidates, blocked: () => false, config: () => undefined,
+      modelScope: { refusedModel: "sonnet", alsoSkip: ["opus"] },
+    })).toEqual({ instanceId: "claude", model: "haiku" });
+  });
+
+  it("for modelScope takes a catalog engine the person may use, never preferred alone", () => {
+    const candidates = [
+      engine("claude", "claudeAgent", ["opus"], "opus"),
+      engine("codex", "codex", ["gpt"], "gpt"),
+    ];
+    // Preferred names the org default; catalog still offers Codex as an engine the person has.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex", model: "gpt" }], candidates, blocked: () => false,
+      config: () => undefined, modelScope: { refusedModel: "opus" },
+    })).toEqual({ instanceId: "codex", model: "gpt" });
+    // Preferred-only engine that is not a candidate never wins.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "org-only", model: "x" }],
+      candidates: [engine("claude", "claudeAgent", ["opus"], "opus")], blocked: () => false,
+      config: () => undefined, modelScope: { refusedModel: "opus" },
+    })).toBeNull();
+  });
 });
 
 describe("limitServingPool (#5406)", () => {

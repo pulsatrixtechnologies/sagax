@@ -43,7 +43,9 @@ export function billsEachUse(config?: { environment?: Record<string, string>; ac
 /** Whether `to` may take over a turn `from`'s usage limit refused. Never the
  * same engine instance. Other accounts of the same provider (subscriptions
  * or keys the payer holds) are a rotation pool (#2192): try them before
- * another provider. A pay-per-use key on the same driver stays allowed. */
+ * another provider. A pay-per-use key on the same driver stays allowed.
+ * Same-instance other models are picked separately (`modelScope` on
+ * pickLimitBackup) for a refusal bound only to one model (D-20261130-040). */
 export function limitBackupAllowed(from: LimitEngine, to: LimitEngine, _toConfig?: { environment?: Record<string, string>; access?: string }): boolean {
   return to.instanceId !== from.instanceId;
 }
@@ -78,7 +80,11 @@ export function limitServingPool(input: {
  * Within a pool, the person's account strategy ranks the same provider's
  * accounts (#5014), else lower plan used-percent (more headroom) wins.
  * A catalog fallthrough never picks a pay-per-use engine the person did not
- * choose as a backup (3ed90a037). */
+ * choose as a backup (3ed90a037).
+ * `modelScope`: a refusal bound only to one model (Claude's limitScope
+ * "model", extra-usage credits, D-20261130-040). Another model of the same
+ * instance is tried first; then only the person's same-provider accounts.
+ * The organization's default of another provider is never taken silently. */
 export function pickLimitBackup(input: {
   from: LimitEngine;
   preferred: ReadonlyArray<{ instanceId: string; model?: string }>;
@@ -95,11 +101,15 @@ export function pickLimitBackup(input: {
    * account strategy (account-switch-host.ts rank): it orders them instead of
    * the headroom alone; one it leaves out (no room) comes after. */
   rank?: readonly string[];
+  /** Refusal bound only to `refusedModel`: prefer another model of the same
+   * instance, stay on the person's own provider, never the org's other means. */
+  modelScope?: { refusedModel: string; alsoSkip?: readonly string[] };
 }): ModelSelection | null {
   const skip = new Set(input.skip ?? []);
+  const modelScopeOnly = Boolean(input.modelScope);
   const usable = (candidate: LimitCandidate) => !skip.has(candidate.instanceId) && !input.blocked(candidate.instanceId) &&
     limitBackupAllowed(input.from, candidate, input.config(candidate.instanceId)) && candidate.models.length > 0 &&
-    (!input.sameProviderOnly || sameProvider(input.from, candidate));
+    (!input.sameProviderOnly && !modelScopeOnly || sameProvider(input.from, candidate));
   const modelOf = (candidate: LimitCandidate, wanted?: string) => wanted && candidate.models.includes(wanted) ? wanted
     : candidate.defaultModel && candidate.models.includes(candidate.defaultModel) ? candidate.defaultModel : candidate.models[0]!;
   const selectionOf = (candidate: LimitCandidate, wanted?: string): ModelSelection =>
@@ -118,7 +128,20 @@ export function pickLimitBackup(input: {
     const b = ranked(right.instanceId);
     return a !== b ? (a === Infinity ? 1 : b === Infinity ? -1 : a - b) : byHeadroom(left, right);
   };
+  /** Another model of the same instance the plan still includes. */
+  const sameInstanceModel = (): ModelSelection | null => {
+    const scope = input.modelScope;
+    if (!scope) return null;
+    const refused = new Set([scope.refusedModel, ...(scope.alsoSkip ?? [])]);
+    const own = input.candidates.find((candidate) => candidate.instanceId === input.from.instanceId);
+    if (!own || skip.has(own.instanceId) || input.blocked(own.instanceId)) return null;
+    const others = own.models.filter((model) => !refused.has(model));
+    if (!others.length) return null;
+    const model = own.defaultModel && others.includes(own.defaultModel) ? own.defaultModel : others[0]!;
+    return { instanceId: own.instanceId, model };
+  };
   const pickPool = (preferSame: boolean): ModelSelection | null => {
+    // modelScope: preferred never jumps to another provider (org default stays out).
     for (const entry of input.preferred) {
       const candidate = input.candidates.find((engine) => engine.instanceId === entry.instanceId);
       if (candidate && usable(candidate) && (!preferSame || sameProvider(input.from, candidate))) {
@@ -132,6 +155,22 @@ export function pickLimitBackup(input: {
     const next = catalog[0];
     return next ? selectionOf(next) : null;
   };
+  if (input.modelScope) {
+    // Own included model first; then same-provider accounts; then other
+    // engines this person may use (catalog). Preferred is not consulted for
+    // another provider: the organization's default must not win silently.
+    const own = sameInstanceModel();
+    if (own) return own;
+    const same = pickPool(true);
+    if (same) return same;
+    const catalog = input.candidates
+      .filter((candidate) => !skip.has(candidate.instanceId) && !input.blocked(candidate.instanceId)
+        && limitBackupAllowed(input.from, candidate, input.config(candidate.instanceId))
+        && candidate.models.length > 0 && !billsEachUse(input.config(candidate.instanceId)))
+      .sort(byHeadroom);
+    const next = catalog[0];
+    return next ? selectionOf(next) : null;
+  }
   if (input.sameProviderOnly) return pickPool(true);
   return pickPool(true) ?? pickPool(false);
 }

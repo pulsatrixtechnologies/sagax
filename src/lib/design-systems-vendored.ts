@@ -1,7 +1,9 @@
 // Design-system tokens vendored from open-design (https://github.com/nexu-io/open-design,
-// commit 87a4f91c3081), Copyright nexu-io and open-design contributors, used under the
+// commit 829d4c638608), Copyright nexu-io and open-design contributors, used under the
 // Apache License, Version 2.0 (third_party/open-design/LICENSE). Modified: only the
 // :root token values of four neutral systems are kept, as data (#2717).
+// Re-checked against upstream HEAD 829d4c638608: tokens.css for minimal, editorial,
+// clean and modern unchanged since the previous pin.
 
 export const OPEN_DESIGN_SYSTEMS: ReadonlyArray<{ id: string; name: string; summary: string; tokens: Readonly<Record<string, string>> }> = [
   {

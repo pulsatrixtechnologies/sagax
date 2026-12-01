@@ -117,16 +117,21 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     // #3619: the parts of the turn's `place` wait ([turn-latency] queueBy)
     const mark = (step: string) => { if (!state.warmOnly) turnTrace(state.threadId, step); };
     mark("place-workspace");
+    const unattended = Boolean(state.opts?.automationSource || state.opts?.unattended);
     const personalMcp = await mountPersonalMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
-      customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal
+      customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,
+      unattended,
     });
     if (personalMcp?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...personalMcp.githubWithheld];
+    if (personalMcp?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...personalMcp.starting];
     const plugins = await mountPluginMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
-      customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal
+      customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,
+      unattended,
     });
     if (plugins?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...plugins.githubWithheld];
+    if (plugins?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...plugins.starting];
     mark("mounts-ready");
     if (IDENTITY.kind === "perspicax" && state.turnPlace.principal) {
       // #4456: the copy starts beside the turn, which never waits for it:

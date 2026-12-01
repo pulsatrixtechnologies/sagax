@@ -447,6 +447,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
 
     state.integrations = {};
     state.githubWithheld = [];
+    state.mcpStarting = [];
     state.browser = null;
     state.selectedSkills = selectBundledSkills(
       state.providerText,

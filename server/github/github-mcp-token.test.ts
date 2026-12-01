@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { githubServersAsPerson, githubWithheldPrompt, isGithubMcpServer, readsGithubToken, withGithubToken } from "./github-mcp-token.ts";
+import { githubServersAsPerson, githubWithheldPrompt, isGithubMcpServer, mcpStartingPrompt, readsGithubToken, withGithubToken } from "./github-mcp-token.ts";
 
 const PLUGIN = { type: "http" as const, url: "https://api.githubcopilot.com/mcp/", headers: { Authorization: "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}" } };
 const OTHER = { type: "http" as const, url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer fixed-value" } };
@@ -65,5 +65,16 @@ describe("organization server: a GitHub server acts as the person of the turn", 
     expect(prompt).toContain("Connect GitHub");
     expect(prompt).toContain("never use anyone else's GitHub access");
     expect(githubWithheldPrompt([])).toBe("");
+  });
+
+  it("names servers still starting so the bot does not treat them as missing (#5976)", () => {
+    expect(mcpStartingPrompt([])).toBe("");
+    expect(mcpStartingPrompt(undefined)).toBe("");
+    expect(mcpStartingPrompt(null)).toBe("");
+    const prompt = mcpStartingPrompt(["mail", "notes"]);
+    expect(prompt).toContain('"mail"');
+    expect(prompt).toContain('"notes"');
+    expect(prompt).toContain("still starting");
+    expect(prompt).toContain("Do not say it is missing or broken");
   });
 });

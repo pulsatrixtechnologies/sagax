@@ -65,6 +65,14 @@ if (!turn.sessionReset && live && !live.turn && !live.closing && live.child.exit
     live.volatile = volatile;
     live.volatileSections = turn.systemVolatileSections ? sectionFingerprints(turn.systemVolatileSections) : undefined;
   }
+  if (latency) {
+    // #5976: fill prompt= and full= (a reused process never re-sends the whole system block)
+    const content = message.message.content;
+    latency.promptChars = typeof content === "string"
+      ? content.length
+      : content.reduce((sum, block) => sum + (block.type === "text" ? block.text.length : 0), 0);
+    latency.full = false;
+  }
   const running = live.turn;
   // A warm process can end between turns just as the next one is
   // written: this driver learns of an exit only when the event loop

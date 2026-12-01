@@ -111,3 +111,12 @@ export function githubWithheldPrompt(withheld: readonly string[]): string {
   if (!withheld.length) return "";
   return ` GitHub: the person you work for has no GitHub connection of their own, so ${withheld.map((name) => `"${name}"`).join(", ")} is not available in this conversation. For anything on GitHub, tell them to click "Connect GitHub" on the GitHub plugin's page (Capabilities > Sources > GitHub connection); never use anyone else's GitHub access.`;
 }
+
+/** The one line a turn's prompt carries when a person's own MCP server is
+ * still starting in their server environment and was left out of this turn
+ * (#5976): the bot knows it will join the next turn once ready. */
+export function mcpStartingPrompt(starting: readonly string[] | undefined | null): string {
+  if (!starting?.length) return "";
+  const names = starting.map((name) => `"${name}"`).join(", ");
+  return ` MCP: ${names} is still starting in the person's server environment and is not available on this turn; it will join the next one once ready. Do not say it is missing or broken.`;
+}

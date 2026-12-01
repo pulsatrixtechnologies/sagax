@@ -1590,12 +1590,26 @@ describe("ClaudeDriver turns (fake CLI)", () => {
       expect(third.dumped).toContain("SAGAX_SANDBOX_TOKEN_FILE");
       // the live process keeps the launch value; the file holds the current turn's capability
       expect(warns.filter((line) => line.includes("relaunch")).join("\n")).toBe("");
+      // after turn 3 the capability file holds cap-3 (#5976)
+      const filePath = (() => {
+        const fromJson = /"SAGAX_SANDBOX_TOKEN_FILE"\s*:\s*"([^"]+)"/.exec(third.dumped);
+        if (fromJson) return fromJson[1];
+        const fromEscaped = /SAGAX_SANDBOX_TOKEN_FILE\\":\\"([^\\]+)\\"/.exec(third.dumped);
+        return fromEscaped?.[1];
+      })();
+      expect(filePath).toBeTruthy();
+      expect(readFileSync(filePath!, "utf8")).toBe("cap-3");
       // the timing line shortens the thread id; match on the shared prefix
       const latency = logs.filter((line) => line.includes("[turn-latency] claude") && line.includes("thread=t-relaye"));
       expect(latency).toHaveLength(3);
       expect(latency[0]).toMatch(/path=spawn/);
+      expect(latency[0]).toMatch(/prompt=\d+ch/);
+      expect(latency[0]).toMatch(/full=yes/);
       expect(latency[1]).toMatch(/path=reused/);
+      expect(latency[1]).toMatch(/prompt=\d+ch/);
+      expect(latency[1]).toMatch(/full=no/);
       expect(latency[2]).toMatch(/path=reused/);
+      expect(latency[2]).toMatch(/full=no/);
     } finally {
       console.warn = originalWarn;
       console.log = originalLog;

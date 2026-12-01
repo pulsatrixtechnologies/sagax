@@ -128,15 +128,19 @@ export function restorePrefixedEnvironment(environment: NodeJS.ProcessEnv): void
  * rewrites the current turn's capability in this file (spawn-contract
  * warmSandboxEnv). Read on every frame; the launch value is the fallback.
  * Never logged. A stale file after the process ends is removed with it. */
+export function sandboxTurnToken(launchToken: string, tokenFile: string, readFile: (path: string, encoding: "utf8") => string = readFileSync): string {
+  if (!tokenFile) return launchToken;
+  try {
+    return readFile(tokenFile, "utf8").trim() || launchToken;
+  } catch {
+    return launchToken;
+  }
+}
+
 const LAUNCH_TOKEN = process.env.SAGAX_SANDBOX_TOKEN ?? "";
 const TOKEN_FILE = process.env.SAGAX_SANDBOX_TOKEN_FILE ?? "";
 function turnToken(): string {
-  if (!TOKEN_FILE) return LAUNCH_TOKEN;
-  try {
-    return readFileSync(TOKEN_FILE, "utf8").trim() || LAUNCH_TOKEN;
-  } catch {
-    return LAUNCH_TOKEN;
-  }
+  return sandboxTurnToken(LAUNCH_TOKEN, TOKEN_FILE);
 }
 
 function run(): void {

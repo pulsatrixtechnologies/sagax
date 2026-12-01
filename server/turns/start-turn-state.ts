@@ -110,6 +110,8 @@ export type TurnState = {
   coordinationPrompt: any;
   credentialPrompt: any;
   githubWithheld: any;
+  /** #5976: personal MCP servers still warming when this turn's wait ended. */
+  mcpStarting: any;
   learnPrompt: any;
   mountedComputer: any;
   packagePlaybooks: any;
@@ -289,6 +291,7 @@ export function createTurnState(init: {
     coordinationPrompt: undefined,
     credentialPrompt: undefined,
     githubWithheld: undefined,
+    mcpStarting: undefined,
     learnPrompt: undefined,
     mountedComputer: undefined,
     packagePlaybooks: undefined,

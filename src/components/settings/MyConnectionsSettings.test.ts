@@ -98,6 +98,7 @@ describe("Mes connexions", () => {
     ] } }));
     expect(html).toContain('data-personal-server="notes"');
     expect(html).toContain("sign-in needed");
+
     expect(html).toContain(">Sign in<");
     expect(html).toContain("npx in your server environment");
   });
@@ -165,6 +166,31 @@ describe("Mes connexions", () => {
     expect(personalServerError(refusal("unresolved"))).toContain("ne trouve pas cette adresse");
     // a code this build does not know keeps the server's own sentence
     expect(personalServerError(refusal("name_taken", "That name is taken."))).toBe("That name is taken.");
+  });
+
+  it("words a stdio start failure through t() in English and French", () => {
+    const server = {
+      name: "tools",
+      kind: "stdio" as const,
+      command: "npx",
+      args: ["-y", "x"],
+      envKeys: ["API_KEY"],
+      runsIn: "environment" as const,
+      enabled: true,
+      addedAt: 1,
+      authState: "ready" as const,
+      startError: { status: "exit code 127", tail: "command not found: demo-bin" },
+    };
+    const en = renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [server] } }));
+    expect(en).toContain('data-personal-start-error="tools"');
+    expect(en).toContain("Could not start (exit code 127)");
+    expect(en).toContain("command not found: demo-bin");
+    expect(en).not.toMatch(/Impossible de démarrer/);
+    setLocale("fr");
+    const fr = renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [server] } }));
+    expect(fr).toContain("Impossible de démarrer (exit code 127)");
+    expect(fr).toContain("command not found: demo-bin");
+    expect(fr).not.toMatch(/Could not start/);
   });
 
   it("the person manages them with no admin, even when an older server still sends managedByAdmin", () => {

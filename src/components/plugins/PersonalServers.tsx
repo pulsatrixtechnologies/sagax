@@ -115,7 +115,12 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
                   : server.authState !== "connected" && <>{" · "}{stateLabel(server)}</>}
               </span>
               {server.kind === "remote" && server.authError && <span className="block truncate text-[12px] leading-4 text-danger">{server.authError}</span>}
-              {server.kind === "stdio" && server.startError && <span className="block whitespace-pre-wrap break-words text-[12px] leading-4 text-danger" data-personal-start-error={server.name}>{server.startError}</span>}
+              {server.kind === "stdio" && server.startError && (
+                <span className="block whitespace-pre-wrap break-words text-[12px] leading-4 text-danger" data-personal-start-error={server.name}>
+                  {t("myConnections.servers.startFailed", { status: server.startError.status })}
+                  {server.startError.tail ? `\n${server.startError.tail}` : ""}
+                </span>
+              )}
             </span>
             
           </button>

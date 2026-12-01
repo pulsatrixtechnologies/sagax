@@ -3821,6 +3821,7 @@
   "myConnections.servers.signOut": "Se déconnecter",
   "myConnections.servers.subtitle": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
   "myConnections.servers.edit": "Modifier",
+  "myConnections.servers.startFailed": "Impossible de démarrer ({status})",
   "myConnections.state.connected": "connecté",
   "myConnections.state.error": "erreur",
   "myConnections.state.expired": "connexion expirée",

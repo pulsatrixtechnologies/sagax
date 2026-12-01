@@ -307,7 +307,13 @@ export function assembleKubeDockerApi(parts: KubeDockerApiParts): DockerApi {
     },
     async execStream(name: string, request: ExecRequest): Promise<Duplex> {
       const call = withExecEnv(request.Cmd, request.Env ?? [], "keep");
-      return client.execStream(ns, name, call.command, call.stdin);
+      return client.execStream(
+        ns,
+        name,
+        call.command,
+        call.stdin,
+        request.reportStdioEnded === true ? { reportStdioEnded: true } : undefined,
+      );
     },
     async execTty(name: string, request: ExecRequest, size: TtySize): Promise<TtyExec> {
       if (!client.execTty) throw new Error("this Kubernetes client has no terminal exec");

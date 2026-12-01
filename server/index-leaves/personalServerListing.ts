@@ -36,7 +36,7 @@ async function personalServerListing(principalId: string) {
         ...row,
         auth: "none" as const,
         authState: host.userSandbox ? "ready" : "no_environment",
-        ...(typeof startError === "string" && startError ? { startError } : {}),
+        ...(startError && typeof startError.status === "string" ? { startError } : {}),
       };
     }
     if (server.auth === "github") return { ...row, authState: github ? "connected" : "needs_github" };

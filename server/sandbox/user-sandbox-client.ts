@@ -165,7 +165,11 @@ export function sandboxdClient(baseUrl: string, key: () => string, fetchImpl: ty
   });
   return {
     stdioStream: async (sandboxKey, spec) => {
-      const line = Buffer.from(JSON.stringify({ argv: spec.argv, env: spec.env ?? {} }));
+      const line = Buffer.from(JSON.stringify({
+        argv: spec.argv,
+        env: spec.env ?? {},
+        ...(spec.reportEnded === true ? { reportEnded: true } : {}),
+      }));
       const digest = createHash("sha256").update(line).digest("hex");
       const socket = await upgrade(keyPath(sandboxKey, `/stdio?digest=${digest}`), "sagax-stdio");
       socket.write(Buffer.concat([line, Buffer.from("\n")]));

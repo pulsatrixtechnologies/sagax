@@ -4,11 +4,20 @@
 import { request } from "node:http";
 import { Duplex } from "node:stream";
 
+import { redactSecretsInText } from "../redact.ts";
+import { sagaxStdioEndedLine, stdioSignalFromExitCode } from "./stdio-mcp-start-detail.ts";
+
+export { sagaxStdioEndedLine };
+
 export interface ExecRequest {
   Cmd: string[];
   User: string;
   Env: string[];
   WorkingDir: string;
+  /** When true, push a sagaxStdioEnded JSON line (exit + stderr tail) before
+   * the stream ends. Only when the Sagax server asked for it on open, so an
+   * older server with a newer daemon never treats the frame as an MCP answer. */
+  reportStdioEnded?: boolean;
 }
 
 export interface ExecResult {
@@ -96,7 +105,7 @@ export interface DockerApi {
   exec(name: string, exec: ExecRequest, maxBytes: number, stdin?: Buffer): Promise<ExecResult>;
   /** One exec whose stdin and stdout stay open as a byte stream (the live
    * view's relay to the desktop's VNC port, or a person's MCP command).
-   * stdout is demultiplexed. For a non-desktop command (MCP), stderr is kept
+   * stdout is demultiplexed. When exec.reportStdioEnded is set, stderr is kept
    * as a bounded tail and the exit code is reported on a final sagaxStdioEnded
    * JSON line before the stream ends. Ending the stream closes the exec. */
   execStream(name: string, exec: ExecRequest): Promise<Duplex>;
@@ -153,6 +162,15 @@ export function demuxDockerStream(chunks: Buffer, maxBytes: number): { stdout: B
     }
   }
   return { stdout: Buffer.concat(out), stderr: Buffer.concat(err), truncated };
+}
+
+/** Push the optional end line, then end and destroy so callers waiting on
+ * close (stdio slot release, keep-awake) unblock. */
+export function endExecDuplex(stream: Duplex, endedLine?: string): void {
+  if (stream.destroyed) return;
+  if (endedLine) stream.push(Buffer.from(endedLine));
+  stream.push(null);
+  if (!stream.destroyed) stream.destroy();
 }
 
 /** Docker's multiplexed attach stream, decoded as it arrives: each frame is
@@ -410,13 +428,13 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
       };
     },
     async execStream(name, exec) {
-      // MCP stdio (sandboxd-core stdioStream): AttachStderr so a command that
-      // dies before any JSON-RPC answer can send its exit code and last stderr
-      // lines on a sagaxStdioEnded line. The desktop relay (sagax-desktop)
-      // leaves stderr off so the RFB byte stream stays clean.
-      const reportStartEnd = exec.Cmd[0] !== "sagax-desktop";
+      // MCP stdio: only when the Sagax server asked (reportStdioEnded). An
+      // older server with a newer daemon must not see sagaxStdioEnded as an
+      // MCP answer. The desktop relay never asks, so the RFB stream stays clean.
+      const { reportStdioEnded, ...dockerExec } = exec;
+      const reportStartEnd = reportStdioEnded === true;
       const created = await json("POST", `/containers/${safeName(name)}/exec`, {
-        AttachStdin: true, AttachStdout: true, AttachStderr: reportStartEnd, Tty: false, Privileged: false, ...exec,
+        AttachStdin: true, AttachStdout: true, AttachStderr: reportStartEnd, Tty: false, Privileged: false, ...dockerExec,
       });
       const id = String(created.Id ?? "");
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Docker returned no exec id");
@@ -433,7 +451,9 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
         (chunk) => { if (!stream.push(chunk)) socket.pause(); },
         reportStartEnd
           ? (chunk) => {
-            stderrText += chunk.toString("utf8");
+            // Mask known secret patterns before the size cut so a token across
+            // the cut is never left in part.
+            stderrText = redactSecretsInText(`${stderrText}${chunk.toString("utf8")}`);
             if (stderrText.length > STDERR_KEEP) stderrText = stderrText.slice(-(STDERR_KEEP));
           }
           : undefined,
@@ -442,23 +462,29 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
       const finish = async () => {
         if (finished || stream.destroyed) return;
         finished = true;
-        if (!reportStartEnd) {
-          stream.push(null);
-          return;
-        }
-        let exitCode: number | null = null;
         try {
-          const inspected = await json("GET", `/exec/${id}/json`) as { Running?: boolean; ExitCode?: number | null };
-          if (inspected.Running === false && typeof inspected.ExitCode === "number") exitCode = inspected.ExitCode;
-        } catch { /* best effort: the stream still ends */ }
-        const stderr = stderrText.trim() ? stderrText : undefined;
-        const ended = JSON.stringify({
-          sagaxStdioEnded: true,
-          ...(exitCode !== null ? { exitCode } : {}),
-          ...(stderr ? { stderr } : {}),
-        });
-        if (!stream.push(Buffer.from(`${ended}\n`))) socket.pause();
-        stream.push(null);
+          if (reportStartEnd) {
+            let exitCode: number | null = null;
+            try {
+              const inspected = await json("GET", `/exec/${id}/json`) as { Running?: boolean; ExitCode?: number | null };
+              if (inspected.Running === false && typeof inspected.ExitCode === "number") exitCode = inspected.ExitCode;
+            } catch { /* best effort: the stream still ends */ }
+            const signal = typeof exitCode === "number" ? stdioSignalFromExitCode(exitCode) : undefined;
+            const stderr = stderrText.trim() ? stderrText : undefined;
+            const ended = sagaxStdioEndedLine({
+              ...(exitCode !== null ? { exitCode } : {}),
+              ...(signal ? { signal } : {}),
+              ...(stderr ? { stderr } : {}),
+            });
+            if (!stream.destroyed && !stream.push(Buffer.from(ended))) socket.pause();
+          }
+          if (!stream.destroyed) stream.push(null);
+        } finally {
+          // Slot release and keep-awake in sandboxd-core wait on close: destroy
+          // after the final push (and on close) so a dead server is not held
+          // for the relay's 120 s timeout with no failure recorded.
+          if (!stream.destroyed) stream.destroy();
+        }
       };
       socket.on("data", demux);
       socket.on("end", () => { void finish(); });

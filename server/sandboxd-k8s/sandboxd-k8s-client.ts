@@ -10,6 +10,8 @@ import { Duplex } from "node:stream";
 import WebSocket from "ws";
 import { parse as parseYaml } from "yaml";
 
+import { redactSecretsInText } from "../redact.ts";
+import { sagaxStdioEndedLine, stdioSignalFromExitCode } from "../sandbox/stdio-mcp-start-detail.ts";
 import { execStatusFailure, parseCpuQuantity, parseExecStatus, parseMemoryQuantity } from "./sandboxd-k8s-spec.ts";
 
 export interface K8sResponse {
@@ -33,9 +35,11 @@ export interface K8sClient {
    * caller cannot miss bytes that arrive as the socket opens. Abort closes the
    * exec websocket so Stop does not leave the job's process tree running. */
   exec(namespace: string, pod: string, command: string[], stdin?: Buffer, signal?: AbortSignal): Promise<K8sExecResult>;
-  /** stdin and stdout stay open (the desktop relay). stderr is dropped.
+  /** stdin and stdout stay open (the desktop relay, or a person's MCP
+   * command). stderr is dropped unless `reportStdioEnded` is set, in which
+   * case a sagaxStdioEnded JSON line is pushed before the stream ends.
    * `prelude` is written to stdin first, before the stream's own bytes. */
-  execStream(namespace: string, pod: string, command: string[], prelude?: Buffer): Promise<Duplex>;
+  execStream(namespace: string, pod: string, command: string[], prelude?: Buffer, options?: { reportStdioEnded?: boolean }): Promise<Duplex>;
   /** An interactive exec in a terminal (tty=true): one raw stream, and the
    * v4 protocol's resize channel (4). The in-chat terminal. */
   execTty?(namespace: string, pod: string, command: string[], size: { cols: number; rows: number }): Promise<{ stream: Duplex; resize(size: { cols: number; rows: number }): Promise<void> }>;
@@ -290,9 +294,13 @@ export function kubernetesClient(auth: K8sAuth): K8sClient {
       });
       return { stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr), exitCode: exitCodeDone, ...(failure ? { failure } : {}) };
     },
-    async execStream(namespace, pod, command, prelude) {
+    async execStream(namespace, pod, command, prelude, options) {
+      const reportEnded = options?.reportStdioEnded === true;
       const socket = await openExec(namespace, pod, command, true);
       if (prelude !== undefined) await sendStdin(socket, prelude).catch((error: Error) => { socket.terminate(); throw error; });
+      const STDERR_KEEP = 5 * 1024;
+      let stderrText = "";
+      let exitCode: number | null = null;
       const stream = new Duplex({
         read() {},
         write(chunk, _encoding, callback) {
@@ -301,12 +309,42 @@ export function kubernetesClient(auth: K8sAuth): K8sClient {
           socket.send(Buffer.concat([Buffer.from([0]), payload]), { binary: true }, callback);
         },
         final(callback) { socket.close(); callback(); },
+        destroy(error, callback) { socket.terminate(); callback(error); },
       });
+      let finished = false;
+      const finish = () => {
+        if (finished || stream.destroyed) return;
+        finished = true;
+        try {
+          if (reportEnded) {
+            const signal = typeof exitCode === "number" ? stdioSignalFromExitCode(exitCode) : undefined;
+            const stderr = stderrText.trim() ? stderrText : undefined;
+            const ended = sagaxStdioEndedLine({
+              ...(exitCode !== null ? { exitCode } : {}),
+              ...(signal ? { signal } : {}),
+              ...(stderr ? { stderr } : {}),
+            });
+            if (!stream.destroyed) stream.push(Buffer.from(ended));
+          }
+          if (!stream.destroyed) stream.push(null);
+        } finally {
+          if (!stream.destroyed) stream.destroy();
+        }
+      };
       socket.on("message", (data) => {
         const frame = frameData(data);
-        if (frame.length > 1 && frame[0] === 1) stream.push(Buffer.from(frame.subarray(1)));
+        if (frame.length === 0) return;
+        const payload = frame.subarray(1);
+        if (frame[0] === 1 && payload.length) {
+          if (!stream.push(Buffer.from(payload))) { /* backpressure: ws has no pause */ }
+        } else if (reportEnded && frame[0] === 2 && payload.length) {
+          stderrText = redactSecretsInText(`${stderrText}${payload.toString("utf8")}`);
+          if (stderrText.length > STDERR_KEEP) stderrText = stderrText.slice(-(STDERR_KEEP));
+        } else if (reportEnded && frame[0] === 3) {
+          exitCode = parseExecStatus(payload.toString("utf8"));
+        }
       });
-      socket.on("close", () => stream.push(null));
+      socket.on("close", () => finish());
       socket.on("error", (error) => stream.destroy(error));
       return stream;
     },

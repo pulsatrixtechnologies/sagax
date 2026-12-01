@@ -25,7 +25,7 @@ import { killCliTree, spawnCli } from "../procs.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { maskValues } from "../../shared/redact.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { formatStdioStartWhy, stdioStderrTail } from "../sandbox/stdio-mcp-start-detail.ts";
+import { appendMaskedStderrTail, formatStdioStartWhy, stdioStderrTail } from "../sandbox/stdio-mcp-start-detail.ts";
 
 export interface StdioTestServer {
   command: string;
@@ -200,8 +200,9 @@ export function testStdioMcpCommand(server: StdioTestServer, options: StdioTestO
     listen: (handlers) => {
       child.stdout.on("data", handlers.data);
       child.stderr.on("data", (chunk: Buffer | string) => {
-        stderrText += typeof chunk === "string" ? chunk : chunk.toString("utf8");
-        if (stderrText.length > STDERR_KEEP) stderrText = stderrText.slice(-STDERR_KEEP);
+        const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+        // Mask before the size cut so a secret across the cut is never left in part.
+        stderrText = appendMaskedStderrTail(stderrText, text, secrets, STDERR_KEEP);
       });
       child.stdin.on("error", () => { /* a dying child's input: the close says why */ });
       child.once("error", (error) => {

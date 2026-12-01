@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { SandboxStdioRelay } from "./sandbox-stdio-mcp.ts";
 import type { SandboxStdioSpec } from "./sandboxd-core.ts";
+import { stdioStartLogFragment } from "./stdio-mcp-start-detail.ts";
 import { personalStdioRelayRequest } from "../user-sandbox-proxy.ts";
 
 /** A tiny MCP server on a stream: answers initialize, tools/list and
@@ -98,10 +99,16 @@ describe("SandboxStdioRelay", () => {
       }, 1);
       return stream;
     };
-    const failures: Array<{ message: string }> = [];
+    const failures: Array<{ message: string; detail: { status: string; tail?: string }; log: string }> = [];
     const relay = new SandboxStdioRelay({
       open: async () => dying(),
-      onStartFailure: ({ error }) => failures.push({ message: error.message }),
+      onStartFailure: ({ error, detail, endDetail, secrets }) => {
+        failures.push({
+          message: error.message,
+          detail,
+          log: endDetail ? stdioStartLogFragment(endDetail, secrets ?? []) : error.message.split("\n")[0]!,
+        });
+      },
     });
     await expect(relay.relay({
       ...base, spec: secretSpec,
@@ -110,8 +117,18 @@ describe("SandboxStdioRelay", () => {
     expect(failures[0]?.message).toContain("command not found: demo-bin");
     expect(failures[0]?.message).toContain("[redacted]");
     expect(failures[0]?.message).not.toContain(SECRET);
-    expect(relay.startFailureDetail("pr_a", "tools", secretSpec)).toContain("exit code 127");
-    expect(relay.startFailureDetail("pr_a", "tools", secretSpec)).not.toContain(SECRET);
+    expect(failures[0]?.detail).toEqual({
+      status: "exit code 127",
+      tail: expect.stringContaining("command not found: demo-bin"),
+    });
+    expect(failures[0]?.log).toMatch(/^exit 127: /);
+    expect(failures[0]?.log).toContain("missing");
+    expect(failures[0]?.log).not.toContain(SECRET);
+    expect(relay.startFailureDetail("pr_a", "tools", secretSpec)).toEqual({
+      status: "exit code 127",
+      tail: expect.stringContaining("command not found: demo-bin"),
+    });
+    expect(relay.startFailureDetail("pr_a", "tools", secretSpec)?.tail).not.toContain(SECRET);
     relay.stop();
   });
 

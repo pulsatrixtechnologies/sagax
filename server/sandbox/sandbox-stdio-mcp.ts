@@ -43,8 +43,10 @@ import { wholeToolList } from "../mcp/whole-tool-list.ts";
 import type { SandboxStdioSpec } from "./sandboxd-core.ts";
 import {
   formatStdioStartWhy,
+  stdioStartFailureParts,
   stdioStartSecrets,
   type StdioStartEndDetail,
+  type StdioStartFailureDetail,
 } from "./stdio-mcp-start-detail.ts";
 
 type RpcId = string | number;
@@ -181,7 +183,18 @@ export interface SandboxStdioRelayOptions {
   /** Override START_WARM_MS (tests). */
   warmMs?: number;
   /** Told once when a server stops before its first answer (#3181, #5976). */
-  onStartFailure?: (input: { principalId: string; server: string; botId?: string; threadId?: string; error: StdioRelayError }) => void;
+  onStartFailure?: (input: {
+    principalId: string;
+    server: string;
+    botId?: string;
+    threadId?: string;
+    error: StdioRelayError;
+    /** Structured status and scrubbed tail for the notice and connections row. */
+    detail: StdioStartFailureDetail;
+    /** Raw end detail for the server log fragment (exit + first stderr line). */
+    endDetail?: StdioStartEndDetail;
+    secrets?: string[];
+  }) => void;
 }
 
 const idKey = (id: unknown) => `${typeof id}:${String(id)}`;
@@ -198,7 +211,7 @@ export class SandboxStdioRelay {
   /** principal\0server\0fingerprint: a start that failed, kept
    * START_FAILURE_MS (#3181). Two servers of the same name with different
    * commands keep a mark each. */
-  private readonly startFailures = new Map<string, { at: number; error: StdioRelayError }>();
+  private readonly startFailures = new Map<string, { at: number; error: StdioRelayError; detail: StdioStartFailureDetail; endDetail?: StdioStartEndDetail; secrets: string[] }>();
   /** #3623: principal\0bot\0server\0fingerprint -> the kept answers. */
   private readonly kept = new Map<string, Kept>();
   /** #5976: principal\0bot\0server\0fingerprint -> a warm in flight. */
@@ -324,7 +337,16 @@ export class SandboxStdioRelay {
       for (const [old, mark] of this.startFailures) {
         if (this.now() - mark.at >= START_FAILURE_MS) this.startFailures.delete(old);
       }
-      this.startFailures.set(this.failureKey(session.principalId, session.server, session.fingerprint), { at: this.now(), error: session.failure });
+      const detail = session.endDetail
+        ? stdioStartFailureParts(session.endDetail, session.secrets)
+        : { status: why === "exited" ? "exited" : why };
+      this.startFailures.set(this.failureKey(session.principalId, session.server, session.fingerprint), {
+        at: this.now(),
+        error: session.failure,
+        detail,
+        ...(session.endDetail ? { endDetail: session.endDetail } : {}),
+        secrets: session.secrets,
+      });
       this.kept.delete(session.keptKey);
       const [, botId, threadId] = key.split("\u0000");
       this.options.onStartFailure?.({
@@ -334,6 +356,9 @@ export class SandboxStdioRelay {
         // a warm uses threadId::warm: tell the conversation that asked
         threadId: threadId?.endsWith("::warm") ? threadId.slice(0, -"::warm".length) : threadId,
         error: session.failure,
+        detail,
+        ...(session.endDetail ? { endDetail: session.endDetail } : {}),
+        secrets: session.secrets,
       });
     }
     for (const { reject, timer } of session.pending.values()) {
@@ -348,7 +373,7 @@ export class SandboxStdioRelay {
     return `${principalId}\u0000${server}\u0000${fingerprint}`;
   }
 
-  private recentStartFailure(principalId: string, server: string, fingerprint: string): StdioRelayError | undefined {
+  private recentStartFailure(principalId: string, server: string, fingerprint: string): { error: StdioRelayError; detail: StdioStartFailureDetail; endDetail?: StdioStartEndDetail; secrets: string[] } | undefined {
     const key = this.failureKey(principalId, server, fingerprint);
     const failed = this.startFailures.get(key);
     if (!failed) return undefined;
@@ -356,7 +381,7 @@ export class SandboxStdioRelay {
       this.startFailures.delete(key);
       return undefined;
     }
-    return failed.error;
+    return failed;
   }
 
   /** Whether this server, with this command and these variables, stopped
@@ -382,10 +407,10 @@ export class SandboxStdioRelay {
     return true;
   }
 
-  /** The scrubbed why of a remembered start failure, for the person's
-   * connections row (same words as the notice). */
-  startFailureDetail(principalId: string, server: string, spec: SandboxStdioSpec): string | undefined {
-    return this.recentStartFailure(principalId, server, stdioFingerprint(spec))?.message;
+  /** Structured status and scrubbed tail of a remembered start failure, for
+   * the person's connections row (same parts as the notice). */
+  startFailureDetail(principalId: string, server: string, spec: SandboxStdioSpec): StdioStartFailureDetail | undefined {
+    return this.recentStartFailure(principalId, server, stdioFingerprint(spec))?.detail;
   }
 
   /** Whether this server already has a kept initialize for this person,
@@ -453,7 +478,13 @@ export class SandboxStdioRelay {
     const rememberTimeout = () => {
       if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
       const failure = new StdioRelayError("The MCP server did not answer in time.", "timeout");
-      this.startFailures.set(this.failureKey(input.principalId, input.server, fingerprint), { at: this.now(), error: failure });
+      const detail: StdioStartFailureDetail = { status: "timeout" };
+      this.startFailures.set(this.failureKey(input.principalId, input.server, fingerprint), {
+        at: this.now(),
+        error: failure,
+        detail,
+        secrets: stdioStartSecrets(input.spec),
+      });
       this.kept.delete(keptKey);
       this.options.onStartFailure?.({
         principalId: input.principalId,
@@ -461,6 +492,8 @@ export class SandboxStdioRelay {
         botId: input.botId,
         threadId: input.threadId,
         error: failure,
+        detail,
+        secrets: stdioStartSecrets(input.spec),
       });
     };
     const timer = setTimeout(() => {
@@ -717,7 +750,7 @@ export class SandboxStdioRelay {
     if (isRequest && typeof frame.id !== "string" && typeof frame.id !== "number") throw new StdioRelayError("Invalid request.", "invalid");
     const fingerprint = stdioFingerprint(input.spec);
     const failed = this.recentStartFailure(input.principalId, input.server, fingerprint);
-    if (failed) throw failed;
+    if (failed) throw failed.error;
     const keptKey = this.keptKey(input, fingerprint);
     const part = input.onPart ?? (() => undefined);
     const open = (fresh: boolean, hello?: Frame) => this.session(key, keptKey, input.principalId, input.server, input.spec, fresh, input.botId, hello, input.before);

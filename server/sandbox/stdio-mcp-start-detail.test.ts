@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  appendMaskedStderrTail,
   formatStdioStartWhy,
   scrubStdioStartText,
+  stdioSignalFromExitCode,
+  stdioStartFailureParts,
   stdioStartLogFragment,
   stdioStartSecrets,
+  stdioStartStatus,
   stdioStderrTail,
 } from "./stdio-mcp-start-detail.ts";
 
 const SECRET = "sk-fake-secret-value-123456";
+const ESC = String.fromCharCode(27);
 
 describe("stdio-mcp-start-detail", () => {
   it("formats exit code and a scrubbed stderr tail", () => {
@@ -43,5 +48,42 @@ describe("stdio-mcp-start-detail", () => {
       "exit 127: boom [redacted]",
     );
     expect(scrubStdioStartText(`hold ${SECRET}`, [SECRET])).not.toContain(SECRET);
+  });
+
+  it("strips ANSI escapes and C0/C1 controls, keeps the line break", () => {
+    const probe =
+      `${ESC}[31mred${ESC}[0m\n` +
+      `${ESC}]0;evil title${String.fromCharCode(7)}` +
+      `bell${String.fromCharCode(7)}back${String.fromCharCode(8)}` +
+      `nul${String.fromCharCode(0)}ok\n` +
+      `second line`;
+    const cleaned = scrubStdioStartText(probe, []);
+    expect(cleaned).toContain("red");
+    expect(cleaned).toContain("\n");
+    expect(cleaned).toContain("second line");
+    expect(cleaned).not.toContain(ESC);
+    expect(cleaned).not.toContain(String.fromCharCode(7));
+    expect(cleaned).not.toContain(String.fromCharCode(8));
+    expect(cleaned).not.toContain(String.fromCharCode(0));
+    expect(cleaned).not.toContain("evil title");
+  });
+
+  it("an exit code above 128 reads as its signal", () => {
+    expect(stdioSignalFromExitCode(137)).toBe("SIGKILL");
+    expect(stdioStartStatus({ exitCode: 137 })).toBe("signal SIGKILL (exit code 137)");
+    expect(stdioStartFailureParts({ exitCode: 137, stderr: "killed" }).status).toBe("signal SIGKILL (exit code 137)");
+  });
+
+  it("masks before the size cut so a secret across the cut is never left in part", () => {
+    const keep = 40;
+    const prefix = "x".repeat(keep - 10);
+    const mid = SECRET.slice(0, 20);
+    // First chunk ends inside the secret; without masking first, the cut would
+    // keep a secret fragment that no longer matches the full value.
+    const first = appendMaskedStderrTail("", `${prefix}${mid}`, [SECRET], keep);
+    const second = appendMaskedStderrTail(first, `${SECRET.slice(20)} trailing`, [SECRET], keep);
+    expect(second).not.toContain(SECRET);
+    expect(second).not.toContain(SECRET.slice(0, 12));
+    expect(second).toContain("[redacted]");
   });
 });

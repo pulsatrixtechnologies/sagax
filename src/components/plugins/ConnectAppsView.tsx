@@ -6,7 +6,7 @@
 // skill, a custom connector) takes the whole pane under its own bar. The
 // shared row parts (pills, section titles, PluginRow) live here too.
 import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { ArrowRight, ArrowUpDown, BadgeCheck, Bot, Check, ChevronLeft, ChevronRight, FileText, Library, ListFilter, MoreHorizontal, Puzzle, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpDown, BadgeCheck, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Library, ListFilter, MoreHorizontal, RefreshCw } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -29,7 +29,7 @@ import { SEGMENT_GROUP, segmentOptionClass } from "./ScopeToggle";
 import { ConnectedMark, PluginIcon, PluginStatusLabel } from "./PluginParts";
 
 export { ConnectedMark };
-import { CARD_BOX, CARD_FRAME, CARD_GRID, CARD_ICON, PLUGINS } from "./plugins-style";
+import { CARD_BOX, CARD_FRAME, CARD_GRID, CARD_ICON, PLUGINS, pluginChipClass } from "./plugins-style";
 
 /** The pills: All, then each category in the section order (only those with
  * a row, and the chosen one). Kinds and sources are not pills. */
@@ -165,8 +165,16 @@ export interface ConnectAppsViewProps {
   home?: "installed" | "discover";
   /** the bot the window was opened from: the title carries its name */
   botName?: string;
-  /** the filter button, Discover only: the categories live in it */
+  /** the filter button inside the search (legacy); preferred: categoryPills */
   filterControl?: ReactNode;
+  /** #5988: All / categories / More under the search (the reference's chip row) */
+  categoryPills?: {
+    chips: readonly PluginFilter[];
+    more: readonly PluginFilter[];
+    filter: PluginFilter;
+    onPick: (filter: PluginFilter) => void;
+    label: (chip: PluginFilter) => string;
+  };
   /** the sort button, after the filter */
   sortControl?: ReactNode;
   /** "N updates" before Add: one press updates everything (#4504) */
@@ -231,7 +239,7 @@ const MORE_VIEWS: ReadonlyArray<{ id: Extract<ConnectAppsTab, "bots" | "pages" |
  * A page (a plugin, a skill, a custom connector) takes the whole pane under
  * its own bar. */
 export function ConnectAppsView(props: ConnectAppsViewProps) {
-  const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", onKind, home = "installed", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, filterControl, sortControl, updateControl, connected } = props;
+  const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", onKind, home = "installed", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, filterControl, categoryPills: category, sortControl, updateControl, connected } = props;
   const shown = tabs.includes(tab) ? tab : tabs.includes("installed") ? "installed" : tabs[0] ?? "installed";
   const [stuck, setStuck] = useState(false);
   // each view opens at its top: the hairline of a scrolled list goes with it
@@ -249,10 +257,11 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
 
   if (shown === "installed" || shown === "discover") {
     const moreViews = MORE_VIEWS.filter((view) => tabs.includes(view.id));
-    // #5988: filter/sort sit inside the full-width search field at its right
-    const controls = (filterControl || sortControl) ? (
+    // sort (and legacy filter when no category pills) sit inside the search field
+    const trailFilter = category ? null : shown === "discover" ? filterControl : null;
+    const controls = (trailFilter || sortControl) ? (
       <span className="ml-auto flex shrink-0 items-center gap-0.5 border-l border-ink/10 pl-1" data-plugins-search-controls="">
-        {shown === "discover" && filterControl}
+        {trailFilter}
         {sortControl}
       </span>
     ) : null;
@@ -284,7 +293,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
               {(connected?.icons.length ?? 0) > 0 && (
                 <span className="flex -space-x-1.5" aria-hidden="true">
                   {connected!.icons.map((item) => (
-                    <span key={item.key} className="rounded-lg ring-2 ring-inset">
+                    <span key={item.key} className="rounded-lg ring-2 ring-inset ring-panel">
                       <PluginIcon item={item} className="size-5 rounded-md" />
                     </span>
                   ))}
@@ -298,15 +307,11 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
               onPick={onTab}
               onRefresh={onRefresh}
               refreshing={refreshing}
-              kind={kind}
-              onKind={onKind}
-              view={shown}
-              onView={onTab}
             />
           </header>
-          {/* #5988: full-width search + Bot templates pill + Add; nothing overflows */}
-          <div className="mt-3 flex min-w-0 flex-nowrap items-center gap-2" data-plugins-search-row="">
-            <div className="min-w-0 flex-1" data-plugins-search-slot="">{field}</div>
+          {/* #5988: search + Bot templates + Add; wraps at phone width (nothing overflows) */}
+          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2" data-plugins-search-row="">
+            <div className="min-w-0 flex-1 basis-[12rem]" data-plugins-search-slot="">{field}</div>
             {tabs.includes("bots") && (
               <button
                 type="button"
@@ -320,7 +325,17 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
             {updateControl}
             {manageActions}
           </div>
-          {/* Sagax kinds + Yours/Discover stay reachable on a quiet second control row */}
+          {/* #5988: All / categories / More (the reference) */}
+          {category && (
+            <CategoryPills
+              chips={category.chips}
+              more={category.more}
+              filter={category.filter}
+              onPick={category.onPick}
+              label={category.label}
+            />
+          )}
+          {/* Sagax kinds + Yours/Discover once on the quiet row (not also in "..."; #5988 said once) */}
           <div className="mt-2.5 flex min-w-0 flex-nowrap items-center gap-x-2 overflow-x-auto overscroll-x-contain" data-plugins-kind-row="" data-plugins-layout="full">
             <PillTabs
               tabs={CONNECT_APPS_KINDS}
@@ -435,9 +450,75 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
   );
 }
 
+/** #5988: All + main categories + More (the reference's chip row). */
+export function CategoryPills({ chips, more, filter, onPick, label }: {
+  chips: readonly PluginFilter[];
+  more: readonly PluginFilter[];
+  filter: PluginFilter;
+  onPick: (filter: PluginFilter) => void;
+  label: (chip: PluginFilter) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useAnchoredDismiss(open, ref, menuRef, () => setOpen(false));
+  const moreActive = more.includes(filter);
+  if (chips.length <= 1 && more.length === 0) return null;
+  return (
+    <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-1.5" role="toolbar" aria-label={t("connectApps.filter.category")} data-plugins-chips="">
+      {chips.map((chip) => (
+        <button
+          key={chip}
+          type="button"
+          aria-pressed={filter === chip}
+          data-plugins-chip={chip}
+          onClick={() => onPick(chip)}
+          className={pluginChipClass(filter === chip)}
+        >
+          {label(chip)}
+        </button>
+      ))}
+      {more.length > 0 && (
+        <div ref={ref} className="relative shrink-0" data-plugins-more-chips="">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-pressed={moreActive}
+            data-plugins-more-chips-button=""
+            onClick={() => setOpen((value) => !value)}
+            className={cn(pluginChipClass(moreActive), "gap-1")}
+          >
+            {moreActive ? label(filter) : t("apps.more")}
+            <ChevronDown size={13} aria-hidden="true" className={cn("opacity-70 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+          </button>
+          {open && (
+            <AnchoredMenu anchor={ref} menuRef={menuRef} role="menu" aria-label={t("apps.more")} className={cn(MENU_SURFACE, "min-w-48")}>
+              {more.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={filter === chip}
+                  data-plugins-chip={chip}
+                  onClick={() => { setOpen(false); onPick(chip); }}
+                  className={filter === chip ? MENU_ROW_ACTIVE : MENU_ROW}
+                >
+                  <span className="min-w-0 flex-1 truncate">{label(chip)}</span>
+                  {filter === chip && <Check size={14} className="shrink-0" aria-hidden="true" />}
+                </button>
+              ))}
+            </AnchoredMenu>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The filter button of the one control row, Discover only (#4453): the
- * categories (All, Productivity, ...) live in its menu, not in a row of
- * pills. The chosen category shows on the button. */
+ * categories (All, Productivity, ...) live in its menu when the chip row is
+ * not shown. The chosen category shows on the button. */
 export function DiscoverFilter({ chips, filter, onPick, label }: { chips: readonly PluginFilter[]; filter: PluginFilter; onPick: (filter: PluginFilter) => void; label: (chip: PluginFilter) => string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -526,17 +607,14 @@ export function sortRows<T>(rows: readonly T[], sort: ConnectAppsSort, nameOf: (
   return [...rows];
 }
 
-/** The title bar's "..." (#4453, #5988): Refresh, Pages, Sources; kinds and
- * Yours/Discover stay reachable here when the person looks past the main row. */
-function MoreViewsMenu({ views, onPick, onRefresh, refreshing, kind, onKind, view, onView }: {
+/** The title bar's "..." (#4453, #5988): Refresh, Pages, Sources.
+ * Kinds and Yours/Discover stay on the quiet row only (said once; the old
+ * menu listed every kind with the same Puzzle icon — removed, not duplicated). */
+function MoreViewsMenu({ views, onPick, onRefresh, refreshing }: {
   views: ReadonlyArray<{ id: ConnectAppsTab; key: LocaleKey; icon: ReactNode }>;
   onPick: (tab: ConnectAppsTab) => void;
   onRefresh: () => void;
   refreshing: boolean;
-  kind?: ConnectAppsKind;
-  onKind?: (kind: ConnectAppsKind) => void;
-  view?: "installed" | "discover";
-  onView?: (tab: ConnectAppsTab) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -555,28 +633,6 @@ function MoreViewsMenu({ views, onPick, onRefresh, refreshing, kind, onKind, vie
             <RefreshCw size={14} aria-hidden="true" className={cn(refreshing && "animate-spin")} />
             {t("connectApps.refresh")}
           </button>
-          {onView && (
-            <>
-              <button type="button" role="menuitemradio" aria-checked={view === "installed"} data-plugins-view-link="installed"
-                onClick={() => { setOpen(false); onView("installed"); }} className={view === "installed" ? MENU_ROW_ACTIVE : MENU_ROW}>
-                {t("connectApps.view.yours")}
-                {view === "installed" && <Check size={14} className="ml-auto shrink-0" aria-hidden="true" />}
-              </button>
-              <button type="button" role="menuitemradio" aria-checked={view === "discover"} data-plugins-view-link="discover"
-                onClick={() => { setOpen(false); onView("discover"); }} className={view === "discover" ? MENU_ROW_ACTIVE : MENU_ROW}>
-                {t("connectApps.manage.tab.discover")}
-                {view === "discover" && <Check size={14} className="ml-auto shrink-0" aria-hidden="true" />}
-              </button>
-            </>
-          )}
-          {onKind && CONNECT_APPS_KINDS.map((id) => (
-            <button key={id} type="button" role="menuitemradio" aria-checked={kind === id} data-plugins-kind-menu={id}
-              onClick={() => { setOpen(false); onKind(id); }} className={kind === id ? MENU_ROW_ACTIVE : MENU_ROW}>
-              <Puzzle size={14} aria-hidden="true" />
-              {connectAppsKindLabel(id)}
-              {kind === id && <Check size={14} className="ml-auto shrink-0" aria-hidden="true" />}
-            </button>
-          ))}
           {views.map((entry) => (
             <button key={entry.id} type="button" role="menuitem" data-plugins-view-link={entry.id}
               onClick={() => { setOpen(false); onPick(entry.id); }} className={MENU_ROW}>

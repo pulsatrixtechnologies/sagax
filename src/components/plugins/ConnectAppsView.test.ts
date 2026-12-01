@@ -68,7 +68,7 @@ describe("Plugins tabs", () => {
         connected: { count: 0, icons: [] },
         installed: "I", discover: "D",
       }));
-      expect(html).toMatch(/id="plugins-title"[^>]*>Connect Apps</);
+      expect(html).toMatch(/id="plugins-title"[^>]*>Connect apps</);
       const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0] ?? "";
       expect(title).not.toMatch(/\btruncate\b|\bline-clamp|\bwhitespace-nowrap\b/);
       expect(html).toContain("data-plugins-connected");
@@ -269,8 +269,8 @@ describe("the \"...\" menu of an entry", () => {
     expect([...host.querySelectorAll("[data-plugins-kind-tab]")].map((node) => node.textContent)).toEqual(["Connecteurs", "Plugins", "Skills"]);
     expect([...host.querySelectorAll("[data-plugins-view]")].map((node) => node.textContent)).toEqual(["Les tiens", "Découvrir"]);
     click(host.querySelector("[data-plugins-more-button]"));
-    // #5988: Yours/Discover stay in "..."; Bot templates sits by the search, not here
-    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Les tiens", "Découvrir", "Pages publiées", "Sources"]);
+    // #5988: "..." is Pages/Sources only; kinds + Yours/Discover on the quiet row; Bot templates by the search
+    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Pages publiées", "Sources"]);
     expect(host.querySelector("[data-plugins-bot-templates]")?.textContent).toBe("Modèles de bots");
   });
 });
@@ -544,7 +544,7 @@ describe("Connect Apps (once Capabilities, then Plugins), the engine accounts (o
   it("the window is Connect Apps, in both languages; Pages keeps its name (#4153)", () => {
     expect(CONNECT_APPS_TABS).toEqual(["installed", "discover", "bots", "pages", "sources"]);
     expect(SCOPELESS_TABS).toEqual(["bots", "pages"]);
-    expect(t("connectApps.title")).toBe("Connect Apps");
+    expect(t("connectApps.title")).toBe("Connect apps");
     expect(t("connectApps.search.short")).toBe("Search");
     expect(connectAppsTabLabel("pages")).toBe("Pages");
     setLocale("fr");
@@ -754,18 +754,19 @@ describe("#5988 Connect apps header: full-width search, no shrink row", () => {
     return { host, root };
   };
 
-  it("keeps search full width beside Bot templates; kinds row stays nowrap and layout=full", async () => {
+  it("keeps search full width beside Bot templates; search row may wrap at phone width; kinds row stays nowrap", async () => {
     const { host, root } = await mount();
     expect(host.querySelector("[data-plugins-connected]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-search-row] [data-plugins-search-slot] [data-plugins-search]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-bot-templates]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-search-toggle]")).toBeNull();
     expect(host.querySelector("[data-plugins-search-expanded]")).toBeNull();
+    const searchRow = host.querySelector("[data-plugins-search-row]")!;
+    expect(searchRow.className).toContain("flex-wrap");
     const kinds = host.querySelector("[data-plugins-kind-row]")!;
     expect(kinds.getAttribute("data-plugins-layout")).toBe("full");
     expect(kinds.className).toContain("flex-nowrap");
-    expect(kinds.className).not.toMatch(/(?:^|\s)flex-wrap(?:\s|$)/);
-    // filter/sort trail inside the search slot
+    // filter/sort trail inside the search slot when no category pills
     expect(host.querySelector("[data-plugins-search-slot] [data-test-filter]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-search-slot] [data-test-sort]")).not.toBeNull();
     await act(async () => root.unmount());

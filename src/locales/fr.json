@@ -15562,8 +15562,6 @@
   "vault.field.websitePlaceholder": "exemple.com",
   "vault.field.usernamePlaceholder": "nom@exemple.com",
   "vault.field.passwordAfterSave": "Tu ne pourras plus voir ce mot de passe après l'avoir enregistré.",
-  "vault.field.hints": "Indices",
-  "vault.field.hintsHint": "Dis au bot quand utiliser cette entrée.",
   "connectApps.connectedCount": "{count} connectées",
   "connectApps.manageAria": "{count} connectées, ouvrir Les tiennes",
   "connectApps.searchAcross": "Chercher dans les apps et les skills",

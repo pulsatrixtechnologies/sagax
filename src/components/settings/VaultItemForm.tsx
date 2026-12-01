@@ -204,7 +204,8 @@ export function ItemForm({ item, onDone, start }: { item?: VaultItemListing; onD
               </button>
             </div>
           )}
-          {/* #5988 New login order: Website, Username, Password, then Sagax extras (Name, TOTP), Hints (= notes), info band */}
+          {/* #5988 New login: reference fields (Website, Username, Password), info band, then Sagax extras (Name, TOTP, Note).
+              A password-manager login (readOnly) still shows Name and Note; submit keeps saving them. */}
           {loginForm && !readOnly && (
             <>
               <EditorField label={optional(t("vault.field.username"))}>
@@ -213,19 +214,27 @@ export function ItemForm({ item, onDone, start }: { item?: VaultItemListing; onD
               <EditorField label={t("vault.field.password")} hint={!item ? t("vault.field.passwordAfterSave") : undefined}>
                 <input className={inputClass} dir="ltr" type="password" autoComplete="new-password" value={draft.password} onChange={set("password")} placeholder={keep} aria-label={t("vault.field.password")} />
               </EditorField>
+            </>
+          )}
+          {loginForm && (
+            <p className="flex items-start gap-2 rounded-xl bg-inset px-3 py-2.5 text-[12px] leading-4 text-ink-secondary" data-credential-login-use="" role="note">
+              <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-tertiary" />
+              <span>{t("vault.login.canUse")}</span>
+            </p>
+          )}
+          {loginForm && (
+            <>
               <EditorField label={optional(t("vault.field.name"))} hint={!item ? t("vault.field.nameHint") : undefined}>
                 <input className={inputClass} value={draft.name} onChange={set("name")} aria-label={t("vault.field.name")} />
               </EditorField>
-              <EditorField label={optional(t("vault.field.totp"))}>
-                <input className={inputClass} dir="ltr" type="password" autoComplete="off" value={draft.totpSeed} onChange={set("totpSeed")} placeholder={keep ?? t("vault.field.totpPlaceholder")} aria-label={t("vault.field.totp")} />
+              {!readOnly && (
+                <EditorField label={optional(t("vault.field.totp"))}>
+                  <input className={inputClass} dir="ltr" type="password" autoComplete="off" value={draft.totpSeed} onChange={set("totpSeed")} placeholder={keep ?? t("vault.field.totpPlaceholder")} aria-label={t("vault.field.totp")} />
+                </EditorField>
+              )}
+              <EditorField label={optional(t("vault.field.notes"))} hint={t("vault.field.notesHint")}>
+                <textarea className={inputClass} rows={3} value={draft.notes} onChange={set("notes")} placeholder={keep} aria-label={t("vault.field.notes")} />
               </EditorField>
-              <EditorField label={optional(t("vault.field.hints"))} hint={t("vault.field.hintsHint")}>
-                <textarea className={inputClass} rows={3} value={draft.notes} onChange={set("notes")} placeholder={keep} aria-label={t("vault.field.hints")} />
-              </EditorField>
-              <p className="flex items-start gap-2 rounded-xl bg-inset px-3 py-2.5 text-[12px] leading-4 text-ink-secondary" data-credential-login-use="" role="note">
-                <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-tertiary" />
-                <span>{t("vault.login.canUse")}</span>
-              </p>
             </>
           )}
           {!loginForm && (

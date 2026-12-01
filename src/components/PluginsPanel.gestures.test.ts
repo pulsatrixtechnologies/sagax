@@ -223,7 +223,7 @@ describe("Plugins, driven like the owner does", () => {
       await openFromBot();
       await go("installed");
       expect($("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("bot");
-      expect(title()).toBe("Connect Apps \u00b7 Rocket");
+      expect(title()).toBe("Connect apps \u00b7 Rocket");
       await kind("plugins");
       expect(host.textContent).not.toContain("Personal Review");
     } finally {
@@ -299,24 +299,25 @@ describe("Plugins, driven like the owner does", () => {
     paneProps = null;
     await open();
     expect(["installed", "discover"]).toContain(selected());
-    expect(title()).toBe("Connect Apps");
+    expect(title()).toBe("Connect apps");
     expect([...document.querySelectorAll("[data-plugins-kind-tab]")].map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual(["Connectors", "Plugins", "Skills"]);
     expect($("[data-plugins-search]")).not.toBeNull();
     expect($("[data-plugins-bot-templates]")).not.toBeNull();
     await go("installed");
     expect(selected()).toBe("installed");
-    expect(title()).toBe("Connect Apps");
+    expect(title()).toBe("Connect apps");
     await go("discover");
     expect(selected()).toBe("discover");
     await click($("[data-plugins-more-button]"));
-    // #5988: "..." keeps Yours/Discover reachable plus Pages and Sources; Bots is Bot templates on the search row
-    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((link) => link.getAttribute("data-plugins-view-link"))).toEqual(["installed", "discover", "pages", "sources"]);
+    // #5988: kinds and Yours/Discover stay on the quiet row (said once); "..." has Pages and Sources; Bots is Bot templates on the search row
+    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((link) => link.getAttribute("data-plugins-view-link"))).toEqual(["pages", "sources"]);
+    expect(document.querySelector("[data-plugins-kind-menu]")).toBeNull();
     await click($("[data-plugins-more-button]"));
     for (const view of ["pages", "sources", "bots"] as const) {
       await go(view);
       expect(selected(), view).toBe(view);
       expect($(`[data-plugins-manage="${view}"]`), view).not.toBeNull();
-      expect($("[data-plugins-home]")?.textContent, view).toBe("Connect Apps");
+      expect($("[data-plugins-home]")?.textContent, view).toBe("Connect apps");
     }
     // back where the person was
     await click($("[data-plugins-home]"));

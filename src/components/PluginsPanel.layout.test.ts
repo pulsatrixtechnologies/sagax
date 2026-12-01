@@ -33,14 +33,24 @@ describe("Plugins panel views", () => {
     discover: createElement(DiscoverView, discoverProps), installed: "INSTALLED", pages: "PAGES", sources: "SOURCES", ...overrides,
   }));
 
-  it("#5988: Connect Apps title + N connected + \"...\"; full-width search + Bot templates + Add; kinds and Yours/Discover on a quiet row", () => {
+  it("#5988: Connect apps title + N connected + \"...\"; full-width search + Bot templates + Add; category pills; kinds and Yours/Discover on a quiet row", () => {
     const html = page({
       tab: "installed",
       search: createElement("input", { "data-plugins-search": "", placeholder: "ONE SEARCH" }),
       manageActions: createElement("button", { "data-test-add": "" }),
       connected: { count: 2, icons: items.filter((item) => item.status === "connected").slice(0, 2) },
+      categoryPills: {
+        chips: ["all", "productivity"] as const,
+        more: ["data"] as const,
+        filter: "all" as const,
+        onPick: noop,
+        label: (chip: string) => chip,
+      },
     });
-    expect(html).toMatch(/id="plugins-title"[^>]*>Connect Apps<\/h2>/);
+    expect(html).toMatch(/id="plugins-title"[^>]*>Connect apps<\/h2>/);
+    expect(html).toContain("data-plugins-chips");
+    expect(html).toContain('data-plugins-chip="all"');
+    expect(html).toContain("data-plugins-more-chips");
     expect(html).not.toContain("Manage plugins and skills");
     // #5988: title row has N connected (opens Yours) and "..."
     expect(html).toContain("data-plugins-connected");
@@ -79,7 +89,7 @@ describe("Plugins panel views", () => {
     const bots = page({ tab: "bots", bots: "BOTS" });
     expect(bots).toContain("BOTS");
     expect(bots).toMatch(/data-plugins-manage="bots"/);
-    expect(bots).toMatch(/data-plugins-home[^>]*>[\s\S]*?Connect Apps/);
+    expect(bots).toMatch(/data-plugins-home[^>]*>[\s\S]*?Connect apps/);
     expect(bots).not.toContain("data-apps-back");
     expect(page({ tab: "sources" })).toContain("SOURCES");
     expect(page({ tab: "pages" })).toContain("PAGES");
@@ -182,7 +192,7 @@ describe("Plugins panel views", () => {
       tools: { list: [{ name: "search", enabled: true }, { name: "delete", enabled: false }], loading: false, onToggle: noop },
       details: [{ label: "Source", value: "Added manually" }, { label: "Transport", value: "HTTP" }],
     }));
-    expect(html).toContain('aria-label="Back to Connect Apps"');
+    expect(html).toContain('aria-label="Back to Connect apps"');
     // the switch sits at the header's right, by the one "..." menu (Uninstall is in it, never a second pill)
     expect(html).toContain('data-row-switch=""');
     expect(html).toContain("data-entry-menu");

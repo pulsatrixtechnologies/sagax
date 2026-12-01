@@ -49,14 +49,14 @@ const NEW_KINDS: readonly VaultItemKind[] = ["login", "apiKey", "note", "card", 
 const KIND_ICON: Record<VaultItemKind, typeof KeyRound> = {
   login: KeyRound, apiKey: KeySquare, note: StickyNote, card: CreditCard, address: MapPin, contact: Contact,
 };
-/** #5988: coloured icon tile per kind (the reference's card row). */
+/** #5988: coloured icon tile per kind (the reference's card row); app tokens only. */
 const KIND_TILE: Record<VaultItemKind, string> = {
   login: "border-accent/25 bg-accent/15 text-accent-text",
-  apiKey: "border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300",
-  note: "border-amber-500/25 bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  card: "border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  address: "border-sky-500/25 bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  contact: "border-rose-500/25 bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  apiKey: "border-accent/40 bg-accent/10 text-accent-text",
+  note: "border-warning/25 bg-warning/15 text-warning",
+  card: "border-success/25 bg-success/15 text-success",
+  address: "border-border bg-raised text-ink-secondary",
+  contact: "border-danger/25 bg-danger/15 text-danger",
 };
 
 /** The items a search keeps: their name, sites, user name, card or contact words. */
@@ -170,7 +170,7 @@ export function CredentialsSettings() {
         </div>
         <PageSearch compact value={query} onChange={setQuery} placeholder={t("vault.search")} label={t("vault.search")} data-vault-search="" />
         <div data-vault-new="" className="shrink-0">
-          <AddMenu items={menu} label={t("vault.new")} primary surface />
+          <AddMenu items={menu} label={t("vault.new")} primary />
         </div>
       </div>
       <div id={listId} role="tabpanel" className="flex min-w-0 flex-col gap-1.5">

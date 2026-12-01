@@ -152,9 +152,52 @@ describe("Vault page like the reference (#4094)", () => {
     const placeholders = [...dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((field) => field.placeholder);
     expect(placeholders.filter((text) => /optional/i.test(text))).toEqual([]);
     expect(dialog.querySelector<HTMLInputElement>('input[aria-label="One-time code seed"]')!.placeholder).toBe("Seed or otpauth:// link");
-    // #5988: Hints carries the when-to-use line (replaces the old Note hint on New login)
-    expect(dialog.textContent).toContain("Tell Bot when to use this entry.");
+    // Note is the owner's own note (never shown to bots); no Hints field
+    expect(dialog.textContent).toContain("Never shown to bots.");
+    expect(dialog.textContent).not.toContain("Tell Bot when to use this entry.");
     expect(dialog.querySelector("[data-credential-login-use]")?.textContent).toContain("can use this login");
+    // #5988: reference fields first, then the info band, then Sagax extras
+    const stack = dialog.querySelector("[data-editor-stack]")!;
+    const at = (sel: string) => {
+      const node = stack.querySelector(sel);
+      expect(node, sel).not.toBeNull();
+      return [...stack.querySelectorAll("*")].indexOf(node!);
+    };
+    expect(at('input[aria-label="Website"]')).toBeLessThan(at('input[aria-label="Username or email"]'));
+    expect(at('input[aria-label="Username or email"]')).toBeLessThan(at('input[aria-label="Password"]'));
+    expect(at('input[aria-label="Password"]')).toBeLessThan(at("[data-credential-login-use]"));
+    expect(at("[data-credential-login-use]")).toBeLessThan(at('input[aria-label="Name"]'));
+    expect(at('input[aria-label="Name"]')).toBeLessThan(at('input[aria-label="One-time code seed"]'));
+    expect(at('input[aria-label="One-time code seed"]')).toBeLessThan(at('textarea[aria-label="Note"]'));
+  });
+
+  it("a password-manager login (readOnly) still shows Name and Note so submit can save them (#5988)", async () => {
+    const imported: VaultItemListing = {
+      ...login,
+      id: "op-1",
+      name: "Imported login",
+      source: "1password",
+      hasNotes: true,
+    };
+    fixture.load.mockResolvedValue({
+      items: [imported],
+      wallets: {},
+      onePassword: { available: true, reason: null },
+    });
+    await render();
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-credential-item="op-1"] [data-vault-manage]')!.click(); });
+    const manage = document.querySelector<HTMLElement>('[data-vault-dialog][data-credential-manage="op-1"]')!;
+    await act(async () => { manage.querySelector<HTMLButtonElement>("[data-vault-edit]")!.click(); });
+    const dialog = document.querySelector<HTMLElement>('[data-vault-dialog][data-credential-dialog="edit"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelector('input[aria-label="Website"]')).not.toBeNull();
+    expect(dialog.querySelector('input[aria-label="Name"]')).not.toBeNull();
+    expect(dialog.querySelector('textarea[aria-label="Note"]')).not.toBeNull();
+    expect(dialog.querySelector('input[aria-label="Username or email"]')).toBeNull();
+    expect(dialog.querySelector('input[aria-label="Password"]')).toBeNull();
+    expect(dialog.querySelector('input[aria-label="One-time code seed"]')).toBeNull();
+    expect(dialog.textContent).toContain("Never shown to bots.");
+    expect(dialog.textContent).not.toContain("Tell Bot when to use this entry.");
   });
 
   it("leaves the Payments tab without the sentence its own intro already says", async () => {

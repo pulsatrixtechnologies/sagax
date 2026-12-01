@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { canPairDevices, lastSeen, minutesLeft, pairingBlockedReason, pairingCodesOffered, ServerPairingCard, shownDevices } from "./ServerPairingCard";
+import { canPairDevices, lastSeen, minutesLeft, pairingBlockedReason, pairingCodesOffered, phoneRefusedHost, ServerPairingCard, shownDevices } from "./ServerPairingCard";
 
 describe("pairing devices from a hosted server's settings", () => {
   it("is offered to the owner on the box and to admin sessions, never to chat-only sessions", () => {
@@ -109,5 +109,18 @@ describe("pairing devices from a hosted server's settings", () => {
     expect(chat).not.toContain("five minutes");
     expect(chat).not.toContain("openmausbot pair");
     expect(chat).toContain("Browsers and devices signed in to this installation.");
+  });
+
+  it("shows no phone QR for an address the phone app refuses over plain http, and names that address", () => {
+    const code = "/pair#code=ABCD-EFGH-JKLM";
+    expect(phoneRefusedHost(`http://100.101.102.103:8799${code}`)).toBe("100.101.102.103:8799");
+    expect(phoneRefusedHost(`http://homeserver:8799${code}`)).toBe("homeserver:8799");
+    expect(phoneRefusedHost(`http://nas.home.arpa:8799${code}`)).toBe("nas.home.arpa:8799");
+    expect(phoneRefusedHost(`http://bots.example.com${code}`)).toBe("bots.example.com");
+    for (const origin of ["https://bots.example.com", "https://100.101.102.103:8799", "http://192.168.1.20:5199", "http://10.0.0.5:5199", "http://172.16.0.9:5199",
+      "http://my-pc.local:5199", "http://my-pc.tail1234.ts.net:5199", "http://localhost:8799", "http://[fd00::1]:8799", "http://[fe80::1]:8799"]) {
+      expect(phoneRefusedHost(`${origin}${code}`), origin).toBeNull();
+    }
+    expect(phoneRefusedHost(null)).toBeNull();
   });
 });

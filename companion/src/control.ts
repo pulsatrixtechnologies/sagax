@@ -23,6 +23,7 @@ import type { DeviceRegistry } from "./devices.ts";
 import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
 import { lanAddresses, lanInterfaces, tailnetName, tailscaleAddress } from "./listener.ts";
 import { defaultHostName } from "./mdns.ts";
+import { hostFirewall, type HostFirewall } from "./host-firewall.ts";
 import { publicNetworks } from "./windows-network.ts";
 
 export const CONTROL_TOKEN_HEADER = "x-openmausbot-control-token";
@@ -60,6 +61,8 @@ export interface ControlOptions {
   /** The adapters Windows has on a Public network (windows-network.ts). Tests
    * pass their own; the sidecar uses the real check. */
   publicNetworks?: () => ReadonlySet<string>;
+  /** Linux: a host firewall that likely drops a phone on the device port. */
+  hostFirewall?: (port: number) => HostFirewall | null;
 }
 
 /** The host out of a `Host` header, port removed.
@@ -214,6 +217,8 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
   const publicNetwork = pairing && lead && (options.publicNetworks ?? publicNetworks)().has(lead.name)
     ? lead.name
     : null;
+  // Read from /etc only while pairing is open, and only when a Wi-Fi address is offered.
+  const firewall = pairing && lead ? (options.hostFirewall ?? hostFirewall)(options.companionPort) : null;
   const secretPublicKey = options.secretPublicKey?.() ?? null;
   return {
     // Whoever starts this sidecar as a child process needs to be able to tell
@@ -228,6 +233,8 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
     // Windows has the network that address is on down as Public, so its
     // firewall most likely drops a phone's connection (windows-network.ts).
     ...(publicNetwork ? { publicNetwork } : {}),
+    // ufw is on, its rules are readable, and none lets the device port in.
+    ...(firewall ? { hostFirewall: firewall } : {}),
     // The ordered fallback list the pairing QR hands the phone, so it can
     // walk to the next address when the first stops resolving.
     hosts: hostCandidates(addresses, name),

@@ -3,6 +3,8 @@
 // OpenMausBot #2930), so it signs in once with the link printed for it.
 import qrcode from "qrcode-terminal";
 
+import { phoneAppAcceptsLink } from "../../shared/pairing-link.ts";
+
 /** The desktop app owns this server, so only the app or a paired device may mint a code. */
 export function desktopOwnedRefusal(status: number, body: unknown): string | null {
   const error = (body as { error?: unknown } | null)?.error;
@@ -38,14 +40,15 @@ export function pairingBlock(input: {
   // One QR, and it belongs to whichever app is about to scan it. Android's
   // scanner rejects an https payload outright, so an Android phone gets the
   // app-scheme invite; everyone else gets the web link, which Camera opens
-  // and which the iOS app also accepts.
+  // and which the iOS app also accepts when the address is one it can dial.
   const scanInvite = input.phone === "android" && !!input.inviteUrl;
+  const appRefuses = !scanInvite && Boolean(input.url) && !phoneAppAcceptsLink(input.url!);
   // Print every link this window has, and label them by what the QR below
   // actually encodes: "scan" belongs only to the link it is a picture of. A
   // link that is named but never shown is worse than one that is absent —
   // the iOS app takes a pasted invite, so the text form is the fallback when
   // a QR cannot be scanned off a terminal.
-  if (input.url) lines.push(scanInvite ? `web browser:   ${input.url}` : `open or scan:  ${input.url}`);
+  if (input.url) lines.push(scanInvite ? `web browser:   ${input.url}` : appRefuses ? `open in browser: ${input.url}` : `open or scan:  ${input.url}`);
   if (input.inviteUrl) lines.push(`phone app:     ${input.inviteUrl}`);
   const target = scanInvite ? input.inviteUrl! : input.url;
   if (target) {
@@ -62,6 +65,10 @@ export function pairingBlock(input: {
       lines.push(`That QR opens the web app. The Android app needs the phone-app link,`);
       lines.push(`which this server cannot build without a public address: set`);
       lines.push(`SAGAX_PUBLIC_URL, or open the web address above and type the code.`);
+    } else if (appRefuses) {
+      lines.push(`Scan that with Camera to open it in the browser.`);
+      lines.push(`The Sagax app can't connect to ${new URL(input.url!).host}. It needs HTTPS, a home Wi-Fi address or a .ts.net name:`);
+      lines.push(`give this server an https:// address (--public-url, --tunnel or --domain), or use sagax serve --tailscale in place of this one.`);
     } else if (input.inviteUrl) {
       lines.push(`Scan that with Camera for the browser, or paste the phone-app link`);
       lines.push(`above into the Sagax app.`);

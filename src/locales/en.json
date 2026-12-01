@@ -5371,6 +5371,8 @@
   "phone.code.expiresIn": "Code expires in {seconds}s",
   "phone.code.manual": "Manual code",
   "phone.code.manualIntro": "Open the phone app and enter this manual code.",
+  "phone.code.appRefusesAddress": "The {app} app can't connect to {host}. It needs an HTTPS address, a home Wi-Fi address like 192.168.1.20, or a Tailscale name ending in .ts.net. Open this page at one of those, then make a new code.",
+  "phone.code.hostFirewall": "This computer's firewall (ufw) may block your phone on Wi-Fi. If your phone can't connect, use secure HTTPS access through {app}, or let your phone in by running this in a terminal:",
   "phone.code.publicNetwork": "Windows has this computer's {network} network set to Public, so its firewall may block your phone. If your phone can't connect, open Windows Settings → Network & internet → {network} and set the network profile type to Private.",
   "phone.code.qrAria": "Device pairing QR code",
   "phone.code.title": "Scan or enter the code",

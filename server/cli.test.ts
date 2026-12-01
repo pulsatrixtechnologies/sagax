@@ -126,6 +126,18 @@ describe("openmausbot command line", () => {
       expect(out).not.toContain("open or scan:");
     });
 
+    it("still gives the camera a QR for an address the phone app refuses, and says what the app needs", () => {
+      const tailnetIp = "http://100.101.102.103:8799/pair#code=ABCD-EFGH-JKLM";
+      const out = pairingBlock({ code: "ABCD-EFGH-JKLM", url: tailnetIp, expiresAt: Date.now() + 60_000 });
+      expect(out).toContain(qrToString(tailnetIp));
+      expect(out).toContain("open in browser:");
+      expect(out).toContain("Scan that with Camera to open it in the browser.");
+      expect(out).toContain("The Sagax app can't connect to 100.101.102.103:8799.");
+      expect(out).toContain("sagax serve --tailscale");
+      expect(pairingBlock({ code: "ABCD-EFGH-JKLM", url, expiresAt: Date.now() + 60_000 })).not.toContain("can't connect");
+      expect(pairingBlock({ code: "ABCD-EFGH-JKLM", url: "http://192.168.1.20:8799/pair#code=ABCD-EFGH-JKLM", expiresAt: Date.now() + 60_000 })).not.toContain("can't connect");
+    });
+
     it("gives everyone else the web QR, and still prints the app link rather than only naming it", () => {
       const out = block({ phone: "ios" });
       expect(out).toContain(qrToString(url));

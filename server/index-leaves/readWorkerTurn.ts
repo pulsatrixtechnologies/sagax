@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** readWorkerTurn (#1388). Pure move from server/index.ts. */
+import { deviceLacksModel, machineDeviceName, machineTurnNote } from "../workers.ts";
 export type Host = Record<string, any>;
 
 export function createReadWorkerTurn(getHost: () => Host): any {
@@ -25,6 +26,17 @@ function readWorkerTurn(input: { deviceId: string; userId: string; messageId: st
   if (!bot || !threadId) return { status: 404, error: "no such turn" };
   if (bot.host?.kind !== "machine" || bot.host.deviceId !== input.deviceId || bot.host.userId !== input.userId) {
     return { status: 403, error: "forbidden" };
+  }
+  // A bot keeps its model when that computer's engines change. The person then
+  // gets a reason instead of a turn that stops on that computer for nothing
+  // (#6019): the model its list names, and this one, no longer agree.
+  const selection = bot.modelSelection;
+  if (selection?.instanceId && selection.model &&
+    deviceLacksModel(host.registeredWorkers, input.deviceId, input.userId, selection.instanceId, selection.model)) {
+    return {
+      status: 409,
+      error: machineTurnNote("modelNotHere", machineDeviceName(host.registeredWorkers, input.deviceId, input.userId), selection.model)
+    };
   }
   const messages = host.store.messagesFor(threadId);
   const current = messages.find((message) => message.id === input.messageId);

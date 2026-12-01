@@ -29,6 +29,63 @@ export const PULL_WAIT_MS = 20_000;
 export const WORKER_OFFLINE_MS = 45_000;
 /** A pull from a computer this server does not know (it restarted since the registration). */
 export const WORKER_NOT_REGISTERED = "This computer is not registered here yet. Register it again, then pull.";
+/** How long a turn may wait on a computer before the conversation says so. A
+ * running Sagax app takes a held turn in about a second: its long poll wakes
+ * the moment the turn lands. Past this, something on that computer is wrong
+ * and the person hears about it instead of waiting in silence (#6019). */
+export const MACHINE_TURN_WAIT_MS = 20_000;
+
+/** One line per step of a computer's turn, on the server: held, offered,
+ * started, finished, failed. Ids only, never a person's name and never the
+ * message's text (#6019). */
+export function machineLog(step: string, fields: Record<string, string | number | undefined> = {}): void {
+  const parts = [`step=${step}`];
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined || value === "") continue;
+    parts.push(`${key}=${value}`);
+  }
+  console.info(`[omb-machine] ${parts.join(" ")}`);
+}
+
+/** What the conversation says about a turn waiting on a computer. One place,
+ * so the two hold paths and the waiting sweep never disagree. */
+export type MachineTurnStage = "offline" | "notTaken" | "modelNotHere";
+
+export function machineTurnNote(stage: MachineTurnStage, deviceName: string, detail?: string): string {
+  const name = deviceName.trim().slice(0, 80) || "your computer";
+  if (stage === "offline") return `${name} is off. This bot answers when that computer is on, or run this bot on the organization server.`;
+  if (stage === "notTaken") {
+    return `${name} did not take this turn: its Sagax app is not answering. Ask again once it is running, or run this bot on the organization server.`;
+  }
+  return `${name} does not have ${detail?.trim().slice(0, 200) || "that model"}: this bot's model is not on it. Pick a model that computer has, or run this bot on the organization server.`;
+}
+
+/** The name a computer gave itself, so a waiting line can name it (#6019). */
+export function machineDeviceName(workers: Worker[], deviceId: string, userId: string): string {
+  const worker = workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId);
+  return (worker?.name || worker?.deviceId || "").trim().slice(0, 80);
+}
+
+/** Does this computer publish this model? */
+export function deviceHasModel(workers: Worker[], deviceId: string, userId: string, instanceId: string, model: string): boolean {
+  const worker = workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId);
+  return Boolean(worker && engineHasModel(worker, instanceId, model));
+}
+
+/** Does this computer publish a list of models this one is not in? A computer
+ * that published no list at all is unknown, not missing: only a list that
+ * names other models and not this one is a model this computer does not have
+ * (#6019). */
+export function deviceLacksModel(workers: Worker[], deviceId: string, userId: string, instanceId: string, model: string): boolean {
+  const worker = workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId);
+  if (!worker || !(worker.engines ?? []).some((engine) => (engine.models ?? []).length > 0)) return false;
+  return !engineHasModel(worker, instanceId, model);
+}
+
+/** A held turn this computer has not taken, and that has not spoken yet. */
+export function machineTurnWaits(row: DeviceQueuedTurn, now: number, waitMs = MACHINE_TURN_WAIT_MS): boolean {
+  return !row.started && row.noticedAt === undefined && typeof row.heldAt === "number" && now - row.heldAt >= waitMs;
+}
 
 /** Same deviceId is one entry. The new record replaces it. Other devices stay. */
 export function registerWorker(workers: Worker[], worker: Worker): Worker[] {
@@ -290,6 +347,12 @@ export interface DeviceQueuedTurn {
   started: boolean;
   /** Which bot this hold is for. Absent on rows queued before bots were named. */
   botId?: string;
+  /** When the turn was held for this device, epoch ms. Absent on rows queued
+   * before a computer was ever told it was waiting (#6019). */
+  heldAt?: number;
+  /** When the conversation last spoke about this wait, epoch ms. One line per
+   * hold, never one line per sweep (#6019). */
+  noticedAt?: number;
 }
 
 export function destinationForBot(input: { host?: BotHost; workers: Worker[] }): ReturnType<typeof turnDestination> {
@@ -314,6 +377,7 @@ export function enqueueOfflineTurn(input: {
   userId: string;
   authorId: string;
   botId?: string;
+  now?: number;
 }): DeviceQueuedTurn[] {
   const botId = input.botId ?? "";
   if (input.queued.some((item) => !item.started && item.messageId === input.messageId && item.deviceId === input.deviceId && item.userId === input.userId && (item.botId ?? "") === botId)) {
@@ -325,6 +389,7 @@ export function enqueueOfflineTurn(input: {
     userId: input.userId,
     authorId: input.authorId,
     started: false,
+    heldAt: input.now ?? Date.now(),
     ...(botId ? { botId } : {}),
   }];
 }
@@ -371,6 +436,7 @@ export function channelTurnGate(input: {
   messageId: string;
   authorId?: string;
   queued: DeviceQueuedTurn[];
+  now?: number;
 }): { queued: DeviceQueuedTurn[]; fleetIds: string[]; status: "machine-offline" | null } {
   let queued = input.queued;
   let held = false;
@@ -390,6 +456,7 @@ export function channelTurnGate(input: {
         userId: host.kind === "machine" ? host.userId : "",
         authorId,
         botId: bot.id,
+        now: input.now,
       });
     } else if (destination.kind === "queued" && host.kind === "machine") {
       held = true;
@@ -400,6 +467,7 @@ export function channelTurnGate(input: {
         userId: host.userId,
         authorId,
         botId: bot.id,
+        now: input.now,
       });
     }
   }
@@ -735,7 +803,12 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
           botId: url.searchParams.get("botId") ?? undefined,
         });
         if (!view) return json(res, 404, { error: "no such turn" });
-        if ("error" in view) return json(res, view.status, { error: view.error });
+        if ("error" in view) {
+          machineLog("turnRefused", { device: deviceId, turn: messageId, status: view.status });
+          return json(res, view.status, { error: view.error });
+        }
+        // The computer asked for the turn's words: the turn has started there.
+        machineLog("started", { device: deviceId, turn: messageId });
         return json(res, 200, view);
       }
       const body = await readBody(req);
@@ -776,7 +849,10 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
         return { beforeQueue, result };
       };
       let { beforeQueue, result } = take();
-      if (result.status !== 200) return json(res, result.status, { error: result.error, retry: true });
+      if (result.status !== 200) {
+        machineLog("pullRefused", { device: deviceId, status: result.status });
+        return json(res, result.status, { error: result.error, retry: true });
+      }
       const waitMs = result.ids.length ? 0 : pullWaitMs(body);
       if (waitMs > 0 && deps.bell) {
         const controller = new AbortController();
@@ -794,6 +870,8 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
       deps.replace(seen);
       deps.replaceQueued(result.queued);
       if (result.ids.length) {
+        // Offered at pull: the queue had it, the computer took it.
+        machineLog("offered", { device: deviceId, turns: result.ids.length });
         const authorIds = result.ids.map((id) => beforeQueue.find((item) => item.messageId === id)?.authorId ?? "");
         deps.onTurnPulled?.({ deviceId, userId, messageIds: result.ids, authorIds });
         bindWorkerSocket({

@@ -1,6 +1,6 @@
 // @ts-nocheck
 /** writeWorkerTurn (#1388). Pure move from server/index.ts. */
-import { parseTurnWrite, workerOwns } from "../workers.ts";
+import { machineLog, parseTurnWrite, workerOwns } from "../workers.ts";
 
 export type Host = Record<string, any>;
 
@@ -76,15 +76,21 @@ function writeWorkerTurn(input: { deviceId: string; userId: string; messageId: s
     return { status: 200, body: { ok: true } };
   }
   if (parsed.kind === "reply") {
+    // A room turn settles here without a hold record of its own, so its last
+    // step is logged by this route; a 1:1 turn logs it in finishMachineTurn.
+    const roomTurn = !host.machineTurnDone.has(input.messageId);
     const existing = host.machineProgressIds.get(input.messageId);
     if (existing) host.store.patchMessage(view.threadId, existing, { text: parsed.text });
     else host.store.appendMessage(view.threadId, { role: "bot", kind: "text", text: parsed.text, from });
     host.finishMachineTurn(input.messageId, { ok: true, text: parsed.text });
+    if (roomTurn) machineLog("finished", { device: input.deviceId, turn: input.messageId, bot: bot.id });
     return { status: 200, body: { ok: true } };
   }
   if (parsed.kind === "failed") {
+    const roomTurn = !host.machineTurnDone.has(input.messageId);
     host.store.appendMessage(view.threadId, { role: "bot", kind: "activity", from, tool: { name: parsed.text || "The turn failed.", ok: false } });
     host.finishMachineTurn(input.messageId, { ok: false, text: parsed.text || "The turn failed." });
+    if (roomTurn) machineLog("failed", { device: input.deviceId, turn: input.messageId, bot: bot.id, reason: (parsed.text || "failed").slice(0, 80) });
     return { status: 200, body: { ok: true } };
   }
   host.finishMachineTurn(input.messageId, { ok: true, text: "" });

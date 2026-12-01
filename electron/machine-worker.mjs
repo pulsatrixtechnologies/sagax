@@ -153,9 +153,26 @@ export function createMachineWorker({
     body: JSON.stringify(body),
   });
 
+  /** Why a request failed, in the words the server or this computer's own
+   * server gave: a person reading the conversation gets a reason and not a
+   * shrug (#6019). */
+  const refusal = async (response, fallback) => {
+    try {
+      const body = await response.json();
+      const error = body && typeof body.error === "string" ? body.error.trim() : "";
+      return error || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
   const runTurn = async (origin, device, turn, published) => {
     const messageId = turn.messageId;
     if (!messageId) return;
+    // One line per step of this turn, on this computer: taken, started,
+    // answered or failed. The turn's id only: never a name, never the words
+    // of the message (#6019).
+    log(`machine worker: turn taken (${messageId})`);
     const query = turn.botId ? `?botId=${encodeURIComponent(turn.botId)}` : "";
     const resultUrl = `${origin}/api/workers/${device.deviceId}/turns/${encodeURIComponent(messageId)}`;
     let beat;
@@ -164,7 +181,7 @@ export function createMachineWorker({
       const loaded = await fetchOrg(`${resultUrl}${query}`, {
         credentials: "include", redirect: "error", cache: "no-store", signal: stopping.signal,
       });
-      if (!loaded.ok) throw new Error("This computer could not retrieve the turn.");
+      if (!loaded.ok) throw new Error(await refusal(loaded, "This computer could not retrieve the turn."));
       const job = await loaded.json();
       beat = setInterval(() => {
         void postJson(fetchOrg, `${origin}/api/workers`, registration(device, published), bounded()).catch(() => undefined);
@@ -178,14 +195,18 @@ export function createMachineWorker({
         botId: job.botId,
         history: job.history ?? [],
       });
-      if (!local.ok) throw new Error("This computer could not start the turn.");
+      if (!local.ok) throw new Error(`This computer could not start the turn: ${await refusal(local, "no reason given")}`);
+      log(`machine worker: turn started (${messageId})`);
       let runId = "";
       await readSse(local, async (notice) => {
         if (typeof notice.runId === "string") runId = notice.runId;
         if (notice.kind === "progress" || notice.kind === "reply" || notice.kind === "failed") {
           const delivered = await postJson(fetchOrg, resultUrl, notice);
-          if (!delivered.ok) throw new Error("The server could not receive the turn's result.");
-          if (notice.kind === "reply" || notice.kind === "failed") terminalDelivered = true;
+          if (!delivered.ok) throw new Error(await refusal(delivered, "The server could not receive the turn's result."));
+          if (notice.kind === "reply" || notice.kind === "failed") {
+            terminalDelivered = true;
+            log(`machine worker: turn ${notice.kind === "reply" ? "answered" : "failed"} (${messageId})`);
+          }
           return;
         }
         if (notice.kind !== "approval") return;
@@ -217,14 +238,19 @@ export function createMachineWorker({
       });
       if (!terminalDelivered) throw new Error("This computer stopped before replying.");
       await postJson(fetchOrg, resultUrl, { kind: "done" });
-    } catch {
+    } catch (error) {
       // Even an unavailable local server, a broken stream or a deliberate
       // worker stop must settle the claimed turn on its organization.
+      const reason = error instanceof Error && typeof error.message === "string" ? error.message.trim().slice(0, 300) : "";
       if (!terminalDelivered) {
+        log(`machine worker: turn failed (${messageId}): ${stopped ? "this computer stopped" : reason || "no reason given"}`);
         try {
+          const base = stopped ? "This computer stopped before finishing the turn." : "This computer could not finish the turn.";
           const delivered = await postJson(fetchOrg, resultUrl, {
             kind: "failed",
-            text: stopped ? "This computer stopped before finishing the turn." : "This computer could not finish the turn.",
+            // the reason this computer or its server gave, next to the sentence
+            // the person already knows (#6019): a failure never says nothing
+            text: reason ? `${base} (${reason})` : base,
           }, AbortSignal.timeout(10_000));
           if (!delivered.ok) throw new Error("result refused");
         } catch { log("machine worker: could not deliver the interrupted turn's failure"); }

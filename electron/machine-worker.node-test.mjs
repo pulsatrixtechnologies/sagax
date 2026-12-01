@@ -391,3 +391,70 @@ test("a model list this computer could not read is unknown, never published as e
   assert.equal(logs.at(-1), "machine worker: no model is ready on this computer, so it publishes none");
   assert.equal(logs.length, 4, "said once, not at every cycle");
 });
+
+// #6019: a turn held for this computer must leave a trace on both sides. These
+// tests read the app's own log lines and the words the conversation gets.
+const sseTurn = (events) => new Response(new ReadableStream({
+  start(controller) {
+    for (const event of events) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+    controller.close();
+  },
+}), { headers: { "content-type": "text/event-stream" } });
+
+function loggedTurnWorker({ fetchLocal, fetchTurn }) {
+  const logs = [];
+  const notices = [];
+  const worker = createMachineWorker({
+    origins: () => ["https://example.test"], localOrigin: () => "http://127.0.0.1:8799",
+    identity: () => ({ deviceId: "laptop", name: "Studio" }), engines: async () => [],
+    log: (line) => logs.push(line),
+    fetchLocal,
+    fetchOrg: async (url, options) => {
+      if (url.endsWith("/pull")) return json({ turns: [{ messageId: "m1", botId: "desk" }] });
+      if (url.includes("/turns/m1") && options?.method === "POST") { notices.push(JSON.parse(options.body)); return json({}); }
+      if (url.includes("/turns/m1")) return fetchTurn ?? json({ prompt: "Hello", model: { instanceId: "pi", model: "demo" }, botId: "desk" });
+      return json({});
+    },
+  });
+  return { worker, logs, notices };
+}
+
+test("a computer's turn writes one line per step of it", async () => {
+  const { worker, logs, notices } = loggedTurnWorker({
+    fetchLocal: async () => sseTurn([
+      { kind: "progress", text: "looking", runId: "r1" },
+      { kind: "reply", text: "answered here", runId: "r1" },
+    ]),
+  });
+  await worker.cycle();
+  assert.deepEqual(notices.map((notice) => notice.kind), ["progress", "reply", "done"]);
+  assert.deepEqual(logs, [
+    "machine worker: turn taken (m1)",
+    "machine worker: turn started (m1)",
+    "machine worker: turn answered (m1)",
+  ]);
+  assert.equal(logs.join(" ").includes("answered here"), false, "the log never repeats what was said");
+});
+
+test("a turn this computer cannot start says why, in its own words", async () => {
+  const { worker, logs, notices } = loggedTurnWorker({
+    fetchLocal: async () => ({ ok: false, status: 400, json: async () => ({ error: "That engine is not on this computer." }) }),
+  });
+  await worker.cycle();
+  assert.deepEqual(notices.map((notice) => notice.kind), ["failed"]);
+  assert.match(notices[0].text, /This computer could not finish the turn\./);
+  assert.match(notices[0].text, /That engine is not on this computer\./);
+  assert.match(logs.join("\n"), /turn failed \(m1\): This computer could not start the turn: That engine is not on this computer\./);
+});
+
+test("a reason the organization server gave for a turn reaches that conversation", async () => {
+  const refusalNote = "Gil's Mac does not have qwen-local: this bot's model is not on it.";
+  const { worker, logs, notices } = loggedTurnWorker({
+    fetchLocal: async () => assert.fail("the turn never gets this far"),
+    fetchTurn: { ok: false, status: 409, json: async () => ({ error: refusalNote }) },
+  });
+  await worker.cycle();
+  assert.deepEqual(notices.map((notice) => notice.kind), ["failed"]);
+  assert.equal(notices[0].text, `This computer could not finish the turn. (${refusalNote})`);
+  assert.match(logs.join("\n"), new RegExp(`turn failed \\(m1\\): ${refusalNote}`));
+});

@@ -2,13 +2,13 @@
 // #1388 wave 4 step 3: runGroupMemberTurn phase. Never imports server/index.ts.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { NO_ENGINE_PERSON } from "../bots/bot-engine.ts";
+import { followHostModel } from "../machine-turn-model.ts";
 import { noteGroupTurn } from "../room-round-turns.ts";
 import type { GroupMemberTurnCtx, GroupPrepareResult } from "./group-member-turn-ctx.ts";
 
 export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   const {
     BOTMAIL_ENGINE_REFUSAL,
-    MACHINE_OFFLINE_NOTE,
     accessCardFor,
     autoPickForTurn,
     enqueueOfflineTurn,
@@ -92,9 +92,18 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     const botHost = bot.host;
     const deviceId = destination.kind === "worker" ? destination.deviceId : botHost?.kind === "machine" ? botHost.deviceId : null;
     const deviceUserId = botHost?.kind === "machine" ? botHost.userId : "";
-    const heldMessageId = heldTurnId ?? orchestration?.roomHandoffId ?? operation?.goalRun?.cardMessageId;
-    if (deviceId && deviceUserId && heldMessageId) {
+    // Which line this hold answers. An ordinary room round passes none of
+    // the three ids above: it is the round's own line, and the operation
+    // carries it. Falling back to the last thing a person wrote keeps the hold
+    // real whatever called this turn; without it the round was reported as
+    // "held", queued nothing, and said nothing at all (#6019).
+    const lastSpokenLine = store.messagesFor(threadId).filter((item) => item.role === "user").at(-1)?.id;
+    const heldMessageId = heldTurnId ?? orchestration?.roomHandoffId ?? operation?.goalRun?.cardMessageId
+      ?? operation?.humanRequestMessageId ?? lastSpokenLine;
+    const canHold = Boolean(deviceId && deviceUserId && heldMessageId);
+    if (canHold) {
       const heldMessage = store.messagesFor(threadId).find((item) => item.id === heldMessageId);
+      followHostModel({ store, bot, threadId, workers: host.registeredWorkers, host: bot.host, ...(host.hostedModels ? { hostedModels: host.hostedModels } : {}) });
       next = enqueueOfflineTurn({
         queued: queuedWorkerTurns,
         messageId: heldMessageId,
@@ -103,16 +112,17 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
         authorId: heldMessage?.sender?.id ?? localPrincipalId(),
         botId: bot.id
       });
-      if (next !== queuedWorkerTurns) {
-        replaceQueuedWorkerTurns(next);
-        if (destination.kind === "queued") {
-          store.appendMessage(threadId, {
-            role: "bot",
-            kind: "activity",
-            tool: { name: MACHINE_OFFLINE_NOTE, ok: false }
-          });
-        }
-      }
+      // The waiting line itself is the shared hold surface (see
+      // replaceQueuedWorkerTurns): it names the computer, on both hold paths.
+      if (next !== queuedWorkerTurns) replaceQueuedWorkerTurns(next);
+    } else {
+      // Never silent: a turn this server cannot hand to the computer is said.
+      store.appendMessage(threadId, {
+        role: "bot",
+        kind: "activity",
+        from: { botId: bot.id, name: bot.name, color: bot.color },
+        tool: { name: `${bot.name} runs on a computer, and this message could not be sent to it. Ask again, or run this bot on the organization server.`, ok: false }
+      });
     }
     if (orchestration) {
       orchestration.result.outcome = "held";

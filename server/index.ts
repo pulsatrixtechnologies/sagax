@@ -2248,6 +2248,7 @@ import { createRoutineMemoryHint } from "./index-leaves/routineMemoryHint.ts";
 import { createRevokeAllInternalCapabilities } from "./index-leaves/revokeAllInternalCapabilities.ts";
 import { createRetryDelegationsWaitingOn } from "./index-leaves/retryDelegationsWaitingOn.ts";
 import { createResolveReplyTarget } from "./index-leaves/resolveReplyTarget.ts";
+import { createNoticeMachineWaits } from "./index-leaves/noticeMachineWaits.ts";
 import { createReplaceQueuedWorkerTurns } from "./index-leaves/replaceQueuedWorkerTurns.ts";
 import { createRemoteMcpServers } from "./index-leaves/remoteMcpServers.ts";
 import { createReleaseWarmEngine } from "./index-leaves/releaseWarmEngine.ts";
@@ -6523,7 +6524,6 @@ bindLeafHost({
   get groupQueues() { return groupQueues; },
   get registeredWorkers() { return registeredWorkers; },
   get turnBell() { return turnBell; },
-  get MACHINE_OFFLINE_NOTE() { return MACHINE_OFFLINE_NOTE; },
   get machineTurnDone() { return machineTurnDone; },
   get machinePrompts() { return machinePrompts; },
   get machineApprovals() { return machineApprovals; },
@@ -7899,6 +7899,7 @@ const forgetInflight = createForgetInflight(getLeafHost);
 const commitFailedTurn = createCommitFailedTurn(getLeafHost);
 const failQueuedMessage = createFailQueuedMessage(getLeafHost);
 const failTurnIfMemberLeft = createFailTurnIfMemberLeft(getLeafHost);
+const noticeMachineWaits = createNoticeMachineWaits(getLeafHost);
 const replaceQueuedWorkerTurns = createReplaceQueuedWorkerTurns(getLeafHost);
 const finishMachineTurn = createFinishMachineTurn(getLeafHost);
 const readWorkerTurn = createReadWorkerTurn(getLeafHost);
@@ -14229,7 +14230,6 @@ const channelTaskBlocked = (group: GroupRecord) =>
 const groupQueues = new Map<string, Promise<void>>();
 let registeredWorkers: Worker[] = [];
 const turnBell = createTurnBell();
-const MACHINE_OFFLINE_NOTE = "This bot runs on a computer that is off. It answers when that computer is on.";
 const machineTurnDone = new Map<string, {
   threadId: string;
   botId: string;
@@ -32081,6 +32081,9 @@ ROUTES.push(createWorkerRoutes({
   writeTurn: writeWorkerTurn
 }));
 setInterval(() => {
+  // A turn held for a computer that never took it speaks for itself: the
+  // person is not left watching a conversation that says nothing (#6019).
+  noticeMachineWaits(Date.now());
   const next = expireWorkers(registeredWorkers, Date.now());
   if (next === registeredWorkers) return;
   const offline = next.filter((worker, index) => !worker.online && registeredWorkers[index]?.online);
@@ -38277,7 +38280,6 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   HOSTED_WORKSPACE,
   IDENTITY,
   LEARN_PROMPT,
-  MACHINE_OFFLINE_NOTE,
   MAX_GROUP_HOPS,
   PlaceUnavailableError,
   MEME_PROMPT,

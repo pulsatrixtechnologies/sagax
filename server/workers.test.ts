@@ -78,8 +78,10 @@ describe("workers", () => {
       workers: [{ deviceId: "laptop", userId: "morgan@example.test", online: false }],
       messageId: "m1",
       queued: [],
+      now: 1000,
     })).toEqual({
-      queued: [{ messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "", started: false, botId: "desk" }],
+      // heldAt is when the wait began: the waiting line is timed from it (#6019)
+      queued: [{ messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "", started: false, heldAt: 1000, botId: "desk" }],
       fleetIds: [],
       status: "machine-offline",
     });
@@ -136,12 +138,13 @@ describe("workers", () => {
       messageId: "m1",
       authorId: "p_morgan",
       queued: [],
+      now: 1000,
     });
     expect(gate.fleetIds).toEqual([]);
     expect(gate.status).toBe("machine-offline");
     const pulled = takeQueued("laptop", gate.queued, "morgan@example.test");
     expect(pulled.ids).toEqual(["m1"]);
-    expect(pulled.started).toEqual([{ messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "p_morgan", started: true, botId: "desk" }]);
+    expect(pulled.started).toEqual([{ messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "p_morgan", started: true, heldAt: 1000, botId: "desk" }]);
     expect(takeQueued("laptop", pulled.queued, "morgan@example.test").ids).toEqual([]);
     expect(takeQueued("studio", gate.queued, "morgan@example.test").ids).toEqual([]);
   });
@@ -157,11 +160,12 @@ describe("workers", () => {
       messageId: "m1",
       authorId: "p_morgan",
       queued: [],
+      now: 1000,
     });
     expect(gate.fleetIds).toEqual(["fleet-bot"]);
     expect(gate.queued).toEqual([
-      { messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "p_morgan", started: false, botId: "desk" },
-      { messageId: "m1", deviceId: "studio", userId: "ada@example.test", authorId: "p_morgan", started: false, botId: "other" },
+      { messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "p_morgan", started: false, heldAt: 1000, botId: "desk" },
+      { messageId: "m1", deviceId: "studio", userId: "ada@example.test", authorId: "p_morgan", started: false, heldAt: 1000, botId: "other" },
     ]);
     expect(gate.status).toBe("machine-offline");
   });

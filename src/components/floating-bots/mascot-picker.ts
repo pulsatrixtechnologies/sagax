@@ -1,9 +1,9 @@
-// The mascot picker's rules (#5369, layout [D-20261128-027]), apart from its
-// drawing (MascotPicker.tsx): the two tabs, the colour row (six quick colours,
-// the free colour and the way back), which pills and segments a character
-// gets, and what each pick saves. A pick changes only what it names: every
-// other key of the look (the settings that left the screen, the other
-// characters' skins) stays as it was stored.
+// The mascot picker's rules (#5369, layout [D-20261130-044]/[D-20261130-045]):
+// the reference tabs (Bot / Characters / Generate / Upload, Reset at the
+// right), the twelve quick colours in two rows of six, five tiles per row,
+// and what each pick saves. A pick changes only what it names: every other
+// key of the look stays as it was stored. Click applies at once; Reset puts
+// back the look the panel opened on.
 import { MAUS_COLORS, type MausColor } from "@/lib/mascot";
 import { MASCOT_COLOR_NAMES } from "../../../shared/mascot-colors";
 import type { MascotSkinId } from "../../../shared/mascot-skins";
@@ -11,23 +11,68 @@ import { engineLookOf, PUMPKIN_COLOR, SHAPE_MATERIALS, SHAPE_SKINS_IN_BOT_COLOR,
 import { parseEngineAvatar, type EngineAvatarReason } from "../../../shared/engine-avatar-def";
 import type { CompleteLook } from "./mascots";
 
-export const PICKER_TABS = ["shapes", "characters"] as const;
+/** Every tab the picker may show. Generate is omitted when the surface has no generator. */
+export const PICKER_TABS = ["bot", "characters", "generate", "upload"] as const;
 export type PickerTab = (typeof PICKER_TABS)[number];
 
-/** The tab a character sits under: the shapes the engine draws, or the other characters. */
-export function tabOf(character: MascotCharacter): PickerTab {
-  return character === "shape" ? "shapes" : "characters";
+/** The tabs that list mascots (shapes or characters); Generate and Upload are forms. */
+export const PICKER_GRID_TABS = ["bot", "characters"] as const satisfies readonly PickerTab[];
+
+/** Visible tabs for this surface: Generate only when a generator is wired [D-20261130-044]. */
+export function pickerTabs(options: { generate: boolean }): readonly PickerTab[] {
+  return options.generate ? PICKER_TABS : (["bot", "characters", "upload"] as const);
+}
+
+/** The tab a character sits under: Bot for the shapes the engine draws, Characters for the rest. */
+export function tabOf(character: MascotCharacter): Extract<PickerTab, "bot" | "characters"> {
+  return character === "shape" ? "bot" : "characters";
 }
 
 /**
- * The colour row [D-20261128-027]: six quick colours (white, red, orange,
- * green, blue, purple) plus the free colour ring. A bot that still wears one
- * of the older eleven keeps it and shows it on the free ring.
+ * The colour swatches [D-20261130-044]: two rows of six, matching the
+ * reference (white, brown, red, orange, amber, yellow / green, teal, blue,
+ * violet, pink, grey), plus the free colour ring Sagax keeps. A bot that
+ * still wears another named colour keeps it and shows it on the free ring.
  */
-export const QUICK_COLORS = ["white", "red", "orange", "green", "blue", "purple"] as const satisfies readonly MausColor[];
+export const QUICK_COLORS = [
+  "white", "brown", "red", "orange", "amber", "yellow",
+  "green", "teal", "blue", "violet", "pink", "grey",
+] as const satisfies readonly MausColor[];
 
-/** How many tiles sit on one row of the picker's grid [D-20261128-027]. */
-export const PICKER_GRID_COLS = 4;
+/** How many tiles sit on one row of the picker's grid [D-20261130-044]. */
+export const PICKER_GRID_COLS = 5;
+
+/** The look the Reset control restores: colour, skin and mascotLook as the panel opened. */
+export interface AppearanceSnapshot {
+  color: MausColor;
+  mascotSkin: MascotSkinId | null;
+  mascotLook: MascotLook | null;
+}
+
+/** Capture what the bot wore when the picker opened [D-20261130-045]. */
+export function appearanceSnapshot(bot: { color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null }): AppearanceSnapshot {
+  return {
+    color: bot.color,
+    mascotSkin: bot.mascotSkin ?? null,
+    mascotLook: bot.mascotLook ? (JSON.parse(JSON.stringify(bot.mascotLook)) as MascotLook) : null,
+  };
+}
+
+/** Whether the bot's look differs from the snapshot Reset would restore. */
+export function appearanceChanged(bot: { color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null }, opened: AppearanceSnapshot): boolean {
+  if (bot.color !== opened.color) return true;
+  if ((bot.mascotSkin ?? null) !== opened.mascotSkin) return true;
+  return JSON.stringify(bot.mascotLook ?? null) !== JSON.stringify(opened.mascotLook);
+}
+
+/** Put the opened look back whole [D-20261130-045]. */
+export function resetPatch(opened: AppearanceSnapshot): PickerPatch {
+  return {
+    color: opened.color,
+    mascotSkin: (opened.mascotSkin ?? "none") as MascotSkinId,
+    mascotLook: opened.mascotLook,
+  };
+}
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const hexOfName = (name: string): string => ((MAUS_COLORS as Record<string, string>)[name] ?? MAUS_COLORS.green).toLowerCase();
@@ -63,7 +108,8 @@ export function nearestColorName(hex: string): MausColor {
 export interface PickerPatch {
   color?: MausColor;
   mascotSkin?: MascotSkinId;
-  mascotLook?: MascotLook;
+  /** Null restores a bot that opened with no look of its own. */
+  mascotLook?: MascotLook | null;
 }
 
 /**

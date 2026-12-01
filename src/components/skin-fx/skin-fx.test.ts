@@ -267,7 +267,7 @@ describe("the mascot picker's layout", () => {
     expect(html).not.toContain("data-mascot-name");
     expect(html).not.toContain("data-mascot-action");
     // [M-20261125-064] the mock-up's order, top to bottom
-    expect(html).toMatch(/data-mascot-picker-character="shape"[\s\S]*data-mascot-picker-tabs=""[\s\S]*data-mascot-picker-gear=""[\s\S]*data-mascot-picker-grid="shapes"[\s\S]*data-mascot-picker-pills=""[\s\S]*data-mascot-picker-colors=""/);
+    expect(html).toMatch(/data-mascot-picker-character="shape"[\s\S]*data-mascot-picker-tabs=""[\s\S]*data-mascot-picker-gear=""[\s\S]*data-mascot-picker-grid="bot"[\s\S]*data-mascot-picker-pills=""[\s\S]*data-mascot-picker-colors=""/);
     // a fixed panel that the window's edge narrows (it was a 210px row from a 34rem pane, by a container query)
     // [D-20261128-027] compact popover under the mascot (was 440px pane)
     expect(html).toContain("w-[360px] max-w-[calc(100vw-16px)]");
@@ -281,7 +281,7 @@ describe("the mascot picker's layout", () => {
   });
 
   it("keeps every grid cell the same box, locked or not, with no stray shadow", () => {
-    // [D-20261128-027] four to a row, larger tiles (was five × 52px)
+    // [D-20261130-044] five to a row via mp-grid (20% cells); thumbs stay 64 px
     resetAchievementsForTests({ unlocks: LOCKED_UNTIL_LOADED });
     const html = render({ character: "crab" });
     const tiles = html.match(/<button[^>]*data-character-option="[^"]+"[^>]*>(<span[^>]*>)/g) ?? [];
@@ -292,14 +292,17 @@ describe("the mascot picker's layout", () => {
       expect(tile).toMatch(/class="mp-cell relative"/);
       expect(tile).toContain('style="width:64px;height:64px"');
     }
-    expect(html).toContain("grid grid-cols-4");
+    expect(html).toContain("mp-grid");
     expect(html).not.toContain("blur-[3px]");
   });
 
-  it("names the character Shapes (Formes), never Original shapes", () => {
+  it("names the character Shapes (Formes), never Original shapes; the tab is Bot [D-20261130-044]", () => {
     expect(en["floatingBots.mascot.body"]).toBe("Shapes");
     expect(fr["floatingBots.mascot.body"]).toBe("Formes");
-    expect(render({ character: "shape" })).toContain(">Shapes<");
+    expect(en["mascotPicker.tab.bot"]).toBe("Bot");
+    expect(fr["mascotPicker.tab.bot"]).toBe("Bot");
+    expect(render({ character: "shape" })).toContain(">Bot<");
+    expect(render({ character: "shape" })).toContain('data-mascot-picker-tab="bot"');
     expect(JSON.stringify(en)).not.toMatch(/Original shapes/i);
     expect(JSON.stringify(fr)).not.toMatch(/Formes originales/i);
   });

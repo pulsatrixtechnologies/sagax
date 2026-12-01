@@ -76,18 +76,20 @@ describe("the mascot picker's panel", () => {
 
   it("regression #4076: no source bar and no strip under the mascot's name", async () => {
     await mountPicker(makeBot());
-    // the source bar: no Mascot / Generate / Upload, no search, no Generate or Upload pane
+    // the old source bar (Avatar source / search / tools): gone; Upload is a real tab [D-20261130-044]
     expect(host.querySelector("[data-appearance-modes], [data-appearance-mode], [data-mascot-search], [data-mascot-tools], [data-avatar-upload]")).toBeNull();
     expect(host.querySelector('[role="tablist"][aria-label="Avatar source"]')).toBeNull();
-    expect(host.textContent).not.toMatch(/Generate|Upload|Search \d+ mascots/);
+    expect(host.textContent).not.toMatch(/Search \d+ mascots/);
+    expect(host.textContent).not.toMatch(/\bGenerate\b/);
     // the strip: no family line, no In use pill, no moves menu, no Play a move
     expect(host.querySelector("[data-mascot-summary], [data-mascot-action], [data-mascot-moves], [data-mascot-move-list], [data-mascot-play], [data-mascot-controls]")).toBeNull();
     expect(host.textContent).not.toMatch(/In use|\d+ moves|Play a move/);
-    // [M-20261125-064] what stays is the mock-up's panel: the two tabs and the grid; the chips over
-    // the gallery, Reset and Randomize left the screen with it (they were asserted present here)
-    expect(host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]').length).toBe(2);
+    // [D-20261130-044] Bot / Characters / Upload (Generate only when wired); Randomize stays gone
+    expect(host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]').length).toBe(3);
+    expect([...host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]')].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "upload"]);
     expect(host.querySelector("[data-character-option]")).not.toBeNull();
-    expect(host.querySelector("[data-mascot-filter], [data-appearance-reset], [data-mascot-randomize]")).toBeNull();
+    expect(host.querySelector("[data-mascot-filter], [data-mascot-randomize]")).toBeNull();
+    expect(host.querySelector("[data-mascot-picker-reset]")).not.toBeNull();
     // [M-20261125-063] no window and no pane: the panel is its own box, of a fixed width that the window's edge can narrow
     expect(host.querySelector("[data-appearance-pane]")).toBeNull();
     expect(host.querySelector("[data-mascot-picker]")?.className).toContain("max-w-[calc(100vw-16px)]");
@@ -113,53 +115,44 @@ describe("the mascot picker's panel", () => {
     anchor.remove();
   });
 
-  it("the colours are one row at the foot of the panel, once, whatever the tab (the owner 2026-11-06 asked for one place only)", async () => {
+  it("the colours sit at the foot of the panel once, in two rows of six [D-20261130-044]", async () => {
     await mountPicker(makeBot());
-    // [D-20261128-027] six quick colours, the free colour and the way back; no Reset, no Randomize
     const row = () => host.querySelectorAll("[data-mascot-picker-colors]");
     expect(row().length).toBe(1);
-    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(6);
-    expect(host.querySelectorAll("[data-mascot-picker-colors] [data-mascot-color]").length).toBe(6);
+    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(12);
+    expect(host.querySelectorAll("[data-mascot-color-row]").length).toBe(2);
     expect(inside("[data-mascot-color-custom]", "[data-mascot-picker-colors]")).toBe(true);
-    expect(inside("[data-mascot-color-reset]", "[data-mascot-picker-colors]")).toBe(true);
-    // the row comes after the grid and the pills, never before the tabs
+    expect(host.querySelector("[data-mascot-color-reset]")).toBeNull();
+    expect(host.querySelector("[data-mascot-picker-reset]")).not.toBeNull();
     const pills = host.querySelector("[data-mascot-picker-pills]")!;
     expect(pills.compareDocumentPosition(row()[0]!) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host.querySelector("[data-mascot-picker-tabs]")!.compareDocumentPosition(row()[0]!) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // the other tab: the same single row, no colour anywhere else
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="shapes"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="bot"]')!.click());
     expect(row().length).toBe(1);
-    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(6);
-    expect(host.querySelector("[data-appearance-reset], [data-mascot-randomize]")).toBeNull();
+    expect(host.querySelectorAll("[data-mascot-color]").length).toBe(12);
+    // Reset lives in the tabs chrome (`data-mascot-picker-reset`); Randomize stays gone
+    expect(host.querySelector("[data-mascot-randomize]")).toBeNull();
+    expect(host.querySelector("[data-mascot-picker-reset]")).not.toBeNull();
   });
 
-  it("opens as the compact popover mock-up: title, close, 4-col grid, labeled materials, Use [D-20261128-027]", async () => {
+  it("opens as the reference popover: no title, no Use, five-wide grid, labeled materials, Reset [D-20261130-044]", async () => {
     resetMaterialSupport(true);
     const onClose = vi.fn();
     await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onClose });
-    // title Appearance and close (x)
-    expect(host.querySelector("[data-mascot-picker-title]")?.textContent).toBe("Appearance");
-    const close = host.querySelector<HTMLButtonElement>("[data-mascot-picker-close]");
-    expect(close?.getAttribute("aria-label")).toBe("Close");
-    await act(async () => close!.click());
-    expect(onClose).toHaveBeenCalledTimes(1);
-    // four columns, larger tiles
-    expect(host.querySelector("[data-mascot-picker-grid] > div")?.className).toContain("grid-cols-4");
-    // material row shows Flat, Fluffy, Glass, Skins as text
+    expect(host.querySelector("[data-mascot-picker-title], [data-mascot-picker-close], [data-mascot-picker-use]")).toBeNull();
+    expect(host.querySelector("[data-mascot-picker-grid] > .mp-grid")).not.toBeNull();
     const materials = host.querySelector("[data-mascot-material]");
     expect(materials?.textContent).toMatch(/Flat/);
     expect(materials?.textContent).toMatch(/Fluffy/);
     expect(materials?.textContent).toMatch(/Glass/);
     expect(materials?.textContent).toMatch(/Skins/);
-    // round Use closes the popover (picks already save live)
-    const use = host.querySelector<HTMLButtonElement>("[data-mascot-picker-use]");
-    expect(use?.textContent).toMatch(/Use/);
-    await act(async () => use!.click());
-    expect(onClose).toHaveBeenCalledTimes(2);
+    const reset = host.querySelector<HTMLButtonElement>("[data-mascot-picker-reset]");
+    expect(reset?.textContent).toMatch(/Reset/);
+    expect(reset?.disabled).toBe(true);
     resetMaterialSupport(null);
   });
 
-  it("keeps chrome visible and lets only the grid scroll when the window is short [D-20261128-027]", async () => {
+  it("keeps chrome visible and lets only the grid scroll when the window is short [D-20261130-044]", async () => {
     resetMaterialSupport(true);
     const onClose = vi.fn();
     await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onClose });
@@ -171,49 +164,45 @@ describe("the mascot picker's panel", () => {
     expect(grid.className).toMatch(/\bmin-h-0\b/);
     expect(grid.className).toMatch(/\bflex-1\b/);
     expect(grid.className).toMatch(/\boverflow-y-auto\b/);
-    for (const chrome of ["title", "tabs", "materials", "colors", "use"]) {
+    for (const chrome of ["tabs", "materials", "colors"]) {
       expect(host.querySelector(`[data-mascot-picker-chrome="${chrome}"]`)?.className).toMatch(/\bshrink-0\b/);
     }
-    expect(host.querySelector("[data-mascot-picker-use]")).not.toBeNull();
+    expect(host.querySelector("[data-mascot-picker-use], [data-mascot-picker-title]")).toBeNull();
     resetMaterialSupport(null);
   });
 
-  it("the tabs are single-line pills on ONE row, with the gear at their right (the owner 2026-11-17, save vertical space)", async () => {
-    await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }));
-    // [D-20261125-030] two tabs, Shapes and Characters, in place of the seven with their value inline;
-    // [M-20261125-064] the gear takes the place Reset and Randomize had at the right of the row
+  it("the tabs are soft pills on ONE row, with Reset at the far right [D-20261130-044]", async () => {
+    await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onGenerate: async () => "" });
     const tablist = host.querySelector("[data-mascot-picker-tabs]")!;
     const classes = (tablist.getAttribute("class") ?? "").split(/\s+/);
     expect(classes).toContain("flex");
     expect(classes).not.toContain("flex-col");
     const tabs = [...tablist.querySelectorAll("[data-mascot-picker-tab]")];
-    expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["shapes", "characters"]);
+    expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
     for (const button of tabs) {
       expect(button.getAttribute("role")).toBe("tab");
       expect(button.getAttribute("class")).toContain("items-center");
       expect(button.getAttribute("class")).not.toContain("flex-col");
     }
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Shapes", "Characters"]);
-    // the gear comes after the tabs, on the same row, an icon with a name and a tooltip
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Characters", "Generate", "Upload"]);
+    const reset = host.querySelector("[data-mascot-picker-reset]")!;
+    expect(tablist.compareDocumentPosition(reset) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reset.parentElement).toBe(tablist.parentElement);
     const gear = host.querySelector("[data-mascot-picker-gear]")!;
-    expect(tablist.compareDocumentPosition(gear) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(gear.parentElement).toBe(tablist.parentElement);
-    expect(gear.getAttribute("title")).toBeTruthy();
     expect(gear.getAttribute("aria-label")).toBe("Settings");
-    // no filters row and no shelf count any more
     expect(host.querySelector("[data-mascot-filter-row], [data-mascot-filters], [data-mascot-first-shelf-heading]")).toBeNull();
   });
 });
 
 describe("the picker's grid and colours", () => {
   it("still shows every bot color a bot may carry: a quick colour pressed, any other kept on the free colour ring", () => {
-    // [D-20261128-027] six quick colours on the row; a bot wearing any other keeps it on the free ring
+    // [D-20261130-044] twelve quick colours; a bot wearing any other keeps it on the free ring
     for (const color of QUICK_COLORS) {
       const html = renderPicker(makeBot({ color }));
       expect(html, color).toMatch(new RegExp(`data-mascot-color="${color}"[^>]*aria-pressed="true"`));
       expect(html, color).not.toMatch(/data-on="" data-mascot-color-custom=""/);
     }
-    for (const color of ["lavender", "teal", "brown", "amber", "black"] as const) {
+    for (const color of ["lavender", "purple", "black", "coral"] as const) {
       expect(MAUS_COLOR_NAMES.includes(color), color).toBe(true);
       const html = renderPicker(makeBot({ color }));
       expect(html, color).not.toMatch(/data-mascot-color="[a-z]+"[^>]*aria-pressed="true"/);
@@ -223,11 +212,11 @@ describe("the picker's grid and colours", () => {
   });
 
   it("keeps black, on the ring, and outlines a colour that would not read on the panel", () => {
-    // [D-20261128-027] black is not one of the six: a black bot stays black, shown on the free colour ring
+    // [D-20261130-044] black is not one of the twelve: a black bot stays black, shown on the free colour ring
     const markup = renderPicker(makeBot({ color: "black" }));
     expect(markup).toMatch(/data-on="" data-mascot-color-custom=""/);
     expect(markup.toLowerCase()).toContain(`value="${MAUS_COLORS.black.toLowerCase()}"`);
-    // the outline: a quick colour too light or too dark for the panel carries an edge (white, of the six)
+    // the outline: a quick colour too light or too dark for the panel carries an edge (white)
     expect(markup).toMatch(/data-mascot-color="white"[^>]*data-edge=""/);
     expect(markup).not.toMatch(/data-mascot-color="green"[^>]*data-edge=""/);
   });
@@ -262,11 +251,11 @@ describe("the picker's grid and colours", () => {
     expect(hero).toContain('aria-label="Frog preview"');
   });
 
-  it("shows the Shapes and Characters tabs, one grid at a time", () => {
-    // [D-20261125-030] two tabs in place of Mascot, Shape, Color, Skin, Material, Face and States; a tab carries no value
+  it("shows the Bot and Characters tabs, one grid at a time", () => {
+    // [D-20261130-044] Bot / Characters / Upload (Generate when wired)
     const html = renderPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "pumpkin" }) }));
-    expect([...html.matchAll(/data-mascot-picker-tab="(\w+)"/g)].map((match) => match[1])).toEqual(["shapes", "characters"]);
-    expect(html).toMatch(/data-mascot-picker-tab="shapes"[^>]*aria-selected="true"/);
+    expect([...html.matchAll(/data-mascot-picker-tab="(\w+)"/g)].map((match) => match[1])).toEqual(["bot", "characters", "upload"]);
+    expect(html).toMatch(/data-mascot-picker-tab="bot"[^>]*aria-selected="true"/);
     expect(html).not.toContain("data-appearance-tab");
     expect(html).toMatch(/data-character-shape="pumpkin"[^>]*aria-pressed="true"[^>]*aria-label="Pumpkin"/);
     // only the open tab's grid is drawn
@@ -278,13 +267,12 @@ describe("the picker's grid and colours", () => {
   });
 
   it("offers the material, the mood and the gear only for Shapes, and colours only for a character that takes them", () => {
-    // [M-20261125-064] [D-20261125-029] the pills and the gear in place of the Shape, Material, Face and States tabs
     const controlsOf = (id: string) => pickerControls(id as never, { materials: true });
     expect(controlsOf("shape")).toEqual({ materials: ["flat", "fluffy", "glass"], skins: true, mood: true, gear: true, colors: true });
     expect(controlsOf("owl")).toEqual({ materials: [], skins: true, mood: false, gear: false, colors: true });
     expect(controlsOf("trombi")).toEqual({ materials: [], skins: true, mood: false, gear: false, colors: false });
     // a tab the bot's character does not sit under is still one click away, and opens when asked
-    expect(renderPicker(makeBot(), "shapes")).toMatch(/data-mascot-picker-tab="shapes"[^>]*aria-selected="true"/);
+    expect(renderPicker(makeBot(), "bot")).toMatch(/data-mascot-picker-tab="bot"[^>]*aria-selected="true"/);
     expect(renderPicker(makeBot())).toMatch(/data-mascot-picker-tab="characters"[^>]*aria-selected="true"/);
   });
 
@@ -361,28 +349,25 @@ describe("picking in the grid", () => {
     expect(patches).toEqual([]);
   });
 
-  it("keeps Shapes locked until its achievement: every shape with its padlock, none worn, no shape added", async () => {
-    // the lock the gallery put on the Shapes tile, carried to the Shapes tab (the mock-up removes no lock)
+  it("keeps Shapes locked until its achievement: every shape with its padlock, none worn", async () => {
+    // the lock the gallery put on the Shapes tile, carried to the Bot tab
     enforce([]);
-    await mount(makeBot(), { initialTab: "shapes" });
+    await mount(makeBot(), { initialTab: "bot" });
     const shape = (id: string) => host.querySelector<HTMLButtonElement>(`[data-character-shape="${id}"]`)!;
     expect(host.querySelectorAll("[data-character-shape][data-locked]").length).toBe(MASCOT_SHAPES.length);
     expect(shape("cup").getAttribute("aria-label")).toMatch(/^Cup, locked\. /);
     expect(shape("cup").querySelector(".unlock-lock svg.lucide-lock")).not.toBeNull();
-    expect(host.querySelector("[data-mascot-add-open]")).toBeNull();
     await act(async () => shape("cup").click());
     expect(patches).toEqual([]);
-    // earned: the shapes open, and the "+" with them
+    // earned: the shapes open
     enforce(["character:shape"]);
-    await mount(makeBot(), { initialTab: "shapes" });
+    await mount(makeBot(), { initialTab: "bot" });
     expect(host.querySelectorAll("[data-character-shape][data-locked]").length).toBe(0);
-    expect(host.querySelector("[data-mascot-add-open]")).not.toBeNull();
     await act(async () => shape("cup").click());
     expect(patches).toEqual([{ mascotLook: expect.objectContaining({ character: "shape", shape: "cup" }) }]);
   });
 
-  it("the plus opens the import: a definition the engine accepts becomes the bot's own shape, one it refuses says why and saves nothing", async () => {
-    // [M-20261125-065] the "+" is the one entry to add a shape
+  it("the Upload tab imports a definition: accepted becomes the bot's own shape, refused says why and saves nothing", async () => {
     const kite = { version: 1, id: "kite", name: "Kite", body: { path: "M50 10L86 50L50 90L14 50Z" }, eyes: { x: 50, y: 48, spacing: 14, scale: 1 } };
     await mount(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "star" }) }));
     const type = async (value: string) => {
@@ -391,8 +376,8 @@ describe("picking in the grid", () => {
       await act(async () => field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
       await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-import]")!.click());
     };
-    await act(async () => host.querySelector<HTMLButtonElement>("[data-mascot-add-open]")!.click());
-    expect(document.querySelector('[data-mascot-picker-layer="add"]')).not.toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="upload"]')!.click());
+    expect(document.querySelector('[data-mascot-picker-form="upload"]')).not.toBeNull();
     expect(document.querySelector("[data-mascot-add-generate]")).toBeNull();
     await type(JSON.stringify({ ...kite, eyes: { ...kite.eyes, scale: 9 } }));
     expect(patches).toEqual([]);
@@ -400,8 +385,8 @@ describe("picking in the grid", () => {
     await type("Here it is:\n```json\n" + JSON.stringify(kite) + "\n```");
     expect(patches).toHaveLength(1);
     expect(patches[0]!.mascotLook).toMatchObject({ character: "shape", shape: "star", avatarDef: { id: "kite", name: "Kite" } });
-    // added: the small panel closes, and the shape is the bot's own tile, worn
-    expect(document.querySelector('[data-mascot-picker-layer="add"]')).toBeNull();
+    // added: back on Bot, the shape is the bot's own tile, worn
+    expect(host.querySelector("[data-mascot-picker-grid]")?.getAttribute("data-mascot-picker-grid")).toBe("bot");
     expect(host.querySelector("[data-own-shape]")?.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector('[data-character-shape="star"]')?.getAttribute("aria-pressed")).toBe("false");
   });
@@ -410,7 +395,7 @@ describe("picking in the grid", () => {
     const kite = { version: 1, id: "kite", name: "Kite", body: { path: "M50 10L86 50L50 90L14 50Z" }, eyes: { x: 50, y: 48, spacing: 14, scale: 1 } };
     const onGenerate = vi.fn(async () => JSON.stringify(kite));
     await mount(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "star" }) }), { onGenerate });
-    await act(async () => host.querySelector<HTMLButtonElement>("[data-mascot-add-open]")!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="generate"]')!.click());
     expect(document.querySelector("[data-mascot-add-generate]")).not.toBeNull();
     const field = document.querySelector<HTMLTextAreaElement>("[data-mascot-add-generate] textarea")!;
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, "a paper kite");
@@ -424,12 +409,11 @@ describe("picking in the grid", () => {
     expect(document.querySelector("[data-mascot-generate-keep]")).not.toBeNull();
     expect(document.querySelector("[data-mascot-generate-retry]")).not.toBeNull();
     expect(document.querySelector("[data-mascot-generate-cancel]")).not.toBeNull();
-    // preview replaces Generate + Import in the add panel [M-20261127-191]
+    // preview replaces the Generate form [M-20261127-191]
     expect(document.querySelector("[data-mascot-add-import]")).toBeNull();
     expect(document.querySelector("[data-mascot-add-generate]")).toBeNull();
     await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate-cancel]")!.click());
     expect(document.querySelector("[data-mascot-generate-preview]")).toBeNull();
-    expect(document.querySelector("[data-mascot-add-import]")).not.toBeNull();
     expect(document.querySelector("[data-mascot-add-generate]")).not.toBeNull();
     expect(patches).toEqual([]);
     await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate]")!.click());
@@ -444,7 +428,7 @@ describe("picking in the grid", () => {
     await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate-keep]")!.click());
     expect(patches).toHaveLength(1);
     expect(patches[0]!.mascotLook).toMatchObject({ character: "shape", avatarDef: { id: "kite", name: "Kite" } });
-    expect(document.querySelector('[data-mascot-picker-layer="add"]')).toBeNull();
+    expect(host.querySelector("[data-mascot-picker-grid]")?.getAttribute("data-mascot-picker-grid")).toBe("bot");
   });
 
   it("lists every skin, a locked one with its padlock and how to unlock it, never selectable", async () => {
@@ -520,13 +504,13 @@ describe("picking in the grid", () => {
   });
 
   it("narrows the grid by tab", async () => {
-    // [D-20261125-030] [M-20261125-064] the chips (All, Owned, families) are gone: the two tabs are what narrows
+    // [D-20261130-044] Bot and Characters are what narrows the grid
     enforce([]);
     await mount(makeBot());
     const shown = () => [...host.querySelectorAll("[data-character-option]")].map((element) => element.getAttribute("data-character-option"));
     expect(shown()).toContain("owl");
     expect(shown()).toContain("crab");
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="shapes"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="bot"]')!.click());
     expect(shown()).toEqual([]);
     expect(host.querySelectorAll("[data-character-shape]").length).toBe(MASCOT_SHAPES.length);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="characters"]')!.click());
@@ -551,12 +535,12 @@ describe("picking in the grid", () => {
   it("switches tabs with the arrow keys and marks the open pill", async () => {
     await mount(makeBot({ color: "green" }));
     const tab = (id: string) => host.querySelector<HTMLButtonElement>(`[data-mascot-picker-tab="${id}"]`)!;
-    // [D-20261125-030] the bot wears the owl: the panel opens on Characters, and the arrow goes to Shapes
+    // [D-20261130-044] the bot wears the owl: the panel opens on Characters; ArrowLeft goes to Bot
     expect(tab("characters").getAttribute("aria-selected")).toBe("true");
-    await act(async () => tab("characters").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }) as unknown as Event));
-    expect(tab("shapes").getAttribute("aria-selected")).toBe("true");
-    expect(host.querySelector("[data-mascot-picker-grid]")?.getAttribute("data-mascot-picker-grid")).toBe("shapes");
-    expect(tab("shapes").querySelector("[data-tab-indicator]")).not.toBeNull();
+    await act(async () => tab("characters").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }) as unknown as Event));
+    expect(tab("bot").getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-mascot-picker-grid]")?.getAttribute("data-mascot-picker-grid")).toBe("bot");
+    expect(tab("bot").querySelector("[data-tab-indicator]")).not.toBeNull();
     expect(tab("characters").querySelector("[data-tab-indicator]")).toBeNull();
   });
 });

@@ -1,32 +1,47 @@
-// The mascot picker's rules (#5369, layout [D-20261128-027]): the six quick
-// colours and the free one, which pills and segments a character gets, what a
-// pick saves, and that a bot nobody touches keeps exactly its look.
+// The mascot picker's rules (#5369, layout [D-20261130-044]/[D-20261130-045]):
+// the reference tabs, twelve quick colours, five tiles a row, Reset of the
+// opened look, which pills a character gets, and what a pick saves.
 import { describe, expect, it } from "vitest";
 
 import { MAUS_COLORS } from "@/lib/mascot";
 import { completeMascotLook, type MascotLook } from "../../../shared/mascot-look";
-import { bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, shapePatch, skinPatch, tabOf } from "./mascot-picker";
+import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf } from "./mascot-picker";
 
 const shape = (extra: Partial<MascotLook> = {}) => completeMascotLook({ character: "shape", shape: "cup", skins: { shape: "gold" }, ...extra });
 
 describe("the picker's tabs", () => {
-  it("are two: Shapes and Characters, opening on what the bot wears", () => {
-    expect(PICKER_TABS).toEqual(["shapes", "characters"]);
-    expect(tabOf("shape")).toBe("shapes");
+  it("are Bot, Characters, Generate and Upload; Generate hides without a generator [D-20261130-044]", () => {
+    expect(PICKER_TABS).toEqual(["bot", "characters", "generate", "upload"]);
+    expect(pickerTabs({ generate: true })).toEqual(["bot", "characters", "generate", "upload"]);
+    expect(pickerTabs({ generate: false })).toEqual(["bot", "characters", "upload"]);
+    expect(tabOf("shape")).toBe("bot");
     for (const id of ["owl", "trombi", "bunbu", "shiba", "grump", "ogre", "frog", "crab"] as const) expect(tabOf(id)).toBe("characters");
   });
 });
 
 describe("the picker's grid", () => {
-  it("lays four larger tiles on a row [D-20261128-027]", () => {
-    expect(PICKER_GRID_COLS).toBe(4);
+  it("lays five tiles on a row [D-20261130-044]", () => {
+    expect(PICKER_GRID_COLS).toBe(5);
+  });
+});
+
+describe("Reset of the opened look", () => {
+  it("puts colour, skin and look back whole [D-20261130-045]", () => {
+    const opened = appearanceSnapshot({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" } });
+    const next = { color: "red" as const, mascotSkin: "gold" as const, mascotLook: shape() };
+    expect(appearanceChanged(next, opened)).toBe(true);
+    expect(resetPatch(opened)).toEqual({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" } });
+    expect(appearanceChanged({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" } }, opened)).toBe(false);
   });
 });
 
 describe("the colour row", () => {
-  it("offers six quick colours plus the free ring [D-20261128-027]", () => {
-    expect(QUICK_COLORS).toEqual(["white", "red", "orange", "green", "blue", "purple"]);
-    expect(QUICK_COLORS).toHaveLength(6);
+  it("offers twelve quick colours in the reference order plus the free ring [D-20261130-044]", () => {
+    expect(QUICK_COLORS).toEqual([
+      "white", "brown", "red", "orange", "amber", "yellow",
+      "green", "teal", "blue", "violet", "pink", "grey",
+    ]);
+    expect(QUICK_COLORS).toHaveLength(12);
     for (const name of QUICK_COLORS) expect(MAUS_COLORS[name]).toMatch(/^#[0-9A-Fa-f]{6}$/);
   });
 
@@ -57,7 +72,7 @@ describe("the colour row", () => {
     expect(bodyColorOf({ color: "red", mascotLook: patch.mascotLook })).toBe("red");
   });
 
-  it("the back arrow's colour (the one the panel opened on) comes back whole, free or named", () => {
+  it("a colour snapshot (free or named) comes back whole through colorPatch", () => {
     expect(colorPatch(shape(), { color: "lavender", bodyColor: null })).toEqual({ color: "lavender" });
     const back = colorPatch(shape(), { color: "blue", bodyColor: "#123456" });
     expect(back.color).toBe("blue");

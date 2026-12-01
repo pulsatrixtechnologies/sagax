@@ -237,6 +237,31 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  it("keeps a hosted URL's own line, and asks it no second time (#5934)", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith("/models")) return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      calls += 1;
+      return new Response(JSON.stringify({ error: { message: "upstream unreachable" } }), { status: 502, headers: { "content-type": "application/json" } });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "test-hosted-502", displayName: "Demo server", enabled: true,
+      config: { url: "https://demo.example.test/v1", apiKeyEnv: "TEST_KEY" },
+      environment: { TEST_KEY: "fake-key" },
+    });
+    const recorder = recordEvents(inst.adapter);
+    await inst.adapter.sendTurn({ threadId: "hosted-502", text: "question", model: "demo-fast" }).catch(() => undefined);
+    await recorder.until((event) => event.type === "turn.completed");
+    // Nothing of this server is local: the provider's line stands as it is, and
+    // the retry rules of its own kind stay untouched. The person's own network
+    // is the one that gets the plain sentence and the second ask.
+    expect(calls).toBe(1);
+    expect(recorder.events.flatMap((event) => event.type === "runtime.error" ? [event.message] : []))
+      .toEqual(["upstream HTTP 502: upstream unreachable"]);
+    recorder.stop();
+    await inst.dispose();
+  });
+
   it("a person's own server (key in Perspicax, typed model) calls <base>/chat/completions with its key and model (#2054)", async () => {
     const calls: Array<{ url: string; auth: string | null; model: unknown }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

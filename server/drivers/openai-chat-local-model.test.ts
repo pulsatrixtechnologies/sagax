@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
+import type { ProviderInstance, RuntimeEvent, SendTurnInput } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { GrokDriver } from "./grok.ts";
@@ -394,5 +394,51 @@ describe("a model server on this network that is busy (#5933)", () => {
     expect(line!).toContain("The local model server is busy with another request. Try again in a moment.");
     expect(line!).toContain("queue full");
     expect(line!).not.toMatch(/limit|quota|reset/i);
+  });
+});
+
+/** A server on the person's own network that answers without running the turn:
+ * its computer asleep, its queue full, its model unloaded, its key wrong. Each
+ * one is a transient or a fixable thing out there, never Sagax being down
+ * (#5934). */
+describe("a local server that answers with a failure", () => {
+  const refused = (status: number, detail: string): Script => (_body, response) => {
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: { message: detail } }));
+  };
+  const failureMessage = (events: readonly RuntimeEvent[]) =>
+    events.flatMap((event) => event.type === "runtime.error" ? [event.message] : []).join("\n");
+
+  it("asks a 502 twice, then says what to fix on that server", async () => {
+    const f = await fixture(refused(502, "upstream unreachable"));
+    await f.start({ integrations: {} });
+    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(f.requests).toHaveLength(3);
+    expect(f.recorder.events.filter((event) => event.type === "turn.retrying")).toHaveLength(2);
+    expect(failureMessage(f.recorder.events))
+      .toMatch(/^The local model is not answering: .*try again\. \(the local server said: "upstream unreachable"\)$/);
+  });
+
+  it("words a queue timeout (503) and a wrong key apart, plainly", async () => {
+    const timeout = await fixture(refused(503, "queue timeout"));
+    await timeout.start({ integrations: {} });
+    await timeout.completed();
+    expect(failureMessage(timeout.recorder.events)).toMatch(/^The local model is not answering: /);
+
+    const key = await fixture(refused(401, "invalid api key"));
+    await key.start({ integrations: {} });
+    await key.completed();
+    expect(key.requests).toHaveLength(1); // a wrong key answers again wrong: ask once
+    expect(failureMessage(key.recorder.events)).toMatch(/^The local model server refused the request: its API key is missing or wrong\./);
+  });
+
+  it("keeps a hosted model's own line, unreworked", async () => {
+    // The fixture's hosted driver answers the same HTTP as a local server and is
+    // not on this network: its provider's words stand there, because a local
+    // sentence would send the person to a computer that serves nothing.
+    const f = await fixture(refused(502, "upstream unreachable"), "hosted");
+    await f.start({ integrations: {} });
+    await f.completed();
+    expect(failureMessage(f.recorder.events)).toBe("xAI HTTP 502: upstream unreachable");
   });
 });

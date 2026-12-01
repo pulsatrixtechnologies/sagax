@@ -3,6 +3,7 @@ import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
 import { botTextIn, personLanguageCode, personWord, serverLineIn } from "./person-words.ts";
 import { MCP_CREDENTIALS_REFUSED } from "../../shared/connector-refusal.ts";
+import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
 import {
   EMERGENCY_ASK_DOWNGRADE_CAUSE,
   engineTokenCause,
@@ -108,5 +109,24 @@ describe("M-20261129-059: turn stop and silent causes in the reader's language",
     expect(serverLineIn("fr", NO_REASON_CAUSE)).toBe((fr as Record<string, string>)["chat.turnCause.noReason"]);
     expect(serverLineIn("fr", TURN_STOPPED_ERROR)).toBe((fr as Record<string, string>)["chat.turnCause.stopped"]);
     expect(serverLineIn("fr", TURN_SAID_NOTHING_NOTE)).toBe((fr as Record<string, string>)["chat.turnCause.saidNothing"]);
+  });
+});
+
+describe("a turn that failed on the person's own model server, in the reader's language", () => {
+  const stored = localModelFailureWords("down", "upstream unreachable");
+
+  it("keeps the stored English for an English reader, and says it in French for a French one", () => {
+    expect(serverLineIn("en", stored)).toBe(stored);
+    const said = serverLineIn("fr-CA", stored);
+    expect(said).not.toBe(stored);
+    expect(said).not.toMatch(/[–—]/);
+    expect(said).toContain("Le modèle local ne répond pas");
+    // The server's own reason is nobody's to translate: it stays where it was said.
+    expect(said).toContain("upstream unreachable");
+    expect(serverLineIn("fr", LOCAL_MODEL_FAILURE_EN.key)).toBe((fr as Record<string, string>)["chat.error.localModelKey"]);
+  });
+
+  it("leaves words that name no local server exactly as they are", () => {
+    expect(serverLineIn("fr-CA", "xAI HTTP 502: upstream unreachable")).toBe("xAI HTTP 502: upstream unreachable");
   });
 });

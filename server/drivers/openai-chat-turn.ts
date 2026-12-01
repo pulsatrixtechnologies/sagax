@@ -13,8 +13,8 @@ import { assertImageTransport, chatImageBudget, chatToolImages, type ChatContent
 import { createChatToolApproval } from "./chat-tool-approval.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
 import { appendNative } from "./native.ts";
-import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
-import { localModelFailureMessage, outOfCreditsMessage, providerReason } from "./engine-errors.ts";
+import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY_MAX_ATTEMPTS } from "./retry.ts";
+import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { RequestTooLargeError, sizeChange, smallerResend } from "./chat-size-limit.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
@@ -242,15 +242,13 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
   }
   if (failure && (!abort.signal.aborted || cleanupFailed)) {
     // "upstream" (an OpenAI-compatible URL) names no provider, and the Cloud trial credit reads its raw line.
-    // A server on this machine or network has no usage limit, so its refusal
-    // reads as what it is there (a busy queue, a wrong key, a model not
-    // loaded), with the server's own words after it, as a `host::model` row's
-    // failure does (#5933, #1251's rule).
-    const upstream = options.httpErrorLabel === "upstream";
-    const local = upstream && options.localModel ? localModelFailureMessage(failure) : null;
-    const said = local ? providerReason(failure.replace(/^\d{3}\s+/, "")) : null;
-    const message = local ? `${local}${said ? ` (the local server said: "${said}")` : ""}`.slice(0, 2_000)
-      : upstream ? failure : outOfCreditsMessage(options.httpErrorLabel, failure);
+    // A server on this machine or network has no usage limit, so its failure says what to
+    // fix there (a busy queue, a wrong key, a model not loaded, a computer asleep), with
+    // the server's own words behind it. One helper writes that line for every driver
+    // (engine-errors.ts, from shared/local-model-failure-words.ts), and a reader gets it
+    // back in their language from the catalog.
+    const local = options.localModel ? localModelFailureLine(failure) : null;
+    const message = local ?? (options.httpErrorLabel === "upstream" ? failure : outOfCreditsMessage(options.httpErrorLabel, failure));
     emit({ ...base(turn.threadId, turnId), type: "runtime.error", message, terminal: !abort.signal.aborted });
   }
   // Automatic continuity: a resumable terminal (the step or tool-call
@@ -471,16 +469,20 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           // opted into retries (upstream #5076).
           const truncation = error instanceof StreamTruncatedError;
           // A model server on this machine or network answers 429 when its
-          // queue is full: the queue frees in seconds, so the same request goes
-          // again on the shared short ladder (1 s, then 3 s) rather than the
+          // queue is full, and the gateway in front of it answers 502, 503 or
+          // 504 when nothing is behind it or that queue gave up: all of them
+          // clear in the seconds a backoff waits, so the same request goes
+          // again on the shared short ladder (1 s, then 3 s), rather than the
           // person's message waiting on a limit that server does not have
-          // (#5933); hosted providers keep their own retry choice. Only the
-          // plain refusal an HTTP error leaves the completion layer with counts:
-          // a 429 that names its own problem (the model, the tools, the
-          // request's size) is that problem and keeps its own path.
+          // (#5933, #5934). Only the plain refusal an HTTP error leaves the
+          // completion layer with counts for 429: a 429 that names its own
+          // problem (the model, the tools, the request's size) is that problem
+          // and keeps its own path. Any other answer out there is the person's
+          // to read, and a hosted URL keeps the retry rules of its own kind.
           const localBusy = options.localModel === true && verdict.reason === "rate_limited" &&
             Object.getPrototypeOf(error) === Error.prototype;
-          const retryScale = truncation ? options.retryScale ?? 1 : options.retryScale ?? (localBusy ? 1 : undefined);
+          const gateway = options.localModel === true && verdict.reason === "server_error" && isGatewayWait(error);
+          const retryScale = truncation || localBusy || gateway ? options.retryScale ?? 1 : options.retryScale;
           if (retryScale === undefined || abort.signal.aborted || streamed || seenCalls.size ||
               (error instanceof ChatProtocolError && !truncation) || (!verdict.transient && !truncation) || attempt >= RETRY_MAX_ATTEMPTS - 1) throw error;
           const delayMs = computeBackoff(attempt++);

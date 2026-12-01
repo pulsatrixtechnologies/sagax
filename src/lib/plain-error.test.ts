@@ -20,10 +20,35 @@ describe("plainErrorLine: an engine that stopped before replying (#3008)", () =>
   });
 });
 
+describe("a failed fetch, whose side failed (#5934)", () => {
+  afterEach(() => setLocale("en"));
+
+  it("keeps the line that names Sagax for the app's own requests", () => {
+    // A browser only writes its own words for a call the app made; Node writes
+    // "fetch failed" for the server's call to a model server, and telling this
+    // person to check that Sagax runs sends them to the wrong box.
+    expect(plainErrorLine("Failed to fetch")).toBe("Couldn't reach Sagax. Check that it's running, then try again.");
+    expect(plainErrorLine("fetch failed")).toBe("The connection dropped. Try again.");
+    // The ask again before the card still covers both shapes.
+    expect(isTransientFailure(new TypeError("Failed to fetch"))).toBe(true);
+    expect(isTransientFailure(new TypeError("fetch failed"))).toBe(true);
+  });
+
+  it("reads in French", () => {
+    setLocale("fr");
+    expect(plainErrorLine("fetch failed")).toBe("La connexion a été interrompue. Réessaie.");
+    expect(plainErrorLine("Failed to fetch")).toBe("Impossible de joindre Sagax. Vérifie qu'il est en cours d'exécution, puis réessaie.");
+  });
+});
+
 describe("plainErrorLine", () => {
   it.each([
     ["Failed to fetch", "Couldn't reach Sagax. Check that it's running, then try again."],
     ["NetworkError when attempting to fetch resource.", "Couldn't reach Sagax. Check that it's running, then try again."],
+    // Node's words: the server's call to a model server or a provider. Sagax
+    // answered; it is the one reporting (#5934).
+    ["fetch failed", "The connection dropped. Try again."],
+    ["TypeError: fetch failed", "The connection dropped. Try again."],
     ["The operation was aborted due to timeout", "That took too long. Try again."],
     ["502 Bad Gateway", "Something went wrong on the other end. Try again."],
     ["500 Internal Server Error", "Something went wrong on the other end. Try again."],

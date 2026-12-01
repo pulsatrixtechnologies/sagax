@@ -6,6 +6,7 @@ import { hostTimeZone } from "../turns/turn-clock.ts";
 import { MODEL_NO_ROUTE, USAGE_LIMIT } from "./retry.ts";
 import { contextFullMessage, isContextFullText } from "../context/context-renewal.ts";
 import { usageLimitWait } from "./acp/quiet-status.ts";
+import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords, type LocalModelFailureKind } from "../../shared/local-model-failure-words.ts";
 
 export type EngineFailureKind = "credits" | "usage_limit" | "context_full" | "rate_limit" | "overloaded" | "server" | "tool_schema" | "access" | "model_no_route" | "refused";
 
@@ -227,29 +228,47 @@ export function stopCause(stopReason: string | null | undefined): string | undef
   return /^[a-z][a-z0-9_]*$/i.test(reason) ? `The engine stopped without saying why (stop reason: ${reason}).` : reason;
 }
 
-/** A local or computer-shared model failing, in plain words with what to do
- * (2026-10-27): it has no usage limit, so its errors never read as one. Null
- * when the text is none of these (the caller keeps it). */
-export function localModelFailureMessage(text: string): string | null {
+/** Which local-model failure `text` is (the sentences and their keys live in
+ * shared/local-model-failure-words.ts), or null when it is none of these. */
+export function localModelFailureKind(text: string): LocalModelFailureKind | null {
   const raw = text.replace(/\s+/g, " ").trim();
   if (!raw) return null;
   const leading = Number(/^(\d{3})\b/.exec(raw)?.[1]);
   const status = httpStatusOf(raw) ?? (Number.isInteger(leading) ? leading : null);
   if (/\btoo large to send to the local model\b/i.test(raw)) return null; // already says what to do
   if (/\bcontext (?:length|window)\b|\bmaximum context\b|\btoo many tokens\b|\bprompt is too long\b|\bexceeds? (?:the )?(?:model'?s? )?context\b/i.test(raw)) {
-    return "This conversation is too long for the local model's context. Start a new conversation or compact this one, then try again.";
+    return "context";
   }
   if (status === 401 || (status === 403 && !/\blocal model is unavailable\b/i.test(raw)) || /\bapi key (?:required|invalid|missing)\b|\binvalid api key\b|\bunauthorized\b/i.test(raw)) {
-    return "The local model server refused the request: its API key is missing or wrong. Check the key set for that server, then try again.";
+    return "key";
   }
   if (/\bmodel (?:not found|not loaded|is not loaded)\b|\bno model (?:is )?loaded\b|\bunknown model\b/i.test(raw) || status === 404) {
-    return "The local model server does not have this model loaded. Load it there, or pick another model, then try again.";
+    return "not_loaded";
   }
   if (status === 429 || /\btoo many requests\b|\bserver is busy\b/i.test(raw)) {
-    return "The local model server is busy with another request. Try again in a moment.";
+    return "busy";
   }
   if (/\blocal model is unavailable\b|\bcomputer is offline\b|\blocal model request failed\b|\bconnection (?:error|refused|reset)\b|\bECONN(?:REFUSED|RESET)\b|\bETIMEDOUT\b|\bfetch failed\b|\bsocket hang up\b|\btimed? ?out\b|\binjoignable\b/i.test(raw) || (status !== null && status >= 500)) {
-    return "The local model is not answering: the computer that serves it is offline or asleep, or its model server is stopped. Check that Sagax is open on that computer and the model server runs, then try again.";
+    return "down";
   }
   return null;
+}
+
+/** A local or computer-shared model failing, in plain words with what to do
+ * (2026-10-27): it has no usage limit, so its errors never read as one. Null
+ * when the text is none of these (the caller keeps it). */
+export function localModelFailureMessage(text: string): string | null {
+  const kind = localModelFailureKind(text);
+  return kind ? LOCAL_MODEL_FAILURE_EN[kind] : null;
+}
+
+/** The same failure as the line a failed turn stores on a model served on the
+ * person's own network: the plain sentence with the server's own reason behind
+ * it. Every driver of such a turn says it the same way (pi-send-rpc.ts,
+ * openai-chat-turn.ts), and a reader gets it back in their language from the
+ * catalog, never these words. */
+export function localModelFailureLine(text: string): string | null {
+  const kind = localModelFailureKind(text);
+  if (!kind) return null;
+  return localModelFailureWords(kind, providerReason(text.replace(/^\d{3}\s+/, "")) ?? undefined);
 }

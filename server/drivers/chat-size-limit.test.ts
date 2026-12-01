@@ -8,6 +8,7 @@ import type { SendTurnInput } from "../contracts.ts";
 import { recordEvents } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
+import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
 import { IMAGE_OMITTED, refusesRequestSize, smallerResend, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
 import type { OpenAIChatMessage } from "./openai-chat.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
@@ -229,14 +230,16 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
   });
 
   // This fixture answers over loopback, so the driver reads it as a server on
-  // this network: its 500 and 429 are the server being down or busy, in the
-  // words a local model gets (#5933), and a busy one is asked again after a
-  // few seconds. None of them is ever read as a refused size, which is what
-  // this file is about: no smaller copy goes, and no size message appears.
+  // this network: its 500 and 429 are that server being down or busy, said in the
+  // shared words for what to fix there (shared/local-model-failure-words.ts), and
+  // a busy one is asked again after a few seconds. None of them is ever read as a
+  // refused size, which is what this file is about: no smaller copy goes, and no
+  // size message appears.
   const refused: Array<[status: number, body: string, message: string, retryReasons: string[]]> = [
     [400, '{"error":{"message":"invalid model"}}', "upstream HTTP 400: invalid model", []],
-    [500, "Internal Server Error", "The local model is not answering: the computer that serves it is offline or asleep, or its model server is stopped. Check that Sagax is open on that computer and the model server runs, then try again.", []],
-    [429, '{"error":{"message":"Rate limit reached for requests"}}', 'The local model server is busy with another request. Try again in a moment. (the local server said: "Rate limit reached for requests")', ["rate_limited", "rate_limited"]],
+    [500, "Internal Server Error", LOCAL_MODEL_FAILURE_EN.down, []],
+    [429, '{"error":{"message":"Rate limit reached for requests"}}',
+      localModelFailureWords("busy", "Rate limit reached for requests"), ["rate_limited", "rate_limited"]],
   ];
   it.each(refused)("resends no smaller copy for an HTTP %i failure", async (status, body, message, retryReasons) => {
     const f = await provider(() => ({ status, body }));

@@ -10,8 +10,15 @@ import { isEngineExitedBeforeReply } from "../../shared/engine-exit-words";
 import { providerReplyCutOf } from "../../shared/provider-reply-cut";
 import { requestTooLargeModel } from "../../shared/request-too-large";
 
-/** The browser's own words when a request never reached the server. */
-const UNREACHABLE = /^(?:TypeError:\s*)?(?:Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed|fetch failed)$/i;
+/** The browser's own words when a request never reached the server. Its own
+ * words on purpose: this is the one shape allowed to blame Sagax, and a browser
+ * only writes it for a call the app itself made. */
+const UNREACHABLE = /^(?:TypeError:\s*)?(?:Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)$/i;
+/** Node's own words (undici) for a call that never got an answer. The app
+ * never writes them: they reach a screen from the server, about the server's
+ * own call to a model server or a provider, so they never say Sagax
+ * (#5934). */
+const FETCH_FAILED = /^(?:TypeError:\s*)?fetch failed$/i;
 /** An AbortSignal.timeout firing, in each browser's words. */
 const TIMED_OUT = /^(?:TimeoutError:\s*)?(?:The operation was aborted due to timeout|signal timed out|The operation timed out\.?)$/i;
 
@@ -19,6 +26,7 @@ const TIMED_OUT = /^(?:TimeoutError:\s*)?(?:The operation was aborted due to tim
  * mentions "timeout" or "rate limit" is still a sentence. */
 const TECHNICAL: RegExp[] = [
   UNREACHABLE,
+  FETCH_FAILED,
   TIMED_OUT,
   // api()'s fallback when a refusal has no `error`: "502 Bad Gateway"
   /^\d{3}(?: [A-Za-z][\w '-]*)?$/,
@@ -43,6 +51,9 @@ const TECHNICAL: RegExp[] = [
 
 const KINDS: Array<[RegExp, LocaleKey]> = [
   [UNREACHABLE, "error.plain.unreachable"],
+  // The other end of the server's call dropped; Sagax answered, it is the one
+  // reporting. "Couldn't reach Sagax" here sends the person to the wrong box.
+  [FETCH_FAILED, "error.plain.connection"],
   [/\b429\b|rate.?limit|too many requests/i, "error.plain.rateLimited"],
   [/overloaded|\b529\b|\b503\b|capacity|service unavailable/i, "error.plain.busy"],
   [/ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|connection (?:reset|refused)/i, "error.plain.connection"],
@@ -108,7 +119,7 @@ export function isTransientFailure(failure: unknown): boolean {
   const status = (failure as { status?: unknown } | null)?.status;
   if (status === 502 || status === 503 || status === 504) return true;
   const raw = failure instanceof Error ? failure.message : String(failure);
-  return UNREACHABLE.test(raw.trim());
+  return UNREACHABLE.test(raw.trim()) || FETCH_FAILED.test(raw.trim());
 }
 
 /** `work`, asked again after each delay while it fails for a moment

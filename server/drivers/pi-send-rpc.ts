@@ -1,7 +1,7 @@
 /** RPC waiters, settle, and mid-turn steer for one pi child (#1383). */
 import { rmSync } from "node:fs";
 import { isLocalModelId } from "./local-inject.ts";
-import { localModelFailureMessage, providerReason } from "./engine-errors.ts";
+import { localModelFailureLine } from "./engine-errors.ts";
 import { appendNative } from "./native.ts";
 import { killCliTree } from "../procs.ts";
 import type { PiPrepared, PiSendCtx } from "./pi-turn-ctx.ts";
@@ -154,12 +154,11 @@ export function attachPiRpc(ctx: PiPrepared): PiSendCtx {
       const raw = String(ctx.endErrorMessage ?? "pi turn failed");
       // A local or computer-shared model has no usage limit: its failure
       // says what is wrong and what to do, with the server's own words.
-      const local = isLocalModelId(ctx.turn.model) ? localModelFailureMessage(raw) : null;
-      const said = local ? providerReason(raw.replace(/^\d{3}\s+/, "")) : null;
+      const local = isLocalModelId(ctx.turn.model) ? localModelFailureLine(raw) : null;
       emit({
         ...base(ctx.threadId, ctx.turnId),
         type: "runtime.error",
-        message: (local ? `${local}${said ? ` (the local server said: "${said}")` : ""}` : raw).slice(0, 2_000),
+        message: (local ?? raw).slice(0, 2_000),
       });
       settle(false, "failed", ctx.endUsage);
       return;

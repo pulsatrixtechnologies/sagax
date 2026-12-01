@@ -99,7 +99,8 @@
 // and its model reading, thinking and writing. A browser task of 41 calls in
 // 10 minutes reads from the line alone as the browser's time or the model's.
 
-export type TurnLatencyPath = "pooled" | "load" | "spawn";
+/** ACP uses pooled/load/spawn; Claude uses spawn/reused/relaunch (#5976). */
+export type TurnLatencyPath = "pooled" | "load" | "spawn" | "reused" | "relaunch";
 
 export interface TurnLatency {
   /** sendTurn took the turn (epoch ms) */
@@ -541,7 +542,8 @@ export function turnLatencyLine(driver: string, threadId: string, trace: TurnLat
   if (toolsGap) parts.push(`toolsGap=${toolsGap}`);
   const toolShare = turnToolShare(trace, end);
   if (toolShare) parts.push(toolShare);
-  if (trace.path === "spawn" && trace.spawnWhy) parts.push(`spawnWhy=${trace.spawnWhy}`);
+  // spawn and relaunch both carry why; reused / pooled / load do not (#5976)
+  if ((trace.path === "spawn" || trace.path === "relaunch") && trace.spawnWhy) parts.push(`spawnWhy=${trace.spawnWhy}`);
   if (trace.full && trace.fullWhy) parts.push(`fullWhy=${trace.fullWhy}`);
   const firstWords = turnFirstWords(trace);
   if (firstWords) parts.push(`firstWords=${firstWords}`);

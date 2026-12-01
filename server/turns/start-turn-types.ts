@@ -199,6 +199,7 @@ export type StartTurnHost = {
   generateThreadTitle: any,
   botTitleEngine: any,
   githubWithheldPrompt: any,
+  mcpStartingPrompt: any,
   isRelayPart: any,
   guardTurnDispatch: any,
   guestDrivenTurns: any,

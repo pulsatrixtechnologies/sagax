@@ -1,23 +1,28 @@
 // @ts-nocheck
 /** mountPersonalMcp (#1388). Pure move from server/index.ts. */
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
+import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 export type Host = Record<string, any>;
 
 export function createMountPersonalMcp(getHost: () => Host): any {
-async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null }, ) {
+async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt), as mountPluginMcp does.
   const githubWithheld: string[] = [];
+  // #5976: servers still warming when this turn's wait ended; the turn's
+  // note tells the bot they are starting.
+  const starting: string[] = [];
 
-  if (host.IDENTITY.kind !== "perspicax" || !input.customMcp || !input.principal) return { githubWithheld };
+  if (host.IDENTITY.kind !== "perspicax" || !input.customMcp || !input.principal) return { githubWithheld, starting };
   const principalId = input.principal.trim().toLowerCase();
   let servers: Record<string, PersonalMcpServer>;
-  try { servers = host.personConnections.servers(principalId); } catch { return { githubWithheld }; }
+  try { servers = host.personConnections.servers(principalId); } catch { return { githubWithheld, starting }; }
   const github = host.personGithub(principalId);
   // lot 4: a name the organization declares for this person is theirs
   // (organization > Me); mountPluginMcp mounts it next.
   const orgClaimed = host.orgCapabilities.claimedNames(principalId);
+  const waitMs = input.unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS;
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
     // name the turn already has, a reserved name, no environment for a
@@ -29,7 +34,19 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     if (check.mount === "stdio") {
       // stopped before answering anything in the last 30 min (#3181): not mounted
-      if (server.kind === "stdio" && host.stdioRelay?.startFailed(principalId, name, { argv: [server.command, ...server.args], env: server.env })) continue;
+      const spec = { argv: [server.command, ...server.args], env: server.env };
+      if (server.kind === "stdio" && host.stdioRelay?.startFailed(principalId, name, spec)) continue;
+      // #5976: mount once initialize is kept (started-once). Otherwise warm
+      // and wait up to a short budget on a person's turn, the full budget
+      // on an unattended turn; a late server joins the next turn.
+      if (server.kind === "stdio" && host.stdioRelay && !host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
+        host.stdioRelay.warm({ principalId, botId: input.botId, threadId: input.threadId, server: name, spec });
+        const ready = await host.stdioRelay.waitKept(principalId, input.botId, name, spec, waitMs);
+        if (!ready) {
+          if (!host.stdioRelay.startFailed(principalId, name, spec)) starting.push(name);
+          continue;
+        }
+      }
       integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
       continue;
     }
@@ -48,7 +65,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers } };
   }
-  return { githubWithheld };
+  return { githubWithheld, starting };
 }
   return mountPersonalMcp;
 }

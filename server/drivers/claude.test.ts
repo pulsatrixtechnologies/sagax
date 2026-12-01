@@ -1536,6 +1536,120 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(launches).toBe(1);
   });
 
+  it("keeps one process across three turns with a relayed stdio server (#5976)", async () => {
+    // Same kind as #1485 for the agents server: each turn mints a new
+    // SAGAX_SANDBOX_TOKEN. Without the file rewrite the spawn contract
+    // changed every turn and the log said "relaunch". With warmSandboxEnv
+    // the capability rides a file and the live process is reused.
+    await create();
+    const dump = join(scratch, "dump-relayed-stdio.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    const warns: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warns.push(args.map(String).join(" "));
+      originalWarn.apply(console, args as []);
+    };
+    const logs: string[] = [];
+    const originalLog = console.log;
+    console.log = (...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+      originalLog.apply(console, args as []);
+    };
+    try {
+      const send = async (n: number) => {
+        const before = recorder.events.filter((e) => e.type === "turn.completed").length;
+        await instance.adapter.sendTurn({
+          threadId: "t-relayed-stdio", botId: "bot-relay", text: `turn ${n}`,
+          integrations: {
+            custom: {
+              "demo-server": {
+                command: process.execPath,
+                args: ["/fake/user-sandbox-proxy.js"],
+                env: {
+                  SAGAX_SANDBOX_TOKEN: `cap-${n}`,
+                  SAGAX_TOOL_SERVER: "sagax-stdio",
+                  SAGAX_HARNESS_URL: "http://127.0.0.1:1",
+                },
+              },
+            },
+          },
+        });
+        await recorder.until(() => recorder.events.filter((e) => e.type === "turn.completed").length > before);
+        const seen = JSON.parse(readFileSync(dump, "utf8")) as { pid: number; mcpConfig: { mcpServers: Record<string, { env?: Record<string, string> }> } };
+        // bot-owned mounts ride the tool gate: the capability file is inside the gate's upstream
+        const dumped = JSON.stringify(seen.mcpConfig.mcpServers["demo-server"] ?? {});
+        return { pid: seen.pid, dumped };
+      };
+      const first = await send(1);
+      const second = await send(2);
+      const third = await send(3);
+      expect(second.pid).toBe(first.pid);
+      expect(third.pid).toBe(first.pid);
+      expect(first.dumped).toContain("SAGAX_SANDBOX_TOKEN_FILE");
+      expect(third.dumped).toContain("SAGAX_SANDBOX_TOKEN_FILE");
+      // the live process keeps the launch value; the file holds the current turn's capability
+      expect(warns.filter((line) => line.includes("relaunch")).join("\n")).toBe("");
+      // after turn 3 the capability file holds cap-3 (#5976)
+      const filePath = (() => {
+        const fromJson = /"SAGAX_SANDBOX_TOKEN_FILE"\s*:\s*"([^"]+)"/.exec(third.dumped);
+        if (fromJson) return fromJson[1];
+        const fromEscaped = /SAGAX_SANDBOX_TOKEN_FILE\\":\\"([^\\]+)\\"/.exec(third.dumped);
+        return fromEscaped?.[1];
+      })();
+      expect(filePath).toBeTruthy();
+      expect(readFileSync(filePath!, "utf8")).toBe("cap-3");
+      // the timing line shortens the thread id; match on the shared prefix
+      const latency = logs.filter((line) => line.includes("[turn-latency] claude") && line.includes("thread=t-relaye"));
+      expect(latency).toHaveLength(3);
+      expect(latency[0]).toMatch(/path=spawn/);
+      expect(latency[0]).toMatch(/prompt=\d+ch/);
+      expect(latency[0]).toMatch(/full=yes/);
+      expect(latency[1]).toMatch(/path=reused/);
+      expect(latency[1]).toMatch(/prompt=\d+ch/);
+      expect(latency[1]).toMatch(/full=no/);
+      expect(latency[2]).toMatch(/path=reused/);
+      expect(latency[2]).toMatch(/full=no/);
+    } finally {
+      console.warn = originalWarn;
+      console.log = originalLog;
+    }
+  });
+
+  it.each([
+    ["plain relayed stdio", undefined],
+    ["relayed stdio behind the tool gate", { allow: ["native:*", "mcp:demo-server:*"] }],
+  ])("keeps one process when a relayed stdio capability changes each turn (%s) (#5976)", async (_label, toolScope) => {
+    await create();
+    const dump = join(scratch, `dump-relayed-${toolScope ? "gated" : "plain"}.json`);
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    const threadId = `t-relayed-${toolScope ? "gated" : "plain"}`;
+    const send = async (n: number) => {
+      const before = recorder.events.filter((e) => e.type === "turn.completed").length;
+      await instance.adapter.sendTurn({
+        threadId, botId: "bot-relay", text: "hello", ...(toolScope ? { toolScope } : {}),
+        integrations: {
+          custom: {
+            "demo-server": {
+              command: process.execPath,
+              args: ["/fake/user-sandbox-proxy.js"],
+              env: {
+                SAGAX_SANDBOX_TOKEN: `cap-${n}`,
+                SAGAX_TOOL_SERVER: "sagax-stdio",
+                SAGAX_HARNESS_URL: "http://127.0.0.1:1",
+              },
+            },
+          },
+        },
+      });
+      await recorder.until(() => recorder.events.filter((e) => e.type === "turn.completed").length > before);
+      return (JSON.parse(readFileSync(dump, "utf8")) as { pid: number }).pid;
+    };
+    const pids: number[] = [];
+    for (let n = 0; n < 3; n += 1) pids.push(await send(n));
+    expect(new Set(pids).size).toBe(1);
+  });
+
   it("relaunches a teammate-only process for a person's turn that needs the peer tools", async () => {
     await create();
     const dump = join(scratch, "dump-peer-hop.json");

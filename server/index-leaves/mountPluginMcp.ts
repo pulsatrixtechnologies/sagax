@@ -2,14 +2,18 @@
 /** mountPluginMcp (#1388). Pure move from server/index.ts. */
 import { pluginMcpPrecheck, pluginSpecOnComputer } from "../capabilities/capability-plugin-mounts.ts";
 import { pluginMcpAsPerson } from "../turns/turn-mounts.ts";
+import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 export type Host = Record<string, any>;
 
 export function createMountPluginMcp(getHost: () => Host): any {
-async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null }, ) {
+async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt).
   const githubWithheld: string[] = [];
+  // #5976: servers still warming when this turn's wait ended; the turn's
+  // note tells the bot they are starting.
+  const starting: string[] = [];
   // #4449: the servers mounted here are the person's own for this turn
   // (remote as them, or a command relayed into their own sandbox): never
   // the shared host, so their cards are never an admin's
@@ -17,12 +21,13 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
   const previous = host.turnPluginMcpServers.get(input.threadId);
   previous?.delete(input.botId);
   if (previous && !previous.size) host.turnPluginMcpServers.delete(input.threadId);
-  if (!input.customMcp) return { githubWithheld };
+  if (!input.customMcp) return { githubWithheld, starting };
   const bot = host.store.bot(input.botId);
-  if (!bot) return { githubWithheld };
+  if (!bot) return { githubWithheld, starting };
   const person = host.IDENTITY.kind === "perspicax" ? input.principal?.trim().toLowerCase() : host.localPrincipalId();
-  if (!person) return { githubWithheld };
+  if (!person) return { githubWithheld, starting };
   const mounted = new Set<string>();
+  const waitMs = input.unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS;
   for (const server of host.scopedPluginMcp(bot, person)) {
     const refused = pluginMcpPrecheck(server.name, server.spec, {
       taken: (name) => Object.hasOwn(integrations.custom ?? {}, name),
@@ -40,7 +45,25 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
       spec = asPerson;
     } else if (host.IDENTITY.kind === "perspicax") {
       // stopped before answering anything in the last 30 min (#3181): not mounted
-      if (host.stdioRelay?.startFailed(person, server.name, { argv: [spec.command, ...spec.args], env: spec.env })) continue;
+      const stdioSpec = { argv: [spec.command, ...spec.args], env: spec.env };
+      if (host.stdioRelay?.startFailed(person, server.name, stdioSpec)) continue;
+      // #5976: mount once initialize is kept; otherwise warm (with the
+      // plugin copy first, #4394) and wait up to the turn's budget.
+      if (host.stdioRelay && !host.stdioRelay.hasKept(person, input.botId, server.name, stdioSpec)) {
+        host.stdioRelay.warm({
+          principalId: person,
+          botId: input.botId,
+          threadId: input.threadId,
+          server: server.name,
+          spec: stdioSpec,
+          before: () => host.syncPluginsForTurn(person, input.generation, input.botId),
+        });
+        const ready = await host.stdioRelay.waitKept(person, input.botId, server.name, stdioSpec, waitMs);
+        if (!ready) {
+          if (!host.stdioRelay.startFailed(person, server.name, stdioSpec)) starting.push(server.name);
+          continue;
+        }
+      }
       spec = host.personalStdioIntegration(input.botId, input.threadId, input.generation, person, server.name, { scope: server.scope, key: server.key, name: server.name });
     } else spec = pluginSpecOnComputer(spec, { name: server.plugin, dir: server.dir });
     integrations.custom = { ...integrations.custom, [server.name]: spec };
@@ -51,7 +74,7 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
     byBot.set(input.botId, { generation: input.generation, servers: mounted });
     host.turnPluginMcpServers.set(input.threadId, byBot);
   }
-  return { githubWithheld };
+  return { githubWithheld, starting };
 }
   return mountPluginMcp;
 }

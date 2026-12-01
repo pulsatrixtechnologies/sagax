@@ -112,6 +112,7 @@ export type GroupMemberTurnHost = {
   finishUntilPrompt: any,
   fitTurnImagesForModel: any,
   githubWithheldPrompt: any,
+  mcpStartingPrompt: any,
   groupEngineCommandRoute: any,
   groupMemoryWritable: any,
   groupSpeakers: any,

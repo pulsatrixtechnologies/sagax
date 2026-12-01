@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { readFileSync, statSync } from "node:fs";
 
-import { contractChanges, perspicaxTokenFile, switchesCover, turnFiles, turnSwitches, warmPerspicaxEnv, withoutTurnTokens } from "./spawn-contract.ts";
+import { contractChanges, perspicaxTokenFile, sandboxTokenFile, switchesCover, turnFiles, turnSwitches, warmPerspicaxEnv, warmSandboxEnv, withoutTurnTokens } from "./spawn-contract.ts";
 
 describe("spawn contract", () => {
   it("names the fields that changed, never their values", () => {
@@ -77,5 +77,48 @@ describe("spawn contract", () => {
     // a person's process serves a teammate's reply; never the other way round
     expect(switchesCover(turnSwitches(gated("x", "0")), turnSwitches(gated("y", "1")))).toBe(true);
     expect(switchesCover(turnSwitches(gated("x", "1")), turnSwitches(gated("y", "0")))).toBe(false);
+  });
+
+  it("keeps a process across turns for a relayed stdio server: the capability rides a file (#5976)", () => {
+    const thread = `th-stdio-${process.pid}-${Date.now()}`;
+    const relayed = (token: string) => ({
+      command: "node",
+      args: ["user-sandbox-proxy.js"],
+      env: { SAGAX_SANDBOX_TOKEN: token, SAGAX_TOOL_SERVER: "sagax-stdio", SAGAX_HARNESS_URL: "http://127.0.0.1:1" },
+    });
+    const warm = { "demo-server": { ...relayed("cap-one"), env: warmSandboxEnv(thread, "bot1", "demo-server", relayed("cap-one").env) } };
+    const file = sandboxTokenFile(thread, "bot1", "demo-server");
+    expect(warm["demo-server"].env.SAGAX_SANDBOX_TOKEN_FILE).toBe(file);
+    expect(readFileSync(file, "utf8")).toBe("cap-one");
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+    const turn = { "demo-server": { ...relayed("cap-two"), env: warmSandboxEnv(thread, "bot1", "demo-server", relayed("cap-two").env) } };
+    expect(JSON.stringify(withoutTurnTokens(warm))).toBe(JSON.stringify(withoutTurnTokens(turn)));
+    expect(JSON.stringify(withoutTurnTokens(turn))).not.toContain("cap-");
+    expect(readFileSync(file, "utf8")).toBe("cap-two");
+    expect(turnFiles(turn)).toEqual([file]);
+    // another server name, another file (isolation between mounts)
+    expect(sandboxTokenFile(thread, "bot1", "other-server")).not.toBe(file);
+    // without a file the value stays in the contract (a relaunch, never a stale capability)
+    expect(JSON.stringify(withoutTurnTokens({ "demo-server": relayed("one") }))).not.toBe(JSON.stringify(withoutTurnTokens({ "demo-server": relayed("two") })));
+  });
+
+  it("masks a relayed stdio capability behind the tool gate (#5976)", () => {
+    const file = "/t/demo.sandbox";
+    const gated = (token: string) => ({
+      "demo-server": {
+        command: "node",
+        env: {
+          SAGAX_GATE_NAME: "demo-server",
+          SAGAX_GATE_UPSTREAM: JSON.stringify({
+            command: "node",
+            args: ["user-sandbox-proxy.js"],
+            env: { SAGAX_SANDBOX_TOKEN: token, SAGAX_SANDBOX_TOKEN_FILE: file, SAGAX_TOOL_SERVER: "sagax-stdio" },
+          }),
+        },
+      },
+    });
+    expect(JSON.stringify(withoutTurnTokens(gated("cap-a")))).toBe(JSON.stringify(withoutTurnTokens(gated("cap-b"))));
+    expect(JSON.stringify(withoutTurnTokens(gated("cap-a")))).not.toContain("cap-a");
+    expect(turnFiles(gated("cap-a"))).toEqual([file]);
   });
 });

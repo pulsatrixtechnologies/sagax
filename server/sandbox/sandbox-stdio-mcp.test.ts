@@ -175,6 +175,185 @@ describe("SandboxStdioRelay", () => {
     relay.sweep();
     expect(relay.size).toBe(0);
   });
+
+  it("warms a server in the background and mounts only once initialize is kept (#5976)", async () => {
+    let opens = 0;
+    const failures: Array<{ server: string; botId?: string; threadId?: string }> = [];
+    const relay = new SandboxStdioRelay({
+      open: async () => { opens += 1; return fakeServer([]); },
+      onStartFailure: (input) => failures.push({ server: input.server, botId: input.botId, threadId: input.threadId }),
+    });
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    // warm never blocks the caller
+    relay.warm({ ...base });
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    expect(opens).toBe(1);
+    // a second warm is a no-op once kept
+    relay.warm({ ...base, threadId: "t-2" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(opens).toBe(1);
+    expect(failures).toEqual([]);
+    // isolation: another person or bot never sees this kept copy
+    expect(relay.hasKept("pr_b", "bot-1", "tools", spec)).toBe(false);
+    expect(relay.hasKept("pr_a", "bot-other", "tools", spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("remembers a warm that never answers, and does not start it again (#5976)", async () => {
+    let opens = 0;
+    const failures: Array<{ server: string; threadId?: string }> = [];
+    const hanging = () => new Duplex({ read() {}, write(_chunk, _encoding, callback) { callback(); } });
+    const relay = new SandboxStdioRelay({
+      open: async () => { opens += 1; return hanging(); },
+      warmMs: 80,
+      onStartFailure: ({ server, threadId }) => failures.push({ server, threadId }),
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.startFailed("pr_a", "tools", spec), { timeout: 2_000 }).toBe(true);
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    expect(failures).toEqual([{ server: "tools", threadId: "t-1" }]);
+    // later warms and mounts leave it out
+    relay.warm({ ...base, threadId: "t-2" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(opens).toBe(1);
+    expect(failures).toHaveLength(1);
+    relay.stop();
+  });
+
+  it("sends notifications/initialized before tools/list on a warm (#5976)", async () => {
+    const seen: string[] = [];
+    const enforcing = (): Duplex => {
+      let buffer = "";
+      let ready = false;
+      const stream: Duplex = new Duplex({
+        read() {},
+        write(chunk: Buffer, _encoding, callback) {
+          buffer += chunk.toString();
+          let newline: number;
+          while ((newline = buffer.indexOf("\n")) !== -1) {
+            const frame = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string };
+            buffer = buffer.slice(newline + 1);
+            seen.push(frame.method ?? "");
+            const reply = (value: unknown) => stream.push(`${JSON.stringify(value)}\n`);
+            if (frame.method === "initialize") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "strict" } } });
+            } else if (frame.method === "notifications/initialized") {
+              ready = true;
+            } else if (frame.method === "tools/list") {
+              if (!ready) reply({ jsonrpc: "2.0", id: frame.id, error: { code: -32002, message: "not initialized" } });
+              else reply({ jsonrpc: "2.0", id: frame.id, result: { tools: [{ name: "ping", inputSchema: { type: "object" } }] } });
+            }
+          }
+          callback();
+        },
+      });
+      return stream;
+    };
+    const relay = new SandboxStdioRelay({ open: async () => enforcing() });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    expect(seen.indexOf("notifications/initialized")).toBeGreaterThan(seen.indexOf("initialize"));
+    expect(seen.indexOf("tools/list")).toBeGreaterThan(seen.indexOf("notifications/initialized"));
+    relay.stop();
+  });
+
+  it("keeps a server with a paged tool list once initialize answers (#5976)", async () => {
+    const paged = (): Duplex => {
+      let buffer = "";
+      const stream: Duplex = new Duplex({
+        read() {},
+        write(chunk: Buffer, _encoding, callback) {
+          buffer += chunk.toString();
+          let newline: number;
+          while ((newline = buffer.indexOf("\n")) !== -1) {
+            const frame = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string };
+            buffer = buffer.slice(newline + 1);
+            const reply = (value: unknown) => stream.push(`${JSON.stringify(value)}\n`);
+            if (frame.method === "initialize") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "paged" } } });
+            } else if (frame.method === "tools/list") {
+              reply({ jsonrpc: "2.0", id: frame.id, result: { tools: [{ name: "a", inputSchema: { type: "object" } }], nextCursor: "page-2" } });
+            }
+          }
+          callback();
+        },
+      });
+      return stream;
+    };
+    const relay = new SandboxStdioRelay({ open: async () => paged() });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    relay.stop();
+  });
+
+  it("does not remember a paused environment on a warm (#5976, #3181)", async () => {
+    const failures: string[] = [];
+    let refuse: string | undefined = "paused";
+    let opens = 0;
+    const relay = new SandboxStdioRelay({
+      open: async () => { opens += 1; return fakeServer([], refuse ? { refuse } : {}); },
+      onStartFailure: ({ server }) => failures.push(server),
+    });
+    relay.warm({ ...base });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(relay.startFailed("pr_a", "tools", spec)).toBe(false);
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    expect(failures).toEqual([]);
+    refuse = undefined;
+    relay.warm({ ...base, threadId: "t-2" });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    expect(opens).toBe(2);
+    expect(failures).toEqual([]);
+    relay.stop();
+  });
+
+  it("waitKept resolves once initialize is kept within the budget (#5976)", async () => {
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return fakeServer([]);
+      },
+    });
+    relay.warm({ ...base });
+    expect(await relay.waitKept("pr_a", "bot-1", "tools", spec, 1_000)).toBe(true);
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    relay.stop();
+  });
+
+  it("waitKept returns false when the budget ends before the warm (#5976)", async () => {
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return fakeServer([]);
+      },
+    });
+    relay.warm({ ...base });
+    expect(await relay.waitKept("pr_a", "bot-1", "tools", spec, 20)).toBe(false);
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    relay.stop();
+  });
+});
+
+describe("sandboxTurnToken (proxy re-reads the capability file)", () => {
+  it("reads the file on every call and falls back to the launch value (#5976)", async () => {
+    const { sandboxTurnToken } = await import("../user-sandbox-proxy.ts");
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "sagax-sandbox-token-"));
+    const file = join(dir, "cap");
+    try {
+      writeFileSync(file, "cap-1");
+      expect(sandboxTurnToken("launch", file)).toBe("cap-1");
+      writeFileSync(file, "cap-3");
+      expect(sandboxTurnToken("launch", file)).toBe("cap-3");
+      expect(sandboxTurnToken("launch", "")).toBe("launch");
+      expect(sandboxTurnToken("launch", join(dir, "missing"))).toBe("launch");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("personalStdioRelayRequest (the engine's side)", () => {

@@ -69,3 +69,51 @@ describe("a person's own remote server on a GitHub address goes as the turn's pe
     expect(check(connection("gho_personA"))).toEqual({ mount: "remote", headers: { Authorization: "Bearer gho_personA" } });
   });
 });
+
+describe("a person's own stdio server waits on warm then joins (#5976)", () => {
+  const stdio = (command = "npx"): PersonalMcpServer =>
+    ({ kind: "stdio", command, args: ["-y", "demo"], env: {}, runsIn: "environment", enabled: true, addedAt: now }) as PersonalMcpServer;
+
+  it("turn 1 waits then mounts once kept; a late warm is listed as starting", async () => {
+    const kept = new Map<string, boolean>();
+    const warmed: string[] = [];
+    const waits: number[] = [];
+    const host = {
+      IDENTITY: { kind: "perspicax" },
+      personConnections: { servers: () => ({ tools: stdio() }) },
+      personGithub: () => undefined,
+      orgCapabilities: { claimedNames: () => new Set<string>() },
+      userSandbox: {},
+      personalHostRefusalCached: async () => false,
+      personalStdioIntegration: () => ({ command: "proxy", args: [], env: {} }),
+      stdioRelay: {
+        startFailed: () => false,
+        hasKept: (_p: string, _b: string, name: string) => kept.get(name) === true,
+        warm: (input: { server: string }) => { warmed.push(input.server); },
+        waitKept: async (_p: string, _b: string, name: string, _s: unknown, budget: number) => {
+          waits.push(budget);
+          if (kept.get(name)) return true;
+          kept.set(name, true);
+          return true;
+        },
+      },
+    };
+    const integrations: { custom?: Record<string, unknown> } = {};
+    const first = await createMountPersonalMcp(() => host)(integrations, {
+      botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "a",
+    });
+    expect(warmed).toEqual(["tools"]);
+    expect(waits[0]).toBeGreaterThan(0);
+    expect(integrations.custom?.tools).toBeTruthy();
+    expect(first.starting).toEqual([]);
+
+    kept.delete("tools");
+    host.stdioRelay.waitKept = async () => false;
+    const integrations2: { custom?: Record<string, unknown> } = {};
+    const second = await createMountPersonalMcp(() => host)(integrations2, {
+      botId: "b1", threadId: "t1", generation: "g2", customMcp: true, principal: "a",
+    });
+    expect(integrations2.custom?.tools).toBeUndefined();
+    expect(second.starting).toEqual(["tools"]);
+  });
+});

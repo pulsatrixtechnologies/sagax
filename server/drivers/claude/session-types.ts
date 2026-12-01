@@ -9,6 +9,7 @@ import type { TurnModelUsage } from "../../../shared/runtime-events.ts";
 import type { ClaudeCostSnapshot } from "./cost.ts";
 import type { Ask, AskBehavior, AskResolutionSource } from "../claude-asks.ts";
 import type { ClaudeElicitations } from "./elicitation.ts";
+import type { TurnLatency } from "../acp/turn-latency.ts";
 
 export type ClaudeChild = ChildProcessByStdio<Writable, Readable, Readable>;
 
@@ -168,6 +169,8 @@ export type ClaudeSession = {
     retryAbort: AbortController;
     settled: boolean;
     sawStreamDelta: boolean;
+    /** #5976: per-turn timing line ([turn-latency]) */
+    latency?: TurnLatency;
     /** set once any model call of this turn returned an assistant message
      * (a tool call counts): such a turn is never sent again (mayResendTurn) */
     answered?: boolean;

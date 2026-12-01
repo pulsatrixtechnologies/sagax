@@ -1205,7 +1205,7 @@ import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
 import { PersonConnections, PersonConnectionsError, principalDir, type PersonalMcpServer } from "./people/person-connections.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
-import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt } from "./github/github-mcp-token.ts";
+import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
 import { createGithubCredentialRoutes } from "./routes/github-credentials.ts";
 import { SandboxStdioRelay, StdioRelayError } from "./sandbox/sandbox-stdio-mcp.ts";
 import { testStdioMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
@@ -4990,6 +4990,7 @@ bindLeafHost({
   get githubServersAsPerson() { return githubServersAsPerson; },
   get githubTokenKind() { return githubTokenKind; },
   get githubWithheldPrompt() { return githubWithheldPrompt; },
+  get mcpStartingPrompt() { return mcpStartingPrompt; },
   get grandfatheredFromBots() { return grandfatheredFromBots; },
   get grantRemoteExecApproval() { return grantRemoteExecApproval; },
   get grantsFromDirect() { return grantsFromDirect; },
@@ -13073,9 +13074,32 @@ const stdioRelay = new SandboxStdioRelay({
     if (!userSandbox) throw new StdioRelayError("This server has no server environments.", "unavailable");
     return userSandbox.stdioStream(principalId, spec, botId);
   },
-  // once per failed start; the next turns do not mount it (#3181)
-  onStartFailure: ({ principalId, server, error }) => {
+  // once per failed start; the next turns do not mount it (#3181). The
+  // person is told once in the conversation that asked for it (#5976):
+  // bilingual detail, My connections fix line, only when that thread is
+  // known (never a fallback post in their first bot), and as a plain
+  // notice so it does not duplicate a failed tool step row.
+  onStartFailure: ({ principalId, server, threadId, error }) => {
     console.warn(`[mcp] "${server}" stopped before its first answer in the server environment of ${principalId}; not started again for 30 min: ${error.message}`);
+    if (typeof threadId !== "string" || !threadId.length) return;
+    const detail = error.message.trim() || "stopped before its first answer";
+    const output = [
+      `Could not start MCP server "${server}" in your server environment: ${detail}. It will not be started again for 30 minutes.`,
+      `Open Manage > Your connections (Mes connexions) to check or test this server.`,
+      `Impossible de démarrer le serveur MCP « ${server} » dans ton environnement serveur : ${detail}. Il ne sera pas relancé pendant 30 minutes.`,
+      `Ouvre Gérer > Tes connexions (Mes connexions) pour vérifier ou tester ce serveur.`,
+    ].join("\n");
+    try {
+      store.appendMessage(threadId, {
+        role: "bot",
+        kind: "activity",
+        tool: {
+          name: `notice: MCP server "${server}" could not start`,
+          ok: false,
+          output,
+        },
+      });
+    } catch { /* a notice must never block the turn */ }
   },
 });
 function personalRemoteSpec(server: Extract<PersonalMcpServer, { kind: "remote" }>): RemoteMcpSpec {
@@ -38359,6 +38383,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   finishUntilPrompt,
   fitTurnImagesForModel,
   githubWithheldPrompt,
+  mcpStartingPrompt,
   groupEngineCommandRoute,
   groupMemoryWritable,
   groupSpeakers,
@@ -38727,6 +38752,7 @@ const startTurnRunner = createStartTurn({
   generateThreadTitle,
   botTitleEngine,
   githubWithheldPrompt,
+  mcpStartingPrompt,
   isRelayPart,
   guardTurnDispatch,
   guestDrivenTurns,

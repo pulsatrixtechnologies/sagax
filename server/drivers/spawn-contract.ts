@@ -81,6 +81,12 @@ export function switchesCover(live: Record<string, boolean> | undefined, want: R
  * tokens themselves never leave the harness. */
 export const PERSPICAX_TOKEN_ENV = "SAGAX_PERSPICAX_TOKEN";
 
+/** The turn capability of a person's own MCP server (or their server
+ * environment / computer) relayed through user-sandbox-proxy.ts. Minted
+ * per turn; the proxy re-reads it from a file when one is named. */
+export const SANDBOX_TOKEN_ENV = "SAGAX_SANDBOX_TOKEN";
+export const SANDBOX_TOKEN_FILE_ENV = "SAGAX_SANDBOX_TOKEN_FILE";
+
 /** The MCP servers of a contract with each per-turn token's value masked:
  * two turns of one call then make the same contract. */
 export function withoutTurnTokens(servers: Record<string, unknown>): Record<string, unknown> {
@@ -88,33 +94,57 @@ export function withoutTurnTokens(servers: Record<string, unknown>): Record<stri
   // A Perspicax bridge reads its turn capability from a file the harness
   // rewrites each turn (warmPerspicaxEnv): a pre-warmed process is then the
   // same process the next turn needs. Without the file, the value stays.
+  // A relayed stdio server (and the person's environment / computer
+  // proxies) do the same with SAGAX_SANDBOX_TOKEN: without the mask, every
+  // turn's capability relaunched the engine (#5976, same kind as #1485).
   for (const [name, server] of Object.entries(servers)) {
     const env = (server as { env?: Record<string, unknown> } | null | undefined)?.env;
-    if (!env || !env.SAGAX_PERSPICAX_TOKEN_FILE || !(PERSPICAX_TOKEN_ENV in env)) continue;
-    out[name] = { ...(server as object), env: { ...env, [PERSPICAX_TOKEN_ENV]: "(turn token)" } };
+    if (!env) continue;
+    let next = env;
+    if (env.SAGAX_PERSPICAX_TOKEN_FILE && PERSPICAX_TOKEN_ENV in env) {
+      next = { ...next, [PERSPICAX_TOKEN_ENV]: "(turn token)" };
+    }
+    if (env[SANDBOX_TOKEN_FILE_ENV] && SANDBOX_TOKEN_ENV in env) {
+      next = { ...next, [SANDBOX_TOKEN_ENV]: "(turn token)" };
+    }
+    const gated = maskGatedTurnTokens(next);
+    if (gated) next = gated;
+    else if (name === "agents") {
+      const agentsMasked = maskAgentsEnv(next);
+      if (agentsMasked) next = agentsMasked;
+    }
+    if (next !== env) out[name] = { ...(server as object), env: next };
   }
-  // Only the agents server reads its turn values from files, and only when
-  // they were written (SAGAX_COMMS_TOKEN_FILE): otherwise a reused process
-  // would keep a stale token, so the contract keeps it and relaunches.
-  // 2026-10-28: behind the tool gate the agents env rides inside
-  // SAGAX_GATE_UPSTREAM; it is masked there the same way, or every turn's
-  // token relaunched the process.
-  const agents = servers.agents as { env?: Record<string, unknown> } | null | undefined;
-  const env = agents?.env;
-  if (!env) return out;
-  const gate = gateEnvOf(env);
-  if (!gate) {
-    const masked = maskAgentsEnv(env);
-    if (masked) out.agents = { ...(agents as object), env: masked };
-    return out;
-  }
-  const upstream = parseJson(gate.SAGAX_GATE_UPSTREAM) as { env?: Record<string, unknown> } | undefined;
-  const masked = upstream?.env && typeof upstream.env === "object" ? maskAgentsEnv(upstream.env) : null;
-  if (!masked) return out;
-  const maskedGate = { ...gate, SAGAX_GATE_UPSTREAM: JSON.stringify({ ...upstream, env: masked }) };
-  const configKey = Object.keys(env).find((key) => key.startsWith("SAGAX_GATE_CONFIG_"));
-  out.agents = { ...(agents as object), env: configKey ? { ...env, [configKey]: JSON.stringify(maskedGate) } : { ...env, ...maskedGate } };
   return out;
+}
+
+/** Behind the tool gate, per-turn tokens ride inside SAGAX_GATE_UPSTREAM
+ * (or a private SAGAX_GATE_CONFIG_*): mask them there the same way, or
+ * every turn's capability relaunches the process. */
+function maskGatedTurnTokens(env: Record<string, unknown>): Record<string, unknown> | null {
+  const gate = gateEnvOf(env);
+  if (!gate) return null;
+  const upstream = parseJson(gate.SAGAX_GATE_UPSTREAM) as { env?: Record<string, unknown> } | undefined;
+  if (!upstream?.env || typeof upstream.env !== "object") return null;
+  let inner = upstream.env;
+  let changed = false;
+  if (inner[SANDBOX_TOKEN_FILE_ENV] && SANDBOX_TOKEN_ENV in inner) {
+    inner = { ...inner, [SANDBOX_TOKEN_ENV]: "(turn token)" };
+    changed = true;
+  }
+  if (inner.SAGAX_PERSPICAX_TOKEN_FILE && PERSPICAX_TOKEN_ENV in inner) {
+    inner = { ...inner, [PERSPICAX_TOKEN_ENV]: "(turn token)" };
+    changed = true;
+  }
+  const agentsMasked = maskAgentsEnv(inner);
+  if (agentsMasked) {
+    inner = agentsMasked;
+    changed = true;
+  }
+  if (!changed) return null;
+  const maskedGate = { ...gate, SAGAX_GATE_UPSTREAM: JSON.stringify({ ...upstream, env: inner }) };
+  const configKey = Object.keys(env).find((key) => key.startsWith("SAGAX_GATE_CONFIG_"));
+  return configKey ? { ...env, [configKey]: JSON.stringify(maskedGate) } : { ...env, ...maskedGate };
 }
 
 /** The agents env with its per-turn values masked, or null when they are not
@@ -148,11 +178,24 @@ function parseJson(value: unknown): unknown {
   }
 }
 
-/** The turn files a process's agents server reads, to remove with it. */
+/** The turn files a process's agents server (and its relayed mounts) read,
+ * to remove with it. A stale capability must never be accepted after the
+ * process ends (#5976). */
 export function turnFiles(servers: Record<string, unknown>): string[] {
   const env = agentsEnvOf(servers);
-  const perspicax = Object.values(servers).map((server) => (server as { env?: Record<string, unknown> } | null | undefined)?.env?.SAGAX_PERSPICAX_TOKEN_FILE);
-  return [env.SAGAX_COMMS_TOKEN_FILE, env.SAGAX_TURN_DEPTH_FILE, ...perspicax].filter((file): file is string => typeof file === "string");
+  const files: unknown[] = [env.SAGAX_COMMS_TOKEN_FILE, env.SAGAX_TURN_DEPTH_FILE];
+  for (const server of Object.values(servers)) {
+    const serverEnv = (server as { env?: Record<string, unknown> } | null | undefined)?.env;
+    if (!serverEnv) continue;
+    files.push(serverEnv.SAGAX_PERSPICAX_TOKEN_FILE, serverEnv[SANDBOX_TOKEN_FILE_ENV]);
+    const gate = gateEnvOf(serverEnv);
+    if (!gate) continue;
+    const upstream = parseJson(gate.SAGAX_GATE_UPSTREAM) as { env?: Record<string, unknown> } | undefined;
+    if (upstream?.env && typeof upstream.env === "object") {
+      files.push(upstream.env.SAGAX_PERSPICAX_TOKEN_FILE, upstream.env[SANDBOX_TOKEN_FILE_ENV], upstream.env.SAGAX_COMMS_TOKEN_FILE, upstream.env.SAGAX_TURN_DEPTH_FILE);
+    }
+  }
+  return [...new Set(files.filter((file): file is string => typeof file === "string"))];
 }
 
 /** Where a warm (call) session's agents proxy reads the current turn's
@@ -216,4 +259,34 @@ export function warmPerspicaxEnv(threadId: string, botId: string | undefined, en
     return env;
   }
   return { ...env, SAGAX_PERSPICAX_TOKEN_FILE: tokenPath };
+}
+
+/** Where a kept process's user-sandbox proxy reads the current turn's
+ * capability: beside the thread's comms token, one file per mount name
+ * (a turn can hold several relayed servers), 0600, rewritten every turn. */
+export function sandboxTokenFile(threadId: string, botId: string | undefined, serverName: string): string {
+  const digest = createHash("sha256").update(`${botId ?? ""}\0${threadId}\0${serverName}`).digest("hex").slice(0, 24);
+  return join(DATA_DIR, "comms-tokens", `${digest}.sandbox`);
+}
+
+/** Write this turn's sandbox / relayed-stdio capability where the proxy
+ * reads it on every frame (server/user-sandbox-proxy.ts) and return the
+ * env that names the file. A kept engine process then serves the next
+ * turn as is: the capability alone no longer relaunches it (#5976). The
+ * launch value stays as the proxy's fallback; on a write failure the env
+ * is returned unchanged and the contract keeps the value (a relaunch,
+ * never a stale capability). Isolation between people stays whole: each
+ * process has its own file, and turnFiles removes it when the process
+ * ends. */
+export function warmSandboxEnv(threadId: string, botId: string | undefined, serverName: string, env: Record<string, string>): Record<string, string> {
+  const token = env[SANDBOX_TOKEN_ENV];
+  if (!token) return env;
+  const tokenPath = sandboxTokenFile(threadId, botId, serverName);
+  try {
+    mkdirSync(dirname(tokenPath), { recursive: true, mode: 0o700 });
+    writeFileAtomic(tokenPath, token, { mode: 0o600, durable: false });
+  } catch {
+    return env;
+  }
+  return { ...env, [SANDBOX_TOKEN_FILE_ENV]: tokenPath };
 }

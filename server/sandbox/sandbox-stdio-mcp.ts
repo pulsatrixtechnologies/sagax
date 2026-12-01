@@ -49,6 +49,17 @@ const OTHER_TIMEOUT_MS = 2 * 60_000;
 /** A server that stopped before its first answer is not started again for
  * this long (same command and variables); a changed spec retries at once. */
 export const START_FAILURE_MS = 30 * 60_000;
+/** How long a background warm may take for open, initialize and tools/list
+ * before the start is remembered as failed (#5976). Same budget a turn
+ * used to wait on the server's own answers (OTHER_TIMEOUT_MS): a slow cold
+ * start must not be killed at 8 s and locked out for 30 min. */
+export const START_WARM_MS = OTHER_TIMEOUT_MS;
+/** How long a person's attended turn waits on a warm before leaving the
+ * server out for this turn (#5976): most servers answer well under a
+ * second; the warm keeps going and joins the next turn. */
+export const START_WARM_WAIT_PERSON_MS = 1_500;
+/** Protocol version a background warm asks for (mcp-stdio-test.ts). */
+const WARM_PROTOCOL_VERSION = "2025-06-18";
 /** Closes that say something about the server itself: its process ended
  * (or broke the stream) before any answer, or the environment refused this
  * command as such. A refusal of the environment (busy, capacity, paused,
@@ -102,8 +113,10 @@ export interface SandboxStdioRelayOptions {
   open: (principalId: string, spec: SandboxStdioSpec, botId?: string) => Promise<Duplex>;
   idleMs?: number;
   now?: () => number;
-  /** Told once when a server stops before its first answer (#3181). */
-  onStartFailure?: (input: { principalId: string; server: string; error: StdioRelayError }) => void;
+  /** Override START_WARM_MS (tests). */
+  warmMs?: number;
+  /** Told once when a server stops before its first answer (#3181, #5976). */
+  onStartFailure?: (input: { principalId: string; server: string; botId?: string; threadId?: string; error: StdioRelayError }) => void;
 }
 
 const idKey = (id: unknown) => `${typeof id}:${String(id)}`;
@@ -123,6 +136,8 @@ export class SandboxStdioRelay {
   private readonly startFailures = new Map<string, { at: number; error: StdioRelayError }>();
   /** #3623: principal\0bot\0server\0fingerprint -> the kept answers. */
   private readonly kept = new Map<string, Kept>();
+  /** #5976: principal\0bot\0server\0fingerprint -> a warm in flight. */
+  private readonly warming = new Map<string, Promise<void>>();
   private relayIds = 0;
   private readonly now: () => number;
   private sweeper: ReturnType<typeof setInterval> | null = null;
@@ -169,7 +184,8 @@ export class SandboxStdioRelay {
 
   /** Asks the server for its tool list again and keeps the answer (#3623):
    * after a list served from the copy, and when the server says it changed.
-   * A failed check drops the copy, so the next turn asks the server. */
+   * A failed check drops only the list: the kept initialize (started-once)
+   * stays so a mount mid-conversation is not torn down (#5976). */
   private async refreshList(keptKey: string, open: () => Promise<Session>): Promise<void> {
     const entry = this.kept.get(keptKey);
     if (!entry || entry.refreshing) return;
@@ -183,7 +199,7 @@ export class SandboxStdioRelay {
       if (answer.error === undefined && wholeToolList(answer.result)) entry.list = answer.result;
       else delete entry.list;
     } catch {
-      if (this.kept.get(keptKey) === entry) this.kept.delete(keptKey);
+      if (this.kept.get(keptKey) === entry) delete entry.list;
     } finally {
       entry.refreshing = false;
     }
@@ -217,7 +233,15 @@ export class SandboxStdioRelay {
       }
       this.startFailures.set(this.failureKey(session.principalId, session.server, session.fingerprint), { at: this.now(), error: session.failure });
       this.kept.delete(session.keptKey);
-      this.options.onStartFailure?.({ principalId: session.principalId, server: session.server, error: session.failure });
+      const [, botId, threadId] = key.split("\u0000");
+      this.options.onStartFailure?.({
+        principalId: session.principalId,
+        server: session.server,
+        botId,
+        // a warm uses threadId::warm: tell the conversation that asked
+        threadId: threadId?.endsWith("::warm") ? threadId.slice(0, -"::warm".length) : threadId,
+        error: session.failure,
+      });
     }
     for (const { reject, timer } of session.pending.values()) {
       clearTimeout(timer);
@@ -247,6 +271,134 @@ export class SandboxStdioRelay {
    * mount it (#3181). */
   startFailed(principalId: string, server: string, spec: SandboxStdioSpec): boolean {
     return this.recentStartFailure(principalId, server, stdioFingerprint(spec)) !== undefined;
+  }
+
+  /** Whether this server already has a kept initialize for this person,
+   * bot and command (#3623, #5976): a started-once mark. Mount once that
+   * is ready; a paged list or no tools must not block the mount, and a
+   * refresh that drops the list must not unmount mid-conversation. */
+  hasKept(principalId: string, botId: string, server: string, spec: SandboxStdioSpec): boolean {
+    const entry = this.kept.get(this.keptKey({ principalId, botId, server }, stdioFingerprint(spec)));
+    return Boolean(entry?.init);
+  }
+
+  /** Start this server in the background and keep its initialize (and a
+   * whole tool list when it has one) for later turns (#5976). One warm at
+   * a time per person, bot, server and command. A turn may await it for a
+   * short budget via waitKept. */
+  warm(input: { principalId: string; botId: string; threadId: string; server: string; spec: SandboxStdioSpec; before?: () => Promise<void> }): void {
+    const fingerprint = stdioFingerprint(input.spec);
+    if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
+    const keptKey = this.keptKey(input, fingerprint);
+    if (this.kept.get(keptKey)?.init) return;
+    if (this.warming.has(keptKey)) return;
+    const work = this.runWarm(input, keptKey, fingerprint).finally(() => {
+      if (this.warming.get(keptKey) === work) this.warming.delete(keptKey);
+    });
+    this.warming.set(keptKey, work);
+  }
+
+  /** Wait up to `budgetMs` for a warm of this server to keep its
+   * initialize (#5976). True once kept; false on a remembered failure or
+   * when the budget ends (the warm may still finish for the next turn). */
+  async waitKept(principalId: string, botId: string, server: string, spec: SandboxStdioSpec, budgetMs: number): Promise<boolean> {
+    if (this.hasKept(principalId, botId, server, spec)) return true;
+    if (this.startFailed(principalId, server, spec)) return false;
+    const keptKey = this.keptKey({ principalId, botId, server }, stdioFingerprint(spec));
+    const work = this.warming.get(keptKey);
+    if (!work) return false;
+    const budget = Math.max(0, budgetMs);
+    await Promise.race([
+      work.then(() => undefined, () => undefined),
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, budget);
+        timer.unref?.();
+      }),
+    ]);
+    return this.hasKept(principalId, botId, server, spec);
+  }
+
+  private async runWarm(input: { principalId: string; botId: string; threadId: string; server: string; spec: SandboxStdioSpec; before?: () => Promise<void> }, keptKey: string, fingerprint: string): Promise<void> {
+    // A synthetic thread key so a warm never shares a live session with an
+    // engine turn of the same conversation (the engine's own initialize
+    // is a new client).
+    const key = this.sessionKey({ ...input, threadId: `${input.threadId}::warm` });
+    const hello: Frame = {
+      jsonrpc: "2.0",
+      id: this.relayId(),
+      method: "initialize",
+      params: { protocolVersion: WARM_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "sagax-warm", version: "1" } },
+    };
+    let session: Session | undefined;
+    let timedOut = false;
+    const warmMs = this.options.warmMs ?? START_WARM_MS;
+    const startedAt = this.now();
+    const rememberTimeout = () => {
+      if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
+      const failure = new StdioRelayError("The MCP server did not answer in time.", "timeout");
+      this.startFailures.set(this.failureKey(input.principalId, input.server, fingerprint), { at: this.now(), error: failure });
+      this.kept.delete(keptKey);
+      this.options.onStartFailure?.({
+        principalId: input.principalId,
+        server: input.server,
+        botId: input.botId,
+        threadId: input.threadId,
+        error: failure,
+      });
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (session && !session.answered) this.close(key, session, "exited");
+      // open() still pending: remember now so turns leave the server out
+      // without waiting for a hung environment (#5976).
+      else if (!session) rememberTimeout();
+    }, warmMs);
+    timer.unref?.();
+    const pastBudget = () => timedOut || this.now() - startedAt >= warmMs;
+    try {
+      // The timer covers open() too: a hung environment must not sit forever
+      // and then still count as a fresh start (#5976).
+      session = await this.session(key, keptKey, input.principalId, input.server, input.spec, true, input.botId, hello, input.before);
+      if (pastBudget()) {
+        if (session && !session.closed) this.close(key, session, "exited");
+        throw new StdioRelayError("The MCP server did not answer in time.", "timeout");
+      }
+      if (session.closed) throw session.failure ?? new StdioRelayError("The MCP server stopped.", "stopped");
+      let answer: Frame;
+      try { answer = await session.ready!; } catch (error) { throw session.failure ?? error; }
+      if (pastBudget()) throw new StdioRelayError("The MCP server did not answer in time.", "timeout");
+      if (answer.error !== undefined || answer.result === undefined) {
+        throw new StdioRelayError("The MCP server refused its initialize.", "error");
+      }
+      this.keep(keptKey).init = { version: WARM_PROTOCOL_VERSION, result: answer.result };
+      // MCP handshake: notifications/initialized before tools/list, or a
+      // server that enforces the order never answers the list and is never
+      // kept (#5976).
+      if (!session.closed) {
+        session.stream.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+      }
+      const list = await this.request(session, { jsonrpc: "2.0", id: this.relayId(), method: "tools/list", params: {} });
+      if (list.error === undefined && wholeToolList(list.result)) this.keep(keptKey).list = list.result;
+      else delete this.keep(keptKey).list;
+      // The warm's own session is done: drop it so an engine turn opens a
+      // fresh process with the engine's initialize (kept answers the
+      // handshake; the new process starts in the background).
+      this.close(key, session, "warm done");
+    } catch (error) {
+      if (session && !session.closed) this.close(key, session, "exited");
+      // close() already remembered what START_FAILURE_REASONS covers
+      // (exited, error, bad_stdio, …). Environment refusals (paused, busy,
+      // not_running, …) must not be remembered (#3181). Only the warm's
+      // own timeout is recorded here when close() left no mark (#5976).
+      if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
+      const isTimeout = timedOut
+        || (error instanceof StdioRelayError && error.code === "timeout")
+        || pastBudget();
+      if (!isTimeout) return;
+      rememberTimeout();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** The latest frame of one person's open session, for an admin's list. */

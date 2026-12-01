@@ -3,6 +3,8 @@
 // process; the provisioner address and its key stay in the Sagax server, which
 // runs the call in the sandbox of the person the turn's capability names
 // (the speaker, or the bot owner for routines).
+import { readFileSync } from "node:fs";
+
 import { reportBackgroundError } from "./background-error.ts";
 import { isProgramEntry } from "./program-entry.ts";
 
@@ -122,14 +124,31 @@ export function restorePrefixedEnvironment(environment: NodeJS.ProcessEnv): void
   }
 }
 
+/** A kept engine process outlives the turn it was launched for: the harness
+ * rewrites the current turn's capability in this file (spawn-contract
+ * warmSandboxEnv). Read on every frame; the launch value is the fallback.
+ * Never logged. A stale file after the process ends is removed with it. */
+export function sandboxTurnToken(launchToken: string, tokenFile: string, readFile: (path: string, encoding: "utf8") => string = readFileSync): string {
+  if (!tokenFile) return launchToken;
+  try {
+    return readFile(tokenFile, "utf8").trim() || launchToken;
+  } catch {
+    return launchToken;
+  }
+}
+
+const LAUNCH_TOKEN = process.env.SAGAX_SANDBOX_TOKEN ?? "";
+const TOKEN_FILE = process.env.SAGAX_SANDBOX_TOKEN_FILE ?? "";
+function turnToken(): string {
+  return sandboxTurnToken(LAUNCH_TOKEN, TOKEN_FILE);
+}
+
 function run(): void {
   restorePrefixedEnvironment(process.env);
   const named = process.env.SAGAX_TOOL_SERVER;
   const personal = named === PERSONAL_STDIO_TOOL_SERVER;
-  const connection = {
-    url: process.env.SAGAX_HARNESS_URL ?? "", token: process.env.SAGAX_SANDBOX_TOKEN ?? "",
-    server: named && Object.hasOwn(PROXIED_TOOL_SERVERS, named) ? named as ProxiedToolServer : "sagax-environment" as const,
-  };
+  const harnessUrl = process.env.SAGAX_HARNESS_URL ?? "";
+  const server = named && Object.hasOwn(PROXIED_TOOL_SERVERS, named) ? named as ProxiedToolServer : "sagax-environment" as const;
   let input = Buffer.alloc(0);
   let pending = 0;
   const output = (message: unknown) => {
@@ -155,6 +174,7 @@ function run(): void {
         continue;
       }
       pending++;
+      const connection = { url: harnessUrl, token: turnToken(), server };
       const relayed = personal ? personalStdioRelayRequest(frame, connection) : userSandboxProxyRequest(frame, connection);
       void relayed.then(output).finally(() => { pending--; }).catch(reportBackgroundError);
     }

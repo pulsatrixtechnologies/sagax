@@ -77,16 +77,21 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         if (teamGate !== undefined) return teamGate;
       }
       mount.beginDesktop(ctx);
+      const unattended = Boolean(ctx.opts?.automationSource || ctx.opts?.unattended);
       const personalMcp = await host.mountPersonalMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,
+        unattended,
       });
       if (personalMcp?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...personalMcp.githubWithheld];
+      if (personalMcp?.starting?.length) ctx.roomMcpStarting = [...(ctx.roomMcpStarting ?? []), ...personalMcp.starting];
       const plugins = await host.mountPluginMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,
+        unattended,
       });
       if (plugins?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...plugins.githubWithheld];
+      if (plugins?.starting?.length) ctx.roomMcpStarting = [...(ctx.roomMcpStarting ?? []), ...plugins.starting];
       const pluginGate = mount.afterPlugins(ctx);
       if (pluginGate !== undefined) return pluginGate;
       mount.defineScreens(ctx);

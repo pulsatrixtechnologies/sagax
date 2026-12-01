@@ -116,4 +116,43 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
     expect(integrations2.custom?.tools).toBeUndefined();
     expect(second.starting).toEqual(["tools"]);
   });
+
+  // #6000: three servers warmed then awaited once, not 1.5 s each in series.
+  it("starts every warm first then waits once on a shared deadline (#6000)", async () => {
+    const order: string[] = [];
+    const kept = new Map<string, boolean>();
+    const host = {
+      IDENTITY: { kind: "perspicax" },
+      personConnections: {
+        servers: () => ({ a: stdio("a"), b: stdio("b"), c: stdio("c") }),
+      },
+      personGithub: () => undefined,
+      orgCapabilities: { claimedNames: () => new Set<string>() },
+      userSandbox: {},
+      personalHostRefusalCached: async () => false,
+      personalStdioIntegration: (_b: string, _t: string, _g: string, _p: string, name: string) => ({ command: "proxy", args: [name], env: {} }),
+      stdioRelay: {
+        startFailed: () => false,
+        hasKept: (_p: string, _b: string, name: string) => kept.get(name) === true,
+        warm: (input: { server: string }) => { order.push(`warm:${input.server}`); },
+        waitKept: async (_p: string, _b: string, name: string, _s: unknown, budget: number) => {
+          order.push(`wait:${name}:${budget}`);
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          kept.set(name, true);
+          return true;
+        },
+      },
+    };
+    const integrations: { custom?: Record<string, unknown> } = {};
+    const started = Date.now();
+    await createMountPersonalMcp(() => host)(integrations, {
+      botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "a",
+    });
+    const elapsed = Date.now() - started;
+    expect(order.filter((row) => row.startsWith("warm:"))).toEqual(["warm:a", "warm:b", "warm:c"]);
+    expect(order.filter((row) => row.startsWith("wait:")).length).toBe(3);
+    // shared deadline: three 30 ms waits in parallel finish near 30 ms, not 90
+    expect(elapsed).toBeLessThan(200);
+    expect(Object.keys(integrations.custom ?? {}).sort()).toEqual(["a", "b", "c"]);
+  });
 });

@@ -1208,6 +1208,7 @@ import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
 import { createGithubCredentialRoutes } from "./routes/github-credentials.ts";
 import { SandboxStdioRelay, StdioRelayError } from "./sandbox/sandbox-stdio-mcp.ts";
+import { stdioMcpStartFailureNotice } from "./sandbox/stdio-mcp-warm-unattended.ts";
 import { testStdioMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
 import { roomMentionNotification } from "./rooms/room-mentions.ts";
 import { PERSONAL_STDIO_TOOL_SERVER } from "./user-sandbox-proxy.ts";
@@ -13082,21 +13083,17 @@ const stdioRelay = new SandboxStdioRelay({
   onStartFailure: ({ principalId, server, threadId, error }) => {
     console.warn(`[mcp] "${server}" stopped before its first answer in the server environment of ${principalId}; not started again for 30 min: ${error.message}`);
     if (typeof threadId !== "string" || !threadId.length) return;
-    const detail = error.message.trim() || "stopped before its first answer";
-    const output = [
-      `Could not start MCP server "${server}" in your server environment: ${detail}. It will not be started again for 30 minutes.`,
-      `Open Manage > Your connections (Mes connexions) to check or test this server.`,
-      `Impossible de démarrer le serveur MCP « ${server} » dans ton environnement serveur : ${detail}. Il ne sera pas relancé pendant 30 minutes.`,
-      `Ouvre Gérer > Tes connexions (Mes connexions) pour vérifier ou tester ce serveur.`,
-    ].join("\n");
+    // #6000: one wording in the person's language (same fix path as
+    // step.mcpProblem.fix), never English and French in the same row.
+    const notice = stdioMcpStartFailureNotice(server, error.message, languageOfPerson(principalId));
     try {
       store.appendMessage(threadId, {
         role: "bot",
         kind: "activity",
         tool: {
-          name: `notice: MCP server "${server}" could not start`,
+          name: notice.name,
           ok: false,
-          output,
+          output: notice.output,
         },
       });
     } catch { /* a notice must never block the turn */ }

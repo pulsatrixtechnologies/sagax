@@ -23,6 +23,9 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // (organization > Me); mountPluginMcp mounts it next.
   const orgClaimed = host.orgCapabilities.claimedNames(principalId);
   const waitMs = input.unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS;
+  // #6000: start every warm first, then wait once on a shared deadline
+  // (1.5 s on a person's turn, the full budget on an unattended one).
+  const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined } }> = [];
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
     // name the turn already has, a reserved name, no environment for a
@@ -37,15 +40,11 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       const spec = { argv: [server.command, ...server.args], env: server.env };
       if (server.kind === "stdio" && host.stdioRelay?.startFailed(principalId, name, spec)) continue;
       // #5976: mount once initialize is kept (started-once). Otherwise warm
-      // and wait up to a short budget on a person's turn, the full budget
-      // on an unattended turn; a late server joins the next turn.
+      // and join the shared wait below.
       if (server.kind === "stdio" && host.stdioRelay && !host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
         host.stdioRelay.warm({ principalId, botId: input.botId, threadId: input.threadId, server: name, spec });
-        const ready = await host.stdioRelay.waitKept(principalId, input.botId, name, spec, waitMs);
-        if (!ready) {
-          if (!host.stdioRelay.startFailed(principalId, name, spec)) starting.push(name);
-          continue;
-        }
+        pending.push({ name, spec });
+        continue;
       }
       integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
       continue;
@@ -64,6 +63,16 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       headers = signed.headers;
     }
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers } };
+  }
+  if (pending.length && host.stdioRelay) {
+    await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, waitMs)));
+    for (const { name, spec } of pending) {
+      if (host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
+        integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
+      } else if (!host.stdioRelay.startFailed(principalId, name, spec)) {
+        starting.push(name);
+      }
+    }
   }
   return { githubWithheld, starting };
 }

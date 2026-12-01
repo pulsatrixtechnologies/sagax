@@ -348,7 +348,9 @@ export class SandboxStdioRelay {
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (session && !session.answered) this.close(key, session, "exited");
+      // End a hung tools/list after initialize answered (#6000): close so
+      // pending requests reject, without marking a start failure (answered).
+      if (session && !session.closed) this.close(key, session, session.answered ? "warm budget" : "exited");
       // open() still pending: remember now so turns leave the server out
       // without waiting for a hung environment (#5976).
       else if (!session) rememberTimeout();
@@ -391,6 +393,10 @@ export class SandboxStdioRelay {
       // not_running, …) must not be remembered (#3181). Only the warm's
       // own timeout is recorded here when close() left no mark (#5976).
       if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
+      // #6000: initialize answered but tools/list hung or failed: keep the
+      // started-once mark so the next turn still mounts; never lock out for
+      // 30 min or drop the kept initialize.
+      if (this.kept.get(keptKey)?.init) return;
       const isTimeout = timedOut
         || (error instanceof StdioRelayError && error.code === "timeout")
         || pastBudget();
@@ -565,13 +571,18 @@ export class SandboxStdioRelay {
       // A new initialize is a new client (the engine relaunched): a new
       // process, started with the engine's own initialize.
       const version = (frame as { params?: { protocolVersion?: unknown } }).params?.protocolVersion;
-      const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
       const kept = this.kept.get(keptKey)?.init;
-      if (kept && kept.version === version) {
-        // the start's failure reaches the next frame
+      // #5976 turn 2: answer from the kept copy for any protocol version the
+      // engine asks (warm keeps under WARM_PROTOCOL_VERSION; Claude may ask
+      // another). Waiting on a fresh process hit the engine's 30 s
+      // MCP_TIMEOUT. Start the process beside the turn; never await it here.
+      if (kept) {
+        const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
         opened.catch(() => undefined);
+        if (kept.version !== version) this.keep(keptKey).init = { version, result: kept.result };
         return { jsonrpc: "2.0", id: frame.id, result: kept.result };
       }
+      const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
       let at = this.now();
       const session = live(await opened);
       part("open", this.now() - at);

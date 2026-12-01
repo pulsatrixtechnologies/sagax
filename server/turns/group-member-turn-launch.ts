@@ -11,6 +11,7 @@ import { createGuardRoomMemberDispatch, createBeginRoomMemberOutcome } from "./g
 import { createSettleRoomMemberTurn } from "./group-member-turn-launch-after.ts";
 import { finishedWithoutSummaryLine, ROOM_SUMMARY_REASK, roomTurnReply } from "../room-reply.ts";
 import { noteGroupTurn, turnsSince } from "../room-round-turns.ts";
+import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
 import { chainedMentionResponders } from "./room-mention-chain.ts";
 
 export { roomSubagentModel } from "./group-member-turn-room-model.ts";
@@ -77,7 +78,14 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         if (teamGate !== undefined) return teamGate;
       }
       mount.beginDesktop(ctx);
-      const unattended = Boolean(ctx.opts?.automationSource || ctx.opts?.unattended);
+      // #6000: a room routine has no ctx.opts; derive unattended from the
+      // room's routine speaker (ctx.roomRoutine).
+      const unattended = stdioMcpWarmUnattended({
+        automationSource: ctx.opts?.automationSource,
+        unattended: ctx.opts?.unattended,
+        peerAsk: ctx.opts?.peerAsk,
+        roomRoutine: ctx.roomRoutine,
+      });
       const personalMcp = await host.mountPersonalMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,

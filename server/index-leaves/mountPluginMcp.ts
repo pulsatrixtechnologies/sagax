@@ -28,6 +28,8 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
   if (!person) return { githubWithheld, starting };
   const mounted = new Set<string>();
   const waitMs = input.unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS;
+  // #6000: start every warm first, then wait once on a shared deadline.
+  const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined }; scope: unknown; key: unknown }> = [];
   for (const server of host.scopedPluginMcp(bot, person)) {
     const refused = pluginMcpPrecheck(server.name, server.spec, {
       taken: (name) => Object.hasOwn(integrations.custom ?? {}, name),
@@ -48,7 +50,7 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
       const stdioSpec = { argv: [spec.command, ...spec.args], env: spec.env };
       if (host.stdioRelay?.startFailed(person, server.name, stdioSpec)) continue;
       // #5976: mount once initialize is kept; otherwise warm (with the
-      // plugin copy first, #4394) and wait up to the turn's budget.
+      // plugin copy first, #4394) and join the shared wait below.
       if (host.stdioRelay && !host.stdioRelay.hasKept(person, input.botId, server.name, stdioSpec)) {
         host.stdioRelay.warm({
           principalId: person,
@@ -58,16 +60,27 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
           spec: stdioSpec,
           before: () => host.syncPluginsForTurn(person, input.generation, input.botId),
         });
-        const ready = await host.stdioRelay.waitKept(person, input.botId, server.name, stdioSpec, waitMs);
-        if (!ready) {
-          if (!host.stdioRelay.startFailed(person, server.name, stdioSpec)) starting.push(server.name);
-          continue;
-        }
+        pending.push({ name: server.name, spec: stdioSpec, scope: server.scope, key: server.key });
+        continue;
       }
       spec = host.personalStdioIntegration(input.botId, input.threadId, input.generation, person, server.name, { scope: server.scope, key: server.key, name: server.name });
     } else spec = pluginSpecOnComputer(spec, { name: server.plugin, dir: server.dir });
     integrations.custom = { ...integrations.custom, [server.name]: spec };
     mounted.add(server.name);
+  }
+  if (pending.length && host.stdioRelay) {
+    await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(person, input.botId, name, spec, waitMs)));
+    for (const { name, spec, scope, key } of pending) {
+      if (host.stdioRelay.hasKept(person, input.botId, name, spec)) {
+        integrations.custom = {
+          ...integrations.custom,
+          [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, person, name, { scope, key, name }),
+        };
+        mounted.add(name);
+      } else if (!host.stdioRelay.startFailed(person, name, spec)) {
+        starting.push(name);
+      }
+    }
   }
   if (mounted.size) {
     const byBot = host.turnPluginMcpServers.get(input.threadId) ?? new Map();

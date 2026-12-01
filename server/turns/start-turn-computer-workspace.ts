@@ -2,6 +2,8 @@
 // #1388 wave 4 step 3: startTurn computer workspace half (cwd, sandbox, local VM helpers).
 // Never imports server/index.ts.
 import { pluginCopyForTurnStart } from "../index-leaves/syncPluginsForTurn.ts";
+import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
+import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
@@ -117,18 +119,27 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     // #3619: the parts of the turn's `place` wait ([turn-latency] queueBy)
     const mark = (step: string) => { if (!state.warmOnly) turnTrace(state.threadId, step); };
     mark("place-workspace");
-    const unattended = Boolean(state.opts?.automationSource || state.opts?.unattended);
+    // #6000: a bot-to-bot ask may carry unattended while a person waits;
+    // only a true unattended source (routine / webhook / startup) gets the
+    // full warm budget.
+    const unattended = stdioMcpWarmUnattended({
+      automationSource: state.opts?.automationSource,
+      unattended: state.opts?.unattended,
+      peerAsk: state.opts?.peerAsk ?? state.userMessage?.peerAsk,
+    });
+    // #6000: one warm deadline for personal and plugin mounts together.
+    const deadlineAt = Date.now() + (unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS);
     const personalMcp = await mountPersonalMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
       customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,
-      unattended,
+      unattended, deadlineAt,
     });
     if (personalMcp?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...personalMcp.githubWithheld];
     if (personalMcp?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...personalMcp.starting];
     const plugins = await mountPluginMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
       customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,
-      unattended,
+      unattended, deadlineAt,
     });
     if (plugins?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...plugins.githubWithheld];
     if (plugins?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...plugins.starting];

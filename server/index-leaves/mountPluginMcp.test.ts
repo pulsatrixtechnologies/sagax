@@ -108,3 +108,79 @@ describe("a plugin's GitHub server goes as the turn's person (#3385)", () => {
     expect(withheld).toEqual(["github"]);
   });
 });
+
+describe("plugin stdio warm mount order and taken names (#5976)", () => {
+  const stdio = (command: string) => ({ command, args: ["-y", "demo"], env: {} });
+
+  function warmHost(servers: Array<{ name: string; kept: boolean }>, extras?: { duplicateName?: string }) {
+    const kept = new Set(servers.filter((s) => s.kept).map((s) => s.name));
+    const warmed: string[] = [];
+    const list = servers.map((s) => ({
+      name: s.name,
+      spec: stdio(s.name),
+      scope: "person",
+      key: `person:${s.name}`,
+      plugin: s.name,
+      dir: `/plugins/${s.name}`,
+    }));
+    if (extras?.duplicateName) {
+      list.push({
+        name: extras.duplicateName,
+        spec: stdio("dup"),
+        scope: "bot",
+        key: `bot:${extras.duplicateName}`,
+        plugin: extras.duplicateName,
+        dir: `/plugins/${extras.duplicateName}-bot`,
+      });
+    }
+    return {
+      IDENTITY: { kind: "perspicax" },
+      store: { bot: () => ({ id: "b1" }) },
+      scopedPluginMcp: () => list,
+      managedPolicy: { filterMcp: (servers: Record<string, unknown>) => servers },
+      turnPluginMcpServers: new Map(),
+      userSandbox: {},
+      personalHostRefusalCached: async () => false,
+      personalStdioIntegration: (_b: string, _t: string, _g: string, _p: string, name: string, ref: unknown) =>
+        ({ command: "proxy", args: [name], env: {}, ref }),
+      syncPluginsForTurn: async () => {},
+      stdioRelay: {
+        startFailed: () => false,
+        hasKept: (_p: string, _b: string, name: string) => kept.has(name),
+        warm: (input: { server: string }) => { warmed.push(input.server); kept.add(input.server); },
+        waitKept: async (_p: string, _b: string, name: string) => {
+          kept.add(name);
+          return true;
+        },
+      },
+      warmed,
+    };
+  }
+
+  it("keeps scoped order when a middle server was pending (#5976)", async () => {
+    const h = warmHost([
+      { name: "a", kept: true },
+      { name: "b", kept: false },
+      { name: "c", kept: true },
+    ]);
+    const integrations: { custom?: Record<string, unknown> } = {};
+    await createMountPluginMcp(() => h)(integrations, {
+      botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me",
+    });
+    expect(h.warmed).toEqual(["b"]);
+    // Turn 1 with b pending must match turn 2 (all kept): a, b, c — not a, c, b.
+    expect(Object.keys(integrations.custom ?? {})).toEqual(["a", "b", "c"]);
+  });
+
+  it("a pending name is taken so a later plugin of the same name is skipped (#5976)", async () => {
+    const h = warmHost([{ name: "notes", kept: false }], { duplicateName: "notes" });
+    const integrations: { custom?: Record<string, unknown> } = {};
+    await createMountPluginMcp(() => h)(integrations, {
+      botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me",
+    });
+    expect(h.warmed).toEqual(["notes"]);
+    expect(Object.keys(integrations.custom ?? {})).toEqual(["notes"]);
+    expect((integrations.custom as { notes: { args: string[] } }).notes.args).toEqual(["notes"]);
+  });
+});
+

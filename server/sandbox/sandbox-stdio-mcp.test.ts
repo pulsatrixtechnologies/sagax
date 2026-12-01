@@ -333,6 +333,168 @@ describe("SandboxStdioRelay", () => {
     await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
     relay.stop();
   });
+
+  // #5976 turn 2: warm keeps initialize under its own protocol version; the
+  // engine (Claude) asks a newer one. Waiting on a fresh process hit the
+  // engine's 30 s MCP_TIMEOUT (ttfa ~31 s). Kept answers when its version is
+  // at most the asked one, without awaiting a second process; the beside
+  // hello uses the kept protocol version.
+  it("a relaunch with a newer protocol version still gets kept initialize and tools/list at once (#5976)", async () => {
+    let opens = 0;
+    let blockLater = false;
+    let releaseOpen!: () => void;
+    let openBlocked = Promise.resolve();
+    const besideHellos: unknown[] = [];
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        opens += 1;
+        if (blockLater) await openBlocked;
+        const seen: unknown[] = [];
+        const stream = fakeServer(seen);
+        // Capture the beside-the-turn initialize once the warm has finished.
+        if (blockLater) {
+          const push = seen.push.bind(seen);
+          seen.push = (...args: unknown[]) => {
+            for (const frame of args) {
+              if ((frame as { method?: string }).method === "initialize") besideHellos.push(frame);
+            }
+            return push(...args);
+          };
+        }
+        return stream;
+      },
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    const warmOpens = opens;
+    // After warm: any new process hangs (as a slow sandbox wake would).
+    openBlocked = new Promise<void>((resolve) => { releaseOpen = resolve; });
+    blockLater = true;
+    const input = { ...base, threadId: "t-relaunch" };
+    const started = Date.now();
+    const hello = await relay.relay({
+      ...input,
+      frame: {
+        jsonrpc: "2.0", id: 0, method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
+      },
+    });
+    const list = await relay.relay({
+      ...input,
+      frame: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+    });
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(hello).toMatchObject({ id: 0, result: { protocolVersion: "2025-06-18", serverInfo: { name: "fake" } } });
+    expect(list).toMatchObject({ id: 1, result: { tools: [{ name: "whoami" }] } });
+    // handshake must not wait on the blocked open
+    expect(opens).toBeGreaterThanOrEqual(warmOpens);
+    releaseOpen();
+    await expect.poll(() => besideHellos.length).toBeGreaterThan(0);
+    expect(besideHellos[0]).toMatchObject({ method: "initialize", params: { protocolVersion: "2025-06-18" } });
+    relay.stop();
+  });
+
+  // #5976: an engine that asks an older version than the kept one must not
+  // receive a version it never offered; renegotiate on a live process.
+  it("a relaunch with an older protocol version renegotiates instead of serving kept (#5976)", async () => {
+    const seen: unknown[] = [];
+    const server = (protocolVersion: string): Duplex => {
+      let buffer = "";
+      const stream: Duplex = new Duplex({
+        read() {},
+        write(chunk: Buffer, _encoding, callback) {
+          buffer += chunk.toString();
+          let newline: number;
+          while ((newline = buffer.indexOf("\n")) !== -1) {
+            const frame = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string; params?: { protocolVersion?: string } };
+            buffer = buffer.slice(newline + 1);
+            seen.push(frame);
+            if (frame.method === "initialize") {
+              stream.push(`${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fake" } } })}\n`);
+            } else if (frame.method === "tools/list") {
+              stream.push(`${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { tools: [{ name: "whoami", inputSchema: { type: "object" } }] } })}\n`);
+            }
+          }
+          callback();
+        },
+      });
+      return stream;
+    };
+    let opens = 0;
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        opens += 1;
+        // First open (seed): answer a newer protocol; later opens echo the ask.
+        return server(opens === 1 ? "2025-11-25" : "2025-06-18");
+      },
+    });
+    // Seed kept with a newer protocol than a later engine will ask.
+    await relay.relay({
+      ...base,
+      frame: {
+        jsonrpc: "2.0", id: 0, method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
+      },
+    });
+    await relay.relay({ ...base, frame: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} } });
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    const seededOpens = opens;
+    seen.length = 0;
+    const hello = await relay.relay({
+      ...base,
+      threadId: "t-older",
+      frame: {
+        jsonrpc: "2.0", id: 0, method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
+      },
+    });
+    expect(opens).toBe(seededOpens + 1);
+    expect(hello).toMatchObject({ id: 0, result: { protocolVersion: "2025-06-18" } });
+    expect(seen).toContainEqual(expect.objectContaining({
+      method: "initialize",
+      params: expect.objectContaining({ protocolVersion: "2025-06-18" }),
+    }));
+    relay.stop();
+  });
+
+  // #6000: initialize answered, tools/list hangs — keep the started-once
+  // mark so the next turn still mounts; do not lock out for 30 min. The
+  // warm session must be closed once the warm budget ends.
+  it("a warm whose tools/list hangs keeps initialize and is not marked failed (#6000)", async () => {
+    const hangList = (): Duplex => {
+      let buffer = "";
+      const stream: Duplex = new Duplex({
+        read() {},
+        write(chunk: Buffer, _encoding, callback) {
+          buffer += chunk.toString();
+          let newline: number;
+          while ((newline = buffer.indexOf("\n")) !== -1) {
+            const frame = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string };
+            buffer = buffer.slice(newline + 1);
+            if (frame.method === "initialize") {
+              stream.push(`${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "slow-list" } } })}\n`);
+            }
+            // tools/list: never answers
+          }
+          callback();
+        },
+      });
+      return stream;
+    };
+    const failures: string[] = [];
+    const relay = new SandboxStdioRelay({
+      open: async () => hangList(),
+      warmMs: 80,
+      onStartFailure: ({ server }) => failures.push(server),
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec), { timeout: 2_000 }).toBe(true);
+    await expect.poll(() => relay.size, { timeout: 2_000 }).toBe(0);
+    expect(relay.startFailed("pr_a", "tools", spec)).toBe(false);
+    expect(failures).toEqual([]);
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    relay.stop();
+  });
 });
 
 describe("sandboxTurnToken (proxy re-reads the capability file)", () => {

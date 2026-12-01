@@ -15,17 +15,19 @@
 // initialize is a new client), and the engine waits for its tool list before
 // the prompt leaves. So the relay keeps, per person, bot, server and command
 // (with its variables), the server's last answer to initialize and to an
-// unpaged tools/list. A later engine gets both at once from that copy while
-// the server starts in the background with the engine's own initialize; every
-// other frame waits for that start, then reaches the server as before. Each
-// list served from the copy is checked again in the background (a tools/list
-// of its own on the new process), and so is a list the server says changed
-// (notifications/tools/list_changed): the next turn gets the fresh one. The
-// copy is never shared between two people, and goes with a changed command or
-// variable (a new sign-in in the server's variables), a removed, changed or
-// stopped server, the person's sign-out, a start that failed and a check
-// that failed. A call to a tool the server no longer serves gets the
-// server's own answer, as before.
+// unpaged tools/list. A later engine gets both at once from that copy when the
+// kept protocol version is at most what the engine asked; the process starts
+// beside the turn with that same kept protocol version so tools/call stay on
+// one version. An engine that asks an older version than the kept one goes
+// through a fresh handshake. Every other frame waits for that start, then
+// reaches the server as before. Each list served from the copy is checked
+// again in the background (a tools/list of its own on the new process), and
+// so is a list the server says changed (notifications/tools/list_changed):
+// the next turn gets the fresh one. The copy is never shared between two
+// people, and goes with a changed command or variable (a new sign-in in the
+// server's variables), a removed, changed or stopped server, the person's
+// sign-out, a start that failed and a check that failed. A call to a tool
+// the server no longer serves gets the server's own answer, as before.
 import { createHash } from "node:crypto";
 import type { Duplex } from "node:stream";
 
@@ -66,6 +68,19 @@ const WARM_PROTOCOL_VERSION = "2025-06-18";
  * not_running, image_missing, egress_policy, pool_full, internal) passes and
  * is never remembered: the next frame tries again (#3181). */
 const START_FAILURE_REASONS = new Set(["exited", "error", "a line too long", "bad_stdio", "too_large"]);
+
+/** The protocol version in an initialize result (#5976). */
+function resultProtocolVersion(result: unknown): string | undefined {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return undefined;
+  const version = (result as { protocolVersion?: unknown }).protocolVersion;
+  return typeof version === "string" ? version : undefined;
+}
+
+/** Serve a kept initialize only when its protocol version is at most what
+ * the engine asked (ISO date strings; #5976). An older ask must renegotiate. */
+function canServeKeptProtocol(keptProtocol: string | undefined, asked: unknown): boolean {
+  return keptProtocol !== undefined && typeof asked === "string" && keptProtocol <= asked;
+}
 
 export class StdioRelayError extends Error {
   readonly code: string;
@@ -348,7 +363,9 @@ export class SandboxStdioRelay {
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (session && !session.answered) this.close(key, session, "exited");
+      // End a hung tools/list after initialize answered (#6000): close so
+      // pending requests reject, without marking a start failure (answered).
+      if (session && !session.closed) this.close(key, session, session.answered ? "warm budget" : "exited");
       // open() still pending: remember now so turns leave the server out
       // without waiting for a hung environment (#5976).
       else if (!session) rememberTimeout();
@@ -391,6 +408,10 @@ export class SandboxStdioRelay {
       // not_running, …) must not be remembered (#3181). Only the warm's
       // own timeout is recorded here when close() left no mark (#5976).
       if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
+      // #6000: initialize answered but tools/list hung or failed: keep the
+      // started-once mark so the next turn still mounts; never lock out for
+      // 30 min or drop the kept initialize.
+      if (this.kept.get(keptKey)?.init) return;
       const isTimeout = timedOut
         || (error instanceof StdioRelayError && error.code === "timeout")
         || pastBudget();
@@ -563,15 +584,39 @@ export class SandboxStdioRelay {
 
     if (isRequest && frame.method === "initialize") {
       // A new initialize is a new client (the engine relaunched): a new
-      // process, started with the engine's own initialize.
+      // process. When the kept copy can answer, that process is started with
+      // the kept protocol version so the engine and the server stay aligned.
       const version = (frame as { params?: { protocolVersion?: unknown } }).params?.protocolVersion;
-      const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
       const kept = this.kept.get(keptKey)?.init;
-      if (kept && kept.version === version) {
-        // the start's failure reaches the next frame
-        opened.catch(() => undefined);
+      // #5976 turn 2: answer from the kept copy when its protocol version is
+      // at most what the engine asked (warm keeps under WARM_PROTOCOL_VERSION;
+      // Claude may ask a newer one). Waiting on a fresh process hit the
+      // engine's 30 s MCP_TIMEOUT. Start the process beside the turn with the
+      // kept protocol version; never await it here. An older ask than the
+      // kept version renegotiates on the live path below.
+      const keptProtocol = kept ? resultProtocolVersion(kept.result) : undefined;
+      if (kept && canServeKeptProtocol(keptProtocol, version)) {
+        const baseParams = frame.params && typeof frame.params === "object" && !Array.isArray(frame.params)
+          ? frame.params as Record<string, unknown>
+          : {};
+        const hello: Frame = {
+          ...frame,
+          id: this.relayId(),
+          params: { ...baseParams, protocolVersion: keptProtocol },
+        };
+        const opened = open(this.sessions.has(key), hello);
+        opened.then(async (session) => {
+          try {
+            const answer = await session.ready;
+            if (session.closed || !answer || answer.error !== undefined) return;
+            if (resultProtocolVersion(answer.result) !== keptProtocol) this.close(key, session, "protocol mismatch");
+          } catch {
+            // ready rejected: close() already ran or the process died
+          }
+        }).catch(() => undefined);
         return { jsonrpc: "2.0", id: frame.id, result: kept.result };
       }
+      const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
       let at = this.now();
       const session = live(await opened);
       part("open", this.now() - at);

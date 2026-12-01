@@ -1,10 +1,11 @@
 // The app shell's sidebar, by window width (2026-11-01, like Grok Bot's
-// window, which collapses its sidebar to icons at 700 px):
-//   - a phone (below 640px, Tailwind's `sm`): a drawer over the chat, opened
+// window, which collapses its sidebar to icons at 700 px; #5985 keeps the
+// rail down to 480):
+//   - below SIDEBAR_DRAWER_BELOW (~420px): a drawer over the chat, opened
 //     by the menu button in the top-left corner, closed by its scrim, by
-//     Escape or by picking a conversation;
-//   - 640 to 768px: the icons rail, in the flow, automatically;
-//   - 768px and up: the person's own density (full, compact or the rail).
+//     Escape or by picking a conversation (CSS: `max-drawer:` / `drawer:`);
+//   - from there to SIDEBAR_AUTO_RAIL_BELOW: the icons rail, in the flow;
+//   - above that: the person's own density (full, compact or the rail).
 // The rail between them is the window's: it never changes the saved density
 // (src/lib/sidebar-preferences.ts, `effectiveSidebarDensity`).
 import { useEffect, useRef } from "react";
@@ -42,7 +43,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
         aria-label={t("app.openBotList")}
         aria-expanded={drawerOpen}
         onClick={() => onDrawerOpenChange(true)}
-        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink sm:hidden"
+        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink drawer:hidden"
       >
         <Menu size={18} />
       </button>
@@ -51,7 +52,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
           aria-hidden
           data-drawer-scrim=""
           onMouseDown={(e) => e.target === e.currentTarget && onDrawerOpenChange(false)}
-          className="absolute inset-0 z-30 bg-black/50 sm:hidden"
+          className="absolute inset-0 z-30 bg-black/50 drawer:hidden"
         />
       )}
       <Sidebar

@@ -12,6 +12,7 @@ import { TaskPicker } from "../TaskPicker";
 import { LiveCallChip } from "../LiveCallPill";
 import { WatchScreenButton } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
+import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
@@ -82,6 +83,7 @@ export function ChatViewHeader({
 }) {
   const bots = useStoreSelector((current) => current.bots);
   const conversationHeader = useConversationHeader();
+  const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();
   // Only mount the start slot when a page is pinned, so an empty wrapper
@@ -94,6 +96,10 @@ export function ChatViewHeader({
     : storedLayout.zones.conversationHeader;
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
+  // #5985: on the automatic rail and the drawer the reference keeps the
+  // centred pill with one round control at its right (the bot panel). Export,
+  // tasks and Watch stay on the wide layout.
+  const narrowHeader = sidebarViewport !== "wide";
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
   const wrapControl = (id: string, node: ReactNode): ReactNode => {
@@ -128,7 +134,7 @@ export function ChatViewHeader({
     </button>
   ) : null;
 
-  const exportMenu = (!panelOpen || !showThreads) ? (
+  const exportMenu = !narrowHeader && (!panelOpen || !showThreads) ? (
     <ExportTranscriptMenu
       title={bot.name}
       messages={messages}
@@ -155,11 +161,11 @@ export function ChatViewHeader({
     </>
   );
 
-  const watchScreen = !side ? (
+  const watchScreen = !narrowHeader && !side ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
-  const tasks = <TaskPicker bot={bot} />;
+  const tasks = narrowHeader ? null : <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = {
     botPanel: botPanelButton,

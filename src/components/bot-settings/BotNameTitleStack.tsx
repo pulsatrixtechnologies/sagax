@@ -1,10 +1,9 @@
-// The bot's name and its title (label): on the bot page, the name on its own
-// line, the title under it, smaller, secondary and centred (JC, 2026-11-06).
-// In the bot panel's head, "Name · Title" on ONE line, as the reference
-// writes it (#4151, the owner's side by side of 2026-11-13): the chat pill's
-// joined form (PillName), 17/24, the title cut first, the whole text on hover.
-// Both stay editable where they show: a hover or focus shows the pencil, a
-// click opens the field; nothing is highlighted at rest.
+// The bot's name and its title (label): stacked on two lines in the docked
+// panel head (M-20261130-140 / #5985), large name then smaller secondary
+// title, left-aligned under the avatar that overlaps the banner. The oneLine
+// form keeps "Name · Title" for callers that still want the chat pill's
+// joined line (#4151). Both stay editable where they show: a hover or focus
+// shows the pencil, a click opens the field; nothing is highlighted at rest.
 import type { MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
@@ -63,7 +62,7 @@ export function BotNameTitleStack({
   return (
     <div
       data-bot-name-title=""
-      className={cn("mt-5 flex w-full min-w-0 max-w-full flex-col items-center text-center", className)}
+      className={cn("mt-5 flex w-full min-w-0 max-w-full flex-col items-start text-left", className)}
       // the bot's menu on the name too, as on the mascot
       onContextMenu={onContextMenu}
     >
@@ -75,10 +74,10 @@ export function BotNameTitleStack({
         ariaLabel={t("botPanel.name.edit")}
         onSave={saveName}
         editRequest={renameRequest}
-        className="min-w-0 shrink gap-0 px-0.5 text-[17px] font-medium leading-[22px] text-ink"
+        className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-medium leading-7 text-ink"
       />
       {shownTitle && (
-        <div data-bot-title-line="" className="mt-0.5 flex min-w-0 max-w-full justify-center">
+        <div data-bot-title-line="" className="mt-0.5 flex min-w-0 max-w-full justify-start">
           <InlineEditableText
             value={shownTitle}
             maxLength={BOT_PROFILE_LIMITS.title}

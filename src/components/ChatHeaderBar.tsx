@@ -56,8 +56,9 @@ export function ChatHeaderBar({
       className={cn(
         "content-topbar",
         "@container/chathead absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center justify-end gap-2 px-5 py-2.5",
-        // Room for the drawer button, which overlays this corner below sm.
-        "pl-11 sm:pl-5",
+        // Room for the drawer button, which overlays this corner below the
+        // drawer boundary (#5985: max-drawer / drawer, ~420px).
+        "pl-11 drawer:pl-5",
         // A left title sits on the chat ground, so message text cannot show through it.
         align === "start" && "bg-app",
         className,

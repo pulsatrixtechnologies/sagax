@@ -21,17 +21,18 @@ describe("bot panel head at the reference's measures (#4151)", () => {
   });
 
   it("overlaps the mascot on the colour banner's lower edge (M-20261130-140)", () => {
-    expect(cardSource).toMatch(/size >= 80 \? "pt-5" : "pt-3"/);
+    expect(cardSource).toMatch(/size >= 80 \? "justify-center pt-5" : "justify-start pt-3"/);
     expect(BOT_PANEL_AVATAR_SIZE).toBeLessThan(80);
     expect(panelSource).toMatch(/data-bot-panel-banner-block=""/);
     expect(panelSource).toMatch(/heightClass="h-\[96px\]"/);
     expect(panelSource).toMatch(/data-bot-panel-head="" className="-mt-8 flex/);
   });
 
-  it("puts the stacked name under the mascot and the switch under the name", () => {
+  it("puts the stacked name under the mascot and the switch under the name, left-aligned (#5985)", () => {
     expect(panelSource).toMatch(/<BotNameTitleStack\s+className="mt-\[9px\]"/);
     expect(panelSource).not.toMatch(/<BotNameTitleStack\s+oneLine/);
-    expect(headingSource).toMatch(/mt-5 flex w-full min-w-0 max-w-full flex-col items-center/);
-    expect(panelSource).toMatch(/data-bot-panel-tabs="" className=\{cn\("flex justify-center px-3 pb-2\.5 pt-4/);
+    expect(panelSource).toMatch(/data-bot-panel-head="" className="-mt-8 flex shrink-0 flex-col items-start/);
+    expect(headingSource).toMatch(/mt-5 flex w-full min-w-0 max-w-full flex-col items-start text-left/);
+    expect(panelSource).toMatch(/data-bot-panel-tabs="" className=\{cn\("flex justify-start px-3 pb-2\.5 pt-4/);
   });
 });

@@ -261,10 +261,12 @@ describe("sidebar edge drag", () => {
 });
 
 describe("the sidebar by window width (the reference app's narrow window, 2026-11-01)", () => {
-  it("is a drawer on a phone, the rail up to the sidebar plus 424px, the person's own above (#4093)", () => {
-    expect([SIDEBAR_DRAWER_BELOW, SIDEBAR_AUTO_RAIL_BELOW]).toEqual([640, 704]);
+  it("is a drawer under 420, the rail from 420 up to the sidebar plus 424px, the person's own above (#4093 / #5985)", () => {
+    expect([SIDEBAR_DRAWER_BELOW, SIDEBAR_AUTO_RAIL_BELOW]).toEqual([420, 704]);
     expect(sidebarViewportFor(390)).toBe("phone");
-    expect(sidebarViewportFor(639)).toBe("phone");
+    expect(sidebarViewportFor(419)).toBe("phone");
+    expect(sidebarViewportFor(420)).toBe("medium");
+    expect(sidebarViewportFor(480)).toBe("medium");
     expect(sidebarViewportFor(640)).toBe("medium");
     expect(sidebarViewportFor(700)).toBe("medium");
     expect(sidebarViewportFor(703)).toBe("medium");
@@ -282,7 +284,7 @@ describe("the sidebar by window width (the reference app's narrow window, 2026-1
   });
 
   it("reads the window through the same breakpoints as the CSS", () => {
-    for (const [width, expected] of [[390, "phone"], [700, "medium"], [1338, "wide"]] as const) {
+    for (const [width, expected] of [[390, "phone"], [480, "medium"], [700, "medium"], [1338, "wide"]] as const) {
       vi.stubGlobal("window", { matchMedia: (query: string) => ({ matches: width >= Number(/(\d+)px/.exec(query)?.[1]) }) });
       try {
         expect(currentSidebarViewport()).toBe(expected);

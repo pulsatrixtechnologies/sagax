@@ -87,7 +87,7 @@ export function BotProfileAvatarCard({
     <div className="relative">
       {/* room above for a move's jump and effects: the panel scrolls, so anything past its top is cut by a straight edge.
           pt-5 from 80px up (wizard 104, profile 144; the panel's 64 is under it) so a jump clears the box. */}
-      <div className={cn("flex justify-center pb-0", size >= 80 ? "pt-5" : "pt-3")}>
+      <div className={cn("flex pb-0", size >= 80 ? "justify-center pt-5" : "justify-start pt-3")}>
         <span
           className="relative inline-flex"
           data-mascot-turn={turn.enabled ? (turn.dragging ? "dragging" : "") : undefined}

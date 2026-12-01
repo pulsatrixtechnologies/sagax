@@ -6,12 +6,13 @@
  * headless Chrome only.
  *
  * Shots: 1338x809 (the person's full sidebar, and a rail they chose),
- * 700x809 (the automatic rail), 390x844 (the drawer, closed and open), light
- * and dark. Next to the PNGs, what the DOM says: layout and density, the
- * aside's width, the saved density before and after (never changed by the
- * automatic rail), the rail's buttons and their names, centring of the rail
- * items, horizontal overflow, page errors. One shot also widens 700 -> 1338
- * in the same page to show the saved density comes back.
+ * 700x809 and 480x809 (the automatic rail; #5985 keeps the rail at 480),
+ * 390x844 (the drawer, closed and open), light and dark. Next to the PNGs,
+ * what the DOM says: layout and density, the aside's width, the saved
+ * density before and after (never changed by the automatic rail), the rail's
+ * buttons and their names, centring of the rail items, horizontal overflow,
+ * page errors. One shot also widens 700 -> 1338 in the same page to show the
+ * saved density comes back.
  *
  *   node scripts/capture/sidebar-rail.mjs [--out DIR] [--port N]
  *
@@ -39,9 +40,9 @@ const shots = themes.flatMap(({ theme, skin }) => [
   { name: `w1338-${theme}-full`, skin, width: 1338, height: 809, density: "comfortable" },
   { name: `w1338-${theme}-saved-rail`, skin, width: 1338, height: 809, density: "icons" },
   { name: `w700-${theme}-auto-rail`, skin, width: 700, height: 809, density: "comfortable", widenTo: 1338 },
-  { name: `w480-${theme}-drawer-closed`, skin, width: 480, height: 809, density: "comfortable" },
-  { name: `w480-${theme}-drawer-open`, skin, width: 480, height: 809, density: "comfortable", openDrawer: true },
+  { name: `w480-${theme}-auto-rail`, skin, width: 480, height: 809, density: "comfortable" },
   { name: `w700-${theme}-auto-rail-apps-dot`, skin, width: 700, height: 809, density: "comfortable", appsDot: true },
+  { name: `w480-${theme}-auto-rail-apps-dot`, skin, width: 480, height: 809, density: "comfortable", appsDot: true },
   { name: `w390-${theme}-drawer-closed`, skin, width: 390, height: 844, density: "comfortable" },
   { name: `w390-${theme}-drawer-open`, skin, width: 390, height: 844, density: "comfortable", openDrawer: true },
 ]).concat([

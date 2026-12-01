@@ -161,11 +161,10 @@ export function useSidebarDensity(): SidebarDensity {
 // The window's width decides how the sidebar is laid out. One set of
 // breakpoints, here, measured on the reference app (#4093; the table by
 // window width in docs/design/ux-reference-grokbot-cursor.md, "Shell by
-// window width"):
-//   - below SIDEBAR_DRAWER_BELOW (Tailwind's `sm`, 640px: the app's phone
-//     boundary, where sheets and page headers already switch) the sidebar is
-//     a drawer that slides over the chat (the reference window stops at
-//     512px; the phone layout takes the rest);
+// window width") and tightened for #5985 so a 480px window keeps the rail:
+//   - below SIDEBAR_DRAWER_BELOW (~420px) the sidebar is a drawer that
+//     slides over the chat (CSS: `max-drawer:` / `drawer:`, not Tailwind's
+//     `sm`);
 //   - from there up to SIDEBAR_AUTO_RAIL_BELOW it is the icons rail,
 //     automatically: the reference keeps the conversation at least
 //     SIDEBAR_CHAT_MIN_WIDTH wide beside a sidebar of SIDEBAR_DEFAULT_WIDTH,
@@ -177,7 +176,8 @@ export function useSidebarDensity(): SidebarDensity {
 export const SIDEBAR_DEFAULT_WIDTH = 280;
 /** The narrowest conversation the reference keeps beside its sidebar. */
 export const SIDEBAR_CHAT_MIN_WIDTH = 424;
-export const SIDEBAR_DRAWER_BELOW = 640;
+/** Drawer only under this width; at 480 and above the icons rail stays (#5985). */
+export const SIDEBAR_DRAWER_BELOW = 420;
 export const SIDEBAR_AUTO_RAIL_BELOW = SIDEBAR_DEFAULT_WIDTH + SIDEBAR_CHAT_MIN_WIDTH;
 
 /** phone: the drawer; medium: the automatic rail; wide: the person's density. */
@@ -209,7 +209,7 @@ function mediaMatches(query: string): boolean | null {
 }
 
 /** The sidebar layout for the window as it is now (same breakpoints as the
- * CSS: `max-sm:` drawer classes, `md` for the person's density). */
+ * CSS: `max-drawer:` drawer classes, `SIDEBAR_AUTO_RAIL_BELOW` for density). */
 export function currentSidebarViewport(): SidebarViewport {
   const sm = mediaMatches(SIDEBAR_SM_QUERY);
   const md = mediaMatches(SIDEBAR_MD_QUERY);

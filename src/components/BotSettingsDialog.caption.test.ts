@@ -70,7 +70,7 @@ describe("bot panel header and tabs", () => {
     expect(html).not.toContain("data-edit-persona");
   });
 
-  it("opens the profile from the round gear at the top left (#2125), and the mascot keeps its own editor", () => {
+  it("opens the profile from the round gear grouped with share and close at the top right (#2125 / #5985), and the mascot keeps its own editor", () => {
     vi.stubGlobal("window", { ogb: { platform: "darwin" } });
     const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
     // the right-panel mascot opens the appearance picker under it [D-20261130-046]

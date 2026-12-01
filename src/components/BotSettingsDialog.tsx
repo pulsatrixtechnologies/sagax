@@ -326,29 +326,29 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
         {(macInset || browser) && <div className="content-topbar-strip" />}
-        {/* Sticky controls over the colour banner (M-20261130-140): gear opens
-            the bot's page (M-20261119-082); share and close sit at the right;
-            the mascot opens the appearance picker [D-20261130-046]. */}
+        {/* Sticky controls over the colour banner (M-20261130-140): gear
+            (M-20261119-082), share and close sit together at the top right
+            (#5985); the mascot opens the appearance picker [D-20261130-046]. */}
         <div
           {...dragProps}
           className={cn(
-            "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-between px-3 pointer-events-none",
+            "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end px-3 pointer-events-none",
             padClass,
             showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent",
           )}
         >
-          <button
+          {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{tabList(true)}</div>}
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
               type="button"
               data-bot-panel-gear=""
               onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
               aria-label={t("botPanel.editPersona")}
               title={t("botPanel.editPersona")}
-              className={cn(CIRCLE_BUTTON, "pointer-events-auto")}
+              className={CIRCLE_BUTTON}
             >
               <Settings size={18} strokeWidth={1.75} />
             </button>
-          {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{tabList(true)}</div>}
-          <div className="pointer-events-auto flex items-center gap-2">
             <BotActionsMenu
               bot={bot}
               anchor={actionsMenu}
@@ -405,7 +405,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   heightClass="h-[96px]"
                 />
               </div>
-              <div data-bot-panel-head="" className="-mt-8 flex shrink-0 flex-col items-center px-3 max-lg:px-2">
+              <div data-bot-panel-head="" className="-mt-8 flex shrink-0 flex-col items-start px-3 max-lg:px-2">
                 <BotProfileAvatarCard
                   bot={bot}
                   size={BOT_PANEL_AVATAR_SIZE}
@@ -432,8 +432,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
               </div>
               {/* The tabs; once scrolled to the top they move into the top bar.
                   16px under the name and 10px over the content, as the
-                  reference's panel (#4151). Full width cards below. */}
-              <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex justify-center px-3 pb-2.5 pt-4 max-lg:px-2", showCompact && "invisible")}>
+                  reference's panel (#4151 / #5985 left-aligned). Full width cards below. */}
+              <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex justify-start px-3 pb-2.5 pt-4 max-lg:px-2", showCompact && "invisible")}>
                 {tabList(false)}
               </div>
 

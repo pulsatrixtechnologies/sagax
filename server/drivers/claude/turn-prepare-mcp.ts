@@ -18,7 +18,7 @@ import { isPerspicaxBridge, PERSPICAX_FLOW_COMPUTE_TOOLS } from "../acp/grok-rea
 import { networkProxyEnvironment } from "../network-proxy.ts";
 import { permissionLaunchCwd } from "../permission-command.ts";
 import {
-  PERSPICAX_TOKEN_ENV, turnSwitches, warmCommsEnv, warmPerspicaxEnv, withoutTurnTokens,
+  PERSPICAX_TOKEN_ENV, SANDBOX_TOKEN_ENV, turnSwitches, warmCommsEnv, warmPerspicaxEnv, warmSandboxEnv, withoutTurnTokens,
 } from "../spawn-contract.ts";
 import { COMPACT_DIRECTORY_TOOLS } from "./prepare-constants.ts";
 import { CLAUDE_HOST_TOOLS } from "../host-tools.ts";
@@ -179,13 +179,18 @@ if (turn.integrations?.dweb) {
 const botOwned = new Set<string>();
 for (const [name, server] of Object.entries(turn.integrations?.custom ?? {})) {
   if (Object.hasOwn(mcpServers, name)) continue;
-  // The Perspicax account bridge: its turn capability rides a file (like
-  // the agents comms token above), so a pre-warmed process is kept.
-  // Never rewritten under a turn still running on this thread's process.
+  // The Perspicax account bridge and a relayed stdio / sandbox proxy: their
+  // turn capability rides a file (like the agents comms token above), so a
+  // kept process is reused (#5976). Never rewritten under a turn still
+  // running on this thread's process.
   const serverEnv = (server as { env?: Record<string, string> }).env;
-  mcpServers[name] = serverEnv?.[PERSPICAX_TOKEN_ENV] && !sessions.get(threadId)?.turn
-    ? { ...server, env: warmPerspicaxEnv(warmResourceTokenThread(turn), botId, serverEnv) }
-    : { ...server };
+  let env = serverEnv;
+  if (env && !sessions.get(threadId)?.turn) {
+    const warmThread = warmResourceTokenThread(turn);
+    if (env[PERSPICAX_TOKEN_ENV]) env = warmPerspicaxEnv(warmThread, botId, env);
+    if (env[SANDBOX_TOKEN_ENV]) env = warmSandboxEnv(warmThread, botId, name, env);
+  }
+  mcpServers[name] = env && env !== serverEnv ? { ...server, env } : { ...server };
   botOwned.add(name);
 }
 // computer_select only chooses among the computers this turn may
@@ -224,6 +229,17 @@ if (isolated && turn.cwd && !turn.guestConfined) {
 // #1276: in a compact prompt every server the bot owns is gated with the
 // gate's own tool search (mcp-gate-search.ts): a big catalog lists only
 // the bot's most used tools whole.
+// #5976: any remaining sandbox proxy (environment, desktop, computer)
+// that still carries its turn capability in the env gets the same file
+// rewrite as the custom mounts above, so a kept process is reused.
+if (!sessions.get(threadId)?.turn) {
+  const warmThread = warmResourceTokenThread(turn);
+  for (const [name, server] of Object.entries(mcpServers)) {
+    const serverEnv = (server as { env?: Record<string, string> } | null | undefined)?.env;
+    if (!serverEnv?.[SANDBOX_TOKEN_ENV] || serverEnv.SAGAX_SANDBOX_TOKEN_FILE) continue;
+    mcpServers[name] = { ...(server as object), env: warmSandboxEnv(warmThread, botId, name, serverEnv) };
+  }
+}
 const searchedMounts = new Set<string>(turn.compactPrompt && turn.integrations?.agents ? ["agents"] : []);
 // #2189: agents bare names win over the same name on a connector.
 const agentsPreferred = turn.integrations?.agents ? agentsPreferredToolNames(turn.integrations.agents.env) : [];

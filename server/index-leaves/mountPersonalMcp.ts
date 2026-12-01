@@ -29,7 +29,15 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     if (check.mount === "stdio") {
       // stopped before answering anything in the last 30 min (#3181): not mounted
-      if (server.kind === "stdio" && host.stdioRelay?.startFailed(principalId, name, { argv: [server.command, ...server.args], env: server.env })) continue;
+      const spec = { argv: [server.command, ...server.args], env: server.env };
+      if (server.kind === "stdio" && host.stdioRelay?.startFailed(principalId, name, spec)) continue;
+      // #5976: a turn never waits on a relayed server's start. Mount only
+      // when a kept initialize and tool list are ready; otherwise warm in
+      // the background and the late server joins the next turn.
+      if (server.kind === "stdio" && host.stdioRelay && !host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
+        host.stdioRelay.warm({ principalId, botId: input.botId, threadId: input.threadId, server: name, spec });
+        continue;
+      }
       integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
       continue;
     }

@@ -335,7 +335,7 @@ describe("what the line says of a spawn and of the time to the first words (#439
     expect(turnLatencyLine("grok", "t", trace, 50, "failed")).not.toContain("firstWords=");
   });
 
-  it("says why a turn started an engine, on a spawn only", () => {
+  it("says why a turn started an engine, on a spawn or relaunch only", () => {
     const trace = newTurnLatency(0);
     trace.promptAt = 10;
     trace.spawnWhy = "closed:idle";
@@ -343,6 +343,14 @@ describe("what the line says of a spawn and of the time to the first words (#439
     expect(turnLatencyLine("grok", "t", trace, 50, "ok")).toContain(" spawnWhy=closed:idle ");
     trace.path = "pooled";
     expect(turnLatencyLine("grok", "t", trace, 50, "ok")).not.toContain("spawnWhy=");
+    // Claude: path=relaunch carries the contract reason (#5976)
+    trace.path = "relaunch";
+    trace.spawnWhy = "spawn_contract_changed_(mcpServers.demo-server.env.SAGAX_GATE_UPSTREAM)";
+    expect(turnLatencyLine("claude", "t", trace, 50, "ok")).toContain(" path=relaunch ");
+    expect(turnLatencyLine("claude", "t", trace, 50, "ok")).toContain(" spawnWhy=spawn_contract_changed_(mcpServers.demo-server.env.SAGAX_GATE_UPSTREAM) ");
+    trace.path = "reused";
+    expect(turnLatencyLine("claude", "t", trace, 50, "ok")).toContain(" path=reused ");
+    expect(turnLatencyLine("claude", "t", trace, 50, "ok")).not.toContain("spawnWhy=");
   });
 
   it("remembers why a conversation's engine closed, in a few plain words, once", () => {

@@ -3,6 +3,8 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { USAGE_LIMIT } from "../retry.ts";
 import { claudeSignInExpired } from "../claude-errors.ts";
+import { turnLatencyLine } from "../acp/turn-latency.ts";
+import { turnProcessStarts, turnQueueBusyMs, turnTraceMarks } from "../../turns/turn-trace.ts";
 import {
   claudeCostSnapshot,
   readCostHistory,
@@ -148,6 +150,18 @@ const settle = (
   carriedModels.delete(t.turnId);
   const split = sumTurnModels(carriedSplit, models);
   emit({ ...base(threadId, t.turnId), type: "turn.completed", ok, stopReason, cost, ...(usage ? { usage } : {}), ...(split?.length ? { models: split } : {}) });
+  // #5976: one [turn-latency] line per Claude turn
+  if (t.latency) {
+    const latency = t.latency;
+    if (usage) {
+      latency.inputTokens = usage.input;
+      latency.cachedTokens = usage.cachedInput;
+    }
+    const marks = turnTraceMarks(threadId, latency.receivedAt ?? latency.start, latency.promptAt ?? latency.start);
+    latency.queueBusyMs ??= turnQueueBusyMs(threadId);
+    latency.starts ??= turnProcessStarts(threadId);
+    console.log(turnLatencyLine("claude", threadId, latency, Date.now(), ok ? "ok" : (stopReason ?? "failed"), marks));
+  }
   if (session.child.exitCode === null && !session.closing) armIdle(threadId);
 };
 const settleResult = (result: NativeTurnResult) => settle(result.ok, result.stopReason, result.cost, result.usage, result.models);

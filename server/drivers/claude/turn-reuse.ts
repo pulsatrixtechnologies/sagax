@@ -13,6 +13,7 @@ export async function tryReuseClaudeSession(ctx: ClaudeTurnCtx): Promise<ClaudeT
   } = ctx;
   let { mcpConfigPath } = ctx;
   const mcpServers = ctx.mcpServers;
+  const latency = ctx.latency;
 
 const live = sessions.get(threadId);
 const dropUnusedMcp = () => {
@@ -42,7 +43,11 @@ if (!turn.sessionReset && live && !live.turn && !live.closing && live.child.exit
   const publishWarmInit = live.idleWarm === true && live.sawInit && Boolean(live.sessionId);
   live.idleWarm = false;
   live.warmToken = undefined;
-  live.turn = { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, awaitingInit: true, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null };
+  if (latency) {
+    latency.path = "reused";
+    latency.promptAt = Date.now();
+  }
+  live.turn = { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, awaitingInit: true, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null, ...(latency ? { latency } : {}) };
   active.set(threadId, { stop: () => {
     if (live.turn) live.turn.stopRequested = true;
     closeSession(threadId, "interrupted");
@@ -89,6 +94,10 @@ if (live) {
       : !switchesCover(live.switches, switches) ? "the turn needs agents tools the live process was launched without"
       : live.child.exitCode !== null ? "process exited" : live.closing ? "process closing" : live.turn ? "a turn is running" : "another session";
     console.warn(`claude (${instanceId}): thread ${threadId} relaunch: ${why}`);
+    if (latency) {
+      latency.path = "relaunch";
+      latency.spawnWhy = why.replace(/\s+/g, "_").slice(0, 120);
+    }
   }
   // A relaunch reconnects every MCP server: say which ones changed, so
   // tools that come and go between turns can be traced.

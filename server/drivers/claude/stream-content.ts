@@ -128,9 +128,18 @@ case "stream_event": {
   if (ev.type !== "content_block_delta") break;
   const d = ev.delta ?? {};
   if (d.type === "text_delta" && typeof d.text === "string" && d.text) {
-    if (session.turn) session.turn.sawStreamDelta = true;
+    if (session.turn) {
+      session.turn.sawStreamDelta = true;
+      const at = Date.now();
+      const latency = session.turn.latency;
+      if (latency) {
+        latency.firstActivityAt ??= at;
+        latency.firstTextAt ??= at;
+      }
+    }
     emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "assistant_text", delta: d.text });
   } else if (d.type === "thinking_delta" && typeof d.thinking === "string" && d.thinking) {
+    if (session.turn?.latency) session.turn.latency.firstActivityAt ??= Date.now();
     emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "reasoning_text", delta: d.thinking });
   }
   break;
@@ -194,7 +203,15 @@ case "assistant": {
   }
   if (session.turn) session.turn.answered = true;
   if (text.trim()) {
-    if (session.turn && !o.parent_tool_use_id) session.turn.lastText = text.slice(-2_000);
+    if (session.turn && !o.parent_tool_use_id) {
+      session.turn.lastText = text.slice(-2_000);
+      const at = Date.now();
+      const latency = session.turn.latency;
+      if (latency) {
+        latency.firstActivityAt ??= at;
+        latency.firstTextAt ??= at;
+      }
+    }
     // fallback delta for CLIs/paths that never streamed the block
     if (!session.turn?.sawStreamDelta) emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "assistant_text", delta: text });
     if (session.turn) session.turn.sawStreamDelta = false;
@@ -202,6 +219,11 @@ case "assistant": {
   }
   for (const b of Array.isArray(msg.content) ? msg.content : []) {
     if (b.type === "tool_use") {
+      if (session.turn?.latency && !o.parent_tool_use_id) {
+        session.turn.latency.tools += 1;
+        session.turn.latency.firstActivityAt ??= Date.now();
+        session.turn.latency.firstToolAt ??= Date.now();
+      }
       // #1276: a call_tool on a searched server reads as the tool it runs
       const runs = typeof b.name === "string" ? searchedToolCall(b.name, b.input, session.searchedMounts) : { name: b.name, input: b.input };
       if (typeof b.id === "string" && typeof runs.name === "string") {

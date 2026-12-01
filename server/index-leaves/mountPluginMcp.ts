@@ -40,7 +40,14 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
       spec = asPerson;
     } else if (host.IDENTITY.kind === "perspicax") {
       // stopped before answering anything in the last 30 min (#3181): not mounted
-      if (host.stdioRelay?.startFailed(person, server.name, { argv: [spec.command, ...spec.args], env: spec.env })) continue;
+      const stdioSpec = { argv: [spec.command, ...spec.args], env: spec.env };
+      if (host.stdioRelay?.startFailed(person, server.name, stdioSpec)) continue;
+      // #5976: mount only when kept is ready; otherwise warm in the
+      // background and the late server joins the next turn.
+      if (host.stdioRelay && !host.stdioRelay.hasKept(person, input.botId, server.name, stdioSpec)) {
+        host.stdioRelay.warm({ principalId: person, botId: input.botId, threadId: input.threadId, server: server.name, spec: stdioSpec });
+        continue;
+      }
       spec = host.personalStdioIntegration(input.botId, input.threadId, input.generation, person, server.name, { scope: server.scope, key: server.key, name: server.name });
     } else spec = pluginSpecOnComputer(spec, { name: server.plugin, dir: server.dir });
     integrations.custom = { ...integrations.custom, [server.name]: spec };

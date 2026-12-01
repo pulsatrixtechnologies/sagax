@@ -242,7 +242,17 @@ const session: ClaudeSession = {
   configDir: (() => { try { return resolveClaudeConfigDir(undefined, env); } catch { return null; } })(),
   // A warm has no turn from the start, so a fast init cannot emit
   // under a phantom turn id.
-  turn: turn.warmOnly === true ? null : { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null },
+  turn: turn.warmOnly === true ? null : (() => {
+    const latency = ctx.latency;
+    if (latency) {
+      // relaunch path was set in turn-reuse when a live process was dropped
+      if (latency.path !== "relaunch") {
+        latency.path = "spawn";
+        latency.spawnWhy ??= "first";
+      }
+    }
+    return { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null, ...(latency ? { latency } : {}) };
+  })(),
   idleWarm: turn.warmOnly === true,
   warmToken: turn.warmOnly === true ? turnId : undefined,
   idleTimer: null,

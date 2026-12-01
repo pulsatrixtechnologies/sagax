@@ -1,5 +1,6 @@
 /** Claude sendTurn orchestration across prepare/reuse/spawn/wire/stream/finish (#1383). */
 import type { SendTurnInput } from "../../contracts.ts";
+import { newTurnLatency } from "../acp/turn-latency.ts";
 import { turnTrace } from "../../turns/turn-trace.ts";
 import { attachClaudeFinish } from "./finish.ts";
 import { attachClaudeStream } from "./stream.ts";
@@ -100,6 +101,7 @@ export function createSendTurn(deps: SendTurnDeps & { authRecovery: any }) {
     const launchMessage = turn.harnessCommand ? promptMsg
       : held ? volatileTurnMessage(turn, held.volatile, held.sections)
         : launchVolatile ? claudeUserMessage(withVolatileNote(turn.text, launchVolatile, true), turn.images) : promptMsg;
+    if (session.turn?.latency) session.turn.latency.promptAt = Date.now();
     if (!(await writeUser(session, threadId, launchMessage))) {
       if (!session.turn?.stopRequested) settle(false, "stdin_write_failed");
       closeSession(threadId, "stdin write failed");
@@ -108,11 +110,14 @@ export function createSendTurn(deps: SendTurnDeps & { authRecovery: any }) {
   };
 
   const sendTurn = async (turn: SendTurnInput, logicalTurnId?: string): Promise<ClaudeTurnEarly> => {
+    // #5976: one [turn-latency] line per Claude turn (path spawn/reused/relaunch)
+    const latency = turn.warmOnly === true ? undefined : newTurnLatency(Date.now(), turn.receivedAt);
     const ctx = Object.assign(Object.create(deps), {
       turn,
       logicalTurnId,
       sendTurn,
       authRecovery: deps.authRecovery,
+      ...(latency ? { latency } : {}),
     }) as ClaudeTurnCtx;
 
     const release = await launchSlot(turn.threadId);

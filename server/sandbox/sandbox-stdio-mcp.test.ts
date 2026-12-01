@@ -175,6 +175,50 @@ describe("SandboxStdioRelay", () => {
     relay.sweep();
     expect(relay.size).toBe(0);
   });
+
+  it("warms a server in the background and mounts only once kept (#5976)", async () => {
+    let opens = 0;
+    const failures: Array<{ server: string; botId?: string; threadId?: string }> = [];
+    const relay = new SandboxStdioRelay({
+      open: async () => { opens += 1; return fakeServer([]); },
+      onStartFailure: (input) => failures.push({ server: input.server, botId: input.botId, threadId: input.threadId }),
+    });
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    // warm never blocks the caller
+    relay.warm({ ...base });
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
+    expect(opens).toBe(1);
+    // a second warm is a no-op once kept
+    relay.warm({ ...base, threadId: "t-2" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(opens).toBe(1);
+    expect(failures).toEqual([]);
+    // isolation: another person or bot never sees this kept copy
+    expect(relay.hasKept("pr_b", "bot-1", "tools", spec)).toBe(false);
+    expect(relay.hasKept("pr_a", "bot-other", "tools", spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("remembers a warm that never answers, and does not start it again (#5976)", async () => {
+    let opens = 0;
+    const failures: Array<{ server: string; threadId?: string }> = [];
+    const hanging = () => new Duplex({ read() {}, write(_chunk, _encoding, callback) { callback(); } });
+    const relay = new SandboxStdioRelay({
+      open: async () => { opens += 1; return hanging(); },
+      onStartFailure: ({ server, threadId }) => failures.push({ server, threadId }),
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.startFailed("pr_a", "tools", spec), { timeout: 12_000 }).toBe(true);
+    expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    expect(failures).toEqual([{ server: "tools", threadId: "t-1" }]);
+    // later warms and mounts leave it out
+    relay.warm({ ...base, threadId: "t-2" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(opens).toBe(1);
+    expect(failures).toHaveLength(1);
+    relay.stop();
+  }, 15_000);
 });
 
 describe("personalStdioRelayRequest (the engine's side)", () => {

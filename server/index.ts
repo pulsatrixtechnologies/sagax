@@ -13073,9 +13073,26 @@ const stdioRelay = new SandboxStdioRelay({
     if (!userSandbox) throw new StdioRelayError("This server has no server environments.", "unavailable");
     return userSandbox.stdioStream(principalId, spec, botId);
   },
-  // once per failed start; the next turns do not mount it (#3181)
-  onStartFailure: ({ principalId, server, error }) => {
+  // once per failed start; the next turns do not mount it (#3181). The
+  // person is told once in the conversation that asked for it, by the
+  // same activity surface a connector refusal uses (#5976).
+  onStartFailure: ({ principalId, server, threadId, error }) => {
     console.warn(`[mcp] "${server}" stopped before its first answer in the server environment of ${principalId}; not started again for 30 min: ${error.message}`);
+    const thread = typeof threadId === "string" && threadId.length ? threadId
+      : store.bots.find((bot) => effectiveBotOwner(bot) === principalId)?.threadId;
+    if (!thread) return;
+    try {
+      store.appendMessage(thread, {
+        role: "bot",
+        kind: "activity",
+        tool: {
+          name: `MCP server "${server}" could not start`,
+          ok: false,
+          output: error.message,
+          mcpProblem: { kind: "cant-connect", server },
+        },
+      });
+    } catch { /* a notice must never block the turn */ }
   },
 });
 function personalRemoteSpec(server: Extract<PersonalMcpServer, { kind: "remote" }>): RemoteMcpSpec {

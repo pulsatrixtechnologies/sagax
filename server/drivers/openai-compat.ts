@@ -219,13 +219,23 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const withEffort = (option: ModelCatalog["options"][number]) => openai || azure
       ? { ...option, effortLevels: isOpenAIReasoningModel(underlying(option.id)) ? [...OPENAI_EFFORT_LEVELS] : [] }
       : option;
+    // D-20261119-027: a server on this network is local. Modes and the default
+    // engine pick never choose its rows; they stay in All models for a hand pick.
+    const localNetwork = onThisNetwork(config.url);
+    const localRow = localNetwork ? { local: true as const, custom: true as const } : {};
+    /** The seeded rows carry the local mark too: until the first `/models`
+     * read succeeds, and forever if it never does, a server on this network
+     * must not become the automatic default nor heal a bot onto itself. */
+    const asLocal = (seed: ModelCatalog): ModelCatalog => localNetwork
+      ? { ...seed, options: seed.options.map((option) => ({ ...option, ...localRow })) }
+      : seed;
     // An Azure resource runs only its own deployments: nothing is seeded,
     // the deployment typed by hand (config.model) aside.
-    const seeded = config.personal ? { default: "", options: [] } : openai ? { ...OPENAI_MODELS, options: OPENAI_MODELS.options.map(withEffort) }
+    const seeded = asLocal(config.personal ? { default: "", options: [] } : openai ? { ...OPENAI_MODELS, options: OPENAI_MODELS.options.map(withEffort) }
       : azure || azureWrongUrl ? { default: "", options: [] }
-      : DEFAULT_MODELS;
+      : DEFAULT_MODELS);
     let catalog: ModelCatalog = config.managedModels
-      ? { default: config.managedModels[0], options: config.managedModels.map(id => ({ id, label: id })) }
+      ? { default: config.managedModels[0], options: config.managedModels.map(id => ({ id, label: id, ...localRow })) }
       : config.model
       ? {
           default: config.model,
@@ -233,7 +243,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             ? seeded.options
             // A deployment typed by hand is the resource's own, not a
             // custom model: an organization server lists it to its members.
-            : [{ id: config.model, label: config.model, ...(azure ? {} : { custom: true }) }, ...seeded.options],
+            // On this network it is still local (D-20261119-027).
+            : [{ id: config.model, label: config.model, ...(azure ? {} : { custom: true }), ...localRow }, ...seeded.options],
         }
       : seeded;
 
@@ -322,14 +333,15 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             label: typeof row.name === "string" && row.name.trim() ? row.name : id,
             // The endpoint's own window wins over the hardcoded table.
             ...(published ? { contextWindow: published } : {}),
-            // A provider's own catalog is its official list, not a custom model.
-            ...(config.catalog === "openai" || config.personal ? {} : { custom: true }),
+            // A server on this network is local + custom (D-20261119-027). A
+            // provider's own cloud catalog stays official (not custom).
+            ...(localNetwork ? localRow : config.catalog === "openai" || config.personal ? {} : { custom: true }),
           }));
         }
         if (!options.length) return;
         issue = undefined;
         if (config.model && !options.some((model) => model.id === config.model)) {
-          options.unshift({ id: config.model, label: config.model, custom: true });
+          options.unshift({ id: config.model, label: config.model, custom: true, ...localRow });
         }
         catalog = { default: config.model ?? options[0].id, options };
       } catch (error) {

@@ -3,7 +3,7 @@ import { transpileTs } from "../testing/transpile.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EngineAccess, ModelCatalog, ModelSelection, ProviderSnapshot } from "../contracts.ts";
-import { autoNewBotSelection, instancesForPerson, memberNewBotSelection, readyToRun, selectDefaultModelSelection, starredModelSelections, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default-model-selection.ts";
+import { autoNewBotSelection, instancesForPerson, localOnlyEngine, memberNewBotSelection, readyToRun, selectDefaultModelSelection, starredModelSelections, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default-model-selection.ts";
 import { ManagedDesktopPolicy } from "../managed-policy.ts";
 import { createDefaultSelection } from "../index-leaves/defaultSelection.ts";
 
@@ -135,6 +135,31 @@ describe("new bot default model selection", () => {
     // A custom endpoint brings its own credential, so its sign-in does not count.
     const custom = { ...codexOut, instanceId: "router", access: "custom" as const };
     expect(selectDefaultModelSelection([signedOut, custom])).toEqual({ instanceId: "router", model: "codex-default" });
+  });
+
+  // D-20261119-027: a local-only server (Another server on this network) is
+  // never the automatic default; a hand pick of its model still runs.
+  it("never automatically chooses a local-only server, and keeps a hand pick", () => {
+    const localServer = {
+      instanceId: "compat-demo",
+      driverKind: "openai-compat",
+      snapshot: { state: "available", authenticated: true } satisfies ProviderSnapshot,
+      models: {
+        default: "demo-large",
+        options: [
+          { id: "demo-large", label: "Demo Large", local: true, custom: true },
+          { id: "demo-fast", label: "Demo Fast", local: true, custom: true },
+        ],
+      } satisfies ModelCatalog,
+    };
+    expect(localOnlyEngine(localServer)).toBe(true);
+    expect(localOnlyEngine(claude)).toBe(false);
+    expect(selectDefaultModelSelection([localServer])).toEqual({ instanceId: "", model: "" });
+    expect(selectDefaultModelSelection([localServer, claude])).toEqual({ instanceId: "claude", model: "claude-default" });
+    const signedOut = { ...claude, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
+    expect(selectDefaultModelSelection([signedOut, localServer])).toEqual({ instanceId: "claude", model: "claude-default" });
+    expect(selectDefaultModelSelection([localServer, claude], { instanceId: "compat-demo", model: "demo-fast" }))
+      .toEqual({ instanceId: "compat-demo", model: "demo-fast" });
   });
 });
 

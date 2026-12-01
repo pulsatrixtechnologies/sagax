@@ -241,6 +241,31 @@ describe("modes with only local models (D-20261119-027)", () => {
     expect(heavy.some((id) => id.startsWith("incoai--"))).toBe(false);
   });
 
+  // A loopback Another-server list whose ids match the catalogue (the red
+  // before the local flag): modes still skip every local row.
+  it("never picks a local Another-server row even when the catalogue knows its id", () => {
+    const loopback: AutoEngine = {
+      instanceId: "compat-demo",
+      driverKind: "openai-compat",
+      displayName: "Demo server",
+      models: {
+        default: "demo-large",
+        options: [
+          { id: "claude-opus-5-5", label: "Demo Large", local: true, custom: true },
+          { id: "claude-haiku-4-5", label: "Demo Fast", local: true, custom: true },
+        ],
+      },
+    };
+    expect(pickModeModel(request([loopback]), "expert")).toBeNull();
+    expect(pickModeModel(request([loopback]), "fast")).toBeNull();
+    expect(pickModeModel(request([loopback]), "heavy")).toBeNull();
+    const mixed = request([claudeOpus(), loopback]);
+    expect(pickModeModel(mixed, "expert")!.selection).toMatchObject({ instanceId: "claude", model: "claude-opus-5-5" });
+    expect(pickModeModel(mixed, "fast")!.selection.model).toBe("claude-haiku-4-5");
+    expect(models(pickModeModel(mixed, "heavy")!.team).length).toBeGreaterThan(0);
+    expect(pickModeModel(mixed, "heavy")!.team!.every((seat) => seat.instanceId !== "compat-demo")).toBe(true);
+  });
+
   it("a mode with nothing usable returns null so Auto reads the request as before", () => {
     expect(pickModeModel(request([{ ...claude(), models: { default: "x", options: [] } }]), "expert")).toBeNull();
   });

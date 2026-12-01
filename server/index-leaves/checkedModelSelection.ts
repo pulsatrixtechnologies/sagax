@@ -129,13 +129,20 @@ function checkedModelSelection(
   // engines can accept IDs that are not in their discovery catalog, and
   // several drivers only learn the final catalog when a turn starts. The
   // MCP tool applies a stricter discovered-model policy for its own calls.
+  // #5930: that list is the bot owner's view (engine + their pi model
+  // servers +, on an organization server, their computer's models), the
+  // same overlay GET /api/instances shows them.
   if (requireAvailableModel) {
     if (!target) {
       return { ok: false, status: 400, error: `model instance "${selection.instanceId}" is unavailable` };
     }
+    const viewer = ((accountUser !== undefined ? accountUser : payer) ?? "").trim().toLowerCase() || null;
+    const catalog = typeof host.instanceModelsForViewer === "function"
+      ? host.instanceModelsForViewer(target, viewer)
+      : target.models;
     const offered =
-      selection.model === target.models.default ||
-      target.models.options.some((option) => option.id === selection.model);
+      selection.model === catalog.default ||
+      catalog.options.some((option: { id: string }) => option.id === selection.model);
     if (!offered) {
       return {
         ok: false,

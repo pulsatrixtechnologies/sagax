@@ -189,6 +189,10 @@
 //                      stdout said as context by echoing it into the reply.
 //   FAKE_CLAUDE_COMPACT_AT tool: play that compaction while the turn's
 //                      first scripted tool call is in flight instead.
+//   FAKE_CLAUDE_COMPACT_SILENT 1: the turn that compacts ends on the CLI's
+//                      own "No response requested." with no tool call, once
+//                      per process; the turns after it reply as usual and
+//                      compact no more.
 //   FAKE_CLAUDE_TURN_STATE path of a counter file shared by fresh CLI
 //                      processes, so FAKE_CLAUDE_COMPACT's "second turn"
 //                      survives a respawn between turns.
@@ -441,6 +445,7 @@ function runHooks(event: string, payload: Record<string, unknown>): string {
   return stdout;
 }
 let turnsPlayed = 0;
+let compactedSilently = false;
 let resumedErrorPlayed = false;
 const argAfter = (flag: string): string | null => {
   const i = argv.indexOf(flag);
@@ -1589,7 +1594,10 @@ const playReply = (prompt: JsonValue, mcpNote: string) => {
   // FAKE_CLAUDE_COMPACT_AT=tool plays it while the first scripted tool call
   // is in flight (after its tool_use, before its tool_result).
   const compactMidTool = process.env.FAKE_CLAUDE_COMPACT === "1" && turnsPlayed >= 2 && process.env.FAKE_CLAUDE_COMPACT_AT === "tool";
-  if (process.env.FAKE_CLAUDE_COMPACT === "1" && turnsPlayed >= 2 && !compactMidTool) compactNow();
+  const silentCompact = process.env.FAKE_CLAUDE_COMPACT_SILENT === "1";
+  if (process.env.FAKE_CLAUDE_COMPACT === "1" && turnsPlayed >= 2 && !compactMidTool && !compactedSilently) compactNow();
+  const endsOnSentence = silentCompact && !compactedSilently && process.env.FAKE_CLAUDE_COMPACT === "1" && turnsPlayed >= 2 && !compactMidTool;
+  if (endsOnSentence) compactedSilently = true;
   // FAKE_CLAUDE_CACHE_READ_TOKENS: a big cached context on each model call
   // (keep-warm arms only above 50k), default 2.
   const cacheRead = Number(process.env.FAKE_CLAUDE_CACHE_READ_TOKENS);
@@ -1637,6 +1645,8 @@ const playReply = (prompt: JsonValue, mcpNote: string) => {
     });
     if (failureContext.length) replyParts = [`${failureContext.join("\n")}\n\n${replyParts[0] ?? ""}`, ...replyParts.slice(1)];
     for (const text of replyParts) out({ type: "assistant", message: { content: [{ type: "text", text }], usage } });
+  } else if (endsOnSentence) {
+    out({ type: "assistant", message: { content: [{ type: "text", text: "No response requested." }], usage } });
   } else {
     replyParts.forEach((text, index) => {
       const content: Array<

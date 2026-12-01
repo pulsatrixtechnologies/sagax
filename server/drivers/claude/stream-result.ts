@@ -1,12 +1,21 @@
 /** Claude stream-json `result` frame handling (#1383). */
+import { randomUUID } from "node:crypto";
 import { isContextFullText } from "../../context/context-renewal.ts";
+import { reportBackgroundError } from "../../background-error.ts";
 import { appendNative } from "../native.ts";
 import { USAGE_LIMIT } from "../retry.ts";
+import {
+  COMPACT_CONTINUE_PROMPT,
+  compactContinuationExhausted,
+  compactContinueStoppedMessage,
+  needsCompactContinuation,
+} from "./compact-continue.ts";
 import {
   claudeContextFull,
   claudeResultError,
   resultRepeatsReply,
 } from "./limits.ts";
+import { claudeUserMessage } from "./messages.ts";
 import {
   STEERED_CONTINUATION_GRACE_MS,
   steerGraceScale,
@@ -18,7 +27,7 @@ import type { ClaudeTurnCtx } from "./turn-ctx.ts";
 export function handleClaudeResult(ctx: ClaudeTurnCtx, o: any): void {
   const {
     session, threadId, sessionId, emit, base, settleResult, reachLimit,
-    noteCostState, noteModelUsage, currentTurnId, closeSession,
+    noteCostState, noteModelUsage, currentTurnId, closeSession, writeUser,
   } = ctx;
 
 // A synthetic background completion is not the result of the
@@ -137,7 +146,26 @@ const t = session.turn;
 // grace, it was folded, and the held result is the turn's. A steer
 // landing while a result is held extends the hold.
 const queuedTurns = typeof o.queued_turn_count === "number" ? o.queued_turn_count : 0;
-if (t && !t.settled && (queuedTurns > 0 || t.pendingSteers.size > 0)) {
+const holdForSteers = Boolean(t && !t.settled && (queuedTurns > 0 || t.pendingSteers.size > 0));
+// #5910: after compact_boundary, an empty / "No response requested." settle
+// is not finished — reuse the steered-continuation hold (writeUser + grace
+// + init), at most two times. Independent of bot.runtime.automaticRecovery.
+// Only a result that succeeded and that nothing explained: a usage limit,
+// a lost sign-in, a full context or any other error keeps its own line
+// and stop reason, and nothing more is written to that account.
+const compactSilent = Boolean(t && !t.settled && !holdForSteers && o.is_error !== true &&
+  !t.explained && !t.authFailed && !t.limitReached && !t.contextFull);
+if (t && compactSilent && compactContinuationExhausted(t)) {
+  emit({
+    ...base(threadId, currentTurnId()),
+    type: "runtime.error",
+    message: compactContinueStoppedMessage("Claude"),
+  });
+  settleResult(sumNativeTurnResults(t.deferred, { ...native, ok: false, stopReason: "compact_no_response" }));
+  return;
+}
+const holdForCompact = compactSilent && needsCompactContinuation(t);
+if (t && !t.settled && (holdForSteers || holdForCompact)) {
   // The CLI runs the queued message next, in this process, with
   // this turn's tools, and the harness recorded it as part of this
   // turn. A `turn.completed` now would revoke the turn's
@@ -146,7 +174,26 @@ if (t && !t.settled && (queuedTurns > 0 || t.pendingSteers.size > 0)) {
   // result until the continuation's own arrives.
   // Echoed steers leave the set as their turn takes them in;
   // without the echo, this hold answers for every steer so far.
-  if (!session.replaysUserMessages) t.pendingSteers.clear();
+  if (holdForSteers && !session.replaysUserMessages) t.pendingSteers.clear();
+  if (holdForCompact) {
+    // Same hold as a steer, without leaving pendingSteers set: a leftover
+    // id would make the continuation's own result hold again forever.
+    const id = randomUUID();
+    t.compactContinuations = (t.compactContinuations ?? 0) + 1;
+    t.holdTextDeltas = true;
+    void writeUser(session, threadId, { ...claudeUserMessage(COMPACT_CONTINUE_PROMPT, undefined), uuid: id })
+      .then((ok) => {
+        if (ok) return;
+        if (session.turn !== t || t.settled) return;
+        emit({
+          ...base(threadId, t.turnId),
+          type: "runtime.error",
+          message: compactContinueStoppedMessage("Claude"),
+        });
+        settleResult(sumNativeTurnResults(t.deferred, { ok: false, stopReason: "compact_no_response", cost: null }));
+      })
+      .catch(reportBackgroundError);
+  }
   t.deferred = sumNativeTurnResults(t.deferred, native);
   t.armGrace = () => {
     if (t.continuationGrace) clearTimeout(t.continuationGrace);
@@ -162,12 +209,28 @@ if (t && !t.settled && (queuedTurns > 0 || t.pendingSteers.size > 0)) {
       // by longer than this grace.)
       if (t.stopRequested || session.closing) return;
       t.continuationGrace = null;
+      // #5910: a post-compaction continuation that never announced
+      // itself still must not leave the person on silence.
+      if (holdForCompact && !t.answeredAfterCompact) {
+        emit({
+          ...base(threadId, t.turnId),
+          type: "runtime.error",
+          message: compactContinueStoppedMessage("Claude"),
+        });
+        settleResult(sumNativeTurnResults(t.deferred, { ok: false, stopReason: "compact_no_response", cost: null }));
+        // The continuation was written and may still start: this process
+        // ends here, so its late frames never land in the next turn.
+        closeSession(threadId, "post-compaction continuation unanswered");
+        return;
+      }
       if (t.deferred) settleResult(t.deferred);
     }, STEERED_CONTINUATION_GRACE_MS * steerGraceScale());
     t.continuationGrace.unref?.();
   };
   t.armGrace();
-  appendNative(threadId, { dir: "out", source: "claude.session", msg: { hold: `result: a steered message is still queued (queued_turn_count ${o.queued_turn_count ?? "absent"})` } });
+  appendNative(threadId, { dir: "out", source: "claude.session", msg: { hold: holdForCompact
+    ? `result: post-compaction continuation ${t.compactContinuations}/2`
+    : `result: a steered message is still queued (queued_turn_count ${o.queued_turn_count ?? "absent"})` } });
   return;
 }
 settleResult(sumNativeTurnResults(t?.deferred ?? null, native));

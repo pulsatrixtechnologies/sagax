@@ -649,7 +649,7 @@ export class SandboxStdioRelay {
         this.close(key, session, frame.sagaxStdioError);
         return;
       }
-      // Exit report from the provisioner (sandboxd-docker reportStartEnd):
+      // Exit report from the provisioner (sandboxd-docker, non-desktop exec):
       // keep it for close("exited"); never treat it as an MCP answer.
       if (frame.sagaxStdioEnded === true) {
         session.endDetail = {

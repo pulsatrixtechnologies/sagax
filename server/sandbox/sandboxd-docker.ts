@@ -96,11 +96,10 @@ export interface DockerApi {
   exec(name: string, exec: ExecRequest, maxBytes: number, stdin?: Buffer): Promise<ExecResult>;
   /** One exec whose stdin and stdout stay open as a byte stream (the live
    * view's relay to the desktop's VNC port, or a person's MCP command).
-   * stdout is demultiplexed. With `reportStartEnd`, stderr is kept as a
-   * bounded tail and the exit code is reported on a final sagaxStdioEnded
-   * JSON line before the stream ends (MCP start failures). Ending the
-   * stream closes the exec. */
-  execStream(name: string, exec: ExecRequest, options?: { reportStartEnd?: boolean }): Promise<Duplex>;
+   * stdout is demultiplexed. For a non-desktop command (MCP), stderr is kept
+   * as a bounded tail and the exit code is reported on a final sagaxStdioEnded
+   * JSON line before the stream ends. Ending the stream closes the exec. */
+  execStream(name: string, exec: ExecRequest): Promise<Duplex>;
   /** One interactive exec in a terminal (Tty): the in-chat terminal. Input
    * and output are one raw byte stream; `resize` sets the terminal's size.
    * Optional so a test double without it still type-checks; the service
@@ -410,12 +409,12 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
         },
       };
     },
-    async execStream(name, exec, options) {
-      const reportStartEnd = options?.reportStartEnd === true;
-      // reportStartEnd (MCP): AttachStderr so a command that dies before any
-      // JSON-RPC answer can send its exit code and last stderr lines on a
-      // sagaxStdioEnded line. The desktop relay leaves stderr off so the RFB
-      // byte stream stays clean.
+    async execStream(name, exec) {
+      // MCP stdio (sandboxd-core stdioStream): AttachStderr so a command that
+      // dies before any JSON-RPC answer can send its exit code and last stderr
+      // lines on a sagaxStdioEnded line. The desktop relay (sagax-desktop)
+      // leaves stderr off so the RFB byte stream stays clean.
+      const reportStartEnd = exec.Cmd[0] !== "sagax-desktop";
       const created = await json("POST", `/containers/${safeName(name)}/exec`, {
         AttachStdin: true, AttachStdout: true, AttachStderr: reportStartEnd, Tty: false, Privileged: false, ...exec,
       });

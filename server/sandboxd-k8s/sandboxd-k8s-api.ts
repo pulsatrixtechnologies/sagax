@@ -305,7 +305,7 @@ export function assembleKubeDockerApi(parts: KubeDockerApiParts): DockerApi {
       audit.record({ action: "sandbox.exec", outcome: "ok", ...(key ? { key } : {}), detail: { argv0: request.Cmd[0] ?? "", exit: result.exitCode ?? -1 } });
       return { exitCode: result.exitCode, stdout, stderr, truncated };
     },
-    async execStream(name: string, request: ExecRequest, _options?: { reportStartEnd?: boolean }): Promise<Duplex> {
+    async execStream(name: string, request: ExecRequest): Promise<Duplex> {
       const call = withExecEnv(request.Cmd, request.Env ?? [], "keep");
       return client.execStream(ns, name, call.command, call.stdin);
     },

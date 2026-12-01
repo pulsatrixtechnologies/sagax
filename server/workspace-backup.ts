@@ -10,6 +10,7 @@ import { isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from "n
 import { homedir } from "node:os";
 import { backup, DatabaseSync } from "node:sqlite";
 import { cjkSearchText } from "./messages/cjk-search.ts";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isMainThread, Worker } from "node:worker_threads";
 import * as tar from "tar";
@@ -906,7 +907,9 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const cipher = createCipheriv("aes-256-gcm", key, iv);
     cipher.setAAD(header);
     writeFileSync(path, header, { mode: 0o600, flag: "wx" });
-    await pipeline(tar.c({ cwd: snapshot, portable: true, strict: true }, ["manifest.json", "data", ...(parts?.skillsLibraryIndex ? [SKILLS_LIBRARY_INDEX_PART] : [])]), cipher, createWriteStream(path, { flags: "a", mode: 0o600 }));
+    // tar 8: create() returns a web ReadableStream; wrap it for the Node pipeline.
+    const archive = tar.c({ cwd: snapshot, portable: true, strict: true }, ["manifest.json", "data", ...(parts?.skillsLibraryIndex ? [SKILLS_LIBRARY_INDEX_PART] : [])]);
+    await pipeline(Readable.fromWeb(archive as Parameters<typeof Readable.fromWeb>[0]), cipher, createWriteStream(path, { flags: "a", mode: 0o600 }));
     const fd = openSync(path, "a");
     try { writeSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
     rmSync(snapshot, { recursive: true, force: true });
@@ -1018,12 +1021,15 @@ async function inspectTar(path: string): Promise<Map<string, { type: string; siz
   const names = new Set<string>();
   let bytes = 0;
   let problem = "";
-  await tar.t({ file: path, strict: true, brotli: false, zstd: false, onReadEntry(entry) {
+  // tar 8: readers detect compression; we already refuse gzip/zstd by signature.
+  // onReadEntry remains an alias of onEntry.
+  await tar.t({ file: path, strict: true, onReadEntry(entry) {
     const name = entry.type === "Directory" ? entry.path.replace(/\/$/, "") : entry.path;
     const expectedRoot = name === "manifest.json" || name === SKILLS_LIBRARY_INDEX_PART || name === "data" || name.startsWith("data/");
     // ReadEntry normalizes backslashes on Windows; inspect the raw header too
     // so the same hostile archive is rejected before extraction on every OS.
-    if (entry.header.path?.includes("\\") || !validRelative(name) || !expectedRoot || !["File", "Directory"].includes(entry.type) ||
+    const headerPath = entry.header?.path;
+    if ((typeof headerPath === "string" && headerPath.includes("\\")) || !validRelative(name) || !expectedRoot || !["File", "Directory"].includes(entry.type) ||
       names.has(name.toLowerCase()) || entries.size >= MAX_WORKSPACE_BACKUP_FILES + 2 ||
       !Number.isSafeInteger(entry.size) || entry.size < 0 || (entry.type === "Directory" && entry.size !== 0)) {
       problem ||= "The archive contains unsafe, duplicate or unsupported entries.";
@@ -1115,7 +1121,8 @@ export async function stageWorkspaceBackup(dataDir: string, archivePath: string,
     const expected = await inspectTar(plaintext);
     const staged = join(job.directory, "staged");
     folder(staged);
-    await tar.x({ file: plaintext, cwd: staged, strict: true, preservePaths: false, umask: 0o077, noChmod: true, brotli: false, zstd: false });
+    // tar 8: noChmod maps to chmod unset/false; compression is auto-detected.
+    await tar.x({ file: plaintext, cwd: staged, strict: true, preservePaths: false, umask: 0o077, noChmod: true });
     const manifest = withoutConfidentialEngineSessions(staged, withoutConfidentialDataScopes(staged, withoutEngineCredentials(staged, validateStaged(staged, expected))));
     const versions = [manifest.summary.appVersion, options.currentAppVersion ?? ""].map((version) => /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version)?.slice(1).map(Number));
     if (versions[0] && versions[1]) {

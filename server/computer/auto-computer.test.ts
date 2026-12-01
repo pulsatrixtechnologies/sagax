@@ -17,6 +17,7 @@ import {
   MAX_AUTO_COMPUTER_SWITCHES,
   type AutoComputerState,
 } from "./auto-computer.ts";
+import type { TurnComputer } from "./device-choice.ts";
 import { AUTO_COMPUTER_SERVER, computerSelectTarget } from "../../shared/execution-target.ts";
 import { PROXIED_TOOL_SERVERS } from "../user-sandbox-proxy.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../../shared/workspace-line.ts";
@@ -405,5 +406,133 @@ describe("a place pinned from the Computer menu (#2576)", () => {
     expect(AUTO_COMPUTER_RULES).not.toMatch(/host_health for the Pulsatrix host and its versions/);
     expect(AUTO_COMPUTER_RULES).toMatch(/server environment, it is where a turn starts, with their computer connected or not/);
     expect(AUTO_COMPUTER_RULES).toMatch(/Never run a shell or fetch_url on their computer to look something up/);
+  });
+});
+
+// M-20261129-036: a person with several Sagax installs has several computers.
+// Their words name one of them, and the turn must work on that machine, not on
+// whichever desktop connected last.
+describe("computer_select names the person's own computer", () => {
+  const mac: TurnComputer = { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" };
+  const pc: TurnComputer = { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "always" };
+  const asleep: TurnComputer = { key: "portable-dada", name: "Portable d'Ada", platform: "macos", online: false, access: "always" };
+  const withComputers = (over: Partial<AutoComputerState> = {}): AutoComputerState =>
+    auto({ computers: [mac, pc, asleep], ...over });
+
+  it("offers the machine as well as the place", () => {
+    expect(COMPUTER_SELECT_TOOL.inputSchema.properties.computer).toBeTruthy();
+    expect(COMPUTER_SELECT_TOOL.description).toContain("mon Mac");
+  });
+
+  it("moves the turn onto the computer their words named, from the cloud", () => {
+    const answer = selectAutoComputer(withComputers({ selected: "cloud" }), { computer: "mon Mac", reason: "leurs notes" }, true);
+    expect(answer.ok).toBe(true);
+    expect(answer.target).toBe("this_computer");
+    expect(answer.device).toBe(mac.key);
+    expect(answer.deviceChanged).toBe(true);
+    expect(answer.changed).toBe(true);
+    expect(answer.text).toContain("Mac mini d'Ada");
+  });
+
+  it("keeps their Local VM when the turn works in one, on the machine they named", () => {
+    const answer = selectAutoComputer(withComputers({ selected: "local_vm" }), { computer: "le portable" }, true);
+    expect(answer.ok).toBe(true);
+    expect(answer.target).toBe("local_vm");
+    expect(answer.device).toBe(asleep.key);
+    expect(answer.changed).toBe(false);
+  });
+
+  it("changes machine without changing place, and spends no move", () => {
+    const answer = selectAutoComputer(withComputers({ selected: "this_computer", device: mac.key }), { computer: "le PC de Nimbus" }, true);
+    expect(answer.ok).toBe(true);
+    expect(answer.device).toBe(pc.key);
+    expect(answer.deviceChanged).toBe(true);
+    expect(answer.changed).toBe(false);
+    expect(answer.text).toContain("PC de Nimbus");
+  });
+
+  it("says when the computer they named sleeps, instead of working on another one", () => {
+    const answer = selectAutoComputer(withComputers({ selected: "this_computer", device: mac.key }), { computer: "mon portable" }, true);
+    expect(answer.ok).toBe(true);
+    expect(answer.device).toBe(asleep.key);
+    expect(answer.text).toMatch(/Portable d'Ada is not connected right now/);
+    expect(answer.text).toMatch(/do not work on another of their computers/);
+  });
+
+  it("says the offline sentence once, in the language of the person", () => {
+    // The place refusal and the tool answer are the same sentence, and it
+    // speaks the person's language (#2762).
+    const place = autoComputerUnavailable(withComputers({ selected: "this_computer", device: asleep.key, language: "fr" }), "this_computer", true);
+    expect(place).toContain("Portable d'Ada n'est pas connecté");
+    const answer = selectAutoComputer(withComputers({ selected: "this_computer", device: mac.key, language: "fr" }), { computer: "mon portable" }, true);
+    // one sentence, not three: the answer carries the refusal word for word
+    expect(answer.text).toContain(place!);
+    expect(answer.text).not.toContain("is not connected right now");
+  });
+
+  it("keeps refusing their own computer while the machine they named is offline", () => {
+    const reason = autoComputerUnavailable(withComputers({ selected: "this_computer", device: asleep.key }), "this_computer", true);
+    expect(reason).toContain("Portable d'Ada is not connected right now");
+    expect(autoComputerUnavailable(withComputers({ selected: "this_computer", device: mac.key }), "this_computer", true)).toBeNull();
+  });
+
+  it("refuses a name that is not one of theirs, and lists their real names", () => {
+    const answer = selectAutoComputer(withComputers(), { computer: "la tour grise" }, true);
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toContain("PC de Nimbus");
+    expect(answer.text).toContain("You still work on");
+  });
+
+  it("refuses a name that could be two of their computers", () => {
+    const two: TurnComputer[] = [mac, { key: "studio-du-mac", name: "Mac du studio", platform: "macos", online: true, access: "always" }];
+    const answer = selectAutoComputer(auto({ computers: two }), { computer: "mon Mac" }, true);
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toContain("more than one");
+  });
+
+  it("shows their computers, and the one this turn is on, when asked with no arguments", () => {
+    const answer = selectAutoComputer(withComputers({ device: mac.key }), {}, true);
+    expect(answer.ok).toBe(true);
+    expect(answer.text).toContain("(Mac mini d'Ada)");
+    expect(answer.text).toContain("Their computers:");
+    expect(answer.text).toContain("Portable d'Ada (macos, not connected, always allow)");
+    expect(answer.device).toBe(mac.key);
+  });
+
+  it("does not list their computers when they only have one", () => {
+    const answer = selectAutoComputer(auto({ computers: [mac] }), {}, true);
+    expect(answer.text).not.toContain("Their computers:");
+  });
+
+  it("lets a fixed Workspace be told which of their computers to use", () => {
+    const fixed: AutoComputerState = {
+      auto: false, fixed: "local", selected: "this_computer", routine: false, sandboxConfigured: true,
+      desktopMounted: true, computers: [mac, pc],
+    };
+    const answer = selectAutoComputer(fixed, { computer: "mon Mac" }, true);
+    expect(answer.ok).toBe(true);
+    expect(answer.device).toBe(mac.key);
+    expect(answer.text).toContain("fixed to This computer");
+  });
+
+  it("still refuses a third move of place, and says what the machine it named is doing", () => {
+    const answer = selectAutoComputer(withComputers({ selected: "browser", switches: MAX_AUTO_COMPUTER_SWITCHES }), { computer: "mon Mac" }, true);
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toContain("Mac mini d'Ada");
+  });
+
+  it("names their computers in the per-message line, without claiming a place", () => {
+    // Their words name a machine; the place stays whatever Auto started on
+    // (#2670), so the line must not say the turn is on their computer already.
+    const line = autoComputerGuidance(withComputers({ device: pc.key, selected: "cloud" }), true);
+    expect(line).toContain("Their computers:");
+    expect(line).toContain("their words named PC de Nimbus");
+    expect(line).not.toContain("this turn works on");
+  });
+
+  it("tells the bot to take the computer their words name, with no magic phrase", () => {
+    expect(AUTO_COMPUTER_RULES).toContain("sur mon Mac");
+    expect(AUTO_COMPUTER_RULES).toContain("pass its name as computer");
+    expect(AUTO_COMPUTER_RULES).toContain("never claim a switch you did not make");
   });
 });

@@ -39,6 +39,8 @@ function baseDeps(over: Partial<InternalEnvironmentsDeps> = {}): InternalEnviron
     computerSelection: () => ({ generation: "g1", mounted: "cloud", selected: undefined, previousSurface: undefined }),
     selectionStillCurrent: () => true,
     setComputerSelected: (_threadId, _botId, _surface) => undefined,
+    turnComputers: () => [],
+    setTurnWorkplaceDevice: () => undefined,
     autoVmClaim: () => undefined,
     selectableComputers: async () => [{ surface: "cloud" as const, label: "Cloud", available: true, ready: true, canStart: true, canCreate: false }],
     computerPreviewSurface: async () => "cloud",
@@ -416,6 +418,143 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(third.isError).toBe(true);
     expect(third.content[0]?.text).toContain("You already moved 2 times");
     expect(auto.selected).toBe("cloud");
+  });
+
+  // M-20261129-036: the person's own words name one of *their* computers, and
+  // the turn must work on that machine, not on whichever one connected last.
+  it("workplace/mcp moves the turn onto the computer their words named", async () => {
+    let auto: Record<string, unknown> = {
+      auto: true, selected: "cloud", routine: false, sandboxConfigured: true, desktopMounted: true, browserAvailable: true,
+      computers: [
+        { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" },
+        { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: false, access: "always" },
+      ],
+    };
+    const routed: string[] = [];
+    const audited: unknown[] = [];
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      isPerspicax: () => true,
+      turnWorkplace: () => ({ generation: "g1", decision: { principal: "pr_a" }, auto }) as never,
+      setTurnWorkplaceAuto: (_thread: string, next: unknown) => { auto = next as Record<string, unknown>; },
+      setTurnWorkplaceDevice: (_thread: string, key: string) => { routed.push(key); },
+      desktopConnected: () => true,
+      appendAdminAction: (row: unknown) => { audited.push(row); },
+    } as never));
+    const ask = async (args: Record<string, unknown>) => {
+      const { sent } = await call(route, { path: "/api/internal/workplace/mcp", body: { method: "tools/call", params: { name: "computer_select", arguments: args } } });
+      return (sent[0]!.body as { result: { isError?: boolean; content: Array<{ text: string }> } }).result;
+    };
+    const moved = await ask({ computer: "mon Mac", reason: "ses notes" });
+    expect(moved.isError).toBeUndefined();
+    expect(moved.content[0]?.text).toContain("Mac mini d'Ada");
+    expect(auto).toMatchObject({ selected: "this_computer", device: "mac-mini-dada", switches: 1 });
+    expect(routed).toEqual(["mac-mini-dada"]);
+    // the audit says which machine, in words the person can read
+    expect(JSON.stringify(audited)).toContain("Mac mini d'Ada");
+    // a name that is not one of theirs changes nothing and says what is real
+    const wrong = await ask({ computer: "le serveur de la salle" });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.content[0]?.text).toContain("PC de Nimbus");
+    expect(routed).toEqual(["mac-mini-dada"]);
+    // the computer they named that sleeps is said as offline, and stays theirs
+    const asleep = await ask({ computer: "le PC de Nimbus" });
+    expect(asleep.isError).toBeUndefined();
+    expect(asleep.content[0]?.text).toMatch(/not connected right now/);
+    expect(auto).toMatchObject({ selected: "this_computer", device: "pc-de-nimbus", switches: 1 });
+    expect(routed).toEqual(["mac-mini-dada", "pc-de-nimbus"]);
+  });
+
+  it("computer/select names their computers and routes the turn to one of them", async () => {
+    const computers = [
+      { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const },
+      { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "always" as const },
+    ];
+    const routed: string[] = [];
+    const audited: unknown[] = [];
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      turnComputers: () => computers,
+      setTurnWorkplaceDevice: (_thread: string, key: string) => { routed.push(key); },
+      appendAdminAction: (row: unknown) => { audited.push(row); },
+    } as never));
+    const get = await call(route, { path: "/api/internal/computer/select", method: "GET" });
+    expect(get.sent[0]?.body).toMatchObject({ computers: [{ key: "mac-mini-dada", online: true }, { key: "pc-de-nimbus", online: true }] });
+    const picked = await call(route, { path: "/api/internal/computer/select", method: "POST", body: { computer: "mon Mac" } });
+    expect(picked.sent[0]?.body).toMatchObject({ status: "ready", computer: "Mac mini d'Ada" });
+    expect(routed).toEqual(["mac-mini-dada"]);
+    // the machine lands in the activity log, as computer_select keeps it
+    expect(audited).toHaveLength(1);
+    expect(audited[0]).toMatchObject({ category: "computer", action: "computer.switch", after: { machine: "Mac mini d'Ada", by: "bot" } });
+    const unclear = await call(route, { path: "/api/internal/computer/select", method: "POST", body: { computer: "la machine grise" } });
+    expect(unclear.sent[0]!.status).toBe(409);
+    expect((unclear.sent[0]!.body as { error: string }).error).toContain("PC de Nimbus");
+    expect(routed).toEqual(["mac-mini-dada"]);
+  });
+
+  // D-20261129-008: one list of the machines this bot may work on. A computer
+  // a bot runs on (a host) is named with the same words as their own installs.
+  it("computer/select names a computer a bot runs on, from the same list", async () => {
+    let chosen = "";
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      turnComputers: () => [{ key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const }],
+      selectableHosts: async () => [{ name: "Studio server", os: "linux", online: true, shellOnly: false, access: "always", current: false }],
+      selectHost: async (_botId: string, _threadId: string, name: string) => {
+        chosen = name;
+        return { ok: true as const, name: "Studio server", asked: false };
+      },
+    } as never));
+    const picked = await call(route, { path: "/api/internal/computer/select", method: "POST", body: { computer: "le studio server" } });
+    expect(picked.sent[0]?.body).toMatchObject({ status: "ready", host: "Studio server" });
+    expect(chosen).toBe("Studio server");
+    // two machines answer the same words: it asks, it never guesses
+    const twoHosts = createInternalEnvironmentsRoutes(baseDeps({
+      turnComputers: () => [{ key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const }],
+      selectableHosts: async () => [
+        { name: "Studio server", os: "linux", online: true, shellOnly: false, access: "always", current: false },
+        { name: "Studio laptop", os: "windows", online: true, shellOnly: false, access: "always", current: false },
+      ],
+    } as never));
+    const ambiguous = await call(twoHosts, { path: "/api/internal/computer/select", method: "POST", body: { computer: "sur le studio" } });
+    expect(ambiguous.sent[0]!.status).toBe(409);
+    expect((ambiguous.sent[0]!.body as { error: string }).error).toContain("more than one");
+    expect(chosen).toBe("Studio server");
+  });
+
+  // 2026-11-30, review of the named-computer lot: their computers are read
+  // again every time a tool asks, so one woken while the turn runs is not kept
+  // refused as not connected until the turn ends.
+  it("workplace/mcp stops refusing a computer that woke up during the turn", async () => {
+    let auto: Record<string, unknown> = {
+      auto: true, selected: "cloud", device: "pc-de-nimbus", routine: false, sandboxConfigured: true,
+      desktopMounted: true, browserAvailable: true,
+      // the rows the turn read when it started: that PC was asleep
+      computers: [
+        { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: false, access: "always" },
+        { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" },
+      ],
+    };
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      isPerspicax: () => true,
+      turnWorkplace: () => ({ generation: "g1", decision: { principal: "pr_a" }, auto }) as never,
+      setTurnWorkplaceAuto: (_thread: string, next: unknown) => { auto = next as Record<string, unknown>; },
+      desktopConnected: () => true,
+      // the bridge, now: it is back
+      turnComputers: () => [
+        { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "always" as const },
+        { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const },
+      ],
+    } as never));
+    const ask = async (args: Record<string, unknown>) => {
+      const { sent } = await call(route, { path: "/api/internal/workplace/mcp", body: { method: "tools/call", params: { name: "computer_select", arguments: args } } });
+      return (sent[0]!.body as { result: { isError?: boolean; content: Array<{ text: string }> } }).result;
+    };
+    const moved = await ask({ target: "this_computer", reason: "son PC" });
+    expect(moved.isError).toBeUndefined();
+    expect(moved.content[0]?.text).not.toContain("not connected right now");
+    const named = await ask({ computer: "le PC de Nimbus" });
+    expect(named.isError).toBeUndefined();
+    expect(named.content[0]?.text).toContain("runs on PC de Nimbus");
+    expect(named.content[0]?.text).not.toContain("not connected right now");
+    expect(auto).toMatchObject({ selected: "this_computer", device: "pc-de-nimbus" });
   });
 
   it("computer/mcp 403 when turn has no cloud computer", async () => {

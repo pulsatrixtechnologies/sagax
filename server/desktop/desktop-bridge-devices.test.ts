@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { DesktopBridges, type DesktopBridgeOperation, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
+import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, type DesktopBridgeOperation, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
 
 const ADA = "pr_11111111-1111-4111-8111-111111111111";
 const BOB = "pr_22222222-2222-4222-8222-222222222222";
@@ -159,5 +159,62 @@ describe("a remembered computer", () => {
     const restarted = new DesktopBridges((session) => (session.startsWith("ada") ? ADA : null), () => 9_000_000, undefined, undefined, file);
     restarted.remove(ADA, "mac mini");
     expect(restarted.devices(ADA).map((device) => device.name)).toEqual(["Work MacBook"]);
+  });
+});
+
+// M-20261129-036: a turn that named one of the person's computers works on
+// that machine. The bridge could already route to a desktop id; what was
+// missing was that anything ever named one.
+describe("the computer a turn named by name", () => {
+  it("gives the turn that desktop, not the one that connected last", async () => {
+    const { bridges, mac, mini } = setup();
+    // "Mac mini" connected last, so it is the one an unnamed turn would get
+    expect(bridges.current(ADA)?.id).toBe(mini.id);
+    expect(bridges.deviceIdFor(ADA, "work macbook")).toBe(mac.id);
+    expect(bridges.deviceIdFor(ADA, "Mac mini")).toBe(mini.id);
+    const answer = bridges.request(ADA, shell, () => true, undefined, bridges.deviceIdFor(ADA, "Work MacBook"));
+    expect(await bridges.poll(mini.id, "ada-2", secret, 10)).toBeNull();
+    const job = await bridges.poll(mac.id, "ada-1", secret, 10);
+    expect(job?.operation).toEqual(shell);
+    bridges.complete(mac.id, "ada-1", secret, job!.id, { stdout: "hi" });
+    await expect(answer).resolves.toEqual({ stdout: "hi" });
+  });
+
+  it("answers that the computer they named is asleep, and runs nothing", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "sagax-devices-")); folders.push(folder);
+    const { bridges } = setup(join(folder, "devices.json"));
+    bridges.closeSession("ada-2");
+    expect(bridges.devices(ADA).find((device) => device.name === "Mac mini")?.online).toBe(false);
+    const routed = bridges.deviceIdFor(ADA, "Mac mini");
+    expect(routed).toBe(DESKTOP_DEVICE_OFFLINE);
+    await expect(bridges.request(ADA, shell, () => true, undefined, routed))
+      .rejects.toMatchObject({ code: "not_connected", message: expect.stringMatching(/not connected right now/) });
+    // their other computer is up and idle: nothing ran there instead
+    const idle = bridges.status(ADA).find((desktop) => desktop.name === "Work MacBook");
+    expect(idle?.online).toBe(true);
+    expect(idle?.busy).toBe(false);
+  });
+
+  it("keeps the usual desktop for a computer they dropped from their list, and for no name at all", () => {
+    const { bridges, mini } = setup();
+    expect(bridges.deviceIdFor(ADA, "un poste quelle na jamais eu")).toBeUndefined();
+    expect(bridges.deviceIdFor(ADA, undefined)).toBeUndefined();
+    expect(bridges.deviceIdFor(null, "mac mini")).toBeUndefined();
+    // a computer of hers by name, never one of Bob's, even when it is the
+    // only one his bots would otherwise reach
+    expect(bridges.deviceIdFor(BOB, "mac mini")).toBeUndefined();
+    expect(mini.id).toBeTruthy();
+  });
+
+  it("refuses a computer closed to bots by name, and still routes one set to Ask", async () => {
+    const { bridges, mini } = setup();
+    bridges.setAccess(ADA, "mac mini", "never");
+    const answer = bridges.request(ADA, shell, () => true, undefined, bridges.deviceIdFor(ADA, "Mac mini"));
+    await expect(answer).rejects.toMatchObject({ code: "access_never" });
+    bridges.setAccess(ADA, "mac mini", "always");
+    const routed = bridges.request(ADA, shell, () => true, undefined, bridges.deviceIdFor(ADA, "Mac mini"));
+    const job = await bridges.poll(mini.id, "ada-2", secret, 10);
+    bridges.complete(mini.id, "ada-2", secret, job!.id, { stdout: "hi" });
+    await expect(routed).resolves.toEqual({ stdout: "hi" });
   });
 });

@@ -264,12 +264,14 @@ export const SELECT_COMPUTER_REFUSAL_HINT = "If a computer_select tool is listed
 export const DEF_SELECT_COMPUTER = {
     name: "select_computer",
     description:
-      "Choose where this conversation does computer work. No arguments: list the choices, the current place, and hosts (the person's hosts you may use; host picks one, then use host_computer). For computer work, select the requested place, or auto for a suitable configured computer, without sending the user to menus. Sagax reuses a computer or provisions one when needed; not for ordinary chat or just to inspect. A pending result means end this turn at once: Sagax switches the selector and resumes the request with that computer's tools. Do not use the old tools, repeat the task, or claim it is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
+      "Choose where this conversation does computer work, and on which of their computers (computer: their words such as \"mon Mac\"). No arguments: list the choices, the current place, their computers, and hosts (the person's hosts you may use; host picks one, then use host_computer). For computer work, select the requested place, or auto for a suitable configured computer, without sending the user to menus. Sagax reuses a computer or provisions one when needed; not for ordinary chat or just to inspect. A pending result means end this turn at once: Sagax switches the selector and resumes the request with that computer's tools. Do not use the old tools, repeat the task, or claim it is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       surface: { type: "string", enum: ["auto", "cloud", "vm", "local", "browser"],
         description: "auto = suitable configured computer, cloud = the bot's cloud computer or self-hosted VPS, vm = isolated Local VM, local = user's own desktop, browser = built-in browser. Omit to list." },
       host: { type: "string", maxLength: 200,
         description: "A name from hosts." },
+      computer: { type: "string", maxLength: 200,
+        description: "Which of their computers, by name or in their words (\"mon Mac\"); hosts are named the same way. Not a surface; pass it alone." },
     } },
   };
 
@@ -866,12 +868,19 @@ async function callCoreMessagingTool(name: string, args: Json, context: ToolCall
         return { text: err instanceof Error ? err.message : String(err), isError: true };
       }
     }
+    if (args.computer !== undefined && (typeof args.computer !== "string" || !args.computer.trim())) {
+      return { text: "Pass computer with one of the person's computer names, or their words for one (\"mon Mac\").", isError: true };
+    }
+    if (args.surface !== undefined && args.computer !== undefined) {
+      return { text: "Pass computer alone: it says which of their computers this turn works on, not which place. Choose the place with surface in a separate call.", isError: true };
+    }
     if (args.surface !== undefined && (typeof args.surface !== "string" || !["auto", "cloud", "vm", "local", "browser"].includes(args.surface))) {
       return { text: "Choose auto, cloud, vm, local or browser; omit surface to inspect connected choices.", isError: true };
     }
     try {
-      const result = await api("/api/internal/computer/select", args.surface === undefined ? undefined : {
-        method: "POST", body: JSON.stringify({ surface: args.surface }),
+      const result = await api("/api/internal/computer/select", args.surface === undefined && args.computer === undefined ? undefined : {
+        method: "POST",
+        body: JSON.stringify(args.computer === undefined ? { surface: args.surface } : { computer: String(args.computer).trim() }),
       });
       return { text: JSON.stringify(result) };
     } catch (err) {

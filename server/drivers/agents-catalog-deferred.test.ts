@@ -117,7 +117,12 @@ describe("deferred rare agents tools", () => {
       // before its offset: a narrow query is the cheap way back into a big
       // result. Measured at 35,692 B once its description gave up a third
       // example and its retention sentence.
-      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 35_700 },
+      // 2026-11-29 (M-20261129-036): +282 B so select_computer carries which of a
+      // person's computers the turn works on (computer: their own words, "mon Mac").
+      // A person with several Sagax installs has several computers, and the bot has
+      // to be told the rule where the tool is, not in a magic phrase. Measured at
+      // 35,974 B with the sentence cut to one clause and the property to one line.
+      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_000 },
       { name: "everything", env: EVERYTHING, maxTools: 66, maxBytes: 66_000 },
     ];
     for (const budget of budgets) {

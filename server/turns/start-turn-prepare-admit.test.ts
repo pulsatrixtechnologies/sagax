@@ -9,8 +9,10 @@ import { createTurnState } from "./start-turn-state.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { SendTurnInput } from "../contracts.ts";
 
-describe("routine effort at turn admission and dispatch", () => {
-  function fixture(driverKind = "codex") {
+// One turn, admitted and dispatched, against a host that does nothing else.
+// `over` replaces the answers of one turn: the server it stands for, and what
+// its turn is told about the person's computers.
+function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
     const selection = { instanceId: "engine", model: "chat-model", effort: "high" as const };
     const bot = { id: "bot", name: "Runner", modelSelection: selection as typeof selection & { fast?: { instanceId: string; model: string } }, contextWindow: undefined as number | undefined };
     const sendTurn = vi.fn(async (_input: SendTurnInput) => ({}));
@@ -50,10 +52,12 @@ describe("routine effort at turn admission and dispatch", () => {
       managedPolicy: { restrictsMcp: () => false }, connectorPlanForTurn,
       // #4417: the size in force, as the server resolves it (shared/context-size.ts)
       turnContextWindow: (turnBot: typeof bot) => turnBot.contextWindow,
+      ...over,
     };
     const host = new Proxy(values, { get: (target, key: string) => target[key] ?? noOp }) as unknown as StartTurnHost;
-    async function turn() {
-      const state = createTurnState({ botId: bot.id, text: "Do the task", opts: { cardContinuation: true }, startTurn: async () => {} });
+    async function turn(init: { text?: string; opts?: Record<string, unknown> } = {}) {
+      const text = init.text ?? "Do the task";
+      const state = createTurnState({ botId: bot.id, text, opts: init.opts ?? { cardContinuation: true }, startTurn: async () => {} });
       Object.assign(state, { bot, instance, threadId: "thread", answer: {}, plan: {}, activeMessages: [], transcript: [], tagged: [], contextOrder: [],
         integrations: {}, dispatchContext: { turnText: "Do the task", handoff: {} }, prompt: { text: "", stable: "", volatile: "" } });
       state.connectorPlan = connectorPlanForTurn(bot, instance, { origin: "owner-routine" }, "thread");
@@ -69,8 +73,9 @@ describe("routine effort at turn admission and dispatch", () => {
       setRoutineSubagent: (value: string | null) => { routineSubagent = value; },
       takeover: () => { takenOver = true; },
     };
-  }
+}
 
+describe("routine effort at turn admission and dispatch", () => {
   // #4417: the bot's context size reaches its next turn, and only when set
   it("sends the bot's context size with the turn, and nothing without one", async () => {
     const f = fixture("claudeAgent");
@@ -120,5 +125,83 @@ describe("routine effort at turn admission and dispatch", () => {
     };
     const chat = await f.turn();
     expect(chat).toMatchObject({ model: "chat-model", subagentModel: "sonnet-workers" });
+  });
+});
+
+// M-20261129-036: the person's own words name one of *their* computers, and the
+// turn works on that machine for the rest of the turn. Only their own line may
+// do it: another bot's sentence, a peer's ask, a card continuation, a
+// coordination line or a send a bot wrote names nothing.
+describe("the computer the person's own line names", () => {
+  const rows = [
+    { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, kind: "computer", access: null },
+    { key: "portable-dada", name: "Portable d'Ada", platform: "macos", online: false, kind: "computer", access: null },
+  ];
+  function places(over: Record<string, unknown> = {}) {
+    const seeded: unknown[][] = [];
+    const f = fixture("claudeAgent", {
+      IDENTITY: { kind: "perspicax" },
+      // The person's device rows, as the bridge reports them.
+      desktopBridges: { devices: () => rows, connected: () => true, current: () => null },
+      sandboxPrincipalForTurn: () => "ada",
+      orgSpeakerPrincipal: () => "ada",
+      routineLineage: () => false,
+      resolveTurnSpeaker: () => ({ origin: "owner" }),
+      turnWorksOn: () => ({ auto: true }),
+      autoWorkspaceWanted: () => null,
+      autoStartTarget: () => null,
+      decideWorkplace: () => ({ principal: "ada", target: "user-sandbox", reason: "sandbox" }),
+      // The seam: what the turn is told about their computers, and the machine
+      // their words named (the last argument).
+      autoComputerStateFor: (...args: unknown[]) => {
+        seeded.push(args);
+        return { auto: true, routine: false, sandboxConfigured: true, desktopMounted: true, browserAvailable: true };
+      },
+      // A person's own line reaches places a card continuation never reaches;
+      // these are the same answers the server gives an ordinary message.
+      store: {
+        activePath: () => [],
+        appendMessage: (_threadId: string, message: Record<string, unknown>) => ({ id: "m1", at: Date.now(), role: "user", kind: "text", ...message }),
+        isConfidentialThread: () => false,
+        taskByThread: () => undefined,
+        titleTaskFromFirstMessage: () => undefined,
+      },
+      desktopLocalModels: { assertAvailable: () => undefined },
+      typedCommandForTurn: async () => ({ kind: "none" as const }),
+      bundledKnowledgeIndex: async () => null,
+      isSmallTalk: () => false,
+      listeningSoFarFor: (_threadId: string, _person: unknown, text: string) => text,
+      officeTurnText: (text: string) => ({ text, images: [] }),
+      turnClockEnabled: () => false,
+      principals: { byId: () => null },
+      ...over,
+    });
+    return { f, seeded };
+  }
+
+  it("seeds the machine their own words named, and lists their computers", async () => {
+    const { f, seeded } = places();
+    await f.turn({ text: "ouvre mes notes sur mon Mac", opts: {} });
+    const args = seeded.at(-1)!;
+    expect((args[5] as { key: string }[]).map((entry) => entry.key)).toEqual(["mac-mini-dada", "portable-dada"]);
+    expect(args[6]).toBe("mac-mini-dada");
+  });
+
+  it("names nothing when the words come from another bot's ask", async () => {
+    const { f, seeded } = places();
+    await f.turn({ text: "ouvre mes notes sur mon Mac", opts: { peerAsk: { from: "bot:neighbour" } } });
+    const args = seeded.at(-1)!;
+    // their computers still ride on the turn: only the pin is refused
+    expect((args[5] as { key: string }[]).length).toBe(2);
+    expect(args[6]).toBeUndefined();
+  });
+
+  it("names nothing on a card continuation or a send a bot wrote", async () => {
+    const card = places();
+    await card.f.turn({ text: "ouvre mes notes sur mon Mac", opts: { cardContinuation: true } });
+    expect(card.seeded.at(-1)![6]).toBeUndefined();
+    const act = places({ isBotActSend: () => true });
+    await act.f.turn({ text: "ouvre mes notes sur mon Mac", opts: { sendId: "act-0123456789abcdef" } });
+    expect(act.seeded.at(-1)![6]).toBeUndefined();
   });
 });

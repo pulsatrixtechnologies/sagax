@@ -214,6 +214,11 @@ const ONLINE_MS = 40_000;
 const MAX_QUEUED = 8;
 const POLL_MS = 20_000;
 
+/** Passed to `request` as the desktop id for a computer the person named that
+ * is not connected: no live registration can match it, so the request answers
+ * "that computer is not connected" instead of using another of theirs. */
+export const DESKTOP_DEVICE_OFFLINE = "device-not-connected";
+
 export const DESKTOP_BRIDGE_MESSAGES = {
   offline: "Your computer is not connected right now. Open the Sagax desktop app, signed in to this server, then try again. Nothing ran.",
   busy: "Your computer is busy with other bot actions. Wait for them to finish.",
@@ -463,6 +468,19 @@ export class DesktopBridges {
   }
 
   connected(person: string | null): boolean { return this.current(person) !== null; }
+
+  /** The desktop a turn works on when it picked one of the person's computers
+   * by name (M-20261129-036): their live desktop id for that computer. No
+   * `key`, or a computer they dropped from their list: their usual desktop, as
+   * before. A computer they named that is not connected gives the offline
+   * token, so `request` answers "that computer is not connected" rather than
+   * running the work on another of theirs: "on my Mac" means that Mac. */
+  deviceIdFor(person: string | null, key: string | null | undefined): string | undefined {
+    if (!key) return undefined;
+    const device = this.devices(person).find((entry) => entry.key === hostKey(key));
+    if (!device) return undefined;
+    return device.online && device.desktopId ? device.desktopId : DESKTOP_DEVICE_OFFLINE;
+  }
 
   /** What a person sees about their own desktops. No secret, no session. */
   status(person: string | null): DesktopBridgeStatus[] {

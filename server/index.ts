@@ -1509,6 +1509,7 @@ import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
 import { TypingPrewakeThrottle } from "./sandbox/sandbox-typing-prewake.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart, type FixedWorksOn } from "./computer/auto-computer.ts";
+import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
 import { attachDesktopTerminal, attachDesktopTunnel, createBridgeAudit, createDesktopBridgeRoutes } from "./desktop/desktop-bridge-routes.ts";
@@ -9147,6 +9148,13 @@ type TurnWorkplace = {
   /** #4449: the person whose own Mac apps (`messages`) Sagax mounted for
    * this turn through their desktop app: their card, never an admin's. */
   messagesPrincipal?: string;
+  /** The person's own computers, live or remembered (M-20261129-036): what
+   * computer_select can name, one row per computer of theirs. */
+  computers?: TurnComputer[];
+  /** Which of those computers this turn's work on their machine runs on, by
+   * device key. Absent: whichever of theirs is connected, as before. Every
+   * desktop call of the turn routes through it (desktopBridgesRequest). */
+  device?: string;
 };
 const turnWorkplaces = new Map<string, TurnWorkplace>();
 /** #4449: the plugin MCP servers mounted for the person of a thread's
@@ -25414,7 +25422,30 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     connectorFilePlaces: (capability) => personPlaces.placesForTurn(capability),
     desktopConnected: (person) => desktopBridges.connected(person),
     handleDesktopBridgeMcp,
-    desktopBridgesRequest: (person, operation, active, onProgress, context) => desktopBridges.request(person, operation, active, onProgress, undefined, context),
+    // A turn that named one of the person's computers works on that one and
+    // never on another of theirs (M-20261129-036): their device rows decide the
+    // desktop, offline included, which then answers "not connected".
+    desktopBridgesRequest: (person, operation, active, onProgress, context) => desktopBridges.request(
+      person, operation, active, onProgress,
+      desktopBridges.deviceIdFor(person, context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined),
+      context,
+    ),
+    // Their computers, read each time a tool asks (2026-11-30, review of the
+    // named-computer lot): one woken while the turn runs is connected again,
+    // instead of staying refused as not connected until the turn ends.
+    turnComputers: (threadId) => {
+      const workplace = turnWorkplaces.get(threadId);
+      if (!workplace) return [];
+      const person = workplace.decision?.principal;
+      const live = person ? turnComputersOf(desktopBridges.devices(person)) : [];
+      return live.length ? live : workplace.computers ?? [];
+    },
+    setTurnWorkplaceDevice: (threadId, key) => {
+      const workplace = turnWorkplaces.get(threadId);
+      if (!workplace) return;
+      workplace.device = key;
+      if (workplace.auto) workplace.auto = { ...workplace.auto, device: key };
+    },
     desktopBridgeMacApps: (person) => desktopBridges.current(person)?.capabilities.macApps === true,
     desktopBridgeMacAppsOn: (person) => desktopBridges.macAppsOn(person),
     desktopBridgeMacAppTools: (person) => desktopBridges.macAppTools(person),

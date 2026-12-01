@@ -27,7 +27,14 @@ import { createControlServer, hostCandidates } from "./control.ts";
 import { createConnectedDeviceTracker } from "./connected-devices.ts";
 import { DeviceRegistry } from "./devices.ts";
 import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
-import { lanAddresses, refreshTailnetName, tailnetName, tailscaleAddress } from "./listener.ts";
+import {
+  acceptsConnection,
+  directRoutes,
+  directRoutesFromEnv,
+  routedAddresses,
+  setDirectRoutes,
+} from "./direct-routes.ts";
+import { refreshTailnetName, tailnetName, tailscaleAddress } from "./listener.ts";
 import {
   advertisableAddresses,
   clampBytes,
@@ -78,6 +85,7 @@ const COMPANION_PORT = num(process.env.SAGAX_COMPANION_PORT, 8810);
 const CONTROL_PORT = num(process.env.SAGAX_CONTROL_PORT, 8811);
 const SERVICE_TYPE = "_openmausbot._tcp";
 let hostedUrl = hostedCompanionUrl(process.env.SAGAX_COMPANION_HOSTED_URL);
+directRoutesFromEnv(process.env);
 const PRIVATE_ORIGIN = companionOriginSocket(process.env.SAGAX_COMPANION_INTERNAL_ORIGIN);
 const SECRET_PUBLIC_KEY = normalizedPhoneSecretPublicKey(
   process.env.SAGAX_PHONE_SECRET_PUBLIC_KEY ?? "",
@@ -180,10 +188,23 @@ const proxy = createProxyHandler({
     connected: connectedDevices.open,
   });
 const companion = createServer(proxy);
+const directSockets = new Set<import("node:net").Socket>();
+companion.on("connection", (socket) => {
+  if (!acceptsConnection(socket.localAddress, socket.remoteAddress)) return void socket.destroy();
+  directSockets.add(socket);
+  socket.once("close", () => directSockets.delete(socket));
+});
 // `createServer(proxy)` handles ordinary HTTP only. noVNC switches its
 // connection to WebSocket, so every server exposing this proxy must also
 // forward Node's separate `upgrade` event to the viewer relay.
 companion.on("upgrade", proxy.upgrade);
+
+/** Drop connections on a way in just turned off. */
+function syncDirectConnections(): void {
+  for (const socket of directSockets) {
+    if (!acceptsConnection(socket.localAddress, socket.remoteAddress)) socket.destroy();
+  }
+}
 // Large JSON replies go gzipped on this listener only (port of OpenMausBot #3009).
 const managedOrigin = PRIVATE_ORIGIN ? createServer(gzipTunnelReplies(proxy)) : null;
 managedOrigin?.on("upgrade", proxy.upgrade);
@@ -223,6 +244,12 @@ const control = createControlServer({
   disconnectDevice,
   revoked: deviceRevoked,
   refreshTailscale: () => refreshTailnetName(),
+  setDirectRoutes: (body) => {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+    setDirectRoutes(body as { wifi?: unknown; tailscale?: unknown; tailnetName?: unknown });
+    syncDirectConnections();
+    return true;
+  },
 });
 
 /** Bind a server, turning a bind failure into a sentence rather than a stack
@@ -296,11 +323,9 @@ async function main(): Promise<void> {
   // re-advertising under a new name later would show the phone two computers.
   await refreshMachineName();
 
-  // Asking Tailscale costs a subprocess, so it happens once, here, rather
-  // than per request. Silent on every failure: not installed, not logged in,
-  // not running all just mean "no name", and the address still works.
-  const tailscaleTried: string[] = [];
-  await refreshTailnetName((cli, outcome) => tailscaleTried.push(`  ${cli} — ${outcome}`)).catch(() => {});
+  // Never run Tailscale at start: the desktop app asks Tailscale only when the
+  // person turns that way in on, and passes the MagicDNS name through env or
+  // PUT /routes. A sidecar standing alone serves Same Wi-Fi (directRoutesFromEnv).
 
   // Discovery failing is not an error anyone has to fix — port 5353 taken by
   // another responder, multicast off, a guest network that isolates its
@@ -311,21 +336,27 @@ async function main(): Promise<void> {
   // before wifi associates has no addresses yet, and addresses change under
   // a running sidecar. The first check advertises (or says why not), and the
   // interval re-advertises on every change after that.
-  await watcher.check();
-  watcher.start();
+  if (directRoutes().wifi) {
+    await watcher.check();
+    watcher.start();
+  }
 
-  const addresses = lanAddresses();
+  const addresses = routedAddresses();
   const tailscale = tailscaleAddress(addresses);
   const reach = tailnetName() ?? tailscale ?? addresses[0];
-  console.log(`companion  http://0.0.0.0:${COMPANION_PORT}  →  harness 127.0.0.1:${HARNESS_PORT}`);
+  const routesOn = [
+    directRoutes().wifi ? "wifi" : null,
+    directRoutes().tailscale ? "tailscale" : null,
+  ].filter(Boolean);
+  if (routesOn.length) {
+    console.log(`companion  http://0.0.0.0:${COMPANION_PORT}  →  harness 127.0.0.1:${HARNESS_PORT}  (${routesOn.join(", ")})`);
+  } else {
+    console.log(`companion  no direct way in is on  →  harness 127.0.0.1:${HARNESS_PORT}`);
+  }
   if (!parentPort) console.log(`pair here  http://127.0.0.1:${CONTROL_PORT}/#token=${controlToken}`);
   if (reach) console.log(`on your phone, enter  ${reach}:${COMPANION_PORT}`);
-  if (tailscale && !tailnetName()) {
-    // Do not tell someone to turn on MagicDNS when they may well have it on
-    // already — say what was actually tried, so the difference between "off"
-    // and "we could not find the CLI" is visible instead of guessed at.
-    console.log("no MagicDNS name found. Tailscale CLI attempts:");
-    for (const line of tailscaleTried) console.log(line);
+  if (directRoutes().tailscale && tailscale && !tailnetName()) {
+    console.log("Tailscale is on but no MagicDNS name was set; the desktop app learns it when you turn Tailscale on.");
   }
 }
 

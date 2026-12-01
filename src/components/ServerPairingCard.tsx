@@ -18,6 +18,8 @@ export interface PairingOffer {
   expiresAt: number;
   url: string | null;
   hint: string | null;
+  /** False when this server has no phone key, so a paired phone cannot enter secrets here. Absent on older servers. */
+  phoneSecrets?: boolean;
 }
 
 export interface PairedDevice {
@@ -40,6 +42,11 @@ export function canPairDevices(state: SessionState | null): boolean {
  * owner, and the unauthenticated case never reaches Settings. */
 export function pairingBlockedReason(state: SessionState | null): "chat-only" | null {
   return state?.kind === "session" && !state.scopes.includes("admin") ? "chat-only" : null;
+}
+
+/** The line a pairing code shows when the phone will not be able to enter secrets on this server. */
+export function phoneSecretNote(offer: Pick<PairingOffer, "phoneSecrets">): string | null {
+  return offer.phoneSecrets === false ? t("remote.serverPairing.noPhoneSecrets") : null;
 }
 
 /** The devices the card lists: on an OMB Cloud home only the owner's own,
@@ -164,6 +171,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   }
   const expired = offer ? offer.expiresAt <= now : false;
   const listed = shownDevices(devices, cloudHome);
+  const secretNote = offer ? phoneSecretNote(offer) : null;
 
   async function create() {
     setBusy(true);
@@ -238,6 +246,9 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
                 ) : (
                   <p className="mt-3 text-[12.5px] text-ink-secondary">{offer.hint ?? t("remote.serverPairing.noLink")}</p>
                 )}
+                {secretNote ? (
+                  <p data-pair-no-phone-secrets="" className="mt-3 text-[12.5px] text-ink-secondary">{secretNote}</p>
+                ) : null}
               </div>
             </div>
           )}

@@ -71,6 +71,8 @@ let routinesAnswer: unknown = null;
 let routinesListings = 0;
 /** The messages the page sent to a bot (#4098: New outcome). */
 const sentMessages: Array<{ path: string; body: Record<string, unknown> }> = [];
+/** Cancel-run POSTs from the Outcomes needs-you card (#4897). */
+const cancelledRuns: string[] = [];
 
 const { StoreProvider, useStore } = await import("@/state/store");
 const { PersonaEditorModal } = await import("../persona/PersonaEditorModal");
@@ -126,6 +128,10 @@ beforeAll(async () => {
       sentMessages.push({ path: url.pathname, body: JSON.parse(String(init.body)) });
       return Promise.resolve(json({ ok: true }, 202));
     }
+    if (init?.method === "POST" && /^\/api\/routine-runs\/[^/]+\/cancel$/.test(url.pathname)) {
+      cancelledRuns.push(url.pathname);
+      return Promise.resolve(json({ run: { id: "run-w", status: "cancelled" } }));
+    }
     if (slackAnswer && url.pathname.endsWith("/slack-management")) return Promise.resolve(json(slackAnswer));
     if (grantsAnswer && url.pathname.endsWith("/grants")) return Promise.resolve(json(grantsAnswer));
     if (capabilitiesAnswer && url.pathname.endsWith("/capabilities")) return Promise.resolve(json(capabilitiesAnswer));
@@ -153,6 +159,7 @@ afterEach(() => {
   viewerAnswer = null;
   routinesAnswer = null;
   sentMessages.length = 0;
+  cancelledRuns.length = 0;
 });
 
 async function mount(locale: "en" | "fr", org = true, look?: MascotLook) {
@@ -1666,6 +1673,11 @@ describe("the Outcomes tab (#4098, first lot: read from the routines that exist)
     const card = again.querySelector<HTMLElement>(cardSelector)!;
     expect(card.textContent).toContain("Which source should replace the one that closed?");
     expect(card.querySelector("[data-outcome-needs]")!.textContent).toBe("Needs you");
+    // a waiting run can be cancelled beside Reply when its question was settled elsewhere
+    expect(card.querySelector("[data-outcome-cancel-run]")!.textContent).toBe(t("routineRun.stop"));
+    await click(card.querySelector<HTMLElement>("[data-outcome-cancel-run]"), "Stop");
+    await until(() => cancelledRuns.includes("/api/routine-runs/run-w/cancel"));
+    expect(cancelledRuns).toContain("/api/routine-runs/run-w/cancel");
     // nothing is answered here: Reply in chat leaves the page for the run in the chat
     await click(card.querySelector<HTMLElement>("[data-outcome-reply]"), "Reply in chat");
     expect(latest.personaEditor).toBeNull();

@@ -4,6 +4,8 @@
 // Answers only behind the per-turn capability the internal block of
 // server/index.ts checks first. Capability gate and refusal checks stay there.
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import {
   CREDENTIAL_TARGETS,
   CUSTOM_SECRET_TARGET,
@@ -594,13 +596,14 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         return json(res, 409, { error: "this turn has not started yet or already ended" });
       }
       const saved = deps.saveAudio(Buffer.from(spoken.bytes), spoken.mime);
+      if (!existsSync(saved.path)) throw new Error("the voice note's audio file was not saved");
       deps.pushTurnAttachment(capability.threadId, turnId, {
         kind: "audio",
         path: saved.path,
         mime: saved.mime,
         text,
       });
-      return json(res, 201, { attached: true });
+      return json(res, 201, { attached: true, file: basename(saved.path) });
     }
 
     // Slice 5: a Perspicax MCP frame from the stdio bridge of this turn

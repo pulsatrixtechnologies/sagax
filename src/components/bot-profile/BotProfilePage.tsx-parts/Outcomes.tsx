@@ -81,6 +81,8 @@ function RunLine({ line, run, onOpen }: { line: OutcomeRunLine; run: RoutineRun 
 export type OutcomesActions = {
   /** "Reply in chat": the bot's conversation at that run (or the bot's chat). */
   onReply: (need: OutcomeNeed) => void;
+  /** Stops a run that waits on the person, for when its question was settled somewhere else. */
+  onCancelRun?: (runId: string) => void;
   /** A routine line: the routine's page, its runs first. */
   onOpenRoutine: (routine: Routine) => void;
   /** A run line: the run in the main chat area. */
@@ -162,6 +164,9 @@ function OutcomeRow({ outcome, routines, runs, open, onToggle, actions }: {
               <div className="flex min-w-0 items-center gap-2">
                 <span data-outcome-needs="" className="inline-flex min-w-0 flex-1 items-center gap-1 text-[12px] leading-4 text-warning"><Flag size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />{t("botTasks.waiting")}</span>
                 <button type="button" data-outcome-reply="" onClick={() => actions.onReply(need)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>{t("outcomes.replyInChat")}</button>
+                {need.kind === "question" && need.runId && actions.onCancelRun && (
+                  <button type="button" data-outcome-cancel-run="" onClick={() => actions.onCancelRun!(need.runId!)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>{t("routineRun.stop")}</button>
+                )}
               </div>
             </AskCard>
           )}

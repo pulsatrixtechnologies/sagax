@@ -367,7 +367,7 @@ export function boundRows(rows: RunResult["rows"], maxRows: number, maxBytes: nu
     truncated = true;
     return `${cell.slice(0, CELL_CHARS_MAX)}…`;
   }));
-  while (kept.length && JSON.stringify(kept).length > maxBytes) {
+  while (kept.length && Buffer.byteLength(JSON.stringify(kept)) > maxBytes) {
     kept = kept.slice(0, Math.max(0, kept.length - Math.max(1, Math.ceil(kept.length / 10))));
     truncated = true;
   }
@@ -385,7 +385,7 @@ export function boundColumns(columns: DataColumn[], maxBytes: number, columnsMax
   let kept: DataColumn[] = truncated
     ? columns.map(({ name, type }) => ({ name, type }))
     : columns.map((column) => ({ ...column, ...(column.sample ? { sample: trimSample(column.sample) } : {}) }));
-  const size = () => JSON.stringify(kept).length;
+  const size = () => Buffer.byteLength(JSON.stringify(kept));
   if (size() > maxBytes) { kept = kept.map(({ sample: _sample, ...rest }) => rest); truncated = true; }
   if (size() > maxBytes) kept = kept.map(({ min: _min, max: _max, ...rest }) => rest);
   if (size() > maxBytes) kept = kept.map(({ name, type }) => ({ name, type }));

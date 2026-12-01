@@ -201,7 +201,7 @@ describe("bounds", () => {
     const byBytes = boundRows(rows, 10, 500);
     expect(byBytes.truncated).toBe(true);
     expect(byBytes.rows.length).toBeGreaterThan(0);
-    expect(JSON.stringify(byBytes.rows).length).toBeLessThanOrEqual(500);
+    expect(Buffer.byteLength(JSON.stringify(byBytes.rows))).toBeLessThanOrEqual(500);
     const wide = boundRows([[ "y".repeat(5000) ]], 10, 1_000_000);
     expect((wide.rows[0]![0] as string).length).toBe(2001);
   });

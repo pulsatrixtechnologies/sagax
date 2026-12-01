@@ -5827,6 +5827,7 @@
   "remote.serverPairing.seen": "seen {when}",
   "remote.serverPairing.signOut": "Sign out",
   "remote.serverPairing.subtitle": "Create a one-time code, then scan it with the Sagax app or open the link in a browser. Codes work once and expire after five minutes.",
+  "remote.serverPairing.noPhoneSecrets": "This phone can chat and approve here, but secrets must be entered on the web or computer.",
   "remote.serverPairing.thisBrowser": "this browser",
   "remote.serverPairing.title": "Pair a phone or another computer",
   "remote.signInAccess.invalid": "Enter an email address, or @domain for everyone at that domain.",

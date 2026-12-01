@@ -21,6 +21,14 @@ import {
   companionOriginHealth,
   createCompanionOriginEndpoint,
 } from "./companion-origin-gateway.mjs";
+import {
+  anyRouteOn,
+  companionRoutesEnv,
+  defaultCompanionSettings,
+  directRoutesOn,
+  readCompanionSettings,
+  setRoute,
+} from "./companion-settings.mjs";
 
 export { waitCompanionExit };
 
@@ -69,23 +77,32 @@ const entryPoint = (resourcesPath) =>
 
 const settingsFile = () => path.join(app.getPath("userData"), "companion-settings.json");
 
-function companionSettings() {
+function companionSettingsRaw() {
   try {
-    const parsed = JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
-    return { enabled: parsed?.enabled === true, keepAwake: parsed?.keepAwake === true };
+    return JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
   } catch {
-    return { enabled: false, keepAwake: false };
+    return null;
   }
 }
 
-/** Whether the user left the companion on. Anything unreadable is "off" —
+function companionSettings() {
+  return readCompanionSettings(companionSettingsRaw() ?? {});
+}
+
+/** Whether the user left a phone-link way in on. Anything unreadable is "off" —
  * the flag opens a network listener, so it fails closed. */
 export function companionEnabledAtRest() {
-  return companionSettings().enabled;
+  const raw = companionSettingsRaw();
+  if (raw?.version === 2) return anyRouteOn(companionSettings());
+  return raw?.enabled === true;
 }
 
 export function companionKeepAwakeAtRest() {
   return companionSettings().keepAwake;
+}
+
+export function companionDirectRoutesAtRest() {
+  return directRoutesOn(companionSettings());
 }
 
 /** Remember the toggle's position. Written via temp-and-rename so a crash
@@ -110,11 +127,24 @@ function rememberCompanionSettings(patch) {
 
 
 export function rememberCompanionEnabled(enabled) {
-  rememberCompanionSettings({ enabled });
+  // Legacy single switch: turning it on enables Same Wi-Fi; turning it off clears every route.
+  let settings = companionSettings();
+  if (enabled) {
+    if (!anyRouteOn(settings)) settings = setRoute(settings, "wifi", true);
+  } else {
+    settings = defaultCompanionSettings();
+    settings.keepAwake = companionKeepAwakeAtRest();
+  }
+  rememberCompanionSettings(settings);
 }
 
 export function rememberCompanionKeepAwake(keepAwake) {
-  rememberCompanionSettings({ keepAwake });
+  rememberCompanionSettings({ ...companionSettings(), keepAwake });
+}
+
+/** Turn one direct way in on or off and persist it. */
+export function rememberCompanionRoute(route, on, extras = {}) {
+  rememberCompanionSettings(setRoute(companionSettings(), route, on, extras));
 }
 
 /** Ask the sidecar's own control server, which is the same API the standalone
@@ -240,9 +270,17 @@ async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = nu
   controlToken = randomBytes(32).toString("base64url");
   let child;
   try {
+    const routeEnv = companionRoutesEnv(
+      companionEnabledAtRest()
+        ? (companionSettingsRaw()?.version === 2
+          ? companionSettings()
+          : setRoute(defaultCompanionSettings(), "wifi", true))
+        : defaultCompanionSettings(),
+    );
     child = utilityProcess.fork(resolved.entry, [], {
       env: {
         ...childEnvironment,
+        ...routeEnv,
         SAGAX_PORT: String(harnessPort),
         SAGAX_COMPANION_PORT: String(COMPANION_PORT),
         SAGAX_CONTROL_PORT: String(CONTROL_PORT),
@@ -401,28 +439,36 @@ export async function companionState() {
   }
 }
 
-/** Re-read Tailscale without restarting the sidecar or dropping connected
- * phones. Tailscale may be installed, signed in, or enabled after Sagax
- * starts, so startup-only detection makes an otherwise healthy route look
- * permanently unavailable. */
+/** Ask Tailscale's CLI (never the macOS app) and tell the sidecar the name.
+ * Only called when the person turns Tailscale on or presses Check again. */
 export async function companionRefreshTailscale() {
-  if (!proc) return companionState();
+  const { checkTailscale } = await import("./tailscale-check.mjs");
+  let checked;
   try {
-    // The CLI hunt is itself bounded to five seconds. Give the loopback call
-    // enough room to receive that bounded answer instead of aborting first.
-    const state = await control("POST", "/tailscale/refresh", undefined, { timeoutMs: 6_000 });
-    return {
-      enabled: true,
-      keepAwake: companionKeepAwakeAtRest(),
-      ...state,
-    };
+    checked = await checkTailscale();
   } catch {
     const state = await companionState();
-    return {
-      ...state,
-      error: state.error ?? "Tailscale could not be checked.",
-    };
+    return { ...state, error: state.error ?? "Tailscale could not be checked." };
   }
+  const name = checked.state === "ready" ? checked.name : null;
+  rememberCompanionRoute("tailscale", true, { name });
+  if (proc) {
+    try {
+      await control("PUT", "/routes", {
+        wifi: companionDirectRoutesAtRest().wifi,
+        tailscale: true,
+        tailnetName: name,
+      }, { timeoutMs: 6_000 });
+    } catch {
+      /* sidecar may still be coming up; env on next start carries the name */
+    }
+  }
+  const state = await companionState();
+  return {
+    ...state,
+    keepAwake: companionKeepAwakeAtRest(),
+    tailscaleProblem: checked.state === "ready" ? undefined : checked.state,
+  };
 }
 
 /** Open or close a pairing window on the running sidecar. A conditional close

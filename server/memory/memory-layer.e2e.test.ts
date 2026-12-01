@@ -20,10 +20,10 @@ it("recalls, captures, suggests, forgets and tidies a bot's memory", async () =>
   const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   writeFileSync(routes, JSON.stringify({
     [CAPTURE_MARKER]: JSON.stringify([
-      { text: "The person is vegetarian", kind: "preference", aboutUser: true, confidence: 0.9 },
-      { text: "The person has exams this weekend", kind: "fact", until: future, aboutUser: true, confidence: 0.9 },
-      { text: "The account balance is -10", kind: "fact", confidence: 0.9 },
-      { text: "The person loves Irani cafes", kind: "preference", topic: "food", topicAliases: ["restaurants", "cafes"], confidence: 0.9 },
+      { text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 },
+      { text: "The person has exams this weekend", kind: "fact", evidence: "I have exams this weekend", until: future, aboutUser: true, confidence: 0.9 },
+      { text: "The account balance is -10", kind: "fact", evidence: "balance is -10", confidence: 0.9 },
+      { text: "The person loves Irani cafes", kind: "preference", evidence: "I love Irani cafes", topic: "food", topicAliases: ["restaurants", "cafes"], confidence: 0.9 },
     ]),
     [TIDY_MARKER]: '{"pairs": []}',
   }));
@@ -104,13 +104,13 @@ it("recalls, captures, suggests, forgets and tidies a bot's memory", async () =>
 
     // ── write side, on by default; off above ─────────────────────────────
     await api(`/api/bots/${bot.id}/memory/tidy`, "POST", undefined, 409);
-    await turn(bot.id, bot.threadId, "Just so you know, I'm vegetarian and I have exams this weekend.");
+    await turn(bot.id, bot.threadId, "Just so you know, I'm vegetarian and I have exams this weekend. Also the balance is -10 and I love Irani cafes.");
     await new Promise((resolve) => setTimeout(resolve, 2_500));
     expect((await memoryFile(bot.id)).text).not.toContain("The person is vegetarian");
 
     await api("/api/config", "PUT", { memory: { captureQuietMs: 5_000 } });
     await api(`/api/bots/${bot.id}`, "PATCH", { memoryUpkeep: true });
-    await turn(bot.id, bot.threadId, "Just so you know, I'm vegetarian and I have exams this weekend.");
+    await turn(bot.id, bot.threadId, "Just so you know, I'm vegetarian and I have exams this weekend. Also the balance is -10 and I love Irani cafes.");
     // A later invalid field rejects the entire patch: queued capture must
     // survive, since memory upkeep was never actually switched off.
     expect((await memoryFile(bot.id)).text).not.toContain("The person is vegetarian");
@@ -135,12 +135,12 @@ it("recalls, captures, suggests, forgets and tidies a bot's memory", async () =>
     // identity: a later capture of "-10" again adds nothing; "10" is a different fact
     writeFileSync(routes, JSON.stringify({
       [CAPTURE_MARKER]: JSON.stringify([
-        { text: "The account balance is -10", kind: "fact" },
-        { text: "The account balance is 10", kind: "fact" },
+        { text: "The account balance is -10", kind: "fact", evidence: "balance is -10" },
+        { text: "The account balance is 10", kind: "fact", evidence: "balance is 10" },
       ]),
       [TIDY_MARKER]: '{"pairs": []}',
     }));
-    await turn(bot.id, bot.threadId, "The balance changed today.");
+    await turn(bot.id, bot.threadId, "The balance changed today: balance is -10 still listed, but balance is 10 now.");
     await expect.poll(async () => (await memoryFile(bot.id)).text, { timeout: 20_000 }).toContain("The account balance is 10\n");
     expect((await memoryFile(bot.id)).text.match(/The account balance is -10/g)).toHaveLength(1);
 

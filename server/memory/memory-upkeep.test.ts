@@ -10,7 +10,7 @@ import { CaptureBuffer, capturePrompt, newCandidates, parseCandidates, topicFile
 import { mergeTopicText, parseTopicHeader } from "./memory-topics.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, ORGANIZE_MARKER, parseMoves } from "./memory-organize.ts";
 import { flushMemoryJournal, readMemoryJournal, revertMemoryChange } from "./memory-journal.ts";
-import { applyTidy, contradictionBudget, contradictionCandidates, parseContradictions, planTidy } from "./memory-tidy.ts";
+import { applyTidy, contradictionBudget, contradictionCandidates, contradictionPrompt, parseContradictions, planTidy } from "./memory-tidy.ts";
 import { createMemoryUpkeep, MAX_PENDING_THREADS, NO_TEXT_ENGINE, type UpkeepBot, type UpkeepEngine } from "./memory-upkeep.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
 import { aboutMeLine, appendAboutMe, commitLearned, listLearnedFacts, planLearned, removeLearned } from "../profiles/profile-learned.ts";
@@ -166,6 +166,25 @@ describe("tidy plan", () => {
       { a: 2, b: 1, keep: "b" },
     ]);
   });
+
+  it("never supersedes a note outside the contradiction prompt", () => {
+    const text = Array.from({ length: 205 }, (_, index) => `- 2026-09-01 · Project ${index} has its own deadline`).join("\n");
+    const candidates = contradictionCandidates(text, TODAY);
+    const prompt = contradictionPrompt(candidates);
+    expect(candidates).toHaveLength(205);
+    expect(prompt).toContain("[199] (2026-09-01) Project 199");
+    expect(prompt).not.toContain("[200]");
+    const pairs = parseContradictions(JSON.stringify({ pairs: [
+      { a: 0, b: 200, keep: "a" },
+      { a: 204, b: 1, keep: "b" },
+      { a: 2, b: 199, keep: "b" },
+    ] }), candidates.length);
+    expect(pairs).toEqual([{ a: 2, b: 199, keep: "b" }]);
+    const next = applyTidy(text, planTidy(text, TODAY, pairs), TODAY).text;
+    expect(next).toContain("- 2026-09-01 · Project 200 has its own deadline");
+    expect(next).toContain("- 2026-09-01 · Project 204 has its own deadline");
+    expect(next).toContain("~~Project 2 has its own deadline~~");
+  });
 });
 
 describe("About me, learned on its own", () => {
@@ -293,8 +312,8 @@ describe("the upkeep loop", () => {
   it("captures new facts as dated, sourced entries, journaled as upkeep, and adds About me lines", async () => {
     ensureWorkspace(BOT.id);
     answers.push(JSON.stringify([
-      { text: "The person is vegetarian", kind: "preference", aboutUser: true, confidence: 0.9 },
-      { text: "The person has exams this weekend", kind: "fact", until: "2026-09-27", confidence: 0.9 },
+      { text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 },
+      { text: "The person has exams this weekend", kind: "fact", evidence: "I have exams this weekend", until: "2026-09-27", confidence: 0.9 },
     ]));
     const report = await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "I'm vegetarian and I have exams this weekend", bot: "Good luck!" }] });
     expect(report).toMatchObject({ added: 2, topics: 0, aboutMe: 1, known: 0 });
@@ -303,6 +322,20 @@ describe("the upkeep loop", () => {
     await flushMemoryJournal(BOT.id);
     expect(readMemoryJournal(BOT.id, 5)[0]).toMatchObject({ actor: "upkeep", via: "capture", threadId: "t1", path: "MEMORY.md" });
     expect(aboutMeAdded).toEqual(["The person is vegetarian"]);
+  });
+
+  it("refuses a preference or fact without a quote of what the person said", async () => {
+    ensureWorkspace(BOT.id);
+    answers.push(JSON.stringify([
+      { text: "The person has 17 sisters", kind: "fact", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 },
+      { text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 },
+      { text: "The person leaves tomorrow", kind: "fact", evidence: "I leave tomorrow", confidence: 0.9 },
+    ]));
+    const report = await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "I'm vegetarian. I leave tomorrow.", bot: "Noted." }] });
+    expect(report).toMatchObject({ added: 2, aboutMe: 1 });
+    expect(memory()).toContain("The person is vegetarian");
+    expect(memory()).toContain("The person leaves 2026-09-26");
+    expect(memory()).not.toContain("17 sisters");
   });
 
   it("writes nothing for a thread that turned confidential while the model answered (server/threads/confidential-threads.ts)", async () => {
@@ -314,7 +347,7 @@ describe("the upkeep loop", () => {
       capturable: () => !confidential,
       engine: () => ({ generateText: async () => {
         confidential = true;
-        return JSON.stringify([{ text: "The merger target is Kestrel", kind: "fact", confidence: 0.9 }]);
+        return JSON.stringify([{ text: "The merger target is Kestrel", kind: "fact", evidence: "the merger target is Kestrel", confidence: 0.9 }]);
       } }),
     });
     const report = await service.capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "the merger target is Kestrel", bot: "Noted." }] });
@@ -335,8 +368,8 @@ describe("the upkeep loop", () => {
     const old = Array.from({ length: 200 }, (_, i) => `- 2026-08-01 · old fact ${i}`);
     writeMemoryFile(BOT.id, `${old.join("\n")}\n`);
     answers.push(JSON.stringify([
-      { text: "The staging host is kestrel", kind: "fact", confidence: 0.9 },
-      { text: "Deploys go out on Tuesdays", kind: "fact", confidence: 0.9 },
+      { text: "The staging host is kestrel", kind: "fact", evidence: "staging is kestrel", confidence: 0.9 },
+      { text: "Deploys go out on Tuesdays", kind: "fact", evidence: "we deploy Tuesdays", confidence: 0.9 },
     ]));
     const report = await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "staging is kestrel; we deploy Tuesdays", bot: "Noted." }] });
     expect(report).toMatchObject({ added: 2 });
@@ -353,7 +386,7 @@ describe("the upkeep loop", () => {
   it("forgets a deleted bot: its waiting turns and its status go (port de OpenMausBot #2856)", async () => {
     ensureWorkspace(BOT.id);
     const loop = upkeep();
-    answers.push(JSON.stringify([{ text: "The person is vegetarian", kind: "preference", aboutUser: false, confidence: 0.9 }]));
+    answers.push(JSON.stringify([{ text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: false, confidence: 0.9 }]));
     await loop.capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "I'm vegetarian", bot: "Noted" }] });
     expect(loop.status(BOT.id).lastCapture).toBeDefined();
     loop.noteTurn(BOT.id, "t2", { person: "I moved to Lyon", bot: "Nice" });
@@ -367,7 +400,7 @@ describe("the upkeep loop", () => {
   it("adds to About me a fact the notebook already holds, without appending it again", async () => {
     ensureWorkspace(BOT.id);
     writeMemoryFile(BOT.id, "- 2026-09-25 · The user's company is called Northwind Studio.\n");
-    answers.push(JSON.stringify([{ text: "The user's company is Northwind Studio", kind: "fact", aboutUser: true, noted: true }]));
+    answers.push(JSON.stringify([{ text: "The user's company is Northwind Studio", kind: "fact", evidence: "My company is Northwind Studio", aboutUser: true, noted: true }]));
     const report = await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "My company is Northwind Studio", bot: "Noted." }] });
     expect(report).toMatchObject({ added: 0, aboutMe: 1, known: 1 });
     expect(memory().match(/Northwind/g)).toHaveLength(1);
@@ -376,9 +409,9 @@ describe("the upkeep loop", () => {
   it("files detail into a topic it creates, with other words for it", async () => {
     ensureWorkspace(BOT.id);
     answers.push(JSON.stringify([
-      { text: "The person loves pasta", kind: "preference", topic: "Food", topicAliases: ["restaurants", "dinner"] },
-      { text: "Sister Asha lives in Delhi", kind: "fact", topic: "family", topicAliases: ["sister", "asha"] },
-      { text: "The person is vegetarian", kind: "preference" },
+      { text: "The person loves pasta", kind: "preference", evidence: "I love pasta", topic: "Food", topicAliases: ["restaurants", "dinner"] },
+      { text: "Sister Asha lives in Delhi", kind: "fact", evidence: "my sister Asha lives in Delhi", topic: "family", topicAliases: ["sister", "asha"] },
+      { text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian" },
     ]));
     const report = await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "I love pasta, I'm vegetarian, my sister Asha lives in Delhi", bot: "Noted." }] });
     expect(report).toMatchObject({ added: 1, topics: 2 });
@@ -389,21 +422,21 @@ describe("the upkeep loop", () => {
     expect(food).toContain('from chat "Plans" (noticed) · readers person · The person loves pasta');
     expect(readMemoryTopic(BOT.id, "family.md")).toContain("Sister Asha lives in Delhi");
     // the same fact again adds nothing; a hand-made "Food.md" is reused by name
-    answers.push(JSON.stringify([{ text: "The person loves pasta", kind: "preference", topic: "food" }]));
+    answers.push(JSON.stringify([{ text: "The person loves pasta", kind: "preference", evidence: "pasta again", topic: "food" }]));
     expect((await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "pasta again", bot: "ok" }] })).topics).toBe(0);
     await flushMemoryJournal(BOT.id);
     expect(readMemoryJournal(BOT.id, 10).filter((row) => row.via === "capture").map((row) => row.path).sort()).toEqual(["MEMORY.md", "memory/family.md", "memory/food.md"]);
     // the receipt counts what was already there (M3: "3 added, 2 already known")
     answers.push(JSON.stringify([
-      { text: "The person loves pasta", kind: "preference", topic: "food" },
-      { text: "The person is vegetarian", kind: "preference" },
-      { text: "The person plays chess", kind: "fact" },
+      { text: "The person loves pasta", kind: "preference", evidence: "pasta", topic: "food" },
+      { text: "The person is vegetarian", kind: "preference", evidence: "vegetarian" },
+      { text: "The person plays chess", kind: "fact", evidence: "chess" },
     ]));
     expect(await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "pasta, vegetarian, chess", bot: "ok" }] })).toMatchObject({ added: 1, topics: 0, known: 2 });
   });
 
   it("does not add About me lines from another person's message", async () => {
-    answers.push(JSON.stringify([{ text: "Is vegetarian", kind: "preference", aboutUser: true }]));
+    answers.push(JSON.stringify([{ text: "Is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true }]));
     const report = await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "I'm vegetarian", bot: "ok", owner: false }] });
     expect(report).toMatchObject({ added: 1, aboutMe: 0 });
   });
@@ -426,8 +459,8 @@ describe("the upkeep loop", () => {
       tidyHour: () => 3,
       now: () => clock,
     });
-    const turn: CaptureTurn = { person: "", bot: "Noted.", owner: false, room: [{ by: "other", name: "Asha", text: "Launch moved to Friday" }] };
-    answers.push(JSON.stringify([{ text: "The launch moved to Friday", kind: "decision", confidence: 0.9 }, { text: "Asha is vegetarian", kind: "preference", aboutUser: true, confidence: 0.9 }]));
+    const turn: CaptureTurn = { person: "", bot: "Noted.", owner: false, room: [{ by: "other", name: "Asha", text: "Launch moved to Friday. I'm vegetarian, by the way." }] };
+    answers.push(JSON.stringify([{ text: "The launch moved to Friday", kind: "decision", confidence: 0.9 }, { text: "Asha is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 }]));
     const report = await roomUpkeep.capture({ botId: BOT.id, threadId: "room-thread", turns: [turn] });
     expect(report).toMatchObject({ added: 2, aboutMe: 0 });
     expect(memory()).toContain('from room "Launch" (noticed) · readers person · The launch moved to Friday');
@@ -736,7 +769,7 @@ describe("the upkeep loop", () => {
 
   it("defers capture while paused for a backup and runs it on resume", async () => {
     const loop = upkeep();
-    answers.push(JSON.stringify([{ text: "Likes jazz", kind: "preference" }]));
+    answers.push(JSON.stringify([{ text: "Likes jazz", kind: "preference", evidence: "I like jazz" }]));
     loop.pause();
     loop.noteTurn(BOT.id, "t1", { person: "I like jazz", bot: "Nice, jazz is a great pick." });
     loop.flushThread("t1");
@@ -767,7 +800,7 @@ describe("the upkeep loop", () => {
       { botId: BOT.id, threadId: "t3", turnIds: ["turn-gone"] },
     ] });
 
-    answers.push(JSON.stringify([{ text: "Likes jazz", kind: "preference" }]));
+    answers.push(JSON.stringify([{ text: "Likes jazz", kind: "preference", evidence: "I like jazz" }]));
     const second = upkeep();
     second.start();
     expect(existsSync(pending)).toBe(false);

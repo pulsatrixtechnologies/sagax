@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createInternalIntegrationsRoutes,
@@ -429,12 +432,34 @@ describe("createInternalIntegrationsRoutes", () => {
   });
 
   it("POST /voice-note attaches audio (201)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+    const path = join(dir, "voice-note-fixture.mp3");
+    writeFileSync(path, "x");
     const pushTurnAttachment = vi.fn();
-    const route = createInternalIntegrationsRoutes(deps({ pushTurnAttachment }));
+    const route = createInternalIntegrationsRoutes(deps({
+      pushTurnAttachment,
+      saveAudio: () => ({ path, mime: "audio/mpeg" }),
+    }));
+    try {
+      const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
+      await run();
+      expect(pushTurnAttachment).toHaveBeenCalledOnce();
+      expect(sent).toEqual([{ status: 201, body: { attached: true, file: "voice-note-fixture.mp3" } }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("POST /voice-note refuses when the saved audio file is missing", async () => {
+    const pushTurnAttachment = vi.fn();
+    const route = createInternalIntegrationsRoutes(deps({
+      pushTurnAttachment,
+      saveAudio: () => ({ path: "/tmp/voice-note-missing-never.mp3", mime: "audio/mpeg" }),
+    }));
     const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
-    await run();
-    expect(pushTurnAttachment).toHaveBeenCalledOnce();
-    expect(sent).toEqual([{ status: 201, body: { attached: true } }]);
+    await expect(run()).rejects.toThrow(/audio file was not saved/);
+    expect(pushTurnAttachment).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
   });
 
   it("POST /voice-note surfaces requireActive as 401", async () => {

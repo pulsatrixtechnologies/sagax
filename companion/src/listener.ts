@@ -10,8 +10,8 @@
 // class with no callers, and a second implementation of a socket lifecycle
 // nobody runs is a thing that rots. index.ts owns the listeners now.
 import { execFile } from "node:child_process";
-import { homedir, networkInterfaces } from "node:os";
-import { delimiter, join } from "node:path";
+import { networkInterfaces } from "node:os";
+import { delimiter } from "node:path";
 
 /** Interfaces that exist to tunnel, bridge, virtualize or mesh traffic.
  * Their addresses stay in the list — the tailnet one is exactly what a phone
@@ -105,21 +105,29 @@ export function tailscaleAddress(addresses: string[] = lanAddresses()): string |
 let cachedTailnetName: string | null = null;
 let activeTailnetRefresh: Promise<void> | null = null;
 
-/** The cached MagicDNS name, or null until `refreshTailnetName` finds one. */
+/** The cached MagicDNS name, or null until `refreshTailnetName` finds one
+ * or the desktop app sets it through `setTailnetName`. */
 export function tailnetName(): string | null {
   return cachedTailnetName;
 }
 
-/** Every place the Tailscale CLI is plausibly installed, best first. */
-export function tailscaleCandidates(home = homedir()): string[] {
+/** The desktop app sets this when the person turns Tailscale on; the sidecar
+ * never invents a name by running Tailscale itself at start. */
+export function setTailnetName(name: string | null): void {
+  cachedTailnetName = name;
+}
+
+/** Every place the Tailscale CLI is plausibly installed, best first.
+ * Never the macOS app's executable: running it opens Tailscale's GUI and can
+ * connect at every launch. The desktop app's own Tailscale check uses the CLI
+ * only, and only when the person turns Tailscale on. */
+export function tailscaleCandidates(): string[] {
   // Absolute paths first, PATH last: a process the desktop app forks inherits
   // whatever PATH the app was launched with, and an app opened from Finder
   // gets /usr/bin:/bin:/usr/sbin:/sbin — no Homebrew, no /usr/local. Relying
   // on the lookup alone works in a terminal and fails in the real app, which
   // is exactly the way round that is hardest to notice.
   return [
-    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-    join(home, "Applications", "Tailscale.app", "Contents", "MacOS", "Tailscale"),
     "/opt/homebrew/bin/tailscale",
     "/usr/local/bin/tailscale",
     "/usr/bin/tailscale",

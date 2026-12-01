@@ -4,8 +4,15 @@
 // without a completion block is an NSGenericException: the app quits
 // ("An error was encountered during a template operation, but no completion
 // block was specified"). It also ends a voice-based conversation or driving
-// task app past three templates, the root included. Each step here is one the
-// car accepts, read from the car's own stack.
+// task app past three templates, the root included, and that one is an
+// exception no completion block catches. Each step here is one the car
+// accepts, read from the car's own stack.
+//
+// The car applies an operation after the app asked for it (it tells the app in
+// the completion block), so a stack read between the two does not hold the
+// template still on its way: two steps decided on that read can add up to a
+// fourth template. `Line` runs one operation at a time, each decided when it
+// starts, on the stack the car has then (#5989).
 import Foundation
 
 public enum CarScreen {
@@ -72,4 +79,79 @@ public enum CarScreen {
     }
 
     public static func alertStep(_ stack: Stack) -> AlertStep { stack.presented ? .replace : .present }
+
+    public enum AskStep: Equatable, Sendable {
+        case push
+        /// something is above the list (an ask opened twice, a screen left
+        /// there): back to the list first, an ask sits right above it
+        case popToRootThenPush
+    }
+
+    /// An ask's information screen always sits right above the list: with the
+    /// call's voice screen above it the stack is full, never over.
+    public static func askStep(_ stack: Stack) -> AskStep { stack.depth > 1 ? .popToRootThenPush : .push }
+
+    /// How long an operation may run before the next one starts anyway (a car
+    /// that never answers must not stop the screen for good).
+    public static let operationTimeout: TimeInterval = 4
+
+    /// The car's template operations, one at a time, in the order they were
+    /// asked. An operation starts when the one before it finished (its
+    /// completion block, or the timeout), so what it reads from the car is
+    /// what the car holds.
+    public struct Line<Work> {
+        public typealias Started = (id: Int, work: Work)
+
+        /// the operation that runs now
+        public private(set) var running: Int?
+        private var waiting: [Started] = []
+        /// never reused: an operation that answers late (after the timeout,
+        /// after the car left) finishes nothing
+        private var nextId = 0
+
+        public init() {}
+
+        /// how many operations wait behind the one that runs
+        public var waitingCount: Int { waiting.count }
+
+        /// Adds an operation. The operation to start now, or nil when it
+        /// waits for the one that runs.
+        public mutating func add(_ work: Work) -> Started? {
+            let entry: Started = (id: nextId, work: work)
+            nextId += 1
+            guard running == nil else {
+                waiting.append(entry)
+                return nil
+            }
+            running = entry.id
+            return entry
+        }
+
+        /// The operation `id` finished. The next one to start, or nil (none
+        /// waits, or `id` is not the one that runs).
+        public mutating func finish(_ id: Int) -> Started? {
+            guard running == id else { return nil }
+            guard !waiting.isEmpty else {
+                running = nil
+                return nil
+            }
+            let entry = waiting.removeFirst()
+            running = entry.id
+            return entry
+        }
+
+        /// The car left: nothing runs, nothing waits.
+        public mutating func reset() {
+            running = nil
+            waiting = []
+        }
+    }
+
+    /// A call that ended by itself (the network dropped, the voice refused it)
+    /// stays open on the phone with its reason, for the person to read and
+    /// close. In the car nobody closes it and its bot cannot be called again:
+    /// the call ends, the car says why. `ending`: the app is ending it already.
+    public static func endsDroppedCall(ended: Bool, onCall: Bool, ending: Bool, carConnected: Bool) -> Bool {
+        ended && onCall && !ending && carConnected
+    }
 }

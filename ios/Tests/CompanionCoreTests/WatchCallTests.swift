@@ -60,6 +60,28 @@ final class WatchCallTests: XCTestCase {
         XCTAssertFalse(WatchCall.shouldEndTurn(levels: levels, elapsedSeconds: 0.2))
     }
 
+    /// The meters a turn leaves behind: speech, then the silence that ended it.
+    private var endedTurn: [Double] {
+        Array(repeating: 0.2, count: 12) + Array(repeating: 0.0, count: 20)
+    }
+
+    func testTheMetersOfTheTurnBeforeNeverEndTheNextOneWhileTheMicrophoneStarts() {
+        // the defect: read as they are, they end the new turn before a word
+        XCTAssertTrue(WatchCall.shouldEndTurn(levels: endedTurn, elapsedSeconds: 3))
+        XCTAssertEqual(
+            WatchCall.turnStep(micStarting: true, micRecording: false, levels: endedTurn, elapsedSeconds: 3), .listen
+        )
+    }
+
+    func testATurnEndsOnItsOwnMeters() {
+        XCTAssertEqual(WatchCall.turnStep(micStarting: false, micRecording: true, levels: endedTurn, elapsedSeconds: 3), .end)
+        XCTAssertEqual(WatchCall.turnStep(micStarting: false, micRecording: true, levels: [0.2, 0.2], elapsedSeconds: 0.2), .listen)
+    }
+
+    func testAMicrophoneThatDidNotStartIsSaidNotListenedToForever() {
+        XCTAssertEqual(WatchCall.turnStep(micStarting: false, micRecording: false, levels: [], elapsedSeconds: 0), .micStopped)
+    }
+
     func testRelayStartAndEndMessages() {
         let start = WatchCallRelay.startMessage(botId: "pixel", threadId: "main")
         XCTAssertEqual(WatchCallRelay.parseStart(start)?.botId, "pixel")

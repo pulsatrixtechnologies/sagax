@@ -111,6 +111,10 @@ final class CallController: ObservableObject {
     @Published private(set) var callClocks: [String: CallClockRecord] = [:]
     private(set) var callId = ""
     private var devicesStarted = false
+    /// `end()` runs: the call's own last state must not end it again
+    private var ending = false
+    /// why the call ended by itself, for the car (`tellCarWhyTheCallEnded`)
+    private var endReason: String?
     private var lastBusy: Bool?
     private var members: [Bot] = []
     private var organization = false
@@ -235,6 +239,7 @@ final class CallController: ObservableObject {
         threadId = chat.threadId
         CallQuiet.shared.set(threadId, live: true)
         state = .initial
+        endReason = nil
         heard = ""
         caption = ""
         note = nil
@@ -347,20 +352,30 @@ final class CallController: ObservableObject {
         )
         call.setPushToTalk(callSettings.input == .push)
         call.setCallbacks(RealtimeCallCallbacks(
-            onState: { [weak self] next in self?.state = next },
+            onState: { [weak self, weak call] next in
+                guard let self else { return }
+                self.state = next
+                // only the call that runs: an earlier one's last state ends nothing
+                if let call, self.realtime === call { self.endDroppedCallInCar() }
+            },
             onTranscript: { [weak self] line in
                 guard let self else { return }
                 if line.who == "you" { self.heard = line.text }
                 else { self.caption = line.text }
             },
-            onNote: { [weak self] text, _ in
+            onNote: { [weak self] text, key in
                 self?.note = text
                 self?.notice = text
+                // "voice" is a remark during the call; anything else is why it ends
+                if key != "voice" { self?.endReason = text }
             },
             onKeyOutcome: { [weak self] outcome in self?.noteKeyOutcome(outcome) },
             onPlay: { [weak self] pcm in self?.playRealtime(pcm) },
             onClear: { [weak self] in self?.clearRealtimePlayback() },
-            onEnded: { [weak self] _ in self?.end() }
+            onEnded: { [weak self] _ in
+                self?.end()
+                self?.tellCarWhyTheCallEnded()
+            }
         ))
         io.onFrame = { [weak call] frame in
             call?.push(frame, rate: CallAudio.sampleRate)
@@ -607,9 +622,31 @@ final class CallController: ObservableObject {
         callClocks = next
     }
 
+    /// A call that ended by itself (the network dropped, the voice refused
+    /// it) stays open on the phone with its reason. In the car nobody closes
+    /// it, its CallKit call stays on the car's screen and its bot cannot be
+    /// called again: it ends, and the car shows why (#5989).
+    private func endDroppedCallInCar() {
+        guard CarScreen.endsDroppedCall(
+            ended: state.phase == .ended, onCall: target != nil, ending: ending, carConnected: CarRoute.carPlayConnected
+        ) else { return }
+        end()
+        tellCarWhyTheCallEnded()
+    }
+
+    /// The reason a call ended by itself, as the car's alert (the scene shows
+    /// `unavailable`'s title); on the phone the call screen already said it.
+    private func tellCarWhyTheCallEnded() {
+        guard CarRoute.carPlayConnected, let reason = endReason else { return }
+        endReason = nil
+        unavailable = Unavailable(title: reason, lines: [], keysUrl: nil)
+    }
+
     /// Hang up (the red X, CallKit's end button, or another call).
     func end(fromSystem: Bool = false) {
         guard target != nil else { return }
+        ending = true
+        defer { ending = false }
         serverHangup?.cancel()
         serverHangup = nil
         noteCallClockEnded()

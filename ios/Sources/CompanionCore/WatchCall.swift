@@ -67,6 +67,27 @@ public enum WatchCall {
         let earlier = levels.dropLast(need)
         return earlier.contains { $0 >= floor }
     }
+
+    public enum TurnStep: Equatable, Sendable {
+        /// keep listening
+        case listen
+        /// the person finished: send what was heard
+        case end
+        /// the microphone is not recording and is not about to: nothing will
+        /// ever be heard (permission refused, the microphone could not start)
+        case micStopped
+    }
+
+    /// One look at the microphone during a turn of the watch-alone call.
+    /// While the microphone is still starting its meters are the ones of the
+    /// turn before (they ended on a silence, or at the longest turn): read
+    /// then, they ended every turn after the first at once, with nothing
+    /// recorded, in a loop that never let the watch draw again (#5989).
+    public static func turnStep(micStarting: Bool, micRecording: Bool, levels: [Double], elapsedSeconds: Double) -> TurnStep {
+        if micStarting { return .listen }
+        guard micRecording else { return .micStopped }
+        return shouldEndTurn(levels: levels, elapsedSeconds: elapsedSeconds) ? .end : .listen
+    }
 }
 
 /// WCSession keys the watch and the phone share for a continuous call relay

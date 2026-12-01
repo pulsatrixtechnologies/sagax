@@ -194,7 +194,17 @@ final class WatchCallModel: ObservableObject {
         phase = .listening
         recorder.start(mode: .toggle)
         while !Task.isCancelled, phase == .listening, path == .local {
-            if WatchCall.shouldEndTurn(levels: recorder.levels, elapsedSeconds: recorder.seconds) { break }
+            let step = WatchCall.turnStep(
+                micStarting: recorder.phase == .starting, micRecording: recorder.isRecording,
+                levels: recorder.levels, elapsedSeconds: recorder.seconds
+            )
+            if step == .micStopped {
+                // the microphone was refused or could not start: said, never
+                // "Listening…" for good
+                fail(recorder.error ?? "Couldn't start the microphone.")
+                return
+            }
+            if step == .end { break }
             if recorder.seconds >= VoiceNoteRecording.maxSeconds { break }
             do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
         }

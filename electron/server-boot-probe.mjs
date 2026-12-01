@@ -52,7 +52,97 @@ export function bootFailureMessage(port, identity) {
   if (identity.outcome === "exited") return `child on port ${port} exited before answering /api/health`;
   if (identity.outcome === "foreign-owner") return `port ${port} answered health checks from another process`;
   if (identity.outcome === "ready") return `child on port ${port} answered after it stopped being the current server`;
+  if (identity.outcome === "owner-auth-unavailable") return `child on port ${port} could not confirm desktop authorization`;
   return `child on port ${port} did not answer /api/health within ${Math.round((identity.waitedMs ?? 0) / 1000)}s`;
+}
+
+/**
+ * Hand the desktop's mutation capability to the server child and wait until it
+ * says it took it (an `openmausbot:desktop-mutation-token` post, answered by
+ * `openmausbot:desktop-mutation-token-accepted`).
+ *
+ * The post made on the `spawn` event races the child's own listener
+ * registration: server/index.ts attaches its private parent-port listener only
+ * once its module has finished loading, so a capability sent earlier can be
+ * lost, and without it the window cannot sign in locally: it shows the pairing
+ * screen on a machine that is already set up. The child answers as soon as it
+ * can read messages, so re-sending here both repairs the lost post and proves
+ * the capability landed before the boot is called good.
+ *
+ * Applying the capability is idempotent, so calling this again is safe.
+ * Resolves false when the child exits, cannot receive the post, or never
+ * answers within `timeoutMs`.
+ */
+export function confirmDesktopAuthorization(proc, { token, companionToken, timeoutMs = 5_000 }) {
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      clearTimeout(timer);
+      proc.off("message", onMessage);
+      proc.off("exit", onExit);
+      resolve(accepted);
+    };
+    const onMessage = (message) => {
+      if (message?.type === "openmausbot:desktop-mutation-token-accepted") finish(true);
+    };
+    const onExit = () => finish(false);
+    const timer = setTimeout(onExit, timeoutMs);
+    // Listener first, then the post: a child that answers inline must not be
+    // answered before anything is listening for the answer.
+    proc.on("message", onMessage);
+    proc.once("exit", onExit);
+    try {
+      proc.postMessage({ type: "openmausbot:desktop-mutation-token", token, companionToken });
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+/** Post the capability pair to the server child the way the app does the moment
+ * the child spawns. A child that cannot receive it yet is not a failed boot:
+ * the boot confirms the capability once the server answers, below. */
+export function syncDesktopMutationToken(proc, { token, companionToken }, log = () => {}) {
+  try {
+    proc.postMessage({ type: "openmausbot:desktop-mutation-token", token, companionToken });
+  } catch (error) {
+    log(`desktop mutation capability sync failed: ${error?.message ?? error}`);
+  }
+}
+
+/**
+ * What the boot's identity means now that the server child has answered.
+ *
+ * The window signs in locally only once the child holds this app's mutation
+ * capability, so the capability is confirmed here instead of trusted from the
+ * `spawn` post, which races the child's own listener registration
+ * (confirmDesktopAuthorization, and OMB #7935 and #7857 upstream).
+ *
+ * - An identity that came from the server's own /api/health proves the child is
+ *   listening, so an acknowledgement that never arrives is a broken boot: it
+ *   comes back as `owner-auth-unavailable` and the caller fails it like any
+ *   other boot failure. A shutdown already under way is not a refusal.
+ * - The early listener (server/early-listener.ts) says the port is open while
+ *   the server is still loading, so the window opens now. The capability then
+ *   follows the health answer, the first moment the child can read it, and the
+ *   boot keeps its speed; a refusal there is logged, not fatal.
+ *
+ * Returns the identity the caller should act on.
+ */
+export async function authorizeDesktopServerBoot({
+  proc, port, probe, identity, capability, isCurrent,
+  shuttingDown = () => false, log = () => {}, confirm = confirmDesktopAuthorization,
+}) {
+  if (identity.outcome !== "ready" || !isCurrent()) return identity;
+  if (!identity.earlyListener) {
+    if (await confirm(proc, capability)) return identity;
+    return shuttingDown() ? identity : { outcome: "owner-auth-unavailable", waitedMs: identity.waitedMs };
+  }
+  void probe.then(async (late) => {
+    if (late.outcome !== "ready" || !isCurrent() || shuttingDown()) return;
+    if (await confirm(proc, capability)) return;
+    log(`port ${port}: the server never confirmed desktop authorization; the window may ask to pair`);
+  }, () => undefined);
+  return identity;
 }
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

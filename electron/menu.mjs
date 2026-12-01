@@ -86,10 +86,15 @@ export function applicationMenuTemplate({ environments, activeId, onSwitch, onAd
     label: isMac ? `About ${DISPLAY_NAME}` : "About",
     click: () => onOpenAbout?.(),
   };
+  // The Settings shortcut only works as an item Electron can see in the menu
+  // bar. macOS has the app menu for it; Windows and Linux get no app menu, so
+  // the same item rides in the File menu, invisible, for its accelerator only.
+  const settingsItem = { label: isMac ? "Preferences…" : "Settings…", accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() };
   const template = [
     // app.name is the runtime name (openmausbot), which the roles would print
-    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, { label: "Preferences…", accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() }, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
-    { role: "fileMenu" },
+    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, settingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
+    // Windows and Linux keep the standard File menu items, plus the hidden Settings item.
+    isMac ? { role: "fileMenu" } : { role: "fileMenu", submenu: [{ role: "quit" }, { ...settingsItem, visible: false }] },
     { role: "editMenu" },
     server,
     { role: "viewMenu" },

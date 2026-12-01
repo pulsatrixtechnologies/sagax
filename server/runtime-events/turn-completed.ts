@@ -279,15 +279,16 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // M-20261129-059: a direct turn that ended with nothing in its
       // conversation saying what happened says why in a failed-turn row
       // (server/turns/silent-turn.ts), never an empty answer.
-      // #2013: a pre-send refusal the composer says (sign-in, not ready,
-      // config conflict) leaves no chat row on purpose. engine_limit is
-      // not quiet here: the conversation's limit line says it (#3552), and
-      // a limit the failover does not take must never end silent
-      // (D-20261130-040). Extra-usage moves on its own and writes that line.
+      // #2013: when runtime-lifecycle already noted a pre-send refusal for the
+      // composer (sign-in, not ready, config conflict), do not fill that quiet
+      // with a silent-turn red card. engine_limit is never quieted here: the
+      // conversation's limit line says it (#3552), and a limit the failover
+      // does not take must never end silent. Extra-usage (D-20261130-040) is
+      // owned by limit-failover (move or exhausted line), not by this guard.
       if (bot) {
         const routineTurn = Boolean(routineRun || host.routines?.runForThread(event.threadId));
-        const preSendKind = failureCause ? host.preSendRefusalKind?.(failureCause, {}) : null;
-        const preSendQuiet = preSendKind != null && preSendKind !== "engine_limit";
+        const refusedInstance = event.providerInstanceId ?? bot.modelSelection?.instanceId;
+        const preSendQuiet = Boolean(refusedInstance && host.preSendRefusals?.for?.(event.threadId, refusedInstance));
         const silentCause = silentTurnCause({
           ok: event.ok,
           stopped: stopped || cutCallTurn,

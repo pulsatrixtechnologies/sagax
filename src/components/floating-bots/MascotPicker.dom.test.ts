@@ -171,25 +171,52 @@ describe("the mascot picker's panel", () => {
     resetMaterialSupport(null);
   });
 
-  it("the tabs are soft pills on ONE row, with Reset at the far right [D-20261130-044]", async () => {
-    await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onGenerate: async () => "" });
-    const tablist = host.querySelector("[data-mascot-picker-tabs]")!;
-    const classes = (tablist.getAttribute("class") ?? "").split(/\s+/);
-    expect(classes).toContain("flex");
-    expect(classes).not.toContain("flex-col");
-    const tabs = [...tablist.querySelectorAll("[data-mascot-picker-tab]")];
-    expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
-    for (const button of tabs) {
-      expect(button.getAttribute("role")).toBe("tab");
-      expect(button.getAttribute("class")).toContain("items-center");
-      expect(button.getAttribute("class")).not.toContain("flex-col");
+  it("the four tabs and Reset sit on ONE measured row in English and French when Generate is present [D-20261130-044]", async () => {
+    // happy-dom has no CSS layout: stub boxes from the labels' measured widths
+    // (same estimate as tabsChromeFits) packed left-to-right on one row.
+    const glyph = 7.2;
+    const tabPad = 12;
+    const layOut = (nodes: HTMLElement[]) => {
+      let x = 8;
+      const top = 10;
+      const height = 26;
+      for (const node of nodes) {
+        const text = (node.textContent ?? "").trim();
+        const width = Math.ceil(text.length * glyph) + tabPad;
+        const box = { left: x, top, right: x + width, bottom: top + height, width, height, x, y: top, toJSON: () => ({}) };
+        Object.defineProperty(node, "getBoundingClientRect", { configurable: true, value: () => box as DOMRect });
+        x += width + 2;
+      }
+      return x;
+    };
+    const sameRow = (nodes: HTMLElement[]) => {
+      const tops = nodes.map((node) => Math.round(node.getBoundingClientRect().top));
+      expect(Math.max(...tops) - Math.min(...tops), tops.join(",")).toBeLessThanOrEqual(2);
+    };
+    for (const lang of ["en", "fr"] as const) {
+      setLocale(lang);
+      await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onGenerate: async () => "" });
+      const picker = host.querySelector<HTMLElement>("[data-mascot-picker]")!;
+      expect(picker.className).toContain("w-[400px]");
+      const tablist = host.querySelector("[data-mascot-picker-tabs]")!;
+      const tabs = [...tablist.querySelectorAll<HTMLElement>("[data-mascot-picker-tab]")];
+      expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
+      const reset = host.querySelector<HTMLElement>("[data-mascot-picker-reset]")!;
+      expect(reset.parentElement).toBe(tablist.parentElement);
+      const end = layOut([...tabs, reset]);
+      expect(end, lang).toBeLessThanOrEqual(400);
+      sameRow([...tabs, reset]);
+      expect(tabs.at(-1)!.getBoundingClientRect().right).toBeLessThanOrEqual(reset.getBoundingClientRect().left + 0.5);
+      if (lang === "en") {
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Characters", "Generate", "Upload"]);
+        expect(host.querySelector("[data-mascot-picker-gear]")!.getAttribute("aria-label")).toBe("Settings");
+      } else {
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Personnages", "Générer", "Importer"]);
+        expect(reset.textContent).toBe("Remettre");
+      }
+      await act(async () => root.render(createElement("div")));
     }
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Characters", "Generate", "Upload"]);
-    const reset = host.querySelector("[data-mascot-picker-reset]")!;
-    expect(tablist.compareDocumentPosition(reset) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(reset.parentElement).toBe(tablist.parentElement);
-    const gear = host.querySelector("[data-mascot-picker-gear]")!;
-    expect(gear.getAttribute("aria-label")).toBe("Settings");
+    setLocale("en");
     expect(host.querySelector("[data-mascot-filter-row], [data-mascot-filters], [data-mascot-first-shelf-heading]")).toBeNull();
   });
 });

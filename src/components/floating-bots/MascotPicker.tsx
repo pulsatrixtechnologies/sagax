@@ -21,6 +21,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { MAUS_COLORS, type MausColor } from "@/lib/mascot";
 import { relativeLuminance } from "../../../shared/mascot-colors";
+import type { BotAvatarCrop } from "../../../shared/bot-avatar";
 import { MASCOT_SKIN_IDS, OWL_SKIN_TIER, botMascotSkin, type MascotSkinId } from "../../../shared/mascot-skins";
 import { completeMascotLook, engineLookOf, SHAPE_MOTIONS, withEngineLook, type MascotCharacter, type MascotLook, type MascotShape, type ShapeMaterial, type ShapeMoodSetting, type ShapeMotion, type SkinTier } from "../../../shared/mascot-look";
 import { parseEngineAvatar, type EngineAvatarDef, type EngineAvatarReason } from "../../../shared/engine-avatar-def";
@@ -40,14 +41,13 @@ import { CHARACTER_LABEL, OWL_SKIN_LABEL, SHAPE_LABEL, SKIN_TIER_LABEL } from ".
 import { MASCOTS, SHAPE_CHOICES, type CompleteLook } from "./mascots";
 import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, pastedShapeLook, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
 import { CHARACTER_SKINS, skinPreview } from "./skin-catalog";
-import { wardrobeStep } from "./wardrobe";
-import "./mascot-picker.css";
+import { wardrobeStep } from "./wardrobe";import "./mascot-picker.css";
 
 /** A small panel of the picker open over it: the skins list or the gear's settings. */
 export type PickerLayer = "skins" | "gear";
 
 export interface MascotPickerProps {
-  bot: { id?: string; name?: string; color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null };
+  bot: { id?: string; name?: string; color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null; avatarCrop?: BotAvatarCrop | null };
   disabled?: boolean;
   onPatch: (patch: PickerPatch) => void;
   /**
@@ -725,9 +725,10 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
   return (
     // min-h-0: when the popover's height is capped by the window, the grid
     // shrinks and scrolls; tabs, materials and colours stay visible [D-20261130-044].
-    <div className="mascot-picker flex min-h-0 w-[360px] max-w-[calc(100vw-16px)] flex-1 flex-col overflow-hidden" data-mascot-picker="" data-mascot-picker-character={character}>
-      {/* tabs + gear + Reset [D-20261130-044]/[D-20261130-045]: no title, no close */}
-      <div className="flex shrink-0 items-center gap-1 px-2 pb-1.5 pt-2.5" data-mascot-picker-chrome="tabs">
+    // 400px (= PICKER_PANEL_WIDTH): four tabs + Reset fit on one line in English and French when Generate is present.
+    <div className="mascot-picker flex min-h-0 w-[400px] max-w-[calc(100vw-16px)] flex-1 flex-col overflow-hidden" data-mascot-picker="" data-mascot-picker-character={character}>
+      {/* tabs + gear + Reset on ONE row [D-20261130-044]/[D-20261130-045]: no title, no close */}
+      <div className="flex shrink-0 flex-nowrap items-center gap-0.5 px-2 pb-1.5 pt-2.5" data-mascot-picker-chrome="tabs">
         <PillTabs
           tabs={tabs}
           tab={tab}
@@ -735,9 +736,9 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
           idPrefix="mascot-picker"
           ariaLabel={t("appearance.tabs")}
           data-mascot-picker-tabs=""
-          className="min-w-0 flex-1"
+          className="min-w-0 flex-1 flex-nowrap"
           tabAttributes={(id) => ({ "data-mascot-picker-tab": id })}
-          tabClassName={() => "px-2.5 py-1.5 text-[13px]"}
+          tabClassName={() => "px-1.5 py-1 text-[13px]"}
           label={(id) => t(PICKER_TAB_LABEL[id])}
         />
         {controls.gear && showGrid && (
@@ -762,7 +763,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
           title={changed ? t("mascotPicker.reset") : undefined}
           disabled={disabled || !changed}
           onClick={() => onPatch(resetPatch(opened.current))}
-          className="shrink-0 rounded-full px-2 py-1 text-[13px] leading-[18px] text-ink-secondary outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+          className="shrink-0 rounded-full px-1.5 py-1 text-[13px] leading-[18px] text-ink-secondary outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
         >
           {t("mascotPicker.reset")}
         </button>

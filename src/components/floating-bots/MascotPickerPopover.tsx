@@ -87,7 +87,7 @@ export function MascotPickerPopover({ anchorRef, onClose, onUseMascot, ...picker
           </button>
         </div>
       )}
-      <Suspense fallback={<div className="h-[min(460px,70vh)] w-[360px] max-w-[calc(100vw-16px)] shrink" />}>
+      <Suspense fallback={<div className="h-[min(460px,70vh)] w-[400px] max-w-[calc(100vw-16px)] shrink" />}>
         <MascotPicker {...picker} onClose={onClose} />
       </Suspense>
     </AnchoredPopover>

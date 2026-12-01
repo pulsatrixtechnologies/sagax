@@ -270,7 +270,7 @@ describe("the mascot picker's layout", () => {
     expect(html).toMatch(/data-mascot-picker-character="shape"[\s\S]*data-mascot-picker-tabs=""[\s\S]*data-mascot-picker-gear=""[\s\S]*data-mascot-picker-grid="bot"[\s\S]*data-mascot-picker-pills=""[\s\S]*data-mascot-picker-colors=""/);
     // a fixed panel that the window's edge narrows (it was a 210px row from a 34rem pane, by a container query)
     // [D-20261128-027] compact popover under the mascot (was 440px pane)
-    expect(html).toContain("w-[360px] max-w-[calc(100vw-16px)]");
+    expect(html).toContain("w-[400px] max-w-[calc(100vw-16px)]");
     expect(html).not.toContain("@[34rem]");
     // the stage: the page's hero, the mascot bare over the bot's name, nothing else under it (#4076)
     const hero = renderToStaticMarkup(createElement(MascotHero, { bot: { name: "Ada", color: "blue", mascotSkin: "none", mascotLook: botMascotLook({ character: "shape" }) } }));

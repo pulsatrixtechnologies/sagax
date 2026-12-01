@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { MAUS_COLORS } from "@/lib/mascot";
 import { completeMascotLook, type MascotLook } from "../../../shared/mascot-look";
-import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf } from "./mascot-picker";
+import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, PICKER_PANEL_WIDTH, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, tabsChromeFits } from "./mascot-picker";
 
 const shape = (extra: Partial<MascotLook> = {}) => completeMascotLook({ character: "shape", shape: "cup", skins: { shape: "gold" }, ...extra });
 
@@ -17,6 +17,14 @@ describe("the picker's tabs", () => {
     expect(tabOf("shape")).toBe("bot");
     for (const id of ["owl", "trombi", "bunbu", "shiba", "grump", "ogre", "frog", "crab"] as const) expect(tabOf(id)).toBe("characters");
   });
+
+  it("fits four tabs and Reset on one row in English and French at the panel width [D-20261130-044]", () => {
+    expect(PICKER_PANEL_WIDTH).toBe(400);
+    expect(tabsChromeFits(["Bot", "Characters", "Generate", "Upload"], "Reset")).toBe(true);
+    expect(tabsChromeFits(["Bot", "Personnages", "Générer", "Importer"], "Remettre")).toBe(true);
+    // the old 360px panel with the long French Reset wrapped
+    expect(tabsChromeFits(["Bot", "Personnages", "Générer", "Importer"], "Réinitialiser", 360)).toBe(false);
+  });
 });
 
 describe("the picker's grid", () => {
@@ -26,12 +34,20 @@ describe("the picker's grid", () => {
 });
 
 describe("Reset of the opened look", () => {
-  it("puts colour, skin and look back whole [D-20261130-045]", () => {
-    const opened = appearanceSnapshot({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" } });
-    const next = { color: "red" as const, mascotSkin: "gold" as const, mascotLook: shape() };
+  it("puts colour, skin, crop and look back whole [D-20261130-045]", () => {
+    const opened = appearanceSnapshot({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" }, avatarCrop: "circle" });
+    const next = { color: "red" as const, mascotSkin: "gold" as const, mascotLook: shape(), avatarCrop: "mascot" as const };
     expect(appearanceChanged(next, opened)).toBe(true);
-    expect(resetPatch(opened)).toEqual({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" } });
-    expect(appearanceChanged({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" } }, opened)).toBe(false);
+    expect(resetPatch(opened)).toEqual({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" }, avatarCrop: "circle" });
+    expect(appearanceChanged({ color: "teal", mascotSkin: "none", mascotLook: { character: "owl" }, avatarCrop: "circle" }, opened)).toBe(false);
+  });
+
+  it("sends completeMascotLook(null) when the bot opened with no stored look (server refuses null)", () => {
+    const opened = appearanceSnapshot({ color: "green", mascotSkin: null, mascotLook: null });
+    const patch = resetPatch(opened);
+    expect(patch.mascotLook).toEqual(completeMascotLook(null));
+    expect(patch).not.toHaveProperty("mascotLook", null);
+    expect(patch.avatarCrop).toBe("mascot");
   });
 });
 

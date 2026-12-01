@@ -108,7 +108,7 @@ describe("the mascot picker", () => {
   it("says it all in French too", async () => {
     await loadLocale("fr");
     const html = render({ character: "shape", shape: "cup" });
-    for (const text of ["Bot", "Personnages", "Importer", "Réinitialiser", 'aria-label="Peluche"', 'aria-label="Verre"', 'aria-label="Unie"', 'aria-label="Joyeuse"', 'aria-label="Couleur libre"', 'aria-label="Réglages"']) expect(html).toContain(text);
+    for (const text of ["Bot", "Personnages", "Importer", "Remettre", 'aria-label="Peluche"', 'aria-label="Verre"', 'aria-label="Unie"', 'aria-label="Joyeuse"', 'aria-label="Couleur libre"', 'aria-label="Réglages"']) expect(html).toContain(text);
     expect(html).toContain('aria-label="Sarcelle"');
     expect(html).not.toContain("Apparence");
     expect(html).not.toContain("Utiliser");

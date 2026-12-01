@@ -77,13 +77,26 @@ const peopleDm = {
   bulletin: "",
 } as unknown as Group;
 
+const seedHit = {
+  name: "Scout",
+  threadId: "t-scout",
+  messageId: "m-hello",
+  snippet: "hello from the gallery message hit",
+  matchStart: 0,
+  matchLength: 5,
+  task: "Support",
+};
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const realFetch = window.fetch.bind(window);
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (!url.pathname.startsWith("/api/")) return realFetch(input, init);
-  if (url.pathname === "/api/search") return json({ hits: [] });
+  if (url.pathname === "/api/search") {
+    // ?hit=1 on the gallery page asks for a seeded transcript hit.
+    return json({ hits: params.get("hit") === "1" ? [seedHit] : [] });
+  }
   if (url.pathname === "/api/artifacts") return json({ artifacts: [] });
   if (url.pathname === "/api/artifacts/watch") return json({ ok: true });
   if (url.pathname === "/api/bots") {
@@ -106,11 +119,13 @@ function OpenPalette() {
       type: "configStatus",
       config: { viewer: { canCreateBots: true, actorId: "pr_demo" } },
     } as never);
+    // Select Scout so the "Current Bot" settings row appears.
+    dispatch({ type: "select", id: "bot-scout" } as never);
   }, [dispatch]);
 
   useEffect(() => {
     if (!state.hydrated && state.bots.length === 0) return;
-    // Seed a couple of recents so the Recent section shows.
+    // Seed a couple of recents so the Recent section shows (bot + action).
     try {
       localStorage.setItem("sagax.palette.recent.v1", JSON.stringify(["bot:bot-moss", "cmd:newConversation"]));
     } catch { /* private window */ }

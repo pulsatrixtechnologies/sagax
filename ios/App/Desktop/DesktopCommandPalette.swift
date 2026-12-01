@@ -122,6 +122,17 @@ struct DesktopCommandPalette: View {
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
+            // Visible close on iPad (no keyboard footer): esc chip closes.
+            Button(action: close) {
+                Text(verbatim: "esc")
+                    .font(theme.font(11))
+                    .foregroundStyle(theme.inkSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Close"))
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
@@ -160,17 +171,19 @@ struct DesktopCommandPalette: View {
         DesktopIconView(icon: icon, size: 14)
             .foregroundStyle(theme.inkSecondary)
             .frame(width: 28, height: 28)
-            .background(theme.raised, in: Circle())
+            // raised-hover: raised equals card on the default skins
+            .background(theme.raisedHover, in: Circle())
             .accessibilityHidden(true)
     }
 
     @ViewBuilder
-    private func leading(_ item: Item, recent: Bool) -> some View {
-        if !recent, case let .chat(.bot(bot)) = item.action {
+    private func leading(_ item: Item) -> some View {
+        // Recent rows keep the bot's or conversation's own avatar.
+        if case let .chat(.bot(bot)) = item.action {
             BotMascotView(bot: bot, size: 28, state: .happy, animated: false)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
-        } else if !recent, case let .chat(.room(room)) = item.action {
+        } else if case let .chat(.room(room)) = item.action {
             if let peer = PeopleDirectory.shared.peer(room, session: session) {
                 PersonAvatar(initials: peer.initials, size: 28, presenceId: peer.id)
             } else {
@@ -204,7 +217,7 @@ struct DesktopCommandPalette: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     HStack(spacing: 12) {
-                        leading(item, recent: recent)
+                        leading(item)
                         let title = recent ? "\(Self.label(item.group)): \(item.label)" : item.label
                         let stackDetail = !recent ? item.detail : nil
                         if let stackDetail {
@@ -230,9 +243,9 @@ struct DesktopCommandPalette: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            // full-width soft rounded band (#5986)
+            // raised-hover contrasts with card on every skin (#5986)
             .background(
-                selected ? theme.raised : .clear,
+                selected ? theme.raisedHover : .clear,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .contentShape(Rectangle())
@@ -279,6 +292,7 @@ struct DesktopCommandPalette: View {
         let hintSidebar = String(localized: "Sidebar")
         let hintHelp = String(localized: "Help")
         let hintSettings = String(localized: "Settings")
+        // Must match palette.hint.currentBot / palette.hint.connectApps (en + fr).
         let hintCurrentBot = String(localized: "Current Bot")
         let hintConnect = String(localized: "Search across apps and skills")
         for room in session.state.rooms {

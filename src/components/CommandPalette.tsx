@@ -1,9 +1,8 @@
-// ⌘K palette, grouped like Cursor's command palette and the reference design's quick
-// search: Recent, Conversations, Bots, Messages, Navigation, Settings, Goal,
-// Help, each under its heading, with the shortcut at the right edge. The
-// rows and the search live in src/lib/palette-commands.ts; this file owns the
-// open state, the global chord, the transcript search and the actions, so
-// App.tsx only mounts it.
+// ⌘K palette, grouped like the reference design's quick search: Recent,
+// Conversations, Bots, Messages, Navigation, Settings, Goal, Help, each under
+// its heading, with the shortcut at the right edge. The rows and the search
+// live in src/lib/palette-commands.ts; this file owns the open state, the
+// global chord, the transcript search and the actions, so App.tsx only mounts it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -28,7 +27,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { api, openBot, useStore, type Group } from "@/state/store";
+import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
@@ -60,6 +59,7 @@ import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
 import { openBotProfile } from "@/lib/open-bot-profile";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { PersonAvatar } from "@/components/MessageAuthor";
+import { GroupAvatarStack } from "@/components/GroupPanel";
 
 export { OPEN_PALETTE_EVENT, openCommandPalette } from "@/lib/command-palette-open";
 
@@ -105,12 +105,14 @@ function Keys({ keys }: { keys: string[] }) {
   );
 }
 
-/** Soft round chip behind an action icon (reference quick search). */
+/** Soft round chip behind an action icon (reference quick search).
+ * Uses raised-hover: on the default skins raised equals card, so a raised
+ * chip would disappear into the panel. */
 function IconChip({ icon: Icon }: { icon: LucideIcon }) {
   return (
     <span
       data-palette-icon-chip=""
-      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-raised text-ink-secondary"
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-raised-hover text-ink-secondary"
       aria-hidden="true"
     >
       <Icon size={14} strokeWidth={2} />
@@ -118,10 +120,26 @@ function IconChip({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-function RoomLeading({ group, viewerId, people }: { group: Group; viewerId: string; people: ReturnType<typeof useOrgPeople> }) {
+function RoomLeading({
+  group,
+  viewerId,
+  people,
+  bots,
+}: {
+  group: Group;
+  viewerId: string;
+  people: ReturnType<typeof useOrgPeople>;
+  bots: Bot[];
+}) {
   const peer = peopleDmPeer(group, viewerId, people);
   if (peer) {
     return <PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={AVATAR} />;
+  }
+  const members = group.memberIds
+    .map((id) => bots.find((bot) => bot.id === id))
+    .filter((bot): bot is Bot => Boolean(bot));
+  if (members.length > 0) {
+    return <GroupAvatarStack members={members} size={AVATAR} />;
   }
   return <InitialsAvatar initials={personInitials(group.name)} size={AVATAR} />;
 }
@@ -349,13 +367,21 @@ export function CommandPalette({
     }
   };
 
-  const leading = (item: PaletteItem, recent: boolean) => {
+  const leading = (item: PaletteItem) => {
     const Icon = ICONS[item.action.kind];
-    if (!recent && item.action.kind === "bot") {
+    // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
+    if (item.action.kind === "bot") {
       return <BotAvatar bot={item.action.bot} size={AVATAR} animated={false} motion="none" />;
     }
-    if (!recent && item.action.kind === "room") {
-      return <RoomLeading group={item.action.group} viewerId={viewerId} people={orgPeople} />;
+    if (item.action.kind === "room") {
+      return (
+        <RoomLeading
+          group={item.action.group}
+          viewerId={viewerId}
+          people={orgPeople}
+          bots={state.bots}
+        />
+      );
     }
     return <IconChip icon={Icon} />;
   };
@@ -364,7 +390,7 @@ export function CommandPalette({
     const hit = item.action.kind === "message" ? item.action.hit : null;
     const label = recent ? paletteCategoryLabel(item) : item.label;
     // Bots: name + role. Actions: title + where it acts. Recent keeps the
-    // "Category: Command" line alone (Cursor-style) with an icon chip.
+    // "Category: Command" line alone with the entity's own avatar.
     const stackDetail = !recent && item.detail ? item.detail : undefined;
     const stacked = Boolean(stackDetail) || (item.action.kind === "bot" && !recent);
     return (
@@ -374,6 +400,8 @@ export function CommandPalette({
         id={`command-palette-option-${index}`}
         role="option"
         aria-selected={index === selected}
+        data-palette-row={item.id}
+        data-palette-selected={index === selected ? "" : undefined}
         ref={index === selected ? selectedRef : undefined}
         onClick={() => activate(item)}
         // mousemove, not mouseenter: rows shifting under a resting pointer
@@ -382,8 +410,9 @@ export function CommandPalette({
         className={cn(
           "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left",
           hit && "flex-col items-stretch gap-0.5",
-          // full-width soft rounded band (reference); no inset ring
-          index === selected ? "bg-raised" : "hover:bg-raised/50",
+          // raised-hover contrasts with card on every skin (raised equals card
+          // on the two default skins, so a raised band was invisible)
+          index === selected ? "bg-raised-hover" : "hover:bg-raised-hover/50",
         )}
       >
         {hit ? (
@@ -403,7 +432,7 @@ export function CommandPalette({
           </>
         ) : (
           <>
-            {leading(item, recent)}
+            {leading(item)}
             {stacked ? (
               <span
                 data-palette-row-stack={item.action.kind === "bot" ? "bot" : "action"}

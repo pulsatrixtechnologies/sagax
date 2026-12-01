@@ -1,8 +1,8 @@
-// The ⌘K palette's rows, grouped the way Cursor's command palette and the reference
-// design's quick search are: a heading per group, recently used first, the
-// keyboard shortcut at the right edge, and a fuzzy search that keeps the
-// groups. Pure (no React, no store), so the grouping and the search are
-// tested without a renderer; CommandPalette.tsx renders and runs them.
+// The ⌘K palette's rows, grouped the way the reference design's quick search
+// is: a heading per group, recently used first, the keyboard shortcut at the
+// right edge, and a fuzzy search that keeps the groups. Pure (no React, no
+// store), so the grouping and the search are tested without a renderer;
+// CommandPalette.tsx renders and runs them.
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { rankFuzzy } from "@/lib/palette-rank";
@@ -21,7 +21,7 @@ export type PaletteGroupId =
   | "goal"
   | "help";
 
-/** Fixed order of the headings; a search keeps it (Cursor does too). */
+/** Fixed order of the headings; a search keeps it. */
 export const PALETTE_GROUP_ORDER: readonly PaletteGroupId[] = [
   "recent",
   "conversations",

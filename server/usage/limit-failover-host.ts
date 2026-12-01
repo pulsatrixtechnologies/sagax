@@ -10,23 +10,10 @@ import type { ModelSelection } from "../../shared/wire.ts";
 import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineUsageLimit } from "../routines/routine-limit-words.ts";
-import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
 import { pickAccountByRule } from "./account-strategy.ts";
-import { billsEachUse, limitBackupAllowed, limitServingPool, pickLimitBackup, sameProvider, type LimitCandidate, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
+import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type LimitCandidate, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
-
-/** #3552: whether the engine refused for want of credit, by the same verdict
- * the runtime error takes (classifyRoutineFailure), never a word list of its own. */
-function creditRefusal(message: string | undefined, stopReason: string | null | undefined,
-  error: { resetsAt?: number; scope?: "model" } | undefined): boolean {
-  if (!message) return false;
-  const verdict = classifyRoutineFailure(message, {
-    ...(stopReason ? { stopReason } : {}), ...(error?.resetsAt !== undefined ? { limitResetsAt: error.resetsAt } : {}),
-    ...(error?.scope === "model" ? { limitScope: "model" as const } : {}),
-  });
-  return verdict.kind === "owner" && verdict.cause === "credits";
-}
 
 /** What a turn ran on, noted when it was dispatched. */
 export interface LimitDispatch {
@@ -259,22 +246,8 @@ export interface LimitFailoverHost {
   idle(): Promise<void>;
 }
 
-/** The one error a person reads when the backup a usage limit picked
- * cannot run for them: no sign-in card for an engine they never chose. */
-export function limitBackupRefusedText(back: { from: string; to: string }): string {
-  return `Limit reached on ${back.from}, and ${back.to} is not connected for you, so nothing took over. This conversation stays on ${back.from}: wait for its limit to reset, or connect another engine in Settings.`;
-}
-
-const RETRY_BUSY_MS = 60_000;
-/** A backup that refused this person is skipped this long. */
-export const BACKUP_REFUSED_MS = 60 * 60_000;
-/** How long a failed turn's own settling may hold its thread before the
- * backup gives up waiting (the turn.completed handler releases it). */
-const SETTLE_WAIT_MS = 10_000;
-/** Auto goes on from model to model until one answers: at most this many
- * times for one message (each limited model is skipped until its reset). */
-const AUTO_MAX_RESENDS = 6;
-const SETTLE_POLL_MS = 50;
+// The refused-backup text and the retry windows live in ./limit-failover.ts; re-exported so their importers do not change.
+export { BACKUP_REFUSED_MS, limitBackupRefusedText };
 
 export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailoverHost {
   const { store } = deps;

@@ -23,6 +23,40 @@ import type { AutoPayerVia } from "../../shared/auto-model.ts";
 import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
+
+// What a limit refusal means and how long the host waits: the credit
+// verdict, the one error a person reads when no backup could run, and the
+// retry windows. The host (limit-failover-host.ts) drives them.
+
+/** #3552: whether the engine refused for want of credit, by the same verdict
+ * the runtime error takes (classifyRoutineFailure), never a word list of its own. */
+export function creditRefusal(message: string | undefined, stopReason: string | null | undefined,
+  error: { resetsAt?: number; scope?: "model" } | undefined): boolean {
+  if (!message) return false;
+  const verdict = classifyRoutineFailure(message, {
+    ...(stopReason ? { stopReason } : {}), ...(error?.resetsAt !== undefined ? { limitResetsAt: error.resetsAt } : {}),
+    ...(error?.scope === "model" ? { limitScope: "model" as const } : {}),
+  });
+  return verdict.kind === "owner" && verdict.cause === "credits";
+}
+
+/** The one error a person reads when the backup a usage limit picked
+ * cannot run for them: no sign-in card for an engine they never chose. */
+export function limitBackupRefusedText(back: { from: string; to: string }): string {
+  return `Limit reached on ${back.from}, and ${back.to} is not connected for you, so nothing took over. This conversation stays on ${back.from}: wait for its limit to reset, or connect another engine in Settings.`;
+}
+
+export const RETRY_BUSY_MS = 60_000;
+/** A backup that refused this person is skipped this long. */
+export const BACKUP_REFUSED_MS = 60 * 60_000;
+/** How long a failed turn's own settling may hold its thread before the
+ * backup gives up waiting (the turn.completed handler releases it). */
+export const SETTLE_WAIT_MS = 10_000;
+/** Auto goes on from model to model until one answers: at most this many
+ * times for one message (each limited model is skipped until its reset). */
+export const AUTO_MAX_RESENDS = 6;
+export const SETTLE_POLL_MS = 50;
 
 /** An engine instance with one of these keys bills each use instead of drawing on a subscription's limit. */
 const PAY_PER_USE_KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "CURSOR_API_KEY"];

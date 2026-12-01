@@ -1,10 +1,10 @@
-// iPad lot 3 (2026-11-03): the desktop's command palette (⌘K, the round
-// Search button), CommandPalette.tsx drawn in the shell instead of the
-// phone's search sheet: a 600 pt card 14 % from the top on a 50 % dim, the
-// field with its esc key, the sections (Recent, Conversations, Bots with
-// ⌘1 to ⌘9, Messages, Navigation, Settings, Help) under their uppercase
-// headings, the selected row in the accent, and the keyboard footer. The
-// order and the ranking are CompanionCore's DesktopPalette.
+// iPad lot 3 (2026-11-03) + #5986: the desktop's command palette (⌘K, the
+// round Search button), CommandPalette.tsx drawn in the shell instead of
+// the phone's search sheet: a large rounded card 14 % from the top on a
+// 50 % dim, big search field (no esc chip, no keyboard footer), sentence-
+// case section labels, bot/room avatars, action rows with an icon chip and
+// a second grey line. The order and the ranking are CompanionCore's
+// DesktopPalette.
 import SwiftUI
 import UIKit
 import CompanionCore
@@ -63,20 +63,19 @@ struct DesktopCommandPalette: View {
                                 }
                             }
                             .padding(8)
+                            .padding(.bottom, 4)
                         }
                         .onValueChange(of: cursor) { value in
                             guard entries.indices.contains(value) else { return }
                             reader.scrollTo("\(entries[value].group.rawValue):\(entries[value].id)")
                         }
                     }
-                    Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1)
-                    footer
                 }
-                .frame(width: min(600, geometry.size.width - 48))
-                .frame(maxHeight: min(520, geometry.size.height * 0.72))
+                .frame(width: min(640, geometry.size.width - 48))
+                .frame(maxHeight: min(560, geometry.size.height * 0.78))
                 .fixedSize(horizontal: false, vertical: true)
-                .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+                .background(theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
                 .shadow(color: .black.opacity(0.6), radius: 25, y: 25)
                 .padding(.top, geometry.size.height * 0.14)
                 // keyboard: arrows move, return opens, ⌘K and esc close
@@ -106,12 +105,12 @@ struct DesktopCommandPalette: View {
 
     private var field: some View {
         HStack(spacing: 12) {
-            DesktopIconView(icon: .search, size: 16)
+            DesktopIconView(icon: .search, size: 20)
                 .foregroundStyle(theme.inkSecondary)
-            TextField(text: $query, prompt: Text("Search bots, conversations, commands, messages…").foregroundColor(theme.inkSecondary)) {
+            TextField(text: $query, prompt: Text("Search Bots, chats, settings…").foregroundColor(theme.inkSecondary)) {
                 Text("Command palette")
             }
-            .font(theme.font(14))
+            .font(theme.font(16))
             .foregroundStyle(theme.ink)
             .tint(theme.focus)
             .focused($focused)
@@ -123,12 +122,9 @@ struct DesktopCommandPalette: View {
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
-            Button(action: close) { keycap("esc") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Close"))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
     }
 
     @ViewBuilder
@@ -151,13 +147,43 @@ struct DesktopCommandPalette: View {
     private func heading(_ group: DesktopPaletteGroup, first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !first { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1).padding(.top, 4) }
-            DesktopText(Text(verbatim: Self.label(group).uppercased()), size: 11, weight: .medium, line: 16.5, color: \.inkSecondary)
-                .tracking(0.88)
+            // sentence-case (#5986); no uppercase tracking
+            DesktopText(Text(verbatim: Self.label(group)), size: 12, weight: .medium, line: 16, color: \.inkSecondary)
                 .padding(.horizontal, 12)
                 .padding(.top, first ? 6 : 10)
                 .padding(.bottom, 4)
         }
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func iconChip(_ icon: DesktopIcon) -> some View {
+        DesktopIconView(icon: icon, size: 14)
+            .foregroundStyle(theme.inkSecondary)
+            .frame(width: 28, height: 28)
+            .background(theme.raised, in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func leading(_ item: Item, recent: Bool) -> some View {
+        if !recent, case let .chat(.bot(bot)) = item.action {
+            BotMascotView(bot: bot, size: 28, state: .happy, animated: false)
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
+        } else if !recent, case let .chat(.room(room)) = item.action {
+            if let peer = PeopleDirectory.shared.peer(room, session: session) {
+                PersonAvatar(initials: peer.initials, size: 28, presenceId: peer.id)
+            } else {
+                let members = room.memberIds.compactMap { session.state.bot($0) }
+                if members.isEmpty {
+                    iconChip(.users)
+                } else {
+                    DesktopGroupAvatarStack(members: members, size: 28)
+                }
+            }
+        } else {
+            iconChip(Self.icon(item))
+        }
     }
 
     private func row(_ item: Item, selected: Bool, recent: Bool) -> some View {
@@ -166,36 +192,35 @@ struct DesktopCommandPalette: View {
                 if case let .message(hit) = item.action {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
-                            DesktopIconView(icon: .messageSquare, size: 13).foregroundStyle(theme.inkSecondary)
+                            iconChip(.messageSquare)
                             Text(verbatim: hit.name).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
                             if let task = hit.task { Text(verbatim: "· \(task)").font(theme.font(13)).foregroundStyle(theme.inkSecondary) }
                         }
                         .lineLimit(1)
-                        .frame(height: 19.5)
+                        .frame(height: 28)
                         snippet(hit)
+                            .padding(.leading, 36)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     HStack(spacing: 12) {
-                        DesktopIconView(icon: Self.icon(item), size: 16).foregroundStyle(theme.inkSecondary)
-                        if item.group == .bots, let detail = item.detail, !recent {
-                            // a bot's title UNDER its name (the owner 2026-11-06)
+                        leading(item, recent: recent)
+                        let title = recent ? "\(Self.label(item.group)): \(item.label)" : item.label
+                        let stackDetail = !recent ? item.detail : nil
+                        if let stackDetail {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(verbatim: item.label)
+                                Text(verbatim: title)
                                     .font(theme.font(14)).foregroundStyle(theme.ink).lineLimit(1)
-                                Text(verbatim: detail)
+                                Text(verbatim: stackDetail)
                                     .font(theme.font(12)).foregroundStyle(theme.inkSecondary).lineLimit(1)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
-                            Text(verbatim: recent ? "\(Self.label(item.group)): \(item.label)" : item.label)
+                            Text(verbatim: title)
                                 .font(theme.font(14)).foregroundStyle(theme.ink).lineLimit(1)
-                                // the body's 1.5 line height
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: 21)
-                            if let detail = item.detail, !recent {
-                                Text(verbatim: detail).font(theme.font(12.5)).foregroundStyle(theme.inkSecondary).lineLimit(1)
-                            }
                         }
-                        Spacer(minLength: 0)
                         if !item.shortcut.isEmpty {
                             HStack(spacing: 4) { ForEach(item.shortcut, id: \.self) { keycap($0) } }
                                 .padding(.leading, 12)
@@ -203,13 +228,11 @@ struct DesktopCommandPalette: View {
                     }
                 }
             }
-            // `px-3 py-2`, the 14/20 label: 36 pt rows (a message hit two
-            // lines more); the selected row is the accent tint alone, as the
-            // reference draws it
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
+            // full-width soft rounded band (#5986)
             .background(
-                selected ? theme.accent.opacity(0.2) : .clear,
+                selected ? theme.raised : .clear,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .contentShape(Rectangle())
@@ -246,19 +269,6 @@ struct DesktopCommandPalette: View {
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
     }
 
-    private var footer: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 6) { keycap("↑"); keycap("↓"); Text("to move") }
-            HStack(spacing: 6) { keycap("↵"); Text("to open") }
-            Spacer(minLength: 0)
-            HStack(spacing: 6) { keycap("⌘"); keycap("K"); Text("to open or close") }
-        }
-        .font(theme.font(11.5))
-        .foregroundStyle(theme.inkSecondary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-    }
-
     // MARK: Data
 
     private var recents: [String] { recentsRaw.split(separator: "\n").map(String.init) }
@@ -266,6 +276,11 @@ struct DesktopCommandPalette: View {
     private var items: [Item] {
         var out: [Item] = []
         let conversations = Self.label(.conversations)
+        let hintSidebar = String(localized: "Sidebar")
+        let hintHelp = String(localized: "Help")
+        let hintSettings = String(localized: "Settings")
+        let hintCurrentBot = String(localized: "Current Bot")
+        let hintConnect = String(localized: "Search across apps and skills")
         for room in session.state.rooms {
             out.append(Item(id: "room:\(room.id)", group: .conversations, label: PeopleDirectory.shared.name(.room(room), session: session),
                             words: [conversations], action: .chat(.room(room))))
@@ -278,37 +293,37 @@ struct DesktopCommandPalette: View {
         }
         let gate = session.surfaceGate
         let nav = Self.label(.navigation)
-        out.append(Item(id: "cmd:newConversation", group: .navigation, label: String(localized: "New conversation"), words: [nav],
+        out.append(Item(id: "cmd:newConversation", group: .navigation, label: String(localized: "New conversation"), detail: hintSidebar, words: [nav],
                         shortcut: ["⌘", "N"], action: .newConversation))
         if gate.allows(.createBot) {
-            out.append(Item(id: "cmd:newBot", group: .navigation, label: String(localized: "New bot"), words: [nav], action: .newBot))
+            out.append(Item(id: "cmd:newBot", group: .navigation, label: String(localized: "New bot"), detail: hintSidebar, words: [nav], action: .newBot))
         }
         let shortcuts = NavigationMenus.accountShortcuts(gate: gate, connected: session.connection != nil)
         if shortcuts.contains(.automations) {
-            out.append(Item(id: "cmd:routines", group: .navigation, label: String(localized: "Routines"), words: [nav, "automations"], action: .routines))
+            out.append(Item(id: "cmd:routines", group: .navigation, label: String(localized: "Routines"), detail: hintSidebar, words: [nav, "automations"], action: .routines))
         }
         if shortcuts.contains(.teamMap) {
-            out.append(Item(id: "cmd:teamMap", group: .navigation, label: String(localized: "Team map"), words: [nav], action: .teamMap))
+            out.append(Item(id: "cmd:teamMap", group: .navigation, label: String(localized: "Team map"), detail: hintSidebar, words: [nav], action: .teamMap))
         }
-        out.append(Item(id: "cmd:connectApps", group: .navigation, label: String(localized: "Connect Apps"), words: [nav, "plugins", "apps"], action: .capabilities))
+        out.append(Item(id: "cmd:connectApps", group: .navigation, label: String(localized: "Connect Apps"), detail: hintConnect, words: [nav, "plugins", "apps"], action: .capabilities))
         let settingsWord = Self.label(.settings)
-        out.append(Item(id: "cmd:settings", group: .settings, label: String(localized: "Open settings"), words: [settingsWord],
+        out.append(Item(id: "cmd:settings", group: .settings, label: String(localized: "Open settings"), detail: hintSettings, words: [settingsWord],
                         shortcut: ["⌘", ","], action: .settings(nil)))
         // #2080 (L0): App (about) is a rail page; the centred About window
         // stays a separate palette entry under Help-adjacent Settings.
         for section in DesktopSettingsSection.available(for: gate) {
-            out.append(Item(id: "settings:\(section.rawValue)", group: .settings, label: section.labelString,
+            out.append(Item(id: "settings:\(section.rawValue)", group: .settings, label: section.labelString, detail: hintSettings,
                             words: [settingsWord] + section.keywords, action: .settings(section)))
         }
-        out.append(Item(id: "settings:about-window", group: .settings, label: String(localized: "About"), words: [settingsWord, "version"], action: .about))
+        out.append(Item(id: "settings:about-window", group: .settings, label: String(localized: "About"), detail: hintSettings, words: [settingsWord, "version"], action: .about))
         if case let .bot(bot)? = model.selected {
-            out.append(Item(id: "cmd:botSettings", group: .settings, label: String(localized: "\(bot.name) settings"), words: [settingsWord],
+            out.append(Item(id: "cmd:botSettings", group: .settings, label: String(localized: "\(bot.name) settings"), detail: hintCurrentBot, words: [settingsWord],
                             action: .botSettings(bot)))
         }
         let help = Self.label(.help)
-        out.append(Item(id: "help:shortcuts", group: .help, label: String(localized: "Keyboard shortcuts"), words: [help, "keyboard", "clavier"],
+        out.append(Item(id: "help:shortcuts", group: .help, label: String(localized: "Keyboard shortcuts"), detail: hintHelp, words: [help, "keyboard", "clavier"],
                         shortcut: ["⌘", "/"], action: .shortcuts))
-        out.append(Item(id: "help:releaseNotes", group: .help, label: String(localized: "Release notes"), words: [help], action: .releaseNotes))
+        out.append(Item(id: "help:releaseNotes", group: .help, label: String(localized: "Release notes"), detail: hintHelp, words: [help], action: .releaseNotes))
         return out
     }
 

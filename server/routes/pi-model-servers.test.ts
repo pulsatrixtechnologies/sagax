@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { LOCAL_MODELS_REFRESH_FRESH_MS } from "../../shared/local-model-engines.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import {
   mergeModelServers,
@@ -25,18 +26,27 @@ function store() {
   const dir = mkdtempSync(join(tmpdir(), "pi-servers-"));
   dirs.push(dir);
   const key = randomBytes(32);
-  return { dir, store: new PiOwnModelServersStore(dir, () => ({ kind: "key", key }) as never) };
+  // `open`: the same folder read by a fresh process (nothing kept in memory).
+  return {
+    dir,
+    store: new PiOwnModelServersStore(dir, () => ({ kind: "key", key }) as never),
+    open: () => new PiOwnModelServersStore(dir, () => ({ kind: "key", key }) as never),
+  };
 }
 
-function harness(probe: (url: string, key?: string) => Promise<ProbeResult> = async () => ({ ok: true, models: [{ id: "qwen", contextWindow: 32768 }] })) {
+function harness(
+  initialProbe: (url: string, key?: string) => Promise<ProbeResult> = async () => ({ ok: true, models: [{ id: "qwen", contextWindow: 32768 }] }),
+) {
   const { dir, store: s } = store();
   let who: string | null = "pr_alice";
+  let probe = initialProbe;
+  let clock = new Date("2026-11-08T12:00:00Z");
   const probes: Array<{ url: string; key?: string }> = [];
   const route = createPiModelServerRoutes({
     scope: () => (who === null ? null : { principalId: who }),
     store: s,
     probe: async (url, key) => { probes.push({ url, key }); return probe(url, key); },
-    now: () => new Date("2026-11-08T12:00:00Z"),
+    now: () => clock,
   });
   const call = async (method: string, path: string, body?: unknown, type = "application/json") => {
     const sent: Array<{ status: number; body: any }> = [];
@@ -48,7 +58,17 @@ function harness(probe: (url: string, key?: string) => Promise<ProbeResult> = as
     });
     return { out, sent: sent[0]! };
   };
-  return { call, dir, store: s, probes, as(id: string | null) { who = id; } };
+  return {
+    call,
+    dir,
+    store: s,
+    probes,
+    as(id: string | null) { who = id; },
+    /** What the person's servers answer from now on. */
+    answers(next: (url: string, key?: string) => Promise<ProbeResult>) { probe = next; },
+    /** Time moves: the model menu opened again a while later. */
+    advance(ms: number) { clock = new Date(clock.getTime() + ms); },
+  };
 }
 
 const BASE = "/api/me/pi-model-servers";
@@ -117,9 +137,42 @@ describe("pi model server routes", () => {
     expect((await h.call("GET", BASE)).sent.status).toBe(403);
   });
 
+  it("asks the servers again when the model menu opens, not twice in one window (#5929)", async () => {
+    const h = harness(async () => ({ ok: true as const, models: [{ id: "demo-fast", name: "Demo Fast", contextWindow: 262144 }] }));
+    const added = await h.call("POST", BASE, { name: "Demo server", url: "http://127.0.0.1:8000/v1" });
+    const id = added.sent.body.server.id as string;
+    expect(h.probes).toHaveLength(1);
+    // The menu opened again right away: the list is fresh, nobody is asked.
+    expect((await h.call("POST", `${BASE}/refresh`)).sent.body).toMatchObject({ refreshed: 0 });
+    expect(h.probes).toHaveLength(1);
+    // A model added on the server shows up at the next opening.
+    h.answers(async () => ({
+      ok: true as const,
+      models: [{ id: "demo-fast", name: "Demo Fast", contextWindow: 262144 }, { id: "demo-mini", name: "Demo Mini" }],
+    }));
+    h.advance(LOCAL_MODELS_REFRESH_FRESH_MS);
+    const refreshed = await h.call("POST", `${BASE}/refresh`);
+    expect(refreshed.sent.status).toBe(200);
+    expect(refreshed.sent.body.refreshed).toBe(1);
+    expect((await h.call("GET", BASE)).sent.body.servers[0].models).toEqual([
+      { id: "demo-fast", name: "Demo Fast", contextWindow: 262144 },
+      { id: "demo-mini", name: "Demo Mini" },
+    ]);
+    // A server that stopped answering keeps the list the person can see.
+    h.answers(async () => ({ ok: false as const, error: "The server could not be reached at this address." }));
+    h.advance(LOCAL_MODELS_REFRESH_FRESH_MS);
+    expect((await h.call("POST", `${BASE}/refresh`)).sent.body).toMatchObject({ refreshed: 0 });
+    expect((await h.call("GET", BASE)).sent.body.servers[0].models).toHaveLength(2);
+    // The refresh takes no body, and only the refresh verb is allowed there.
+    expect((await h.call("GET", `${BASE}/refresh`)).sent.status).toBe(405);
+    // a server id never reads as the refresh word
+    expect((await h.call("POST", `${BASE}/${id}/refresh`)).out).toBe(PASS);
+  });
+
   it("passes other paths", async () => {
     const h = harness();
     expect((await h.call("GET", "/api/me/other")).out).toBe(PASS);
+    expect((await h.call("GET", `${BASE}/refresh-me`)).out).toBe(PASS);
   });
 });
 
@@ -140,6 +193,56 @@ describe("pi own model servers", () => {
       { id: "plain" },
     ] }), { status: 200 })) as unknown as typeof fetch;
     expect(await probeModelServer("http://h/v1", undefined, fetchImpl)).toEqual({ ok: true, models: [{ id: "demo-flash" }, { id: "plain" }] });
+  });
+
+  it("keeps the server's names, its window and its vision, and leaves out what cannot chat (#5929)", async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ data: [
+      { id: "demo-fast", name: "Demo Fast", context_length: 262144, supported_input_modalities: ["text"], supported_output_modalities: ["text"] },
+      { id: "demo-vision", name: "Demo Vision", supported_input_modalities: ["text", "image"], supported_output_modalities: ["text"] },
+      // The model that paints and the model that speak are not chat rows, even
+      // when the server sizes them.
+      { id: "demo-paint", name: "Demo Paint", context_length: 131072, supported_output_modalities: ["image"] },
+      { id: "demo-voice", name: "Demo Voice", supported_output_modalities: ["audio"] },
+    ] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await probeModelServer("http://h/v1", undefined, fetchImpl)).toEqual({ ok: true, models: [
+      { id: "demo-fast", name: "Demo Fast", contextWindow: 262144 },
+      { id: "demo-vision", name: "Demo Vision", input: ["text", "image"] },
+    ] });
+  });
+
+  it("shows the server's own names, the window it gave and nothing else", () => {
+    const [server] = ownModelServers([{
+      id: "sx-0123456789",
+      name: "Demo server",
+      url: "http://127.0.0.1:8000/v1",
+      models: [
+        { id: "demo-fast", name: "Demo Fast", contextWindow: 262144 },
+        { id: "demo-mini", name: "Demo Mini" },
+        { id: "demo-mini-chat", name: "Demo Mini" },
+        { id: "demo-vision", name: "Demo Vision", input: ["text", "image"] },
+      ],
+    }]);
+    // the raw id never stands in for a name, and two models of one name are
+    // told apart by what tells them apart
+    expect(server!.models.map((model) => model.label)).toEqual(["Demo Fast", "Demo Mini", "Demo Mini Chat", "Demo Vision"]);
+    // no window a server never reported: the menu shows no size either
+    expect(server!.models[0]!.contextWindow).toBe(262144);
+    expect(server!.models[1]!.contextWindow).toBeUndefined();
+    expect(server!.models[2]!.contextWindow).toBeUndefined();
+    // a vision model takes pictures in
+    expect(server!.models.map((model) => model.input)).toEqual([["text"], ["text"], ["text"], ["text", "image"]]);
+    // a row that cannot take text in never comes back from the sealed file
+    const { store: sealed, open } = store();
+    sealed.save({}, [{ id: "sx-0123456789", name: "Demo server", url: "http://127.0.0.1:8000/v1", models: [
+      { id: "demo-fast", name: "Demo Fast" },
+      { id: "demo-paint", name: "Demo Paint", input: ["text"], contextWindow: 131072 },
+      { id: "demo-image-only", name: "Demo Paint", input: ["image"] },
+    ] }]);
+    const reopened = open().list({}).flatMap((row) => row.models.map((model) => ({ id: model.id, name: model.name })));
+    expect(reopened).toEqual([
+      { id: "demo-fast", name: "Demo Fast" },
+      { id: "demo-paint", name: "Demo Paint" },
+    ]);
   });
 
   it("probes /models and reads the context size", async () => {

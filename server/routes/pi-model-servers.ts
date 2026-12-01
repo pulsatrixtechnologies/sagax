@@ -5,6 +5,8 @@
 // PATCH  /api/me/pi-model-servers/:id         { name?, url?, key? } ("" removes the key); tested again on a new address or key
 // DELETE /api/me/pi-model-servers/:id
 // POST   /api/me/pi-model-servers/:id/test    asks the server for its models again
+// POST   /api/me/pi-model-servers/refresh     the model menu opened: the servers whose list
+//                                             is too old answer again (one window, #5929)
 //
 // Each caller reaches only their own list: solo, the server's; on an
 // organization server, the signed-in member's. Another person's id answers 404.
@@ -14,7 +16,9 @@ import { serverUrl } from "../openai-compat-servers.ts";
 import {
   MAX_OWN_SERVERS,
   newOwnServerId,
+  ownServerNeedsRefresh,
   ownServerView,
+  type OwnModel,
   type OwnModelServer,
   type OwnServerScope,
   type PiOwnModelServersStore,
@@ -32,7 +36,7 @@ export interface PiModelServerRouteDeps {
   now?(): Date;
 }
 
-const PATH = /^\/api\/me\/pi-model-servers(?:\/(sx-[a-f0-9]{10})(\/test)?)?$/;
+const PATH = /^\/api\/me\/pi-model-servers(?:\/(?:(sx-[a-f0-9]{10})(\/test)?|(refresh)))?$/;
 const name = z.string().trim().min(1).max(80);
 const address = z.string().trim().max(500).refine(serverUrl);
 const key = z.string().trim().max(4096).refine((value) => !/\s/.test(value));
@@ -61,21 +65,40 @@ export function createPiModelServerRoutes(deps: PiModelServerRouteDeps): RouteHa
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const match = PATH.exec(path);
     if (!match) return PASS;
-    const [, id, testPath] = match;
-    const allowed = id === undefined ? method === "GET" || method === "POST" : testPath ? method === "POST" : method === "PATCH" || method === "DELETE";
+    const [, id, testPath, refreshPath] = match;
+    const allowed = refreshPath ? method === "POST" : id === undefined ? method === "GET" || method === "POST" : testPath ? method === "POST" : method === "PATCH" || method === "DELETE";
     if (!allowed) return json(res, 405, { error: "method not allowed" });
     const scope = deps.scope(auth);
     if (!scope) return json(res, 403, { error: "Sign in to manage your model servers.", code: "sign_in_required" });
-    if ((method === "POST" && !testPath) || method === "PATCH") {
+    // A refresh asks for the list again: it carries no body.
+    if ((method === "POST" && !testPath && !refreshPath) || method === "PATCH") {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
     }
-    const body = (method === "POST" && !testPath) || method === "PATCH" ? await readBody(req, 16_384) : undefined;
+    const body = ((method === "POST" && !testPath && !refreshPath) || method === "PATCH") ? await readBody(req, 16_384) : undefined;
     try {
       if (method === "GET") return json(res, 200, { servers: deps.store.list(scope).map(ownServerView) });
       return await serial(scope, async () => {
         const servers = deps.store.list(scope);
+        // The model menu opened: ask every server whose list is too old for the
+        // models it answers with now. A server that does not answer keeps the
+        // list it gave last time.
+        if (refreshPath) {
+          const stale = servers.filter((server) => ownServerNeedsRefresh(server, deps.now?.() ?? new Date()));
+          const answers = await Promise.all(stale.map(async (server) => ({ server, test: await deps.probe(server.url, server.key) })));
+          const checkedAt = (deps.now?.() ?? new Date()).toISOString();
+          const answered = answers.filter(
+            (row): row is { server: OwnModelServer; test: { ok: true; models: OwnModel[] } } => row.test.ok,
+          );
+          const renewed = new Map(answered.map((row) => [row.server.id, { ...row.server, models: row.test.models, checkedAt }]));
+          if (renewed.size) {
+            // the list as it is now: a removal while the probes ran is kept
+            deps.store.save(scope, deps.store.list(scope).map((server) => renewed.get(server.id) ?? server));
+            deps.changed?.(scope);
+          }
+          return json(res, 200, { servers: deps.store.list(scope).map(ownServerView), refreshed: renewed.size });
+        }
         if (id === undefined) {
           const parsed = addSchema.safeParse(body);
           if (!parsed.success) return json(res, 400, { error: ADDRESS_ERROR });

@@ -13,9 +13,9 @@ import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import { resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
-import { chatCapable } from "../shared/local-model-engines.ts";
+import { chatCapable, LOCAL_MODELS_REFRESH_FRESH_MS, localModelLabels, localModelModalities } from "../shared/local-model-engines.ts";
+import { modelFactsFromPayload } from "./drivers/local-inject.ts";
 import {
-  MODEL_SERVER_DEFAULT_CONTEXT,
   MODEL_SERVER_DEFAULT_MAX_TOKENS,
   modelServerProvider,
   type ModelServer,
@@ -34,6 +34,12 @@ export interface OwnModel {
   id: string;
   /** What the server reported, when it did (vLLM max_model_len, LM Studio, oMLX). */
   contextWindow?: number;
+  /** The server's own name for the model (`name` on /v1/models), when it gave
+   * one: the picker row reads it, never the raw id (#5929). */
+  name?: string;
+  /** What the model takes in, when the server said: a model that never takes
+   * text in is not a chat row and never reaches the list. */
+  input?: Array<"text" | "image">;
 }
 
 export interface OwnModelServer {
@@ -69,16 +75,39 @@ function positiveInt(value: unknown): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 100_000_000 ? value : undefined;
 }
 
+/** The name of a stored row: the server's own words, kept short and plain
+ * (the same cleaning the local paths apply to a `name` on /v1/models). */
+function storedName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  // oxlint-disable-next-line no-control-regex -- a name read back from disk keeps no control characters
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
+  return cleaned || undefined;
+}
+
+/** The media of a stored row, when the server said what the model takes in. */
+function storedInput(value: unknown): Array<"text" | "image"> | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const kinds = [...new Set(value.filter((kind): kind is "text" | "image" => kind === "text" || kind === "image"))];
+  return kinds.length ? kinds : undefined;
+}
+
 function parseModels(raw: unknown): OwnModel[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: OwnModel[] = [];
   for (const row of raw) {
-    const id = row && typeof row === "object" ? (row as Record<string, unknown>).id : undefined;
+    if (!row || typeof row !== "object") continue;
+    const entry = row as Record<string, unknown>;
+    const id = entry.id;
     if (typeof id !== "string" || !MODEL_ID.test(id) || seen.has(id)) continue;
+    // A row that cannot take text in is not a chat model: the image model and
+    // the voice model a server lists stay out of the picker (#5742, #5929).
+    const input = storedInput(entry.input);
+    if (input && !input.includes("text")) continue;
     seen.add(id);
-    const contextWindow = positiveInt((row as Record<string, unknown>).contextWindow);
-    out.push({ id, ...(contextWindow ? { contextWindow } : {}) });
+    const contextWindow = positiveInt(entry.contextWindow);
+    const name = storedName(entry.name);
+    out.push({ id, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(input ? { input } : {}) });
     if (out.length >= MAX_MODELS) break;
   }
   return out;
@@ -186,22 +215,29 @@ export function ownServerView(server: OwnModelServer): OwnModelServerView {
 /** The servers as pi model servers (scope personal: `px-own-<id>`). A
  * server whose test found no model offers nothing yet and is left out. */
 export function ownModelServers(servers: readonly OwnModelServer[]): ModelServer[] {
-  return servers.filter((server) => server.models.length > 0).map((server) => ({
-    instanceId: server.id,
-    name: server.name,
-    url: server.url,
-    protocol: "openai" as const,
-    scope: "personal" as const,
-    apiKey: server.key ?? "",
-    models: server.models.map((model) => ({
-      id: model.id,
-      label: model.id,
-      contextWindow: model.contextWindow ?? MODEL_SERVER_DEFAULT_CONTEXT,
-      maxTokens: MODEL_SERVER_DEFAULT_MAX_TOKENS,
-      reasoning: true,
-      input: ["text" as const],
-    })),
-  }));
+  return servers.filter((server) => server.models.length > 0).map((server) => {
+    // The same reading of /v1/models as the other local paths (a local host's
+    // picker rows, the desktop bridge): the server's own names, told apart only
+    // by what tells them apart, the window it reported and no other, and the
+    // pictures a vision model takes in (#5929).
+    const labels = localModelLabels(server.models.map((model) => ({ id: model.id, ...(model.name ? { name: model.name } : {}) })));
+    return {
+      instanceId: server.id,
+      name: server.name,
+      url: server.url,
+      protocol: "openai" as const,
+      scope: "personal" as const,
+      apiKey: server.key ?? "",
+      models: server.models.map((model) => ({
+        id: model.id,
+        label: labels.get(model.id) ?? model.id,
+        ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+        maxTokens: MODEL_SERVER_DEFAULT_MAX_TOKENS,
+        reasoning: true,
+        input: model.input ?? (["text"] as const),
+      })),
+    };
+  });
 }
 
 /** Perspicax's servers first; one of ours with the same pi provider id is
@@ -209,6 +245,16 @@ export function ownModelServers(servers: readonly OwnModelServer[]): ModelServer
 export function mergeModelServers(first: readonly ModelServer[], second: readonly ModelServer[]): ModelServer[] {
   const seen = new Set(first.map((server) => modelServerProvider(server)));
   return [...first, ...second.filter((server) => !seen.has(modelServerProvider(server)))];
+}
+
+/** Whether this server's list is too old to be shown as complete: a model
+ * added on the server since the last test should show up when the model menu
+ * opens, and asking again more than once per window would only slow the menu
+ * down (#5929; the same window as the picker's own probe). */
+export function ownServerNeedsRefresh(server: OwnModelServer, now: Date = new Date()): boolean {
+  if (!server.models.length) return true;
+  const checkedAt = server.checkedAt ? Date.parse(server.checkedAt) : Number.NaN;
+  return !Number.isFinite(checkedAt) || now.getTime() - checkedAt >= LOCAL_MODELS_REFRESH_FRESH_MS;
 }
 
 export type ProbeResult = { ok: true; models: OwnModel[] } | { ok: false; error: string };
@@ -237,11 +283,27 @@ export async function probeModelServer(url: string, key: string | undefined, fet
   }
   const rows = body && typeof body === "object" && Array.isArray((body as Record<string, unknown>).data) ? (body as { data: unknown[] }).data : null;
   if (!rows) return { ok: false, error: "The server did not answer with a model list. Check that the address ends with /v1." };
+  // The server's own names and windows, read the way the local hosts read
+  // them (server/drivers/local-inject.ts), so one /v1/models answers the same
+  // everywhere (#5929).
+  const facts = modelFactsFromPayload({ data: rows });
   const models = parseModels(rows.map((row) => {
     if (!row || typeof row !== "object" || !chatCapable(row)) return null;
     const entry = row as Record<string, unknown>;
-    const contextWindow = positiveInt(entry.context_length) ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length);
-    return { id: entry.id, ...(contextWindow ? { contextWindow } : {}) };
+    if (typeof entry.id !== "string") return null;
+    // What it announces is one thing (#5742); what it can hold in a chat is
+    // another: the model that paints and the model that speaks stay out.
+    const media = localModelModalities(row);
+    if (media && !media.chat) return null;
+    const contextWindow = facts.get(entry.id)?.contextWindow
+      ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length);
+    const name = facts.get(entry.id)?.name;
+    return {
+      id: entry.id,
+      ...(name ? { name } : {}),
+      ...(contextWindow ? { contextWindow } : {}),
+      ...(media?.images ? { input: ["text", "image"] } : {}),
+    };
   }));
   return { ok: true, models };
 }

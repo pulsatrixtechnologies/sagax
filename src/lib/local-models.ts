@@ -1,7 +1,12 @@
 // Local models in the model picker: which rows are local, whether the
 // engine being browsed can run them, and the probe that runs when the
 // picker opens (so a server started after launch shows up).
-import { isDesktopModelId, localModelUnavailable, type LocalModelUnavailable } from "../../shared/local-model-engines";
+import {
+  isDesktopModelId,
+  LOCAL_MODELS_REFRESH_FRESH_MS,
+  localModelUnavailable,
+  type LocalModelUnavailable,
+} from "../../shared/local-model-engines";
 
 export { isDesktopModelId };
 
@@ -27,8 +32,9 @@ export function runsLoopbackModels(driverKind: string | undefined): boolean {
 }
 
 /** How long a probe answer stays fresh: reopening the picker right away does
- * not probe again. */
-export const LOCAL_REFRESH_FRESH_MS = 10_000;
+ * not probe again. The server keeps the same window for a person's own model
+ * servers (server/pi-own-model-servers.ts), so one number governs both. */
+export const LOCAL_REFRESH_FRESH_MS = LOCAL_MODELS_REFRESH_FRESH_MS;
 
 const lastRefresh = new Map<string, number>();
 const inFlight = new Map<string, Promise<void>>();

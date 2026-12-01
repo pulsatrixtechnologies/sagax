@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { refreshLocalModelsOnOpen, runsLoopbackModels } from "@/lib/local-models";
 import { reloadMyEngines } from "@/lib/perspicax-org";
-import type { InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
 import { COMPOSER_MODEL_EVENT, FOCUSABLE, type ComposerModelChip } from "./helpers";
 
 /** A press that must not close the model menu: in the menu, its chip or its
@@ -89,6 +89,23 @@ export function useModelPickerEffects(opts: {
     if (railNeedsSetup || !runsLoopbackModels(railDriverKind)) return;
     void refreshLocalModelsOnOpen({ key: displayedInstanceId, orgMode: false, refreshModels: async () => { await refreshInstanceModels(displayedInstanceId); } });
   }, [anyOpen, displayedInstanceId, orgMode, railDriverKind, railNeedsSetup, refreshInstances, refreshInstanceModels]);
+
+  // A person's own model servers (Settings > Providers, pi only) answer the
+  // menu too: opening it asks the servers whose list is too old, so a model
+  // added on one of them shows up without testing the server by hand (#5929).
+  // The same 10 s window as the other local rows, and the rows of a server
+  // that is asleep stay as they were.
+  useEffect(() => {
+    if (!anyOpen || railDriverKind !== "piAgent") return;
+    void refreshLocalModelsOnOpen({
+      key: "own-pi-servers",
+      orgMode: false,
+      refreshModels: async () => {
+        await api("/api/me/pi-model-servers/refresh", { method: "POST" });
+        await refreshInstances();
+      },
+    });
+  }, [anyOpen, railDriverKind, refreshInstances]);
 
   useEffect(() => {
     // Reasoning may change while the bot works; only a locked model closes the menu.

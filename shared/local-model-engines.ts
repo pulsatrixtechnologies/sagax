@@ -56,6 +56,12 @@ export function isDesktopModelId(id: string | null | undefined): boolean {
   return sep > 0 && /^desk[a-z0-9]{3,24}$/.test(id.slice(0, sep));
 }
 
+/** How long an answer about this person's local models stays fresh: a model
+ * menu opened again inside this window does not probe again. One window for
+ * the picker (src/lib/local-models.ts) and for the server re-checking a
+ * person's own model servers (server/pi-own-model-servers.ts). */
+export const LOCAL_MODELS_REFRESH_FRESH_MS = 10_000;
+
 /** What a local server announces per model (`capabilities` on /v1/models),
  * by use. Keep in step with LOCAL_MODEL_CAPABILITIES in electron/local-models.mjs
  * (a test holds the two lists equal). */
@@ -104,6 +110,38 @@ export function announcedModels(records: readonly unknown[]): AnnouncedModels {
 export function chatCapable(record: unknown): boolean {
   const uses = localModelUses(record);
   return uses.length === 0 || uses.includes("chat");
+}
+
+/** The media a /v1/models record says a chat with it can carry (#5929), or
+ * null when it says nothing: a server that lists no modality keeps its rows
+ * exactly as they were. `chat` is false when the record will not take text in
+ * or cannot answer in text: the model that paints and the model that speaks
+ * are not chat rows. `images` is true when it takes pictures in. */
+export function localModelModalities(record: unknown): { chat: boolean; images: boolean } | null {
+  if (!record || typeof record !== "object") return null;
+  const row = record as Record<string, unknown>;
+  const nested = row.architecture && typeof row.architecture === "object" ? row.architecture as Record<string, unknown> : {};
+  // The same fact under the three names local servers use today (LM Studio,
+  // vLLM, llama.cpp). An empty list says nothing, it does not close the door.
+  const listed = (keys: string[], source: Record<string, unknown>): string[] | null => {
+    for (const key of keys) {
+      const value = source[key];
+      if (!Array.isArray(value) || value.length === 0) continue;
+      const items = value.filter((item): item is string => typeof item === "string").map((item) => item.trim().toLowerCase());
+      if (items.length) return items;
+    }
+    return null;
+  };
+  const input = listed(["supported_input_modalities", "input_modalities"], row) ?? listed(["input_modalities"], nested);
+  const output = listed(["supported_output_modalities", "output_modalities"], row) ?? listed(["output_modalities"], nested);
+  // Ollama lists its media in a flat `capabilities` array next to its uses
+  // ("vision", "completion"); the dotted tokens of #5742 stay with
+  // localModelUses, which reads the same field for what a model is for.
+  const words = localModelUses(row).length ? null : listed(["capabilities"], row);
+  if (!input && !output && !words) return null;
+  const takesText = input ? input.includes("text") : true;
+  const answersText = output ? output.includes("text") : true;
+  return { chat: takesText && answersText, images: (input?.includes("image") ?? false) || (words?.includes("vision") ?? false) };
 }
 
 export interface LocalModelFacts {

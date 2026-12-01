@@ -27,7 +27,10 @@ export const MODEL_SERVER_KEY_ENV_PREFIX = "SAGAX_PI_KEY_";
 export interface ModelServerModel {
   id: string;
   label: string;
-  contextWindow: number;
+  /** The window this model was given or reported. Absent: nobody said, and
+   * the picker says so too instead of showing a number nobody chose (#5929).
+   * pi's own models.json still takes a size: `MODEL_SERVER_DEFAULT_CONTEXT`. */
+  contextWindow?: number;
   maxTokens: number;
   reasoning: boolean;
   input: Array<"text" | "image">;
@@ -202,7 +205,9 @@ export function piProviderEntry(server: PiModelServer): Record<string, unknown> 
       name: model.label,
       reasoning: model.reasoning,
       input: model.input,
-      contextWindow: model.contextWindow,
+      // pi needs a size to manage the context; a row nobody sized takes the
+      // contract's default, which stays out of the picker.
+      contextWindow: model.contextWindow ?? MODEL_SERVER_DEFAULT_CONTEXT,
       maxTokens: model.maxTokens,
       ...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
     })),
@@ -281,7 +286,8 @@ export interface ModelServerOption {
   custom: true;
   provider: string;
   server: string;
-  contextWindow: number;
+  /** Absent when nobody sized the model: the menu then shows no size. */
+  contextWindow?: number;
   effortLevels?: EffortLevel[];
   defaultEffort?: EffortLevel;
 }

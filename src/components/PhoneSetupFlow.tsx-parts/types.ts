@@ -40,6 +40,8 @@ export interface CompanionState {
    * Public, where its firewall drops a phone's connection
    * (companion/src/windows-network.ts). */
   publicNetwork?: string;
+  /** Linux, while pairing: ufw is on, its rules are readable, and none lets the device port in. */
+  hostFirewall?: "ufw";
   error?: string;
 }
 

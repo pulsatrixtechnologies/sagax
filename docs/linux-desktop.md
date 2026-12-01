@@ -255,6 +255,21 @@ On Xorg, confirm the session has an active display with `echo "$XDG_SESSION_TYPE
 On Wayland, confirm `xdg-desktop-portal` and the GNOME portal backend are running, then click **Try again** to
 open a new chooser. Cancelling or stopping sharing never causes an automatic second prompt.
 
+### A phone on the same Wi-Fi cannot pair
+
+On Same Wi-Fi the phone connects to this computer on TCP port 8810. A host firewall that drops incoming connections
+stops it, and the phone can only say it couldn't reach the computer. Some Linux setups turn on ufw with "deny incoming"
+by default; stock Ubuntu ships ufw turned off. While a pairing code is open, the pairing panel says when ufw is on and
+its rules, where they are readable without root, allow nothing on that port. Either use secure HTTPS access through
+Sagax (it needs no open port), or allow the port:
+
+```sh
+sudo ufw allow 8810/tcp
+```
+
+The app never changes the firewall itself. If pairing still fails, check that the phone is not on a guest network
+or one with client isolation, which stops devices on the same Wi-Fi from reaching each other.
+
 ### The AppImage does not start
 
 Confirm the executable bit and architecture:

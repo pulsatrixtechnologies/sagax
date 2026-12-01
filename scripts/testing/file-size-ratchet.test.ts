@@ -20,6 +20,14 @@
 // this commit, and from now on each count may only go down. The re-anchor
 // records where the split program (server/host/README.md) stands today; it
 // does not raise the ceiling, and it is not room to add a line.
+//
+// The five files that grew past their number after the re-anchor went back
+// under it by moving code out, and their numbers went down with them: a
+// room's held members to server/rooms/room-member-holds.ts, a wake's prompt
+// rules to server/proactive/wake-rules.ts, the limit host's credit verdict,
+// refused-backup text and retry windows to server/usage/limit-failover.ts,
+// the Settings editor fields to src/components/settings/SettingsEditorParts.tsx,
+// and a room row's "Move to" submenu to src/components/Sidebar.tsx-parts/.
 
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -30,12 +38,12 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39783,
+  "server/index.ts": 39737,
   "server/routines/routines.ts": 6784,
   "electron/main.mjs": 6262,
   "server/store.ts": 4550,
   "server/perspicax/perspicax-mcp.ts": 3096,
-  "src/components/Sidebar.tsx": 2949,
+  "src/components/Sidebar.tsx": 2782,
   "server/config.ts": 2728,
   "src/state/store/model.ts": 2733,
   "server/agent-api.ts": 2707,
@@ -67,14 +75,14 @@ const LINES: Record<string, number> = {
   "electron/floating-bot-window.mjs": 1424,
   "electron/mac-apps.node-test.mjs": 1414,
   "server/mcp/mcp-oauth.ts": 1405,
-  "server/proactive/proactive-wake.ts": 1400,
+  "server/proactive/proactive-wake.ts": 1347,
   "server/cli.ts": 1355,
   "server/pages/published-pages.ts": 1344,
-  "server/usage/limit-failover-host.ts": 1327,
+  "server/usage/limit-failover-host.ts": 1321,
   "server/drivers/acp/grok.ts": 1324,
   "server/runtime/runtime.ts": 1297,
   "server/bots/bot-plugins.ts": 1288,
-  "src/components/SettingsPrimitives.tsx": 1271,
+  "src/components/SettingsPrimitives.tsx": 1144,
   "src/lib/composer-attachments.ts": 1250,
   "shared/widget.ts": 1246,
   "server/attachments/attachments.ts": 1235,

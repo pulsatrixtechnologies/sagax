@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
-import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage } from "./room-holds.ts";
+import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, roomThreadIds as holdsThreadIds, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
 import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
@@ -8558,63 +8558,16 @@ function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
   });
 }
 
-function setRoomHold(groupId: string, botId: string, held: boolean): GroupRecord | null {
-  const group = store.group(groupId);
-  if (!group || group.dm || !group.memberIds.includes(botId)) return null;
-  const directive = held
-    ? { hold: [botId], holdAll: false, release: [], releaseAll: false }
-    : { hold: [], holdAll: false, release: [botId], releaseAll: false };
-  const change = applyHoldDirective(group.holds, directive, group.memberIds, Date.now());
-  if (change.held.length || change.released.length) store.patchGroup(groupId, { holds: change.holds });
-  if (held) void interruptHeldMember(groupId, botId);
-  return store.group(groupId) ?? null;
-}
-
-/** Applied at accept, before the message queues behind a busy room, so a stop reaches a member working now. */
-function applyRoomHoldsFromMessage(groupId: string, text: string): void {
-  const group = store.group(groupId);
-  if (!group || group.dm) return;
-  const members = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot) && !bot!.hidden);
-  const mentioned = mentionedBots(text, members).map((bot) => bot.id);
-  const change = applyHoldDirective(group.holds, classifyHoldDirective(text, mentioned), members.map((bot) => bot.id), Date.now());
-  if (!change.held.length && !change.released.length) return;
-  store.patchGroup(groupId, { holds: change.holds });
-  for (const botId of change.held) void interruptHeldMember(groupId, botId);
-}
-
-/** What was addressed to a held member while it was held, for the turn that brings it back. */
-function heldReplayFor(groupId: string, threadId: string, botId: string, userName: string, roomContext: string): { block: string; messageIds: string[] } {
-  const entries = (store.group(groupId)?.heldMessages?.[botId] ?? []).filter((entry) => entry.threadId === threadId);
-  if (!entries.length) return { block: "", messageIds: [] };
-  const messages = store.messagesFor(threadId);
-  const byId = new Map(messages.map((message) => [message.id, message]));
-  const lines = entries.flatMap((entry) => {
-    const message = byId.get(entry.messageId);
-    if (!message?.text) return [];
-    const speaker = message.role === "user" ? message.sender?.name ?? userName : message.from ? peerName(message.from.name) : "Bot";
-    const line = `${speaker}: ${escapeNotes(transcriptText(message, byId, userName)).slice(0, 1_000)}`;
-    return roomContext.includes(line) ? [`${speaker}: (in the conversation above) ${escapeNotes(message.text).slice(0, 120)}`] : [line];
-  });
-  return {
-    block: lines.length
-      ? `\n\nYou were stopped (held) in this room and have just been brought back. While you were held, these messages were addressed to you:\n${lines.join("\n")}`
-      : "",
-    messageIds: entries.map((entry) => entry.messageId),
-  };
-}
-
-/** Once the returning turn dispatches, the replayed messages are delivered. */
-function clearHeldReplay(groupId: string, botId: string, messageIds: readonly string[]): void {
-  if (!messageIds.length) return;
-  const group = store.group(groupId);
-  const current = group?.heldMessages?.[botId];
-  if (!group || !current) return;
-  const remaining = current.filter((entry) => !messageIds.includes(entry.messageId));
-  const heldMessages = { ...group.heldMessages };
-  if (remaining.length) heldMessages[botId] = remaining;
-  else delete heldMessages[botId];
-  store.patchGroup(groupId, { heldMessages });
-}
+// The store side of holding a room member lives in server/rooms/room-member-holds.ts
+// (the words and the hold record are server/room-holds.ts). These keep the names
+// the routes, the turn host and the leaf tables bind, with this process's store.
+const setRoomHold = (groupId: string, botId: string, held: boolean) => holdsSetRoomHold(store, groupId, botId, held, interruptHeldMember);
+const applyRoomHoldsFromMessage = (groupId: string, text: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember);
+const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: string, roomContext: string) => holdsReplayFor(store, groupId, threadId, botId, userName, roomContext);
+const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
+const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);
+const roomHeld = (group: GroupRecord | null | undefined, botId: string) => holdsRoomHeld(group, botId);
+const roomThreadIds = (group: GroupRecord) => holdsThreadIds(store, group);
 
 function turnEvidence(nodeRows: { tool?: { name?: string; ok?: boolean } | null }[]): { toolCalls?: number; tools?: string[]; okToolCalls?: number } {
   const tools: string[] = [];
@@ -8746,29 +8699,6 @@ function drainQueuedSendsNow() {
   );
 }
 
-function noteHeldSkip(groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined): void {
-  const group = store.group(groupId);
-  const hold = group?.holds?.[bot.id];
-  if (!group || !hold) return;
-  const heldMessages = messageId
-    ? rememberHeldMessage(group.heldMessages, bot.id, { threadId, messageId })
-    : group.heldMessages;
-  store.patchGroup(groupId, {
-    ...(heldMessages !== group.heldMessages ? { heldMessages } : {}),
-    ...(hold.noted ? {} : { holds: { ...group.holds, [bot.id]: { ...hold, noted: true } } }),
-  });
-  if (hold.noted) return;
-  store.appendMessage(threadId, {
-    role: "bot",
-    kind: "activity",
-    from: { botId: bot.id, name: bot.name, color: bot.color },
-    tool: { name: heldMemberLine(bot.name), ok: false },
-  });
-}
-
-function roomHeld(group: GroupRecord | null | undefined, botId: string): boolean {
-  return Boolean(group && !group.dm && group.holds?.[botId]);
-}
 
 function runtimeHoldsRoot(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && n.threadId === threadId && !ENDED.has(n.status));
@@ -8790,9 +8720,6 @@ async function interruptHeldMember(groupId: string, botId: string): Promise<void
 }
 
 const heldInterrupts = new Set<string>();
-function roomThreadIds(group: GroupRecord): string[] {
-  return [...new Set([group.threadId, ...(group.dm ? [] : store.groupTasks(group.id).map((task) => task.threadId))])];
-}
 
 function strictRuleOwnerName(personId: string): string {
   const person = principals.byId(personId.trim().toLowerCase());

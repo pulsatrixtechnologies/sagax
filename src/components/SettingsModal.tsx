@@ -423,7 +423,7 @@ export function SettingsModal() {
             {section === "providers" && (
               allowed("providers")
                 ? <ProvidersSettings><ProvidersModelsVoice /></ProvidersSettings>
-                : <ProvidersModelsVoice />
+                : <ProvidersModelsVoice modelsRow />
             )}
 
             {section === "computer" && <LocalComputerSection />}

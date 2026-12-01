@@ -17,10 +17,10 @@ import { PERSONAL_PROVIDER_NAMES, type PersonalProvider } from "../../../shared/
 import { COMPUTER_PROVIDER_ID, vendorLabel, vendorOfEngineName } from "../../../shared/model-provider";
 import { takeProviderRow, useProviderRowRequest } from "@/lib/provider-row-request";
 import { PersonalProviderKey, PersonalProviderServerForm } from "./PersonalProviderAccount";
+import { ModelsPageRow } from "./ProvidersModelsVoice";
 import { HarnessConnectorsSection } from "../HarnessConnectorsSection";
 import { MAIN_KEY_ROWS, MORE_KEY_ROWS, ProviderKeyDialog, ProviderKeyEditor, keyRowName, keyRowSaved, useOpenProviderKey, type KeyRowId } from "./ProviderKeys";
 import { CloudAgentProvidersSettings, useCloudAgentProviders } from "./CloudAgentProvidersSettings";
-import { WhatServesWhat } from "./WhatServesWhat";
 import { ImageGenerationSettings, imageProviderLabel } from "./ImageGenerationSettings";
 import { MemesSettings } from "./MemesSettings";
 import { WebSearchSettings } from "./WebSearchSettings";
@@ -379,9 +379,8 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
             )}
         </SettingsGroup>
       </div>
-      {/* #5180: which form serves which aspect, live, between Accounts and Models */}
-      <WhatServesWhat />
-      {/* #4457: the Models and Voice cards, between Accounts and Advanced */}
+      {/* #5987 (the owner, 2026-11-30): "What serves what" (#5180) and the Models card are hidden; "Models and context size" is a row of Advanced */}
+      {/* #4457: the Voice card, between Accounts and Advanced */}
       {children}
       {/* Advanced (#2295): the person's cloud agent keys and the connectors of
           their provider accounts, one section per provider (#4408). Never a
@@ -389,6 +388,8 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
           bot app is a line of that provider (#4329). */}
       <SettingsFoldSection cardId="providers.advanced" groupId="providers-advanced" title={t("providers.advanced.title")} description={t("providers.advanced.help")}>
         <div className="flex flex-col gap-6" data-providers-advanced="">
+          {/* #5987: "Models and context size", from the hidden Models card */}
+          <ModelsPageRow />
           {/* Other services (from Models, 2026-11-05; #4457 under Advanced): web search (the person's own key) and image generation */}
           <div data-settings-card="providers.services">
             <SettingsGroup title={t("providers.services.title")} groupId="providers-services">

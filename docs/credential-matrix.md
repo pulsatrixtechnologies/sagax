@@ -18,9 +18,11 @@ person permitted the paid fallback (same setting as the in-app voice).
 
 Live surfaces stay the ones that already exist. Turn access names the
 text form of a turn. `GET /api/bots/<id>/voice/status` names the voice
-list. Settings > Providers > What serves what reads
-`GET /api/me/credential-serves`, which reuses those resolver verdicts
-(and `personImageCredentials`) and never invents a second order.
+list. `GET /api/me/credential-serves` reuses those resolver verdicts
+(and `personImageCredentials`) and never invents a second order. Its
+block of Settings > Providers ("What serves what", `WhatServesWhat.tsx`)
+is hidden since #5987 (the owner, 2026-11-30); the route and the
+component stay.
 
 Video generation (`server/video/video-credentials.ts`) is not one of
 these six aspects. It still takes an API key only.

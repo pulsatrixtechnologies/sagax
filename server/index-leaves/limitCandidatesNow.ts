@@ -12,6 +12,9 @@ function limitCandidatesNow(botId: string, threadId: string, speaker: unknown) {
   return host.autoEnginesFor(bot, (speaker ?? { origin: "person" }) as TurnSpeaker, guestConfined).map((engine) => ({
     instanceId: engine.instanceId, driverKind: engine.driverKind,
     models: engine.models.options.map((option) => option.id), defaultModel: engine.models.default,
+    // D-20261130-040: extra-usage failover keeps only the person's own accounts;
+    // without `via`, own vs organization cannot be told apart.
+    ...(engine.via ? { via: engine.via } : {}),
   }));
 
 }

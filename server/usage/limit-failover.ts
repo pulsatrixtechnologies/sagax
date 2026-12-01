@@ -19,12 +19,21 @@
 //     again once the limit resets, once.
 import { readFileSync } from "node:fs";
 
+import type { AutoPayerVia } from "../../shared/auto-model.ts";
 import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 /** An engine instance with one of these keys bills each use instead of drawing on a subscription's limit. */
 const PAY_PER_USE_KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "CURSOR_API_KEY"];
+
+/** The person's own sign-in or key (never the organization's means). */
+const PERSON_OWN_VIA: ReadonlySet<AutoPayerVia> = new Set(["subscription", "owner-key", "speaker-key"]);
+
+/** True when this candidate is the person's own account (D-20261130-040). */
+export function personOwnAccount(candidate: { via?: AutoPayerVia }): boolean {
+  return candidate.via !== undefined && PERSON_OWN_VIA.has(candidate.via);
+}
 
 export type LimitEngine = { instanceId: string; driverKind: string };
 
@@ -43,7 +52,9 @@ export function billsEachUse(config?: { environment?: Record<string, string>; ac
 /** Whether `to` may take over a turn `from`'s usage limit refused. Never the
  * same engine instance. Other accounts of the same provider (subscriptions
  * or keys the payer holds) are a rotation pool (#2192): try them before
- * another provider. A pay-per-use key on the same driver stays allowed. */
+ * another provider. A pay-per-use key on the same driver stays allowed.
+ * Same-instance other models are picked separately (`modelScope` on
+ * pickLimitBackup) for a refusal bound only to one model (D-20261130-040). */
 export function limitBackupAllowed(from: LimitEngine, to: LimitEngine, _toConfig?: { environment?: Record<string, string>; access?: string }): boolean {
   return to.instanceId !== from.instanceId;
 }
@@ -53,6 +64,9 @@ export interface LimitCandidate extends LimitEngine {
   /** The models this payer may pick on it, the default first when allowed. */
   models: string[];
   defaultModel?: string;
+  /** How the payer pays on this engine (autoEnginesFor). Distinguishes the
+   * person's own account from the organization's (D-20261130-040). */
+  via?: AutoPayerVia;
 }
 
 /** Every engine that may run a turn of this bot when a usage limit moves it
@@ -78,7 +92,12 @@ export function limitServingPool(input: {
  * Within a pool, the person's account strategy ranks the same provider's
  * accounts (#5014), else lower plan used-percent (more headroom) wins.
  * A catalog fallthrough never picks a pay-per-use engine the person did not
- * choose as a backup (3ed90a037). */
+ * choose as a backup (3ed90a037).
+ * `modelScope`: extra-usage credits with Claude's limitScope "model"
+ * (D-20261130-040). Try other models of the same account in catalog order,
+ * skipping every model already refused on this message; then only the
+ * person's own same-provider accounts. Never the organization's default or
+ * another provider: with nothing left, the host shows the credit line. */
 export function pickLimitBackup(input: {
   from: LimitEngine;
   preferred: ReadonlyArray<{ instanceId: string; model?: string }>;
@@ -95,11 +114,16 @@ export function pickLimitBackup(input: {
    * account strategy (account-switch-host.ts rank): it orders them instead of
    * the headroom alone; one it leaves out (no room) comes after. */
   rank?: readonly string[];
+  /** Extra-usage / model-scope refusal: next model of the same account in
+   * order, then the person's own same-provider accounts only. */
+  modelScope?: { refusedModel: string; alsoSkip?: readonly string[] };
 }): ModelSelection | null {
   const skip = new Set(input.skip ?? []);
+  const modelScopeOnly = Boolean(input.modelScope);
   const usable = (candidate: LimitCandidate) => !skip.has(candidate.instanceId) && !input.blocked(candidate.instanceId) &&
     limitBackupAllowed(input.from, candidate, input.config(candidate.instanceId)) && candidate.models.length > 0 &&
-    (!input.sameProviderOnly || sameProvider(input.from, candidate));
+    (!input.sameProviderOnly && !modelScopeOnly || sameProvider(input.from, candidate)) &&
+    (!modelScopeOnly || personOwnAccount(candidate));
   const modelOf = (candidate: LimitCandidate, wanted?: string) => wanted && candidate.models.includes(wanted) ? wanted
     : candidate.defaultModel && candidate.models.includes(candidate.defaultModel) ? candidate.defaultModel : candidate.models[0]!;
   const selectionOf = (candidate: LimitCandidate, wanted?: string): ModelSelection =>
@@ -118,7 +142,20 @@ export function pickLimitBackup(input: {
     const b = ranked(right.instanceId);
     return a !== b ? (a === Infinity ? 1 : b === Infinity ? -1 : a - b) : byHeadroom(left, right);
   };
+  /** Next model of the same instance, in catalog order, never a refused one.
+   * Do not prefer the engine default: nothing says which model the plan
+   * includes, so try each candidate once until one answers. */
+  const sameInstanceModel = (): ModelSelection | null => {
+    const scope = input.modelScope;
+    if (!scope) return null;
+    const refused = new Set([scope.refusedModel, ...(scope.alsoSkip ?? [])]);
+    const own = input.candidates.find((candidate) => candidate.instanceId === input.from.instanceId);
+    if (!own || skip.has(own.instanceId) || input.blocked(own.instanceId)) return null;
+    const next = own.models.find((model) => !refused.has(model));
+    return next ? { instanceId: own.instanceId, model: next } : null;
+  };
   const pickPool = (preferSame: boolean): ModelSelection | null => {
+    // modelScope: preferred never jumps to another provider (org default stays out).
     for (const entry of input.preferred) {
       const candidate = input.candidates.find((engine) => engine.instanceId === entry.instanceId);
       if (candidate && usable(candidate) && (!preferSame || sameProvider(input.from, candidate))) {
@@ -132,6 +169,13 @@ export function pickLimitBackup(input: {
     const next = catalog[0];
     return next ? selectionOf(next) : null;
   };
+  if (input.modelScope) {
+    // Same-account models in order; then the person's own same-provider
+    // accounts only. No catalog fallthrough to the organization's means.
+    const own = sameInstanceModel();
+    if (own) return own;
+    return pickPool(true);
+  }
   if (input.sameProviderOnly) return pickPool(true);
   return pickPool(true) ?? pickPool(false);
 }
@@ -152,6 +196,9 @@ export interface LimitFailover {
    * turns again, even answering one on another model, says nothing of
    * `from`'s own limit, which holds until `resetsAt` (2026-11-02). */
   modelOnly?: true;
+  /** Models already refused on this message while moving within the same
+   * account (D-20261130-040): each is tried at most once, then the credit line. */
+  skippedModels?: string[];
   at: number;
 }
 
@@ -283,17 +330,24 @@ export class LimitFailoverStore {
 
   /** A thread moved to `to`. A second move keeps the engine the thread
    * started on, so it still goes back there, and what its own limit was
-   * (`modelOnly`). */
+   * (`modelOnly`), and every model already refused on this message. */
   record(failover: LimitFailover): LimitFailover {
     const earlier = this.state.failovers.find((row) => row.threadId === failover.threadId && row.botId === failover.botId);
     // The later reset wins, and with it whether that time is only Sagax's estimate.
     const later = earlier && earlier.resetsAt > failover.resetsAt ? earlier : failover;
-    const { estimated: _estimated, modelOnly: _modelOnly, ...moved } = failover;
+    const { estimated: _estimated, modelOnly: _modelOnly, skippedModels: _skipped, ...moved } = failover;
+    const skipped = [...new Set([
+      ...(earlier?.skippedModels ?? []),
+      ...(failover.skippedModels ?? []),
+      ...(earlier ? [earlier.from.model, earlier.to.model, failover.from.model] : [failover.from.model]),
+    ])];
+    const withSkipped = skipped.length ? { skippedModels: skipped } : {};
     const kept = earlier && earlier.to.instanceId === failover.from.instanceId && earlier.to.model === failover.from.model
       ? {
         ...moved, from: earlier.from, resetsAt: later.resetsAt, ...(later.estimated ? { estimated: true as const } : {}),
         ...(earlier.modelOnly ? { modelOnly: true as const } : {}),
-      } : failover;
+        ...withSkipped,
+      } : { ...failover, ...withSkipped };
     this.state.failovers = [...this.state.failovers.filter((row) => row.threadId !== failover.threadId), kept].slice(-MAX_ROWS);
     this.save();
     return kept;

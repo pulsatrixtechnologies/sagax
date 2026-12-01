@@ -377,13 +377,17 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
   };
   /** `ownHeld`: the conversation's own engine, while a limit bound only to
    * its own model still holds (ownModelHolds): another model of it is no
-   * backup for the one a limit refused, as for a run (routineBackup). */
+   * backup for the one a limit refused, as for a run (routineBackup).
+   * `modelScope`: extra-usage credits with model scope only (D-20261130-040):
+   * another model of the same account first, never a weekly model limit and
+   * never the organization's other means. */
   const pick = async (botId: string, threadId: string, speaker: unknown, from: LimitEngine, payer: string, ownHeld?: string,
-    options?: { skip?: readonly string[]; sameProviderOnly?: boolean }) => {
+    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
     const preferred = deps.preferred(botId, threadId);
     const candidates = await deps.candidates(botId, threadId, speaker);
-    const out = outOf(payer, candidates, false, [from]);
-    if (ownHeld) out.add(ownHeld);
+    // modelScope keeps the same instance available for another of its models.
+    const out = outOf(payer, candidates, false, options?.modelScope ? [] : [from]);
+    if (ownHeld && !options?.modelScope) out.add(ownHeld);
     return pickLimitBackup({
       from, preferred, candidates, config: deps.config,
       blocked: (instanceId) => out.has(instanceId) || Boolean(deps.refusal?.(botId, threadId, speaker, instanceId)),
@@ -391,6 +395,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       ...rankFor(payer, from, candidates),
       ...(options?.skip ? { skip: options.skip } : {}),
       ...(options?.sameProviderOnly ? { sameProviderOnly: true } : {}),
+      ...(options?.modelScope ? { modelScope: options.modelScope } : {}),
     });
   };
   /** The conversation runs on a backup standing in for its own model
@@ -559,22 +564,38 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     const waitFor = standIn
       ? { ...standIn, resetsAt: homeReset, ...(moved.estimated ? { estimated: true as const } : {}) }
       : { from: deps.engineName(homeEngine.instanceId), resetsAt: homeReset, ...noReset(homeEngine.instanceId, homeReset) };
-    const backup = await pick(dispatch.botId, threadId, dispatch.speaker, dispatch.engine, dispatch.payer, ownModelHolds(home)).catch(() => null);
+    // D-20261130-040: silent same-account move is for extra-usage credits with
+    // model scope only, never a weekly model-window limit alone.
+    const extraUsageMove = Boolean(credits && modelOnly);
+    const alsoSkip = extraUsageMove && home && home.from.instanceId === dispatch.engine.instanceId
+      ? [...new Set([...(home.skippedModels ?? []), home.from.model, home.to.model].filter((model) => model !== dispatch.selection.model))]
+      : [];
+    const backup = await pick(dispatch.botId, threadId, dispatch.speaker, dispatch.engine, dispatch.payer, ownModelHolds(home),
+      extraUsageMove ? {
+        modelScope: {
+          refusedModel: dispatch.selection.model,
+          ...(alsoSkip.length ? { alsoSkip } : {}),
+        },
+      } : undefined).catch(() => null);
     /** The backup picked is the conversation's own engine: its limit ended
      * before its return was due (its hold ended at its reset, and the return
      * waits a minute more; or a turn on it worked since), so the conversation
      * goes back to its own model, as a run does (routineLimit's backHome),
      * never "on" that engine as a stand-in for itself (2026-11-02, review of
      * the final pass: the line said "continuing on Claude, back on Claude
-     * when it resets"). */
-    const backHome = !exhausted && home && backup && backup.instanceId === home.from.instanceId ? home.from : null;
+     * when it resets"). An extra-usage move to another model of the same
+     * instance is a new stand-in, never a return home. */
+    const backHome = !exhausted && home && backup && backup.instanceId === home.from.instanceId
+      && (!extraUsageMove || backup.model === home.from.model) ? home.from : null;
     /** Its line, in place of the engine's error row: the backup refused, and the engine it stood in for. */
     const backLine: LimitFailoverLine | null = backHome
       ? { kind: "back", engine: deps.engineName(backHome.instanceId), refused: deps.engineName(dispatch.engine.instanceId) }
       : null;
-    /** #4233: an engine out of credit that a backup now stands in for. */
+    /** #4233: an engine out of credit that a backup now stands in for.
+     * Extra-usage model-scope (D-20261130-040): the bot moves quietly to an
+     * included model; no access card and no notification. */
     const toldCredit = (target: ModelSelection) => {
-      if (!credits || target === backHome) return;
+      if (!credits || extraUsageMove || target === backHome) return;
       try { deps.onCreditFallback?.(dispatch, threadId, target); } catch (error) { reportBackgroundError(error); }
     };
     if (run) {

@@ -32,11 +32,12 @@ export function claudeCreditsExhausted(message: string): boolean {
   return CREDITS_EXHAUSTED.test(message);
 }
 
-/** A failure or attention line that must pause routines and never wake the bot. */
+/** A failure or attention line that must pause routines and never wake the bot.
+ * Extra-usage credits are a limit (limit-failover moves the turn), never a
+ * reconnect wait (D-20261130-040). */
 export function isClaudeReconnectCondition(message: string | undefined): boolean {
   if (!message) return false;
   return message.includes(CLAUDE_SIGN_IN_EXPIRED)
     || message === CLAUDE_NEEDS_RECONNECTING
-    || message.includes(CLAUDE_NEEDS_RECONNECTING)
-    || claudeCreditsExhausted(message);
+    || message.includes(CLAUDE_NEEDS_RECONNECTING);
 }

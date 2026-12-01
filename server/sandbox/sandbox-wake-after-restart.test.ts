@@ -276,6 +276,12 @@ function waitingConversation(messages: Message[], rowsFile: string) {
         messages[at] = { ...messages[at]!, ...patch };
         return messages[at]!;
       },
+      removeMessage: (_threadId: string, id: string) => {
+        const at = messages.findIndex((message) => message.id === id);
+        if (at < 0) return false;
+        messages.splice(at, 1);
+        return true;
+      },
       messagesFor: () => messages,
     },
   };
@@ -298,19 +304,19 @@ function waitingConversation(messages: Message[], rowsFile: string) {
 
 const wakeRows = (messages: Message[]) => messages.filter((message) => message.tool?.name === SANDBOX_WAKE_NOTICE).map((message) => message.tool!.sandboxWake!);
 
-describe("#3296 a wait row never outlives its turn", () => {
-  it("4. the person stops the turn during the wait: the row ends then, and stays ended", () => {
+describe("#3296 a wait row never outlives its turn (D-20261130-041: interrupted leaves the chat)", () => {
+  it("4. the person stops the turn during the wait: the row leaves the conversation", () => {
     const messages: Message[] = [];
     const server = waitingConversation(messages, join(dir, "open.json"));
     server.turnWaits("thread-1", "gen-1");
     expect(wakeRows(messages)).toEqual([{ waitingFor: "cluster", since: clock }]);
     clock += 45_000;
     server.stop("thread-1");
-    expect(wakeRows(messages)).toEqual([{ waitingFor: "cluster", since: clock - 45_000, endedAt: clock, outcome: "interrupted" }]);
-    // the wake that comes later does not reopen or rewrite it
+    expect(wakeRows(messages)).toEqual([]);
+    // the wake that comes later does not reopen a removed row
     clock += 60_000;
     createNoteSandboxClusterWait(() => server.host)({ principalId: ALICE, phase: "ready" });
-    expect(wakeRows(messages)[0]).toMatchObject({ endedAt: clock - 60_000, outcome: "interrupted" });
+    expect(wakeRows(messages)).toEqual([]);
   });
 
   it("4c. a full cache drops only rows whose wait ended, never one still open", () => {
@@ -321,34 +327,31 @@ describe("#3296 a wait row never outlives its turn", () => {
     server.turnWaits("thread-new", "gen-new");
     expect(server.host.sandboxWakeNoted.has("thread-open")).toBe(true);
     expect(server.host.sandboxWakeNoted.size).toBe(2);
-    // the open row still ends with the shutdown
+    // the open rows leave the conversation with the shutdown
     server.shutdown();
-    expect(wakeRows(messages).map((line) => line.outcome)).toEqual(["interrupted", "interrupted"]);
+    expect(wakeRows(messages)).toEqual([]);
   });
 
-  it("4b. the turn ends or fails before the call returns: the row ends with the turn", () => {
+  it("4b. the turn ends or fails before the call returns: the row leaves the conversation", () => {
     const messages: Message[] = [];
     const server = waitingConversation(messages, join(dir, "open.json"));
     server.turnWaits("thread-1", "gen-1");
     clock += 20_000;
     server.host.revokeInternalCapabilityGeneration("thread-1", "gen-1");
-    expect(wakeRows(messages)).toEqual([expect.objectContaining({ endedAt: clock, outcome: "interrupted" })]);
+    expect(wakeRows(messages)).toEqual([]);
   });
 
-  it("5. the server stops during the wait: every open row ends with the shutdown", () => {
+  it("5. the server stops during the wait: every open row leaves the conversation", () => {
     const messages: Message[] = [];
     const server = waitingConversation(messages, join(dir, "open.json"));
     server.turnWaits("thread-1", "gen-1");
     server.turnWaits("thread-2", "gen-2");
     clock += 30_000;
     server.shutdown();
-    expect(wakeRows(messages)).toEqual([
-      expect.objectContaining({ endedAt: clock, outcome: "interrupted" }),
-      expect.objectContaining({ endedAt: clock, outcome: "interrupted" }),
-    ]);
+    expect(wakeRows(messages)).toEqual([]);
   });
 
-  it("6. the server is killed during the wait: the next start finds the open row again and ends it", () => {
+  it("6. the server is killed during the wait: the next start finds the open row again and removes it", () => {
     const messages: Message[] = [];
     const rowsFile = join(dir, "open.json");
     const before = waitingConversation(messages, rowsFile);
@@ -356,12 +359,11 @@ describe("#3296 a wait row never outlives its turn", () => {
     before.turnWaits("thread-1", "gen-1");
     clock += SANDBOX_WAKE_REFRESH_MS + 5_000;
     createNoteSandboxClusterWait(() => before.host)({ principalId: ALICE, phase: "waiting", waitingFor: "cluster", since });
-    const lastCheck = clock;
     // killed here: no stop, no shutdown. The next process starts much later.
     clock += 3 * 3_600_000;
     const after = waitingConversation(messages, rowsFile);
     expect(after.startAgain()).toBe(1);
-    expect(wakeRows(messages)).toEqual([{ waitingFor: "cluster", since, checkedAt: lastCheck, endedAt: lastCheck, outcome: "interrupted" }]);
+    expect(wakeRows(messages)).toEqual([]);
     // once only
     expect(after.startAgain()).toBe(0);
     expect(waitingConversation(messages, rowsFile).startAgain()).toBe(0);

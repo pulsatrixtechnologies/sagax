@@ -385,7 +385,7 @@ describe("which failed runs wake the bot (2026-11-01)", () => {
     expect(runFailureWakesBot({ status: "failed", error: "The CRM answered 500 on the third ticket" })).toBe(true);
   });
 
-  it("never wakes for a known engine auth-expired or Claude credits reconnect condition", async () => {
+  it("never wakes for a known engine auth-expired or Claude extra-usage credits limit", async () => {
     const { CLAUDE_NEEDS_RECONNECTING, claudeSignInExpired } = await import("../drivers/claude-errors.ts");
     const { codexSignInExpired } = await import("../drivers/codex-errors.ts");
     const { engineNeedsReconnecting } = await import("../engines/engine-reconnect-ahead.ts");

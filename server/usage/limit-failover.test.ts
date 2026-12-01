@@ -94,6 +94,55 @@ describe("pickLimitBackup", () => {
     expect(pickLimitBackup({ from: claude, preferred: [{ instanceId: "api" }], candidates, blocked: () => false, config }))
       .toEqual({ instanceId: "api", model: "m1" });
   });
+
+  // D-20261130-040: extra-usage — another model of the same account in order;
+  // never the organization's default of another provider.
+  it("for modelScope takes the next model of the same instance in catalog order", () => {
+    const candidates = [
+      engine("claude", "claudeAgent", ["opus", "sonnet", "haiku"], "sonnet"),
+      engine("grok", "grokAgent"),
+      engine("codex", "codex"),
+    ];
+    // Catalog order, not the engine default: opus refused → sonnet next.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex" }], candidates, blocked: () => false, config: () => undefined,
+      modelScope: { refusedModel: "opus" },
+    })).toEqual({ instanceId: "claude", model: "sonnet" });
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex" }], candidates, blocked: () => false, config: () => undefined,
+      modelScope: { refusedModel: "sonnet", alsoSkip: ["opus"] },
+    })).toEqual({ instanceId: "claude", model: "haiku" });
+    // Every model of the account already refused: never return to one.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex" }], candidates, blocked: () => false, config: () => undefined,
+      modelScope: { refusedModel: "haiku", alsoSkip: ["opus", "sonnet"] },
+    })).toBeNull();
+  });
+
+  it("for modelScope never takes another provider or the org default; only the person's own same-provider account", () => {
+    const candidates = [
+      { ...engine("claude", "claudeAgent", ["opus"], "opus"), via: "subscription" as const },
+      { ...engine("codex", "codex", ["gpt"], "gpt"), via: "org-key" as const },
+      { ...engine("claude-work", "claudeAgent", ["sonnet"], "sonnet"), via: "subscription" as const },
+    ];
+    // Org Codex is a candidate and preferred: still never wins for extra-usage.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex", model: "gpt" }], candidates, blocked: () => false,
+      config: () => undefined, modelScope: { refusedModel: "opus" },
+    })).toEqual({ instanceId: "claude-work", model: "sonnet" });
+    // Preferred-only engine that is not a candidate never wins.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "org-only", model: "x" }],
+      candidates: [engine("claude", "claudeAgent", ["opus"], "opus")], blocked: () => false,
+      config: () => undefined, modelScope: { refusedModel: "opus" },
+    })).toBeNull();
+    // Without via, another engine cannot be told apart from the org's: credit line.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "codex", model: "gpt" }],
+      candidates: [engine("claude", "claudeAgent", ["opus"], "opus"), engine("codex", "codex", ["gpt"], "gpt")],
+      blocked: () => false, config: () => undefined, modelScope: { refusedModel: "opus" },
+    })).toBeNull();
+  });
 });
 
 describe("limitServingPool (#5406)", () => {

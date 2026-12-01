@@ -39,6 +39,7 @@
 //   reason and the events' labels, never their content.
 
 import type { SignalLevel } from "../../shared/signal-levels.ts";
+import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { runFailureIsProviderLimit } from "../peers/ops-incidents.ts";
 import { SignalLedger } from "./signal-ledger.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -916,7 +917,10 @@ export function runFailureWakesBot(run: { status: string; error?: string; attent
   if (run.readiness?.some((check) => !check.ok) || isDeterministicRunBlock(run.error)) return false;
   // #2695: a provider limit (429, quota) is not the routine's fault; a wake
   // would hit the same limit. The run-failed notice is the one notification.
+  // Extra-usage credits are the same class (D-20261130-040): limit-failover
+  // moves the turn, a wake would hit the same wall.
   if (runFailureIsProviderLimit(run.error ?? "") || runFailureIsProviderLimit(run.attention ?? "")) return false;
+  if (isEngineLimitWords(run.error ?? "") || isEngineLimitWords(run.attention ?? "")) return false;
   return true;
 }
 

@@ -73,7 +73,7 @@ export class FakeDocker implements DockerApi {
   /** The desktop relay: greets like a VNC server, then echoes what it gets
    * prefixed with "echo:". Every stream opened is kept for the tests. */
   streams: Duplex[] = [];
-  async execStream(name: string, exec: ExecRequest) {
+  async execStream(name: string, exec: ExecRequest, _options?: { reportStartEnd?: boolean }) {
     if (!this.containers.get(name)?.running) throw new Error("container not running");
     this.execs.push({ name, exec });
     if (exec.Cmd[0] === "fake-mcp-server") return fakeMcpServerStream(name, exec, this.streams);

@@ -13032,7 +13032,9 @@ const stdioRelay = new SandboxStdioRelay({
   // known (never a fallback post in their first bot), and as a plain
   // notice so it does not duplicate a failed tool step row.
   onStartFailure: ({ principalId, server, threadId, error }) => {
-    console.warn(`[mcp] "${server}" stopped before its first answer in the server environment of ${principalId}; not started again for 30 min: ${error.message}`);
+    // One line: exit code (or signal) and the first stderr line when the
+    // relay kept them; the full scrubbed why stays in the notice.
+    console.warn(`[mcp] "${server}" stopped before its first answer in the server environment; not started again for 30 min: ${error.message.split("\n")[0]}`);
     if (typeof threadId !== "string" || !threadId.length) return;
     // #6000: one wording in the person's language (same fix path as
     // step.mcpProblem.fix), never English and French in the same row.

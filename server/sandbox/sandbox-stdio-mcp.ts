@@ -41,6 +41,11 @@ import type { Duplex } from "node:stream";
 
 import { wholeToolList } from "../mcp/whole-tool-list.ts";
 import type { SandboxStdioSpec } from "./sandboxd-core.ts";
+import {
+  formatStdioStartWhy,
+  stdioStartSecrets,
+  type StdioStartEndDetail,
+} from "./stdio-mcp-start-detail.ts";
 
 type RpcId = string | number;
 interface Frame {
@@ -141,6 +146,10 @@ interface Session {
   server: string;
   /** Why it closed, for a frame that arrives just after. */
   failure?: StdioRelayError;
+  /** Exit code and stderr from sagaxStdioEnded (before the first answer). */
+  endDetail?: StdioStartEndDetail;
+  /** Values to mask in endDetail (env values and long args). */
+  secrets: string[];
   /** #3623: the server's answer to the engine's initialize, sent when the
    * session opened; every later frame waits for it. */
   ready?: Promise<Frame>;
@@ -296,7 +305,18 @@ export class SandboxStdioRelay {
     if (this.sessions.get(key) === session) this.sessions.delete(key);
     if (session.closed) return;
     session.closed = true;
-    session.failure ??= new StdioRelayError(why === "idle" ? "The MCP server was stopped." : `The MCP server in your server environment stopped (${why}).`, "stopped");
+    if (!session.failure) {
+      if (why === "idle") {
+        session.failure = new StdioRelayError("The MCP server was stopped.", "stopped");
+      } else if (why === "exited" && session.endDetail) {
+        session.failure = new StdioRelayError(
+          `The MCP server in your server environment stopped (${formatStdioStartWhy(session.endDetail, session.secrets)}).`,
+          "stopped",
+        );
+      } else {
+        session.failure = new StdioRelayError(`The MCP server in your server environment stopped (${why}).`, "stopped");
+      }
+    }
     if (!session.answered && START_FAILURE_REASONS.has(why)) {
       // It died before answering anything: remembered, so the next turns do
       // not start it again and again (#3181). Old marks (another command
@@ -360,6 +380,12 @@ export class SandboxStdioRelay {
       return false;
     }
     return true;
+  }
+
+  /** The scrubbed why of a remembered start failure, for the person's
+   * connections row (same words as the notice). */
+  startFailureDetail(principalId: string, server: string, spec: SandboxStdioSpec): string | undefined {
+    return this.recentStartFailure(principalId, server, stdioFingerprint(spec))?.message;
   }
 
   /** Whether this server already has a kept initialize for this person,
@@ -578,7 +604,10 @@ export class SandboxStdioRelay {
       // files): only a start waits for it, never a kept answer
       if (before) await before();
       const stream = await this.options.open(principalId, spec, botId);
-      const session: Session = { stream, fingerprint, pending: new Map(), buffer: Buffer.alloc(0), lastUsed: this.now(), closed: false, firstLine: true, answered: false, principalId, server, keptKey };
+      const session: Session = {
+        stream, fingerprint, pending: new Map(), buffer: Buffer.alloc(0), lastUsed: this.now(), closed: false, firstLine: true, answered: false,
+        principalId, server, keptKey, secrets: stdioStartSecrets(spec),
+      };
       if (this.opening.get(key) !== opening) {
         // a newer start (another initialize or command) took this key meanwhile
         this.close(key, session, "restarted");
@@ -612,13 +641,23 @@ export class SandboxStdioRelay {
       const line = session.buffer.subarray(0, newline).toString("utf8").trim();
       session.buffer = session.buffer.subarray(newline + 1);
       if (!line) continue;
-      let frame: Frame & { sagaxStdioError?: unknown; message?: unknown };
-      try { frame = JSON.parse(line) as Frame; } catch { continue; }
+      let frame: Frame & { sagaxStdioError?: unknown; message?: unknown; sagaxStdioEnded?: unknown; exitCode?: unknown; signal?: unknown; stderr?: unknown };
+      try { frame = JSON.parse(line) as typeof frame; } catch { continue; }
       if (session.firstLine && typeof frame.sagaxStdioError === "string") {
         const message = typeof frame.message === "string" ? frame.message : "the server environment refused the command";
         session.failure = new StdioRelayError(`The MCP server could not start in your server environment: ${message}.`, frame.sagaxStdioError);
         this.close(key, session, frame.sagaxStdioError);
         return;
+      }
+      // Exit report from the provisioner (sandboxd-docker reportStartEnd):
+      // keep it for close("exited"); never treat it as an MCP answer.
+      if (frame.sagaxStdioEnded === true) {
+        session.endDetail = {
+          ...(typeof frame.exitCode === "number" || frame.exitCode === null ? { exitCode: frame.exitCode as number | null } : {}),
+          ...(typeof frame.signal === "string" ? { signal: frame.signal } : {}),
+          ...(typeof frame.stderr === "string" ? { stderr: frame.stderr } : {}),
+        };
+        continue;
       }
       session.firstLine = false;
       if (!session.answered) {

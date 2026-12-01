@@ -85,6 +85,36 @@ describe("SandboxStdioRelay", () => {
     relay.stop();
   });
 
+  it("keeps the exit code and a scrubbed stderr tail when the process stops before its first answer", async () => {
+    const SECRET = "sk-relay-secret-value-999999";
+    const secretSpec: SandboxStdioSpec = { argv: ["npx", "-y", "server"], env: { TOKEN: SECRET } };
+    const dying = () => {
+      const stream = new Duplex({ read() {}, write(_chunk, _encoding, callback) { callback(); } });
+      setTimeout(() => {
+        // Ended frame first (same order as sandboxd-docker), then destroy so
+        // the relay's close("exited") sees endDetail.
+        stream.push(`${JSON.stringify({ sagaxStdioEnded: true, exitCode: 127, stderr: `missing\ntoken ${SECRET}\ncommand not found: demo-bin\n` })}\n`);
+        stream.destroy();
+      }, 1);
+      return stream;
+    };
+    const failures: Array<{ message: string }> = [];
+    const relay = new SandboxStdioRelay({
+      open: async () => dying(),
+      onStartFailure: ({ error }) => failures.push({ message: error.message }),
+    });
+    await expect(relay.relay({
+      ...base, spec: secretSpec,
+      frame: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+    })).rejects.toMatchObject({ message: expect.stringContaining("exit code 127") });
+    expect(failures[0]?.message).toContain("command not found: demo-bin");
+    expect(failures[0]?.message).toContain("[redacted]");
+    expect(failures[0]?.message).not.toContain(SECRET);
+    expect(relay.startFailureDetail("pr_a", "tools", secretSpec)).toContain("exit code 127");
+    expect(relay.startFailureDetail("pr_a", "tools", secretSpec)).not.toContain(SECRET);
+    relay.stop();
+  });
+
   it("marks a server that stops before its first answer once, and does not start it again for 30 min (#3181)", async () => {
     let now = 0;
     let opens = 0;

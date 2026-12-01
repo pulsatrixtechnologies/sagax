@@ -711,7 +711,7 @@ export class SandboxService {
     try {
       stream = await this.docker.execStream(sandboxNames(key).container, {
         Cmd: spec.argv, User: `${SANDBOX_UID}:${SANDBOX_UID}`, Env: env.map(([name, value]) => `${name}=${value}`), WorkingDir: SANDBOX_WORKSPACE,
-      });
+      }, { reportStartEnd: true });
     } catch (error) {
       this.releaseStdioStream(key);
       throw error;

@@ -95,9 +95,12 @@ export interface DockerApi {
    * stdin, which is then closed; without it the stdin is empty. */
   exec(name: string, exec: ExecRequest, maxBytes: number, stdin?: Buffer): Promise<ExecResult>;
   /** One exec whose stdin and stdout stay open as a byte stream (the live
-   * view's relay to the desktop's VNC port, inside the sandbox). stdout is
-   * demultiplexed; stderr is dropped. Ending the stream closes the exec. */
-  execStream(name: string, exec: ExecRequest): Promise<Duplex>;
+   * view's relay to the desktop's VNC port, or a person's MCP command).
+   * stdout is demultiplexed. With `reportStartEnd`, stderr is kept as a
+   * bounded tail and the exit code is reported on a final sagaxStdioEnded
+   * JSON line before the stream ends (MCP start failures). Ending the
+   * stream closes the exec. */
+  execStream(name: string, exec: ExecRequest, options?: { reportStartEnd?: boolean }): Promise<Duplex>;
   /** One interactive exec in a terminal (Tty): the in-chat terminal. Input
    * and output are one raw byte stream; `resize` sets the terminal's size.
    * Optional so a test double without it still type-checks; the service
@@ -155,8 +158,9 @@ export function demuxDockerStream(chunks: Buffer, maxBytes: number): { stdout: B
 
 /** Docker's multiplexed attach stream, decoded as it arrives: each frame is
  * an 8-byte header (stream id, 3 zero bytes, big-endian size) and a payload.
- * Only stdout (1) is passed on. */
-export function dockerStreamDemuxer(onStdout: (chunk: Buffer) => void): (chunk: Buffer) => void {
+ * stdout (1) is passed on; stderr (2) goes to onStderr when given (stdio MCP
+ * keeps a bounded tail for a start that fails before the first answer). */
+export function dockerStreamDemuxer(onStdout: (chunk: Buffer) => void, onStderr?: (chunk: Buffer) => void): (chunk: Buffer) => void {
   let pending: Buffer = Buffer.alloc(0);
   return (chunk) => {
     pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
@@ -167,6 +171,7 @@ export function dockerStreamDemuxer(onStdout: (chunk: Buffer) => void): (chunk: 
       const payload = pending.subarray(8, 8 + size);
       pending = pending.subarray(8 + size);
       if (stream === 1 && payload.length) onStdout(Buffer.from(payload));
+      else if (stream === 2 && payload.length && onStderr) onStderr(Buffer.from(payload));
     }
   };
 }
@@ -405,23 +410,60 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
         },
       };
     },
-    async execStream(name, exec) {
+    async execStream(name, exec, options) {
+      const reportStartEnd = options?.reportStartEnd === true;
+      // reportStartEnd (MCP): AttachStderr so a command that dies before any
+      // JSON-RPC answer can send its exit code and last stderr lines on a
+      // sagaxStdioEnded line. The desktop relay leaves stderr off so the RFB
+      // byte stream stays clean.
       const created = await json("POST", `/containers/${safeName(name)}/exec`, {
-        AttachStdin: true, AttachStdout: true, AttachStderr: false, Tty: false, Privileged: false, ...exec,
+        AttachStdin: true, AttachStdout: true, AttachStderr: reportStartEnd, Tty: false, Privileged: false, ...exec,
       });
       const id = String(created.Id ?? "");
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Docker returned no exec id");
       const socket = await attachExec(id, false);
+      const STDERR_KEEP = 5 * 1024;
+      let stderrText = "";
       const stream = new Duplex({
         write(chunk: Buffer, _encoding, callback) { socket.write(chunk, callback); },
         final(callback) { socket.end(); callback(); },
         read() { socket.resume(); },
         destroy(error, callback) { socket.destroy(); callback(error); },
       });
-      const demux = dockerStreamDemuxer((chunk) => { if (!stream.push(chunk)) socket.pause(); });
+      const demux = dockerStreamDemuxer(
+        (chunk) => { if (!stream.push(chunk)) socket.pause(); },
+        reportStartEnd
+          ? (chunk) => {
+            stderrText += chunk.toString("utf8");
+            if (stderrText.length > STDERR_KEEP) stderrText = stderrText.slice(-(STDERR_KEEP));
+          }
+          : undefined,
+      );
+      let finished = false;
+      const finish = async () => {
+        if (finished || stream.destroyed) return;
+        finished = true;
+        if (!reportStartEnd) {
+          stream.push(null);
+          return;
+        }
+        let exitCode: number | null = null;
+        try {
+          const inspected = await json("GET", `/exec/${id}/json`) as { Running?: boolean; ExitCode?: number | null };
+          if (inspected.Running === false && typeof inspected.ExitCode === "number") exitCode = inspected.ExitCode;
+        } catch { /* best effort: the stream still ends */ }
+        const stderr = stderrText.trim() ? stderrText : undefined;
+        const ended = JSON.stringify({
+          sagaxStdioEnded: true,
+          ...(exitCode !== null ? { exitCode } : {}),
+          ...(stderr ? { stderr } : {}),
+        });
+        if (!stream.push(Buffer.from(`${ended}\n`))) socket.pause();
+        stream.push(null);
+      };
       socket.on("data", demux);
-      socket.on("end", () => stream.push(null));
-      socket.on("close", () => { if (!stream.destroyed) stream.destroy(); });
+      socket.on("end", () => { void finish(); });
+      socket.on("close", () => { void finish(); });
       socket.on("error", (error) => stream.destroy(error));
       return stream;
     },

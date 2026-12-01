@@ -66,6 +66,31 @@ describe("connections/test for a stdio MCP server", () => {
   it("reports the exit code of a command that stops before the handshake", async () => {
     const answer = await routes({ local: server("exit") }).call("POST", "connections/test", { body: { kind: "mcp", id: "local" } });
     expect(answer.body).toMatchObject({ ok: false, reason: "exited", label: expect.stringContaining("exit code 3") });
+    expect(answer.body.label).toContain("Last error output");
+    expect(answer.body.label).toContain("starting with [redacted]");
+    expect(JSON.stringify(answer)).not.toContain(SECRET);
+  });
+
+  it("reports exit 127 and its stderr line for a missing command", async () => {
+    const answer = await routes({ local: server("exit127") }).call("POST", "connections/test", { body: { kind: "mcp", id: "local" } });
+    expect(answer.body).toMatchObject({ ok: false, reason: "exited", label: expect.stringContaining("exit code 127") });
+    expect(answer.body.label).toContain("command not found: demo-bin");
+    expect(JSON.stringify(answer)).not.toContain(SECRET);
+  });
+
+  it("reports exit detail from a sagaxStdioEnded frame on a person's stream", async () => {
+    const duplex = new Duplex({
+      read() {},
+      write(_chunk, _encoding, done) {
+        duplex.push(`${JSON.stringify({ sagaxStdioEnded: true, exitCode: 127, stderr: `token ${SECRET}\ncommand not found: demo-bin\n` })}\n`);
+        duplex.push(null);
+        done();
+      },
+    });
+    const result = await testStdioMcpStream(async () => duplex, server("ok"));
+    expect(result).toMatchObject({ ok: false, reason: "exited", label: expect.stringContaining("exit code 127") });
+    expect(result.label).toContain("command not found: demo-bin");
+    expect(JSON.stringify(result)).not.toContain(SECRET);
   });
 
   it("reports a refused handshake without the configured values", async () => {

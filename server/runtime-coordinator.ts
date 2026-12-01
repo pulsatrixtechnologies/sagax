@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions, HandedOutOutcome, HandedOver, HandoffCount, HandoffView, HostTurnResult, LiveHandoffEdge, RoomAddress } from "./runtime/coordinator-types.ts";
 import type { WorkOrigin } from "./peers/peer-provenance.ts";
 import type { TeamWorkEnded, TeamWorkLabel } from "../shared/team-work.ts";
-import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote } from "./runtime/envelope.ts";
+import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
 import { openRuntimeStore, type RuntimeStore } from "./runtime/store.ts";
@@ -442,6 +442,20 @@ export class RuntimeCoordinator implements Coordinator {
   status(id: string): StatusView | undefined {
     this.ready();
     return this.runtime.status(id);
+  }
+
+  heldReport(owner: { botId: string; threadId: string }, id: string): string | undefined {
+    this.ready();
+    const assignmentId = reportOfHoldId(id);
+    const child = assignmentId ? this.store.get(assignmentId) : undefined;
+    const parent = child?.parentId ? this.store.get(child.parentId) : undefined;
+    if (!child || !parent || !isTerminal(child)) return undefined;
+    // The requester's own conversation, and only as it may read the report
+    // now: the same gate its resume applies (readable).
+    const reader = this.project(parent);
+    if (reader.botId !== owner.botId || reader.threadId !== owner.threadId) return undefined;
+    const result = this.readable(child, parent, reader).result;
+    return result ? reportHeldText(result) : undefined;
   }
 
   poll(owner: Owner): { items: StatusView["inbox"]; assignments: HandoffView[] } {
@@ -984,9 +998,17 @@ export class RuntimeCoordinator implements Coordinator {
       const replies = settled.map(child => view(child, a));
       if (this.host.relay(node, replies)) return { kind: "completed", text: clip(replies.map(r => r.result).join("\n\n"), BRIEF_MAX) };
     }
+    // A report cut to its reading budget keeps its whole text in the
+    // requester's own conversation, read back with tool_result_read. Every
+    // resume shows each settled report again: it is held under its own id,
+    // so it takes one entry, the same one each time (review of #5708).
+    const host = this.host;
+    const hold = (child: Assignment) => host.holdReport
+      ? (text: string) => host.holdReport?.(node, text, reportHoldId(child.id))
+      : undefined;
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node))),
+        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node), hold(child))),
         asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))))
       : root
         ? composeRootTurn(a, { turn: input.turn === "resume" ? "first" : input.turn, restartNote: "", ...(input.answer !== undefined ? { answer: input.answer } : {}),
@@ -1059,4 +1081,15 @@ export class RuntimeCoordinator implements Coordinator {
   private project(a: Assignment): HandoffView {
     return view(a, a.parentId ? this.store.get(a.parentId) : undefined);
   }
+}
+
+/** The id a long report is held under in its requester's conversation: its
+ * assignment's own id, in the shape tool_result_read takes ("r-" and a
+ * UUID). Undefined for an id of another shape (an imported legacy row). */
+function reportHoldId(assignmentId: string): string | undefined {
+  return /^[0-9a-f-]{36}$/.test(assignmentId) ? `r-${assignmentId}` : undefined;
+}
+
+function reportOfHoldId(id: string): string | undefined {
+  return /^r-[0-9a-f-]{36}$/.test(id) ? id.slice(2) : undefined;
 }

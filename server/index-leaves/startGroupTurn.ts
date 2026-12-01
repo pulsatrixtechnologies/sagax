@@ -4,6 +4,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { llmThreadTitlesEnabled } from "../config.ts";
 import { deciderReady } from "../decider/index.ts";
 import { decideRoomResponder } from "../decider/room-routing.ts";
+import { emptyGroupGoalLedgers } from "../groups/group-goal-ledgers.ts";
 import { selectGroupGoalCoordinator, GROUP_GOAL_MAX_TURNS } from "../groups/group-goal-run.ts";
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { stopWordPlacement } from "../room-holds.ts";
@@ -285,7 +286,8 @@ function startGroupTurn(
       turnCount: 0,
       maxTurns: GROUP_GOAL_MAX_TURNS,
       startedAt,
-      finished: false
+      finished: false,
+      ledgers: emptyGroupGoalLedgers(),
     };
   }
   const prev = host.groupQueues.get(threadId) ?? Promise.resolve();

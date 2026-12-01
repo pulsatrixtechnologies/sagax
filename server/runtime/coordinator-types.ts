@@ -258,6 +258,13 @@ export interface CoordinatorHost {
   handedOutChanged?(changes: ReadonlyArray<{ botId: string; person?: string }>): void;
   /** Display names for the envelope of a turn. */
   names(node: HandoffView, parent?: HandoffView): EnvelopeNames;
+  /** Hold the whole text of a report cut to its reading budget for the
+   * requester's own conversation, and return the id tool_result_read takes
+   * there (review of #5708). `id` is the report's own, the same on every
+   * resume that shows it again, so it is held once and kept in place; absent
+   * (an assignment id of another shape), any fresh id does. Optional:
+   * absent, the cut only says what was left out. */
+  holdReport?(reader: HandoffView, text: string, id?: string): { id: string } | null | undefined;
   /** A teammate ended its turn on a question for the person: show it where
    * the work was asked for. `restored` is the restart's re-park: it shows the
    * question again only if no card for it is still open. For a root parked
@@ -321,6 +328,11 @@ export interface Coordinator {
     extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string }): { node: HandoffView; duplicate: boolean; joined?: boolean };
   /** One assignment with its children and inbox (assignment_status). */
   status(id: string): StatusView | undefined;
+  /** The whole text of a long report held under `id` (holdReport), rebuilt
+   * from the result the runtime keeps, for its requester's own conversation
+   * only: what tool_result_read pages once a restart emptied the held copy
+   * (review of #5708). Undefined for any other id or reader. */
+  heldReport?(owner: { botId: string; threadId: string }, id: string): string | undefined;
   /** Undelivered inbox items for a polling requester, marked delivered. */
   poll(owner: Owner): { items: StatusView["inbox"]; assignments: HandoffView[] };
   /** Non-terminal work the conversation in this thread is waiting on, rooms included. */

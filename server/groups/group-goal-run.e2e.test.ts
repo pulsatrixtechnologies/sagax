@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { freePortBlock } from "../testing/ports.ts";
 import { waitForServerReady } from "../testing/server-ready.ts";
@@ -32,6 +33,20 @@ const completeReplies = [
   ],
   "The draft is accurate and the cited evidence checks out.",
   "The verified draft is ready to ship.\n<openmaus-goal>{\"status\":\"completed\",\"detail\":\"Draft produced and independently verified.\"}</openmaus-goal>",
+];
+
+// One assignment handed out three times in a row. Before #5656 that blocked the
+// goal; now the harness drops the third one and asks the lead for a new plan,
+// and the run finishes on that plan instead of dying or burning the ceiling.
+const replanReplies = [
+  'First pass is ready.\n<openmaus-goal>{"status":"continue","next":"Scout","instruction":"Verify the draft","detail":"First pass","plan":["Verify the draft","Ship the note"]}</openmaus-goal>',
+  "The draft still needs work.",
+  'The same step, once more.\n<openmaus-goal>{"status":"continue","next":"Scout","instruction":"Verify the draft","detail":"Second pass"}</openmaus-goal>',
+  "The draft still needs work.",
+  'The same step again.\n<openmaus-goal>{"status":"continue","next":"Scout","instruction":"Verify the draft","detail":"Third pass"}</openmaus-goal>',
+  'A different way then: rebuild the check.\n<openmaus-goal>{"status":"continue","next":"Scout","instruction":"Rebuild the check from the raw logs","detail":"New plan","plan":["Rebuild the check from the raw logs","Ship the note"]}</openmaus-goal>',
+  "The rebuilt check passes and the note is ready.",
+  'The note is verified.\n<openmaus-goal>{"status":"completed","detail":"Draft verified on the new plan."}</openmaus-goal>',
 ];
 
 const loopReplies = Array.from({ length: 13 }, (_, index) =>
@@ -83,6 +98,16 @@ beforeAll(async () => {
           FAKE_CLAUDE_MODE: "happy",
           FAKE_CLAUDE_REPLIES: JSON.stringify(loopReplies),
           FAKE_CLAUDE_REPLY_STATE: join(home, "loop-replies.txt"),
+        },
+        config: { cli: FAKE_CLAUDE },
+      },
+      replan: {
+        driver: "claudeAgent",
+        displayName: "Replanning fixture",
+        environment: {
+          FAKE_CLAUDE_MODE: "happy",
+          FAKE_CLAUDE_REPLIES: JSON.stringify(replanReplies),
+          FAKE_CLAUDE_REPLY_STATE: join(home, "replan-replies.txt"),
         },
         config: { cli: FAKE_CLAUDE },
       },
@@ -1025,6 +1050,73 @@ describe("goal-driven channel runs", { timeout: 60_000 }, () => {
       const page = await api("GET", `/api/threads/${started.body.threadId}/messages?around=${card.id}&limit=1`);
       return page.body.messages[0]?.goalRun;
     }, { timeout: 45_000 }).toMatchObject({ status: "limit-reached", turnCount: 13, maxTurns: 13 });
+  });
+
+  it("replans a repeated assignment instead of blocking the goal", async () => {
+    const lead = (await api("POST", "/api/bots", {
+      name: "Steady lead",
+      modelSelection: { instanceId: "replan", model: "claude-sonnet-5" },
+      requireAvailableModel: true,
+    })).body.bot;
+    const scout = (await api("POST", "/api/bots", {
+      name: "Scout",
+      modelSelection: { instanceId: "replan", model: "claude-sonnet-5" },
+      requireAvailableModel: true,
+    })).body.bot;
+    const room = (await api("POST", "/api/groups", {
+      name: "Replanning team",
+      memberIds: [lead.id, scout.id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } },
+    })).body.group;
+    const started = await api("POST", `/api/groups/${room.id}/messages`, {
+      text: "Ship the release note",
+      mode: "goal",
+    });
+    expect(started.status).toBe(202);
+    const initial = await api("GET", `/api/threads/${started.body.threadId}/messages?around=${started.body.message.id}&limit=3`);
+    const cardId = initial.body.messages.find((message: { kind: string }) => message.kind === "goal.run")?.id;
+    expect(cardId).toEqual(expect.any(String));
+
+    // Eight fake engine turns, one of them the turn the harness spent asking for
+    // a new plan; on a busy build host each alone can take seconds.
+    await expect.poll(async () => {
+      const page = await api("GET", `/api/threads/${started.body.threadId}/messages?around=${cardId}&limit=1`);
+      return page.body.messages[0]?.goalRun;
+    }, { timeout: 45_000 }).toMatchObject({
+      status: "completed",
+      coordinatorBotId: lead.id,
+      detail: "Draft verified on the new plan.",
+    });
+
+    // The goal ended on its own account, not blocked on the assignment the lead
+    // repeated three times and not paused at the turn ceiling (#5656).
+    const settled = await api("GET", `/api/threads/${started.body.threadId}/messages?around=${cardId}&limit=1`);
+    const run = settled.body.messages[0]?.goalRun;
+    expect(run.turnCount).toBeGreaterThanOrEqual(6);
+    expect(run.turnCount).toBeLessThan(run.maxTurns);
+
+    // The ledgers and the replan note are what the lead reads, never rows: the
+    // room keeps its one goal card (the replan only rewrote its detail) and the
+    // members' own words, no ledger text, no failed-turn row; and nothing of the
+    // run reaches either bot's own chat with the person.
+    const roomRows: Array<{ kind: string; text?: string; tool?: { name?: string } }> =
+      (await api("GET", `/api/threads/${started.body.threadId}/messages?limit=100`)).body.messages;
+    expect(roomRows.filter((row) => row.kind === "goal.run")).toHaveLength(1);
+    expect(roomRows.filter((row) => row.kind === "text").length).toBeGreaterThanOrEqual(6);
+    const roomWords = roomRows.map((row) => `${row.text ?? ""} ${row.tool?.name ?? ""}`).join("\n");
+    expect(roomWords).not.toMatch(/Facts you established|Teammate reports|Your plan|Progress: |Harness note|new plan in your envelope|openmaus-goal/);
+    expect(roomRows.filter((row) => row.kind === "activity" && failedTurnCause(row.tool?.name ?? "") !== null)).toEqual([]);
+    for (const bot of [lead, scout]) {
+      const own = await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`);
+      expect(own.status).toBe(200);
+      const ownRows: Array<{ text?: string; tool?: { name?: string } }> = own.body.messages;
+      expect(ownRows.map((row) => `${row.text ?? ""} ${row.tool?.name ?? ""}`).join("\n"))
+        .not.toMatch(/Verify the draft|Rebuild the check|new plan|Facts you established|Teammate reports/);
+    }
+
+    await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
+    await api("DELETE", `/api/bots/${lead.id}`).catch(() => undefined);
+    await api("DELETE", `/api/bots/${scout.id}`).catch(() => undefined);
   });
 
   it("never treats a failed provider turn as a completed goal", async () => {

@@ -196,6 +196,10 @@ const FULL = { direct: "direct+skills+shared+voice", room: "room+own-thread+skil
 // 2026-11-17 (#4100): listening_read joins the direct catalog (deferred, never
 // in a room). It adds 459 bytes. After the #4518 trim that stays inside the
 // 2% margin, so the baselines stay on the measured wire.
+// 2026-11-29 (#5656): coordinate_bots takes optional objective / output_format /
+// sources / boundaries, folded into the teammate brief. Every room and external
+// profile grows by 394 bytes, the direct catalog unchanged; baselines move with it
+// (measured wire).
 const BUDGET_BASELINE: Record<string, number> = {
   // #2909: ask_choice says its answers must answer the question and takes
   // per-answer details (+266 bytes of ask_choice, measured).
@@ -242,22 +246,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+voice": 107308,
   "direct+skills+shared": 108238,
   "direct+skills+shared+voice": 109202,
-  "room": 96244,
-  "room+voice": 97208,
-  "room+shared": 98138,
-  "room+shared+voice": 99102,
-  "room+skills": 97605,
-  "room+skills+voice": 98569,
-  "room+skills+shared": 99499,
-  "room+skills+shared+voice": 100463,
-  "room+own-thread": 97940,
-  "room+own-thread+voice": 98904,
-  "room+own-thread+shared": 99834,
-  "room+own-thread+shared+voice": 100798,
-  "room+own-thread+skills": 99301,
-  "room+own-thread+skills+voice": 100265,
-  "room+own-thread+skills+shared": 101195,
-  "room+own-thread+skills+shared+voice": 102159,
+  "room": 96638,
+  "room+voice": 97602,
+  "room+shared": 98532,
+  "room+shared+voice": 99496,
+  "room+skills": 97999,
+  "room+skills+voice": 98963,
+  "room+skills+shared": 99893,
+  "room+skills+shared+voice": 100857,
+  "room+own-thread": 98334,
+  "room+own-thread+voice": 99298,
+  "room+own-thread+shared": 100228,
+  "room+own-thread+shared+voice": 101192,
+  "room+own-thread+skills": 99695,
+  "room+own-thread+skills+voice": 100659,
+  "room+own-thread+skills+shared": 101589,
+  "room+own-thread+skills+shared+voice": 102553,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
   "direct+non-chief": 94470,
@@ -269,27 +273,27 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+shared+non-chief": 97725,
   "direct+skills+shared+voice+non-chief": 98689,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
-  "room+non-chief": 85725,
-  "room+voice+non-chief": 86689,
-  "room+shared+non-chief": 87619,
-  "room+shared+voice+non-chief": 88583,
-  "room+skills+non-chief": 87086,
-  "room+skills+voice+non-chief": 88050,
-  "room+skills+shared+non-chief": 88980,
-  "room+skills+shared+voice+non-chief": 89944,
-  "room+own-thread+non-chief": 87421,
-  "room+own-thread+voice+non-chief": 88385,
-  "room+own-thread+shared+non-chief": 89315,
-  "room+own-thread+shared+voice+non-chief": 90279,
-  "room+own-thread+skills+non-chief": 88782,
-  "room+own-thread+skills+voice+non-chief": 89746,
-  "room+own-thread+skills+shared+non-chief": 90676,
-  "room+own-thread+skills+shared+voice+non-chief": 91640,
+  "room+non-chief": 86119,
+  "room+voice+non-chief": 87083,
+  "room+shared+non-chief": 88013,
+  "room+shared+voice+non-chief": 88977,
+  "room+skills+non-chief": 87480,
+  "room+skills+voice+non-chief": 88444,
+  "room+skills+shared+non-chief": 89374,
+  "room+skills+shared+voice+non-chief": 90338,
+  "room+own-thread+non-chief": 87815,
+  "room+own-thread+voice+non-chief": 88779,
+  "room+own-thread+shared+non-chief": 89709,
+  "room+own-thread+shared+voice+non-chief": 90673,
+  "room+own-thread+skills+non-chief": 89176,
+  "room+own-thread+skills+voice+non-chief": 90140,
+  "room+own-thread+skills+shared+non-chief": 91070,
+  "room+own-thread+skills+shared+voice+non-chief": 92034,
   // Annotations on check_delegation / wait_delegation (read-only policy).
   // External runtime does not mount send_meme (or the rest of the agents catalog).
   // 2026-11-06 #2519 (#2204 port): coordinate_bots and assignment_status on external (measured wire).
-  "external": 8370,
-  "external+everything": 8370,
+  "external": 8764,
+  "external+everything": 8764,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';

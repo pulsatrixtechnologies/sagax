@@ -25,6 +25,40 @@ describe("default_answer is never the person's reply (#5037)", () => {
   });
 });
 
+describe("coordinate_bots structured brief fields (#5656)", () => {
+  it("accepts optional objective, output_format, sources and boundaries", () => {
+    const props = DEF_COORDINATE_BOTS.inputSchema.properties as Props;
+    for (const field of ["objective", "output_format", "sources", "boundaries"]) {
+      expect(props[field]?.type, field).toBe("string");
+      expect(DEF_COORDINATE_BOTS.inputSchema.required).not.toContain(field);
+    }
+  });
+
+  it("folds structured brief fields into the outbound message", async () => {
+    const api = vi.fn(async () => ({ receipts: [], message: "End your turn" }));
+    await callCoreTool("coordinate_bots", {
+      bot_ids: ["dev"],
+      message: "Fix the login",
+      objective: "Restore sign-in",
+      output_format: "One paragraph",
+      sources: "src/auth/",
+      boundaries: "Do not reset passwords",
+    }, context(api));
+    const sent = body(api, 0);
+    expect(String(sent.message)).toContain("Objective: Restore sign-in");
+    expect(String(sent.message)).toContain("Output format: One paragraph");
+    expect(String(sent.message)).toContain("Sources: src/auth/");
+    expect(String(sent.message)).toContain("Boundaries: Do not reset passwords");
+    expect(String(sent.message)).toContain("Fix the login");
+  });
+
+  it("leaves the message unchanged when no brief fields are set", async () => {
+    const api = vi.fn(async () => ({ receipts: [], message: "End your turn" }));
+    await callCoreTool("coordinate_bots", { bot_ids: ["dev"], message: "Fix the login" }, context(api));
+    expect(body(api, 0).message).toBe("Fix the login");
+  });
+});
+
 describe("work, step and plan on the two hand-over tools (#3463)", () => {
   it("are optional fields of coordinate_bots and send_to_bot", () => {
     for (const def of [DEF_COORDINATE_BOTS, DEF_SEND_TO_BOT]) {

@@ -1,6 +1,7 @@
 /** Turn capability and group-turn operation shapes (type-only; moved out of server/index.ts). */
 import type { LocalVmTarget } from "./computer/container-computer.ts";
 import type { ExternalRuntimeGrant } from "./external-runtime.ts";
+import type { GroupGoalLedgers } from "./groups/group-goal-ledgers.ts";
 
 // ── peer-agent comms wiring ────────────────────────────────────────────
 // Every mounted proxy receives a turn-scoped capability for localhost
@@ -94,6 +95,8 @@ export type GroupTurnOperation = {
     maxTurns: number;
     startedAt: number;
     finished: boolean;
+    /** Magentic-style task + progress ledgers for this run (#5656). */
+    ledgers?: GroupGoalLedgers;
   };
 };
 

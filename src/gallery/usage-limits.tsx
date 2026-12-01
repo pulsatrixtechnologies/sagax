@@ -67,28 +67,31 @@ const report: PlanUsageReport = {
 };
 
 const days = Array.from({ length: 30 }, (_, index) => iso(NOW - (29 - index) * 24 * H).slice(0, 10));
-const summary = (groups: Array<[string, string, number, number]>): PersonalUsageSummary => {
+const summary = (groups: Array<[string, string, number, number | null]>): PersonalUsageSummary => {
   const list = groups.map(([key, label, turns, costUsd]) => ({ key, label, turns, costUsd }));
-  return { groups: list, total: { key: "total", label: "Total", turns: list.reduce((sum, group) => sum + group.turns, 0), costUsd: list.reduce((sum, group) => sum + (group.costUsd ?? 0), 0) } };
+  const priced = list.reduce((sum, group) => sum + (typeof group.costUsd === "number" ? group.costUsd : 0), 0);
+  return { groups: list, total: { key: "total", label: "Total", turns: list.reduce((sum, group) => sum + group.turns, 0), costUsd: priced } };
 };
 const daily = summary(days.map((day, index) => [day, day, 3 + (index % 5), Math.round((1.2 + Math.sin(index / 3) + (index % 7) * 0.4) * 100) / 100]));
+// #6016: headline amount matches the legend (by source). One shared total for the demo.
+const byEngine = summary([
+  ["engine:claudeAgent", "claudeAgent", 1525, 839.9],
+  ["engine:grokAgent", "grokAgent", 212, 41.3],
+  ["engine:codex", "codex", 96, 12.07],
+  ["engine:xai-voice", "xai-voice", 38, null],
+  ["engine:grok", "grok", 540, null],
+  ["engine:openai-compat", "openai-compat", 20, null],
+  ["engine:piAgent", "piAgent", 7, null],
+]);
+const byBot = summary([["a", "Assistant", 1525, 520.1], ["b", "Research bot", 640, 248.9], ["c", "Reviewer", 273, 124.27]]);
+const byModel = summary([["m1", "Model one", 1800, 620.15], ["m2", "Model two", 638, 273.12]]);
 const usage: PersonalUsage = {
-  month: summary(days.slice(-16).map((day, index) => [day, day, 4 + index, 1.1 + index * 0.2])),
+  month: { groups: byEngine.groups, total: byEngine.total },
   previous: summary([["x", "x", 80, 31.4]]),
   days30: daily,
-  byBot: summary([["a", "Assistant", 120, 18.2], ["b", "Research bot", 64, 9.7], ["c", "Reviewer", 22, 3.1]]),
-  byModel: summary([["m1", "Model one", 140, 21.5], ["m2", "Model two", 66, 9.5]]),
+  byBot,
+  byModel,
 };
-const engineGroups: Array<{ key: string; label: string; turns: number; costUsd: number | null }> = [
-  { key: "engine:claudeAgent", label: "claudeAgent", turns: 1525, costUsd: 839.9 },
-  { key: "engine:grokAgent", label: "grokAgent", turns: 212, costUsd: 41.3 },
-  { key: "engine:codex", label: "codex", turns: 96, costUsd: 12.07 },
-  { key: "engine:xai-voice", label: "xai-voice", turns: 38, costUsd: null },
-  { key: "engine:grok", label: "grok", turns: 540, costUsd: null },
-  { key: "engine:openai-compat", label: "openai-compat", turns: 20, costUsd: null },
-  { key: "engine:piAgent", label: "piAgent", turns: 7, costUsd: null },
-];
-const byEngine: PersonalUsageSummary = { groups: engineGroups, total: { key: "total", label: "Total", turns: 2438, costUsd: 893.27 } };
 const ENGINE_NAMES: Record<string, string> = { claudeAgent: "Claude Code", grokAgent: "Grok Build", codex: "Codex", grok: "Grok API" };
 const cap = { supported: true, minUsd: 1, cap: { month: "2026-11", monthlyUsd: 60, spentUsd: 31, percent: 52, warn: false, exceeded: false } };
 

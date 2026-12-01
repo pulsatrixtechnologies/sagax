@@ -257,6 +257,15 @@ export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, 
                   ))}
                 </svg>
               )}
+              {/* A single day has no area width: draw a point at that day's total (#6016). HTML so the circle is not stretched by the SVG viewBox. */}
+              {area && days.length === 1 && (
+                <span
+                  aria-hidden="true"
+                  data-usage-chart-point=""
+                  className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card"
+                  style={{ left: "50%", top: `${100 - ((totals[0] ?? 0) / max) * 100}%`, backgroundColor: series[series.length - 1]?.color }}
+                />
+              )}
               {area && hover !== null && (
                 <span aria-hidden="true" data-usage-chart-cursor="" className="pointer-events-none absolute inset-y-0 w-px bg-ink-tertiary/60" style={{ left: `${((hover + 0.5) / Math.max(1, days.length)) * 100}%` }}>
                   <span className="absolute left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card" style={{ top: `${100 - ((totals[hover] ?? 0) / max) * 100}%`, backgroundColor: series[series.length - 1]?.color }} />

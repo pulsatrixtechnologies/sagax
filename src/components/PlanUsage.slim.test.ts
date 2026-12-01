@@ -92,23 +92,27 @@ describe("Usage limits: one slim row per account (#4445)", () => {
     expect(other.className).toContain("col-start-2");
   });
 
-  it("a failed read stays on one row: its name, the reason (whole on hover) and Try again", () => {
+  it("a failed read keeps its full reason readable in the empty meter columns, with Try again (#6016)", () => {
     const retry = vi.fn();
     const page = view([account("backup", CLOSED, CLOSED, { state: "error", ok: false, failure: { kind: "http", status: 429 } })], { onRefresh: retry });
     const row = page.querySelector('[data-plan-row="backup"]')!;
     const failed = row.querySelector('[data-plan-state="error"]')!;
-    // one line: the name and the reason share the row's single line
     expect(row.hasAttribute("data-plan-line")).toBe(true);
     expect(failed.closest("[data-plan-line]")).toBe(row);
     expect(row.querySelector("[data-plan-name]")?.closest("[data-plan-line]")).toBe(row);
-    expect(row.querySelectorAll("[data-plan-line]")).toHaveLength(0);
-    expect(failed.textContent).toContain("limiting requests");
-    expect(failed.querySelector("[data-plan-reason]")?.getAttribute("title")).toContain("retrying shortly");
+    // reason uses the empty meter columns; the whole text is in the cell (no hover title)
+    expect(failed.getAttribute("data-plan-col")).toBe("reason");
+    expect(failed.closest("[data-plan-detail]")).toBeNull();
+    const reason = failed.querySelector("[data-plan-reason]")!;
+    expect(reason.getAttribute("title")).toBeNull();
+    expect(reason.textContent).toContain("limiting requests");
+    expect(reason.textContent).toContain("retrying shortly");
+    expect(reason.className).toMatch(/break-words|flex-1/);
     act(() => (row.querySelector("[data-plan-retry]") as HTMLButtonElement).click());
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it("every row shares the same two fixed columns and the same height: both windows, the week alone, a failed read, figures kept after a failure (#5987)", () => {
+  it("every row shares the same two fixed columns: both windows, the week alone, a failed read in the meter columns, figures kept with as of visible (#5987, #6016)", () => {
     const page = view([
       account("both", open(10), open(20)),
       account("weekonly", CLOSED, open(57)),
@@ -123,10 +127,10 @@ describe("Usage limits: one slim row per account (#4445)", () => {
     const grid = [...grids][0]!;
     expect(grid).toContain("@[520px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]");
     expect(grid).toContain("@[520px]:min-h-[62px]");
-    expect(grid).toContain("grid-rows-[auto_46px]");
+    expect(grid).toContain("grid-rows-[auto_minmax(46px,auto)]");
     // each window always in its own column, whatever the row holds
     for (const row of rows) {
-      for (const cell of row.querySelectorAll("[data-plan-col]")) {
+      for (const cell of row.querySelectorAll("[data-plan-col]:not([data-plan-col='reason'])")) {
         const kind = cell.querySelector("[data-plan-window-kind]")!.getAttribute("data-plan-window-kind");
         expect(cell.getAttribute("data-plan-col")).toBe(kind === "weekly" ? "2" : "1");
         expect(cell.className).toContain(kind === "weekly" ? "@[520px]:col-start-3" : "@[520px]:col-start-2");
@@ -138,13 +142,18 @@ describe("Usage limits: one slim row per account (#4445)", () => {
       }
     }
     const cells = (id: string) => page.querySelectorAll(`[data-plan-row="${id}"] [data-plan-col]`).length;
-    expect([cells("both"), cells("weekonly"), cells("broken"), cells("kept")]).toEqual([2, 1, 0, 2]);
-    // a reason never adds a line to the row: it follows the plan on the grey line under the name
-    for (const id of ["broken", "kept"]) {
-      const reason = page.querySelector(`[data-plan-row="${id}"] [data-plan-detail] [data-plan-reason]`);
-      expect(reason, id).not.toBeNull();
-      expect(reason!.closest("[data-plan-col]"), id).toBeNull();
-    }
+    expect([cells("both"), cells("weekonly"), cells("broken"), cells("kept")]).toEqual([2, 1, 1, 2]);
+    // failed read: full reason in the empty meter columns
+    const brokenReason = page.querySelector('[data-plan-row="broken"] [data-plan-col="reason"] [data-plan-reason]');
+    expect(brokenReason).not.toBeNull();
+    expect(brokenReason!.closest("[data-plan-detail]")).toBeNull();
+    expect(brokenReason!.textContent).toContain("limiting requests");
+    // figures kept: reason under the name, "as of" visible in the text (not only on hover)
+    const kept = page.querySelector('[data-plan-row="kept"] [data-plan-detail] [data-plan-reason]');
+    expect(kept).not.toBeNull();
+    expect(kept!.closest("[data-plan-col]")).toBeNull();
+    expect(kept!.textContent).toContain("network error");
+    expect(kept!.textContent).toMatch(/as of/i);
     expect(page.querySelector('[data-plan-row="kept"] [data-plan-state="stale"]')?.textContent).toContain("network error");
     expect(page.querySelector('[data-plan-row="both"] [data-plan-reason]')).toBeNull();
   });

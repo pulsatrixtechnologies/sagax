@@ -1,13 +1,15 @@
 // The vault item form (Settings > Vault), in the Vault's centered window
-// (#4094). A secret left blank on an edit keeps its saved value. Gallery and
-// CredentialsSettings import ItemForm.
+// (#4094, #5988 New login like the reference). A secret left blank on an edit
+// keeps its saved value. Gallery and CredentialsSettings import ItemForm.
 import { useId, useState } from "react";
+import { Info, KeyRound } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { createCredential, parseDomains, updateCredential, type VaultItemDraft, type VaultItemListing } from "@/lib/credential-vault";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { VAULT_INJECTION_MODES, type VaultApiInjection, type VaultInjectionMode, type VaultItemKind } from "../../../shared/credential-vault";
-import { EditorField, EditorStack, FIELD, PillSelect, PRIMARY_PILL, Switch } from "../SettingsPrimitives";
+import { EditorField, EditorStack, FIELD, PILL, PillSelect, PRIMARY_PILL, Switch } from "../SettingsPrimitives";
 import { VaultDialog } from "./VaultDialog";
 import { PhoneCardScanButton, scannedCardFields } from "./PhoneCardScanButton";
 
@@ -169,30 +171,68 @@ export function ItemForm({ item, onDone, start }: { item?: VaultItemListing; onD
   const optional = (label: string) => <>{label} <span className="font-normal text-ink-tertiary">{t("vault.field.optional")}</span></>;
   const named = draft.kind === "login" || draft.kind === "apiKey";
   const title = item ? t("vault.edit.title", { name: item.name }) : t(`vault.new.${draft.kind}`);
+  // #5988: New login is narrower (md); other kinds keep lg
+  const loginForm = draft.kind === "login";
   return (
     <VaultDialog
       title={title}
       onClose={() => void onDone()}
+      width={loginForm ? "md" : "lg"}
       data-credential-dialog={item ? "edit" : "new"}
       footer={<button type="submit" form={formId} className={PRIMARY_PILL} disabled={busy || !ready} data-credential-save="">{t(SAVE_LABEL[draft.kind] ?? "vault.settings.save")}</button>}
     >
       <form id={formId} aria-label={title} data-credential-form="" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-        <EditorStack>
+        <EditorStack labelWeight={loginForm ? "regular" : "medium"}>
           {(draft.kind === "login" || draft.kind === "apiKey") && (
-            <div className="flex min-w-0 flex-col items-start gap-1" data-credential-sites="">
+            <div className="flex min-w-0 flex-col items-start gap-1.5" data-credential-sites="">
               {sites.map((site, index) => (
                 <label key={index} className="flex w-full min-w-0 flex-col gap-1">
-                  {index === 0 && <span className="text-[13px] font-medium leading-[18px] text-ink">{t("vault.field.website")}</span>}
-                  <input className={inputClass} dir="ltr" value={site} onChange={(event) => setSite(index, event.target.value)} placeholder="example.com" aria-label={index === 0 ? t("vault.field.website") : t("vault.field.websiteMore", { count: index + 1 })} />
+                  {index === 0 && <span className={cn("text-[13px] leading-[18px] text-ink", !loginForm && "font-medium")}>{t("vault.field.website")}</span>}
+                  {loginForm && index === 0 ? (
+                    <span className="relative flex min-w-0 w-full">
+                      <KeyRound size={15} aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-tertiary" />
+                      <input className={cn(inputClass, "ps-8")} dir="ltr" value={site} onChange={(event) => setSite(index, event.target.value)} placeholder={t("vault.field.websitePlaceholder")} aria-label={t("vault.field.website")} />
+                    </span>
+                  ) : (
+                    <input className={inputClass} dir="ltr" value={site} onChange={(event) => setSite(index, event.target.value)} placeholder="example.com" aria-label={index === 0 ? t("vault.field.website") : t("vault.field.websiteMore", { count: index + 1 })} />
+                  )}
                 </label>
               ))}
-              <span className="text-[12px] leading-4 text-ink-secondary">{t("vault.field.sitesHint")}</span>
-              <button type="button" className="text-[13px] leading-[18px] text-accent hover:underline" data-credential-add-site="" onClick={() => setSites((current) => [...current, ""])}>{t("vault.field.addWebsite")}</button>
+              {!loginForm && <span className="text-[12px] leading-4 text-ink-secondary">{t("vault.field.sitesHint")}</span>}
+              <button type="button" className={loginForm ? cn(PILL, "h-7 gap-1 px-2.5 text-[12.5px]") : "text-[13px] leading-[18px] text-accent hover:underline"} data-credential-add-site="" onClick={() => setSites((current) => [...current, ""])}>
+                {loginForm ? `+ ${t("vault.field.addWebsite")}` : t("vault.field.addWebsite")}
+              </button>
             </div>
           )}
-          <EditorField label={named ? optional(t("vault.field.name")) : t("vault.field.name")} hint={named && !item ? t("vault.field.nameHint") : undefined}>
-            <input className={inputClass} value={draft.name} onChange={set("name")} aria-label={t("vault.field.name")} />
-          </EditorField>
+          {/* #5988 New login order: Website, Username, Password, then Sagax extras (Name, TOTP), Hints (= notes), info band */}
+          {loginForm && !readOnly && (
+            <>
+              <EditorField label={optional(t("vault.field.username"))}>
+                <input className={inputClass} dir="ltr" autoComplete="off" value={draft.username} onChange={set("username")} placeholder={t("vault.field.usernamePlaceholder")} aria-label={t("vault.field.username")} />
+              </EditorField>
+              <EditorField label={t("vault.field.password")} hint={!item ? t("vault.field.passwordAfterSave") : undefined}>
+                <input className={inputClass} dir="ltr" type="password" autoComplete="new-password" value={draft.password} onChange={set("password")} placeholder={keep} aria-label={t("vault.field.password")} />
+              </EditorField>
+              <EditorField label={optional(t("vault.field.name"))} hint={!item ? t("vault.field.nameHint") : undefined}>
+                <input className={inputClass} value={draft.name} onChange={set("name")} aria-label={t("vault.field.name")} />
+              </EditorField>
+              <EditorField label={optional(t("vault.field.totp"))}>
+                <input className={inputClass} dir="ltr" type="password" autoComplete="off" value={draft.totpSeed} onChange={set("totpSeed")} placeholder={keep ?? t("vault.field.totpPlaceholder")} aria-label={t("vault.field.totp")} />
+              </EditorField>
+              <EditorField label={optional(t("vault.field.hints"))} hint={t("vault.field.hintsHint")}>
+                <textarea className={inputClass} rows={3} value={draft.notes} onChange={set("notes")} placeholder={keep} aria-label={t("vault.field.hints")} />
+              </EditorField>
+              <p className="flex items-start gap-2 rounded-xl bg-inset px-3 py-2.5 text-[12px] leading-4 text-ink-secondary" data-credential-login-use="" role="note">
+                <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-tertiary" />
+                <span>{t("vault.login.canUse")}</span>
+              </p>
+            </>
+          )}
+          {!loginForm && (
+            <EditorField label={named ? optional(t("vault.field.name")) : t("vault.field.name")} hint={named && !item ? t("vault.field.nameHint") : undefined}>
+              <input className={inputClass} value={draft.name} onChange={set("name")} aria-label={t("vault.field.name")} />
+            </EditorField>
+          )}
           {draft.kind === "card" && !readOnly && (
             <>
               {!item && <div><PhoneCardScanButton onRead={(card) => setDraft((current) => ({ ...current, ...scannedCardFields(card) }))} /></div>}
@@ -225,21 +265,15 @@ export function ItemForm({ item, onDone, start }: { item?: VaultItemListing; onD
               <EditorField label={t("vault.field.company")}><input className={inputClass} value={draft.company} onChange={set("company")} aria-label={t("vault.field.company")} /></EditorField>
             </>
           )}
-          {draft.kind === "login" && !readOnly && (
-            <>
-              <EditorField label={optional(t("vault.field.username"))}><input className={inputClass} dir="ltr" autoComplete="off" value={draft.username} onChange={set("username")} aria-label={t("vault.field.username")} /></EditorField>
-              <EditorField label={t("vault.field.password")}><input className={inputClass} dir="ltr" type="password" autoComplete="new-password" value={draft.password} onChange={set("password")} placeholder={keep} aria-label={t("vault.field.password")} /></EditorField>
-              <EditorField label={optional(t("vault.field.totp"))}><input className={inputClass} dir="ltr" type="password" autoComplete="off" value={draft.totpSeed} onChange={set("totpSeed")} placeholder={keep ?? t("vault.field.totpPlaceholder")} aria-label={t("vault.field.totp")} /></EditorField>
-            </>
-          )}
           {draft.kind === "apiKey" && !readOnly && (
             <EditorField label={t("vault.field.apiKey")}><input className={inputClass} dir="ltr" type="password" autoComplete="off" value={draft.apiKey} onChange={set("apiKey")} placeholder={keep} aria-label={t("vault.field.apiKey")} /></EditorField>
           )}
           {draft.kind === "apiKey" && <ApiKeyUseFields draft={draft} setDraft={setDraft} readOnly={readOnly} />}
-          <EditorField label={draft.kind === "note" ? t("vault.field.notes") : optional(t("vault.field.notes"))} hint={t("vault.field.notesHint")}>
-            <textarea className={inputClass} rows={draft.kind === "note" ? 5 : 3} value={draft.notes} onChange={set("notes")} placeholder={keep} aria-label={t("vault.field.notes")} />
-          </EditorField>
-          {draft.kind === "login" && <p className="text-[12px] leading-4 text-ink-secondary" data-credential-login-use="">{t("vault.login.canUse")}</p>}
+          {!loginForm && (
+            <EditorField label={draft.kind === "note" ? t("vault.field.notes") : optional(t("vault.field.notes"))} hint={t("vault.field.notesHint")}>
+              <textarea className={inputClass} rows={draft.kind === "note" ? 5 : 3} value={draft.notes} onChange={set("notes")} placeholder={keep} aria-label={t("vault.field.notes")} />
+            </EditorField>
+          )}
           {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
         </EditorStack>
       </form>

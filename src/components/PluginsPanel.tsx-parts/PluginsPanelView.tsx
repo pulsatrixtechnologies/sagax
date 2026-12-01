@@ -35,6 +35,8 @@ import { UpdateNotice } from "../plugins/UpdateNotice";
 import { lastUpdateOf, updateKindOf, updateOf, useCapabilityUpdates, type UpdateKind } from "@/lib/capability-updates";
 import { usePersonProducts } from "@/lib/person-products";
 import { ConnectAppsView, DiscoverFilter, SortControl, UpdateAllPill, connectAppsTabLabel, filterChips, filterLabel, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
+import { connectedSummary } from "@/lib/plugins-model";
+import { connectedAccountRows } from "../plugins/HarnessConnectorGroups";
 import type { Crumb } from "../Breadcrumb";
 import { CATEGORY_MODAL } from "../category-modal";
 import { BotCatalogPane } from "../lazy-bot-catalog";
@@ -577,6 +579,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
           home={s.homeView}
           kindCounts={kindCounts}
           botName={scope === "bot" ? scopeBot?.name : undefined}
+          connected={connectedSummary(scopedItems, connectedAccountRows(groups))}
           filterControl={filterControl}
           sortControl={<SortControl sort={sort} onSort={setSort} options={tab === "discover" ? ["default", "name"] : (updates.data?.count ?? 0) > 0 ? ["default", "name", "on", "update"] : ["default", "name", "on"]} />}
           updateControl={<UpdateAllPill count={updates.data?.count ?? 0} running={updates.updatingAll} onUpdateAll={() => void updates.updateAll()} />}

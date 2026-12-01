@@ -87,8 +87,8 @@ export function ConnectAppsSearchField({ query, onQuery, groups, opened, active,
         value={query}
         onChange={(event) => { onQuery(event.target.value); onActive(-1); }}
         onKeyDown={onKeyDown}
-        placeholder={t("connectApps.search.short")}
-        aria-label={t("connectApps.search.placeholder")}
+        placeholder={t("connectApps.searchAcross")}
+        aria-label={t("connectApps.searchAcross")}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={searching}

@@ -816,6 +816,7 @@ export function DescribedRow({
   description,
   help,
   icon,
+  iconClassName,
   children,
   below,
   rowId,
@@ -829,6 +830,8 @@ export function DescribedRow({
   /** The longer explanation, behind an info button after the label. */
   help?: React.ReactNode;
   icon?: React.ReactNode;
+  /** #5988: tint the shared icon tile (Vault kind colours). */
+  iconClassName?: string;
   children?: React.ReactNode;
   below?: React.ReactNode;
   rowId?: string;
@@ -845,7 +848,7 @@ export function DescribedRow({
         <div className={cn("flex min-w-0 flex-1 basis-[240px]", plain ? "items-start gap-3" : icon ? "items-center gap-3" : "items-start gap-2")}>
           {icon && (plain
             ? <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-5">{icon}</span>
-            : <SettingsIconTile>{icon}</SettingsIconTile>)}
+            : <span aria-hidden="true" data-settings-icon="" className={cn(SETTINGS_ICON_TILE, iconClassName)}>{icon}</span>)}
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <div id={labelId} className={cn("text-ink", plain ? "text-[14px] leading-5" : "text-[13px] leading-[18px]", labelClassName)}>{label}</div>
@@ -1182,8 +1185,16 @@ export function EditorBox({ label, actions, onSubmit, className, children, ...da
  * New login): the label above, the field under it at full width, its grey
  * line under the field, 12 px between fields. Inside a dialog's body. */
 const EditorStackContext = createContext(false);
-export function EditorStack({ children }: { children: React.ReactNode }) {
-  return <EditorStackContext.Provider value={true}><div data-editor-stack="" className="flex min-w-0 flex-col gap-3">{children}</div></EditorStackContext.Provider>;
+/** #5988: New login uses regular-weight labels (the reference); Import/Export keep medium. */
+const EditorLabelWeightContext = createContext<"medium" | "regular">("medium");
+export function EditorStack({ children, labelWeight = "medium" }: { children: React.ReactNode; /** New login (#5988): regular */ labelWeight?: "medium" | "regular" }) {
+  return (
+    <EditorStackContext.Provider value={true}>
+      <EditorLabelWeightContext.Provider value={labelWeight}>
+        <div data-editor-stack="" className="flex min-w-0 flex-col gap-3">{children}</div>
+      </EditorLabelWeightContext.Provider>
+    </EditorStackContext.Provider>
+  );
 }
 
 export function EditorField({ label, hint, menu, children }: {
@@ -1193,8 +1204,9 @@ export function EditorField({ label, hint, menu, children }: {
   children: React.ReactNode;
 }) {
   const labelId = useId();
+  const weight = useContext(EditorLabelWeightContext);
   if (useContext(EditorStackContext)) {
-    const top = <span id={labelId} className="text-[13px] font-medium leading-[18px] text-ink">{label}</span>;
+    const top = <span id={labelId} className={cn("text-[13px] leading-[18px] text-ink", weight === "medium" && "font-medium")}>{label}</span>;
     const under = hint ? <span className="text-[12px] leading-4 text-ink-secondary">{hint}</span> : null;
     return menu
       ? <div role="group" aria-labelledby={labelId} data-editor-field="" className="flex min-w-0 flex-col items-start gap-1">{top}{children}{under}</div>

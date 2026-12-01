@@ -199,11 +199,12 @@ describe("Settings split: every moved setting at its new place", () => {
   it("Vault holds the items (New item, Import, Export) and the One-time card", async () => {
     await settings("credentials");
     expect(pane().querySelector("h2")?.textContent).toBe("Vault");
-    // #4094: New item sits in the page header, level with the title
-    const header = pane().querySelector("[data-settings-page-header]")!;
-    expect(header.querySelector("[data-settings-page-actions] [data-vault-new]")).not.toBeNull();
+    // #5988: New item sits on the toolbar row with the filters and search
+    const toolbar = pane().querySelector("[data-vault-toolbar]")!;
+    expect(toolbar.querySelector("[data-vault-new]")).not.toBeNull();
+    expect(pane().querySelector("[data-settings-page-actions] [data-vault-new]")).toBeNull();
     expect(pane().querySelector("[data-vault-empty]")?.textContent).toContain("Your vault is empty");
-    await act(async () => { header.querySelector<HTMLButtonElement>("[data-vault-new] button")!.click(); });
+    await act(async () => { toolbar.querySelector<HTMLButtonElement>("[data-vault-new] button")!.click(); });
     expect(document.querySelector('[data-bot-profile-add-item="import"]')).not.toBeNull();
     // #3294: an empty vault has nothing to export: Export is left out, never greyed
     expect(document.querySelector('[data-bot-profile-add-item="export"]')).toBeNull();
@@ -221,8 +222,8 @@ describe("Settings split: every moved setting at its new place", () => {
   // jumps behind the veil, and Escape closes the window, not Settings.
   const openNewApiKey = async () => {
     await settings("credentials");
-    const header = pane().querySelector("[data-settings-page-header]")!;
-    await act(async () => { header.querySelector<HTMLButtonElement>("[data-vault-new] button")!.click(); });
+    const toolbar = pane().querySelector("[data-vault-toolbar]")!;
+    await act(async () => { toolbar.querySelector<HTMLButtonElement>("[data-vault-new] button")!.click(); });
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-bot-profile-add-item="apiKey"]')!.click(); });
     const dialog = document.querySelector<HTMLElement>('[data-vault-dialog][data-credential-dialog="new"]')!;
     expect(dialog).not.toBeNull();

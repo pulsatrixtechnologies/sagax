@@ -101,17 +101,18 @@ describe("Vault page like the reference (#4094)", () => {
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-vault-new] button")!.click(); });
   };
 
-  it("draws one New item menu, every tab with its count, the search and the sentence under the list", async () => {
+  it("draws one New item menu, main tabs with counts, More for Contacts, the search and the sentence under the list (#5988)", async () => {
     await render();
     expect(container.querySelector("[data-vault-menu]")).toBeNull();
     expect(container.querySelector("[data-credentials-add]")).toBeNull();
     expect(container.querySelectorAll("[data-vault-new]")).toHaveLength(1);
     const toolbar = container.querySelector<HTMLElement>("[data-vault-toolbar]")!;
-    const tabs = [...toolbar.querySelectorAll<HTMLElement>('[role="tab"]')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["All1", "Logins1", "Payments0", "Contacts0"]);
+    const tabs = [...toolbar.querySelectorAll<HTMLElement>("[data-filter-chip]")];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["All1", "Logins1", "Payments0"]);
     expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(toolbar.querySelector("[data-vault-more]")).not.toBeNull();
     expect(toolbar.querySelector("[data-vault-search]")).not.toBeNull();
-    // said once: the encryption is the page's intro, never repeated under the list
+    expect(toolbar.querySelector("[data-vault-new]")).not.toBeNull();
     const footer = container.querySelector("[data-vault-footer]")!.textContent!;
     expect(footer).toContain("Bots never see");
     expect(footer).not.toContain("Encrypted");
@@ -151,8 +152,9 @@ describe("Vault page like the reference (#4094)", () => {
     const placeholders = [...dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((field) => field.placeholder);
     expect(placeholders.filter((text) => /optional/i.test(text))).toEqual([]);
     expect(dialog.querySelector<HTMLInputElement>('input[aria-label="One-time code seed"]')!.placeholder).toBe("Seed or otpauth:// link");
-    // what the note's old placeholder said stays, once, as its grey line
-    expect(dialog.textContent).toContain("Never shown to bots.");
+    // #5988: Hints carries the when-to-use line (replaces the old Note hint on New login)
+    expect(dialog.textContent).toContain("Tell Bot when to use this entry.");
+    expect(dialog.querySelector("[data-credential-login-use]")?.textContent).toContain("can use this login");
   });
 
   it("leaves the Payments tab without the sentence its own intro already says", async () => {
@@ -161,8 +163,7 @@ describe("Vault page like the reference (#4094)", () => {
     expect(container.querySelector("[data-vault-footer]")).toBeNull();
   });
 
-  it("says how the vault is encrypted once, whole, in the page's intro", () => {
-    // the server-key half matters on an organization server
+  it("#5988: Vault title stands alone (no page intro under it); encryption copy stays in the locale for other surfaces", () => {
     expect(t("settings.intro.credentials")).toContain("with the system keychain, or with the server's key");
     setLocale("fr");
     expect(t("settings.intro.credentials")).toContain("avec le trousseau du système, ou avec la clé du serveur");
@@ -181,20 +182,24 @@ describe("Vault page like the reference (#4094)", () => {
     expect(page.textContent).not.toContain("refused the reveal");
   });
 
-  it("scrolls the tab row so the chosen tab reads whole on a narrow screen", async () => {
+  it("scrolls the main pills so the chosen tab reads whole on a narrow screen (#5988: Contacts under More)", async () => {
     await render();
-    const row = container.querySelector<HTMLElement>('[data-vault-toolbar] [role="tablist"]')!;
+    const row = container.querySelector<HTMLElement>("[data-vault-toolbar] [role='tablist']")!;
+    expect(row).not.toBeNull();
     const layout = (element: HTMLElement, values: Record<string, number>) => {
       for (const [name, value] of Object.entries(values)) Object.defineProperty(element, name, { configurable: true, writable: true, value });
     };
-    // a 200 px row holding 360 px of tabs, as the French tabs on a phone
+    // a 200 px row holding the three main pills (Contacts lives under More)
     layout(row, { offsetLeft: 0, clientWidth: 200, scrollLeft: 0 });
-    const boxes: Record<string, [number, number]> = { all: [0, 50], logins: [54, 100], payments: [158, 96], contacts: [258, 102] };
+    const boxes: Record<string, [number, number]> = { all: [0, 50], logins: [54, 100], payments: [158, 96] };
     for (const [id, [left, width]] of Object.entries(boxes)) layout(row.querySelector<HTMLElement>(`[data-filter-chip="${id}"]`)!, { offsetLeft: left, offsetWidth: width });
-    await act(async () => { row.querySelector<HTMLButtonElement>('[data-filter-chip="contacts"]')!.click(); });
-    expect(row.scrollLeft).toBe(160);
+    await act(async () => { row.querySelector<HTMLButtonElement>('[data-filter-chip="payments"]')!.click(); });
+    expect(row.scrollLeft).toBe(54);
     await act(async () => { row.querySelector<HTMLButtonElement>('[data-filter-chip="all"]')!.click(); });
     expect(row.scrollLeft).toBe(0);
+    await act(async () => { container.querySelector<HTMLButtonElement>("[data-vault-more-button]")!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-vault-more-item="contacts"]')!.click(); });
+    expect(container.querySelector("[data-credentials-settings]")!.getAttribute("data-vault-tab")).toBe("contacts");
   });
 
   it("opens Import as a centered window, never a panel in the page", async () => {

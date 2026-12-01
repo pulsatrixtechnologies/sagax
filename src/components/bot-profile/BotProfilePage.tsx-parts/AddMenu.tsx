@@ -47,11 +47,13 @@ function AddItem({ icon, title, description, onChoose, id, separatorBefore }: Ad
 }
 
 /** "+ Add" and its described menu. An item closes the menu, then acts. */
-export function AddMenu({ items, className, label = t("botProfile.add"), disabled, primary = false }: {
+export function AddMenu({ items, className, label = t("botProfile.add"), disabled, primary = false, surface = false }: {
   items: readonly AddMenuItem[];
   className?: string;
   /** the page's one primary action (the Vault's "New item"): a filled pill, the words then a chevron */
   primary?: boolean;
+  /** #5988: white/surface pill instead of accent (Vault's New item) */
+  surface?: boolean;
   /** the pill's words and the menu's name */
   label?: string;
   disabled?: boolean;
@@ -120,7 +122,7 @@ export function AddMenu({ items, className, label = t("botProfile.add"), disable
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
-        className={cn(primary ? PRIMARY_PILL : PILL, "inline-flex shrink-0 items-center gap-1")}
+        className={cn(primary && !surface ? PRIMARY_PILL : PILL, "inline-flex shrink-0 items-center gap-1")}
       >
         {primary
           ? <>{label} <ChevronDown size={14} aria-hidden="true" /></>

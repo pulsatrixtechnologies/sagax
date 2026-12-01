@@ -87,11 +87,12 @@ describe("the header", () => {
     expect(onKind).toHaveBeenCalledWith("plugins");
     flushSync(() => host.querySelector<HTMLButtonElement>('[data-plugins-view="discover"]')!.click());
     expect(onTab).toHaveBeenCalledWith("discover");
-    // "...": Bot templates, Published pages, Sources, each opening its view
+    // #5988: "..." keeps Yours/Discover + Pages/Sources; Bot templates sits by the search
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-plugins-more-button]")!.click());
     const links = [...document.querySelectorAll<HTMLButtonElement>("[data-plugins-view-link]")];
-    expect(links.map((link) => link.textContent)).toEqual(["Bot templates", "Published pages", "Sources"]);
-    flushSync(() => links[1]!.click());
+    expect(links.map((link) => link.textContent)).toEqual(["Yours", "Discover", "Published pages", "Sources"]);
+    expect(host.querySelector("[data-plugins-bot-templates]")?.textContent).toBe("Bot templates");
+    flushSync(() => links[2]!.click());
     expect(onTab).toHaveBeenCalledWith("pages");
   });
 

@@ -174,7 +174,9 @@ if (process.argv[2] === "login" && process.argv[3] === "status") {
   // Codex 0.147.0 reports a successful login on stderr; retain a mode for
   // older versions that wrote the same status on stdout.
   const statusStream = mode === "logged-in-stdout" ? process.stdout : process.stderr;
-  statusStream.write("Logged in using ChatGPT\n");
+  statusStream.write(mode === "api-key-configured"
+    ? "API key configured - sk-fixture\n"
+    : "Logged in using ChatGPT\n");
   process.exit(0);
 }
 if (process.argv[2] === "exec") {

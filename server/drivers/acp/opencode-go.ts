@@ -26,21 +26,36 @@ import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
  * exactly what broke bots when Zen retired `x-preview-f-free`. */
 const NO_MODELS: ModelCatalog = { default: "", options: [] };
 
+interface ParsedModels {
+  options: ModelCatalog["options"];
+  free: string[];
+  paid: string[];
+}
+
 /** The last catalog each OpenCode binary reported, so a failed refresh keeps
  * a usable picker and the setup check needs no process of its own. */
 const lastSuccessfulCatalog = new Map<string, ModelCatalog>();
-/** Zen prices from `models --verbose` (V1): cost 0 means free. V2 prints no
- * metadata, so an id ending in `-free` is the fallback signal. */
-const freeModels = new Set<string>();
-const paidModels = new Set<string>();
+/** Zen prices from `models --verbose` (V1), scoped per catalog so two
+ * OpenCode instances (or a refreshed listing) never mix free/paid sets
+ * . V2 prints none, so a `-free` id suffix is the fallback. */
+const catalogPrices = new WeakMap<ModelCatalog, Pick<ParsedModels, "free" | "paid">>();
 
 const DISCOVERY_TIMEOUT_MS = 20_000;
+/** OpenCode 1's `models --refresh` can wait on a models.dev lock left held by
+ * a short-lived listing process; give it enough time. */
+const MODELS_REFRESH_TIMEOUT_MS = 75_000;
+/** How long a listing OpenCode 2 runs stays open for its own catalog refresh
+ * to land (2.2.5 fetched 11 MB in 4 s). */
+const SELF_REFRESH_SETTLE_MS = 10_000;
 const DISCOVERY_PROBE_TTL_MS = 30_000;
 const discoveryProbeCache = new Map<string, { expiresAt: number; result: Promise<boolean> }>();
+/** When each OpenCode instance last read its models past OpenCode's own cache. */
+const catalogRefreshedAt = new Map<string, number>();
 
 export type OpenCodeCatalogLoader = (
   environment: Record<string, string | undefined>,
   cli: string,
+  options?: { refresh?: boolean; settleMs?: number },
 ) => Promise<ModelCatalog>;
 
 function labelForModel(id: string): string {
@@ -74,10 +89,11 @@ function localModelRecord(record: Record<string, unknown>): boolean {
 }
 
 /** Whether a model costs nothing to run: Zen's own price when `models
- * --verbose` reported one, else the `-free` suffix Zen gives free models. */
-export function isFreeOpenCodeModel(id: string): boolean {
-  if (freeModels.has(id)) return true;
-  if (paidModels.has(id)) return false;
+ * --verbose` reported one on this catalog, else the `-free` suffix. */
+export function isFreeOpenCodeModel(id: string, catalog?: ModelCatalog): boolean {
+  const prices = catalog && catalogPrices.get(catalog);
+  if (prices?.free.includes(id)) return true;
+  if (prices?.paid.includes(id)) return false;
   return /(?:^|[-_/])free$/iu.test(id);
 }
 
@@ -87,18 +103,12 @@ export function isFreeOpenCodeModel(id: string): boolean {
  * a silent switch to per-token billing is not ours to make. Only an
  * all-paid catalog (the person's own providers) falls back to OpenCode's
  * pick. */
-export function preferredOpenCodeModel(offered: readonly string[], current?: string | null): string {
-  if (current && offered.includes(current) && isFreeOpenCodeModel(current)) return current;
-  const free = offered.filter(isFreeOpenCodeModel);
+export function preferredOpenCodeModel(offered: readonly string[], current?: string | null, catalog?: ModelCatalog): string {
+  if (current && offered.includes(current) && isFreeOpenCodeModel(current, catalog)) return current;
+  const free = offered.filter((id) => isFreeOpenCodeModel(id, catalog));
   return free.find((id) => id.startsWith("opencode/"))
     ?? free[0]
     ?? (current && offered.includes(current) ? current : offered[0] ?? "");
-}
-
-interface ParsedModels {
-  options: ModelCatalog["options"];
-  free: string[];
-  paid: string[];
 }
 
 /** Parse the metadata printed by `opencode models --verbose` (V1 only).
@@ -178,15 +188,11 @@ function parseOpenCodeModels(stdout: string): ParsedModels {
   return { options, free, paid };
 }
 
-function rememberPrices(parsed: Pick<ParsedModels, "free" | "paid">) {
-  for (const id of parsed.free) {
-    freeModels.add(id);
-    paidModels.delete(id);
-  }
-  for (const id of parsed.paid) {
-    paidModels.add(id);
-    freeModels.delete(id);
-  }
+function pricedCatalog(options: ModelCatalog["options"], prices: Pick<ParsedModels, "free" | "paid"> | null, current?: string | null): ModelCatalog {
+  const catalog = { default: "", options };
+  if (prices) catalogPrices.set(catalog, prices);
+  catalog.default = preferredOpenCodeModel(options.map((option) => option.id), current, catalog);
+  return catalog;
 }
 
 /** The `models --verbose` inventory as a catalog (V1). Discovery prefers the
@@ -195,8 +201,7 @@ function rememberPrices(parsed: Pick<ParsedModels, "free" | "paid">) {
 export function parseOpenCodeModelsOutput(stdout: string): ModelCatalog | null {
   const parsed = parseOpenCodeModels(stdout);
   if (!parsed.options.length) return null;
-  rememberPrices(parsed);
-  return { default: preferredOpenCodeModel(parsed.options.map((option) => option.id)), options: parsed.options };
+  return pricedCatalog(parsed.options, parsed);
 }
 
 /** The catalog OpenCode itself offers a session, from the `model` select in
@@ -254,6 +259,22 @@ function runOpenCodeModelsVerbose(
   });
 }
 
+/** OpenCode 1.19.4 lists models from its models.dev cache and `models --refresh`
+ * refetches it. Every other process of it starts a background refetch under a
+ * cross-process lock that a process ended mid-fetch leaves held, and the next
+ * refetch waits until the lock is a minute old. OpenCode 2.2.5 rejects the
+ * flag (exit 1): each of its processes refetches its catalog itself, in the
+ * background, at start. */
+function refreshOpenCodeModelCache(cli: string, environment: Record<string, string | undefined>): Promise<boolean> {
+  return new Promise((resolve) => {
+    execCli(cli, ["models", "--refresh"], {
+      timeout: MODELS_REFRESH_TIMEOUT_MS,
+      maxBuffer: 8 * 1024 * 1024,
+      env: environment,
+    }, (error) => resolve(!error));
+  });
+}
+
 function runGit(directory: string, args: string[]): Promise<void> {
   // The person's git settings stay out: no signing prompt, no hooks, no
   // repository named by a GIT_* variable.
@@ -300,11 +321,15 @@ function discoveryDirectory(): Promise<string> {
 /** Open one ACP session on the binary and environment a turn uses, and
  * return what session/new answered. No prompt is sent and the process is
  * stopped as soon as the answer arrives. */
+/** `settleMs` keeps the process open that long after it starts, then lists
+ * again: OpenCode 2's own catalog refresh reaches a running process's later
+ * sessions only. */
 export async function probeOpenCodeSession(
   cli: string,
   environment: Record<string, string | undefined>,
   folder?: string,
   timeoutMs = DISCOVERY_TIMEOUT_MS,
+  settleMs = 0,
 ): Promise<unknown> {
   const cwd = folder ?? await discoveryDirectory();
   // About 550 MiB while it answers: one engine start slot during boot.
@@ -384,7 +409,12 @@ export async function probeOpenCodeSession(
         clientInfo: { name: "openmausbot", version: "0.0.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       });
-      return request("session/new", { cwd, mcpServers: [] });
+      const session = await request("session/new", { cwd, mcpServers: [] });
+      if (!settleMs) return session;
+      const wait = Math.min(settleMs, timeoutMs - 2_000);
+      if (wait > 0) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
+      const later = await request("session/new", { cwd, mcpServers: [] });
+      return catalogFromOpenCodeSession(later) ? later : session;
     })().then((result) => finish(null, result), (error: Error) => finish(error)).catch(reportBackgroundError);
   }));
 }
@@ -402,9 +432,18 @@ export async function probeOpenCodeSession(
 export async function discoverOpenCodeModels(
   environment: Record<string, string | undefined>,
   cli = "opencode",
+  options: { refresh?: boolean; settleMs?: number } = {},
 ): Promise<ModelCatalog> {
-  const probeSession = () => probeOpenCodeSession(cli, environment);
-  const readMetadata = () => runOpenCodeModelsVerbose(cli, environment).then(parseOpenCodeModels);
+  const settleMs = options.refresh && !await refreshOpenCodeModelCache(cli, environment)
+    ? options.settleMs ?? SELF_REFRESH_SETTLE_MS
+    : 0;
+  // A listing ends long before a catalog refetch would: it reads the cache,
+  // unless it waits for OpenCode 2's own refetch. Disable the background
+  // models.dev fetch so short listing processes do not leave the catalog
+  // lock held.
+  const listing = settleMs ? environment : { ...environment, OPENCODE_DISABLE_MODELS_FETCH: "1" };
+  const probeSession = () => probeOpenCodeSession(cli, listing, undefined, DISCOVERY_TIMEOUT_MS, settleMs);
+  const readMetadata = () => runOpenCodeModelsVerbose(cli, listing).then(parseOpenCodeModels);
   let [session, verbose] = await Promise.allSettled([probeSession(), readMetadata()]);
   // Two OpenCode processes starting together in a home that has never run
   // OpenCode race to create its database, and one of them fails (seen 1 in 8
@@ -417,15 +456,14 @@ export async function discoverOpenCodeModels(
   if (retry(session)) [session] = await Promise.allSettled([probeSession()]);
   if (retry(verbose)) [verbose] = await Promise.allSettled([readMetadata()]);
   const metadata = verbose.status === "fulfilled" ? verbose.value : null;
-  if (metadata) rememberPrices(metadata);
   const live = session.status === "fulfilled" ? catalogFromOpenCodeSession(session.value) : null;
   let catalog: ModelCatalog | null = null;
   if (live) {
     const details = new Map((metadata?.options ?? []).map((option) => [option.id, option]));
     const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id }));
-    catalog = { default: preferredOpenCodeModel(options.map((option) => option.id), live.current), options };
+    catalog = pricedCatalog(options, metadata, live.current);
   } else if (metadata?.options.length) {
-    catalog = { default: preferredOpenCodeModel(metadata.options.map((option) => option.id)), options: metadata.options };
+    catalog = pricedCatalog(metadata.options, metadata);
   }
   if (!catalog) return lastSuccessfulCatalog.get(cli) ?? NO_MODELS;
   lastSuccessfulCatalog.set(cli, catalog);
@@ -457,8 +495,7 @@ export function resetOpenCodeModelCache() {
   discoveryFolder = null;
   lastSuccessfulCatalog.clear();
   discoveryProbeCache.clear();
-  freeModels.clear();
-  paidModels.clear();
+  catalogRefreshedAt.clear();
 }
 
 /** Compatibility export for older tests/imports while the product migrates
@@ -952,10 +989,14 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   classifyError: classifyOpenCodeError,
   promptUnreachedModel: openCodePromptUnreachedModel,
   describeAccountError: describeOpenCodeAccountError,
-  resolveModels: async (environment, config) => mergeLocalInject(
-    await loadCatalog(environment, config.cli),
-    environment,
-  ),
+  limitFacts: openCodeLimitFacts,
+  resolveModels: async (environment, config, instanceId, fresh) => {
+    if (fresh) catalogRefreshedAt.set(instanceId, Date.now());
+    return mergeLocalInject(
+      await loadCatalog(environment, config.cli, { refresh: fresh === true }),
+      environment,
+    );
+  },
   buildPromptText: (turn) => turn.system ? `${turn.system}\n\n${turn.text}` : turn.text,
 });
 
@@ -971,12 +1012,24 @@ const ACCOUNT_ERROR_TEXT: ReadonlyArray<readonly [RegExp, AccountErrorCode]> = [
   [/insufficient (?:account )?(?:funds|balance|credits?)|out of credits?|no credits? (?:left|remaining)|payment required|\b402\b/iu, "insufficient_funds"],
   // Not plain "rate limit exceeded": that is a transient 429, which OpenCode
   // retries itself and automatic recovery may still route around.
-  [/\bquota\b|usage limit|(?:hourly|daily|weekly|monthly|5-hour) limit/iu, "quota_or_region_restriction"],
+  [/\bquota\b|usage limit|\b(?:Free|Go)UsageLimitError\b|(?:hourly|daily|weekly|monthly|5-hour) limit/iu, "quota_or_region_restriction"],
   [/\bsubscription\b/iu, "inactive_subscription"],
   // "User not found." is OpenRouter's refusal of an unknown key (recorded
   // through opencode 1.18.27 after `opencode auth login` with a dummy key).
   [/invalid api key|api key (?:is )?(?:invalid|missing|revoked|expired)|incorrect api key|unauthori[sz]ed|\b401\b|authentication (?:failed|required)|(?:^|internal error: )user not found\b/iu, "invalid_credentials"],
 ];
+
+/** A usage limit that only OpenCode's free models met: the paid Go and Zen
+ * models on the same login still work, so the refusal holds that model only
+ * (Sagax AGENTS.md: a model refusal holds that model, never the whole engine)
+ * rather than the whole OpenCode account. */
+const FREE_MODEL_LIMIT = /\bfree(?:UsageLimitError|\s+usage\s+limit)\b/iu;
+
+/** How far a usage limit OpenCode reported reaches: this model only, or the
+ * whole account. Sagax emits `limitScope: "model"` for the model case. */
+export function openCodeLimitFacts(text: string, _model?: string): { limit: "engine" | "model" } {
+  return FREE_MODEL_LIMIT.test(text) ? { limit: "model" } : { limit: "engine" };
+}
 
 export function classifyOpenCodeError(error: unknown): ProviderErrorCode | undefined {
   const value = error && typeof error === "object" ? error as Record<string, unknown> : {};
@@ -999,8 +1052,50 @@ export function classifyOpenCodeError(error: unknown): ProviderErrorCode | undef
 
 export const classifyOpenCodeGoError = classifyOpenCodeError;
 
+export const OPENCODE_MODEL_REFRESH_MS = 3 * 60 * 60_000;
+const OPENCODE_REFRESH_CHECK_MS = 10 * 60_000;
+
+/** Re-reads the instance's models past every cache once they are `everyMs`
+ * old: checked once its start-up read is done and every `checkMs` after
+ * (third-party model marketplace lists left out). */
+export function keepOpenCodeModelsFresh(
+  instance: { refreshModels?: () => Promise<unknown>; dispose: () => Promise<void>; startupModelRefresh?: Promise<void> },
+  instanceId: string,
+  schedule: { everyMs?: number; checkMs?: number; now?: () => number } = {},
+): void {
+  const now = schedule.now ?? Date.now;
+  let disposed = false;
+  const refreshWhenDue = () => {
+    if (!disposed && now() - (catalogRefreshedAt.get(instanceId) ?? 0) >= (schedule.everyMs ?? OPENCODE_MODEL_REFRESH_MS)) {
+      void instance.refreshModels?.().catch(() => {});
+    }
+  };
+  const timer = setInterval(refreshWhenDue, schedule.checkMs ?? OPENCODE_REFRESH_CHECK_MS);
+  timer.unref?.();
+  void (instance.startupModelRefresh ?? Promise.resolve()).then(() => {
+    // Startup already listed once: date it so the first interval check does
+    // not immediately re-fetch when catalogRefreshedAt was never marked.
+    if (!catalogRefreshedAt.has(instanceId)) catalogRefreshedAt.set(instanceId, now());
+    refreshWhenDue();
+  }, refreshWhenDue);
+  const dispose = instance.dispose.bind(instance);
+  instance.dispose = async () => {
+    disposed = true;
+    clearInterval(timer);
+    await dispose();
+  };
+}
+
 export function createOpenCodeDriver(loadCatalog: OpenCodeCatalogLoader = discoverOpenCodeModels) {
-  return createAcpDriver(support(loadCatalog));
+  const driver = createAcpDriver(support(loadCatalog));
+  return {
+    ...driver,
+    async create(input: Parameters<typeof driver.create>[0]) {
+      const instance = await driver.create(input);
+      keepOpenCodeModelsFresh(instance, input.instanceId);
+      return instance;
+    },
+  };
 }
 
 export const createOpenCodeGoDriver = createOpenCodeDriver;

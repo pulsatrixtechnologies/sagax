@@ -30,6 +30,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { DATA_DIR } from "../config.ts";
+import { retryOnWindowsFileLock, transientWindowsFileError } from "./antigravity-runtime.ts";
 
 const UNPACK_PREFIX = "_MEI";
 /** An unpack folder OMB has claimed by renaming it and is deleting. If the
@@ -294,7 +295,12 @@ async function claimAndRemove(directory: string, countBytes: boolean): Promise<n
   }
   const { bytes } = countBytes ? await folderBytes(claimed) : { bytes: 0 };
   try {
-    await rm(claimed, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    // One retry loop of the whole folder: Node's per-level maxRetries multiplies
+    // with depth on Windows until the process runs out of memory.
+    await retryOnWindowsFileLock(
+      () => rm(claimed, { recursive: true, force: true }),
+      { attempts: 4, delayMs: 200, retryable: transientWindowsFileError },
+    );
     return bytes;
   } catch {
     // The claimed name stays, and the next sweep finishes the job.

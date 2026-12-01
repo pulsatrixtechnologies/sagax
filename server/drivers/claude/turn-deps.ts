@@ -44,6 +44,8 @@ export type SendTurnDeps = {
   setCliVersion: (version: ClaudeCliVersion | null) => void;
   getCliVersionChecked: () => boolean;
   setCliVersionChecked: (checked: boolean) => void;
+  /** Absolute path of the CLI copy whose version was last accepted (#5511). */
+  getCliProbedAt: () => string | undefined;
   getCliHasAutocompact: () => boolean | null;
   /** the CLI version whose --help set getCliHasAutocompact */
   getCliHelpVersion: () => string | null;

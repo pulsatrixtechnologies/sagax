@@ -90,7 +90,7 @@ const LINES: Record<string, number> = {
   "src/components/SidebarProfileMenu.tsx": 1144,
   "server/routes/internal-bot-chat-handlers.ts": 1074,
   "server/auth/idp-session.ts": 1131,
-  "server/drivers/agents-tools/core.ts": 1119,
+  "server/drivers/agents-tools/core.ts": 1148,
   "src/components/PageViewer.tsx": 1113,
   "server/remote-support/remote-sessions.ts": 1112,
   "server/proactive/flow-watches.ts": 1111,

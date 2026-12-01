@@ -55,7 +55,6 @@ export function createPrepareValidateStartTurn(
     providerInstancesChanging,
     providerTransitionForTurn,
     recordedBotOwner,
-    registeredWorkers,
     registry,
     removedComputerInstanceIds,
     resolveTurnSpeaker,
@@ -168,7 +167,7 @@ export function createPrepareValidateStartTurn(
   if (!state.bot) throw Object.assign(new Error("no such task"), { status: 404 });
   // A bot pinned to a computer never starts on this server, including a 1:1.
   // The desktop pulls the turn and runs it with the engines on that machine.
-  if (!state.opts?.warmOnly && directMachinePlan({ host: state.bot.host, workers: registeredWorkers }).kind === "hold") {
+  if (!state.opts?.warmOnly && directMachinePlan({ host: state.bot.host, workers: host.registeredWorkers }).kind === "hold") {
     return { kind: "return", value: holdDirectMachineTurn(state.bot, state.threadId, state.text, state.opts) };
   }
   // A person who does not own this bot runs on their own model and effort

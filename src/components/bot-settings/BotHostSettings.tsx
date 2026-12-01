@@ -15,6 +15,14 @@ export interface PublishedComputer {
   engines: { instanceId: string; label: string; driverKind?: string; models: { id: string; label: string }[] }[];
 }
 
+/** Why a computer cannot be chosen yet, as a label key; null when it can.
+ * A computer in the list did check in: with no model to offer, the real
+ * state is "no model answers", never "has not checked in" (#5968). */
+export function hostChoiceRefusal(computer: PublishedComputer | undefined): "botPanel.model.hostNoComputer" | "localModels.none" | null {
+  if (!computer) return "botPanel.model.hostNoComputer";
+  return computer.engines.some((engine) => engine.models.length > 0) ? null : "localModels.none";
+}
+
 export function BotHostForm({
   host,
   workers,
@@ -129,10 +137,11 @@ export function BotHostSettings({ bot }: { bot: Bot }) {
         onMachine={(deviceId) => {
           if (deviceId === machine) return;
           const computer = workers.find((worker) => worker.deviceId === deviceId);
-          const engine = computer?.engines[0];
+          const refusal = hostChoiceRefusal(computer);
+          const engine = computer?.engines.find((entry) => entry.models.length > 0);
           const model = engine?.models[0];
-          if (!engine || !model) {
-            setError(t("botPanel.model.hostNoComputer"));
+          if (refusal || !engine || !model) {
+            setError(t(refusal ?? "botPanel.model.hostNoComputer"));
             return;
           }
           void save({ kind: "machine", deviceId, model: { instanceId: engine.instanceId, model: model.id } });

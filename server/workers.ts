@@ -27,6 +27,8 @@ const DEVICE_ID = /^[\w-]{1,80}$/;
 const TEXT_LIMIT = 100_000;
 export const PULL_WAIT_MS = 20_000;
 export const WORKER_OFFLINE_MS = 45_000;
+/** A pull from a computer this server does not know (it restarted since the registration). */
+export const WORKER_NOT_REGISTERED = "This computer is not registered here yet. Register it again, then pull.";
 
 /** Same deviceId is one entry. The new record replaces it. Other devices stay. */
 export function registerWorker(workers: Worker[], worker: Worker): Worker[] {
@@ -409,9 +411,13 @@ export function pullQueuedForSession(input: {
   userId: string;
   workers: Worker[];
   queued: DeviceQueuedTurn[];
-}): { status: 200; ids: string[]; queued: DeviceQueuedTurn[] } | { status: 403; error: "forbidden" } {
+}): { status: 200; ids: string[]; queued: DeviceQueuedTurn[] } | { status: 409; error: typeof WORKER_NOT_REGISTERED } {
   const owner = input.workers.find((worker) => worker.deviceId === input.deviceId);
-  if (!owner || owner.userId !== input.userId) return { status: 403, error: "forbidden" };
+  // Registrations live in memory: after a restart the computer is unknown
+  // until it registers again. That is a retry, never a refused session.
+  // A computer someone else registered gets the same answer: a different one
+  // would tell a signed-in member that the id belongs to another person.
+  if (!owner || owner.userId !== input.userId) return { status: 409, error: WORKER_NOT_REGISTERED };
   const pulled = takeQueued(input.deviceId, input.queued, input.userId);
   return { status: 200, ids: pulled.ids, queued: pulled.queued };
 }
@@ -652,7 +658,12 @@ export function registerWorkerBody(input: {
   if (!deviceId) return { status: 400, error: "deviceId is required" };
   if (!DEVICE_ID.test(deviceId)) return { status: 400, error: "deviceId is required" };
   if (!userId) return { status: 400, error: "session user is required" };
-  const engines = publishedEngines(input.body?.engines);
+  // No `engines` field: the computer could not list its models this time.
+  // Its last published list stays; only a list it sends replaces it.
+  const known = input.body?.engines === undefined
+    ? input.workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId)?.engines
+    : undefined;
+  const engines = known ?? publishedEngines(input.body?.engines);
   if ("error" in engines) return { status: 400, error: engines.error };
   const name = clip(input.body?.name, 80);
   const worker: Worker = {
@@ -765,7 +776,7 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
         return { beforeQueue, result };
       };
       let { beforeQueue, result } = take();
-      if (result.status === 403) return json(res, 403, { error: result.error });
+      if (result.status !== 200) return json(res, result.status, { error: result.error, retry: true });
       const waitMs = result.ids.length ? 0 : pullWaitMs(body);
       if (waitMs > 0 && deps.bell) {
         const controller = new AbortController();
@@ -775,7 +786,7 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
         req.off("close", onClose);
         if (controller.signal.aborted || res.writableEnded) return;
         if (hit) ({ beforeQueue, result } = take());
-        if (result.status === 403) return json(res, 403, { error: result.error });
+        if (result.status !== 200) return json(res, result.status, { error: result.error, retry: true });
       }
       const seen = deps.workers().map((worker) => worker.deviceId === deviceId && worker.userId === userId
         ? { ...worker, online: true, seenAt: Date.now() }

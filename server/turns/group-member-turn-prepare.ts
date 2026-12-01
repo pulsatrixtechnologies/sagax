@@ -34,8 +34,6 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     ownerModelOfflineRefusal,
     policyModelRefusal,
     providerInstancesChanging,
-    queuedWorkerTurns,
-    registeredWorkers,
     registry,
     replaceQueuedWorkerTurns,
     revokeEarlierTurnCapabilities,
@@ -86,11 +84,14 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     ? group.threadId === threadId
     : Boolean(group && store.groupTaskByThread(group.id, threadId));
   if (!group || !bot || !ownsThread) return { kind: "return", value: false };
-  const destination = destinationForBot({ host: bot.host, workers: registeredWorkers });
+  const destination = destinationForBot({ host: bot.host, workers: host.registeredWorkers });
   if (destination.kind !== "fleet") {
-    const host = bot.host;
-    const deviceId = destination.kind === "worker" ? destination.deviceId : host?.kind === "machine" ? host.deviceId : null;
-    const deviceUserId = host?.kind === "machine" ? host.userId : "";
+    // The live queue: a copy taken when the server started would drop every other held turn (#5968).
+    const queuedWorkerTurns = host.queuedWorkerTurns;
+    // Never `host` here: it would shadow the factory's host, read one line above.
+    const botHost = bot.host;
+    const deviceId = destination.kind === "worker" ? destination.deviceId : botHost?.kind === "machine" ? botHost.deviceId : null;
+    const deviceUserId = botHost?.kind === "machine" ? botHost.userId : "";
     const heldMessageId = heldTurnId ?? orchestration?.roomHandoffId ?? operation?.goalRun?.cardMessageId;
     if (deviceId && deviceUserId && heldMessageId) {
       const heldMessage = store.messagesFor(threadId).find((item) => item.id === heldMessageId);

@@ -97,6 +97,7 @@ export function createMachineWorker({
   fetchLocal,
   log = () => {},
   waitMs = 20_000,
+  requestTimeoutMs = 30_000,
   engines,
   now = Date.now,
   random = Math.random,
@@ -108,17 +109,39 @@ export function createMachineWorker({
   const retries = new Map();
   const sleep = (ms) => delay(ms, undefined, { signal: stopping.signal }).catch(() => {});
 
+  // A request to a server that accepted the connection and never answers
+  // (frozen, or a network that changed under it) ends here, so the next
+  // attempt can register again. Stopping the worker still cancels it at once.
+  const bounded = (ms = requestTimeoutMs) => AbortSignal.any([stopping.signal, AbortSignal.timeout(ms)]);
+
+  // The last list this computer's own server answered. A list that could not
+  // be read is unknown, never empty: publishing [] would erase the models
+  // the organization already shows for this computer.
+  let knownEngines = null;
+  let enginesNote = "";
+  const noteEngines = (note) => {
+    if (note !== enginesNote && note) log(`machine worker: ${note}`);
+    enginesNote = note;
+  };
   const loadEngines = async () => {
     if (engines) return engines();
     try {
-      const response = await fetchLocal(`${localOrigin()}/api/instances`, { cache: "no-store", signal: stopping.signal });
-      if (!response.ok) return [];
+      const response = await fetchLocal(`${localOrigin()}/api/instances`, { cache: "no-store", signal: bounded() });
+      if (!response.ok) throw new Error(`status ${response.status}`);
       const body = await response.json();
-      return publishEngines(body.instances);
-    } catch {
-      return [];
+      knownEngines = publishEngines(body.instances);
+      noteEngines(knownEngines.length ? "" : "no model is ready on this computer, so it publishes none");
+    } catch (error) {
+      if (!stopped) noteEngines(`this computer's models could not be listed (${error instanceof Error ? error.message : String(error)})`);
     }
+    return knownEngines;
   };
+  /** `engines` is left out while the list is unknown: the server keeps what it has. */
+  const registration = (device, published) => ({
+    deviceId: device.deviceId,
+    name: device.name,
+    ...(published ? { engines: published } : {}),
+  });
 
   const postJson = (fetchImpl, url, body, signal = stopping.signal) => fetchImpl(url, {
     method: "POST",
@@ -144,9 +167,7 @@ export function createMachineWorker({
       if (!loaded.ok) throw new Error("This computer could not retrieve the turn.");
       const job = await loaded.json();
       beat = setInterval(() => {
-        void postJson(fetchOrg, `${origin}/api/workers`, {
-          deviceId: device.deviceId, name: device.name, engines: published,
-        }).catch(() => undefined);
+        void postJson(fetchOrg, `${origin}/api/workers`, registration(device, published), bounded()).catch(() => undefined);
       }, 15_000);
       const local = await postJson(fetchLocal, `${localOrigin()}/api/machine-runs`, {
         instanceId: job.model?.instanceId,
@@ -228,13 +249,9 @@ export function createMachineWorker({
       }
       if (retry.at > now()) continue;
       try {
-        const registered = await postJson(fetchOrg, `${origin}/api/workers`, {
-          deviceId: device.deviceId,
-          name: device.name,
-          engines: published,
-        });
+        const registered = await postJson(fetchOrg, `${origin}/api/workers`, registration(device, published), bounded());
         if (!registered.ok) throw Object.assign(new Error(`Registration refused (${registered.status})`), { status: registered.status });
-        const pull = await postJson(fetchOrg, `${origin}/api/workers/${device.deviceId}/pull`, { waitMs });
+        const pull = await postJson(fetchOrg, `${origin}/api/workers/${device.deviceId}/pull`, { waitMs }, bounded(waitMs + requestTimeoutMs));
         if (!pull.ok) throw Object.assign(new Error(`Turn polling refused (${pull.status})`), { status: pull.status });
         const body = await pull.json();
         const turns = Array.isArray(body.turns) && body.turns.length
@@ -255,10 +272,21 @@ export function createMachineWorker({
 
   const loop = async () => {
     while (!stopped) {
-      await cycle();
+      let failed = false;
+      try {
+        await cycle();
+      } catch (error) {
+        // Nothing ends this loop but stop(): a cycle that throws outside a
+        // server's own retry (this computer's identity file, the list of
+        // servers) is tried again, never the end of the worker until the
+        // app restarts.
+        failed = true;
+        if (!stopped) log(`machine worker: ${error instanceof Error ? error.message : String(error)}`);
+      }
       if (stopped) return;
-      if (!origins().length) await sleep(5_000);
-      else await sleep(250);
+      let idle = failed;
+      try { idle ||= !origins().length; } catch { idle = true; }
+      await sleep(idle ? 5_000 : 250);
     }
   };
 

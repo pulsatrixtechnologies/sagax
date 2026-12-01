@@ -206,6 +206,42 @@ describe("QueuedComposerMessages", () => {
     expect(markup).toContain('aria-label="Delete queued message 2 of 2"');
   });
 
+  it("collapses several waiting items to one count line that still holds every action", () => {
+    const markup = renderToStaticMarkup(
+      createElement(QueuedComposerMessages, {
+        items: [
+          { queueId: "q1", text: "first" },
+          { queueId: "q2", text: "second" },
+          { queueId: "q3", text: "third" },
+        ],
+        onSteer: () => undefined,
+        onCancel: () => undefined,
+        onEdit: () => undefined,
+      }),
+    );
+    expect(markup).toContain("3 waiting");
+    expect(markup).toContain('data-inline-fold="closed"');
+    expect(markup).toContain('data-queued-count="3"');
+    expect(markup).toContain('aria-label="Edit queued message 1 of 3"');
+    expect(markup).toContain('aria-label="Delete queued message 3 of 3"');
+    expect(markup).toContain("Steer all");
+  });
+
+  it("keeps a single waiting item as today's open row with no count fold", () => {
+    const markup = renderToStaticMarkup(
+      createElement(QueuedComposerMessages, {
+        items: oneItem,
+        onSteer: () => undefined,
+        onCancel: () => undefined,
+      }),
+    );
+    expect(markup).not.toContain("waiting");
+    expect(markup).not.toContain("data-inline-fold");
+    expect(markup).toContain('data-queued-count="1"');
+    expect(markup).toContain("actually stop at 10");
+    expect(markup).toContain('aria-label="Steer queued message now"');
+  });
+
   it("describes room steering as advancing the next queued message", () => {
     const markup = renderToStaticMarkup(
       createElement(QueuedComposerMessages, {

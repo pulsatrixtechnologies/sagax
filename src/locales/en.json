@@ -16542,5 +16542,17 @@
   "botProfile.instructions.pill.skills": "Skills",
   "botProfile.instructions.pill.memory": "Memory",
   "botProfile.instructions.sets": "Sets:",
-  "botProfile.instructions.budgetBytes": "{bytes} / {maxBytes}"
+  "botProfile.instructions.budgetBytes": "{bytes} / {maxBytes}",
+  "chat.turnCause.worksOnStopped": "This turn stopped: the bot's Works on changed from This computer to {place} while it ran. Send your message again.",
+  "chat.turnCause.place.off": "Off",
+  "chat.turnCause.place.cloud": "the cloud computer",
+  "chat.turnCause.place.vm": "the Local VM",
+  "chat.turnCause.place.local": "this computer",
+  "chat.turnCause.place.browser": "the built-in browser",
+  "chat.turnCause.emergencyAsk": "This turn stopped: the bot's approval was reset to Ask while it ran. Send your message again.",
+  "chat.turnCause.nothingAnswered": "The bot's engine ended this turn without an answer and without an error. Send your message again.",
+  "chat.turnCause.noReason": "This turn ended without an answer and its engine gave no reason. Send your message again.",
+  "chat.turnCause.engineToken": "This turn ended without an answer (the engine stopped with \"{token}\"). Send your message again.",
+  "chat.turnCause.stopped": "This turn was stopped (Stop) before it answered.",
+  "chat.turnCause.saidNothing": "The agent answered nothing in this turn and no error was recorded. Read the conversation (sagax_thread) before sending the prompt again."
 }

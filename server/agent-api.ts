@@ -6,6 +6,7 @@ import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
+import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
 import type { RunStatusNote } from "../shared/person-attention.ts";
 import { clipReadable, withoutRoutineMarkers, withoutRunMarkers } from "../shared/routine-result.ts";
 import { routineRunFallbackText } from "./routines/routine-run-card.ts";
@@ -785,6 +786,8 @@ export interface TurnResult {
   resets_at?: string;
   /** #3008: status failed: why the turn ended without its answer, in plain words. */
   error?: string;
+  /** M-20261129-059: finished with an empty reply: why, in the reader's language. */
+  note?: string;
   /** When finished is false after a wait: progress so far and where to resume. */
   progress?: TurnProgress;
   /** Pass as cursor on the next await_turn so steps are not repeated. */
@@ -796,13 +799,9 @@ export interface TurnResult {
   approvals?: Array<Record<string, unknown> & { id: string; threadId: string }>;
 }
 
-/** M-20261129-059: why a turn a Stop ended before its answer ended (reason stopped). */
-export const TURN_STOPPED_ERROR = "This turn was stopped (Stop) before it answered.";
-/** M-20261129-059: a finished turn with no words and nothing in its
- * conversation saying why (the server writes a failed-turn row for a turn
- * that ends silent, server/turns/silent-turn.ts, so this is a turn whose
- * engine chose to answer nothing). */
-export const TURN_SAID_NOTHING_NOTE = "The agent answered nothing in this turn and no error was recorded. Read the conversation (sagax_thread) before sending the prompt again.";
+/** M-20261129-059: English sources for a Stop or an empty finish; readers get
+ * them via turnCauseSentenceKey / serverLineIn (shared/turn-cause-words.ts). */
+export { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR };
 
 /** #2922: a card a little older than the handle (the prompt line's own
  * clock) is still this turn's, like turnAnchorIndex's tolerance. */
@@ -2517,10 +2516,11 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
           // M-20261129-059: a turn a Stop ended before it answered says so
           if (read.stopped) {
             return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "stopped", reply: "",
-              error: TURN_STOPPED_ERROR };
+              error: serverLineIn(language, TURN_STOPPED_ERROR) };
           }
           return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "finished", reply: read.reply,
-            ...(read.restart === "resumed" ? { interrupted: true, resumed: true } : {}) };
+            ...(read.restart === "resumed" ? { interrupted: true, resumed: true } : {}),
+            ...(read.reply ? {} : { note: serverLineIn(language, TURN_SAID_NOTHING_NOTE) }) };
         }
       } else if (state === "idle") {
         // The prompt is not in the conversation yet (queued behind a slot).
@@ -2567,7 +2567,7 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
             : "A server restart cut this turn and it did not resume (see error). Tell the person; send the prompt again only if they still want it." }
         : result.status === "failed"
         ? { note: "The turn ended without its answer (see error). Tell the person; send the prompt again only if they still want it." }
-        : result.reply ? {} : { note: TURN_SAID_NOTHING_NOTE })
+        : result.reply ? {} : { note: result.note ?? TURN_SAID_NOTHING_NOTE })
       : {
           next: result.status === "interrupted" && result.reason === "usage_limit"
             ? "No engine answered this turn under its usage limits (see error); the server sends this message again by itself after resets_at. Call await_turn again with this handle after that time (wait_cursor as cursor). Never send the prompt again."

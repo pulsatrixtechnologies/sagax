@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** stopBotForEmergencyApprovalDowngrade (#1388). Pure move from server/index.ts. */
+import { EMERGENCY_ASK_DOWNGRADE_CAUSE } from "../../shared/turn-cause-words.ts";
+
 export type Host = Record<string, any>;
 
 export function createStopBotForEmergencyApprovalDowngrade(getHost: () => Host): any {
@@ -13,8 +15,9 @@ async function stopBotForEmergencyApprovalDowngrade(botId: string) {
   for (const task of host.store.tasks(botId)) {
     if (task.approvalOwn !== undefined) host.store.patchTask(botId, task.threadId, { approvalOwn: undefined });
   }
-  // M-20261129-059: each stopped conversation says why
-  const directStop = host.interruptAllDirectThreads(botId, "This turn stopped: the bot's approval was reset to Ask while it ran. Send your message again.");
+  // M-20261129-059: each stopped conversation says why (English source;
+  // readers get French via turnCauseSentenceKey / serverLineIn).
+  const directStop = host.interruptAllDirectThreads(botId, EMERGENCY_ASK_DOWNGRADE_CAUSE);
 
   const routineRun = host.routines?.activeBotRunForBot(bot.id);
   if (routineRun) {

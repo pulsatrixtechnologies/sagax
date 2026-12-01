@@ -304,7 +304,7 @@ describe("the foot's profile (the reference design's row)", () => {
     expect(foot).toContain("<SidebarProfileMenu avatarOnly withName places={places} />");
     // the rail's foot (chosen or automatic): the apps grid, then the bare avatar
     const rail = foot.slice(foot.indexOf("export function SidebarRailFoot"));
-    expect(rail).toContain("<FootConnectApps apps={apps} onOpen={onOpenApps} />");
+    expect(rail).toContain("<FootConnectApps apps={apps} onOpen={onOpenApps} bare />");
     expect(rail.slice(rail.indexOf("data-sidebar-account-rail"), rail.indexOf("data-sidebar-account-rail") + 200)).toContain("<SidebarProfileMenu avatarOnly places={places} />");
   });
 });

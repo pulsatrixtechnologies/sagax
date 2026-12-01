@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
-// #4151 (the owner, 2026-11-13, side by side with the reference): the bot
-// panel's head writes "Name · Title" on ONE line, the joined form of the chat
-// header pill (PillName), the whole text in a tooltip, both still editable in
-// place. Before, the title sat on a second line under the name.
+// M-20261130-140: the bot panel's head stacks name and title so the name can
+// wrap on two lines (the reference at a narrow width). Both stay editable.
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -68,8 +66,8 @@ afterEach(() => {
   host.remove();
 });
 
-describe("bot panel header: Name · Title on one line", () => {
-  it("draws the name and the title on one line with the pill's middle dot and a tooltip", async () => {
+describe("bot panel header: name and title stacked", () => {
+  it("draws the name and the title on separate lines so the name can wrap", async () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -81,24 +79,10 @@ describe("bot panel header: Name · Title on one line", () => {
     const nameEl = host.querySelector<HTMLElement>("#bot-settings-title");
     expect(nameEl?.textContent).toBe(name);
     const block = nameEl?.closest<HTMLElement>("[data-bot-name-title]");
-    expect(block, "the name line").toBeTruthy();
-    expect(block!.className).not.toContain("flex-col");
-    expect(block!.querySelector("[data-bot-title-line]")).toBeNull();
-
-    // the chat pill's joined form: name, dot, title, one line, cut with an ellipsis
-    const line = block!.querySelector<HTMLElement>("[data-bot-header-text]");
-    expect(line?.className).toContain("whitespace-nowrap");
-    expect(line?.className).toContain("text-[17px]");
-    expect(line?.textContent).toBe(`${name}·${title}`);
-    expect(line?.getAttribute("title")).toBe(`${name}\n${title}`);
-    const label = line!.querySelector<HTMLElement>("[data-bot-header-label]");
-    expect(label?.className).toContain("truncate");
-
-    // both still edited where they show, the whole text on hover
+    expect(block, "the name stack").toBeTruthy();
+    expect(block!.className).toContain("flex-col");
+    expect(block!.querySelector("[data-bot-title-line]")).not.toBeNull();
+    expect(block!.querySelector("[data-bot-header-text]")).toBeNull();
     expect(nameEl!.tagName).toBe("BUTTON");
-    expect(nameEl!.getAttribute("title")).toBe(`${name}\n${title}`);
-    const titleButton = label!.querySelector<HTMLElement>("[data-inline-edit]");
-    expect(titleButton?.tagName).toBe("BUTTON");
-    expect(titleButton?.textContent).toBe(title);
   });
 });

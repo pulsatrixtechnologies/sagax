@@ -83,7 +83,7 @@ describe("sidebar header", () => {
     },
   );
 
-  it.each(["comfortable", "compact", "icons"] as const)(
+  it.each(["comfortable", "compact"] as const)(
     "draws New as a round button like search, with upstream's plus glyph, at %s density",
     (density) => {
       fixture.density = density;
@@ -99,6 +99,17 @@ describe("sidebar header", () => {
     },
   );
 
+  it("draws bare New on the icons rail, with no search disc (M-20261130-140)", () => {
+    fixture.density = "icons";
+    const html = render();
+    const news = html.match(/<button[^>]*data-sidebar-new[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    expect(news).toHaveLength(1);
+    expect(news[0]).toContain('data-sidebar-rail-bare=""');
+    expect(news[0]).toContain("lucide-plus");
+    expect(news[0]).not.toContain("rounded-full");
+    expect(html.match(/<button[^>]*data-sidebar-search[^>]*>/g) ?? []).toHaveLength(0);
+  });
+
   it.each(["comfortable", "icons"] as const)(
     "keeps the edge separator (drag, double-click) at %s density, quiet at rest",
     (density) => {
@@ -113,7 +124,7 @@ describe("sidebar header", () => {
     },
   );
 
-  it.each(["comfortable", "compact", "icons"] as const)(
+  it.each(["comfortable", "compact"] as const)(
     "puts search in a round head button, not a full-width bar, at %s density",
     (density) => {
       fixture.density = density;
@@ -186,13 +197,15 @@ describe("sidebar header", () => {
     expect(html).toContain("data-sidebar-account-rail");
   });
 
-  it("hides the brand row when the sidebar logo is turned off, keeping search and New", () => {
+  it("hides the brand row when the sidebar logo is turned off, keeping search and New on the wide head", () => {
     expect(render()).toContain("data-sidebar-brand");
     fixture.showLogo = false;
+    fixture.density = "comfortable";
     try {
       const html = render();
       expect(html).not.toContain("data-sidebar-brand");
       expect(html).toContain("data-sidebar-search");
+      expect(html).toContain("data-sidebar-new");
     } finally {
       fixture.showLogo = true;
     }

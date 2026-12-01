@@ -34,14 +34,25 @@ describe("foot connected apps", () => {
     expect(apps.map((app) => app.name)).toEqual(["Gmail", "Notion", "Drive"]);
   });
 
-  it("is a round grid button, no logos, no words", () => {
+  it("is a round grid button on the wide foot, no logos, no words", () => {
     const html = renderToStaticMarkup(createElement(FootConnectApps, { apps, onOpen: () => {} }));
     expect(html).toContain("data-apps-grid-icon");
     expect(html).toContain("rounded-full");
     expect(html).toContain("size-9");
+    expect(html).not.toContain("data-sidebar-rail-bare");
     expect(html).not.toContain("data-connected-app=");
     expect(html).not.toContain("data-connect-apps-label");
     expect(html).toContain("aria-label=");
+  });
+
+  it("is a bare grid on the rail foot (M-20261130-140)", () => {
+    const html = renderToStaticMarkup(createElement(FootConnectApps, { apps, onOpen: () => {}, bare: true }));
+    expect(html).toContain("data-apps-grid-icon");
+    expect(html).toContain('data-sidebar-rail-bare=""');
+    expect(html).toContain("size-9");
+    const button = /<button[^>]*data-sidebar-rail-bare=""[^>]*>/.exec(html)?.[0] ?? "";
+    expect(button).toContain("rounded-md");
+    expect(button).not.toContain("rounded-full");
   });
 
   it("says which apps are connected in the tooltip and a dot, and nothing when there are none", () => {

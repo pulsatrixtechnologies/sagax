@@ -53,12 +53,14 @@ describe("bot settings caption inset", () => {
 });
 
 describe("bot panel header and tabs", () => {
-  it("keeps the header to two round controls, the gear and Close, with no \"...\" button (#2125)", () => {
+  it("keeps gear, share and Close as round controls, with no \"...\" button (#2125, M-20261130-140)", () => {
     vi.stubGlobal("window", { ogb: { platform: "darwin" } });
     const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
     const classOf = (marker: RegExp) => html.match(marker)?.[1] ?? html.match(marker)?.[2];
     const close = classOf(/<button[^>]*aria-label="Close"[^>]*class="([^"]*)"|<button[^>]*class="([^"]*)"[^>]*aria-label="Close"/);
     expect(close).toBe(CIRCLE_BUTTON);
+    expect(html).toContain('data-bot-panel-gear=""');
+    expect(html).toContain('data-bot-profile-share=""');
     // the bot's menu opens on a right click on the mascot or the name
     expect(html).not.toContain("data-bot-actions-button");
     // Export and Inspector moved into the menu; no pencil on the mascot

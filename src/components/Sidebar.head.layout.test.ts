@@ -40,15 +40,16 @@ describe("sidebar head buttons", () => {
     expect(classes(SIDEBAR_CIRCLE_BUTTON)).toContain("size-9");
   });
 
-  it("are what the head's search and New buttons wear, at every density", () => {
+  it("are what the head's search and New buttons wear; the rail foot is bare New only", () => {
     expect(sidebar).toMatch(/const SIDEBAR_HEAD_BUTTON = cn\(\s*SIDEBAR_CIRCLE_BUTTON,/);
-    // search and New, drawn in the head at full width (the bot panel toggle is at the chat header's right end); the rail's foot takes search and New (#4093)
+    // search and New, drawn in the head at full width (the bot panel toggle is at the chat header's right end)
     const buttons = sidebar.slice(sidebar.indexOf("const searchButton ="), sidebar.indexOf("const headButtons ="));
-    // search, New, and Collapse sidebar (#5017) wear the same round control
+    // search, New, and Collapse sidebar (#5017) wear the same round control on the wide head
     expect(buttons.match(/\bSIDEBAR_HEAD_BUTTON\b/g)).toHaveLength(3);
     expect(buttons).not.toContain("data-sidebar-bot-panel");
-    // Rail foot: same head order minus collapse (#4093 / #5443).
-    expect(sidebar).toMatch(/const railButtons = \(\s*<>\s*\{sidebarHeadOrder\(sidebarZone\)\s*\.filter\(\(id\) => id !== "collapse"\)/);
+    // M-20261130-140: rail foot keeps only bare New (no search, no disc)
+    expect(sidebar).toMatch(/\.filter\(\(id\) => id === "new"\)/);
+    expect(sidebar).toContain("SIDEBAR_RAIL_BARE_HEAD_BUTTON");
     expect(buttons).not.toMatch(/CIRCLE_BUTTON\b(?!_)/);
     const head = sidebar.slice(sidebar.indexOf("<div data-sidebar-head"), sidebar.indexOf("{/* Bot list."));
     expect(head.match(/\{headButtons\}/g)).toHaveLength(1);

@@ -152,9 +152,14 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * - `place`: the card is too large to sit against its anchor (a record card,
  *   #5053). It sits where `place` says in the window, whatever the anchor and
  *   the scroll, and `room` is the height it may take there
- *   (`--hover-card-room`).
+ *   (`--hover-card-room`);
+ * - `guardClose`: what would close the card asks first. Whatever would close
+ *   it (a click outside, its own close, another card taking its place, the
+ *   anchor again) hands the close to `guardClose`, which takes it when it
+ *   pleases, later, or never: a card holding work the person has not
+ *   finished, like a record window with a note half written.
  */
-export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place }: {
+export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place, guardClose }: {
   card: (state: HoverCardState) => ReactNode;
   kind: string;
   children: (anchor: AnchorProps) => ReactNode;
@@ -169,6 +174,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
    * hover, focus or long press; the pointer resting still runs `onIntent` */
   trigger?: "hover" | "click";
   place?: (card: { width: number; height: number }, view: { width: number; height: number }) => { left: number; top: number; room?: number };
+  /** asked before the card closes, with the close to take: it calls `close` now, later, or never */
+  guardClose?: (close: () => void) => void;
 }) {
   const byClick = trigger === "click";
   const [mode, setMode] = useState<Mode>("closed");
@@ -208,6 +215,16 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     clear();
     setMode("closed");
   }, []);
+  // the guard read as it is now, so the document listeners never re-attach for it
+  const guard = useRef(guardClose);
+  guard.current = guardClose;
+  /** the card goes, unless its content holds the close: it then asks its own
+   * question and takes `closeNow` when the person answers, or not at all */
+  const requestClose = useCallback(() => {
+    const ask = guard.current;
+    if (ask) ask(closeNow);
+    else closeNow();
+  }, [closeNow]);
   useEffect(() => () => { clear(); clearIntent(); }, []);
 
   const anim = useMenuMotion(motion && open, HOVER_EXIT_MS);
@@ -222,11 +239,12 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // one pinned card at a time
   useEffect(() => {
     if (!pinned) return;
-    const holder = { close: closeNow };
+    // the card this one takes the place of is asked first, like any other close
+    const holder = { close: requestClose };
     pinnedHolder?.close();
     pinnedHolder = holder;
     return () => { if (pinnedHolder === holder) pinnedHolder = null; };
-  }, [pinned, closeNow]);
+  }, [pinned, requestClose]);
 
   // pinning moves focus into the card's first action; a card still loading
   // has none yet, so focus waits for it to arrive (and falls back to the
@@ -299,7 +317,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         const menu = document.getElementById(picker.getAttribute("aria-controls")!);
         if (menu?.contains(target)) return;
       }
-      closeNow();
+      requestClose();
     };
     // a card that loads grows or shrinks: it keeps its place against the anchor
     const observer = typeof ResizeObserver === "undefined" || !cardRef.current ? null : new ResizeObserver(update);
@@ -308,7 +326,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     // a scrolled transcript moves the link away from the card: an unpinned
     // card goes, a pinned one follows its anchor
     // (a card placed in the window does not follow its anchor: a scroll, its own included, moves nothing)
-    const onScroll = pinned ? (place ? () => {} : update) : closeNow;
+    const onScroll = pinned ? (place ? () => {} : update) : requestClose;
     window.addEventListener("scroll", onScroll, true);
     document.addEventListener("pointerdown", outside, true);
     return () => {
@@ -317,7 +335,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [open, pinned, closeNow, place]);
+  }, [open, pinned, requestClose, place]);
 
   // Escape anywhere closes a pinnable card and keeps it closed while the
   // pointer still rests on the anchor
@@ -326,10 +344,15 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const holdsFocus = cardRef.current?.contains(document.activeElement) ?? false;
-      dismissed.current = pointerOver.current;
-      clear();
-      setMode("closed");
-      if (holdsFocus || pinned) returnFocus();
+      const proceed = () => {
+        dismissed.current = pointerOver.current;
+        clear();
+        setMode("closed");
+        if (holdsFocus || pinned) returnFocus();
+      };
+      const ask = guard.current;
+      if (ask) ask(proceed);
+      else proceed();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -344,6 +367,12 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
 
   const togglePin = () => {
     clear();
+    // the anchor's own click closes like any other: a card that holds its close is asked first
+    const ask = guard.current;
+    if (mode === "pinned" && ask) {
+      ask(() => setMode("closed"));
+      return;
+    }
     setMode((current) => current === "pinned" ? "closed" : "pinned");
   };
 
@@ -386,8 +415,13 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       if (event.key === "Escape" && open) {
         event.stopPropagation();
         clear();
-        dismissed.current = pinnable && pointerOver.current;
-        setMode("closed");
+        const proceed = () => {
+          dismissed.current = pinnable && pointerOver.current;
+          setMode("closed");
+        };
+        const ask = guard.current;
+        if (ask) ask(proceed);
+        else proceed();
         return;
       }
       // Space presses a link like a button; Enter already clicks it (a real
@@ -484,8 +518,13 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
             // closing a pinned card by hand puts focus back on its anchor
             close: () => {
               const held = pinned || (cardRef.current?.contains(document.activeElement) ?? false);
-              closeNow();
-              if (held) returnFocus();
+              const close = () => {
+                closeNow();
+                if (held) returnFocus();
+              };
+              const ask = guard.current;
+              if (ask) ask(close);
+              else close();
             },
             pin: () => {
               clear();

@@ -25,6 +25,7 @@ import { signInAgainPath } from "@/lib/sign-in-again";
 import { useSharedPersonProducts } from "@/lib/person-products";
 import { findRecordKind, peekRecordCard, prefetchRecordCard, readRecordCard, recordKindName, useRecordCard } from "@/lib/record-cards";
 import { placeRecordWindow, recordWindowType } from "@/lib/record-window-layout";
+import { RecordSheetHoldContext, useRecordSheetHold } from "@/components/record-window/RecordSheet";
 import { TicketWindow } from "@/components/record-window/ticket/TicketWindow";
 import { accountWindow } from "@/components/record-window/account/AccountWindow";
 import type { AccountTab } from "@/components/record-window/account/account-model";
@@ -72,6 +73,10 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
   // a console that cannot serve cards: the chip reads as plain words. The same
   // button stays mounted, so an open card and the focus are not lost under it.
   const plain = known.miss?.state === "unavailable";
+  // a sheet open in the window with a text half written holds the window's close: a click outside
+  // it, another record opened in its place or its own cross asks the sheet's question first, and
+  // takes the window when the person says so (M-20261129-033)
+  const sheetHold = useRecordSheetHold();
 
   return (
     <HoverCard
@@ -83,6 +88,7 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
       place={placeRecordWindow}
       label={t("recordCard.dialogName", { kind: kindName, number: text })}
       disabled={plain}
+      guardClose={sheetHold.request}
       // the pointer resting on the chip warms what the window opens with: its card, and,
       // for a kind that opens a window, its counts and its first tab (M-20261129-031)
       onIntent={() => {
@@ -92,17 +98,19 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
         prefetchRecordDetail(record, kept && "card" in kept ? kept.card.dates?.updated : undefined);
       }}
       card={({ pinned, close, pin }) => (
-        <OpenRecordCard
-          record={record}
-          label={text}
-          pinned={pinned}
-          pin={pin}
-          onClose={close}
-          onAsk={draftId ? (ref, words) => { close(); appendComposerDraft(draftId, `${recordMarkdown(words, ref)} `); setTimeout(() => focusComposer(), 0); } : undefined}
-          onConnect={store ? () => { close(); store.dispatch({ type: "togglePlugins", open: true, surface: "apps" }); } : undefined}
-          onSignIn={() => { void signInAgainPath().then((path) => { if (path) window.location.assign(path); }); }}
-          onBotAsk={askBot}
-        />
+        <RecordSheetHoldContext.Provider value={sheetHold.hold}>
+          <OpenRecordCard
+            record={record}
+            label={text}
+            pinned={pinned}
+            pin={pin}
+            onClose={close}
+            onAsk={draftId ? (ref, words) => { close(); appendComposerDraft(draftId, `${recordMarkdown(words, ref)} `); setTimeout(() => focusComposer(), 0); } : undefined}
+            onConnect={store ? () => { close(); store.dispatch({ type: "togglePlugins", open: true, surface: "apps" }); } : undefined}
+            onSignIn={() => { void signInAgainPath().then((path) => { if (path) window.location.assign(path); }); }}
+            onBotAsk={askBot}
+          />
+        </RecordSheetHoldContext.Provider>
       )}
     >
       {(anchor) => (

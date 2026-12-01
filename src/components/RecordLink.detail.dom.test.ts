@@ -444,6 +444,95 @@ describe("the ticket window through its chip", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("holds a changed note against a click outside the window and against the window's own close, and lets an unchanged one go", async () => {
+    detail = ((base) => (url, method, body) => method === "POST" ? json({ updated: true }) : base(url, method, body))(detail);
+    await open();
+    const sheet = () => card()!.querySelector<HTMLElement>("[data-record-sheet]");
+    const question = () => card()!.querySelector<HTMLElement>("[data-record-sheet-discard]");
+    const note = () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!;
+    // nothing typed: the click outside closes the window, as it always did, with no question
+    await act(async () => note().click());
+    expect(sheet()!.querySelector("h2")!.textContent).toBe("New note");
+    await fire(host, "pointerdown");
+    await settle();
+    expect(card()).toBeNull();
+    expect(writes()).toEqual([]);
+    // something typed: the same click asks, with the sheet's own question, inside the window
+    await act(async () => { chip().click(); });
+    await settle();
+    await act(async () => note().click());
+    await typeNote("Draft");
+    await fire(host, "pointerdown");
+    await settle();
+    expect(question()!.querySelector("[role=alertdialog]")!.textContent).toContain("Close without saving?");
+    expect(question()!.closest("[data-record-window]")!.getAttribute("data-record-window")).toBe("nimbus_desk/ticket");
+    expect(markdownText(sheetEditor())).toBe("Draft");
+    // a further click while the question is up: the same one question, never a second
+    await fire(host, "pointerdown");
+    await settle();
+    expect(document.querySelectorAll("[data-record-sheet-discard]")).toHaveLength(1);
+    // keeping the text keeps the window and the sheet exactly as they were
+    await act(async () => question()!.querySelector<HTMLElement>("button:not([data-confirm-action])")!.click());
+    await settle();
+    expect(card()).not.toBeNull();
+    expect(sheet()).not.toBeNull();
+    expect(markdownText(sheetEditor())).toBe("Draft");
+    // the chip that owns the window, pressed again, is held the same way
+    await act(async () => { chip().click(); });
+    await settle();
+    expect(document.querySelectorAll("[data-record-sheet-discard]")).toHaveLength(1);
+    expect(card()).not.toBeNull();
+    expect(markdownText(sheetEditor())).toBe("Draft");
+    // dropping it takes the whole window, which is what the click outside meant, and writes nothing
+    await fire(host, "pointerdown");
+    await settle();
+    await act(async () => question()!.querySelector<HTMLElement>("[data-confirm-action]")!.click());
+    await settle();
+    expect(card()).toBeNull();
+    expect(writes()).toEqual([]);
+    // the window's own cross holds the close the same way
+    await act(async () => { chip().click(); });
+    await settle();
+    await act(async () => note().click());
+    await typeNote("Still here");
+    await closeWindow();
+    expect(question()!.textContent).toContain("Close without saving?");
+    expect(card()).not.toBeNull();
+    await act(async () => question()!.querySelector<HTMLElement>("[data-confirm-action]")!.click());
+    await settle();
+    expect(card()).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("asks before another record takes the window's place, once, and leaves that record open when the text is dropped", async () => {
+    detail = ((base) => (url, method, body) => method === "POST" ? json({ updated: true }) : base(url, method, body))(detail);
+    await act(async () => root.render(createElement(ChatMarkdown, {
+      text: "[#481516](sagax://record/nimbus_desk/ticket/481516) and [Acme Fabrication](sagax://record/nimbus_desk/company/1001)",
+      botId: "bot-1", draftId: "bot:bot-1:t-1", message: { threadId: "t-1", messageId: "m-1" },
+    })));
+    const chipOf = (kind: string) => host.querySelector<HTMLElement>(`[data-record-link="${kind}"]`)!;
+    const windowOf = (type: string) => document.querySelector<HTMLElement>(`[data-record-window="${type}"]`);
+    await act(async () => { chipOf("ticket").click(); });
+    await settle();
+    await act(async () => windowOf("nimbus_desk/ticket")!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
+    await typeNote("Draft");
+    // the other chip opens its record in this window's place: the note is asked about first
+    await act(async () => { chipOf("company").click(); });
+    await settle();
+    const questions = document.querySelectorAll("[data-record-sheet-discard]");
+    expect(questions).toHaveLength(1);
+    const question = questions[0]!;
+    expect(question.querySelector("[role=alertdialog]")!.textContent).toContain("Close without saving?");
+    expect(question.closest("[data-record-window]")!.getAttribute("data-record-window")).toBe("nimbus_desk/ticket");
+    expect(markdownText(document.querySelector<HTMLElement>("[data-record-sheet] .cm-content")!)).toBe("Draft");
+    // dropping the text drops the ticket window; the record that took its place stays
+    await act(async () => question.querySelector<HTMLElement>("[data-confirm-action]")!.click());
+    await settle();
+    expect(windowOf("nimbus_desk/ticket")).toBeNull();
+    expect(windowOf("nimbus_desk/company")).not.toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
   it("marks an entry done once at a time and says why when it is refused", async () => {
     let answer!: (response: Response) => void;
     detail = ((base) => (url, method, body) => {

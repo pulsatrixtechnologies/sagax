@@ -297,6 +297,11 @@ const FOREIGN_OTHER: Record<string, { statuses: number[]; why: string }> = {
   // caller shares with that person and reads (routes/person-library.ts), so a
   // foreign probe answers an empty list, never one of B's own files.
   "GET /api/people/{person}/library": { statuses: [200], why: "only the rooms A and B share; checked for B's private marker like every answer" },
+  // routes/xai-marketplace.ts reads x.ai's public marketplace page for a slug:
+  // the slot is an x.ai name, never a Sagax bot, so nothing of B's is behind
+  // it. x.ai answers 404 for an unknown slug, or the route answers 502 when
+  // x.ai cannot be read or refuses the request (xai_unreachable, xai_blocked).
+  "GET /api/team-library/xai/bots/{bot}": { statuses: [502], why: "x.ai's public page for a marketplace slug, never one of B's bots; checked for B's private marker like every answer" },
 };
 
 /** Writes a person with `use` makes on a shared bot (authz.ts: see it, open

@@ -15648,8 +15648,6 @@
   "connectApps.vendor.productOne": "1 produit",
   "connectApps.vendor.productMany": "{count} produits",
   "connectApps.refresh": "Actualiser",
-  "connectApps.search.open": "Rechercher",
-  "connectApps.search.close": "Fermer la recherche",
   "connectApps.sort.button": "Trier",
   "connectApps.sort.default": "Ordre par défaut",
   "connectApps.sort.name": "Nom",

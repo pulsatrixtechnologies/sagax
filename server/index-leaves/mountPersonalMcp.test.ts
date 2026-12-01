@@ -118,6 +118,8 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
   });
 
   // #6000: three servers warmed then awaited once, not 1.5 s each in series.
+  // All warm rows must come before the first wait (a warm+wait loop would
+  // still pass a filter-only assertion).
   it("starts every warm first then waits once on a shared deadline (#6000)", async () => {
     const order: string[] = [];
     const kept = new Map<string, boolean>();
@@ -149,7 +151,9 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
       botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "a",
     });
     const elapsed = Date.now() - started;
-    expect(order.filter((row) => row.startsWith("warm:"))).toEqual(["warm:a", "warm:b", "warm:c"]);
+    const firstWait = order.findIndex((row) => row.startsWith("wait:"));
+    expect(firstWait).toBe(3);
+    expect(order.slice(0, firstWait)).toEqual(["warm:a", "warm:b", "warm:c"]);
     expect(order.filter((row) => row.startsWith("wait:")).length).toBe(3);
     // shared deadline: three 30 ms waits in parallel finish near 30 ms, not 90
     expect(elapsed).toBeLessThan(200);

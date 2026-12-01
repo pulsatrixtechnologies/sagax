@@ -76,4 +76,28 @@ describe("turn plugin preparation", () => {
     expect(ensureWorkspace).not.toHaveBeenCalled();
     expect(beginMemoryTurn).not.toHaveBeenCalled();
   });
+
+  // #6000: personal and plugin mounts share one warm deadline for the turn.
+  it("passes one warm deadline to personal and plugin mounts (#6000)", async () => {
+    const deadlines: number[] = [];
+    const host = workspaceHost(async () => {});
+    host.mountPersonalMcp = vi.fn(async (_integrations: unknown, input: { deadlineAt?: number }) => {
+      deadlines.push(input.deadlineAt ?? 0);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return {};
+    });
+    host.mountPluginMcp = vi.fn(async (_integrations: unknown, input: { deadlineAt?: number }) => {
+      deadlines.push(input.deadlineAt ?? 0);
+      return {};
+    });
+    const state = workspaceState();
+    Object.assign(state.instance.adapter.capabilities, { customMcp: true });
+    const before = Date.now();
+    await createComputerWorkspaceStartTurn(host)(state);
+    expect(deadlines).toHaveLength(2);
+    expect(deadlines[0]).toBe(deadlines[1]);
+    expect(deadlines[0]).toBeGreaterThan(before);
+    expect(host.mountPersonalMcp).toHaveBeenCalled();
+    expect(host.mountPluginMcp).toHaveBeenCalled();
+  });
 });

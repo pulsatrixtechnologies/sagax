@@ -11,6 +11,7 @@ import { createGuardRoomMemberDispatch, createBeginRoomMemberOutcome } from "./g
 import { createSettleRoomMemberTurn } from "./group-member-turn-launch-after.ts";
 import { finishedWithoutSummaryLine, ROOM_SUMMARY_REASK, roomTurnReply } from "../room-reply.ts";
 import { noteGroupTurn, turnsSince } from "../room-round-turns.ts";
+import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
 import { chainedMentionResponders } from "./room-mention-chain.ts";
 
@@ -86,17 +87,19 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         peerAsk: ctx.opts?.peerAsk,
         roomRoutine: ctx.roomRoutine,
       });
+      // #6000: one warm deadline for personal and plugin mounts together.
+      const deadlineAt = Date.now() + (unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS);
       const personalMcp = await host.mountPersonalMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,
-        unattended,
+        unattended, deadlineAt,
       });
       if (personalMcp?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...personalMcp.githubWithheld];
       if (personalMcp?.starting?.length) ctx.roomMcpStarting = [...(ctx.roomMcpStarting ?? []), ...personalMcp.starting];
       const plugins = await host.mountPluginMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,
-        unattended,
+        unattended, deadlineAt,
       });
       if (plugins?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...plugins.githubWithheld];
       if (plugins?.starting?.length) ctx.roomMcpStarting = [...(ctx.roomMcpStarting ?? []), ...plugins.starting];

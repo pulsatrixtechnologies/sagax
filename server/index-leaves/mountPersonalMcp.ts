@@ -5,7 +5,7 @@ import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-std
 export type Host = Record<string, any>;
 
 export function createMountPersonalMcp(getHost: () => Host): any {
-async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean }, ) {
+async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean; deadlineAt?: number }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt), as mountPluginMcp does.
@@ -23,8 +23,9 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // (organization > Me); mountPluginMcp mounts it next.
   const orgClaimed = host.orgCapabilities.claimedNames(principalId);
   const waitMs = input.unattended ? START_WARM_MS : START_WARM_WAIT_PERSON_MS;
-  // #6000: start every warm first, then wait once on a shared deadline
-  // (1.5 s on a person's turn, the full budget on an unattended one).
+  // #6000: start every warm first, then wait once on the turn's shared
+  // deadline (personal and plugin mounts share one clock).
+  const budgetMs = input.deadlineAt !== undefined ? Math.max(0, input.deadlineAt - Date.now()) : waitMs;
   const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined } }> = [];
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
@@ -65,7 +66,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers } };
   }
   if (pending.length && host.stdioRelay) {
-    await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, waitMs)));
+    await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, budgetMs)));
     for (const { name, spec } of pending) {
       if (host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
         integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };

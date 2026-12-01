@@ -1831,6 +1831,7 @@ import { createCancelDirectTurnDispatch } from "./index-leaves/cancelDirectTurnD
 import { createCancelGroupTurnOperations } from "./index-leaves/cancelGroupTurnOperations.ts";
 import { createCardAnswerRefusal } from "./index-leaves/cardAnswerRefusal.ts";
 import { createCheckedModelSelection } from "./index-leaves/checkedModelSelection.ts";
+import { createInstanceModelsForViewer } from "./index-leaves/instanceModelsForViewer.ts";
 import { createCollectTeamSkills } from "./index-leaves/collectTeamSkills.ts";
 import { createCommitFailedTurn } from "./index-leaves/commitFailedTurn.ts";
 import { createCompactPromptFor } from "./index-leaves/compactPromptFor.ts";
@@ -2887,6 +2888,8 @@ bindLeafHost({
   get orgRefusalOf() { return orgRefusalOf; },
   get principalLoginDir() { return principalLoginDir; },
   get piModelServersForViewer() { return piModelServersForViewer; },
+  get piModelServersSync() { return piModelServersSync; },
+  get instanceModelsForViewer() { return instanceModelsForViewer; },
   get claudeAiConnectorRows() { return claudeAiConnectorRows; },
   get isRelayPart() { return isRelayPart; },
   get connectorPlanForTurn() { return connectorPlanForTurn; },
@@ -4098,6 +4101,7 @@ bindLeafHost({
   get createInsideDataDir() { return createInsideDataDir; },
   get createInstallationCapabilityRoutes() { return createInstallationCapabilityRoutes; },
   get createInstalledVoices() { return createInstalledVoices; },
+  get createInstanceModelsForViewer() { return createInstanceModelsForViewer; },
   get createInstancesForViewer() { return createInstancesForViewer; },
   get createInstancesRoutes() { return createInstancesRoutes; },
   get createInterimAttachRoutes() { return createInterimAttachRoutes; },
@@ -7823,6 +7827,7 @@ const refreshUnsetModelSelectionsFrom = createRefreshUnsetModelSelectionsFrom(ge
 const healBotEngine = createHealBotEngine(getLeafHost);
 const moveOffComputerEngine = createMoveOffComputerEngine(getLeafHost);
 const checkedModelSelection = createCheckedModelSelection(getLeafHost);
+const instanceModelsForViewer = createInstanceModelsForViewer(getLeafHost);
 const checkedTaskModelSwitch = createCheckedTaskModelSwitch(getLeafHost);
 const threadEngine = createThreadEngine(getLeafHost);
 const threadModelGivingWay = createThreadModelGivingWay(getLeafHost);
@@ -24324,6 +24329,12 @@ async function piModelServersForViewer(principalId: string | null | undefined): 
   const sub = organization ? perspicaxSubOf(principalId?.trim().toLowerCase() ?? "") : null;
   const result = perspicaxDirectory && sub ? await perspicaxDirectory.resolveModelServers(sub) : null;
   return modelServerAccess(mergeModelServers(result?.ok ? result.servers : [], own)).servers;
+}
+/** #5930: the viewer's own pi model servers only (sync), for the strict
+ * model check that cannot await Perspicax. */
+function piModelServersSync(principalId: string | null | undefined): PiModelServer[] {
+  const organization = IDENTITY.kind === "perspicax";
+  return modelServerAccess(mergeModelServers([], piOwnServersFor(organization, principalId))).servers;
 }
 /** #1422, #1276: the pi home of a local model's turn on an organization
  * server. pi keeps its sessions (whole conversations) and models.json in

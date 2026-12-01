@@ -63,7 +63,7 @@ export function catalogInputs(instances: readonly InstanceInfo[], accounts: Prov
     JSON.stringify(instances.map((instance) => [
       instance.instanceId, instance.driverKind, instance.access, instance.displayName, instance.providerAccount?.serverId,
       instance.snapshot.state, instance.snapshot.authenticated, instance.snapshot.account?.email, instance.snapshot.chatgptPlan,
-      instance.models.options.map((option) => option.id), (instance.models as { uses?: unknown }).uses,
+      instance.models.options.map((option) => option.id), instance.models.issue, (instance.models as { uses?: unknown }).uses,
     ])),
     accounts && JSON.stringify([accounts.keys.map((key) => key.provider), accounts.servers.map((server) => [server.instanceId, server.protocol, server.url])]),
     JSON.stringify(savedKeys),
@@ -159,7 +159,7 @@ export interface ProviderList {
 }
 
 export function useProviderList(): ProviderList {
-  const { state } = useStore();
+  const { state, refreshModels } = useStore();
   const { member, org, keys, installation } = useModelsVoiceAccess();
   const organization = org !== null;
   const offered = useOfferedInstances("settings");
@@ -169,13 +169,24 @@ export function useProviderList(): ProviderList {
   const piServers = usePiServers();
   const issuer = org?.org.identity.issuer;
   const savedKeys = useMemo(() => [...MAIN_KEY_ROWS, ...MORE_KEY_ROWS].filter((id) => keyRowSaved(id, state.config)), [state.config]);
+  // #5935: re-read /models for the person's own servers when Providers opens
+  // so a server that stopped answering sets models.issue (Not responding).
+  const personalIds = useMemo(
+    () => state.instances.filter((instance) => instance.providerAccount?.serverId).map((instance) => instance.instanceId).join("\0"),
+    [state.instances],
+  );
+  useEffect(() => {
+    if (!personalIds) return;
+    for (const instanceId of personalIds.split("\0")) {
+      void Promise.resolve(refreshModels(instanceId)).catch(() => {});
+    }
+  }, [personalIds, refreshModels]);
   // #5742: what each line does is read off the served provider list, read
   // again when what the server builds it from changes (catalogInputs)
   const catalog = useServedCatalog(useMemo(
     () => catalogInputs(state.instances, accounts.view, savedKeys, mine, local),
     [state.instances, accounts.view, savedKeys, mine, local],
   ));
-
   const rows = useMemo(() => providerRows({
     organization,
     instances: offered.filter((instance) => member ? mine?.some((engine) => engine.instanceId === instance.instanceId) : true),

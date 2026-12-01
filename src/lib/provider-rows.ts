@@ -284,8 +284,11 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     }
     for (const server of input.accounts.servers) {
       const instance = input.instances.find((entry) => entry.providerAccount?.serverId === server.instanceId);
+      // #5935: the instance keeps its last /models list; models.issue says when
+      // that read failed (unreachable). Draw it like this computer's rows.
+      const reachable = instance && instance.models.issue !== "unreachable";
       all.push({ id: `personal-server:${server.instanceId}`, kind: "server", name: server.name, payer: "me",
-        keyWhere: input.organization ? "perspicax" : "server", state: instance ? "connected" : "offline", instanceIds: instance ? [instance.instanceId] : [],
+        keyWhere: input.organization ? "perspicax" : "server", state: reachable ? "connected" : "offline", instanceIds: instance ? [instance.instanceId] : [],
         brings: [{ models: instance?.models.options.length ?? server.models.length }], accountServer: server, manage: true });
     }
   }

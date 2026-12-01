@@ -13905,7 +13905,7 @@
   "providers.state.reconnect": "Session expirée",
   "providers.state.keyMissing": "Clé manquante",
   "providers.state.adminOff": "Désactivé par l'admin",
-  "providers.state.offline": "Hors ligne",
+  "providers.state.offline": "Ne répond pas",
   "providers.state.available": "Non connecté",
   "providers.brings.voice": "Voix",
   "providers.brings.images": "Images",

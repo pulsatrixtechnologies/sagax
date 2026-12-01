@@ -418,6 +418,58 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  // #5935: a local server that answers, then stops, keeps its last catalog and
+  // sets models.issue so Providers can say Not responding.
+  it("keeps the last catalog and sets unreachable when a local server stops answering", async () => {
+    let up = true;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (!up) throw Object.assign(new Error("connect"), { cause: { code: "ECONNREFUSED" } });
+      return new Response(JSON.stringify({ data: [
+        { id: "demo-fast", name: "Demo Fast" },
+        { id: "demo-big", name: "Demo Big" },
+        { id: "demo-tiny", name: "Demo Tiny" },
+      ] }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "personal-demo", displayName: "Demo server", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:9/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY",
+        allowNoKey: true, personal: true,
+      }),
+      environment: {},
+    });
+    await vi.waitFor(() => expect(inst.models.options.map((model) => model.id)).toEqual(["demo-fast", "demo-big", "demo-tiny"]));
+    expect(inst.models.issue).toBeUndefined();
+    up = false;
+    await inst.refreshModels?.();
+    expect(inst.models.issue).toBe("unreachable");
+    expect(inst.models.options.map((model) => model.id)).toEqual(["demo-fast", "demo-big", "demo-tiny"]);
+    await inst.dispose();
+  });
+
+  it("probes reachability for a typed model list on this network (#5935)", async () => {
+    let up = true;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (!up) throw Object.assign(new Error("connect"), { cause: { code: "ECONNREFUSED" } });
+      return new Response(JSON.stringify({ data: [{ id: "ignored" }] }), { status: 200 });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "personal-typed", displayName: "Demo server", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:9/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY",
+        allowNoKey: true, personal: true, managedModels: ["demo-fast"],
+      }),
+      environment: {},
+    });
+    await vi.waitFor(() => expect(inst.models.issue).toBeUndefined());
+    expect(inst.models.options.map((model) => model.id)).toEqual(["demo-fast"]);
+    up = false;
+    await inst.refreshModels?.();
+    expect(inst.models.issue).toBe("unreachable");
+    expect(inst.models.options.map((model) => model.id)).toEqual(["demo-fast"]);
+    await inst.dispose();
+  });
+
   it("includes streamed token totals and bounds the cancellable stream", async () => {
     const anySignal = vi.spyOn(AbortSignal, "any");
     vi.stubGlobal(

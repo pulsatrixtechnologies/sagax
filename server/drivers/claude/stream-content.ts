@@ -29,6 +29,7 @@ import { COMPACTED_VOLATILE } from "./messages.ts";
 import { noteArtifactPublished } from "../../claude-artifacts/events.ts";
 import { claudeAccountEmail, firstText, readArtifactHtml } from "./helpers.ts";
 import {
+  CLAUDE_NO_RESPONSE,
   compactContinueStoppedMessage,
   isClaudeNoResponseText,
 } from "./compact-continue.ts";
@@ -134,7 +135,10 @@ case "system":
     // message proves it is a real reply, then continue or fail visibly.
     session.volatile = COMPACTED_VOLATILE;
     session.volatileSections = undefined;
-    if (session.turn) {
+    // A compaction the person asked for (their own /compact, trigger
+    // "manual") normally ends with no text: that turn is finished as is.
+    const askedFor = o.compact_metadata?.trigger === "manual" || Boolean(session.turn?.input.harnessCommand);
+    if (session.turn && !askedFor) {
       session.turn.sawCompaction = true;
       session.turn.holdTextDeltas = true;
       session.turn.answeredAfterCompact = false;
@@ -154,6 +158,18 @@ case "stream_event": {
     // #5910: after compact_boundary, wait for the full assistant message so
     // "No response requested." never reaches the conversation as deltas.
     if (session.turn?.holdTextDeltas) break;
+    let delta: string = d.text;
+    // Live again after the first real reply; only the opening of a message
+    // that still reads as the CLI sentence waits, and is streamed in one
+    // piece as soon as it reads as anything else.
+    if (session.turn?.sawCompaction && !session.turn.sawStreamDelta) {
+      delta = (session.turn.sentenceOpening ?? "") + delta;
+      if (CLAUDE_NO_RESPONSE.startsWith(delta.trimStart())) {
+        session.turn.sentenceOpening = delta;
+        break;
+      }
+      session.turn.sentenceOpening = undefined;
+    }
     if (session.turn) {
       session.turn.sawStreamDelta = true;
       const at = Date.now();
@@ -163,7 +179,7 @@ case "stream_event": {
         latency.firstTextAt ??= at;
       }
     }
-    emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "assistant_text", delta: d.text });
+    emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "assistant_text", delta });
   } else if (d.type === "thinking_delta" && typeof d.thinking === "string" && d.thinking) {
     if (session.turn?.latency) session.turn.latency.firstActivityAt ??= Date.now();
     emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "reasoning_text", delta: d.thinking });
@@ -232,15 +248,20 @@ case "assistant": {
   // requested." (or an empty final) is not a reply — never show it; the
   // result handler steers a continuation instead.
   const postCompactEmpty = Boolean(session.turn?.sawCompaction) && !o.parent_tool_use_id && isClaudeNoResponseText(text);
+  // The last top-level message before the result decides: narration, a
+  // tool call, then the sentence is still a turn that did not answer. A
+  // frame with neither words nor a call (thinking only) decides nothing.
+  if (session.turn?.sawCompaction && !o.parent_tool_use_id) {
+    session.turn.sentenceOpening = undefined;
+    const calls = Array.isArray(msg.content) && msg.content.some((b: any) => b?.type === "tool_use");
+    if (text.trim() || calls) session.turn.answeredAfterCompact = !postCompactEmpty;
+  }
   if (postCompactEmpty) {
-    if (session.turn) {
-      session.turn.holdTextDeltas = true;
-      session.turn.sawStreamDelta = false;
-    }
+    if (session.turn) session.turn.sawStreamDelta = false;
   } else if (text.trim()) {
     if (session.turn) {
+      // held deltas are re-armed only by a compact_boundary or a continuation
       session.turn.holdTextDeltas = false;
-      if (session.turn.sawCompaction && !o.parent_tool_use_id) session.turn.answeredAfterCompact = true;
       if (!o.parent_tool_use_id) {
         session.turn.lastText = text.slice(-2_000);
         const at = Date.now();

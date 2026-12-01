@@ -7,6 +7,7 @@ import {
 } from "./compact-continue.ts";
 import { handleClaudeContent } from "./stream-content.ts";
 import { handleClaudeResult } from "./stream-result.ts";
+import { STEERED_CONTINUATION_GRACE_MS } from "./session-types.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -58,7 +59,8 @@ function makeCtx(opts?: { writeOk?: boolean }) {
     }),
     currentTurnId: () => turn.turnId,
     settleResult,
-    reachLimit: vi.fn(),
+    // as the driver's own (wire.ts): the limit explains the turn
+    reachLimit: vi.fn(() => { turn.limitReached = turn.explained = true; }),
     noteCostState: vi.fn(),
     noteModelUsage: vi.fn(() => undefined),
     closeSession: vi.fn(),
@@ -77,7 +79,7 @@ function makeCtx(opts?: { writeOk?: boolean }) {
       extractMcpImages: () => [],
     },
   };
-  return { ctx, events, written, turn, session, settleResult, writeUser };
+  return { ctx, events, written, turn, session, settleResult, writeUser, closeSession: ctx.closeSession };
 }
 
 function feed(ctx: any, frames: Record<string, unknown>[]) {
@@ -190,5 +192,126 @@ describe("post-compaction No response requested (#5910)", () => {
 
     expect(events.filter((e) => e.type === "content.delta")).toEqual([]);
     expect(events.filter((e) => e.type === "item.completed")).toEqual([]);
+  });
+
+  const BOUNDARY = { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto" } };
+  const SENTENCE = { type: "assistant", message: { content: [{ type: "text", text: CLAUDE_NO_RESPONSE }] } };
+  const OK_RESULT = { type: "result", is_error: false, stop_reason: "end_turn", total_cost_usd: 0.01 };
+  const LIMIT_RESULT = { type: "result", is_error: true, api_error: "usage_limit_reached", result: "limit reached", total_cost_usd: 0.01 };
+
+  it("a usage-limit result after a compaction keeps its quota stop and writes no continuation", async () => {
+    const { ctx, events, session, settleResult, writeUser } = makeCtx();
+    session.sawInit = true;
+
+    feed(ctx, [BOUNDARY, SENTENCE, LIMIT_RESULT]);
+    await Promise.resolve();
+
+    expect(writeUser).not.toHaveBeenCalled();
+    expect(settleResult).toHaveBeenCalledTimes(1);
+    const settled = events.find((e) => e.type === "settle");
+    expect(settled.result.ok).toBe(false);
+    expect(settled.result.stopReason).toBe("quota");
+    expect(JSON.stringify(events)).not.toContain(compactContinueStoppedMessage("Claude"));
+  });
+
+  it("a usage-limit result once both continuations are used still settles as quota", async () => {
+    const { ctx, events, turn, session, settleResult, writeUser } = makeCtx();
+    session.sawInit = true;
+    feed(ctx, [BOUNDARY, SENTENCE]);
+    turn.compactContinuations = 2;
+
+    feed(ctx, [LIMIT_RESULT]);
+
+    expect(writeUser).not.toHaveBeenCalled();
+    expect(settleResult).toHaveBeenCalledTimes(1);
+    expect(events.find((e) => e.type === "settle").result.stopReason).toBe("quota");
+    expect(JSON.stringify(events)).not.toContain(compactContinueStoppedMessage("Claude"));
+  });
+
+  it("a lost sign-in after a compaction keeps auth_required and writes no continuation", () => {
+    const { ctx, events, turn, session, settleResult, writeUser } = makeCtx();
+    session.sawInit = true;
+    feed(ctx, [BOUNDARY]);
+    turn.authFailed = turn.explained = true;
+
+    feed(ctx, [{ type: "result", is_error: true, result: "sign in again", total_cost_usd: 0 }]);
+
+    expect(writeUser).not.toHaveBeenCalled();
+    expect(settleResult).toHaveBeenCalledTimes(1);
+    expect(events.find((e) => e.type === "settle").result.stopReason).toBe("auth_required");
+    expect(JSON.stringify(events)).not.toContain(compactContinueStoppedMessage("Claude"));
+  });
+
+  it.each([
+    ["the trigger is manual", { trigger: "manual" }, undefined],
+    ["the turn is a command of the person", { trigger: "auto" }, { name: "compact" }],
+  ])("a compaction the person asked for ends as it is when %s", async (_label, compact_metadata, harnessCommand) => {
+    const { ctx, events, turn, settleResult, writeUser } = makeCtx();
+    turn.input.harnessCommand = harnessCommand;
+
+    feed(ctx, [{ type: "system", subtype: "compact_boundary", compact_metadata }, OK_RESULT]);
+    await Promise.resolve();
+
+    expect(turn.sawCompaction).toBeFalsy();
+    expect(writeUser).not.toHaveBeenCalled();
+    expect(settleResult).toHaveBeenCalledTimes(1);
+    expect(events.find((e) => e.type === "settle").result.ok).toBe(true);
+    expect(events.some((e) => e.type === "runtime.error")).toBe(false);
+  });
+
+  it("narration and a tool call, then the sentence, is still a turn that did not answer", async () => {
+    const { ctx, events, written, turn, settleResult, writeUser } = makeCtx();
+
+    feed(ctx, [
+      BOUNDARY,
+      { type: "assistant", message: { content: [{ type: "text", text: "Reading the settings first." }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "tu-1", name: "Read", input: { file_path: "demo.txt" } }] } },
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu-1", content: "demo" }] } },
+      { type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "No response" } } },
+      { type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: " requested." } } },
+      SENTENCE,
+      OK_RESULT,
+    ]);
+
+    expect(turn.answeredAfterCompact).toBe(false);
+    expect(settleResult).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(writeUser).toHaveBeenCalledTimes(1));
+    expect(written[0].message.content).toBe(COMPACT_CONTINUE_PROMPT);
+    expect(JSON.stringify(events)).toContain("Reading the settings first.");
+    expect(JSON.stringify(events)).not.toContain("No response");
+  });
+
+  it("streams live again after the first real reply that follows the compaction", () => {
+    const { ctx, events, turn } = makeCtx();
+    const delta = (text: string) => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
+
+    feed(ctx, [
+      BOUNDARY,
+      { type: "assistant", message: { content: [{ type: "text", text: "Reading the settings first." }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "tu-1", name: "Read", input: { file_path: "demo.txt" } }] } },
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu-1", content: "demo" }] } },
+      delta("No"),
+      delta("w the summary"),
+      delta(": done."),
+    ]);
+
+    expect(turn.holdTextDeltas).toBe(false);
+    const live = events.filter((e) => e.type === "content.delta").map((e) => e.delta);
+    expect(live).toEqual(["Reading the settings first.", "Now the summary", ": done."]);
+  });
+
+  it("closes the session when the continuation has not started by the end of the grace", async () => {
+    vi.useFakeTimers();
+    const { ctx, events, settleResult, writeUser, closeSession } = makeCtx();
+
+    feed(ctx, [BOUNDARY, SENTENCE, OK_RESULT]);
+    expect(writeUser).toHaveBeenCalledTimes(1);
+    expect(closeSession).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(STEERED_CONTINUATION_GRACE_MS + 1);
+
+    expect(settleResult).toHaveBeenCalledTimes(1);
+    expect(events.find((e) => e.type === "settle").result.stopReason).toBe("compact_no_response");
+    expect(closeSession).toHaveBeenCalledWith("t1", "post-compaction continuation unanswered");
   });
 });

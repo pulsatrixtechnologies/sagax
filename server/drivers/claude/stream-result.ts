@@ -150,7 +150,12 @@ const holdForSteers = Boolean(t && !t.settled && (queuedTurns > 0 || t.pendingSt
 // #5910: after compact_boundary, an empty / "No response requested." settle
 // is not finished — reuse the steered-continuation hold (writeUser + grace
 // + init), at most two times. Independent of bot.runtime.automaticRecovery.
-if (t && !t.settled && !holdForSteers && compactContinuationExhausted(t)) {
+// Only a result that succeeded and that nothing explained: a usage limit,
+// a lost sign-in, a full context or any other error keeps its own line
+// and stop reason, and nothing more is written to that account.
+const compactSilent = Boolean(t && !t.settled && !holdForSteers && o.is_error !== true &&
+  !t.explained && !t.authFailed && !t.limitReached && !t.contextFull);
+if (t && compactSilent && compactContinuationExhausted(t)) {
   emit({
     ...base(threadId, currentTurnId()),
     type: "runtime.error",
@@ -159,7 +164,7 @@ if (t && !t.settled && !holdForSteers && compactContinuationExhausted(t)) {
   settleResult(sumNativeTurnResults(t.deferred, { ...native, ok: false, stopReason: "compact_no_response" }));
   return;
 }
-const holdForCompact = Boolean(t && !t.settled && !holdForSteers && needsCompactContinuation(t));
+const holdForCompact = compactSilent && needsCompactContinuation(t);
 if (t && !t.settled && (holdForSteers || holdForCompact)) {
   // The CLI runs the queued message next, in this process, with
   // this turn's tools, and the harness recorded it as part of this
@@ -213,6 +218,9 @@ if (t && !t.settled && (holdForSteers || holdForCompact)) {
           message: compactContinueStoppedMessage("Claude"),
         });
         settleResult(sumNativeTurnResults(t.deferred, { ok: false, stopReason: "compact_no_response", cost: null }));
+        // The continuation was written and may still start: this process
+        // ends here, so its late frames never land in the next turn.
+        closeSession(threadId, "post-compaction continuation unanswered");
         return;
       }
       if (t.deferred) settleResult(t.deferred);

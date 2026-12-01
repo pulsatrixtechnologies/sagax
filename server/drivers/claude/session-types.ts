@@ -230,8 +230,12 @@ export type ClaudeSession = {
     /** #5910: after compaction, hold text_delta until the full assistant
      * message proves it is a real reply (not "No response requested."). */
     holdTextDeltas?: boolean;
-    /** #5910: a non-empty assistant reply after compaction (tools do not count). */
+    /** #5910: the last top-level assistant message after compaction was a
+     * real reply (the CLI sentence, an empty one or a lone tool call is not). */
     answeredAfterCompact?: boolean;
+    /** #5910: the streamed opening of a message that so far reads as the
+     * CLI sentence, kept back until it reads as anything else. */
+    sentenceOpening?: string;
     /** #5910: steered post-compaction continuations already sent this turn. */
     compactContinuations?: number;
   } | null;

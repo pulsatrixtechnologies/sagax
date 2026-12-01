@@ -21,6 +21,7 @@ import { indexMemoryFile, indexedMemoryFiles, recallMemory, removeMemoryFile, ty
 import { redactSecretsInText } from "../redact.ts";
 
 import { DATA_DIR } from "../config.ts";
+import { isStoreId } from "../store-id.ts";
 import { engineWorksInFiles } from "../../shared/capabilities.ts";
 import { dirFingerprint, mtimeCached, pathsFingerprint } from "./mtime-prompt-cache.ts";
 
@@ -41,7 +42,7 @@ registerAtRestRoot({
     try { bots = readdirSync(WORKSPACES_DIR); } catch { return; }
     // one bot at a time: the migration lists lazily
     for (const botId of bots) {
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(botId)) continue;
+      if (!isStoreId(botId)) continue;
       for (const relativePath of memoryPathsOnDisk(botId)) yield { path: join(WORKSPACES_DIR, botId, relativePath), scope: { bot: botId } };
     }
   },
@@ -62,14 +63,13 @@ export async function holdBotMemoryPlain(botId: string, holder: string): Promise
 
 /** MCP support does not imply native filesystem tools or a local working directory. */
 export function supportsWorkspaceFiles(driverKind: string): boolean {
-return engineWorksInFiles(driverKind);
-
+  return engineWorksInFiles(driverKind);
 }
 
 /** Default task files are private to the thread, outside the bot's shared
  * memory folder. This is directory organization, not a shell sandbox. */
 export function ensureTaskWorkspace(botId: string, threadId: string): string {
-  if (![botId, threadId].every((id) => /^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+  if (![botId, threadId].every(isStoreId)) {
     throw new Error("Invalid bot or thread id for a task workspace.");
   }
   const dir = join(TASK_WORKSPACES_DIR, botId, threadId);

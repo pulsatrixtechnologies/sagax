@@ -30,10 +30,10 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39809,
+  "server/index.ts": 39805,
   "server/routines/routines.ts": 6790,
   "electron/main.mjs": 6262,
-  "server/store.ts": 4553,
+  "server/store.ts": 4550,
   "server/perspicax/perspicax-mcp.ts": 3096,
   "src/components/Sidebar.tsx": 2949,
   "server/config.ts": 2728,
@@ -41,7 +41,7 @@ const LINES: Record<string, number> = {
   "server/agent-api.ts": 2707,
   "server/routines/routine-requests.ts": 2591,
   "server/org/org-member-routes.ts": 2496,
-  "server/messages/message-db.ts": 2460,
+  "server/messages/message-db.ts": 2456,
   "shared/wire.ts": 2220,
   "server/encryption/content-at-rest.ts": 2050,
   "server/skills/skills.ts": 2040,

@@ -32,6 +32,7 @@ import { messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDataba
 import { cjkSearchText, cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts";
+import { deleteThreadRows } from "./thread-rows-delete.ts";
 export type { SearchHit } from "./message-search-query.ts";
 
 const DB_FILE = () => join(DATA_DIR, "messages.db");
@@ -1240,12 +1241,13 @@ export function putCommandReceipt(kind: string, key: string, result: string, at:
 }
 
 export function deleteCommandReceipt(kind: string, key: string): void {
-  db().prepare("DELETE FROM command_receipts WHERE kind = ? AND key = ?").run(kind, key);
+  cached("DELETE FROM command_receipts WHERE kind = ? AND key = ?").run(kind, key);
 }
 
-/** Lot S1: the keys of one kind's receipts (an erasure finds its own). */
-export function commandReceiptKeys(kind: string): string[] {
-  return (db().prepare("SELECT key FROM command_receipts WHERE kind = ?").all(kind) as Array<{ key: string }>).map((row) => row.key);
+/** Lot S1: one kind's receipts, opened (an erasure finds its own); #5949: one read, never a read per key. */
+export function commandReceiptsOf(kind: string): Array<{ key: string; result: string }> {
+  return (cached("SELECT key, result FROM command_receipts WHERE kind = ?").all(kind) as Array<{ key: string; result: string }>)
+    .flatMap((row) => { const result = openTextField("receipt", `${kind}\u0000${row.key}`, row.result); return result === null ? [] : [{ key: row.key, result }]; });
 }
 
 /** Drop the receipts of one kind written before `before` (ms). */
@@ -1688,30 +1690,24 @@ export function latestPersonLineAts(threadIds: readonly string[]): Map<string, n
   return newestAtsInDatabase(db(), threadIds, "personLine");
 }
 
-/** One transaction; `beforeCommit` throwing keeps the thread's rows. */
-export function deleteThread(threadId: string, beforeCommit?: () => void): void {
+export const deleteThread = (threadId: string, beforeCommit?: () => void): void => deleteThreads([threadId], beforeCommit);
+
+/** One transaction for a batch of threads (#5949: a bot's thousands in a few,
+ * never one each); `beforeCommit` throwing keeps all their rows. */
+export function deleteThreads(threadIds: readonly string[], beforeCommit?: () => void): void {
   // #5343: NORMAL sync so a large thread delete does not fsync the whole
   // messages.db on the server's thread (49 s blocks failed the health gate).
   writeFollowups((connection) => {
-    connection.prepare("DELETE FROM chat_followups WHERE thread_id = ?").run(threadId);
-    connection.prepare("DELETE FROM messages WHERE thread_id = ?").run(threadId);
-    connection.prepare("DELETE FROM thread_state WHERE thread_id = ?").run(threadId);
-    connection.prepare("DELETE FROM thread_reads WHERE thread_id = ?").run(threadId);
-    // its idempotency receipts (digest.append, digest.files, hook.ingest,
-    // compaction.append), keyed "<thread>:<turn>...": copies of its digest
-    // and compaction rows. A key range, so no other thread's id matches.
-    connection.prepare("DELETE FROM command_receipts WHERE key >= ? AND key < ?").run(`${threadId}:`, `${threadId};`);
-    // its key binding, and a confidential thread's own key: destroyed, so
-    // nothing sealed under it opens again (cryptographic erasure)
-    connection.prepare("DELETE FROM thread_keys WHERE thread_id = ?").run(threadId);
-    const own = keyring().threadKeyId(threadId);
-    if (own) keyring().destroyKeys([own]);
+    deleteThreadRows(connection, threadIds);
+    // a confidential thread's own key: destroyed, so nothing sealed under it opens again (cryptographic erasure)
+    keyring().destroyKeys(threadIds.flatMap((threadId) => keyring().threadKeyId(threadId) ?? []));
     beforeCommit?.();
   }, false);
-  bindings.delete(threadId);
-  for (const [rowid, entry] of pendingIndex) if (entry.threadId === threadId) pendingIndex.delete(rowid);
+  const gone = new Set(threadIds);
+  for (const threadId of gone) bindings.delete(threadId);
+  for (const [rowid, entry] of pendingIndex) if (gone.has(entry.threadId)) pendingIndex.delete(rowid);
   checkpointSoon();
-  tellMessageListeners(threadId, null);
+  for (const threadId of gone) tellMessageListeners(threadId, null);
 }
 
 /** Read positions of one thread (server/messages/read-receipts.ts): participant id

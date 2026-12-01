@@ -196,7 +196,11 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           const confidentialEngines = host.store.tasks(bot.id).filter((task) => task.confidential === true)
             .map((task) => ({ threadId: task.threadId, keys: host.threadEngineKeys(bot.id, task.threadId) }));
           host.botWaits.removeForBot(bot.id);
-          host.store.deleteBot(bot.id, setupRequest);
+          // #5949: out of bots.json here (a failed save throws here); its
+          // conversations are then erased a slice at a time, the event loop
+          // free between slices, awaited below once its schedules are off.
+          const erased = host.store.deleteBotInSlices(bot.id, setupRequest);
+          erased.catch(() => undefined); // awaited below: never an unhandled rejection meanwhile
           host.skillReview.dropBot(bot.id);
           host.purgeDeletedThreadEngines(confidentialEngines, "bot deleted");
           host.skillReview.dropBot(bot.id);
@@ -210,6 +214,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           host.browserNetworkDebug.clearBot(bot.id);
           host.cacheKeepWarm.cancelBot(bot.id);
           host.computerTeach.discardBot(bot.id);
+          await erased;
           await host.forgetTemporaryBrowser(bot.id);
           // The bot's database and sheet go with the bot; a failure here
           // must not undo a deletion the store already made durable.

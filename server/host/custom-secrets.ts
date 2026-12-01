@@ -16,6 +16,8 @@ import { SECRET_VALUE_MAX_BYTES, SecretVault, type SavedSecret, type SecretFileH
 export type { SavedSecret, SecretFileHome };
 
 const SWEEP_MS = 10 * 60 * 1000;
+/** After deleted conversations: one sweep for every batch within this time. */
+const DELETED_SWEEP_MS = 1000;
 
 /** What the bot is told a saved custom secret is, and how to use it without ever seeing or showing the value. */
 export function savedSecretText(label: string, saved: SavedSecret | null): string {
@@ -85,8 +87,12 @@ export function createCustomSecretVault(deps: {
   };
   sweep();
   setInterval(sweep, SWEEP_MS).unref();
+  // #5949: a bot's conversations go a slice at a time, a batch each: at most
+  // one walk of every workspace a second for them, never one per slice
+  let soon: ReturnType<typeof setTimeout> | null = null;
   deps.onChange?.((change) => {
-    if (change.type === "thread.deleted" || change.type === "bot.deleted" || change.type === "group.deleted") sweep();
+    if (change.type === "bot.deleted" || change.type === "group.deleted") sweep();
+    else if (change.type === "threads.deleted") soon ??= setTimeout(() => { soon = null; sweep(); }, DELETED_SWEEP_MS).unref();
   });
 
   return Object.assign(vault, {

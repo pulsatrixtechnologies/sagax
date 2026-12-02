@@ -21928,6 +21928,9 @@ routines = new RoutineManager({
       closeOpenApprovals(threadId);
     }
   },
+  // Pausing a routine that waits on the person: leave a turn the person typed
+  // in that conversation running (#5590).
+  personTurn: (threadId) => turnStartFor(threadId) === "person",
   interruptGoal: interruptRoutineGroupGoal,
   onRunChanged: (run) => {
     if (run.botId) pageDataWatch.botChanged(run.botId);

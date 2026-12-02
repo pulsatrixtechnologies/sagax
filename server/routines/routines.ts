@@ -109,6 +109,7 @@ import { hostTimeZone } from "../turns/turn-clock.ts";
 import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
+import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts";
 
 export type { RoutineAccess };
 
@@ -730,6 +731,8 @@ export interface RoutineManagerOptions {
     threadId: string,
     outcome?: { status: "stopped" | "limit-reached"; detail: string },
   ) => Promise<void>;
+  /** The thread's latest turn is one a person started there by typing (false when not known, e.g. after a restart). */
+  personTurn?: (threadId: string) => boolean;
   /** Projects every durable transition into the source conversation. */
   onRunChanged?: (run: RoutineRun) => void;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
@@ -3322,7 +3325,7 @@ export class RoutineManager {
     // over the editor; the route checked who may make it.
     const actor = meta?.runAs || (workChanged ? meta?.actorPrincipalId : undefined);
     const discardResults = this.applyResultsInput(destination, patch.resultsThreadId);
-    const cancelledRuns: RoutineRun[] = [];
+    let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     let foldersChanged = false;
     this.commitMutation(() => {
       Object.assign(routine, clean, {
@@ -3381,19 +3384,11 @@ export class RoutineManager {
         // route checked it): a pause of the previous person no longer holds.
         if (meta?.runAs && moved) delete routine.suspended;
       }
-      if (patch.enabled === false) {
-        for (const run of this.runs) {
-          if (run.routineId !== routine.id || run.status !== "queued") continue;
-          run.status = "cancelled";
-          run.attention = undefined;
-          run.finishedAt = this.now();
-          run.error = "The routine was paused before this run started";
-          cancelledRuns.push(run);
-        }
-      }
+      if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);
-    for (const run of cancelledRuns) this.emitRun(run);
+    for (const run of stopped?.cancelled ?? []) this.emitRun(run);
+    interruptRunTurns(stopped?.waited ?? [], this.options);
     this.emitRoutine(routine);
     if (foldersChanged) this.emitFolders(routine.botId);
     const conversation = request ? { threadId: request.threadId, messageId: request.messageId } : meta?.conversation;
@@ -3474,25 +3469,21 @@ export class RoutineManager {
     // is gone once spliced, so the chip has nothing live to read.
     const removed = cloneRoutine(this.routines[at]);
     const changedRuns: RoutineRun[] = [];
+    let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     this.commitMutation(() => {
       this.routines.splice(at, 1);
       for (const run of this.runs) {
-        if (run.routineId !== id) continue;
-        if (run.status === "queued") {
-          run.status = "cancelled";
-          run.attention = undefined;
-          run.finishedAt = this.now();
-          changedRuns.push(run);
-        } else if (!run.seenAt && isRoutineProblemRun(run)) {
-          // The routine is gone: its failures and misses no longer need the
-          // person, so the Routines indicators stop counting them.
-          run.seenAt = this.now();
-          changedRuns.push(run);
-        }
+        if (run.routineId !== id || run.status === "queued" || run.status === "waiting" || run.seenAt || !isRoutineProblemRun(run)) continue;
+        // The routine is gone: its failures and misses no longer need the
+        // person, so the Routines indicators stop counting them.
+        run.seenAt = this.now();
+        changedRuns.push(run);
       }
+      stopped = cancelUnfinishedRuns(this.runs, id, this.now(), "deleted");
       if (request) this.rememberRoutineRequest(request, id, this.now());
     });
-    for (const run of changedRuns) this.emitRun(run);
+    for (const run of [...stopped!.cancelled, ...changedRuns]) this.emitRun(run);
+    interruptRunTurns(stopped!.waited, this.options);
     this.options.emit?.({ kind: "routine.deleted", routineId: id });
     if (removed.precheck?.kind === "watch") {
       try { this.options.forgetWatch?.(id); } catch { /* best effort */ }

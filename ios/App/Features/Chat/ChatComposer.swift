@@ -12,6 +12,7 @@ extension ChatView {
     func submit(_ explicitText: String? = nil) {
         // This also cancels an in-flight permission prompt before it can
         // open the microphone after the message has already been sent.
+        let tap: ContinuousClock.Instant? = Session.measuresChat ? .now : nil
         dictation.stop()
         let draftAtSend = draft
         let text = (explicitText ?? draftAtSend).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,6 +76,7 @@ extension ChatView {
             pastes: pastesAtSend
         ), citations: citationsAtSend)
         let busyMode: BusySendMode? = BusySendChoice.routesAuto(for: chatAtSend) && session.surfaceGate.allows(.busySendChoice) ? .auto : nil
+        let latency = session.beginChatLatency(tap, chat: chatAtSend)
         sendingMessage = true
         attachmentError = nil
         power.commandMenuForced = false
@@ -91,10 +93,11 @@ extension ChatView {
                 text: requestText,
                 attachments: outgoingAttachments,
                 to: chatAtSend,
-                options: options
+                options: options, latency: latency
             )
             sendingMessage = false
             guard sent else {
+                latency?.cancel()
                 let failure = session.actionError ?? String(localized: "Couldn't send this message. Try again.")
                 session.actionError = nil
                 // Kept with Retry; the words also stay in the field, so

@@ -184,6 +184,33 @@ final class Session: ObservableObject {
 
     /// The live text, for the few views that draw it (`ChatLiveTail`).
     let streamingStore = StreamingStore()
+    static let measuresChat = ProcessInfo.processInfo.arguments.contains("-measure-chat-latency")
+    var chatLatency: ChatLatency? {
+        willSet { chatLatency?.cancel() }
+    }
+    private let latencyLog = Logger(subsystem: "ca.pulsatrix.sagax", category: "chat-latency")
+
+    func beginChatLatency(_ started: ContinuousClock.Instant?, chat: Chat) -> ChatLatency? {
+        guard let started else { return nil }
+        let rows = state.messages[chat.threadId] ?? []
+        let sample = ChatLatency(thread: chat.threadId, started: started, loadedRows: rows.count,
+                                 hasOlder: state.hasMore[chat.threadId] == true,
+                                 hasPriorTurn: rows.contains { $0.role == .user }, busyAtSend: chat.busy) { [latencyLog] line in
+            latencyLog.info("\(line, privacy: .public)")
+        }
+        chatLatency = sample
+        return sample
+    }
+
+    private func serverTiming(for thread: String) -> ServerTurnTiming? {
+        for bot in state.bots {
+            if let timing = bot.timing(for: thread) { return timing }
+        }
+        for room in state.rooms {
+            if let timing = room.timing(for: thread) { return timing }
+        }
+        return nil
+    }
     /// Every state change, including streamed tokens at most once per
     /// display frame. Starts with the current state, like `@Published`.
     var statePublisher: AnyPublisher<CompanionState, Never> {
@@ -208,7 +235,10 @@ final class Session: ObservableObject {
     private var rosterFactsWaiting = Set<String>()
     private lazy var streamFlush = FrameCoalescer(maxRate: 30) { [weak self] in self?.flushStream() }
     @Published private(set) var connection: Connection? {
-        didSet { watchPublisher.scheduleUpdate() }
+        didSet {
+            if oldValue?.id != connection?.id { chatLatency = nil }
+            watchPublisher.scheduleUpdate()
+        }
     }
     @Published private(set) var connections: [Connection] = []
     let threadSelection = BotThreadSelection()
@@ -1906,6 +1936,7 @@ final class Session: ObservableObject {
                 // breaking out here instead would fall through to the "the
                 // harness went away" path and flash a lost-connection banner
                 // on what is actually a deliberate reconnect.
+                var replayEnd: Int?
                 for try await frame in try client.events(since: state.cursor, screens: screenWatchers > 0, pushToken: PushRegistrar.shared.deviceToken) {
                     if Task.isCancelled { return }
                     reconnectDelay = 0
@@ -1917,6 +1948,8 @@ final class Session: ObservableObject {
                         // hello cursor only after that hydrate succeeds: if
                         // the request dies halfway through replay/hydration,
                         // reconnecting must still ask for the missing gap.
+                        chatLatency?.streamOpened(resumed: resumed)
+                        replayEnd = ChatLatencySource.replayEnd(cursor: cursor, resumed: resumed)
                         if !resumed {
                             try await hydrate(using: client)
                             state.resetCursor(cursor)
@@ -1939,6 +1972,7 @@ final class Session: ObservableObject {
                         refreshConnectionMetadata(using: client)
                         continue
                     }
+                    chatLatency?.observe(frame.frame, source: .stream(seq: frame.seq, replayEnd: replayEnd))
                     let streamed = frame.frame.isStreamedText
                     // #3017 L01: a frame that folds nothing publishes nothing.
                     if streamed { foldQuietly { state.apply(frame) } }
@@ -2078,6 +2112,10 @@ final class Session: ObservableObject {
             }
             guard state.hydrate(snapshot.fleet, waitingThreads: snapshot.waitingThreads,
                                 ifCursorMatches: expectedCursor) else { continue }
+            if let sample = chatLatency {
+                sample.history(state.messages[sample.thread] ?? [], thread: sample.thread, source: .hydration)
+                sample.timing(serverTiming(for: sample.thread), .hydration)
+            }
             log.info("hydrated \(snapshot.fleet.bots.count, privacy: .public) bots, \(snapshot.fleet.groups.count, privacy: .public) rooms")
             sendBadge(state.unreadCount)
             badgedUnread = state.unreadCount
@@ -2282,7 +2320,8 @@ final class Session: ObservableObject {
         text: String,
         attachments: [PendingMessageAttachment],
         to chat: Chat,
-        options: SendOptions = SendOptions()
+        options: SendOptions = SendOptions(),
+        latency: ChatLatency? = nil
     ) async -> Bool {
         guard let client else {
             actionError = "This computer is offline."
@@ -2388,6 +2427,10 @@ final class Session: ObservableObject {
             }
             let deliveryLease = !attachments.isEmpty ? try attachmentJournal.lease(sendID) : nil
             defer { withExtendedLifetime(deliveryLease) {} }
+            if let latency {
+                let thread = startedTopic?.threadId ?? chat.threadId
+                latency.bind(thread: thread, sendID: sendID, baseline: serverTiming(for: thread))
+            }
             let receipt = try await client.send(text: message, to: destination, sendId: sendID, options: streamOptions)
             if !attachments.isEmpty, let manifest = try? attachmentJournal.load(sendID) {
                 try attachmentJournal.finish(manifest, id: sendID)
@@ -3267,6 +3310,7 @@ final class Session: ObservableObject {
         do {
             let page = try await client.messages(threadId: threadId)
             state.merge(page, intoThread: threadId)
+            chatLatency?.history(page.messages, thread: threadId, source: .history)
         } catch { if !Task.isCancelled { actionError = error.localizedDescription } }
     }
 

@@ -5,6 +5,7 @@ import CompanionCore
 
 struct TextBubble: View {
     @Environment(\.themePalette) var themePalette
+    @Environment(\.chatLatency) private var latency
     let message: Message
     let chat: Chat
     var tailed = true
@@ -61,6 +62,12 @@ struct TextBubble: View {
         let filename = firstLine.split(separator: " ").last.map(String.init)?
             .replacingOccurrences(of: "b/", with: "") ?? "Git patch"
         return (filename, diff)
+    }
+
+    @ViewBuilder private func latencyProbe(_ render: ChatLatency.Render) -> some View {
+        if let latency, latency.matches(render, thread: chat.threadId) {
+            ChatLatencyProbe(trace: latency, render: render, thread: chat.threadId)
+        }
     }
 
     var body: some View {
@@ -120,8 +127,10 @@ struct TextBubble: View {
                 // you did: a message about `**` should show the asterisks.
                 if let diff = parsedDiff {
                     GitPRDiffCardView(filename: diff.filename, diffText: diff.diff)
+                        .background { latencyProbe(.settled(message.id)) }
                 } else if let webhook = message.webhookContent {
                     WebhookMessageBody(content: webhook)
+                        .background { latencyProbe(.settled(message.id)) }
                 } else if mine {
                     let shared = attachedContent
                     // Quotes this message carries (CO8): its own words, then
@@ -194,6 +203,7 @@ struct TextBubble: View {
                     }
                 } else if showingSource, let source = message.text, !source.isEmpty {
                     RawMarkdownView(text: source)
+                        .background { latencyProbe(.settled(message.id)) }
                         .accessibilityIdentifier("raw-markdown-\(message.id)")
                 } else {
                     MarkdownText(
@@ -210,6 +220,7 @@ struct TextBubble: View {
                     ) { url in
                         openLink(url, message)
                     }
+                        .background { latencyProbe(.settled(message.id)) }
                         .foregroundStyle(desktop?.ink ?? BubbleColor.theirsText)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -222,6 +233,9 @@ struct TextBubble: View {
                                              threadId: chat.threadId, messageId: message.id)
                         .padding(.top, 10)
                 }
+            }
+            .background {
+                if mine, let sendID = message.sendId { latencyProbe(.outgoing(sendID)) }
             }
             .frame(maxWidth: desktopFills(mine: mine) ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, customCard || (!mine && !bubblePrefs.botReplyBubbles) ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.leading : Theme.Chat.bubblePaddingH))

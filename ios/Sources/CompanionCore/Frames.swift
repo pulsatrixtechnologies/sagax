@@ -67,6 +67,7 @@ public struct NotificationFrame: Codable, Hashable, Sendable {
 /// A canonical runtime event. The server has already folded these into
 /// messages, so a client only needs them for token-by-token streaming.
 public struct RuntimeEvent: Codable, Hashable, Sendable {
+    public var turnId: String? = nil
     public var type: String
     public var threadId: String
     /// content.delta only

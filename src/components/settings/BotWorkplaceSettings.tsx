@@ -3,17 +3,18 @@
 // Cloud: the person's server environment; Local VM and This computer: their
 // own computer through this desktop app); here, rows of the "Your computer"
 // group: its execution access, which destinations bots may reach
-// through it (with whether it is connected), the person's registered devices,
-// and, behind a discreet link, what bots recently did there (#555)
+// through it (with whether it is connected), the row that opens the Devices
+// page (the person's devices, the pairing and remote access, #6086), and,
+// behind a discreet link, what bots recently did there (#555)
 // (src/lib/desktop-bridge.ts, server/desktop/desktop-bridge.ts).
 import { useEffect, useState } from "react";
 import { Link2 } from "lucide-react";
 
 import { activeLocale, t } from "@/lib/i18n";
 import { myDevices, setComputerAccess, readWorkplace, useDesktopBridgeStatus, writeWorkplace, type DesktopBridgeActivity, type DesktopBridgeStatus } from "@/lib/desktop-bridge";
-import { MyDevicesList } from "../remote-session/MyDevicesList";
 import { DEFAULT_BOT_WORKPLACE, type BotWorkplace } from "../../../shared/bot-workplace";
-import { DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
+import { cardCount, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
+import { SubPageEntry } from "./sub-page-entry";
 
 function when(ms: number): string {
   return new Intl.DateTimeFormat(activeLocale(), { dateStyle: "short", timeStyle: "short" }).format(new Date(ms));
@@ -98,14 +99,16 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
   );
 }
 
-export function ManageComputerDevices({ status }: { status: DesktopBridgeStatus }) {
+/** Settings > Computer (#5029, then #6086): the device list is no longer drawn
+ * here, it is the one list of the Devices page, with the pairing and remote
+ * access beside it. This page keeps the row that opens it, and the row names how
+ * many devices there are, so nothing here was lost. */
+export function DevicesPageEntry({ status }: { status: DesktopBridgeStatus }) {
   const devices = myDevices(status);
-  if (!devices.length) return null;
   return (
-    <SettingsGroup groupId="manageDevices" title={t("myDevices.settings.manage")}>
-      <div role="table" aria-label={t("myDevices.settings.manage")} className="@container/remote px-3.5">
-        <MyDevicesList devices={devices} />
-      </div>
+    <SettingsGroup groupId="manageDevices">
+      <SubPageEntry id="computer.devices" cardId="computer.devices"
+        summary={devices.length ? cardCount("devices", devices.length) : t("settings.sub.devices.summary")} />
     </SettingsGroup>
   );
 }

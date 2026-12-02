@@ -7,6 +7,7 @@ export const AppearanceSettings = lazyScreen("AppearanceSettings", async () => (
 export const CredentialsSettings = lazyScreen("CredentialsSettings", async () => (await import("./settings/CredentialsSettings")).CredentialsSettings);
 export const DecisionModelSettings = lazyScreen("DecisionModelSettings", async () => (await import("./DecisionModelSettings")).DecisionModelSettings);
 export const DeveloperSettings = lazyScreen("DeveloperSettings", async () => (await import("./settings/DeveloperSettings")).DeveloperSettings);
+export const DevicesSettings = lazyScreen("DevicesSettings", async () => (await import("./settings/DevicesSettings")).DevicesSettings);
 export const EnginesSettings = lazyScreen("EnginesSettings", async () => (await import("./EnginesSettings")).EnginesSettings);
 export const LocalComputerSection = lazyScreen("LocalComputerSection", async () => (await import("./LocalComputerSection")).LocalComputerSection);
 export const MascotsPage = lazyScreen("MascotsPage", async () => (await import("./settings/AppearanceSettings")).MascotsPage);

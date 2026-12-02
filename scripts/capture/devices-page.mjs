@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+/**
+ * Headless screenshots of the Devices page (#6086), before and after, in the
+ * dark and the light skin, in French and in English (Playwright, no window).
+ *
+ * before: what Settings > Computer held for the person's devices until now, the
+ *         compact device list under "Your computer" (the gallery's settings-2e).
+ *         Run this stage on the tree before the change: the same gallery draws
+ *         the row that took the list's place afterwards.
+ * after:  the same information on one Devices page (its list with the phones
+ *         paired to this computer, the way to add a device, remote access),
+ *         and the row Settings > Computer keeps instead of the list.
+ *
+ * Usage: node scripts/capture/devices-page.mjs [--stage before|after]
+ *                                                   [--out DIR] [--port N]
+ */
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const arg = (name, fallback) => {
+  const index = process.argv.indexOf(name);
+  return index >= 0 ? process.argv[index + 1] : fallback;
+};
+const stage = arg("--stage", "after");
+const outDir = resolve(arg("--out", join(root, "docs", "screenshots", "devices-page")));
+const port = Number(arg("--port", "5193"));
+if (stage !== "before" && stage !== "after") throw new Error(`--stage must be before or after, got ${stage}`);
+if (port === 5173) throw new Error("port 5173 belongs to the app's own dev server");
+
+/** The gallery page and the samples this stage shoots. */
+const SHOTS = {
+  before: {
+    page: "settings-2e.html",
+    wait: "[data-my-device]",
+    shots: [["[data-computer-panel]", "computer"]],
+  },
+  after: {
+    page: "devices-page.html",
+    wait: "[data-devices-page]",
+    shots: [
+      ['[data-gallery-sample="devices"]', "devices"],
+      ['[data-gallery-sample="devices"] [data-devices-list]', "devices-list"],
+      ['[data-gallery-sample="computer"]', "computer"],
+    ],
+  },
+}[stage];
+
+async function waitForServer(url, ms = 180_000) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    try { const res = await fetch(url); if (res.status < 500) return; } catch { /* retry */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Vite gallery did not start at ${url}`);
+}
+
+const entry = join(root, "src", "gallery", SHOTS.page);
+if (!existsSync(entry)) throw new Error(`${SHOTS.page} is not in the gallery yet (stage ${stage})`);
+
+const vite = spawn(
+  process.execPath,
+  [join(root, "node_modules", "vite", "bin", "vite.js"), "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  { cwd: root, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_ENV: "development" } },
+);
+let viteLog = "";
+vite.stdout?.on("data", (c) => { viteLog += c; });
+vite.stderr?.on("data", (c) => { viteLog += c; });
+
+let browser;
+try {
+  const base = `http://127.0.0.1:${port}/src/gallery/${SHOTS.page}`;
+  await waitForServer(base);
+  const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
+  await mkdir(outDir, { recursive: true });
+  browser = await chromium.launch(process.env.SAGAX_CHROMIUM ? { executablePath: process.env.SAGAX_CHROMIUM } : {});
+  const page = await browser.newPage({ viewport: { width: 1000, height: 1200 }, deviceScaleFactor: 2 });
+  for (const lang of ["fr", "en"]) {
+    for (const [skin, label] of [["pulsatrix", "dark"], ["daylight", "light"]]) {
+      // The gallery polls a little (the desktop bridge every 15 s), so the
+      // network never goes idle: wait for the rows themselves instead.
+      await page.goto(`${base}?skin=${skin}&lang=${lang}`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(SHOTS.wait, { timeout: 60_000 });
+      await page.waitForTimeout(400);
+      for (const [selector, name] of SHOTS.shots) {
+        const block = page.locator(selector).first();
+        if (!(await block.count())) continue;
+        await block.screenshot({ path: join(outDir, `${stage}-${name}-${lang}-${label}.png`) });
+        console.log(`wrote ${stage}-${name}-${lang}-${label}.png`);
+      }
+    }
+  }
+} finally {
+  await browser?.close();
+  vite.kill("SIGTERM");
+  if (vite.exitCode === null) await Promise.race([new Promise((r) => vite.once("exit", r)), new Promise((r) => setTimeout(r, 5_000))]);
+  if (vite.exitCode === null) vite.kill("SIGKILL");
+  if (vite.exitCode && vite.exitCode !== 0 && !viteLog.includes(String(port))) console.error(viteLog);
+}

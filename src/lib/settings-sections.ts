@@ -118,7 +118,8 @@ export const CARD_HOME: Readonly<Record<string, AppSettingsSection>> = {
  * card of People) opens General too. */
 const HIDDEN: Partial<Record<AppSettingsSection, AppSettingsSection>> = {
   // #4457: Account is a card of General; these open General.
-  companion: "general",
+  // #6086: Remote access ("companion") is not hidden: it lives on the Devices
+  // page, one page further on Computer (SECTION_PLACE).
   activity: "general",
   mail: "general",
   people: "general",
@@ -185,6 +186,9 @@ const SUB_PAGES_DEFINED = {
   "general.mascots": { section: "general", titleKey: "settings.mascotsCard.title", gate: "appearance" },
   "general.shortcuts": { section: "general", titleKey: "settings.sub.shortcuts", gate: "general" },
   "general.backups": { section: "general", titleKey: "settings.section.backupsAndStorage", gate: "backups" },
+  // Computer (#6086): the person's devices, the way to add one and remote
+  // access, one page further; it holds what the former Remote access page held
+  "computer.devices": { section: "computer", titleKey: "settings.sub.devices" },
   // Permissions
   "security.rules": { section: "security", titleKey: "myRules.title", gate: "security" },
   "security.toolGrants": { section: "security", titleKey: "myToolAccess.title", gate: "security" },
@@ -220,6 +224,9 @@ export function canonicalSubPageId(id: string): string {
  * sub-pages. An old link, deep link or saved section opens it there. */
 const SECTION_PLACE: Partial<Record<AppSettingsSection, { section: AppSettingsSection; subPage?: SettingsSubPageId }>> = {
   account: { section: "general" },
+  // #6086: the former Remote access page is the Devices page, one page further
+  // on Computer: a link that names it, and "Connect your phone", land there.
+  companion: { section: "computer", subPage: "computer.devices" },
   // The theme, accent and language are on General's Appearance card; the
   // rest of the former page is General > More appearance.
   appearance: { section: "general" },

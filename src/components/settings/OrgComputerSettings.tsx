@@ -1,7 +1,8 @@
 // Settings > Computer on an organization server (0.5.6: the reference design's
 // Computer page). "Your computer" (its name after the heading): whether
 // routines may use it, the network its bots reach through it, the person's
-// other computers, and the recent activity behind a link (#555). Local
+// other computers, the row that opens the Devices page (#6086), and the recent
+// activity behind a link (#555). Local
 // models stay a folded card of their own (#555). "Bots' computer": the
 // person's server environment (state and resources, its screen shown here
 // in the app, never in a browser window, and Reset as a red pill with a
@@ -25,7 +26,7 @@ const defaultConfirm: LooseConfirm = (request) =>
 import { ServerComputerScreen, useDesktopLocalVm } from "../computer/OrgComputerTab";
 import { screenStateLabel } from "../computer/ComputerScreen";
 import { DANGER_PILL, DescribedRow, HelpTip, SettingsGroup } from "../SettingsPrimitives";
-import { BotWorkplaceSettings, ManageComputerDevices } from "./BotWorkplaceSettings";
+import { BotWorkplaceSettings, DevicesPageEntry } from "./BotWorkplaceSettings";
 import { ComputerMacControlRow } from "./ComputerMacControlRow";
 import { serverEnvironmentStateText } from "./MyServerEnvironment";
 
@@ -56,7 +57,7 @@ export function OrgComputerSettings({ bridge, initialLocal = null, initialServer
         <BotWorkplaceSettings status={bridge} />
         <ComputerMacControlRow />
       </SettingsGroup>
-      <ManageComputerDevices status={bridge} />
+      <DevicesPageEntry status={bridge} />
       <SettingsGroup title={t("computer.group.bots")} groupId="botsComputer">
         <ServerEnvironmentCard initial={initialServer} confirm={confirm} withReset={false} />
         <LocalVmCard bridge={bridge} initial={initialLocal} confirm={confirm} allowed={localVmAllowed} />

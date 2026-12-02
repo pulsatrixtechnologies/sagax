@@ -725,6 +725,34 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   the `files:` globs),
   `src/components/remote-session/MyDevicesList.dom.test.ts`,
   `src/lib/desktop-bridge.test.ts`.
+- The Devices page (2026-12-02, #6086): Settings > Computer > Devices
+  (`src/components/settings/DevicesSettings.tsx`, the sub-page
+  `computer.devices`) is the one place in Settings for the person's devices:
+  the device rows above (this computer first, what bots may do with another
+  one, rename and remove), what a phone paired to this computer may do back
+  (its screen, and its browser in Advanced) with the item that unpairs it, one
+  way to add a device (this computer's phone flow in `PhoneSetupFlow`, or the
+  server's one-time pairing code in `ServerPairingCard`), and remote access to
+  this computer (on and off, keep it awake, the Tailscale state, the addresses
+  a device can dial). It holds what the former Remote access page held: that
+  screen (`src/components/CompanionSection.tsx`) was mounted by no page and the
+  section id `companion` was hidden, so the pairing and the phones paired here
+  could not be reached. `SECTION_PLACE` and `SECTION_LABEL` send every old
+  `companion` link, and the sidebar's "Connect your phone", to this page
+  (`src/lib/settings-sections.ts`, `src/lib/settings-link.ts`), and
+  `phonePairingSettingsAction` brings its pairing into view. One device list:
+  Settings > Computer keeps the row that opens the page (`DevicesPageEntry` in
+  `src/components/settings/BotWorkplaceSettings.tsx`, and `YourComputerCard.tsx`
+  where the server hands out no bridge), and a phone paired to this computer
+  that the server does not list joins the same rows by name (`pairedOnRows`,
+  `pairedOnlyDevices` in `src/components/remote-session/MyDevicesList.tsx`),
+  never a list of its own. Tests:
+  `src/components/settings/DevicesSettings.test.ts`,
+  `src/components/remote-session/MyDevicesList.paired.test.ts`,
+  `src/components/remote-session/MyDevicesList.paired.dom.test.ts`,
+  `src/components/settings/OrgComputerSettings.test.ts`. Captures before and
+  after, in the dark and the light skin, in French and in English:
+  `scripts/capture/devices-page.mjs` into `docs/screenshots/devices-page/`.
 
 A change under `server/` needs the server image redeployed; under `electron/`
 a desktop rebuild.

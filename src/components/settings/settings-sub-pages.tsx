@@ -26,6 +26,7 @@ import { BotHotkeysRows, FloatingHotkeyRow } from "./AppearanceSettings";
 import { NewBotDefaultsRow } from "./BotModelsSettings";
 import { MyApprovalRules } from "./MyApprovalRules";
 import { MyToolGrants } from "./MyToolGrants";
+import { DevicesSettings } from "../lazy-settings-sections";
 import { OsPermissionsSection } from "./OsPermissions";
 import { providerIdOfPage, useProviderName } from "./provider-page-id";
 
@@ -60,6 +61,7 @@ function ShortcutsPage() {
  * settings, so a search does not draw it inline on its page. */
 const SUB_PAGE_CONTENT: Record<SettingsSubPageId, { render: (scope: SettingsPageScope) => ReactNode; inline?: false }> = {
   "account.crop": { render: () => <AvatarCropPage />, inline: false },
+  "computer.devices": { render: () => <DevicesSettings /> },
   "general.appearance": { render: () => <AppearanceSettings /> },
   "general.notifications": { render: (scope) => <NotificationSettings organization={scope.organization} /> },
   "general.mascots": { render: () => <MascotsPage /> },

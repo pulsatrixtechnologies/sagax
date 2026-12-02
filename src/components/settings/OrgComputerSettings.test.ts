@@ -53,13 +53,15 @@ describe("Settings > Computer, the reference design's layout", () => {
     expect(off.slice(off.indexOf('data-settings-row="network"')).split("</button>")[0]).toContain('aria-checked="false"');
   });
 
-  it("shows both registered computers with presence and an access control", () => {
+  // #6086: the person's devices moved to one Devices page; this page keeps the
+  // row that opens it, with how many devices are there, and no list of its own
+  it("keeps the row that opens the Devices page, not a second device list", () => {
     const html = render(bridge());
-    expect(html).toContain("Manage devices");
-    expect(html.match(/data-my-device="computer"/g)).toHaveLength(2);
-    expect(html).toContain("Travel laptop");
-    expect(html).toContain("Online now");
-    expect(html).toContain("Always allow");
+    const row = html.slice(html.indexOf('data-settings-card="computer.devices"')).split("</section>")[0];
+    expect(row).toContain(">Devices<");
+    expect(row).toContain("2 devices");
+    expect(html).not.toContain('data-my-device=');
+    expect(html).not.toContain("Travel laptop");
   });
 
   it("still hides the recent activity behind its link (#555), with no host name", () => {
@@ -83,7 +85,9 @@ describe("Settings > Computer, the reference design's layout", () => {
     const html = render(bridge());
     expect(html).toContain(">Ton ordinateur</h3>");
     expect(html).toContain(">Ordinateur des bots</h3>");
-    expect(html).toContain("Gérer les appareils");
+    expect(html).toContain(">Appareils<");
+    const devices = html.slice(html.indexOf('data-settings-card="computer.devices"')).split("</section>")[0];
+    expect(devices).toContain("2 appareils");
     expect(html).not.toMatch(/[–—]/);
   });
 });

@@ -14765,7 +14765,6 @@
       "myDevices.access.ask": "91da6bc629e0a3283107d5d84072d03044ec6818d41c65cb2726e3a89f67da17",
       "myDevices.access.never": "bbf0cfa79d4f7b2958689e76b1270b0a45d785f6dd73c9a9dbce8238d6aeae7e",
       "myDevices.more": "f608d3348f5f91d57ab2cce10e8532510658d5773ef01d01cad83396e652c1b3",
-      "myDevices.settings.manage": "3511575c8f3ee17581f629d4cf559c5c2fe4550d4249be8268404a1eb67920f8",
       "computer.remove.body": "c2dc0988d9fdcbf9e77edc9da2ee7e6fa9239d75f0ca5cb4af45ec4a4b9f3231",
       "computer.remove.online": "e78e585366a987616dd1ba6b53687e0fb4d57bdbe92bc155f8f7e8d4da64d3fc",
       "computer.remove.rate": "17a0695ae67ccdb78d0bf4ab10d3742024d8d06720ae2e5f303240adfb69689c",
@@ -20222,7 +20221,9 @@
       "capabilities.reason.tailnetOff": "dcf48a915f0277e0574993bc94043ca269bd25bd85aefa314db4e04512cd639d",
       "capabilities.reason.routeNotReady": "d711c6d974a6668a32fd947b8926e294e1578e6e890f99951e2bbcc5865d649f",
       "capabilities.reason.httpsRequired": "e2fa9838c35551460f691bfc9595844ac1ab53487cf0374747dd244a37d370cb",
-      "capabilities.reason.unresolved": "1bd2b21d3da1ef0508d1830adf9b109d77515e37937092cd7f40913ada91f30d"
+      "capabilities.reason.unresolved": "1bd2b21d3da1ef0508d1830adf9b109d77515e37937092cd7f40913ada91f30d",
+      "settings.sub.devices": "4ba5121d4d1be174a80a063a823df8b496c83ed05ee60af962a9f65d686533bc",
+      "settings.sub.devices.summary": "a058418bdb5f6c58afca8a65886557d8b280ef0db82b44d65cda3c8edc28cf62"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

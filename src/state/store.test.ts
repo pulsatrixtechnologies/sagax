@@ -417,8 +417,10 @@ describe("Settings opened on the phone pairing", () => {
     expect(initialState.appSettingsPhonePairing).toBe(0);
     const phone = { type: "toggleAppSettings", open: true, section: "companion", phonePairing: true } as const;
     const opened = reducer(initialState, phone);
-    // Pair devices is hidden (2026-10-14): the request lands on General (#4457, Account is its card)
-    expect(opened).toMatchObject({ appSettingsOpen: true, appSettingsSection: "general", appSettingsPhonePairing: 1 });
+    // #6086: the request lands on the Devices page, one page further on
+    // Computer, where the phone pairing and the phones paired here live again
+    // (it had been moved to General, which showed no pairing at all).
+    expect(opened).toMatchObject({ appSettingsOpen: true, appSettingsSection: "computer", appSettingsSubPage: "computer.devices", appSettingsPhonePairing: 1 });
     expect(reducer(opened, phone).appSettingsPhonePairing).toBe(2);
     expect(reducer(opened, { type: "toggleAppSettings", open: true, section: "companion" }).appSettingsPhonePairing).toBe(0);
     expect(reducer(opened, { type: "toggleAppSettings", open: false }).appSettingsPhonePairing).toBe(0);

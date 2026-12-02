@@ -75,7 +75,7 @@ const LINES: Record<string, number> = {
   "server/triggers/webhooks.ts": 1742,
   "src/lib/voice-mode/call.ts": 1688,
   "src/components/ChatMarkdown.tsx": 1644,
-  "src/components/LocalComputerSection.tsx": 1643,
+  "src/components/LocalComputerSection.tsx": 1641,
   "server/computer/vps-computer.ts": 1638,
   "src/components/CursorAvatar.tsx": 1607,
   "server/voice/voice-mode.ts": 1595,

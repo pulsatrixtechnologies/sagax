@@ -52,8 +52,10 @@ const MOVES: Record<AppSettingsSection, { section: AppSettingsSection; subPage?:
   about: { section: "updates", subPage: "updates.about" },
   organization: { section: "organization" },
   memory: { section: "organization" },
+  // #6086: the former Remote access page is the Devices page, one page further
+  // on Computer, where the pairing and the phones paired here live again
+  companion: { section: "computer", subPage: "computer.devices" },
   // hidden since 2026-10-14 (Account then, General now)
-  companion: { section: "general" },
   activity: { section: "general" },
   mail: { section: "general" },
   people: { section: "general" },

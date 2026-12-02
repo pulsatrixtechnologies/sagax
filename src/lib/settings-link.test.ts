@@ -21,7 +21,9 @@ describe("settings links", () => {
     expect(settingsSectionLabel("mail")).toBe("General");
     expect(settingsSectionLabel("people")).toBe("General");
     expect(settingsSectionLabel("workspaces")).toBe("General");
-    expect(settingsSectionLabel("companion")).toBe("General");
+    // #6086: the former Remote access page is the Devices page, one page
+    // further on Computer
+    expect(settingsSectionLabel("companion")).toBe("Computer");
     expect(settingsSectionLabel("activity")).toBe("General");
     // Security and Vault are pages again (2026-10-28), Security named Permissions since #4457; Published pages are in Capabilities
     expect(settingsSectionLabel("security")).toBe("Permissions");
@@ -69,7 +71,7 @@ describe("settings links", () => {
     expect(currentSettingsSection("mail")).toBe("general");
     expect(currentSettingsSection("people")).toBe("general");
     expect(currentSettingsSection("workspaces")).toBe("general");
-    expect(currentSettingsSection("companion")).toBe("general");
+    expect(currentSettingsSection("companion")).toBe("computer");
     expect(currentSettingsSection("activity")).toBe("general");
     // 2026-10-28: Security and Vault are pages again
     expect(currentSettingsSection("security")).toBe("security");

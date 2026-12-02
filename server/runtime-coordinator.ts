@@ -110,6 +110,21 @@ export function needsInputQuestion(text: string): string | undefined {
   return question || undefined;
 }
 
+/** What a finished turn hands back to whoever sent it the work: its reply,
+ * clipped to what a hand-back carries, and the question it ended on read off
+ * the WHOLE reply. Reading the question after the clip loses it whenever a
+ * long reply puts `NEEDS INPUT:` past the cut, and the work then reports
+ * itself finished while the person was never asked. */
+export function handoffReply(text: string): Pick<HostTurnResult, "text" | "question"> {
+  return { text: clip(text, BRIEF_MAX), question: needsInputQuestion(text) ?? null };
+}
+
+/** The question this hand-back ends on: the one read when the reply was made,
+ * or, for a host that hands back plain text, parsed from what it carries. */
+export function handoffQuestion(result: Pick<HostTurnResult, "text" | "question">): string | undefined {
+  return result.question === undefined ? needsInputQuestion(result.text) : result.question ?? undefined;
+}
+
 /** An Assignment row as the legacy node index.ts reads. Pure. The parent
  * decides the kind (same-room work is an assignment); a root is work. A
  * root's host-run first turn is "source"; a parked turn is "waiting". */
@@ -1024,7 +1039,7 @@ export class RuntimeCoordinator implements Coordinator {
     // A root is the person's own conversation: a NEEDS INPUT line there is a
     // question in the chat, answered by a typed line that starts a new root;
     // only cards park a root. A child's line parks it for the requester.
-    const question = root ? undefined : needsInputQuestion(result.text);
+    const question = root ? undefined : handoffQuestion(result);
     if (question !== undefined) return { kind: "needs_input", question, ...evidence(result) };
     return { kind: "completed", text: result.text, ...evidence(result) };
   }

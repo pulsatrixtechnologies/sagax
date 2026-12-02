@@ -96,6 +96,7 @@ import { createUserComputerRouter } from "./computer/user-computers.ts";
 import { SharedComputerControl } from "./computer/shared-computer-control.ts";
 import {
   createCoordinator,
+  handoffReply,
   type ComposedTurn,
   type Coordinator,
   type HandoffOpener,
@@ -10615,6 +10616,8 @@ const directRequestOwners = new Map<string, {
 type DirectTurnOutcome = {
   ok: boolean;
   text: string;
+  /** The `NEEDS INPUT:` line, read off the reply before it was clipped (server/coordinator.ts handoffReply). */
+  question?: string | null;
   stalled?: boolean;
   evidence?: { toolCalls?: number; tools?: string[]; commands?: number; summary?: string; okToolCalls?: number };
   cap?: { note: string; handoffPath?: string };
@@ -18222,7 +18225,13 @@ bus.subscribe((event: RuntimeEvent) => {
       // handoff the driver wrote rides the outcome, and the runtime runs the
       // node again with it, root or teammate alike.
       const handoffPath = event.ok ? undefined : turnStops.read(event.threadId, event.turnId)?.handoffPath;
-      const outcome: DirectTurnOutcome = { ok: event.ok, text: unansweredApprovals.annotate(event.threadId, event.turnId, text.slice(0, 12_000), event.ok),
+      // The question the turn ended on is read off the whole reply, before the
+      // hand-back clip: a long reply that puts `NEEDS INPUT:` past 12 000
+      // characters would otherwise be handed on as finished work nobody is
+      // waiting on.
+      const summary = handoffReply(text);
+      const outcome: DirectTurnOutcome = { ok: event.ok, ...summary,
+        text: unansweredApprovals.annotate(event.threadId, event.turnId, summary.text, event.ok),
         ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}) };
       const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
       if (owner) {

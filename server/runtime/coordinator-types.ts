@@ -135,10 +135,15 @@ export interface BeginTurnRequest {
 }
 
 /** How a host-run turn ended. `cap` continues the same node in place (a
- * step cap, a seat the turn could not get); `cards` parks it on the person. */
+ * step cap, a seat the turn could not get); `cards` parks it on the person.
+ * `question` is the `NEEDS INPUT:` line read off the reply before it was
+ * clipped for the hand-back: a reply longer than the clip carries its question
+ * here, and null says "read the whole reply: it has none". Left out by a host
+ * that hands back plain text, which is then parsed itself. */
 export interface HostTurnResult {
   ok: boolean;
   text: string;
+  question?: string | null;
   evidence?: TurnEvidence;
   stalled?: boolean;
   cap?: { note: string; handoffPath?: string };

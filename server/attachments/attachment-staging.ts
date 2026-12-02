@@ -159,6 +159,22 @@ function inlineText(file: TurnAttachedFile): string | null {
   }
 }
 
+/** The block that carries a text upload's content to the model: `<attached-file-content
+ * name="…">…</attached-file-content>`, or null when the file is not a small
+ * readable text file, or when this turn's inline budget is already spent. The
+ * same block the staging pass puts under a tag, for a turn whose engine has no
+ * file tools at all and can only read what the message itself carries
+ * (server/index-leaves/soloArchiveText.ts). `budget.left` is spent by what the
+ * block costs, so one cap covers the whole turn. */
+export function inlineAttachmentText(file: TurnAttachedFile, budget: { left: number }): string | null {
+  const content = inlineText(file);
+  if (content === null) return null;
+  const bytes = Buffer.byteLength(content);
+  if (bytes > budget.left) return null;
+  budget.left -= bytes;
+  return `<attached-file-content name="${escapeAttribute(file.name)}">\n${content}\n</attached-file-content>`;
+}
+
 /** The provider-facing text: each of the speaker's own attachment tags
  * names the copy in the target and, for small text files, carries the
  * content; `annotate` may add a block after a tag (an archive's manifest,
@@ -173,19 +189,16 @@ export function stageTurnAttachments(
 ): { text: string; staged: TurnAttachedFile[] } {
   if (!files.length) return { text, staged: [] };
   let out = text;
-  let inlined = 0;
+  const budget = { left: INLINE_TOTAL_MAX_BYTES };
   const staged: TurnAttachedFile[] = [];
   for (const file of [...files].sort((a, b) => b.start - a.start)) {
     const where = target ? targetPath(file, target) : null;
-    const content = inlineText(file);
-    const fits = content !== null && inlined + Buffer.byteLength(content) <= INLINE_TOTAL_MAX_BYTES;
-    if (fits) inlined += Buffer.byteLength(content!);
+    const body = inlineAttachmentText(file, budget);
     const tag = where
       ? `<attached-file path="${escapeAttribute(where)}" name="${escapeAttribute(file.name)}" />`
       : `<attached-file name="${escapeAttribute(file.name)}" />`;
-    const body = fits ? `\n<attached-file-content name="${escapeAttribute(file.name)}">\n${content}\n</attached-file-content>` : "";
     const note = annotate?.(file, where);
-    out = out.slice(0, file.start) + tag + body + (note ? `\n${note}` : "") + out.slice(file.end);
+    out = out.slice(0, file.start) + tag + (body ? `\n${body}` : "") + (note ? `\n${note}` : "") + out.slice(file.end);
     if (where) staged.unshift(file);
   }
   return { text: out, staged };

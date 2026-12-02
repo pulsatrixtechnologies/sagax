@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CoordinatorHost, HandoffView } from "./coordinator.ts";
 import type { RoomAddress } from "./coordinator.ts";
-import { briefTitle, needsInputQuestion, RuntimeCoordinator, view } from "./runtime-coordinator.ts";
+import { briefTitle, handoffQuestion, handoffReply, needsInputQuestion, RuntimeCoordinator, view } from "./runtime-coordinator.ts";
 import { failedRequester } from "./peers/incidents.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import type { Assignment, Level, Limits } from "./runtime/types.ts";
@@ -22,7 +22,7 @@ import { ToolResults } from "./tools/tool-results.ts";
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-type Outcome = { ok: boolean; text: string; stalled?: boolean };
+type Outcome = { ok: boolean; text: string; question?: string | null; stalled?: boolean };
 type Script = (node: HandoffView, text: string) => Outcome | "hold" | undefined;
 
 interface Host extends CoordinatorHost {
@@ -197,6 +197,27 @@ describe("needsInputQuestion", () => {
     expect(needsInputQuestion("NEEDS INPUT:")).toBeUndefined();
     expect(needsInputQuestion("")).toBeUndefined();
     expect(needsInputQuestion("Done.")).toBeUndefined();
+  });
+});
+
+describe("handoffReply and handoffQuestion", () => {
+  /** A teammate's reply well past what a hand-back carries. */
+  const longReply = `${"It read every line of the deploy log, then the runbook.\n".repeat(400)}NEEDS INPUT: Which staging account should I use?`;
+
+  it("clips the reply and keeps the question that sits past the clip", () => {
+    expect(longReply.length).toBeGreaterThan(12_000);
+    const handed = handoffReply(longReply);
+    expect(handed.text).toHaveLength(12_000);
+    expect(handed.text).not.toContain("NEEDS INPUT");
+    expect(handed.question).toBe("Which staging account should I use?");
+    expect(handoffQuestion(handed)).toBe("Which staging account should I use?");
+  });
+
+  it("reads a question for a host that hands back plain text, and none for a turn that finished", () => {
+    expect(handoffQuestion({ text: "Did the first half.\nNEEDS INPUT: staging or prod?" })).toBe("staging or prod?");
+    expect(handoffQuestion(handoffReply("All done. Nothing to ask."))).toBeUndefined();
+    // null is the host saying "the whole reply was read: it ends on no question"
+    expect(handoffQuestion(handoffReply(`${longReply.slice(0, 20_000)}`))).toBeUndefined();
   });
 });
 
@@ -573,6 +594,23 @@ describe("RuntimeCoordinator: the run adapter", () => {
     expect(next).toContain('The person answered: "Use the staging account".');
     await flush();
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "completed", result: "builder done" });
+  });
+
+  it("parks a teammate whose question sits past the hand-back clip", async () => {
+    const handed = handoffReply(`${"It read every line of the deploy log, then the runbook.\n".repeat(400)}NEEDS INPUT: Which staging account should I use?`);
+    expect(handed.text).toHaveLength(12_000);
+    const w = world((node) => node.botId === "builder" ? { ok: true, text: handed.text, question: handed.question } : undefined);
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.tick(); await flush();
+    expect(w.host.parks).toHaveLength(1);
+    expect(w.host.parks[0]).toMatchObject({ node: { id: node.id, status: "waiting" }, question: "Which staging account should I use?" });
+    expect(w.coordinator.node(node.id)?.status).toBe("waiting");
+    // the same reply clipped without its question reads as finished work, which
+    // is why the host reads the question off the whole reply
+    const plain = world((node) => node.botId === "builder" ? { ok: true, text: handed.text } : undefined);
+    send(plain, chief, "gen-1", undefined, builder, "Build it");
+    plain.coordinator.tick(); await flush();
+    expect(plain.host.parks).toHaveLength(0);
   });
 
   it("resumes the requester with a teammate's NEEDS INPUT question while its other teammate still works", async () => {

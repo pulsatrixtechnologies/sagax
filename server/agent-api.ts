@@ -453,6 +453,7 @@ export interface StoredMessage {
   tool?: { name?: string; ok?: boolean; output?: string; limitFailover?: LimitFailoverLine } | null;
   /** false: the row ended a failed turn (a limit's words an engine said too). */
   turnSucceeded?: boolean;
+  requestSignInFailure?: string;
   /** image: an attached image the agent API can hand over
    * (read_transcript_attachment, #3203); inline: carried by a tag in the
    * text, so it is not listed again in files. */
@@ -1206,15 +1207,13 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   let restartAt: number | null = null;
   let run: string[] = [];
   let lastRun: string[] = [];
-  // #3008: the turn's last word is a failed-turn row (the engine died, a
-  // provider refused): the turn failed, even with words before it.
+  // #3008: a failed-turn row overrides earlier progress text.
   let failed: string | null = null;
   // M-20261129-059: the turn's last word is a Stopped row (a Stop): it ended
   // without its answer for that reason, never "finished without text".
   let stopped = false;
-  // #3007: an answered question card this turn has not answered yet: the
-  // person's line still to come ("answer", a late question) or the bot's
-  // words after it ("text"). Until then the turn is not finished.
+  // #3007: an answered card still awaits the late user line ("answer") or the bot's response ("text").
+  // Either keeps the turn open.
   let followUp: "answer" | "text" | null = null;
   // #3056: the time of an ask_choice answer line with no bot row after it
   // yet: the answer's own turn may not have started.
@@ -1292,8 +1291,10 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
     }
   }
   const joined = followUp ? "" : (run.length ? run : lastRun).join("\n\n");
-  // a row that only repeats the reply (flagged after it answered) is no failure
+  // An activity row repeating the reply is not an additional failure.
   if (failed !== null && joined && failedTurnRepeatsReply(failed, [joined])) failed = null;
+  // A refused request records its terminal cause on its own prompt (#2013).
+  failed = messages[start]!.requestSignInFailure ?? failed;
   return {
     reply: clipEntry(joined, REPLY_MAX_CHARS),
     sawAnchor: true,
@@ -1918,8 +1919,7 @@ function createAgentApiHandlers(env: {
           note: `${reason === "age" ? "The handle expired" : "The handle was issued to another session"}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
         });
       }
-      // No handle: the in-flight turn of the caller's newest conversation
-      // with this agent, else its last message.
+      // No handle: use the latest user prompt in the caller's own conversations.
       const threads = deps.threads(caller, agentId);
       const entries = collectEntries(deps, threads, deps.language?.(caller), deps.timeZone?.(caller));
       const lastUser = [...entries].reverse().find((entry) => entry.role === "user");
@@ -1927,8 +1927,8 @@ function createAgentApiHandlers(env: {
       if (!threadId) return ok({ agent_id: agentId, finished: true, status: "idle", reply: "", note: "You have no conversation with this agent yet." });
       const body: HandleBody = { a: agentId, t: threadId, m: lastUser?.id ?? null, i: lastUser?.at ?? now(), c: callerKey(caller) };
       const handle = signHandle(deps.secret, body);
-      // #3217: a turn a restart cut is read through the wait, never as idle
-      if (deps.turnState(agentId, threadId) === "idle" && turnReply(deps.messages(threadId), { id: body.m, at: body.i }).restart !== "pending") {
+      const read = turnReply(deps.messages(threadId), { id: body.m, at: body.i }, deps.language?.(caller));
+      if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && read.failed === null) {
         const last = [...entries].reverse().find((entry) => entry.thread_id === threadId && entry.role === "agent" && entry.kind === "text");
         return ok({ handle, ...handleLifetime(body.i), agent_id: agentId, thread_id: threadId, finished: true, status: "idle", reply: last?.text ?? "" });
       }

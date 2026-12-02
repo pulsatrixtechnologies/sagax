@@ -35586,8 +35586,7 @@ const agentApi = createAgentApi({
   messages(threadId) {
     const rows = store.messagesFor(threadId);
     // #2922: only a line answering a card of its own turn (the card after the
-    // turn's prompt) is part of the turn it unblocked; a quote-reply to an
-    // older card is a new prompt
+    // turn's prompt) continues it. Quoting an older card begins a new prompt.
     const cardIds = cardAnswerIds(rows);
     return rows.map((message) => ({
       id: message.id,
@@ -35596,6 +35595,7 @@ const agentApi = createAgentApi({
       text: message.text,
       at: message.at,
       ...(message.queueId ? { queueId: message.queueId } : {}),
+      requestSignInFailure: message.requestSignInFailure,
       ...(message.role === "user" && message.replyToId && cardIds.has(message.id) ? { replyToId: message.replyToId } : {}),
       // #3007: an answered question card; the reply is what follows it
       ...(message.kind === "options" && message.card?.requestId && isPersistentQuestionCard(message.card)

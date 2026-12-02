@@ -2048,7 +2048,22 @@ describe("await_turn and a turn that failed (#3008)", () => {
     expect(String(r.body.error)).not.toContain("ENOENT");
   });
 
-  // M-20261129-059 (2026-11-29): a Works on change stopped a bot's turn
+  it("keeps an earlier sign-in refusal on its own handle after a later send succeeds", async () => {
+    const cause = "Sign in to the fixture engine.";
+    const w = world({ reply: prompt => prompt === "first" ? "" : "second reply" });
+    const c = person("p1");
+    const first = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const threadId = String(first.body.thread_id);
+    await w.settle();
+    w.messages.get(threadId)![0]!.requestSignInFailure = cause;
+    const second = await w.api.call(c, "send_prompt", { agent_id: "bot-a", thread_id: threadId, prompt: "second" });
+    await w.settle();
+    const read = (handle: unknown) => w.api.call(c, "await_turn", { agent_id: "bot-a", handle, timeout_ms: 5000 });
+    expect((await read(second.body.handle)).body).toMatchObject({ status: "finished", reply: "second reply" });
+    expect((await read(first.body.handle)).body).toMatchObject({ status: "failed", reply: "", error: cause });
+  });
+
+  // #5757: a Works on change stopped a bot's turn
   // while its server environment woke; the stop's failed-turn row is the
   // answer's reason, never "finished without text".
   it("a turn the server stopped for a settings change answers status failed with that reason", async () => {

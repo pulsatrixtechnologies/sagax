@@ -155,7 +155,10 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   // An unknown control-plane wake may invalidate a prior final, but it must
   // never acquire authority by guessing the latest user as its origin.
   const pendingSource = state.requestMessageId ?? store.activePath(state.threadId).findLast((message: any) => message.role === "user")?.id;
-  if (!state.warmOnly && pendingSource) store.patchMessage(state.threadId, pendingSource, { requestPending: true });
+  if (!state.warmOnly && pendingSource) store.patchMessage(state.threadId, pendingSource, {
+    requestPending: true,
+    ...(state.requestMessageId ? { requestSignInFailure: undefined } : {}),
+  });
   if (!state.warmOnly && state.opts?.coordination) {
     directCoordinationSettlers.set(state.dispatchClaimId, {
       nodeId: state.opts.coordination.id,

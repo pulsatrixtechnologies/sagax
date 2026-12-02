@@ -1275,9 +1275,9 @@ export interface WireMessage extends WaitLineField {
   status?: "failed";
   /** An exact request was stopped; a restart must not revive an old result. */
   requestCancelled?: boolean;
-  /** Set before execution and cleared only after the request's verified
-   * final turn and dependencies settle. A restart never clears it. */
+  /** Cleared only after verified settlement of the request and its dependencies, including across restarts. */
   requestPending?: boolean;
+  requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   /** The last assistant text item from a settled provider turn. */
   turnTerminal?: boolean;
   /** Set on the reply of a request whose computer steps were saved (`learned`)

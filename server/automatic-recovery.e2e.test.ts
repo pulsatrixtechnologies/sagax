@@ -9,6 +9,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 
+const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
 const transient = { code: -32603, message: "Internal error", data: { details: "Upstream connection timed out" } };
@@ -32,6 +33,7 @@ async function withRecoveryFixture(
   check: (fixture: {
     api: (method: string, path: string, body?: unknown, expectedStatus?: number) => Promise<any>;
     control: (...args: string[]) => Promise<any>;
+    awaitFailedTurn: (targetId: string, threadId: string) => Promise<void>;
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
     backupReceipt: () => { argv: string[]; prompt: unknown; systemPrompt: string };
@@ -96,7 +98,7 @@ async function withRecoveryFixture(
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), SAGAX_TEST_INTERNAL_CAPABILITY_KEY: fixtureCapabilityKey }, stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -106,7 +108,31 @@ async function withRecoveryFixture(
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
-      api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile),
+      api, control,
+      async awaitFailedTurn(targetId, threadId) {
+        const { bot: observer } = await control("new-bot", "--name", "Recovery observer");
+        const minted = await fetch(url + "/api/testing/internal-capability", {
+          method: "POST", headers: { "content-type": "application/json", "x-sagax-test-capability": fixtureCapabilityKey },
+          body: JSON.stringify({ botId: observer.id, threadId: observer.activeTaskId, kind: "agents", depth: 0 }),
+        });
+        expect(minted.status).toBe(201);
+        const { token } = await minted.json();
+        const wait = async (handle?: string) => {
+          const response = await fetch(url + "/api/internal/agent-api/await_turn", {
+            method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+            body: JSON.stringify({ agent_id: targetId, handle, timeout_ms: 1000 }),
+          });
+          expect(response.status).toBe(200);
+          return response.json();
+        };
+        const latest = await wait();
+        expect(latest.thread_id).toBe(threadId);
+        const result = await wait(latest.handle);
+        const failure = { status: "failed", finished: true, reply: "", error: `${CLAUDE_SIGN_IN_EXPIRED} Claude said: Not logged in · Please run /login` };
+        expect(result).toMatchObject(failure);
+        expect(latest).toMatchObject(failure);
+      },
+      calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile),
       backupReceipt: () => {
         const { argv, prompt, systemPrompt } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
         return { argv, prompt, systemPrompt };
@@ -340,7 +366,7 @@ it("rejects missing or unavailable backup settings through the API without chang
 }, 90_000);
 
 it("stops after one failed backup instead of looping between engines", async () => {
-  await withRecoveryFixture({ backupFails: true }, async ({ api, control, calls, backupPrompts }) => {
+  await withRecoveryFixture({ backupFails: true }, async ({ awaitFailedTurn, api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "One backup attempt");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
@@ -350,14 +376,7 @@ it("stops after one failed backup instead of looping between engines", async () 
     expect(calls().filter((call) => call.method === "initialize.error")).toHaveLength(1);
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
     expect(messages.filter((message: any) => message.role === "user" && message.text === "ONLY_ONE_BACKUP_4T")).toHaveLength(1);
-    // The refusal stopped the turn before any prompt went out, so #2013 keeps it
-    // out of the chat: the message box says it with its own Connect action, the
-    // block asserted below, which carries the engine's own words. The never-silent
-    // rule (M-20261129-059) then writes no failed-turn row either, because the
-    // composer can really show that report (shared/send-state.ts
-    // composerReportsSignIn): one report, never two. Where the composer answers
-    // nothing, a bot on Auto or an engine that is off, the turn writes its own
-    // row, which server/threads/thread-model-follow.e2e.test.ts covers.
+    // #2013 keeps the sign-in action in the composer; #5757 preserves the terminal cause for MCP.
     expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
@@ -369,6 +388,7 @@ it("stops after one failed backup instead of looping between engines", async () 
         },
       },
     });
+    await awaitFailedTurn(bot.id, threadId);
   });
 }, 90_000);
 
@@ -412,7 +432,7 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
 }, 90_000);
 
 it("preserves the sign-in error when automatic recovery is disabled", async () => {
-  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control }) => {
+  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ awaitFailedTurn, api, control }) => {
     await codexModelsListed(api);
     await api("PUT", "/api/config", { automaticRecovery: { enabled: false, backup: { instanceId: "codex", model: "gpt-fake-default" } } });
     const { bot } = await control("new-bot", "--name", "Sign in manually");
@@ -422,12 +442,7 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
     expect((await control("wait", "--bot", bot.id, "--timeout", "30")).status).toBe("failed");
     const { messages } = await control("messages", "--bot", bot.id, "--limit", "30");
     expect(messages.filter((message: any) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(0);
-    // The sign-in error is preserved, in the message box: the refusal stopped the
-    // turn before any prompt went out, so #2013 keeps it out of the chat and the
-    // block below carries it, with the engine's own words in `refusal.cause`. The
-    // never-silent rule (M-20261129-059) gives the turn no failed-turn row for it,
-    // because the composer can really show that report (shared/send-state.ts
-    // composerReportsSignIn).
+    // #2013 keeps the sign-in action in the composer; #5757 preserves the terminal cause for MCP.
     expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
@@ -439,6 +454,7 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
         },
       },
     });
+    await awaitFailedTurn(bot.id, threadId);
   });
 }, 90_000);
 

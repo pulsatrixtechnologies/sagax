@@ -34,11 +34,12 @@ async function runTestingOrgLibrary(host: Host, req: IncomingMessage, res: Serve
  * behind its test key. */
 async function runTestingInternalCapability(host: Host, req: IncomingMessage, res: ServerResponse) {
   const expected = process.env.SAGAX_TEST_INTERNAL_CAPABILITY_KEY ?? "";
+  const testHeader = req.headers["x-sagax-test-capability"];
   const actual = Array.isArray(req.headers["x-openmausbot-test-capability"])
     ? ""
     : String(req.headers["x-openmausbot-test-capability"] ?? "");
   const expectedBytes = Buffer.from(expected);
-  const actualBytes = Buffer.from(actual);
+  const actualBytes = Buffer.from(testHeader === undefined ? actual : typeof testHeader === "string" ? testHeader : "");
   if (
     !expected ||
     actualBytes.length !== expectedBytes.length ||

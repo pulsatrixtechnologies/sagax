@@ -273,18 +273,46 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       }
     };
 
+    const modelsHeaders = (): Record<string, string> =>
+      config.protocol === "anthropic"
+        ? { ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
+        : apiKey ? { authorization: `Bearer ${apiKey}` } : {};
+    /** #5935: a server on this network with a typed model list still probes
+     * /models so Providers can say Not responding; the typed list stays.
+     * A server that answers at all answers: most local servers serve no
+     * /models route (a 404 or 405) and a 500 still answers, so only 401 and
+     * 403 say anything here, and they say the key is refused. Nothing but a
+     * fetch that never reached the host (below) is Not responding. */
+    const probeReachability = async () => {
+      try {
+        const response = await fetch(`${config.url}/models`, {
+          headers: modelsHeaders(),
+          redirect: "error",
+          signal: AbortSignal.timeout(8_000),
+        });
+        issue = response.status === 401 || response.status === 403 ? "key-refused" : undefined;
+      } catch (error) {
+        issue = issueForError(error, false);
+      }
+    };
     const fetchModels = async () => {
-      if (config.managedModels) return;
+      if (config.managedModels) {
+        if (onThisNetwork(config.url) && (apiKey || config.allowNoKey)) await probeReachability();
+        return;
+      }
       if (!apiKey && !config.allowNoKey) return;
       if (azureWrongUrl) return;
       if (azure) return fetchDeployments();
       try {
         const response = await fetch(`${config.url}/models`, {
-          headers: config.protocol === "anthropic" ? { ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" } : apiKey ? { authorization: `Bearer ${apiKey}` } : {},
+          headers: modelsHeaders(),
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) {
+          // #5935: any answer means the host is up, so this read never says
+          // Not responding: 401 and 403 the key, 404 and 400 the URL, and
+          // every other status leaves the last catalog and its state alone.
           issue = issueForStatus(response.status, false);
           return;
         }

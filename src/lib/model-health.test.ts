@@ -25,6 +25,16 @@ describe("which models can run a turn", () => {
     expect(modelUsable(engine("claude"), "gone", solo)).toBe(false);
   });
 
+  // #5935: a local OpenAI-format server that stopped answering keeps its
+  // last catalog; the picker treats it as not responding until /models works.
+  it("treats an unreachable model list as not responding", () => {
+    const down = engine("demo-server", {
+      models: { default: "demo-fast", issue: "unreachable", options: [{ id: "demo-fast", label: "Demo Fast" }] },
+    });
+    expect(engineRuns(down, solo)).toBe(false);
+    expect(modelUsable(down, "demo-fast", solo)).toBe(false);
+  });
+
   it("keeps a signed-out engine's local models and drops the ones it cannot run", () => {
     const grok = engine("grok", {
       driverKind: "grokAgent",

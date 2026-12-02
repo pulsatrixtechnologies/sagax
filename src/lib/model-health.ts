@@ -35,6 +35,9 @@ export interface HealthContext {
  * Signed in or not is per model (a local model needs no sign-in). */
 export function engineRuns(instance: InstanceInfo, context: HealthContext): boolean {
   if (instance.policy || instance.snapshot.state !== "available") return false;
+  // #5935: last /models read failed (a local server that stopped answering):
+  // the picker marks or leaves out its models until it answers again.
+  if (instance.models.issue === "unreachable") return false;
   if (!context.orgMode) return true;
   const engine = context.myEngines?.find((candidate) => candidate.instanceId === instance.instanceId);
   // engines not loaded yet, or an engine the person's list does not carry:

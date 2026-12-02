@@ -83,6 +83,26 @@ describe("providerRows", () => {
     expect(rows.find((row) => row.accountProvider === "fish")).toMatchObject({ payer: "me", keyWhere: "perspicax", brings: ["speech"] });
     expect(rows.filter((row) => row.kind === "server")).toEqual([expect.objectContaining({ accountServer: server, instanceIds: ["personal-lab"], manage: true })]);
   });
+
+  // #5935: a personal server that stopped answering keeps its last model list
+  // but the row says Not responding (models.issue unreachable), like this computer.
+  it("marks a personal server offline when its last /models read was unreachable", () => {
+    const server = { instanceId: "demo", name: "Demo server", url: "http://127.0.0.1:9/v1", protocol: "openai" as const, models: [{ id: "demo-fast", label: "Demo Fast" }] };
+    const down = instance("personal-demo", "openai-compat", "api", {
+      providerAccount: { serverId: "demo", provider: "compat:demo" },
+      models: { default: "demo-fast", issue: "unreachable", options: [{ id: "demo-fast", label: "Demo Fast" }, { id: "demo-big", label: "Demo Big" }, { id: "demo-tiny", label: "Demo Tiny" }] },
+    });
+    const up = instance("personal-demo", "openai-compat", "api", {
+      providerAccount: { serverId: "demo", provider: "compat:demo" },
+      models: { default: "demo-fast", options: [{ id: "demo-fast", label: "Demo Fast" }, { id: "demo-big", label: "Demo Big" }, { id: "demo-tiny", label: "Demo Tiny" }] },
+    });
+    const rowOf = (entry: InstanceInfo) => providerRows(base({
+      organization: true, manageKeys: false, instances: [entry], allInstances: [entry],
+      accounts: { keys: [], servers: [server] },
+    })).find((row) => row.id === "personal-server:demo")!;
+    expect(rowOf(down)).toMatchObject({ state: "offline", brings: [{ models: 3 }] });
+    expect(rowOf(up)).toMatchObject({ state: "connected", brings: [{ models: 3 }] });
+  });
   it("solo: a subscription, a key with its engine, a named server, a model of this computer", () => {
     const instances = [
       instance("claude", "claudeAgent", "subscription"),

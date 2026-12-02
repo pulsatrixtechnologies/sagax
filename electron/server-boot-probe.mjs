@@ -33,6 +33,14 @@ export const SERVER_BOOT_TIMEOUT_MS = 60_000;
 export const SERVER_LISTENING_GRACE_MS = 180_000;
 const LISTENING_LINE = "openmausbot server on ";
 
+// How often a live server child is asked for its mutation capability while it has
+// not confirmed it. A capability the child never read leaves the window on the
+// pairing screen for the rest of the session, and a post is a few hundred bytes:
+// the ask repeats rather than leave a set-up machine looking unconfigured.
+export const DESKTOP_AUTH_RETRY_INTERVAL_MS = 2_000;
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export function listeningSignal() {
   let tail = "";
   let heard = false;
@@ -98,6 +106,39 @@ export function confirmDesktopAuthorization(proc, { token, companionToken, timeo
   });
 }
 
+/**
+ * Ask a live server child for its mutation capability until it answers.
+ *
+ * One ask is not enough on the early-listener route: the window is already open,
+ * the capability may have been posted before the child could read it, and a health
+ * answer that never arrives says the boot is slow, not that the child cannot read.
+ * So the ask repeats, and stops with the child: `isCurrent` goes false when the
+ * child exits (electron/server-supervisor.mjs clears it on the `exit` event), and
+ * it also stops when the app quits, or as soon as the child acknowledges.
+ *
+ * `confirm` must resolve false for a child that does not answer, never reject:
+ * the caller has nobody to await this with.
+ *
+ * The refusal is said once, on the first ask that went unanswered: that is the
+ * moment the window can be showing the pairing screen, which is what an operator
+ * needs in the boot log. The repeats stay quiet, so a child that never answers
+ * cannot fill the log.
+ */
+async function confirmDesktopAuthorizationWhileChildLives({
+  proc, port, capability, isCurrent, shuttingDown, log, confirm,
+  sleep = defaultSleep, intervalMs = DESKTOP_AUTH_RETRY_INTERVAL_MS,
+}) {
+  let reported = false;
+  while (isCurrent() && !shuttingDown()) {
+    if (await confirm(proc, capability)) return;
+    if (!reported) {
+      reported = true;
+      log(`port ${port}: the server has not confirmed desktop authorization; the window may ask to pair`);
+    }
+    await sleep(intervalMs);
+  }
+}
+
 /** Post the capability pair to the server child the way the app does the moment
  * the child spawns. A child that cannot receive it yet is not a failed boot:
  * the boot confirms the capability once the server answers, below. */
@@ -121,31 +162,39 @@ export function syncDesktopMutationToken(proc, { token, companionToken }, log = 
  *   listening, so an acknowledgement that never arrives is a broken boot: it
  *   comes back as `owner-auth-unavailable` and the caller fails it like any
  *   other boot failure. A shutdown already under way is not a refusal.
- * - The early listener (server/early-listener.ts) says the port is open while
- *   the server is still loading, so the window opens now. The capability then
- *   follows the health answer, the first moment the child can read it, and the
- *   boot keeps its speed; a refusal there is logged, not fatal.
+ * - The early listener (server/early-listener.ts) says the port is open while the
+ *   server is still loading, so the window opens now and nothing is asked yet: the
+ *   child cannot read a message, and the boot keeps its speed. The capability goes
+ *   when the probe is over, whichever way it ended. A health answer proves the
+ *   child can read; a health timeout only says the boot ran out of budget, which
+ *   says nothing about a child that is still loading, and either way the one post
+ *   made on `spawn` may already have been lost. A refusal there is logged, not
+ *   fatal, and the ask repeats while the child lives: a slow boot then ends up
+ *   authorized instead of leaving a set-up machine on the pairing screen.
  *
  * Returns the identity the caller should act on.
  */
 export async function authorizeDesktopServerBoot({
   proc, port, probe, identity, capability, isCurrent,
   shuttingDown = () => false, log = () => {}, confirm = confirmDesktopAuthorization,
+  sleep = defaultSleep, retryIntervalMs = DESKTOP_AUTH_RETRY_INTERVAL_MS,
 }) {
   if (identity.outcome !== "ready" || !isCurrent()) return identity;
   if (!identity.earlyListener) {
     if (await confirm(proc, capability)) return identity;
     return shuttingDown() ? identity : { outcome: "owner-auth-unavailable", waitedMs: identity.waitedMs };
   }
-  void probe.then(async (late) => {
-    if (late.outcome !== "ready" || !isCurrent() || shuttingDown()) return;
-    if (await confirm(proc, capability)) return;
-    log(`port ${port}: the server never confirmed desktop authorization; the window may ask to pair`);
-  }, () => undefined);
+  void (async () => {
+    // The probe always settles within the boot budget; a probe that somehow
+    // rejects settles as a timeout here, which still leaves a live child to ask.
+    const late = await probe.then((outcome) => outcome, () => ({ outcome: "timeout" }));
+    if (late?.outcome === "exited") return;
+    await confirmDesktopAuthorizationWhileChildLives({
+      proc, port, capability, isCurrent, shuttingDown, log, confirm, sleep, intervalMs: retryIntervalMs,
+    });
+  })();
   return identity;
 }
-
-const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * @param {{

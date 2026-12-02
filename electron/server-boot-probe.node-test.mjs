@@ -6,6 +6,7 @@ import {
   BOOT_PROBE_FAST_INTERVAL_MS,
   BOOT_PROBE_FAST_WINDOW_MS,
   BOOT_PROBE_INTERVAL_MS,
+  DESKTOP_AUTH_RETRY_INTERVAL_MS,
   authorizeDesktopServerBoot,
   bootFailureMessage,
   confirmDesktopAuthorization,
@@ -86,42 +87,110 @@ test("a confirmed capability leaves a health-ready boot ready, and a shutdown is
   assert.equal(asked, 1, "a boot that never got ready asks for nothing");
 });
 
+// The early-listener ask runs in the background, and its repeat is a timer the
+// tests hand themselves: `isCurrent` stands for the child still being the current
+// server, which the supervisor drops the moment it exits. Drain the settled
+// promises, then the background ask has run as far as the fake child lets it.
+async function drain() {
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
 test("the early-listener boot opens the window now and confirms the capability once health lands", async () => {
   let resolveProbe;
   const probe = new Promise((resolve) => { resolveProbe = resolve; });
   const asked = [];
   const lines = [];
+  let current = true;
   const identity = await authorizeDesktopServerBoot({
     proc: {}, port: 8799, probe,
     identity: { outcome: "ready", earlyListener: true },
     capability: pair,
-    isCurrent: () => true,
+    isCurrent: () => current,
     log: (line) => lines.push(line),
+    sleep: async () => { current = false; },
     confirm: async () => { asked.push("asked"); return false; },
   });
   assert.equal(identity.outcome, "ready", "the window is not held back while the server loads");
   assert.deepEqual(asked, [], "and nothing is asked before the child can read a message");
 
   resolveProbe({ outcome: "ready" });
-  await probe;
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await drain();
   assert.deepEqual(asked, ["asked"], "the capability goes as soon as the server reports ready");
-  assert.match(lines.join("\n"), /never confirmed desktop authorization/);
+  assert.match(lines.join("\n"), /has not confirmed desktop authorization/);
 });
 
-test("an early-listener boot whose server never answers health asks for nothing", async () => {
+test("an early-listener boot whose server never answers health still gets the capability", async () => {
   const asked = [];
+  const sleeps = [];
+  let current = true;
   const identity = await authorizeDesktopServerBoot({
     proc: {}, port: 8799,
     probe: Promise.resolve({ outcome: "timeout", waitedMs: 60_000 }),
     identity: { outcome: "ready", earlyListener: true },
     capability: pair,
-    isCurrent: () => true,
-    confirm: async () => { asked.push("asked"); return true; },
+    // A health timeout is a slow boot, not a child that cannot read: the ask goes
+    // anyway, and comes back on its interval until the child stops being current.
+    isCurrent: () => current,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      if (sleeps.length === 2) current = false;
+    },
+    confirm: async (_proc, capability) => { asked.push(capability.token); return false; },
   });
-  assert.equal(identity.outcome, "ready");
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(asked, []);
+  assert.equal(identity.outcome, "ready", "a slow boot still opens its window");
+  await drain();
+  assert.deepEqual(asked, [token, token], "the capability is asked, and asked again, while the child lives");
+  assert.deepEqual(sleeps, [DESKTOP_AUTH_RETRY_INTERVAL_MS, DESKTOP_AUTH_RETRY_INTERVAL_MS]);
+  assert.equal(current, false, "and the ask stops with the child, without waiting for an answer");
+});
+
+test("the early-listener ask repeats until the child answers, and the refusal is said once", async () => {
+  const asked = [];
+  const lines = [];
+  await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "timeout", waitedMs: 60_000 }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    log: (line) => lines.push(line),
+    sleep: async () => {},
+    confirm: async () => {
+      asked.push("asked");
+      return asked.length === 3;
+    },
+  });
+  await drain();
+  assert.equal(asked.length, 3, "the ask stops the moment the server says it took the capability");
+  assert.equal(lines.filter((line) => /has not confirmed desktop authorization/.test(line)).length, 1, "one line, not one per repeat");
+});
+
+test("the early-listener ask stops when the app quits, or when the probe saw the child exit", async () => {
+  const quitting = [];
+  let appQuitting = false;
+  await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    shuttingDown: () => appQuitting,
+    sleep: async () => { appQuitting = true; },
+    confirm: async () => { quitting.push("asked"); return false; },
+  });
+  const gone = [];
+  await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "exited" }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    sleep: async () => {},
+    confirm: async () => { gone.push("asked"); return false; },
+  });
+  await drain();
+  assert.deepEqual(quitting, ["asked"], "an app on its way out stops asking");
+  assert.deepEqual(gone, [], "and a child that is gone is not asked at all");
 });
 
 test("re-sends the capability pair and waits for the child's acknowledgement", async () => {

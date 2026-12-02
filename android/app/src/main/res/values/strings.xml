@@ -790,5 +790,6 @@
     <string name="mobile_group_tab_computer">Computer</string>
     <string name="mobile_group_owner_only">Only the group\'s owner can change these settings.</string>
     <string name="mobile_group_leave">Leave group</string>
+    <string name="live_call_billing_credit">Out of credit. Add funds or raise your limit in OpenAI billing.</string>
 </resources>
 

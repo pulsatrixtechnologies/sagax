@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createInternalIntegrationsRoutes,
@@ -429,12 +432,40 @@ describe("createInternalIntegrationsRoutes", () => {
   });
 
   it("POST /voice-note attaches audio (201)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+    const path = join(dir, "voice-note-fixture.mp3");
+    writeFileSync(path, "x");
     const pushTurnAttachment = vi.fn();
-    const route = createInternalIntegrationsRoutes(deps({ pushTurnAttachment }));
-    const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
-    await run();
-    expect(pushTurnAttachment).toHaveBeenCalledOnce();
-    expect(sent).toEqual([{ status: 201, body: { attached: true } }]);
+    const route = createInternalIntegrationsRoutes(deps({
+      pushTurnAttachment,
+      saveAudio: () => ({ path, mime: "audio/mpeg" }),
+    }));
+    try {
+      const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
+      await run();
+      expect(pushTurnAttachment).toHaveBeenCalledOnce();
+      expect(sent).toEqual([{ status: 201, body: { attached: true, file: "voice-note-fixture.mp3" } }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("POST /voice-note answers 500 when the saved audio file never landed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+    const missing = join(dir, "never-saved.mp3");
+    const pushTurnAttachment = vi.fn();
+    const route = createInternalIntegrationsRoutes(deps({
+      pushTurnAttachment,
+      saveAudio: () => ({ path: missing, mime: "audio/mpeg" }),
+    }));
+    try {
+      const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
+      await run();
+      expect(pushTurnAttachment).not.toHaveBeenCalled();
+      expect(sent).toEqual([{ status: 500, body: { error: "the voice note's audio file was not saved" } }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("POST /voice-note surfaces requireActive as 401", async () => {

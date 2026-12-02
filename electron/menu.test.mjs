@@ -72,6 +72,16 @@ describe("buildApplicationMenu", () => {
     expect(template.find((menu) => menu.role === "fileMenu").submenu).toContain(items[0]);
   });
 
+  it.each(["linux", "win32"])("keeps every standard File menu item on %s, with the hidden Settings entry added to them", (platform) => {
+    const fileMenu = build(platform, { onOpenSettings: vi.fn() }).find((entry) => entry.role === "fileMenu");
+    // The role is kept for its native "File" label, and its own items are listed
+    // here: a role with an explicit submenu would otherwise drop them.
+    expect(fileMenu.label).toBeUndefined();
+    expect(fileMenu.submenu.map((entry) => entry.role ?? entry.label)).toEqual(["quit", "Settings…"]);
+    expect(fileMenu.submenu[0]).toEqual({ role: "quit" });
+    expect(fileMenu.submenu[1]).toMatchObject({ accelerator: "CmdOrCtrl+,", visible: false });
+  });
+
   it("keeps the one Settings shortcut in the macOS app menu, and the File menu as the plain role", () => {
     const onOpenSettings = vi.fn();
     const template = build("darwin", { onOpenSettings });

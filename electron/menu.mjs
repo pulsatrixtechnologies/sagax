@@ -90,11 +90,18 @@ export function applicationMenuTemplate({ environments, activeId, onSwitch, onAd
   // bar. macOS has the app menu for it; Windows and Linux get no app menu, so
   // the same item rides in the File menu, invisible, for its accelerator only.
   const settingsItem = { label: isMac ? "Preferences…" : "Settings…", accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() };
+  // What Electron's fileMenu role builds on Windows and Linux. A role handed an
+  // explicit submenu loses the items it would have built, so the hidden Settings
+  // entry is added to this list instead of replacing it; the role stays for its
+  // native label.
+  const standardFileMenuItems = [{ role: "quit" }];
+  const fileMenu = isMac
+    ? { role: "fileMenu" }
+    : { role: "fileMenu", submenu: [...standardFileMenuItems, { ...settingsItem, visible: false }] };
   const template = [
     // app.name is the runtime name (openmausbot), which the roles would print
     ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, settingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
-    // Windows and Linux keep the standard File menu items, plus the hidden Settings item.
-    isMac ? { role: "fileMenu" } : { role: "fileMenu", submenu: [{ role: "quit" }, { ...settingsItem, visible: false }] },
+    fileMenu,
     { role: "editMenu" },
     server,
     { role: "viewMenu" },

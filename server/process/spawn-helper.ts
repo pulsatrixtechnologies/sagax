@@ -52,6 +52,8 @@ type Request = {
   /** One entry per descriptor: 0 to 2, then extra pipes (a browser's DevTools pipe on 3 and 4). */
   stdio: StdioKind[];
   detached: boolean;
+  /** False for a GUI opener (File Explorer); omitted or true for console tools. */
+  windowsHide?: boolean;
   uid?: number;
   gid?: number;
   argv0?: string;
@@ -78,7 +80,7 @@ process.on("message", (m) => {
   if (!m || m.op !== "spawn") return;
   let child;
   try {
-    child = spawn(m.command, m.args, { cwd: m.cwd, env: m.env, stdio: m.stdio, detached: m.detached, uid: m.uid, gid: m.gid, argv0: m.argv0, windowsHide: true });
+    child = spawn(m.command, m.args, { cwd: m.cwd, env: m.env, stdio: m.stdio, detached: m.detached, uid: m.uid, gid: m.gid, argv0: m.argv0, windowsHide: m.windowsHide !== false });
   } catch (e) { send({ op: "failed", id: m.id, error: info(e) }); return; }
   child.once("error", (e) => { if (!child.pid) send({ op: "failed", id: m.id, error: info(e) }); });
   if (!child.pid) return;
@@ -528,6 +530,8 @@ function requestFor(command: string, args: readonly string[], options: SpawnOpti
     env: { ...(options.env ?? process.env) },
     stdio,
     detached: options.detached === true,
+    // Default hidden: console tools. GUI openers pass false so Windows shows them.
+    windowsHide: options.windowsHide !== false,
     ...(options.uid !== undefined ? { uid: options.uid } : {}),
     ...(options.gid !== undefined ? { gid: options.gid } : {}),
     ...(options.argv0 !== undefined ? { argv0: options.argv0 } : {}),

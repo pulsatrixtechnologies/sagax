@@ -98,6 +98,12 @@ export function withoutExpired(text: string, today: string): { text: string; hid
   return { text: text.split("\n").filter((_, index) => !dropped.has(index)).join("\n"), hidden: expired.length };
 }
 
+/** Case, width, curly quotes and spacing aside, so a passage matches however
+ * the note was typed. */
+export function foldForMatch(text: string): string {
+  return text.normalize("NFKC").toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, "\"").replace(/\s+/g, " ").trim();
+}
+
 /** The identity of a fact, for "is this already written down". Deliberately
  * narrow: whitespace collapses, a bullet marker and one trailing full stop
  * drop, and nothing else changes — `Balance is -10` and `Balance is 10`,

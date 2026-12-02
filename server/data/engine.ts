@@ -710,7 +710,7 @@ class BotDb implements BotDatabase {
       const sourceId = `sagax_source.${id}`;
       const value = numeric ? `CAST(${sourceId} AS DOUBLE)` : `epoch(CAST(${sourceId} AS TIMESTAMP))`;
       const sql = `WITH sagax_range AS (SELECT min(${value}) AS lo, max(${value}) AS hi FROM ${from} AS sagax_source WHERE ${sourceId} IS NOT NULL)
-SELECT coalesce(LEAST(floor((${value} - sagax_range.lo) / nullif(sagax_range.hi - sagax_range.lo, 0) * ${bins}), ${bins - 1}), 0)::INTEGER AS bin, count(*) AS n, min(sagax_range.lo), min(sagax_range.hi)
+SELECT LEAST(coalesce(floor((${value} - sagax_range.lo) / nullif(sagax_range.hi - sagax_range.lo, 0) * ${bins}), 0), ${bins - 1})::INTEGER AS bin, count(*) AS n, min(sagax_range.lo), min(sagax_range.hi)
 FROM ${from} AS sagax_source, sagax_range WHERE ${sourceId} IS NOT NULL GROUP BY bin ORDER BY bin`;
       const rows = (await this.statement("panel", sql, options, (o, conn) => this.read(o, conn, sql))).rows;
       if (!rows.length) return result;

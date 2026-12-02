@@ -419,12 +419,15 @@ export type OpenerRunner = (command: string, args: string[]) => Promise<number |
 
 /** Runs the platform URL/folder opener and resolves its exit code; null
  * when it could not be launched or did not exit in time. Same shape as
- * cli.ts openDashboard: no shell, fixed argv, nothing from the request. */
+ * cli.ts openDashboard: no shell, fixed argv, nothing from the request.
+ * Not windowsHide: on Windows it starts GUI programs hidden too, so
+ * explorer.exe opened an invisible folder window. Every opener here is a
+ * GUI program, so no console shows. */
 const spawnOpener: OpenerRunner = (command, args) =>
   new Promise((done) => {
     let child: ReturnType<typeof spawnChild>;
     try {
-      child = spawnChild(command, args, { stdio: "ignore", windowsHide: true, detached: true });
+      child = spawnChild(command, args, { stdio: "ignore", windowsHide: false, detached: true });
     } catch {
       return done(null);
     }

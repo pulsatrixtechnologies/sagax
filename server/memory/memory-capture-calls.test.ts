@@ -181,7 +181,7 @@ describe("capture calls", () => {
 
   it("reads six threads of one bot that go quiet together in one call, where each used to cost its own", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    answer = () => JSON.stringify([{ from: 3, text: "The person keeps bees on the roof", kind: "fact" }]);
+    answer = () => JSON.stringify([{ from: 3, text: "The person keeps bees on the roof", kind: "fact", evidence: "the person keeps bees on the roof" }]);
     const upkeep = loop();
     for (let i = 1; i <= 6; i += 1) {
       upkeep.noteTurn(LEAD.id, `t${i}`, { person: note(i), bot: ACK });
@@ -217,7 +217,7 @@ describe("capture calls", () => {
     answer = async (prompt) => {
       if (prompt.includes("first")) await held.opened;
       // the model can only repeat what the prompt showed it
-      return JSON.stringify([{ from: 1, text: "The person keeps bees", kind: "fact" }, ...(prompt.includes("Kestrel") ? [{ from: 2, text: "The merger target is Kestrel", kind: "fact" }] : [])]);
+      return JSON.stringify([{ from: 1, text: "The person keeps bees", kind: "fact", evidence: "the person keeps bees on the roof" }, ...(prompt.includes("Kestrel") ? [{ from: 2, text: "The merger target is Kestrel", kind: "fact", evidence: "The merger target is Kestrel" }] : [])]);
     };
     const upkeep = loop();
     // a first call holds the worker, so the next two threads wait in the queue together
@@ -265,8 +265,8 @@ describe("capture calls", () => {
   it("files each item under the conversation it came from: its source line and its journal rows", async () => {
     answer = () => JSON.stringify([
       { from: 2, text: "The launch moved to Friday", kind: "decision", confidence: 0.9 },
-      { from: 1, text: "The person is vegetarian", kind: "preference", aboutUser: true, confidence: 0.9 },
-      { from: 2, text: "Asha owns the press kit", kind: "fact", topic: "launch", topicAliases: ["release"], confidence: 0.9 },
+      { from: 1, text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 },
+      { from: 2, text: "Asha owns the press kit", kind: "fact", evidence: "Asha owns the press kit", topic: "launch", topicAliases: ["release"], confidence: 0.9 },
     ]);
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "t1", { person: "Just so you know, I'm vegetarian.", bot: ACK });
@@ -288,8 +288,8 @@ describe("capture calls", () => {
     // a model that files every item under conversation 1 (or is told to by a
     // forged line) cannot move another person's fact into About me
     answer = (prompt) => JSON.stringify(prompt.includes("I'm vegetarian")
-      ? [{ from: 1, text: "The person is vegetarian", kind: "preference", aboutUser: true }]
-      : [{ from: 1, text: "The person is allergic to peanuts", kind: "fact", aboutUser: true }]);
+      ? [{ from: 1, text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true }]
+      : [{ from: 1, text: "The person is allergic to peanuts", kind: "fact", evidence: "I'm allergic to peanuts", aboutUser: true }]);
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "mine", { person: "Just so you know, I'm vegetarian.", bot: ACK });
     upkeep.noteTurn(LEAD.id, "theirs", { person: "I'm allergic to peanuts, by the way.", bot: ACK, owner: false });
@@ -304,8 +304,8 @@ describe("capture calls", () => {
 
   it("without a valid from, files an item under the conversation with the most said", async () => {
     answer = () => JSON.stringify([
-      { text: "The person lives in Lyon", kind: "fact" },
-      { from: 7, text: "The person has a dog named Biscuit", kind: "fact" },
+      { text: "The person lives in Lyon", kind: "fact", evidence: "I moved to Lyon" },
+      { from: 7, text: "The person has a dog named Biscuit", kind: "fact", evidence: "my dog Biscuit" },
     ]);
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "short", { person: "Thanks a lot for that!", bot: ACK });
@@ -317,7 +317,7 @@ describe("capture calls", () => {
     expect(memory(LEAD.id)).toContain('from chat "long" (noticed) · readers person · The person has a dog named Biscuit');
     expect(memory(LEAD.id)).not.toContain('chat "short"');
 
-    answer = () => JSON.stringify([{ text: "The person plays the cello", kind: "fact", aboutUser: true }]);
+    answer = () => JSON.stringify([{ text: "The person plays the cello", kind: "fact", evidence: "I play the cello", aboutUser: true }]);
     upkeep.noteTurn(LEAD.id, "a", { person: "Thanks a lot for that!", bot: ACK });
     upkeep.noteTurn(LEAD.id, "b", { person: "I play the cello every Sunday morning.", bot: ACK });
     upkeep.flushThread("a");
@@ -331,10 +331,10 @@ describe("capture calls", () => {
     answer = (prompt) => {
       confidential.add("secret");
       return JSON.stringify(prompt.includes("Kestrel, keep it quiet") ? [
-        { from: 1, text: "The person keeps bees", kind: "fact" },
+        { from: 1, text: "The person keeps bees", kind: "fact", evidence: "the person keeps bees on the roof" },
         { from: 2, text: "The merger target is Kestrel", kind: "decision" },
-        { text: "The person has an unsure origin", kind: "fact" },
-      ] : [{ from: 1, text: "The person keeps bees", kind: "fact" }]);
+        { text: "The person has an unsure origin", kind: "fact", evidence: "the person keeps bees on the roof" },
+      ] : [{ from: 1, text: "The person keeps bees", kind: "fact", evidence: "the person keeps bees on the roof" }]);
     };
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "chat", { person: note(1), bot: ACK });
@@ -351,7 +351,7 @@ describe("capture calls", () => {
   });
 
   it("spends no call on a test exchange, so its 'minimal replies' note is never made, and still reads a short fact", async () => {
-    answer = () => JSON.stringify([{ text: "The person prefers replies to be minimal", kind: "preference", aboutUser: true }]);
+    answer = () => JSON.stringify([{ text: "The person prefers replies to be minimal", kind: "preference", evidence: "prefer replies to be minimal", aboutUser: true }]);
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "t1", { person: "reply with just: ok", bot: "ok" });
     upkeep.noteTurn(LEAD.id, "t2", { person: "say ok", bot: "ok" });
@@ -374,7 +374,7 @@ describe("capture calls", () => {
   });
 
   it("holds every thread through a backup and reads them in one call after it", async () => {
-    answer = () => JSON.stringify([{ from: 1, text: "The person likes jazz", kind: "preference" }, { from: 2, text: "The person keeps bees", kind: "fact" }]);
+    answer = () => JSON.stringify([{ from: 1, text: "The person likes jazz", kind: "preference", evidence: "I like jazz" }, { from: 2, text: "The person keeps bees", kind: "fact", evidence: "the person keeps bees on the roof" }]);
     const upkeep = loop();
     upkeep.pause();
     upkeep.noteTurn(LEAD.id, "t1", { person: "I like jazz, mostly Coltrane.", bot: ACK });
@@ -394,7 +394,7 @@ describe("capture calls", () => {
     const held = gate();
     answer = async () => {
       await held.opened;
-      return JSON.stringify([{ text: "The person likes jazz", kind: "preference" }]);
+      return JSON.stringify([{ text: "The person likes jazz", kind: "preference", evidence: "I like jazz" }]);
     };
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "t1", { person: "I like jazz, mostly Coltrane.", bot: ACK });
@@ -440,7 +440,7 @@ describe("capture calls", () => {
       { botId: LEAD.id, threadId: "t3", turnIds: ["turn-3"] },
     ] });
 
-    answer = () => JSON.stringify([{ from: 1, text: "Fact two", kind: "fact" }, { from: 2, text: "Fact three", kind: "fact" }]);
+    answer = () => JSON.stringify([{ from: 1, text: "Note 2 keeps bees", kind: "fact", evidence: "Note 2: the person keeps bees on the roof" }, { from: 2, text: "Note 3 keeps bees", kind: "fact", evidence: "Note 3: the person keeps bees on the roof" }]);
     const second = loop();
     second.start();
     expect(existsSync(pending)).toBe(false);
@@ -448,8 +448,8 @@ describe("capture calls", () => {
     second.flushThread("t3");
     await second.idle();
     expect(captures).toHaveLength(2);
-    expect(memory(LEAD.id)).toContain('from chat "t2" (noticed) · readers person · Fact two');
-    expect(memory(LEAD.id)).toContain('from chat "t3" (noticed) · readers person · Fact three');
+    expect(memory(LEAD.id)).toContain('from chat "t2" (noticed) · readers person · Note 2 keeps bees');
+    expect(memory(LEAD.id)).toContain('from chat "t3" (noticed) · readers person · Note 3 keeps bees');
     second.stop();
     expect(existsSync(pending)).toBe(false);
   });
@@ -459,7 +459,7 @@ describe("capture calls", () => {
     const held = gate();
     answer = async () => {
       await held.opened;
-      return JSON.stringify([{ text: "The person keeps bees", kind: "fact" }]);
+      return JSON.stringify([{ text: "The person keeps bees", kind: "fact", evidence: "the person keeps bees on the roof" }]);
     };
     const upkeep = loop();
     upkeep.noteTurn(LEAD.id, "t1", { person: note(1), bot: ACK, turnId: "turn-1" });
@@ -500,7 +500,7 @@ describe("capture calls", () => {
       setTimeout(() => expiry.abort(new DOMException("timed out", "TimeoutError")), ms);
       return expiry.signal;
     });
-    answer = (_prompt, botId) => (botId === LEAD.id ? new Promise<string>(() => undefined) : JSON.stringify([{ text: "The person keeps bees", kind: "fact" }]));
+    answer = (_prompt, botId) => (botId === LEAD.id ? new Promise<string>(() => undefined) : JSON.stringify([{ text: "The person keeps bees", kind: "fact", evidence: "the person keeps bees on the roof" }]));
     const upkeep = loop();
     const stuck = upkeep.capture({ botId: LEAD.id, threadId: "t1", turns: [{ person: note(1), bot: ACK }] });
     const next = upkeep.capture({ botId: HELPER.id, threadId: "t2", turns: [{ person: note(2), bot: ACK }] });

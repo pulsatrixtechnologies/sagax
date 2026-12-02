@@ -122,7 +122,8 @@ describe("deferred rare agents tools", () => {
       // A person with several Sagax installs has several computers, and the bot has
       // to be told the rule where the tool is, not in a magic phrase. Measured at
       // 35,974 B with the sentence cut to one clause and the property to one line.
-      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_000 },
+      // 2026-12-01 (#6066): +28 B so memory_update says supersede, not append.
+      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_028 },
       { name: "everything", env: EVERYTHING, maxTools: 66, maxBytes: 66_000 },
     ];
     for (const budget of budgets) {

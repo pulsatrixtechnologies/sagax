@@ -124,7 +124,15 @@ const MANAGE_API: Record<string, unknown> = {
       ? { state: "error", deviceFlow, code: githubStore, error: "Your saved GitHub account is kept, but this server cannot read its key right now." }
       : { state: "none", deviceFlow }, servers: [
     { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "connected" },
-  ], sandbox: true },
+  ], sandbox: true,
+    // #5795 (D-20261130-005): their own tailnet, on this same screen. &tailnet=off:
+    // their node is not up; &tailnet=waiting: a Tailscale admin still has to approve
+    // the device; &tailnet=none: an older server, which never answers that row.
+    ...(params.get("tailnet") === "none" ? {} : { tailnet: params.get("tailnet") === "off"
+      ? { phase: "disconnected", device: null, hint: null, error: null, proxied: false }
+      : params.get("tailnet") === "waiting"
+        ? { phase: "starting", device: { name: "study-nas", addresses: [] }, hint: "9f2a", error: "waiting", proxied: false }
+        : { phase: "connected", device: { name: "study-nas", addresses: ["100.64.12.9"] }, hint: "9f2a", error: null, proxied: true } }) },
   "/api/mcp/servers": { servers: [
     { name: "twilio-docs", type: "http", url: "https://mcp.twilio.com/docs", enabled: true, source: "twilio", headerKeys: [], auth: "none" },
     { name: "github", type: "http", url: "https://api.githubcopilot.com/mcp/", enabled: true, headerKeys: ["Authorization"], auth: "none" },
@@ -527,6 +535,19 @@ if (["manage", "org-settings", "settings-subpage"].includes(params.get("view") ?
       const started = { userCode: params.get("code") ?? "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: Date.now() + 15 * 60_000 };
       MANAGE_API["/api/me/connections"] = { ...(MANAGE_API["/api/me/connections"] as object), github: { state: "pending", deviceFlow: true, ...started } };
       return json(started);
+    }
+    // #5795 (D-20261130-005): their own tailnet joins or leaves. The auth key
+    // they type goes in and never comes back: at most its last characters.
+    if (url.pathname === "/api/me/tailnet" && (method === "POST" || method === "DELETE")) {
+      let typed = "";
+      try {
+        typed = String((JSON.parse(String(init?.body ?? "{}")) as { authKey?: string }).authKey ?? "");
+      } catch { /* not json: the seed hint stands */ }
+      const tailnet = method === "POST"
+        ? { phase: "connected", device: { name: "study-nas", addresses: ["100.64.12.9"] }, hint: typed.slice(-4) || "9f2a", error: null, proxied: true }
+        : { phase: "disconnected", device: null, hint: "9f2a", error: null, proxied: false };
+      MANAGE_API["/api/me/connections"] = { ...(MANAGE_API["/api/me/connections"] as object), tailnet };
+      return json({ tailnet });
     }
     if (url.pathname === "/api/me/tailscale" && method === "GET") return json(galleryTailscale);
     if (url.pathname === "/api/me/tailscale" && method === "DELETE") {

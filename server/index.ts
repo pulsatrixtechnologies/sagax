@@ -1204,6 +1204,7 @@ import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/cap
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
 import { PersonConnections, PersonConnectionsError, principalDir, type PersonalMcpServer } from "./people/person-connections.ts";
+import { PersonTailnet, personalUrlUsesTailnet } from "./people/person-tailnet.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -6471,6 +6472,10 @@ bindLeafHost({
   get personalServerListing() { return personalServerListing; },
   get personalHostChecks() { return personalHostChecks; },
   get personalHostRefusalCached() { return personalHostRefusalCached; },
+  // #5795: one person's tailnet node, read only about that person
+  get personTailnet() { return personTailnet; },
+  get personalTailnetConnected() { return (principalId: string) => personTailnet.connected(principalId); },
+  get personalTailnetProxy() { return (principalId: string, url: string) => personalUrlUsesTailnet(url, personTailnet.proxyFor(principalId)); },
   get personalStdioIntegration() { return personalStdioIntegration; },
   get mountPersonalMcp() { return mountPersonalMcp; },
   get mountPluginMcp() { return mountPluginMcp; },
@@ -12208,6 +12213,14 @@ function vaultKeySource(): VaultKeySource {
   return mcpOAuthKey;
 }
 const personConnections = new PersonConnections(DATA_DIR, vaultKeySource);
+// #5795 (D-20261130-005): each person's own Tailscale tailnet, joined by a
+// node that runs for them alone, so their bots reach the MCP servers living
+// on it. Never one node for the whole server: another person's bots cannot
+// see this tailnet. Their key stays sealed in their own folder.
+const personTailnet = new PersonTailnet(DATA_DIR, {
+  keySource: vaultKeySource,
+  onNodeFailure: (principalId, reason) => console.warn(`[tailnet] ${principalId}: ${reason}`),
+});
 const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // The credential vault (server/vault/credential-vault.ts): each person's logins,
 // API keys and notes, encrypted with a key derived from the same vault key
@@ -13416,6 +13429,12 @@ ROUTES.push(createPersonConnectionRoutes({
   organization: () => IDENTITY.kind === "perspicax",
   ownIntegrationsRefusal,
   sandboxConfigured: () => Boolean(userSandbox),
+  // #5795 (D-20261130-005): their tailnet, their node, for their bots only.
+  tailnet: {
+    status: (principalId) => personTailnet.status(principalId),
+    connect: (principalId, input) => personTailnet.connect(principalId, input),
+    disconnect: (principalId) => personTailnet.disconnect(principalId),
+  },
   github: {
     status: (principalId) => {
       const { connection, unreadable } = readPersonGithub(principalId);

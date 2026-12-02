@@ -226,6 +226,48 @@ describe("personalMcpHostRefusal", () => {
     expect(await personalMcpHostRefusal("https://api.githubcopilot.com/mcp/", { lookup: async () => [{ address: "140.82.112.21", family: 4 }] })).toBeNull();
     expect(await personalMcpHostRefusal("http://127.0.0.1:9/mcp", { allowPrivate: true })).toBeNull();
   });
+
+  // #5795 (D-20261130-005): a host on a person's own tailnet, which this
+  // server reaches only through that person's node.
+  it("accepts a tailnet host only for the person whose node is on it", async () => {
+    const { parsePersonalMcpInput, personalMcpHostRefusal, PersonConnectionsError } = await import("./person-connections.ts");
+    const tailnetUrls = [
+      "http://study-nas.tail12345.ts.net:8301/mcp",
+      "https://study-nas.tail12345.ts.net/mcp",
+      "http://100.64.9.9:8301/mcp",
+      "https://[fd7a:115c:a1e0::5]:8443/mcp",
+    ];
+    // MagicDNS belongs to the tailnet, and so do the 100.64/10 addresses: this
+    // server's resolver is never asked, node or no node, so a public answer for
+    // a tailnet name cannot sneak in and a name that means nothing here cannot
+    // be called unresolvable.
+    const neverResolve = async () => { throw new Error("this server must not resolve a tailnet name"); };
+    for (const url of tailnetUrls) {
+      // Without their node: refused, and never with the old words.
+      const without = await personalMcpHostRefusal(url, { lookup: neverResolve });
+      expect(without).toMatch(/tailnet/i);
+      expect(without).not.toMatch(/resolved|private/i);
+      // With their node: reached through it, plain http included.
+      expect(await personalMcpHostRefusal(url, { tailnetConnected: true, lookup: neverResolve })).toBeNull();
+    }
+    // Every other private range keeps its old answer, node or no node.
+    expect(await personalMcpHostRefusal("http://10.0.0.5:8080/mcp", { tailnetConnected: true })).toBeTruthy();
+    expect(await personalMcpHostRefusal("https://internal.example/mcp", { tailnetConnected: true, lookup: async () => [{ address: "10.0.0.5", family: 4 }] })).toBeTruthy();
+    // The form the same rule guards: an http tailnet address is saved once
+    // their node is up, and says what to do while it is not.
+    expect(parsePersonalMcpInput({ name: "plex", url: "http://study-nas.tail12345.ts.net:8301/mcp" }, 1, false, true).server)
+      .toMatchObject({ kind: "remote", type: "http", url: "http://study-nas.tail12345.ts.net:8301/mcp" });
+    let whileOff: unknown;
+    try {
+      parsePersonalMcpInput({ name: "plex", url: "http://study-nas.tail12345.ts.net:8301/mcp" }, 1);
+    } catch (error) {
+      whileOff = error;
+    }
+    expect(whileOff).toBeInstanceOf(PersonConnectionsError);
+    expect((whileOff as PersonConnectionsError).message).toMatch(/connect your tailnet/i);
+    // Nothing loosens for an address that is not on a tailnet.
+    expect(() => parsePersonalMcpInput({ name: "x", url: "http://mcp.example.com/mcp" }, 1, false, true)).toThrow(/https/);
+  });
 });
 
 // 2026-10-28: add_mcp_server on an organization server adds to the person's

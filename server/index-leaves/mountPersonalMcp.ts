@@ -53,8 +53,10 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     if (server.kind !== "remote") continue;
     let headers = check.headers;
     // Checked again at each mount (cached): a name that now resolves to a
-    // private address is not handed to the engine on this host.
-    if (await host.personalHostRefusalCached(server.url)) continue;
+    // private address is not handed to the engine on this host. A tailnet
+    // address answers for this person alone (#5795): their own node, never
+    // another's, so their id travels with the check.
+    if (await host.personalHostRefusalCached(server.url, principalId)) continue;
     if (server.auth === "oauth") {
       const manager = host.personOAuth(principalId);
       const spec = { [name]: host.personalRemoteSpec(server) };
@@ -63,7 +65,12 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       if (!("url" in signed) || !Object.keys(signed.headers).length) continue;
       headers = signed.headers;
     }
-    integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers } };
+    // #5795: an address on this person's own tailnet is dialled through the
+    // node that runs for them (server/people/person-tailnet.ts). The mount
+    // carries their proxy and nothing else changes route; another person's
+    // mount of the same address carries none and stays refused upstream.
+    const tailnetProxy = typeof host.personalTailnetProxy === "function" ? host.personalTailnetProxy(principalId, server.url) : undefined;
+    integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers, ...(tailnetProxy ? { tailnetProxy } : {}) } };
   }
   if (pending.length && host.stdioRelay) {
     // #5976: one shared deadline only (personal + plugin). No extra grace

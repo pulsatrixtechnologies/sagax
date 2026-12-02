@@ -19,7 +19,8 @@ import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { readableError, retryTransient } from "@/lib/plain-error";
 import {
-  addPersonalServer, connectGithubToken, disconnectGithub, GITHUB_MCP_URL, githubUnreadable, importPersonalServers, loadMyConnections, parseArgsLine,
+  addPersonalServer, connectGithubToken, connectPersonalTailnet, disconnectGithub, disconnectPersonalTailnet, GITHUB_MCP_URL, githubUnreadable,
+  importPersonalServers, loadMyConnections, parseArgsLine,
   parseEnvLines, startGithubDevice, suggestServerName, updatePersonalServer,
   type MyConnections, type NewPersonalServer, type PersonalServer,
 } from "@/lib/my-connections";
@@ -320,6 +321,83 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
         <button type="button" className="ui-button" onClick={onCancel}>{t("myConnections.add.cancel")}</button>
       </div>
     </form>
+  );
+}
+
+/** #5795 (JC, D-20261130-005): the person's own Tailscale tailnet, on the
+ * same surface as their own servers, never a banner of its own. Their auth
+ * key goes in; a node then runs for them alone, and only their personal MCP
+ * servers aimed at that tailnet are reached through it. Another person's bots
+ * never see this tailnet, and no answer here ever carries the key: at most the
+ * last characters of it, and a failure in one plain reason (Tailscale's own
+ * words hold the key, so they are never shown). */
+export function MyTailnetConnection({ data, onChanged }: { data: MyConnections; onChanged: () => Promise<void> }) {
+  const tailnet = data.tailnet;
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!tailnet) return null;
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      setKey("");
+      setOpen(false);
+      await onChanged();
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const mayStart = tailnet.phase === "disconnected" || tailnet.phase === "error";
+  return (
+    <div className="mb-3 flex flex-col gap-2 rounded-2xl border border-hairline/60 bg-card p-4" data-tailnet-phase={tailnet.phase} data-tailnet-proxied={tailnet.proxied ? "yes" : "no"}>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] font-medium text-ink">{t("myConnections.tailnet.title")}</span>
+        {tailnet.phase === "connected" && (
+          <button type="button" className="ui-button" disabled={busy} data-tailnet-disconnect onClick={() => void run(disconnectPersonalTailnet)}>{t("myConnections.tailnet.disconnect")}</button>
+        )}
+        {mayStart && !open && (
+          <button type="button" className="ui-button ui-button-primary" disabled={busy} data-tailnet-connect onClick={() => setOpen(true)}>
+            {tailnet.hint ? t("myConnections.tailnet.retry") : t("myConnections.tailnet.connect")}
+          </button>
+        )}
+      </div>
+      <p className="text-[12px] leading-relaxed text-ink-secondary">{t("myConnections.tailnet.hint")}</p>
+      {tailnet.phase === "connected" && tailnet.device && (
+        <p className="text-[12.5px] leading-relaxed text-ink" data-tailnet-device>
+          {t("myConnections.tailnet.connectedAs", { name: tailnet.device.name })}
+          {tailnet.device.addresses.length > 0 && <> {" · "}{t("myConnections.tailnet.addresses", { addresses: tailnet.device.addresses.join(", ") })}</>}
+        </p>
+      )}
+      {tailnet.phase === "starting" && (
+        <p role="status" className="text-[12px] leading-relaxed text-ink-secondary" data-tailnet-waiting>
+          {t("myConnections.tailnet.starting")}
+          {tailnet.error && <> {" "}{t("myConnections.tailnet.awaitingAdmin")}</>}
+        </p>
+      )}
+      {/* the row always says where things stand: a reason when there is one,
+          plain "not connected" while their node simply is not up */}
+      {mayStart && !tailnet.error && (
+        <p className="text-[12px] leading-relaxed text-ink-secondary" data-tailnet-state>{t("myConnections.tailnet.notConnected")}</p>
+      )}
+      {tailnet.phase === "error" && tailnet.error && <p role="alert" className="text-[12px] leading-relaxed text-danger" data-tailnet-error>{tailnet.error}</p>}
+      {mayStart && tailnet.hint && <p className="text-[12px] text-ink-secondary" data-tailnet-saved>{t("myConnections.tailnet.keySaved", { hint: tailnet.hint })}</p>}
+      {open && (
+        <form className="flex flex-col gap-2" data-tailnet-form onSubmit={(event) => { event.preventDefault(); void run(() => connectPersonalTailnet(key.trim())); }}>
+          <input type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} placeholder={t("myConnections.tailnet.keyPlaceholder")} aria-label={t("myConnections.tailnet.keyLabel")} className={inputClass} />
+          <p className="text-[12px] leading-relaxed text-ink-secondary">{t("myConnections.tailnet.keyHint")}</p>
+          <div className="flex gap-2">
+            <button type="submit" className="ui-button ui-button-primary" disabled={busy || !key.trim()}>{t("myConnections.tailnet.connect")}</button>
+            <button type="button" className="ui-button" disabled={busy} onClick={() => { setOpen(false); setKey(""); }}>{t("myConnections.add.cancel")}</button>
+          </div>
+        </form>
+      )}
+      {error && <p role="alert" className="text-[12px] text-danger" data-tailnet-refused>{error}</p>}
+    </div>
   );
 }
 

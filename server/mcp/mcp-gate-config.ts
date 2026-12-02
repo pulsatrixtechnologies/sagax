@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { MCP_SERVER_NAME, parseToolScope, type ToolScope } from "../../shared/tool-scope.ts";
 import { agentsSearchedFromEnv } from "../../shared/searched-tool-call.ts";
+import { tailnetHostOf } from "../../shared/person-tailnet.ts";
 
 import { DATA_DIR } from "../config.ts";
 import { DEFAULT_RESULT_BUDGET, QUERY_TOOL_NAME } from "./mcp-trim.ts";
@@ -162,9 +163,36 @@ const LOOPBACK = ["localhost", "127.0.0.1", "::1", "[::1]"];
  * reach the child, since a gate or an engine may hand it this process's
  * environment; the proxy then sends that request to HTTP_PROXY itself
  * (plainHttpProxyFetch in mcp-http.ts), loopback and NO_PROXY excepted. */
-function networkEnv(source: NodeJS.ProcessEnv | Record<string, string | undefined>, url: string): Record<string, string> {
+/** #5795: the proxy of the person's own tailnet node, for this mount, or
+ * undefined. It is read from the mount Sagax built for that person, and it is
+ * used for one thing only: a destination that is on a tailnet. So a mount
+ * that carries it for a public or a LAN address is ignored, and no server of
+ * anyone else is ever sent through it. */
+export function tailnetProxyFor(server: unknown, url: string): string | undefined {
+  const value = (server as { tailnetProxy?: unknown } | null)?.tailnetProxy;
+  if (typeof value !== "string" || !value) return undefined;
+  if (!tailnetHostOf(url)) return undefined;
+  try {
+    const proxy = new URL(value);
+    if (proxy.protocol !== "http:" && proxy.protocol !== "https:") return undefined;
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function networkEnv(source: NodeJS.ProcessEnv | Record<string, string | undefined>, url: string, tailnetProxy?: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of NETWORK_ENV) if (source[name]) env[name] = source[name];
+  if (tailnetProxy) {
+    // This one server lives on that person's tailnet: everything it dials is
+    // on the tailnet, so their node answers for it, and their node alone.
+    // Nothing else the person runs changes route.
+    env.HTTP_PROXY = env.http_proxy = tailnetProxy;
+    env.HTTPS_PROXY = env.https_proxy = tailnetProxy;
+    const bypass = LOOPBACK.join(",");
+    env.NO_PROXY = env.no_proxy = bypass;
+  }
   if (new URL(url).protocol !== "https:") {
     if (source.NODE_USE_ENV_PROXY || PROXY_ENV.some((name) => env[name])) env.NODE_USE_ENV_PROXY = "0";
   } else if (PROXY_ENV.some((name) => env[name])) {
@@ -223,7 +251,7 @@ export function mcpStdioServer(server: unknown, options: StdioServerOptions = {}
     args: [SPAWNED_PROXIES.mcpRemote, ...(options.configEnvName ? ["--config-env", options.configEnvName] : [])],
     env: {
       ...options.nodeEnv,
-      ...networkEnv(options.sourceEnv ?? process.env, remote.url),
+      ...networkEnv(options.sourceEnv ?? process.env, remote.url, tailnetProxyFor(spec, remote.url)),
       ...(options.configEnvName ? { [options.configEnvName]: JSON.stringify(settings) } : settings),
     },
   };
@@ -296,8 +324,14 @@ export function gateServer(input: {
   const withhold = name !== "agents"
     ? [...new Set((input.withhold ?? []).filter((tool) => typeof tool === "string" && tool.length > 0 && !tool.includes("__")))].sort()
     : [];
-  if (budget <= 0 && !scoped && !aliased && !approval && !search && !withhold.length && !schemaProfile) return null;
-  if (!scoped && !aliased && !approval && !search && !withhold.length && input.gateRemote !== true && remoteMcpSpec(server)) return null;
+  // #5795: a server on the person's tailnet always rides the remote proxy,
+  // the way a searched or approval-gated one does. Only that proxy's own
+  // environment carries their node's address, so an engine that would dial
+  // the URL itself cannot miss it.
+  const remote = remoteMcpSpec(server);
+  const viaTailnet = remote !== undefined && tailnetProxyFor(server, remote.url) !== undefined;
+  if (!viaTailnet && budget <= 0 && !scoped && !aliased && !approval && !search && !withhold.length && !schemaProfile) return null;
+  if (!viaTailnet && !scoped && !aliased && !approval && !search && !withhold.length && input.gateRemote !== true && remote) return null;
   // The directory is the remote proxy's; it sits inside the gate, which
   // knows to look through call_tool at the tool underneath.
   // The gate's own search replaces the remote proxy's directory.

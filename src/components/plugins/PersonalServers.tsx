@@ -16,7 +16,7 @@ import {
   addPersonalServer, disconnectPersonalServer, removePersonalServer, setPersonalServerEnabled, startPersonalServerSignIn, suggestServerName,
   type MyConnections, type PersonalServer,
 } from "@/lib/my-connections";
-import { PersonalImportForm, PersonalServerForm, stateLabel, useMyConnections } from "../settings/MyConnectionsSettings";
+import { MyTailnetConnection, PersonalImportForm, PersonalServerForm, stateLabel, useMyConnections } from "../settings/MyConnectionsSettings";
 import { CardTrail, ITEM_ROW_ATTR, ItemTrailer } from "./ItemTrailer";
 import { statusState } from "./StateIcon";
 import type { EntryActions } from "./InstalledView";
@@ -118,6 +118,9 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
   const forms = active ? (
     <>
       {(error ?? loadError) && <p role="alert" className="mb-3 text-[12px] text-danger">{error ?? loadError}</p>}
+      {/* #5795 (D-20261130-005): their own tailnet, above the servers it
+          serves: one row on this screen, never a banner elsewhere. */}
+      {data && <MyTailnetConnection data={data} onChanged={refresh} />}
       {form?.kind === "import" && <PersonalImportForm onDone={done} onCancel={() => setForm(null)} />}
       {data && form?.kind === "add" && <PersonalServerForm data={data} onDone={done} onCancel={() => setForm(null)} />}
       {data && editing && <PersonalServerForm key={editing.name} data={data} editing={editing} onDone={done} onCancel={() => setForm(null)} />}

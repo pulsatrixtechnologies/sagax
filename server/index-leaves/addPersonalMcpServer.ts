@@ -9,9 +9,12 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
   const host = getHost();
   const { PersonConnectionsError } = host;
 
-  const { name, server } = parsePersonalMcpInput(body, Date.now(), personalMcpPrivateAllowed());
+  // #5795: this person's tailnet node, if they connected one, is what makes a
+  // tailnet address usable. Nobody else's, and nothing else about the address.
+  const tailnetConnected = typeof host.personalTailnetConnected === "function" && host.personalTailnetConnected(principalId);
+  const { name, server } = parsePersonalMcpInput(body, Date.now(), personalMcpPrivateAllowed(), tailnetConnected);
   if (server.kind === "remote") {
-    const hostRefusal = await personalMcpHostRefusal(server.url, { allowPrivate: personalMcpPrivateAllowed() });
+    const hostRefusal = await personalMcpHostRefusal(server.url, { allowPrivate: personalMcpPrivateAllowed(), tailnetConnected });
     if (hostRefusal) throw new PersonConnectionsError(hostRefusal, "private_address");
   }
   // one rule for every server (shared/mcp-reserved-names.ts)

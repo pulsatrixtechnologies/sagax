@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { permissionRefusal } from "../../shared/permissions.ts";
+import { emptyPersonTailnetView, tailnetCredentialHint } from "../../shared/person-tailnet.ts";
 import { engineIntegrationCommand, enginePluginCommandRefusal, PLUGIN_ACT_COMMAND } from "./person-integrations.ts";
 import { handleDesktopBridgeMcp } from "../desktop/desktop-bridge-tools.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -56,6 +57,16 @@ function connectionRoutes(denied: Set<string>, calls: string[]): RouteHandler {
     organization: () => true,
     ownIntegrationsRefusal: refusalFor(denied),
     sandboxConfigured: () => true,
+    // #5795 (D-20261130-005): their own tailnet row. The key goes in, never
+    // back out: only its last characters come through.
+    tailnet: {
+      status: () => emptyPersonTailnetView(),
+      connect: async (principalId, input) => {
+        calls.push(`tailnet:connect:${principalId}:${tailnetCredentialHint(input.authKey)}`);
+        return { phase: "connected", device: { name: "sagax-box", addresses: ["100.64.9.9"] }, hint: tailnetCredentialHint(input.authKey), error: null, proxied: true };
+      },
+      disconnect: async (principalId) => { calls.push(`tailnet:disconnect:${principalId}`); return emptyPersonTailnetView(); },
+    },
     github: {
       status: () => ({ state: "none", deviceFlow: true }),
       startDevice: async () => { calls.push("device"); return { userCode: "X" }; },
@@ -121,6 +132,35 @@ describe("Mes connexions and apps.ownIntegrations", () => {
     expect((await send(base, "DELETE", "/api/me/mcp/servers/notes")).status).toBe(200);
     expect((await send(base, "DELETE", "/api/me/github")).status).toBe(200);
     expect(calls).toEqual(["device", "token", "add:gh", "toggle", "remove", "disconnect"]);
+  });
+
+  // #5795 (D-20261130-005): a person's bots must reach the MCP servers on
+  // their own tailnet. The join is theirs, shown once on their own screen.
+  it("their tailnet: connect, read, leave, and the auth key never comes back", async () => {
+    const calls: string[] = [];
+    const base = await serve([connectionRoutes(new Set(), calls)], member("pr_bob"));
+    const listed = await send(base, "GET", "/api/me/connections");
+    expect(listed.status).toBe(200);
+    expect(listed.body.tailnet).toMatchObject({ phase: "disconnected", proxied: false });
+    const joined = await send(base, "POST", "/api/me/tailnet", { authKey: "tskey-auth-SECRETd7f2" });
+    expect(joined.status).toBe(200);
+    expect(joined.body.tailnet).toMatchObject({ phase: "connected", proxied: true, hint: "d7f2", device: { addresses: ["100.64.9.9"] } });
+    expect(JSON.stringify(joined.body)).not.toContain("SECRETd7f2");
+    expect((await send(base, "GET", "/api/me/tailnet")).body.tailnet).toMatchObject({ phase: "disconnected" });
+    expect((await send(base, "DELETE", "/api/me/tailnet")).body.tailnet).toMatchObject({ phase: "disconnected" });
+    // always the session's person, never an id from the body
+    expect(calls.filter((call) => call.startsWith("tailnet:connect"))).toEqual(["tailnet:connect:pr_bob:d7f2"]);
+    expect((await send(base, "POST", "/api/me/tailnet", { key: "tskey-auth-XXXX" })).status).toBe(400);
+    expect((await send(base, "PUT", "/api/me/tailnet", {})).status).toBe(405);
+  });
+
+  it("without the permission: their tailnet join is refused like any other change", async () => {
+    const calls: string[] = [];
+    const base = await serve([connectionRoutes(new Set(["pr_rita"]), calls)], member("pr_rita"));
+    const refused = await send(base, "POST", "/api/me/tailnet", { authKey: "tskey-auth-SECRETd7f2" });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toEqual({ ...REFUSAL });
+    expect(calls).toEqual([]);
   });
 
   it("Paste config and edit under Me: the person's own servers, no admin", async () => {

@@ -20,6 +20,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { capabilityPluginStateSchema, capabilityPluginValuesSchema, type CapabilityPluginState, type CapabilityPluginValues } from "../capabilities/capability-plugin-state.ts";
 import { isPublicDomainAddress } from "../custom-domain.ts";
+import { isTailnetHost, personTailnetRefusal, TAILNET_CONNECT_FIRST } from "../../shared/person-tailnet.ts";
 import { isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 
@@ -151,11 +152,16 @@ export function personalMcpPrivateAllowed(env: NodeJS.ProcessEnv = process.env):
  * (a private, loopback, link-local or reserved destination), or null. */
 export async function personalMcpHostRefusal(
   url: string,
-  options: { allowPrivate?: boolean; lookup?: (hostname: string) => Promise<LookupAddress[]> } = {},
+  options: { allowPrivate?: boolean; lookup?: (hostname: string) => Promise<LookupAddress[]>; tailnetConnected?: boolean } = {},
 ): Promise<string | null> {
   if (options.allowPrivate) return null;
   let hostname: string;
   try { hostname = new URL(url).hostname.replace(/^\[|\]$/g, ""); } catch { return "That address is not valid."; }
+  // #5795: a tailnet host is never answered by this server's resolver, and it
+  // is not "private to the server's network" either. It is reachable exactly
+  // for the person whose own node joined that tailnet (server/people/
+  // person-tailnet.ts), so the answer is their node, and no one else's.
+  if (isTailnetHost(hostname)) return personTailnetRefusal(url, options.tailnetConnected === true);
   let addresses: string[];
   if (isIP(hostname)) addresses = [hostname];
   else {
@@ -171,14 +177,20 @@ export async function personalMcpHostRefusal(
   return null;
 }
 
-function urlError(value: string, allowPrivate = false): string | null {
+function urlError(value: string, allowPrivate = false, tailnetConnected = false): string | null {
   let parsed: URL;
   try {
     parsed = new URL(value);
   } catch {
     return "Use a full address, like https://example.com/mcp.";
   }
-  if (parsed.protocol !== "https:" && !(allowPrivate && parsed.protocol === "http:")) return "A personal MCP server must use https://.";
+  // #5795: a server on the person's own tailnet may be plain http://, because
+  // WireGuard already encrypts it. Anywhere else https stays required.
+  const onOwnTailnet = isTailnetHost(parsed.hostname.replace(/^\[|\]$/g, "")) && parsed.protocol === "http:";
+  if (onOwnTailnet && !allowPrivate && !tailnetConnected) return TAILNET_CONNECT_FIRST;
+  if (parsed.protocol !== "https:" && !(allowPrivate && parsed.protocol === "http:") && !(tailnetConnected && onOwnTailnet)) {
+    return "A personal MCP server must use https://.";
+  }
   if (parsed.username || parsed.password) return "Put credentials in the token, not in the address.";
   return null;
 }
@@ -240,15 +252,18 @@ export function personalMcpInputFromAgent(body: unknown): PersonalMcpInput | str
   return "Send a remote url or a local command, not both.";
 }
 
-/** Validate one new personal server, or say why not. */
-export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPrivate = false): { name: string; server: PersonalMcpServer } {
+/** Validate one new personal server, or say why not.
+ * `tailnetConnected`: this person's own tailnet node is up (#5795), so an
+ * address on their tailnet may be plain http and is not judged by this
+ * server's resolver. It changes nothing for any other address. */
+export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPrivate = false, tailnetConnected = false): { name: string; server: PersonalMcpServer } {
   const parsed = personalMcpInputSchema.safeParse(input);
   if (!parsed.success) throw new PersonConnectionsError("Send { name, url, auth } for a remote server or { name, command, args } for a command.", "invalid_server");
   const value = parsed.data;
   const nameError = mcpServerNameError(value.name);
   if (nameError) throw new PersonConnectionsError(nameError, "invalid_name");
   if ("url" in value) {
-    const bad = urlError(value.url, allowPrivate);
+    const bad = urlError(value.url, allowPrivate, tailnetConnected);
     if (bad) throw new PersonConnectionsError(bad, "invalid_url");
     const auth = value.auth ?? (value.token ? "token" : "none");
     const headerName = value.headerName || undefined;

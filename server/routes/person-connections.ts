@@ -15,6 +15,13 @@
 //   DELETE /api/me/mcp/servers/:name
 //   POST   /api/me/mcp/servers/:name/oauth/start      { authorizationUrl, redirectUri }
 //   POST   /api/me/mcp/servers/:name/oauth/disconnect
+//   GET    /api/me/tailnet    { tailnet: { phase, device, hint, error, proxied } }
+//   POST   /api/me/tailnet  { authKey, hostname? }    join this person's tailnet (#5795)
+//   DELETE /api/me/tailnet                            leave it and forget the key
+//
+// The tailnet row is the person's own node: their key, their node, their MCP
+// servers only. An answer never carries the key (a hint of its last
+// characters), and a failure is one plain reason, never Tailscale's line.
 //
 // A person without the Sagax permission `apps.ownIntegrations` gets that
 // 403 on every change, except signing in again to a server they already
@@ -31,6 +38,7 @@ import { personalMcpInputFromAgent } from "../people/person-connections.ts";
 import { setCapabilityDeprecationHeaders } from "../capabilities/capability-route-deprecation.ts";
 import type { GithubStatus } from "../github/github-connect.ts";
 import type { PersonalMcpListing } from "../people/person-connections.ts";
+import type { PersonTailnetView } from "../../shared/person-tailnet.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -46,6 +54,13 @@ export interface PersonConnectionRouteDeps {
    * Absent: never refused. */
   ownIntegrationsRefusal?: (auth: RequestAuth) => Record<string, unknown> | null;
   sandboxConfigured: () => boolean;
+  /** #5795 (D-20261130-005): this person's own tailnet, as their node answers
+   * (server/people/person-tailnet.ts). Only ever about them. */
+  tailnet: {
+    status: (principalId: string) => PersonTailnetView;
+    connect: (principalId: string, input: { authKey: string; hostname?: string }) => Promise<PersonTailnetView>;
+    disconnect: (principalId: string) => Promise<PersonTailnetView>;
+  };
   github: {
     /** May probe GitHub /user so a dead token is never listed as Connected. */
     status: (principalId: string) => GithubStatus | Promise<GithubStatus>;
@@ -86,7 +101,7 @@ export function createPersonConnectionRoutes(deps: PersonConnectionRouteDeps): R
     if (path === "/api/me/github/credentials") return PASS;
     // Lot 5: /api/me/capabilities is the canonical person store route;
     // /api/me/connections and the mcp/github fragments stay as aliases.
-    const mine = path === "/api/me/capabilities" || path === "/api/me/connections" || path === "/api/me/github" || path.startsWith("/api/me/github/") || path === "/api/me/mcp/servers" || path.startsWith("/api/me/mcp/servers/");
+    const mine = path === "/api/me/capabilities" || path === "/api/me/connections" || path === "/api/me/github" || path.startsWith("/api/me/github/") || path === "/api/me/mcp/servers" || path.startsWith("/api/me/mcp/servers/") || path === "/api/me/tailnet";
     if (!mine) return PASS;
     res.setHeader("cache-control", "private, no-store");
     if (path !== "/api/me/capabilities") setCapabilityDeprecationHeaders(res, "/api/me/capabilities");
@@ -101,7 +116,14 @@ export function createPersonConnectionRoutes(deps: PersonConnectionRouteDeps): R
     try {
       if (path === "/api/me/connections" || path === "/api/me/capabilities") {
         if (method !== "GET") return json(res, 405, { error: "GET only" });
-        return json(res, 200, { github: await deps.github.status(principalId), servers: await deps.servers.list(principalId), sandbox: deps.sandboxConfigured() });
+        return json(res, 200, {
+          github: await deps.github.status(principalId),
+          servers: await deps.servers.list(principalId),
+          sandbox: deps.sandboxConfigured(),
+          // #5795: the same screen shows their tailnet row; no other surface
+          // (no banner, no second panel).
+          tailnet: deps.tailnet.status(principalId),
+        });
       }
       // Everything below changes the person's connections. Signing in again
       // to a server they already have keeps it working.
@@ -153,6 +175,16 @@ export function createPersonConnectionRoutes(deps: PersonConnectionRouteDeps): R
           added.push(entry.name);
         }
         return json(res, 201, { servers: await deps.servers.list(principalId), added });
+      }
+      // #5795: the person's own tailnet. The key goes in, never out.
+      if (path === "/api/me/tailnet") {
+        if (method === "GET") return json(res, 200, { tailnet: deps.tailnet.status(principalId) });
+        if (method === "DELETE") return json(res, 200, { tailnet: await deps.tailnet.disconnect(principalId) });
+        if (method !== "POST") return json(res, 405, { error: "GET, POST or DELETE" });
+        const body = await jsonBody() as { authKey?: unknown; hostname?: unknown } | null;
+        if (typeof body?.authKey !== "string" || !body.authKey.trim()) return json(res, 400, { error: "send { authKey }", code: "invalid_key" });
+        const hostname = typeof body.hostname === "string" && body.hostname.trim() ? body.hostname.trim() : undefined;
+        return json(res, 200, { tailnet: await deps.tailnet.connect(principalId, { authKey: body.authKey, ...(hostname ? { hostname } : {}) }) });
       }
       const match = SERVER_ROUTE.exec(path);
       if (!match) return json(res, 404, { error: "not found" });

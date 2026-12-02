@@ -317,3 +317,82 @@ describe("Connect Apps > Me: Recommended for you first, from the catalog", () =>
     expect(openExternalLink).toHaveBeenCalledTimes(1);
   });
 });
+
+// #5795 (D-20261130-005): the person's own Tailscale tailnet, shown once,
+// on this same screen (no banner elsewhere), with their key never coming back.
+describe("Plugins > Me: their own tailnet (#5795)", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const CONNECTED = { phase: "connected", device: { name: "study-nas", addresses: ["100.64.9.9"] }, hint: "d7f2", error: null, proxied: true };
+  const OFF = { phase: "disconnected", device: null, hint: null, error: null, proxied: false };
+
+  const typeKey = (element: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  beforeEach(() => {
+    setLocale("en");
+    try { window.localStorage.clear(); } catch { /* none */ }
+    vi.mocked(api).mockClear();
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    API["/api/me/connections"] = MINE;
+    act(() => root.unmount());
+    host.remove();
+    setLocale("en");
+  });
+
+  const openMe = async () => {
+    await act(async () => { root.render(createElement(PluginsPanel)); });
+    await settle();
+    const yours = document.querySelector<HTMLButtonElement>('[data-plugins-view="installed"]');
+    if (yours) await act(async () => { yours.click(); });
+    await settle();
+    expect(document.querySelector("[data-personal-server=\"notes\"]")).not.toBeNull();
+  };
+
+  it.each(["en", "fr"])("a connected tailnet reads as their own node, in %s, and never shows a key", async (lang) => {
+    await loadLocale(lang);
+    API["/api/me/connections"] = { ...MINE, tailnet: CONNECTED } as never;
+    await openMe();
+    const row = document.querySelector("[data-tailnet-phase]");
+    expect(row).not.toBeNull();
+    expect(row?.getAttribute("data-tailnet-phase")).toBe("connected");
+    expect(row?.getAttribute("data-tailnet-proxied")).toBe("yes");
+    expect(row?.textContent).toMatch(lang === "fr" ? /Connecté comme study-nas/ : /Connected as study-nas/);
+    expect(row?.textContent).toContain("100.64.9.9");
+    expect(document.querySelector("[data-tailnet-disconnect]")).not.toBeNull();
+    // nothing else on the screen announces a tailnet: the row is the one place
+    expect(host.textContent?.match(/Tailscale/gi) ?? []).toHaveLength(1);
+    // and no secret, ever, in what is drawn
+    expect(host.innerHTML).not.toMatch(/tskey|SECRET/);
+  });
+
+  it("the auth key is typed as a secret and sent to their own route", async () => {
+    API["/api/me/connections"] = { ...MINE, tailnet: OFF } as never;
+    await openMe();
+    expect(document.querySelector("[data-tailnet-phase]")?.getAttribute("data-tailnet-phase")).toBe("disconnected");
+    // the row says where it stands, in plain words, and asks for nothing else
+    expect(document.querySelector("[data-tailnet-state]")?.textContent).toBe("Not connected");
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-tailnet-connect]")!.click(); });
+    await settle();
+    const field = document.querySelector<HTMLInputElement>("[data-tailnet-form] input")!;
+    expect(field.getAttribute("type")).toBe("password");
+    typeKey(field, "tskey-auth-SECRETd7f2");
+    await act(async () => { document.querySelector<HTMLFormElement>("[data-tailnet-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await settle();
+    const post = vi.mocked(api).mock.calls.find(([path, init]) => path === "/api/me/tailnet" && (init as { method?: string } | undefined)?.method === "POST");
+    expect(post).toBeDefined();
+    expect(JSON.parse(String((post?.[1] as { body?: string } | undefined)?.body))).toEqual({ authKey: "tskey-auth-SECRETd7f2" });
+  });
+
+  it("a server that never answers with a tailnet: no row, the servers unchanged", async () => {
+    await openMe();
+    expect(document.querySelector("[data-tailnet-phase]")).toBeNull();
+  });
+});

@@ -5,6 +5,7 @@
 // server sent: the server never sends one.
 import { api } from "@/state/store";
 import type { MarketplaceCredentialView } from "../../shared/github-credentials";
+import type { PersonTailnetView } from "../../shared/person-tailnet";
 
 export type GithubStatus =
   | { state: "none"; deviceFlow: boolean }
@@ -27,11 +28,19 @@ export type PersonalServer =
   | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState };
 
+/** #5795 (D-20261130-005): the person's own Tailscale tailnet, as their node
+ * answers. Never a key: at most the last characters of one. The view is the
+ * server's own (shared/person-tailnet.ts), so the row cannot claim more than
+ * the server knows. */
+export type { PersonTailnetView };
+
 export interface MyConnections {
   github: GithubStatus;
   servers: PersonalServer[];
   /** This server gives each person a server environment (commands run there). */
   sandbox: boolean;
+  /** Their tailnet row (absent: an older server that never answers it). */
+  tailnet?: PersonTailnetView;
 }
 
 export const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
@@ -40,6 +49,16 @@ export const loadMyConnections = () => api<MyConnections>("/api/me/connections")
 export const startGithubDevice = () => api<{ userCode: string; verificationUri: string; expiresAt: number }>("/api/me/github/device", { method: "POST", body: "{}" });
 export const connectGithubToken = (token: string) => api<{ github: GithubStatus }>("/api/me/github/token", { method: "POST", body: JSON.stringify({ token }) });
 export const disconnectGithub = () => api<{ github: GithubStatus }>("/api/me/github", { method: "DELETE" });
+
+// ── the person's own tailnet (#5795, D-20261130-005) ──────────────────────
+// Their Tailscale tailnet, joined by a node that runs for them alone: their
+// personal MCP servers on that tailnet are reached through it, nobody else's.
+// An auth key goes in and never comes back (a hint of its last characters
+// only), so no screen and no log of this app ever holds it.
+/** Joining takes a minute or two: the node starts and Tailscale answers. */
+export const connectPersonalTailnet = (authKey: string, hostname?: string) =>
+  api<{ tailnet: PersonTailnetView }>("/api/me/tailnet", { method: "POST", body: JSON.stringify({ authKey, ...(hostname ? { hostname } : {}) }), timeoutMs: 180_000 });
+export const disconnectPersonalTailnet = () => api<{ tailnet: PersonTailnetView }>("/api/me/tailnet", { method: "DELETE", timeoutMs: 60_000 });
 
 export type NewPersonalServer =
   | { name: string; url: string; auth: "none" | "token" | "oauth" | "github"; token?: string; headerName?: string }

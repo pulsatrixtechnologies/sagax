@@ -4,14 +4,17 @@ import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "../people/per
 export type Host = Record<string, any>;
 
 export function createPersonalHostRefusalCached(getHost: () => Host): any {
-async function personalHostRefusalCached(url: string) {
+async function personalHostRefusalCached(url: string, principalId = "") {
   const host = getHost();
 
-  const seen = host.personalHostChecks.get(url);
+  // #5795: the answer for a tailnet address depends on the person (their own
+  // node, never another's), so their id is part of what is cached.
+  const tailnetConnected = Boolean(principalId && host.personalTailnetProxy(principalId, url));
+  const seen = host.personalHostChecks.get(`${principalId} ${url}`);
   if (seen && Date.now() - seen.at < 5 * 60_000) return seen.refused;
-  const refused = Boolean(await personalMcpHostRefusal(url, { allowPrivate: personalMcpPrivateAllowed() }));
+  const refused = Boolean(await personalMcpHostRefusal(url, { allowPrivate: personalMcpPrivateAllowed(), tailnetConnected }));
   if (host.personalHostChecks.size > 500) host.personalHostChecks.clear();
-  host.personalHostChecks.set(url, { at: Date.now(), refused });
+  host.personalHostChecks.set(`${principalId} ${url}`, { at: Date.now(), refused });
   return refused;
 
 }

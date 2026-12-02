@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CAPABILITY_ROUTE_DEPRECATION } from "../../shared/capability-stores.ts";
+import { emptyPersonTailnetView } from "../../shared/person-tailnet.ts";
 import { capabilityRouteAliasActive, setCapabilityDeprecationHeaders } from "./capability-route-deprecation.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -63,6 +64,12 @@ describe("person connection route aliases", () => {
     const routes = [createPersonConnectionRoutes({
       organization: () => true,
       sandboxConfigured: () => true,
+      // #5795: the person's own tailnet row, on the same screen
+      tailnet: {
+        status: () => emptyPersonTailnetView(),
+        connect: async () => ({ phase: "connected", device: { name: "sagax-alice", addresses: ["100.64.1.2"] }, hint: "d7f2", error: null, proxied: true }),
+        disconnect: async () => emptyPersonTailnetView(),
+      },
       github: {
         status: () => ({ state: "connected", login: "alice", deviceFlow: false, via: "token", connectedAt: 1 }),
         startDevice: async () => ({ userCode: "x" }),

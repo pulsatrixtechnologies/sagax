@@ -5,7 +5,7 @@ import { DATA_DIR } from "../config.ts";
 
 import {
   customServerGate, gateQueryTools, gateServer, hasOwnResultBudget, limitUngatedOutput, mcpStdioServer, resultBudget, serverResultBudget,
-  UNGATED_MCP_OUTPUT_TOKENS,
+  tailnetProxyFor, UNGATED_MCP_OUTPUT_TOKENS,
 } from "./mcp-gate-config.ts";
 
 const server = { command: "example-mcp", args: ["--stdio"], env: { TOKEN: "disposable-test-token" } };
@@ -116,6 +116,49 @@ describe("tool directory configuration", () => {
     // and a gated proxy carries them in its upstream descriptor
     const gated = gateServer({ name: "whop", server: remote, threadId: "disposable-thread", budget: 0, toolScope: { allow: [] }, sourceEnv })!;
     expect(JSON.parse(gated.env.SAGAX_GATE_UPSTREAM).env).toMatchObject({ HTTPS_PROXY: "http://proxy.example.test:3128", NODE_USE_ENV_PROXY: "1" });
+  });
+
+  // #5795 (D-20261130-005): a personal MCP server on the person's own
+  // Tailscale tailnet, reached through the node that runs for them alone.
+  it("dials a tailnet server through that person's node, and nothing else through it", () => {
+    const node = "http://127.0.0.1:1054";
+    const onTailnet = { type: "http" as const, url: "http://study-nas.tail12345.ts.net:8301/mcp", headers: {}, tailnetProxy: node };
+    const viaProxy = mcpStdioServer(onTailnet, { sourceEnv: {} })!;
+    // Only the node's proxy: this child dials nothing but that server, so a
+    // corporate proxy or the plain internet never answers for it.
+    expect(viaProxy.env).toMatchObject({ HTTP_PROXY: node, HTTPS_PROXY: node, http_proxy: node, https_proxy: node });
+    // plain http through a proxy is the proxy's own job (mcp-http.ts), not
+    // Node 24's env-proxy mode, which hangs there
+    expect(viaProxy.env!.NODE_USE_ENV_PROXY).toBe("0");
+    expect(viaProxy.env!.NO_PROXY).toBe("localhost,127.0.0.1,::1,[::1]");
+    // the address the bridge dials is unchanged, and the node's address is
+    // not part of what it sends
+    expect(JSON.parse(viaProxy.env!.SAGAX_REMOTE_MCP_SERVER)).toEqual({ type: "http", url: onTailnet.url, headers: {} });
+
+    // https on the tailnet goes through CONNECT, like any https server
+    const secure = mcpStdioServer({ ...onTailnet, url: "https://study-nas.tail12345.ts.net/mcp" }, { sourceEnv: {} })!.env!;
+    expect(secure.HTTPS_PROXY).toBe(node);
+    expect(secure.NODE_USE_ENV_PROXY).toBe("1");
+
+    // Their node is never used for an address that is not on a tailnet, and
+    // never for a mount that carries none.
+    for (const url of ["https://mcp.example.test/mcp", "http://10.0.0.5:8080/mcp", "http://127.0.0.1:3000/mcp"]) {
+      const plain = mcpStdioServer({ ...onTailnet, url }, { sourceEnv: {} })!;
+      expect(plain.env).not.toHaveProperty("HTTP_PROXY");
+      expect(plain.env).not.toHaveProperty("HTTPS_PROXY");
+      expect(plain.env).not.toHaveProperty("NODE_USE_ENV_PROXY");
+    }
+    const noNode = mcpStdioServer({ ...onTailnet, tailnetProxy: undefined }, { sourceEnv: {} })!;
+    expect(noNode.env).not.toHaveProperty("HTTP_PROXY");
+    expect(tailnetProxyFor(onTailnet, onTailnet.url)).toBe(node);
+    expect(tailnetProxyFor(onTailnet, "https://mcp.example.test/mcp")).toBeUndefined();
+    expect(tailnetProxyFor({ ...onTailnet, tailnetProxy: "not a url" }, onTailnet.url)).toBeUndefined();
+
+    // An engine that dials URLs itself must not get this server: the node's
+    // address lives in the proxy's environment, so the mount is wrapped.
+    expect(gateServer({ name: "plex", server: remote, threadId: "disposable-thread", budget: 0 })).toBeNull();
+    const wrapped = gateServer({ name: "plex", server: onTailnet, threadId: "disposable-thread", budget: 0 })!;
+    expect(JSON.parse(wrapped.env.SAGAX_GATE_UPSTREAM).env).toMatchObject({ HTTP_PROXY: node, SAGAX_REMOTE_MCP_SERVER: JSON.stringify({ type: "http", url: onTailnet.url, headers: {} }) });
   });
 
   // Node 24's fetch hangs on a plain http:// request through an env proxy;

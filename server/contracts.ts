@@ -486,6 +486,12 @@ export interface RemoteMcpSpec {
   type: "http" | "sse";
   url: string;
   headers: Record<string, string>;
+  /** #5795: the loopback proxy of this person's own Tailscale node, set when
+   * the address above lives on their tailnet. It decides the proxy variables
+   * of the child that dials this server (server/mcp/mcp-gate-config.ts) and
+   * nothing else: the remote record the bridge sends carries url and headers
+   * only, so it never leaves Sagax and never names another person's node. */
+  tailnetProxy?: string;
 }
 
 export type McpServerSpec = StdioMcpSpec | RemoteMcpSpec;

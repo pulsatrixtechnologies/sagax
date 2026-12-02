@@ -28,6 +28,19 @@
 // refused-backup text and retry windows to server/usage/limit-failover.ts,
 // the Settings editor fields to src/components/settings/SettingsEditorParts.tsx,
 // and a room row's "Move to" submenu to src/components/Sidebar.tsx-parts/.
+//
+// Seven files grew past their number again after that repair (the merges of
+// 2026-12-01 and the test-repair pull request that followed). Each went back
+// under it the same way, and each number below is that file's own line count
+// in this commit: the shapes of an outward-action card to
+// shared/wire-outbound.ts, the upload mime tables to
+// server/attachments/attachment-mimes.ts, the memory tool definitions to
+// server/drivers/agents-tools/core-memory-tools.ts, the sealed schema and its
+// recall index to server/messages/message-db-sealed-schema.ts, the
+// shared-computers routes to server/routes/internal-environments-shared-computers.ts,
+// the assignment-address helpers to server/runtime-coordinator-address.ts, and
+// the team storage and team memory scoping to
+// server/index-leaves/teamMemoryScope.ts.
 
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -38,7 +51,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39737,
+  "server/index.ts": 39644,
   "server/routines/routines.ts": 6784,
   "electron/main.mjs": 6262,
   "server/store.ts": 4550,
@@ -49,8 +62,8 @@ const LINES: Record<string, number> = {
   "server/agent-api.ts": 2707,
   "server/routines/routine-requests.ts": 2591,
   "server/org/org-member-routes.ts": 2496,
-  "server/messages/message-db.ts": 2456,
-  "shared/wire.ts": 2220,
+  "server/messages/message-db.ts": 2358,
+  "shared/wire.ts": 2103,
   "server/encryption/content-at-rest.ts": 2050,
   "server/skills/skills.ts": 2040,
   "electron/mac-apps.mjs": 1977,
@@ -85,8 +98,8 @@ const LINES: Record<string, number> = {
   "src/components/SettingsPrimitives.tsx": 1144,
   "src/lib/composer-attachments.ts": 1250,
   "shared/widget.ts": 1246,
-  "server/attachments/attachments.ts": 1235,
-  "server/routes/internal-environments-handlers.ts": 1227,
+  "server/attachments/attachments.ts": 1181,
+  "server/routes/internal-environments-handlers.ts": 1191,
   "electron/updater-coordinator.node-test.mjs": 1222,
   "server/usage/plan-usage.ts": 1221,
   "server/auth/oidc-rp.ts": 1211,
@@ -98,7 +111,7 @@ const LINES: Record<string, number> = {
   "src/components/SidebarProfileMenu.tsx": 1144,
   "server/routes/internal-bot-chat-handlers.ts": 1074,
   "server/auth/idp-session.ts": 1131,
-  "server/drivers/agents-tools/core.ts": 1148,
+  "server/drivers/agents-tools/core.ts": 1101,
   "src/components/PageViewer.tsx": 1113,
   "server/remote-support/remote-sessions.ts": 1112,
   "server/proactive/flow-watches.ts": 1111,
@@ -107,7 +120,7 @@ const LINES: Record<string, number> = {
   "src/components/RoutineCalendarPage.tsx": 1085,
   "server/drivers/pi-mcp-extension.ts": 1074,
   "server/workspace/workspace.ts": 1070,
-  "server/runtime-coordinator.ts": 1087,
+  "server/runtime-coordinator.ts": 1067,
   "server/drivers/claude.ts": 1061,
   "server/auth/sessions.ts": 1053,
   "server/routes/internal-requests-handlers.ts": 1041,

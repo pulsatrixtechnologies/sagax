@@ -881,6 +881,14 @@ export interface TextGenerationOptions {
    * exactly as the bot's turn resolves it (SendTurnInput.access). Absent:
    * the instance's own configuration, as a solo turn. */
   access?: TurnAccessInput;
+  /** This call runs after a turn is over and nobody waits on it (memory
+   * upkeep, the skill review, the soul sort): on a model server on this
+   * network it asks to be served behind interactive turns. Set it only for
+   * those helpers. A call the turn itself waits on (the compaction summary,
+   * the safety review inside a turn) leaves it unset: a queue that serves
+   * interactive work first would put that turn behind its own helper (#5928).
+   * Drivers without a local queue ignore it. */
+  background?: boolean;
 }
 
 export interface ProviderInstance {

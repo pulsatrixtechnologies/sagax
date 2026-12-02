@@ -11,6 +11,7 @@ import type { ProviderInstance, RuntimeEvent, SendTurnInput } from "../contracts
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { GrokDriver } from "./grok.ts";
+import { createOpenAIChatRuntime } from "./openai-chat.ts";
 import { MAX_STOP_SEQUENCES } from "./openai-chat-completion.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
@@ -123,9 +124,14 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     requests, captured, recorder, threadId, instance,
     respond: (requestId: string, behavior: "allow" | "deny") => instance.adapter.respondToRequest(threadId, requestId, { behavior }),
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string }) : [],
-    /** A background call (memory capture, skill review): streamed when it takes deltas. */
+    /** A one-shot with no background mark: the shape of a call somebody is
+     * waiting on (the compaction summary, a title). Streamed when it takes deltas. */
     generate: (prompt: string, onDelta?: (delta: string) => void, model = "fixture-model") =>
       instance.generateText!(prompt, { model, ...(onDelta ? { onDelta } : {}) }),
+    /** An after-turn helper (memory capture, the skill review, the soul sort):
+     * the same one-shot, asking a local queue to serve turns first (#5928). */
+    oneShot: (prompt: string, model = "demo-large") =>
+      instance.generateText!(prompt, { model, background: true }),
     start: (input: Partial<SendTurnInput> = {}) => {
       // #1982: Full MCP asks reach Sagax's gate. Driver unit tests have no
       // index.ts harness, so answer allow here the way the harness would.
@@ -144,6 +150,45 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     replies: () => recorder.events.flatMap((event) => event.type === "item.completed" && event.itemType === "assistant_text" ? [event.text] : []),
     opened: () => recorder.events.flatMap((event) => event.type === "request.opened" ? [event] : []),
   };
+}
+
+/** The shared chat runtime with the isolated safety review, on a server on
+ * this network. Built straight from `createOpenAIChatRuntime` because no engine
+ * that carries the review (`permissionReview`) runs its models on this network,
+ * and the review made inside a turn must never mark itself background (#5928). */
+async function reviewFixture(script: Script) {
+  const captured: CapturedRequest[] = [];
+  const server = createServer(async (request, response) => {
+    let data = "";
+    for await (const part of request) data += part.toString();
+    const body = JSON.parse(data) as ChatRequest;
+    captured.push({ body, headers: { ...request.headers } });
+    script(body, response, captured.length);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("review fixture did not bind TCP");
+  const instance = createOpenAIChatRuntime({
+    input: { instanceId: randomUUID(), displayName: "Demo server", enabled: true, config: {}, environment: {} },
+    driverKind: "openai-compat",
+    apiKey: "fixture-key",
+    apiUrl: `http://127.0.0.1:${address.port}/v1`,
+    models: () => ({ default: "demo-fast", options: [{ id: "demo-fast", label: "Demo fast" }] }),
+    requestBody: (model, messages, stream) => ({ model, messages, stream }),
+    httpErrorLabel: "upstream",
+    missingKeyError: "fixture key",
+    unavailableReason: "fixture key",
+    timeoutMs: 5_000,
+    localModel: true,
+    permissionReview: true,
+    nativeLog: { source: "fixture.chat.completions", outgoing: () => ({}), incoming: () => ({}) },
+  });
+  cleanups.push(async () => {
+    await instance.dispose();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  return { captured, instance };
 }
 
 const TAGGED = '<tool_call>{"name":"audit_write","arguments":{"name":"receipt"}}</tool_call>';
@@ -487,27 +532,49 @@ describe("a background call on a local server (#5928)", () => {
     expect(f.requests.at(-1)?.model).toBe("demo-large");
   });
 
-  it("marks the one-shot as background so a local queue can serve interactive work first", async () => {
+  it("marks an after-turn helper so a local queue can serve interactive work first", async () => {
     const f = await fixture(plain);
-    await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
-    const oneShot = f.captured.at(-1)!;
-    expect(oneShot.headers["x-gate-priority"]).toBe("background");
-    expect(oneShot.body.priority).toBeUndefined();
+    await expect(f.oneShot("capture")).resolves.toBe("ok");
+    const helper = f.captured.at(-1)!;
+    expect(helper.headers["x-gate-priority"]).toBe("background");
+    expect(helper.body.priority).toBeUndefined();
   });
 
   it("still answers a server that refuses a body field it does not know", async () => {
     const f = await fixture(strictServer);
-    await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
+    await expect(f.oneShot("capture")).resolves.toBe("ok");
     expect(f.requests).toHaveLength(1);
     expect(f.captured.at(-1)?.headers["x-gate-priority"]).toBe("background");
   });
 
   it("sends neither the mark nor a body field to a model on a hosted server", async () => {
     const f = await fixture(plain, "hosted");
-    await expect(f.generate("capture", undefined, "demo-large")).resolves.toBe("ok");
-    const oneShot = f.captured.at(-1)!;
-    expect(oneShot.headers["x-gate-priority"]).toBeUndefined();
-    expect(oneShot.body.priority).toBeUndefined();
+    await expect(f.oneShot("capture")).resolves.toBe("ok");
+    const helper = f.captured.at(-1)!;
+    expect(helper.headers["x-gate-priority"]).toBeUndefined();
+    expect(helper.body.priority).toBeUndefined();
+  });
+
+  it("leaves the compaction summary a waiting turn depends on unmarked", async () => {
+    // server/index-leaves/compactConversation.ts: the summary rides this same
+    // one-shot, with no background option, because the turn that asked for it waits.
+    const f = await fixture(plain);
+    await expect(f.instance.generateText!("fold this conversation", { model: "demo-large" })).resolves.toBe("ok");
+    const summary = f.captured.at(-1)!;
+    expect(summary.headers["x-gate-priority"]).toBeUndefined();
+    expect(summary.body.priority).toBeUndefined();
+  });
+
+  it("leaves the safety review made inside a turn unmarked", async () => {
+    const f = await reviewFixture(plain);
+    // The same runtime does mark an after-turn helper, so the review's silence
+    // is the choice and not a fixture that marks nothing at all.
+    await expect(f.instance.generateText!("capture", { model: "demo-fast", background: true })).resolves.toBe("ok");
+    expect(f.captured.at(-1)?.headers["x-gate-priority"]).toBe("background");
+    await expect(f.instance.reviewPermission!("judge this card")).resolves.toBe("ok");
+    const review = f.captured.at(-1)!;
+    expect(review.headers["x-gate-priority"]).toBeUndefined();
+    expect(review.body.priority).toBeUndefined();
   });
 
   it("leaves an interactive turn unmarked", async () => {

@@ -170,6 +170,11 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const threadId = `${job}-${randomUUID()}`;
       return call(prompt, {
         ...options,
+        // A booked job is always a helper that runs after a turn (memory
+        // upkeep, the skill review), so it asks a local queue to serve
+        // interactive turns first (#5928). The summary a turn is waiting on
+        // never comes through here.
+        background: true,
         ...(model ? { model } : {}),
         onUsage: (usage) => deps.book({
           botId: bot.id,
@@ -257,6 +262,9 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
           : undefined;
         // The summary is part of a turn that already passed the spend limit,
         // and is not booked on its own (docs/verification/context-compaction.md).
+        // The summary is never marked background: a turn is waiting on it, and
+        // a local queue that serves interactive work first would put that turn
+        // behind its own summary (#5928).
         if (job === "compaction") {
           return {
             via: "engine",

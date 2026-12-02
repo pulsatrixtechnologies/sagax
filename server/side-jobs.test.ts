@@ -264,6 +264,19 @@ describe("who writes a small job", () => {
     await jobs.text("memory", "openrouter")!.generateText("capture");
     expect(openrouter.calls[0]!.options?.model).toBe("demo-fast");
   });
+
+  it("marks the after-turn helpers as background and the waiting summary as not (#5928)", async () => {
+    const { jobs, claude, openrouter } = setup();
+    await jobs.text("memory", "openrouter")!.generateText("capture");
+    await jobs.text("skill-review", "openrouter")!.generateText("review");
+    // The helper instance writing for an engine that has no one-off call of
+    // its own is an after-turn helper too.
+    await jobs.text("memory", "pi")!.generateText("capture");
+    // A turn is waiting on the summary: it never asks to go last.
+    await jobs.text("compaction", "openrouter")!.generateText("fold this");
+    expect(openrouter.calls.map((call) => call.options?.background)).toEqual([true, true, undefined]);
+    expect(claude.calls.map((call) => call.options?.background)).toEqual([true]);
+  });
 });
 
 describe("the account a bot's own engine signs in with (#3519)", () => {

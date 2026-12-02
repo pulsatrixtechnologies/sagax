@@ -325,8 +325,11 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
-    /** One-shot helper on a local server: the request carries a background
-     * mark so a local queue can serve interactive turns first (#5928). The
+    /** Set by the caller for a helper that runs after a turn is over (memory
+     * upkeep, the skill review, the soul sort): on a server on this network the
+     * request carries a background mark so a local queue can serve interactive
+     * turns first. A call the turn waits on (the summary, the safety review)
+     * leaves it unset, or that turn queues behind its own helper (#5928). The
      * mark goes in a header alone: a server that does not know a header
      * ignores it, while a strict one answers 400 on a body field it does not
      * know, and every background helper on it would break. */

@@ -287,6 +287,16 @@ describe("personalMcpHostRefusal", () => {
     const mixed = async () => [{ address: "140.82.112.21", family: 4 as const }, { address: "100.64.9.9", family: 4 as const }];
     expect(await personalMcpHostRefusal("https://mcp.example.com/mcp", { tailnet: true, lookup: mixed })).toBeNull();
     expect(await personalMcpHostRefusal("https://mcp.example.com/mcp", { lookup: mixed })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+    // the same range written inside an IPv6 address, which is how a DNS answer
+    // can come back: still their own network, and never "an address private to
+    // this server" (one rule with shared/phone-transport.ts)
+    const mapped = async () => [{ address: "::ffff:100.64.9.9", family: 6 as const }];
+    expect(await personalMcpHostRefusal("https://mcp.example.com/mcp", { tailnet: true, lookup: mapped })).toBeNull();
+    expect(await personalMcpHostRefusalDetail("https://mcp.example.com/mcp", { tailnet: true, dialable: false, lookup: mapped })).toMatchObject({ reason: "route_not_ready" });
+    expect(await personalMcpHostRefusal("https://mcp.example.com/mcp", { lookup: mapped })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+    // a mapped address of another private range stays a foreign one
+    const mappedLan = async () => [{ address: "::ffff:10.0.0.5", family: 6 as const }];
+    expect(await personalMcpHostRefusalDetail("https://internal.example/mcp", { tailnet: true, lookup: mappedLan })).toMatchObject({ reason: "private_address" });
   });
 
   it("keeps every other private address refused, node or no node", async () => {

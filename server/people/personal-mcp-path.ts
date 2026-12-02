@@ -8,7 +8,15 @@
 // carries it, so `http://` is allowed there and nowhere else. Every other
 // private address stays refused: the engine connects from the Sagax host, and
 // there a private address means the host's own neighbours.
-import { isIP } from "node:net";
+//
+// Which text is a tailnet address is one rule for the whole server, read from
+// `shared/phone-transport.ts` (the same answer the phone transport gives for an
+// inbound connection), never a second copy that can drift. This file adds the
+// names, the ranges as text and the per person key, and takes a bare host:
+// `urlHost` has already left the brackets and the port out.
+import { isTailnetAddress } from "../../shared/phone-transport.ts";
+
+export { isTailnetAddress };
 
 /** The range a tailnet hands its addresses from (RFC 6598, carrier-grade NAT). */
 export const TAILNET_V4 = "100.64.0.0/10";
@@ -25,21 +33,6 @@ export function urlHost(value: string): string {
   } catch {
     return "";
   }
-}
-
-/** An address a tailnet handed out. */
-export function isTailnetAddress(address: string): boolean {
-  const raw = address.trim().replace(/^\[|\]$/g, "");
-  const family = isIP(raw);
-  if (family === 4) {
-    const [first, second] = raw.split(".").map((part) => Number(part));
-    return first === 100 && second !== undefined && second >= 64 && second <= 127;
-  }
-  if (family === 6) {
-    const groups = ipv6Groups(raw);
-    return Boolean(groups) && groups![0] === 0xfd7a && groups![1] === 0x115c && groups![2] === 0xa1e0;
-  }
-  return false;
 }
 
 /** A MagicDNS name of a tailnet. The host's own DNS may not know it: only the
@@ -68,40 +61,4 @@ export function urlOnTailnet(value: string): boolean {
  * unreadable, and a person's id can hold no character that a url cannot. */
 export function personalHostCheckKey(principalId: string | null | undefined, url: string): string {
   return `${principalId?.trim().toLowerCase() ?? ""}\u0000${url}`;
-}
-
-/** A textual IPv6 address as its eight groups, `::` filled in. Null when the
- * text is not an IPv6 address this rule can read. */
-function ipv6Groups(value: string): number[] | null {
-  const raw = value.toLowerCase().split("%")[0] ?? "";
-  if (!raw.includes(":")) return null;
-  const halves = raw.split("::");
-  if (halves.length > 2) return null;
-  const read = (side: string): number[] | null => {
-    if (!side) return [];
-    const groups: number[] = [];
-    for (const part of side.split(":")) {
-      if (/^[0-9a-f]{1,4}$/.test(part)) {
-        groups.push(Number.parseInt(part, 16));
-        continue;
-      }
-      // the low four bytes of a mapped address (`::ffff:100.64.0.1`): two groups
-      if (isIP(part) === 4) {
-        const bytes = part.split(".").map((octet) => Number(octet));
-        groups.push((bytes[0]! << 8) | bytes[1]!, (bytes[2]! << 8) | bytes[3]!);
-        continue;
-      }
-      return null;
-    }
-    return groups;
-  };
-  const head = read(halves[0] ?? "");
-  if (!head) return null;
-  if (halves.length === 1) return head.length === 8 ? head : null;
-  const tail = read(halves[1] ?? "");
-  if (!tail) return null;
-  const missing = 8 - head.length - tail.length;
-  // `::` stands for at least one whole group, and never for none.
-  if (missing < 1) return null;
-  return [...head, ...Array.from({ length: missing }, () => 0), ...tail];
 }

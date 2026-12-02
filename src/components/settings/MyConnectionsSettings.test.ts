@@ -117,7 +117,11 @@ describe("Mes connexions", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
       { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
-    expect(html).not.toContain("Tailscale network");
+    // the tailnet is named once for the whole screen, in the subtitle that
+    // states the rule; a row for an address off any tailnet never claims a
+    // path of its own is missing
+    expect(html).not.toContain("no path into it yet");
+    expect(html).not.toContain("which is not connected");
   });
 
   // The server says when a saved address is out of the turns and why

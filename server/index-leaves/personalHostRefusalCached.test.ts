@@ -136,4 +136,31 @@ describe("personalHostRefusalCached", () => {
       expect(await check("https://140.82.112.21/mcp", principal), principal).toBe(false);
     }
   });
+
+  // A launch can look at the address before its path into their network is up.
+  // The refusal that only said "no path yet" must not then sit in the cache for
+  // the five minutes an answer is kept: the person's node was up the whole
+  // time, and their server would stay out of their turns on a stale fact.
+  it("mounts a tailnet address the minute this launch gets a path to it", async () => {
+    const dir = tempDir();
+    await joinTailnet(dir, "pr_ada");
+    const checks: HostChecks = new Map();
+    let routeReady = false;
+    const check = createPersonalHostRefusalCached(() => host(dir, { routeReady }, checks));
+    const reason = (principal: string, url = TAILNET_URL) => personalHostRefusalReasonCached({ personalHostChecks: checks }, principal, url);
+
+    expect(await check(TAILNET_URL, "pr_ada")).toBe(true);
+    expect(reason("pr_ada")).toBe("route_not_ready");
+    // the path arrives: the next look answers again, in the same minute
+    routeReady = true;
+    expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
+    expect(reason("pr_ada")).toBeUndefined();
+    // a refusal of another reason keeps its minutes: their node being off is
+    // not a fact a path arriving fixes, and the mount would answer the same
+    expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
+    expect(reason("pr_nimbus")).toBe("tailnet_off");
+    routeReady = false;
+    expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
+    expect(reason("pr_nimbus")).toBe("tailnet_off");
+  });
 });

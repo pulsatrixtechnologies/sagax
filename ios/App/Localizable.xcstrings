@@ -7928,18 +7928,18 @@
         }
       }
     },
-    "A remote server (an https address) or a command that runs in your server environment, never on the Sagax server.": {
+    "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote server (an https address) or a command that runs in your server environment, never on the Sagax server."
+            "value": "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un serveur distant (adresse https) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
+            "value": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
           }
         },
         "pt-BR": {

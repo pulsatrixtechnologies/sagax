@@ -751,7 +751,12 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `100.64.0.0/10` / `fd7a:115c:a1e0::/48`, over `http://` as much as `https://`
   there and nowhere else, and only while that person's own node is on that
   network. One rule, `server/people/personal-mcp-path.ts` (names and ranges, no
-  DNS), answered per person by `server/people/personal-tailnet.ts`, which reads
+  DNS), which reads an address with `isTailnetAddress` from
+  `shared/phone-transport.ts`, the same answer the phone transport gives for an
+  inbound connection: a second copy of that test drifts, and an address of that
+  range written inside an IPv6 one (`::ffff:100.64.9.9`) then reads as somebody
+  else's private address. Answered per person by
+  `server/people/personal-tailnet.ts`, which reads
   that principal's own sealed tailnet store (`server/bots/bot-tailscale.ts`) and
   never wakes their computer: another person's network is never an answer, and
   every other private range stays refused. Saving and mounting are two answers
@@ -766,7 +771,10 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   person to fix, so a tailnet address is never labelled a private address.
   Checked at add and, cached per person with its reason
   (`personalHostCheckKey`, so the capabilities list reads the same answer), at
-  mount; `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
+  mount. A cached `route_not_ready` answer dies the minute that path arrives:
+  the person's node was up the whole time, and the mount would otherwise stay
+  out of their turns for the five minutes an answer is kept.
+  `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
   person's own listing says `tailnet: true`, and My connections names that path
   once, on the row of the server that takes it; while the mount leaves the
   server out, the same row says which of those two states it is (`pathState`,

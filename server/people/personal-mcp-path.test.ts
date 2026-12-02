@@ -34,9 +34,15 @@ describe("the ranges a tailnet hands out", () => {
     }
   });
 
+  // The answer comes from the one rule the phone transport uses, so a mapped
+  // address of the tailnet range is a tailnet address here too: written the
+  // other way it would fall through as a foreign private address and the
+  // person would be told their own network is somebody else's.
   it("reads a mapped IPv4 address inside an IPv6 one", () => {
-    expect(isTailnetAddress("::ffff:100.64.9.9")).toBe(false);
+    expect(isTailnetAddress("::ffff:100.64.9.9")).toBe(true);
+    expect(isTailnetAddress("::ffff:100.127.255.255")).toBe(true);
     expect(isTailnetAddress("::ffff:127.0.0.1")).toBe(false);
+    expect(isTailnetAddress("::ffff:10.0.0.5")).toBe(false);
   });
 });
 

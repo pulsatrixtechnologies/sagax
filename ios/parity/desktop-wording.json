@@ -1698,7 +1698,7 @@
   "Loading your connections…": "myConnections.loading",
   "Type this code at GitHub to connect your account:": "myConnections.github.typeCode",
   "A fine-grained or classic personal access token from github.com/settings/tokens. It is kept encrypted for you only.": "myConnections.github.tokenHint",
-  "A remote server (an https address) or a command that runs in your server environment, never on the Sagax server.": "myConnections.servers.subtitle",
+  "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server.": "myConnections.servers.subtitle",
   "It runs in your own server environment when one of your turns uses it (npx, uvx and docker images must be available there).": "myConnections.add.commandHint",
   "After adding it, click Sign in: the provider's page opens and comes back to this server.": "myConnections.add.oauthHint",
   "Your MCP servers": "connectApps.section.mcp",

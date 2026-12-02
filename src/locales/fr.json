@@ -3818,7 +3818,7 @@
   "myConnections.servers.runsInEnvironment": "{command} dans ton environnement serveur",
   "myConnections.servers.signIn": "Se connecter",
   "myConnections.servers.signOut": "Se déconnecter",
-  "myConnections.servers.subtitle": "Un serveur distant (adresse https) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
+  "myConnections.servers.subtitle": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
   "myConnections.servers.edit": "Modifier",
   "myConnections.state.connected": "connecté",
   "myConnections.state.error": "erreur",

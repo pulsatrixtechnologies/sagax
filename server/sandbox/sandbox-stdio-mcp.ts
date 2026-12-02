@@ -70,12 +70,30 @@ export const START_WARM_MS = OTHER_TIMEOUT_MS;
 export const START_WARM_WAIT_PERSON_MS = 1_500;
 /** Protocol version a background warm asks for (mcp-stdio-test.ts). */
 const WARM_PROTOCOL_VERSION = "2025-06-18";
+
+/** Whether a failed warm was refused by the person's server environment and
+ * not by the MCP server: the environment could not open the command at all
+ * (no such environment, a socket that never came up), or answered with one of
+ * its own refusal codes. The server never got a chance to answer (#3181). */
+function refusedByEnvironment(session: Session | undefined, error: unknown): boolean {
+  if (error instanceof StdioRelayError) return ENVIRONMENT_REFUSAL_CODES.has(error.code);
+  return session === undefined;
+}
 /** Closes that say something about the server itself: its process ended
  * (or broke the stream) before any answer, or the environment refused this
  * command as such. A refusal of the environment (busy, capacity, paused,
  * not_running, image_missing, egress_policy, pool_full, internal) passes and
  * is never remembered: the next frame tries again (#3181). */
 const START_FAILURE_REASONS = new Set(["exited", "error", "a line too long", "bad_stdio", "too_large"]);
+/** A warm the person's server environment itself refused (not up yet, busy,
+ * paused, unreachable): nothing to do with the MCP server, and the next
+ * frame tries again (#3181). Kept briefly so the turn that asked for it can
+ * still mount the server: its first call starts the environment, like before
+ * #5976, and the turn itself never waited for that. */
+const ENVIRONMENT_REFUSAL_CODES = new Set(["busy", "capacity", "paused", "not_running", "image_missing", "egress_policy", "pool_full", "internal"]);
+/** How long one environment refusal lets a turn mount that server: a fresh
+ * or sleeping environment comes up in seconds, and the next turn warms again. */
+export const ENVIRONMENT_REFUSAL_MS = 60_000;
 
 /** The protocol version in an initialize result (#5976). */
 function resultProtocolVersion(result: unknown): string | undefined {
@@ -176,6 +194,10 @@ export class SandboxStdioRelay {
   private readonly kept = new Map<string, Kept>();
   /** #5976: principal\0bot\0server\0fingerprint -> a warm in flight. */
   private readonly warming = new Map<string, Promise<void>>();
+  /** principal\0server\0fingerprint: the last warm the person's server
+   * environment refused, kept ENVIRONMENT_REFUSAL_MS. A turn still mounts
+   * that server: the refusal is the environment's, not the server's. */
+  private readonly environmentRefusals = new Map<string, number>();
   private relayIds = 0;
   private readonly now: () => number;
   private sweeper: ReturnType<typeof setInterval> | null = null;
@@ -265,6 +287,9 @@ export class SandboxStdioRelay {
     for (const [key, session] of this.sessions) {
       if (!session.pending.size && this.now() - session.lastUsed > limit) this.close(key, session, "idle");
     }
+    for (const [key, at] of this.environmentRefusals) {
+      if (this.now() - at >= ENVIRONMENT_REFUSAL_MS) this.environmentRefusals.delete(key);
+    }
   }
 
   private close(key: string, session: Session, why: string): void {
@@ -321,6 +346,22 @@ export class SandboxStdioRelay {
     return this.recentStartFailure(principalId, server, stdioFingerprint(spec)) !== undefined;
   }
 
+  /** Whether the last warm of this server was refused by the person's own
+   * server environment (not up yet, busy, paused, unreachable) within
+   * ENVIRONMENT_REFUSAL_MS. That is not the server's fault, so a turn still
+   * mounts it: the first call opens the environment, as before #5976, while
+   * the turn itself waits for nothing (#3181). */
+  environmentRefused(principalId: string, server: string, spec: SandboxStdioSpec): boolean {
+    const key = this.failureKey(principalId, server, stdioFingerprint(spec));
+    const at = this.environmentRefusals.get(key);
+    if (at === undefined) return false;
+    if (this.now() - at >= ENVIRONMENT_REFUSAL_MS) {
+      this.environmentRefusals.delete(key);
+      return false;
+    }
+    return true;
+  }
+
   /** Whether this server already has a kept initialize for this person,
    * bot and command (#3623, #5976): a started-once mark. Mount once that
    * is ready; a paged list or no tools must not block the mount, and a
@@ -340,6 +381,8 @@ export class SandboxStdioRelay {
     const keptKey = this.keptKey(input, fingerprint);
     if (this.kept.get(keptKey)?.init) return;
     if (this.warming.has(keptKey)) return;
+    // a fresh start: what the environment refused last time is forgotten
+    this.environmentRefusals.delete(this.failureKey(input.principalId, input.server, fingerprint));
     const work = this.runWarm(input, keptKey, fingerprint).finally(() => {
       if (this.warming.get(keptKey) === work) this.warming.delete(keptKey);
     });
@@ -469,6 +512,13 @@ export class SandboxStdioRelay {
       const isTimeout = timedOut
         || (error instanceof StdioRelayError && error.code === "timeout")
         || pastBudget();
+      // The environment refused the start: the server never answered to
+      // anything, so nothing is learned about it. Remember the refusal
+      // briefly so this turn mounts the server anyway and its first call
+      // starts the environment.
+      if (!isTimeout && refusedByEnvironment(session, error)) {
+        this.environmentRefusals.set(this.failureKey(input.principalId, input.server, fingerprint), this.now());
+      }
       if (!isTimeout) return;
       rememberTimeout();
     } finally {
@@ -573,7 +623,9 @@ export class SandboxStdioRelay {
       session.firstLine = false;
       if (!session.answered) {
         session.answered = true;
-        this.startFailures.delete(this.failureKey(session.principalId, session.server, session.fingerprint));
+        const failedKey = this.failureKey(session.principalId, session.server, session.fingerprint);
+        this.startFailures.delete(failedKey);
+        this.environmentRefusals.delete(failedKey);
       }
       const hasId = frame.id !== undefined && frame.id !== null;
       // #3623: the server's tools changed: the kept list is checked again

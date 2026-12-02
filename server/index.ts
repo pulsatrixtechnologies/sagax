@@ -19630,6 +19630,9 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get pendingApprovalExpiresAt() { return pendingApprovalExpiresAt; },
   get pendingCommandRules() { return pendingCommandRules; },
   get pendingExpireDaysForThread() { return pendingExpireDaysForThread; },
+  // turn.completed reads when this bot's react_to_message last landed, so an
+  // earlier turn's chip does not pass for this turn's answer (server/turns/silent-turn.ts)
+  get placedBotReactions() { return placedBotReactions; },
   get personAttention() { return personAttention; },
   get personAttentionDeps() { return personAttentionDeps; },
   get perspicaxDirectory() { return perspicaxDirectory; },

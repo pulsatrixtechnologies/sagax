@@ -121,3 +121,24 @@ export function sendBlockFor(input: SendStateInput): SendBlock | null {
   }
   return null;
 }
+
+/** Whether the composer can really say a turn's end for itself, as the
+ * never-silent rule reads it (server/turns/silent-turn.ts): the line it would
+ * say is `sendBlockFor` above, and that answers nothing when the bot's model is
+ * Auto, when its engine is off, and when the refusal no longer stands for this
+ * conversation (server/index-leaves/sendStateFor.ts). A refused sign-in whose
+ * report would live only there gets its own line in the conversation instead,
+ * so the person is never left with a turn that said nothing. */
+export function composerReportsSignIn(input: {
+  /** Whether this conversation's composer judges an Auto model: Auto picks its
+   * model per turn and is never blocked here. */
+  auto: boolean;
+  /** The engine that refused, as the registry holds it: an engine that is off
+   * has nothing to report. */
+  engineEnabled: boolean;
+  /** Whether the engine's sign-in refusal still stands for this conversation
+   * (server/engines/presend-refusals.ts): the line says it until it goes. */
+  refusalHeld: boolean;
+}): boolean {
+  return !input.auto && input.engineEnabled && input.refusalHeld;
+}

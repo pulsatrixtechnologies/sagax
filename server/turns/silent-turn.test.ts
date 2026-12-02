@@ -36,6 +36,54 @@ describe("silentTurnCause", () => {
     expect(silentTurnCause(input({ rows: [{ role: "bot", kind: "text", text: "Earlier." }, person, digest] }))).toBe(NO_REASON_CAUSE);
   });
 
+  it("a bot that answered with a reaction on the person's message is not silent", () => {
+    // react_to_message leaves no row of its own: the chip on the person's
+    // message is the answer (docs/messages-reactions.md).
+    type Row = SilentTurnInput["rows"][number];
+    const asked = (emoji: string, who: string, at = 1200): Row => ({
+      id: "m-asked", role: "user", kind: "text", text: "Merci !",
+      reactions: [{ emoji, actors: [{ id: who, kind: "bot", name: "Pesto" }], at }],
+    }) as unknown as Row;
+    const turn = { turnStartedAt: 1000 };
+    expect(silentTurnCause(input({ ok: true, botId: "pesto", rows: [asked("👍", "bot:pesto"), digest], ...turn }))).toBeNull();
+    // another bot's reaction, or no bot of its own, is not this turn's answer
+    expect(silentTurnCause(input({ ok: true, botId: "wren", rows: [asked("👍", "bot:pesto"), digest], ...turn }))).toBe(NOTHING_ANSWERED_CAUSE);
+    expect(silentTurnCause(input({ ok: true, rows: [asked("👍", "bot:pesto"), digest], ...turn }))).toBe(NOTHING_ANSWERED_CAUSE);
+    // a person's own reaction is not the bot answering
+    expect(silentTurnCause(input({ ok: true, botId: "pesto", rows: [asked("👍", "pr_alice"), digest], ...turn }))).toBe(NOTHING_ANSWERED_CAUSE);
+    // a failed turn still says its cause, reaction or not
+    expect(silentTurnCause(input({ botId: "pesto", rows: [asked("👍", "bot:pesto"), digest], failureCause: "the engine went away", ...turn }))).toBe("the engine went away");
+    // a chip that landed before this turn began is not this turn's answer: a
+    // resend reuses the person's message, and the empty retry reads as answered
+    // (an earlier turn's 👍 would leave the person with nothing to read)
+    expect(silentTurnCause(input({ ok: true, botId: "pesto", rows: [asked("👍", "bot:pesto", 400), digest], ...turn }))).toBe(NOTHING_ANSWERED_CAUSE);
+    // the tool's own stamp settles the case where the emoji landed earlier for
+    // someone else and this bot only joined that chip during this turn
+    expect(silentTurnCause(input({
+      ok: true, botId: "pesto", rows: [asked("👍", "bot:pesto", 400), digest], ...turn,
+      placedReaction: { messageId: "m-asked", emoji: "👍", at: 1400 },
+    }))).toBeNull();
+    // on another message, it says nothing about this turn
+    expect(silentTurnCause(input({
+      ok: true, botId: "pesto", rows: [asked("👍", "bot:pesto", 400), digest], ...turn,
+      placedReaction: { messageId: "m-older", emoji: "👍", at: 1400 },
+    }))).toBe(NOTHING_ANSWERED_CAUSE);
+    // and without this turn's start its age cannot be read: no credit
+    expect(silentTurnCause(input({ ok: true, botId: "pesto", rows: [asked("👍", "bot:pesto"), digest] }))).toBe(NOTHING_ANSWERED_CAUSE);
+  });
+
+  it("the composer's sign-in line is this turn's report, not a red card", () => {
+    // #2013: a refused sign-in says itself in the message box, with its action
+    expect(silentTurnCause(input({ composerSays: true, failureCause: "Claude's sign-in has expired." }))).toBeNull();
+    // and an ok turn is not silent anyway
+    expect(silentTurnCause(input({ ok: true, composerSays: true }))).toBe(NOTHING_ANSWERED_CAUSE);
+    // only a composer that can really answer counts (shared/send-state.ts
+    // composerReportsSignIn): a bot on Auto gets no line there, so the same
+    // refused sign-in says itself in the conversation
+    expect(silentTurnCause(input({ composerSays: false, failureCause: "Claude's sign-in has expired." })))
+      .toBe("Claude's sign-in has expired.");
+  });
+
   it("a Stop, a hand-on, or a harness stop that writes its own row adds nothing", () => {
     expect(silentTurnCause(input({ stopped: true }))).toBeNull();
     expect(silentTurnCause(input({ handedOn: true }))).toBeNull();

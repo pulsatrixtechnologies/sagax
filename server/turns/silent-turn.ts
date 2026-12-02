@@ -3,13 +3,22 @@
 // on it (await_turn: "The turn finished without text") learned nothing.
 // When a direct turn ends with nothing in its conversation that says what
 // happened (no words, no failed-turn row, no Stopped row, no usage-limit
-// line, nothing the person must answer), the server writes one failed-turn
+// line, no reaction of its own on the person's message, and no composer line
+// already saying it with its own action), the server writes one failed-turn
 // row with the best cause it holds: the existing error surface the app draws
 // and await_turn reads (status failed, error). Pure: the harness
 // (server/runtime-events/turn-completed.ts) gives it the facts.
+// Two answers live outside the turn's rows and are not silent: a reaction the
+// bot placed with react_to_message (docs/messages-reactions.md: a plain
+// thanks gets 👍 and no text), and an engine sign-in the composer reports with
+// its Connect action (#2013: no red card in the chat for that refusal). Both
+// are read only when they belong to this turn: a chip from an earlier turn is
+// not this turn's answer, and the composer has no line to say when it cannot
+// answer at all (a bot on Auto, an engine that is off).
 import { isStoppedTurnName } from "../../shared/client-cancel.ts";
 import { engineExitedLine } from "../../shared/engine-exit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
+import { botReactionActorId, normalizeReactions } from "../../shared/reactions.ts";
 import {
   engineTokenCause,
   NO_REASON_CAUSE,
@@ -19,13 +28,55 @@ import type { WireMessage } from "../../shared/wire.ts";
 
 export { NO_REASON_CAUSE, NOTHING_ANSWERED_CAUSE };
 
-type Row = Pick<WireMessage, "role" | "kind" | "text" | "tool" | "attachments">;
+type Row = Pick<WireMessage, "role" | "kind" | "text" | "tool" | "attachments" | "reactions"> & {
+  /** The row's id, only read to match the chip this turn's tool placed. Rows
+   * written by hand in a test may leave it out. */
+  id?: string;
+};
+
+/** Where and when this bot's react_to_message last put a chip down
+ * (server/routes/internal-memory.ts, held in server/index.ts): the message it
+ * landed on, the emoji, the moment. */
+export interface PlacedReaction {
+  messageId?: string;
+  emoji?: string;
+  at?: number;
+}
 
 /** The rows written since the person's (or the requester's) last message:
  * what this turn left in the conversation. */
 function rowsOfTurn(rows: readonly Row[]): Row[] {
   const start = rows.findLastIndex((row) => row.role === "user");
   return rows.slice(start + 1).filter((row) => row.role === "bot" && row.kind !== "digest");
+}
+
+/** Whether this turn's bot answered by reacting to the person's message
+ * (react_to_message): the chip on that message is what the person gets, and
+ * a turn that only reacts writes no reply bubble on purpose.
+ * Only a chip this turn placed answers it. A resend (an empty-answer retry, a
+ * signed-out backup, the person's own "send it again") reuses the same person
+ * message, so a chip from the turn before would pass for an empty retry and
+ * the person would read nothing at all. The row's `at` says when the emoji
+ * first landed on that message, which an earlier reader's chip can hold even
+ * when this bot joined it later, so the tool's own stamp for that same
+ * message settles that case. With no start for this turn (a restart mid-turn),
+ * the chip's age cannot be read and it gets no credit. */
+function reactedToPersonMessage(
+  rows: readonly Row[],
+  botId: string | undefined,
+  turnStartedAt: number | undefined,
+  placedReaction: PlacedReaction | null | undefined,
+): boolean {
+  if (!botId) return false;
+  const asked = rows.findLast((row) => row.role === "user");
+  if (!asked?.reactions) return false;
+  const mine = normalizeReactions(asked.reactions)
+    .filter((reaction) => reaction.actors.some((actor) => actor.id === botReactionActorId(botId)));
+  if (!mine.length) return false;
+  const started = turnStartedAt ?? Number.POSITIVE_INFINITY;
+  if (mine.some((reaction) => reaction.at >= started)) return true;
+  return Boolean(placedReaction && placedReaction.at !== undefined &&
+    placedReaction.at >= started && placedReaction.messageId === asked.id);
 }
 
 /** Whether a row says why the turn ended, or answers it: words, an
@@ -66,6 +117,20 @@ export interface SilentTurnInput {
   failureCause?: string;
   /** The engine's name for a stop token that means it exited. */
   engine?: string;
+  /** The bot this turn ran, so its own reaction on the person's message can
+   * be read in `rows`. Absent: no reaction is counted. */
+  botId?: string;
+  /** When this turn began (ms, its own turn.started stamp). A reaction that
+   * landed before this belongs to an earlier turn. Absent: no reaction of the
+   * row's own age is counted. */
+  turnStartedAt?: number;
+  /** This bot's last react_to_message, as the server recorded it: it names the
+   * message and the moment, which settles the case where an earlier reader's
+   * chip holds the row's `at`. */
+  placedReaction?: PlacedReaction | null;
+  /** The composer already says this turn's end with its own action: the
+   * advisory sign-in or refused-engine line (shared/send-state.ts, #2013). */
+  composerSays?: boolean;
 }
 
 /** The cause of the failed-turn row a turn that ended silent gets, or null
@@ -73,6 +138,10 @@ export interface SilentTurnInput {
 export function silentTurnCause(input: SilentTurnInput): string | null {
   if (input.stopped || input.handedOn || input.harnessCause) return null;
   const own = rowsOfTurn(input.rows);
-  if (input.ok) return own.length ? null : NOTHING_ANSWERED_CAUSE;
-  return own.some(says) ? null : causeWords(input.failureCause, input.engine);
+  if (input.ok) {
+    if (own.length || reactedToPersonMessage(input.rows, input.botId, input.turnStartedAt, input.placedReaction)) return null;
+    return NOTHING_ANSWERED_CAUSE;
+  }
+  if (own.some(says) || input.composerSays) return null;
+  return causeWords(input.failureCause, input.engine);
 }

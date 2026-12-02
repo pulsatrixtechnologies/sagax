@@ -139,10 +139,15 @@ it("reports an account's weekly limit with its reset to the Chief, never as setu
     // Sagax decision (#2009, 2026-11-04, server/runtime-events/runtime-lifecycle.ts):
     // an account at its usage limit writes no error card in Pesto's thread;
     // #3552: the limit failover writes the conversation's one line instead
-    // (server/usage/limit-line.ts) and the message box draws no bar, so only
-    // the thread's error rows are checked.
+    // (server/usage/limit-line.ts) and the message box draws no bar.
+    // This fixture runs with SAGAX_LIMIT_FAILOVER=0, so no takeover and no
+    // line happen: M-20261129-059 then gives the turn its own row, and it
+    // says the truth — the limit and when it resets — which is the only thing
+    // the person would otherwise learn. One such row, never a second copy.
     const thread = await messages(pesto.activeTaskId);
-    expect(thread.filter((m) => m.kind === "activity" && m.tool?.ok === false)).toEqual([]);
+    const errors = thread.filter((m) => m.kind === "activity" && m.tool?.ok === false);
+    expect(errors.map((m) => m.tool?.name), JSON.stringify(errors)).toEqual([expect.stringMatching(LIMIT_WITH_RESET)]);
+    expect(thread.filter((m) => m.kind === "activity" && (m.tool?.name ?? "").includes("weekly limit"))).toHaveLength(1);
     expect(thread.some((m) => m.tool?.setup || m.tool?.claudeUpdate)).toBe(false);
     // the CLI's words are not passed off as Pesto's reply
     expect(thread.some((m) => m.role === "bot" && m.kind === "text" && /hit your weekly limit/.test(m.text ?? ""))).toBe(false);

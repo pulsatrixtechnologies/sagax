@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sendBlockFor, type SendStateInput } from "./send-state.ts";
+import { composerReportsSignIn, sendBlockFor, type SendStateInput } from "./send-state.ts";
 
 const base: SendStateInput = { auto: false, engine: { instanceId: "claude", name: "Claude" }, accessRefused: false, ownerComputerOffline: null, local: "unknown" };
 
@@ -47,5 +47,22 @@ describe("sendBlockFor: pre-send refusals (#2013)", () => {
   it("lets a certain block win over a refusal", () => {
     expect(sendBlockFor({ ...base, accessRefused: true, refused: { kind: "engine_not_ready", cause: "x" } })?.reason).toBe("engine_not_connected");
     expect(sendBlockFor({ ...base, local: "computer_offline", refused: { kind: "engine_not_ready", cause: "x" } })?.reason).toBe("computer_offline");
+  });
+});
+
+// The never-silent rule may only leave a refused sign-in to the composer when
+// the composer can really say it (server/turns/silent-turn.ts, M-20261129-059).
+describe("composerReportsSignIn (#2013, M-20261129-059)", () => {
+  it("says it only where sendStateFor would answer something", () => {
+    const refused = { auto: false, engineEnabled: true, refusalHeld: true };
+    expect(composerReportsSignIn(refused)).toBe(true);
+    // Auto picks its model per turn, and sendStateFor answers nothing for it: a
+    // bot on Auto with a signed-out engine and no backup has no composer line,
+    // so its turn writes its own in the conversation.
+    expect(composerReportsSignIn({ ...refused, auto: true })).toBe(false);
+    // an engine that is off has nothing to report either
+    expect(composerReportsSignIn({ ...refused, engineEnabled: false })).toBe(false);
+    // and once the refusal no longer stands for this conversation, the line is gone
+    expect(composerReportsSignIn({ ...refused, refusalHeld: false })).toBe(false);
   });
 });

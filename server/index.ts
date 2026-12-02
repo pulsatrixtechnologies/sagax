@@ -10600,8 +10600,8 @@ const directTurnGenerationByThread = new Map<string, string>();
 // replaces it; unknown control-plane continuations deliberately lose proof.
 const directRequestOwners = new Map<string, {
   generation: string; messageId?: string; generations: Set<string>; turnId: string | null; stopped?: boolean;
-  /** Set when a routine run or a webhook started this request (lending
-   * provenance on a Cloud home: server/cloud-lending.ts). */
+  delegatedMessageId?: string;
+  /** Routine or webhook that started this request (server/cloud-lending.ts). */
   automation?: RoutineRunTrigger;
   /** Where this request's work started (turnOrigin), settled once when it
    * was admitted. */
@@ -35585,8 +35585,7 @@ const agentApi = createAgentApi({
   },
   messages(threadId) {
     const rows = store.messagesFor(threadId);
-    // #2922: only a line answering a card of its own turn (the card after the
-    // turn's prompt) continues it. Quoting an older card begins a new prompt.
+    // #2922: only an answer to a card from this turn continues its prompt.
     const cardIds = cardAnswerIds(rows);
     return rows.map((message) => ({
       id: message.id,
@@ -35596,6 +35595,7 @@ const agentApi = createAgentApi({
       at: message.at,
       ...(message.queueId ? { queueId: message.queueId } : {}),
       requestSignInFailure: message.requestSignInFailure,
+      roomRequest: message.roomRequest,
       ...(message.role === "user" && message.replyToId && cardIds.has(message.id) ? { replyToId: message.replyToId } : {}),
       // #3007: an answered question card; the reply is what follows it
       ...(message.kind === "options" && message.card?.requestId && isPersistentQuestionCard(message.card)
@@ -35633,12 +35633,12 @@ const agentApi = createAgentApi({
     return ["inbox", "attachments", name].join("/");
   },
   turnState: agentTurnState,
+  threadOpener: (agentId, threadId) => store.taskByThread(agentId, threadId)?.openedBy,
   // #3217: restart lines read through the agent API in the person's language
   language: (caller) => languageOfPerson(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
   // #3515: the times a routine run's line says, in the person's zone
   timeZone: (caller) => readerTimeZone(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
-  // #2922: the cards an awaited turn (since its handle's time) is blocked
-  // on, its handed-off threads included, filtered for this caller
+  // #2922: cards that block this turn or its handoffs, filtered for this caller
   // (server/index-leaves/agentPendingApproval.ts, isolation between persons).
   pendingApproval(caller, agentId, threadId, since, anchorId) {
     return agentPendingForCaller(caller, agentId, threadId, since, anchorId);

@@ -33,6 +33,7 @@ async function withRecoveryFixture(
   check: (fixture: {
     api: (method: string, path: string, body?: unknown, expectedStatus?: number) => Promise<any>;
     control: (...args: string[]) => Promise<any>;
+    agentClient: (id: string, threadId: string) => Promise<(path: string, body: unknown) => Promise<any>>;
     awaitFailedTurn: (targetId: string, threadId: string) => Promise<void>;
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
@@ -64,6 +65,22 @@ async function withRecoveryFixture(
     const result = await runControlOmb([...args, "--url", url]) as any;
     evidence.push({ command: args, result });
     return result;
+  };
+  const agentClient = async (botId: string, threadId: string) => {
+    const minted = await fetch(url + "/api/testing/internal-capability", {
+      method: "POST", headers: { "content-type": "application/json", "x-sagax-test-capability": fixtureCapabilityKey },
+      body: JSON.stringify({ botId, threadId, kind: "agents", depth: 0 }),
+    });
+    expect(minted.status).toBe(201);
+    const { token } = await minted.json();
+    return async (path: string, body: unknown) => {
+      const response = await fetch(url + "/api/internal/" + path, {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      expect(response.ok, JSON.stringify(result)).toBe(true);
+      return result;
+    };
   };
   try {
     await waitForExit(fixture.child, { signal: "SIGTERM" });
@@ -108,23 +125,11 @@ async function withRecoveryFixture(
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
-      api, control,
+      api, control, agentClient,
       async awaitFailedTurn(targetId, threadId) {
         const { bot: observer } = await control("new-bot", "--name", "Recovery observer");
-        const minted = await fetch(url + "/api/testing/internal-capability", {
-          method: "POST", headers: { "content-type": "application/json", "x-sagax-test-capability": fixtureCapabilityKey },
-          body: JSON.stringify({ botId: observer.id, threadId: observer.activeTaskId, kind: "agents", depth: 0 }),
-        });
-        expect(minted.status).toBe(201);
-        const { token } = await minted.json();
-        const wait = async (handle?: string) => {
-          const response = await fetch(url + "/api/internal/agent-api/await_turn", {
-            method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-            body: JSON.stringify({ agent_id: targetId, handle, timeout_ms: 1000 }),
-          });
-          expect(response.status).toBe(200);
-          return response.json();
-        };
+        const call = await agentClient(observer.id, observer.activeTaskId);
+        const wait = (handle?: string) => call("agent-api/await_turn", { agent_id: targetId, handle, timeout_ms: 1000 });
         const latest = await wait();
         expect(latest.thread_id).toBe(threadId);
         const result = await wait(latest.handle);
@@ -455,6 +460,27 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
       },
     });
     await awaitFailedTurn(bot.id, threadId);
+  });
+}, 90_000);
+
+it("keeps the send_to_bot handle on the delegated refusal after a later successful turn", async () => {
+  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control, agentClient }) => {
+    await codexModelsListed(api);
+    await api("PUT", "/api/config", { automaticRecovery: { enabled: false } });
+    const { bot: sender } = await control("new-bot", "--name", "Delegating bot");
+    const { bot: target } = await control("new-bot", "--name", "Receiving bot");
+    await api("PATCH", `/api/bots/${sender.id}`, { chiefOfStaff: true, acknowledgePeerScope: true });
+    await api("PATCH", `/api/bots/${target.id}/tasks/${target.activeTaskId}`, { modelSelection: backup, updateBotDefault: true });
+    const call = await agentClient(sender.id, sender.activeTaskId);
+    const sent = await call("threads", { toBotId: target.id, title: "Delegation", message: "First request", oneWay: true, priority: "now" });
+    expect(sent).toMatchObject({ handle: expect.any(String), threadId: expect.any(String) });
+    const wait = () => call("agent-api/await_turn", { agent_id: target.id, handle: sent.handle, timeout_ms: 0 });
+    const failure = { status: "failed", finished: true, error: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED), reply: "" };
+    await expect.poll(wait, { timeout: 20_000 }).toMatchObject(failure);
+    await api("PATCH", `/api/bots/${target.id}/tasks/${sent.threadId}`, { modelSelection: { instanceId: "codex", model: "gpt-fake-default" } });
+    await control("send", "--bot", target.id, "--task", sent.threadId, "--text", "Second request");
+    expect((await control("wait", "--bot", target.id, "--task", sent.threadId, "--timeout", "30")).status).toBe("settled");
+    expect(await wait()).toMatchObject(failure);
   });
 }, 90_000);
 

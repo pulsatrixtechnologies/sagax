@@ -289,6 +289,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           // starts there (signedOutTurnSelection) while the engine is held.
           const request = host.directRequestOwners.get(event.threadId);
           const messageId = request?.messageId;
+          const terminalMessageId = request?.delegatedMessageId ?? messageId;
           const resendSpeaker = host.turnSpeakers.get(event.threadId);
           if (messageId && resendOnSignedOutBackup({
             refused: true,
@@ -300,12 +301,12 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
             host.signedOutBackupResent.add(event.threadId);
             resentToBackup = true;
             host.resendUserMessage(bot.id, event.threadId, messageId, resendSpeaker, "signed-out-backup");
-          } else if (composerSaysSignIn && !signInHeld && messageId && !request.stopped &&
+          } else if (composerSaysSignIn && !signInHeld && terminalMessageId && !request.stopped &&
               completedTurnId && request.turnId === completedTurnId &&
               request.generation === host.directTurnGenerationByThread.get(event.threadId)) {
             // #5757: keep the failure on this request for an MCP waiter, even after sign-in changes.
             const cause = host.redactSecretsInText(failureCause || composerRefusal.cause).slice(0, FAILED_TURN_MAX_CHARS);
-            host.store.patchMessage(event.threadId, messageId, { requestSignInFailure: cause });
+            host.store.patchMessage(event.threadId, terminalMessageId, { requestSignInFailure: cause });
           }
         }
       }

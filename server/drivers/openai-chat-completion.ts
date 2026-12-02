@@ -409,14 +409,26 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     // Idle timer that is renewed on every received chunk during streaming
     const timeoutController = new AbortController();
     let idleTimer: NodeJS.Timeout | null = null;
-    const resetIdleTimer = () => {
+    const resetIdleTimer = (waitMs = options.timeoutMs) => {
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
         timeoutController.abort(new DOMException("Streaming idle timeout elapsed", "AbortError"));
-      }, options.timeoutMs);
+      }, waitMs);
     };
+    /** What bounds the wait before the answer starts: the chunk limit for a
+     * hosted API, the long local bound for a server on this network. */
+    const firstByteWaitMs = options.localModel ? options.localFirstByteTimeoutMs ?? options.timeoutMs : options.timeoutMs;
 
-    resetIdleTimer();
+    // #5915: a server on this machine or network can hold the request in its
+    // own queue, or take minutes reading a cold prompt, and send nothing
+    // meanwhile. That wait gets its own long bound, and the chunk limit starts
+    // at the first byte of the answer. Until that byte the person's Stop button
+    // ends the turn (the server reads it as a 499), or the long bound does: a
+    // turn nobody is watching, on a server that took the connection and never
+    // answers, gives its engine slot back instead of waiting forever. A cloud
+    // API is still bounded from the moment the request leaves, exactly as
+    // before.
+    resetIdleTimer(firstByteWaitMs);
 
     try {
       const activeSignal = signal
@@ -445,6 +457,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         signal: activeSignal,
       });
       httpTrace(`chat-response-headers-${response.status}`);
+      // Headers are not the answer: a gateway can send them at once and then
+      // hold the body in its own queue. The wait simply keeps the bound it was
+      // given when the request left, and the read loop moves it to the chunk
+      // limit at the first byte of the body, so a body that never arrives ends
+      // the turn as well. Re-arming here would hand a hosted API a fresh full
+      // limit after its headers, and would let a local queue wait and a silent
+      // body run one after the other inside two bounds (#5915).
       if (!response.ok) {
         const body = await response.text().catch(() => "");
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);

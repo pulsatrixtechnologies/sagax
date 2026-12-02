@@ -8026,6 +8026,7 @@
       "remote.serverPairing.daysAgo": "de3a2d58e357b552aa9c313bfbda543e0e98eea4a23fe65dcc257ca6ea06514c",
       "remote.serverPairing.devices": "f72c6a3382ada30b77be0a0f4a31c6f66a675a903ebd214386e32c2c269d4c9c",
       "remote.serverPairing.error": "45037f1c0212f956e66bb6e3bc627c6be2880a1c09afb973ea238225a7ab38ac",
+      "remote.serverPairing.noPhoneSecrets": "b60290035b9b3645f5db00f9f255f22a0714b928a0f16b31686ebf0a872a5bc4",
       "remote.serverPairing.expired": "3836572970ecabb96d98bee54e5c2e236f998fdb7b309668e5d337ae90959af4",
       "remote.serverPairing.expires": "27a05a9ec9c4bf1629decb55e514c9423b25acea9738a4642d1909c7918786c5",
       "remote.serverPairing.hoursAgo": "15c7928eb8c8a23a031fa4285a389f713d67fa26262565c0574801cb3f3dc0c1",

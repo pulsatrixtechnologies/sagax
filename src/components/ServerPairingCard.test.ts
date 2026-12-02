@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { canPairDevices, lastSeen, minutesLeft, pairingBlockedReason, pairingCodesOffered, ServerPairingCard, shownDevices } from "./ServerPairingCard";
+import { canPairDevices, lastSeen, minutesLeft, pairingBlockedReason, pairingCodesOffered, phoneSecretNote, ServerPairingCard, shownDevices } from "./ServerPairingCard";
 
 describe("pairing devices from a hosted server's settings", () => {
   it("is offered to the owner on the box and to admin sessions, never to chat-only sessions", () => {
@@ -109,5 +109,11 @@ describe("pairing devices from a hosted server's settings", () => {
     expect(chat).not.toContain("five minutes");
     expect(chat).not.toContain("openmausbot pair");
     expect(chat).toContain("Browsers and devices signed in to this installation.");
+  });
+
+  it("says under the code that secrets go on the web when the server has no phone key, and nothing otherwise", () => {
+    expect(phoneSecretNote({ phoneSecrets: false })).toBe("This phone can chat and approve here, but secrets must be entered on the web or computer.");
+    expect(phoneSecretNote({ phoneSecrets: true })).toBeNull();
+    expect(phoneSecretNote({})).toBeNull();
   });
 });

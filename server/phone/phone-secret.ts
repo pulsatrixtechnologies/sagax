@@ -335,11 +335,13 @@ function decodeSaveResult(raw: unknown): { requestId: string; ok: boolean; error
  */
 export class PhoneSecretBridge {
   private identity: Promise<PhoneSecretIdentity> | null = null;
+  private imported = false;
   private readonly pending = new Map<string, PendingSave>();
   private active = 0;
   private readonly send: SendPrivateMessage;
   private readonly timeoutMs: number;
   private readonly maximumPending: number;
+  private readonly desktopManaged: boolean;
 
   constructor(
     send: SendPrivateMessage,
@@ -353,10 +355,18 @@ export class PhoneSecretBridge {
     // timeout at Cloudflare's boundary.
     timeoutMs = 90_000,
     maximumPending = 8,
+    /** False on a self-hosted server: no desktop app ever hands it a key, so reopening the app cannot help. */
+    desktopManaged = true,
   ) {
     this.send = send;
+    this.desktopManaged = desktopManaged;
     this.timeoutMs = timeoutMs;
     this.maximumPending = maximumPending;
+  }
+
+  /** Whether a phone can seal a secret for this computer: only after the desktop app has handed over its key. */
+  get ready(): boolean {
+    return this.imported;
   }
 
   receive(raw: unknown): boolean {
@@ -366,8 +376,11 @@ export class PhoneSecretBridge {
     if (record.type === "openmausbot:phone-secret-key") {
       // Keep the rejection inside the promise. A request receives a bounded
       // 503; an invalid parent message must never become an unhandled reject.
-      this.identity = importIdentity(record);
-      void this.identity.catch(() => {});
+      const identity = importIdentity(record);
+      this.identity = identity;
+      this.imported = false;
+      // Ready only once this key imports; a failed or superseded import never counts.
+      identity.then(() => { if (this.identity === identity) this.imported = true; }, () => {});
       return true;
     }
     const result = decodeSaveResult(record);
@@ -393,18 +406,18 @@ export class PhoneSecretBridge {
     }
   }
 
+  private notReadyMessage(): string {
+    return this.desktopManaged
+      ? "Secure phone entry is not ready on this computer. Reopen Sagax and try again."
+      : "This server cannot take secrets from a phone. Enter it on the web or on your computer instead.";
+  }
+
   private async provideWithinLimit(context: PhoneSecretContext): Promise<void> {
     if (!this.identity) {
-      throw new PhoneSecretError(
-        "Secure phone entry is not ready on this computer. Reopen Sagax and try again.",
-        503,
-      );
+      throw new PhoneSecretError(this.notReadyMessage(), 503);
     }
     const identity = await this.identity.catch(() => {
-      throw new PhoneSecretError(
-        "Secure phone entry is not ready on this computer. Reopen Sagax and try again.",
-        503,
-      );
+      throw new PhoneSecretError(this.notReadyMessage(), 503);
     });
     if (context.version !== PHONE_SECRET_PROTOCOL_VERSION || context.keyId !== identity.keyId) {
       throw new PhoneSecretError("This phone was paired with an older security key. Pair it again by QR code.", 409);

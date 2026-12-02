@@ -6420,6 +6420,7 @@
   "remote.serverPairing.portalDevices": "Appareils connectés",
   "remote.serverPairing.portalSubtitle": "Navigateurs et appareils connectés à cette installation.",
   "remote.serverPairing.subtitle": "Crée un code unique, puis scanne-le avec l'app Sagax ou ouvre le lien dans un navigateur. Il sert une fois et expire en cinq minutes.",
+  "remote.serverPairing.noPhoneSecrets": "Ce téléphone peut clavarder et approuver ici, mais les secrets doivent être saisis sur le web ou l'ordinateur.",
   "settings.experimental.skillAuthoring": "Les bots peuvent écrire et améliorer leurs propres skills",
   "settings.experimental.skillAuthoringAria": "Permettre aux bots de rédiger des compétences",
   "settings.experimental.skillReviewSteps": "Revoir après ce nombre d'étapes d'outils",

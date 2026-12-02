@@ -57,12 +57,20 @@ it("reuses the backup's warm engine when the bot's own engine is signed out (#42
     });
     const threadId = bot.activeTaskId;
     await threeTurns(fixture, bot.id, threadId);
-    const lines = timingLines(fixture.serverLog(), threadId);
-    console.info(`[#4215] signed-out timing lines:\n${lines.join("\n")}`);
-    expect(lines).toHaveLength(3);
-    const paths = lines.map((line) => /path=(\w+)/.exec(line)?.[1]);
+    // One line per engine that ran a turn: the bot's own engine, which refused
+    // its sign-in on the first turn, and the backup that carried all three.
+    const carried = timingLines(fixture.serverLog(), threadId, "grokAgent");
+    const refused = timingLines(fixture.serverLog(), threadId, "claude");
+    console.info(`[#4215] signed-out timing lines:\n${[...refused, ...carried].join("\n")}`);
+    // the person's backup answers each turn, and reuses the engine it started
+    expect(carried).toHaveLength(3);
+    const paths = carried.map((line) => /path=(\w+)/.exec(line)?.[1]);
     expect(paths.slice(1)).not.toContain("spawn");
     expect(fixture.promptPids().size).toBe(1);
+    // and it was the sign-in refusal that moved them: the refused engine shows
+    // once, held from the next turn on (server/engines/engine-refusals.ts)
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatch(/ auth_required$/);
   });
 }, 180_000);
 

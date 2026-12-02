@@ -8,6 +8,8 @@ import {
   installedNpmVersion,
   installNpmEngine,
   isAppInstalledCli,
+  npmEngineUpdateCommand,
+  npmInstallArgs,
   npmPackageDir,
   npmPackageOf,
   personalUpdateVersion,
@@ -107,6 +109,27 @@ describe("npm package detection", () => {
   it("lays the prefix out per platform", () => {
     expect(enginesBinDir("/data", "linux")).toBe(join("/data", "tools", "npm", "bin"));
     expect(enginesBinDir("/data", "win32")).toBe(enginesPrefix("/data"));
+  });
+});
+
+// Port de OpenMausBot #7580: an engine's own updater (`codex update`) moves
+// npm's global copy, not the one this app installed and finds first on PATH,
+// so the line the engine card offers is an install into the app's own prefix.
+describe("the update line for a copy the app installed", () => {
+  it("offers the same fixed npm list the in-app install runs", () => {
+    expect(npmInstallArgs("/opt/sagax/tools/npm", "@openai/codex", "@openai/codex@0.161.0")).toEqual([
+      "install", "-g", "--prefix", "/opt/sagax/tools/npm", "--loglevel=error", "--include=optional",
+      "--allow-scripts=@openai/codex", "@openai/codex@0.161.0",
+    ]);
+    expect(npmEngineUpdateCommand("@openai/codex", "0.161.0", "/opt/sagax/tools/npm", "linux"))
+      .toBe("npm install -g --prefix /opt/sagax/tools/npm --loglevel=error --include=optional --allow-scripts=@openai/codex @openai/codex@0.161.0");
+  });
+
+  it("quotes a prefix with a space, on either side of the Atlantic", () => {
+    expect(npmEngineUpdateCommand("codex", "1.0.0", "/Users/My Sagax/tools/npm", "darwin"))
+      .toBe("npm install -g --prefix '/Users/My Sagax/tools/npm' --loglevel=error --include=optional --allow-scripts=codex codex@1.0.0");
+    expect(npmEngineUpdateCommand("codex", "1.0.0", "C:\\Program Files\\npm", "win32"))
+      .toContain("--prefix 'C:\\Program Files\\npm' ");
   });
 });
 

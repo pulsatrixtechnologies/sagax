@@ -25,8 +25,10 @@ import {
   CodexDriver,
   codexNativeIncomingLogMessage,
   codexUpdateCommand,
+  codexUpdateOfferCommand,
   ownerKeyCodexArgs,
 } from "./codex.ts";
+import { enginesPrefix } from "../engines/engine-install.ts";
 import { codexCliOverrides } from "./codex-process.ts";
 import * as codexProcess from "./codex-process.ts";
 import { CODEX_SIGN_IN_EXPIRED, codexContextFull, codexNotSignedIn, codexSignInRefused, codexUserError } from "./codex-errors.ts";
@@ -3540,6 +3542,20 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(codexUpdateCommand("'C:\\Program Files\\ag.exe' codex", "win32")).toBe(
       "& 'C:\\Program Files\\ag.exe' 'codex' update",
     );
+  });
+
+  // Port de OpenMausBot #7580: `codex update` moves npm's global copy, while
+  // the copy this app runs is the one it installed in its own engines prefix.
+  it("updates the app's own Codex copy when that is the one on PATH", () => {
+    const prefix = enginesPrefix();
+    const offered = codexUpdateOfferCommand("codex", "0.161.0", "linux", true);
+    expect(offered, "npm installs into the folder this app runs its engines from")
+      .toContain(`--prefix ${prefix.includes(" ") ? `'${prefix}'` : prefix}`);
+    expect(offered).toMatch(/^npm install -g /);
+    expect(offered.split(" ").slice(-2)).toEqual(["--allow-scripts=@openai/codex", "@openai/codex@0.161.0"]);
+    expect(codexUpdateOfferCommand("codex", "0.161.0", "linux", false), "another copy updates itself").toBe("codex update");
+    expect(codexUpdateOfferCommand("/usr/local/bin/codex", "0.161.0", "linux", true), "a selected path stays its own updater")
+      .toBe("'/usr/local/bin/codex' update");
   });
 
   it("marks a Codex 401 as setup so the UI offers sign-in instead of Retry", async () => {

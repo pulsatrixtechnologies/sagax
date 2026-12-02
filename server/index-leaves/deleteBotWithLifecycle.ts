@@ -7,8 +7,7 @@ import * as boat from "../computer/boat.ts";
 import { perBotLocalVmTarget, containerComputerStatus, containerComputerAction } from "../computer/container-computer.ts";
 import * as vps from "../computer/vps-computer.ts";
 import { vpsSshAlias, localVmMode } from "../config.ts";
-import { dataEngine } from "../data/deps.ts";
-import { forgetDataScopes } from "../data/scope.ts";
+import { finishBotResourceDeletion } from "../bots/bot-deletion-resources.ts";
 import { cancelPeerApprovalsFor } from "../peers/peer-approval.ts";
 import { existsSync } from "node:fs";
 import { rm as removeDirectory } from "node:fs/promises";
@@ -199,7 +198,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           // #5949: out of bots.json here (a failed save throws here); its
           // conversations are then erased a slice at a time, the event loop
           // free between slices, awaited below once its schedules are off.
-          const erased = host.store.deleteBotInSlices(bot.id, setupRequest);
+          const erased = host.store.deleteBotInSlices(bot.id, setupRequest, (id) => finishBotResourceDeletion(host, id));
           erased.catch(() => undefined); // awaited below: never an unhandled rejection meanwhile
           host.skillReview.dropBot(bot.id);
           host.purgeDeletedThreadEngines(confidentialEngines, "bot deleted");
@@ -215,13 +214,6 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           host.cacheKeepWarm.cancelBot(bot.id);
           host.computerTeach.discardBot(bot.id);
           await erased;
-          await host.forgetTemporaryBrowser(bot.id);
-          // The bot's database and sheet go with the bot; a failure here
-          // must not undo a deletion the store already made durable.
-          // Every scope of it too: each person's and each confidential thread's.
-          host.dataSheets.delete(bot.id);
-          forgetDataScopes(bot.id);
-          if (dataEngine.unavailable() === null) await dataEngine.deleteBot(bot.id).catch((error) => console.warn(`data: could not delete ${bot.id}'s database`, error));
         } catch (error) {
           if (browserCleanupRequest) {
             // Store removal is already durable once the in-memory owner is

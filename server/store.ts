@@ -17,7 +17,7 @@ import { ensureSections, readSections, changeEmptySection } from "./rooms/sectio
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
 import { soulFile, soulHash, writeSoulMirror } from "./bots/bot-folder.ts";
-import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, clearPendingBotDeletion, resumeBotDeletions, type EraseConversations } from "./bots/bot-deletion.ts";
+import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, clearPendingBotDeletion, resumeBotDeletions, type EraseConversations, type FinishBotDeletion } from "./bots/bot-deletion.ts";
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark, type BotCreatedBy } from "./bots/bot-creation.ts";
@@ -2904,17 +2904,17 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
 
   /** #5949: deleteBot, its conversations erased a slice at a time with the event loop free between slices. Out of
    * bots.json before it returns (a failed save throws here); a stop in the middle is finished by resumeBotDeletions. */
-  deleteBotInSlices(id: string, setupRequest?: TeamSetupRequest): Promise<boolean> {
+  deleteBotInSlices(id: string, setupRequest?: TeamSetupRequest, finish?: FinishBotDeletion): Promise<boolean> {
     const removed = this.removeBotRecord(id, setupRequest);
     if (!removed) return Promise.resolve(false);
-    return eraseRemovedBot(id, removed.threadIds, this.eraseConversations).then(() => { this.botDeleted(id, removed.rooms); return true; });
+    return eraseRemovedBot(id, removed.threadIds, this.eraseConversations, finish, () => this.botDeleted(id, removed.rooms)).then(() => true);
   }
   private readonly eraseConversations: EraseConversations = (threadIds, sendReceipts) => this.deleteThreadRecords(threadIds, undefined, sendReceipts);
 
   /** #5949: finish the bot deletions a stop interrupted (bot.deleted said for each), never for a bot or room there now, ids compared without case. */
-  resumeBotDeletions(): Promise<number> {
+  resumeBotDeletions(finish?: FinishBotDeletion): Promise<number> {
     const owners = () => [...this.bots, ...this.groups], live = () => owners().flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]);
-    return resumeBotDeletions(() => owners().map((owner) => owner.id), live, this.eraseConversations, (botId) => this.botDeleted(botId, []));
+    return resumeBotDeletions(() => owners().map((owner) => owner.id), live, this.eraseConversations, (botId) => this.botDeleted(botId, []), finish);
   }
 
   private botDeleted(id: string, rooms: readonly GroupRecord[]) {

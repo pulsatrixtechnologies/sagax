@@ -63,9 +63,14 @@ export interface PendingBotDeletion {
  * receipts are `sendReceipts`' keys when given, else read in it. */
 export type EraseConversations = (threadIds: string[], sendReceipts?: ReadonlyMap<string, readonly string[]>) => void;
 
+/** False leaves the mark for the next sweep after a best-effort cleanup failed. */
+export type FinishBotDeletion = (botId: string) => Promise<boolean | void>;
+
 const journal = () => join(DATA_DIR, "bot-deletions.json");
 /** Bots erased right now in this process: a resume never starts a second erasure of one. */
 const erasing = new Set<string>();
+/** A normal removal already announced to this process while its resources await retry. */
+const announced = new Set<string>();
 /** What was said about the file already: a dropped entry is logged once. */
 const told = new Set<string>();
 
@@ -174,6 +179,7 @@ export function clearPendingBotDeletion(botId: string): void {
   const entries = jsonMarks(true);
   if (entries.some((entry) => entry.botId === botId)) writePending(entries.filter((entry) => entry.botId !== botId));
   setOverflowBotDeletion(botId, null);
+  announced.delete(botId);
 }
 
 /** Erase `threadIds` a slice at a time (each slice one call of `erase`, one
@@ -247,7 +253,8 @@ export function eraseRemovedBotNow(botId: string, threadIds: readonly string[], 
  * send receipts are found in one read before the first slice, each slice
  * dropping its own; one more read after the last finds any a send still in
  * flight wrote meanwhile. */
-export async function eraseRemovedBot(botId: string, threadIds: readonly string[], eraseThreads: EraseConversations): Promise<void> {
+export async function eraseRemovedBot(botId: string, threadIds: readonly string[], eraseThreads: EraseConversations,
+  finish?: FinishBotDeletion, storeErased?: () => void): Promise<boolean> {
   const paths = checkedLeftovers(botId, threadIds);
   erasing.add(botId);
   try {
@@ -259,7 +266,13 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
     }
     await Promise.all(paths.map((path) => rm(path, { recursive: true, force: true }).catch(() => undefined)));
     forgetLeftovers(botId);
+    if (storeErased) {
+      storeErased();
+      announced.add(botId);
+    }
+    if (finish && await finish(botId) === false) return false;
     clearPendingBotDeletion(botId);
+    return true;
   } finally {
     erasing.delete(botId);
   }
@@ -273,7 +286,7 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
  * each bot finished, as a deletion that ran to its end tells. One entry that
  * fails is logged and the next ones still run. */
 export async function resumeBotDeletions(owners: () => Iterable<string>, live: () => Iterable<string>,
-  eraseThreads: EraseConversations, erased: (botId: string) => void): Promise<number> {
+  eraseThreads: EraseConversations, erased: (botId: string) => void, finish?: FinishBotDeletion): Promise<number> {
   const keys = (ids: Iterable<string>) => new Set(Array.from(ids, storeIdKey));
   let finished = 0;
   for (const entry of pendingBotDeletions()) {
@@ -282,8 +295,10 @@ export async function resumeBotDeletions(owners: () => Iterable<string>, live: (
       // the deletion never reached bots.json, or a bot or room shares its folders: nothing of the bot goes
       if (keys(owners()).has(storeIdKey(entry.botId))) { clearPendingBotDeletion(entry.botId); continue; }
       const held = keys(live());
-      await eraseRemovedBot(entry.botId, entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId))), eraseThreads);
-      erased(entry.botId);
+      const threads = entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId)));
+      const notify = !announced.has(entry.botId);
+      if (!await eraseRemovedBot(entry.botId, threads, eraseThreads, finish)) continue;
+      if (notify) erased(entry.botId);
       finished += 1;
     } catch (error) {
       console.warn(`[bots] could not finish the interrupted deletion of bot ${entry.botId}: ${error instanceof Error ? error.message : String(error)}`);

@@ -13,6 +13,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSelection } from "../contracts.ts";
 import { DATA_DIR } from "../config.ts";
+import { dataEngine } from "../data/deps.ts";
+import { dataScopeAudience, dataScopeFolder, dataScopeKey } from "../data/scope.ts";
+import { DataSheetRegistry, SHEET_FILE } from "../data/sheet.ts";
+import { createSweepTemporaryAgents } from "../index-leaves/sweepTemporaryAgents.ts";
 import * as mdb from "../messages/message-db.ts";
 import { routinesAfterThreadsDeleted } from "../routines/routine-threads-deleted.ts";
 import { RoutineManager } from "../routines/routines.ts";
@@ -237,6 +241,80 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     // nothing left to finish: a second start does nothing
     expect(await new Store(selection).resumeBotDeletions()).toBe(0);
   }, 120_000);
+
+  it("retries the removed bot's Data and temporary browser after a stop beyond the store", async () => {
+    let stop!: (reason: Error) => void;
+    const pendingBrowser = new Promise<void>((_, reject) => { stop = reject; });
+    const pause = vi.fn(() => pendingBrowser);
+    const store = new Store(selection);
+    const removed = store.createBot({ name: "Removed" });
+    const kept = store.createBot({ name: "Kept" });
+    const sheets = new DataSheetRegistry({ broadcast: () => {}, dropResult: async () => {} });
+    const scope = (botId: string) => dataScopeKey({ botId, organization: true, ownerPrincipalId: "owner", principalId: "reader" })!;
+    const removedKey = scope(removed.id), keptKey = scope(kept.id);
+    const removedSheet = sheets.for(removedKey), keptSheet = sheets.for(keptKey);
+    const files = (key: string) => {
+      const folder = dataScopeFolder(key);
+      mkdirSync(folder, { recursive: true });
+      return [SHEET_FILE, "data.duckdb"].map((name) => {
+        const path = join(folder, name);
+        writeFileSync(path, "fixture");
+        return path;
+      });
+    };
+    const removedFiles = files(removedKey), keptFiles = files(keptKey);
+    const deletion = store.deleteBotInSlices(removed.id, undefined, pause);
+    await vi.waitFor(() => expect(pause).toHaveBeenCalledWith(removed.id));
+    expect(store.bot(removed.id)).toBeNull();
+    expect(pendingBotDeletions().map((entry) => entry.botId)).toEqual([removed.id]);
+    // A sweep in the old process must leave the ongoing cleanup to its owner.
+    expect(await store.resumeBotDeletions()).toBe(0);
+    stop(new Error("fixture restart"));
+    await expect(deletion).rejects.toThrow("fixture restart");
+
+    const browsers = new Set([removed.id, kept.id]);
+    const forgetBrowser = vi.fn(async (id: string) => { browsers.delete(id); });
+    const restarted = new Store(selection);
+    const sweep = createSweepTemporaryAgents(() => ({ store: restarted, forgetTemporaryBrowser: forgetBrowser, dataSheets: sheets }));
+    const unavailable = vi.spyOn(dataEngine, "unavailable").mockReturnValue("fixture engine unavailable");
+    const database = vi.spyOn(dataEngine, "deleteBot").mockRejectedValueOnce(new Error("fixture busy"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // An unavailable database keeps its mark for the next pass.
+      await sweep();
+      expect(pendingBotDeletions().map((entry) => entry.botId)).toEqual([removed.id]);
+      await sweep();
+      await sweep();
+      expect(pendingBotDeletions()).toEqual([]);
+      expect(database.mock.calls).toEqual([[removed.id], [removed.id]]);
+      expect(forgetBrowser.mock.calls).toEqual([[removed.id], [removed.id]]);
+      expect([...browsers]).toEqual([kept.id]);
+      expect(removedFiles.some(existsSync)).toBe(false);
+      expect(keptFiles.every(existsSync)).toBe(true);
+      expect(dataScopeAudience(removedKey)).toBeUndefined();
+      expect(dataScopeAudience(keptKey)).toBe("reader");
+      expect(sheets.for(removedKey)).not.toBe(removedSheet);
+      expect(sheets.for(keptKey)).toBe(keptSheet);
+    } finally {
+      database.mockRestore();
+      unavailable.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("announces the roster removal once when its database needs another pass", async () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Removed" });
+    const announced: string[] = [];
+    store.onChange((change) => { if (change.type === "bot.deleted") announced.push(change.botId); });
+    const finish = vi.fn(async () => true).mockResolvedValueOnce(false);
+    expect(await store.deleteBotInSlices(bot.id, undefined, finish)).toBe(true);
+    expect(announced).toEqual([bot.id]);
+    expect(pendingBotDeletions().map((entry) => entry.botId)).toEqual([bot.id]);
+    expect(await store.resumeBotDeletions(finish)).toBe(1);
+    expect(announced).toEqual([bot.id]);
+    expect(pendingBotDeletions()).toEqual([]);
+  });
 
   it("keeps a bot whose removal never reached bots.json, and every conversation of it", async () => {
     const store = new Store(selection);

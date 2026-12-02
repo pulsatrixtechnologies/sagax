@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** sweepTemporaryAgents (#1388). Pure move from server/index.ts. */
 import { expired as temporaryExpired, purgeDue as temporaryPurgeDue } from "../temporary-agents.ts";
+import { finishBotResourceDeletion } from "../bots/bot-deletion-resources.ts";
 export type Host = Record<string, any>;
 
 export function createSweepTemporaryAgents(getHost: () => Host): any {
@@ -36,7 +37,7 @@ async function sweep(now: number, pass: Pass) {
   // #5949: first, the bot deletions a stop interrupted (a crash, a deploy
   // that stopped the process mid-way): 30 seconds after a start, then on
   // every sweep until none is left.
-  const resumed = await host.store.resumeBotDeletions().catch((error) => {
+  const resumed = await host.store.resumeBotDeletions((id) => finishBotResourceDeletion(host, id)).catch((error) => {
     console.warn(`[bots] could not finish an interrupted bot deletion: ${error instanceof Error ? error.message : String(error)}`);
     return 0;
   });

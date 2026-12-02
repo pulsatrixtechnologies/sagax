@@ -1085,7 +1085,7 @@ import type { ProviderAccountsView } from "../shared/provider-accounts.ts";
 import { createProviderAccountsFailureLog, ProviderAccounts, type ProviderAccountOwner } from "./engines/provider-accounts.ts";
 import { createProviderAccountsRoutes, providerCatalogFor } from "./routes/provider-accounts.ts";
 import type { ProviderCatalog } from "../shared/provider-catalog.ts";
-import type { EffortLevel } from "../shared/model-selection.ts";
+import { backgroundTextModel, type EffortLevel } from "../shared/model-selection.ts";
 import { cleanHarnessDefaults } from "../shared/harness-matrix.ts";
 import { cleanContextDefaults, contextSizeForTurn } from "../shared/context-size.ts";
 import { createHarnessChoice, harnessChoices } from "./models/resolve-harness.ts";
@@ -18644,19 +18644,21 @@ function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instanc
 function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
   return instance.generateText ? { generateText: botOneShotText(bot, instance, instance.generateText.bind(instance)) } : instance;
 }
-function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens">) => Promise<string> } | null {
+function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
   const instance = bot ? registry.get(bot.modelSelection.instanceId) : undefined;
   if (!bot || !instance || policyModelRefusal(instance) || instance.adapter.capabilities.agentsMcp !== true) return null;
   const own = (instance.generateText ?? instance.generateMemoryText)?.bind(instance);
   if (!own) return null;
   const generate = botOneShotText(bot, instance, own);
+  // Memory capture, skill review and soul sort name the bot's model, never the server's first /models row, and yield to interactive turns on a local queue; a page's model and a session summary answer a request that is waiting, so they never mark themselves (#5928).
+  const defaultModel = backgroundTextModel(bot.modelSelection);
   return {
     generateText: async (prompt, options) => {
       // a workspace at its spend limit runs no review
       assertWithinBudget(cfg, DATA_DIR);
       const threadId = `${purpose}-${randomUUID()}`;
-      return generate(prompt, { ...options, onUsage: (usage) => bookTurnUsage({
+      return generate(prompt, { ...options, ...(purpose === "skill-review" || purpose === "soul-sort" ? { background: true } : {}), model: options?.model ?? defaultModel, onUsage: (usage) => bookTurnUsage({
         botId: bot.id,
         botName: bot.name,
         threadId,
@@ -18684,10 +18686,8 @@ const soulSorter = createSoulSorter({
   classifier: (botId) => {
     const engine = botTextEngine(botId, "soul-sort");
     if (!engine) return null;
-    // the bot's fast model when it is on the same engine as the bot
-    const selection = store.bot(botId)?.modelSelection;
-    const fast = selection?.fast && selection.fast.instanceId === selection.instanceId ? selection.fast.model : undefined;
-    return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000, ...(fast ? { model: fast } : {}) });
+    // botTextEngine already named it: the fast model on the bot's engine, else its own.
+    return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000 });
   },
   botName: (botId) => store.bot(botId)?.name ?? "",
   writers: soulSortWriters({ memoryOn: (botId) => store.bot(botId)?.memoryEnabled !== false }),

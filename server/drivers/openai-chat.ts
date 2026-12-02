@@ -424,7 +424,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         return () => listeners.delete(listener);
       },
     },
-    generateText: async (prompt, { signal, onUsage, model: requested, system, onDelta, maxTokens, access } = {}) => {
+    generateText: async (prompt, { signal, onUsage, model: requested, system, onDelta, maxTokens, access, background } = {}) => {
       let model = requested ?? options.generateModel?.() ?? options.models().default;
       const tried = new Set<string>([model]);
       if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried) ?? model;
@@ -445,6 +445,11 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             messages, model, stream, signal,
             onDelta ? (delta, kind) => { if (kind === "assistant_text") { streamed = true; onDelta(delta); } } : undefined,
             [], onUsage, maxTokens, resolveKey(oneShotTurn(access)), backgroundEffort,
+            undefined,
+            // Local queue: only a helper the caller declared as after-turn work
+            // yields to interactive turns (#5928). The caller knows whether a
+            // turn is waiting on this call; this path serves both.
+            background === true,
           );
           break;
         } catch (error) {
@@ -469,6 +474,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           options.driverKind === "grok"
             ? effortForTurn({ kind: "background", driverKind: options.driverKind, levels: options.effortLevels })
             : undefined,
+          // No background mark: this review runs inside a turn, and that turn
+          // is what is waiting on it (#5928).
+          undefined,
         );
         if (toolCalls.length) throw new ChatProtocolError("permission review returned a tool call");
         const answer = (text.trim() ? text : reasoning).trim();

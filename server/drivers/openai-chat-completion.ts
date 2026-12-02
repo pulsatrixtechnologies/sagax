@@ -191,6 +191,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     maxTokens: number | undefined,
     apiKey: string,
     effort: EffortLevel | undefined,
+    background?: boolean,
   ): Promise<Completion> => {
     const idle = idleTimer();
     idle.reset();
@@ -198,6 +199,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       const activeSignal = signal ? AbortSignal.any([signal, idle.signal]) : idle.signal;
       const reasons = options.reasoningModel?.(model) === true;
       const level = reasons && !responsesRefused.reasoning.has(model) ? responsesEffort(effort) : undefined;
+      const localBackground = Boolean(background && options.localModel);
       const payload = JSON.stringify({
         model,
         input: responsesInput(messages),
@@ -213,7 +215,11 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       const response = await fetch(`${options.apiUrl}/responses`, {
         method: "POST",
         ...(messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
-        headers: { ...auth(apiKey), "content-type": "application/json" },
+        headers: {
+          ...auth(apiKey),
+          "content-type": "application/json",
+          ...(localBackground ? { "x-gate-priority": "background" } : {}),
+        },
         body: payload,
         signal: activeSignal,
       });
@@ -319,6 +325,15 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
+    /** Set by the caller for a helper that runs after a turn is over (memory
+     * upkeep, the skill review, the soul sort): on a server on this network the
+     * request carries a background mark so a local queue can serve interactive
+     * turns first. A call the turn waits on (the summary, the safety review)
+     * leaves it unset, or that turn queues behind its own helper (#5928). The
+     * mark goes in a header alone: a server that does not know a header
+     * ignores it, while a strict one answers 400 on a body field it does not
+     * know, and every background helper on it would break. */
+    background?: boolean,
   ): Promise<Completion> => {
     const streams = { assistant_text: new ChatSpecialTokenStream(textStops), reasoning_text: new ChatSpecialTokenStream() };
     /** Returns true once the reply reached a stop marker: the stream is read no further. */
@@ -327,7 +342,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       if (shown) onDelta?.(shown, kind);
       return streams[kind].stopped;
     } : undefined;
-    const completion = await completeRaw(messages, model, stream, signal, forward, tools, onUsage, maxTokens, apiKey, effort, conversationId);
+    const completion = await completeRaw(messages, model, stream, signal, forward, tools, onUsage, maxTokens, apiKey, effort, conversationId, background);
     if (onDelta) for (const kind of ["reasoning_text", "assistant_text"] as const) {
       const shown = streams[kind].finish();
       if (shown) onDelta(shown, kind);
@@ -348,12 +363,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
+    background?: boolean,
   ): Promise<Completion> => {
     if (options.responsesApi?.(model) && !responsesRefused.endpoint.has(model)) {
       httpTrace("try-/responses");
       for (let resend = 0; ; resend++) {
         try {
-          return await completeResponses(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort);
+          return await completeResponses(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort, background);
         } catch (error) {
           if (error instanceof ResponsesOptionError && resend < 2) {
             responsesRefused[error.option].add(model);
@@ -373,7 +389,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     } else {
       httpTrace("endpoint-/chat/completions");
     }
-    return completeChat(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort, conversationId);
+    return completeChat(messages, model, stream, signal, onDelta, tools, onUsage, maxTokens, apiKey, effort, conversationId, background);
   };
 
   const completeChat = async (
@@ -388,6 +404,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
     apiKey = "",
     effort?: EffortLevel,
     conversationId?: string,
+    background?: boolean,
   ): Promise<Completion> => {
     // Idle timer that is renewed on every received chunk during streaming
     const timeoutController = new AbortController();
@@ -406,6 +423,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         ? AbortSignal.any([signal, timeoutController.signal])
         : timeoutController.signal;
 
+      const localBackground = Boolean(background && options.localModel);
       const payload = JSON.stringify({
         ...options.requestBody(model, messages, stream),
         ...(wireStops.length ? { stop: wireStops } : {}),
@@ -421,6 +439,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
           ...auth(apiKey),
           "content-type": "application/json",
           ...(conversationId ? options.conversationHeaders?.(conversationId) : {}),
+          ...(localBackground ? { "x-gate-priority": "background" } : {}),
         },
         body: payload,
         signal: activeSignal,

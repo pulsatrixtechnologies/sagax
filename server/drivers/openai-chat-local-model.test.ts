@@ -11,11 +11,19 @@ import type { ProviderInstance, RuntimeEvent, SendTurnInput } from "../contracts
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { GrokDriver } from "./grok.ts";
+import { createOpenAIChatRuntime } from "./openai-chat.ts";
 import { MAX_STOP_SEQUENCES } from "./openai-chat-completion.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
-interface ChatRequest { stream?: boolean; stop?: unknown; messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }
+interface ChatRequest {
+  stream?: boolean;
+  stop?: unknown;
+  model?: string;
+  priority?: unknown;
+  messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }>;
+}
 type Script = (body: ChatRequest, response: ServerResponse, round: number) => void;
+interface CapturedRequest { body: ChatRequest; headers: Record<string, string | string[] | undefined> }
 
 const MCP_SCRIPT = `
 import { appendFileSync } from "node:fs";
@@ -47,18 +55,44 @@ const say = (response: ServerResponse, ...parts: string[]) =>
   sse(response, [...parts.map((content) => chunk({ content })), chunk({}, "stop")]);
 const structured = (response: ServerResponse, name: string, id: string) =>
   sse(response, [chunk({ tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: '{"name":"same"}' } }] }, "tool_calls")]);
+const replyOk = (response: ServerResponse, text = "ok") => {
+  response.setHeader("content-type", "application/json");
+  response.end(JSON.stringify({ choices: [{ index: 0, message: { content: text }, finish_reason: "stop" }] }));
+};
+/** A whole reply, the way a one-shot helper that asks for no deltas reads one. */
+const plain: Script = (_body, response) => replyOk(response);
+/** The fields a strict OpenAI-format server accepts on /chat/completions. */
+const CHAT_FIELDS = new Set(["model", "messages", "stream", "stream_options", "stop", "max_tokens", "temperature", "top_p", "tools", "tool_choice", "reasoning_effort"]);
+/** A strict server: a body field it does not know is a 400, not a free pass. */
+const strictServer: Script = (body, response) => {
+  const unknown = Object.keys(body).filter((field) => !CHAT_FIELDS.has(field));
+  if (!unknown.length) return replyOk(response);
+  response.writeHead(400, { "content-type": "application/json" });
+  response.end(JSON.stringify({ error: { message: `Unrecognized field: ${unknown.join(", ")}` } }));
+};
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 async function fixture(script: Script, driver: "local" | "hosted" = "local") {
-  const directory = mkdtempSync(join(tmpdir(), "omb-chat-local-"));
+  const directory = mkdtempSync(join(tmpdir(), "fixture-chat-local-"));
+  const captured: CapturedRequest[] = [];
   const requests: ChatRequest[] = [];
   const server = createServer(async (request, response) => {
-    if (request.url === "/v1/models" || request.url === "/v1/language-models") { response.setHeader("content-type", "application/json"); response.end('{"data":[]}'); return; }
+    if (request.url === "/v1/models" || request.url === "/v1/language-models") {
+      response.setHeader("content-type", "application/json");
+      // Three chat models: catalog default is the first row (demo-fast).
+      response.end(JSON.stringify({ data: [
+        { id: "demo-fast", name: "Demo fast" },
+        { id: "demo-mid", name: "Demo mid" },
+        { id: "demo-large", name: "Demo large" },
+      ] }));
+      return;
+    }
     let data = "";
     for await (const part of request) data += part.toString();
     const body = JSON.parse(data) as ChatRequest;
+    captured.push({ body, headers: { ...request.headers } });
     requests.push(body);
     script(body, response, requests.length);
   });
@@ -69,10 +103,13 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
   const effectsFile = join(directory, "effects.ndjson");
   writeFileSync(helper, MCP_SCRIPT);
   const instance: ProviderInstance = await (driver === "hosted" ? GrokDriver : OpenAICompatDriver).create({
-    instanceId: randomUUID(), displayName: "Local fixture", enabled: true,
+    instanceId: randomUUID(), displayName: "Demo server", enabled: true,
     config: { url: `http://127.0.0.1:${address.port}/v1`, apiKeyEnv: "FIXTURE_CHAT_KEY" },
     environment: { FIXTURE_CHAT_KEY: "fixture-key" },
   });
+  // Wait for /models so catalog.default is demo-fast before a one-shot with no model.
+  await instance.startupModelRefresh?.catch(() => undefined);
+  if (instance.refreshModels) await instance.refreshModels().catch(() => undefined);
   const recorder = recordEvents(instance.adapter);
   const threadId = randomUUID();
   const integrations: SendTurnInput["integrations"] = { custom: { audit: { command: process.execPath, args: [helper, effectsFile], env: {} } } };
@@ -84,12 +121,17 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     await removeTempDir(directory);
   });
   return {
-    instance, requests, recorder, threadId,
+    requests, captured, recorder, threadId, instance,
     respond: (requestId: string, behavior: "allow" | "deny") => instance.adapter.respondToRequest(threadId, requestId, { behavior }),
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string }) : [],
-    /** A background call (memory capture, skill review): streamed when it takes deltas. */
-    generate: (prompt: string, onDelta?: (delta: string) => void) =>
-      instance.generateText!(prompt, { model: "fixture-model", ...(onDelta ? { onDelta } : {}) }),
+    /** A one-shot with no background mark: the shape of a call somebody is
+     * waiting on (the compaction summary, a title). Streamed when it takes deltas. */
+    generate: (prompt: string, onDelta?: (delta: string) => void, model = "fixture-model") =>
+      instance.generateText!(prompt, { model, ...(onDelta ? { onDelta } : {}) }),
+    /** An after-turn helper (memory capture, the skill review, the soul sort):
+     * the same one-shot, asking a local queue to serve turns first (#5928). */
+    oneShot: (prompt: string, model = "demo-large") =>
+      instance.generateText!(prompt, { model, background: true }),
     start: (input: Partial<SendTurnInput> = {}) => {
       // #1982: Full MCP asks reach Sagax's gate. Driver unit tests have no
       // index.ts harness, so answer allow here the way the harness would.
@@ -108,6 +150,45 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
     replies: () => recorder.events.flatMap((event) => event.type === "item.completed" && event.itemType === "assistant_text" ? [event.text] : []),
     opened: () => recorder.events.flatMap((event) => event.type === "request.opened" ? [event] : []),
   };
+}
+
+/** The shared chat runtime with the isolated safety review, on a server on
+ * this network. Built straight from `createOpenAIChatRuntime` because no engine
+ * that carries the review (`permissionReview`) runs its models on this network,
+ * and the review made inside a turn must never mark itself background (#5928). */
+async function reviewFixture(script: Script) {
+  const captured: CapturedRequest[] = [];
+  const server = createServer(async (request, response) => {
+    let data = "";
+    for await (const part of request) data += part.toString();
+    const body = JSON.parse(data) as ChatRequest;
+    captured.push({ body, headers: { ...request.headers } });
+    script(body, response, captured.length);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("review fixture did not bind TCP");
+  const instance = createOpenAIChatRuntime({
+    input: { instanceId: randomUUID(), displayName: "Demo server", enabled: true, config: {}, environment: {} },
+    driverKind: "openai-compat",
+    apiKey: "fixture-key",
+    apiUrl: `http://127.0.0.1:${address.port}/v1`,
+    models: () => ({ default: "demo-fast", options: [{ id: "demo-fast", label: "Demo fast" }] }),
+    requestBody: (model, messages, stream) => ({ model, messages, stream }),
+    httpErrorLabel: "upstream",
+    missingKeyError: "fixture key",
+    unavailableReason: "fixture key",
+    timeoutMs: 5_000,
+    localModel: true,
+    permissionReview: true,
+    nativeLog: { source: "fixture.chat.completions", outgoing: () => ({}), incoming: () => ({}) },
+  });
+  cleanups.push(async () => {
+    await instance.dispose();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  return { captured, instance };
 }
 
 const TAGGED = '<tool_call>{"name":"audit_write","arguments":{"name":"receipt"}}</tool_call>';
@@ -440,5 +521,68 @@ describe("a local server that answers with a failure", () => {
     await f.start({ integrations: {} });
     await f.completed();
     expect(failureMessage(f.recorder.events)).toBe("xAI HTTP 502: upstream unreachable");
+  });
+});
+
+describe("a background call on a local server (#5928)", () => {
+  it("names the model the caller passed, not the server's first catalog row", async () => {
+    const f = await fixture(plain);
+    expect(f.instance.models.default).toBe("demo-fast");
+    await expect(f.generate("review this", undefined, "demo-large")).resolves.toBe("ok");
+    expect(f.requests.at(-1)?.model).toBe("demo-large");
+  });
+
+  it("marks an after-turn helper so a local queue can serve interactive work first", async () => {
+    const f = await fixture(plain);
+    await expect(f.oneShot("capture")).resolves.toBe("ok");
+    const helper = f.captured.at(-1)!;
+    expect(helper.headers["x-gate-priority"]).toBe("background");
+    expect(helper.body.priority).toBeUndefined();
+  });
+
+  it("still answers a server that refuses a body field it does not know", async () => {
+    const f = await fixture(strictServer);
+    await expect(f.oneShot("capture")).resolves.toBe("ok");
+    expect(f.requests).toHaveLength(1);
+    expect(f.captured.at(-1)?.headers["x-gate-priority"]).toBe("background");
+  });
+
+  it("sends neither the mark nor a body field to a model on a hosted server", async () => {
+    const f = await fixture(plain, "hosted");
+    await expect(f.oneShot("capture")).resolves.toBe("ok");
+    const helper = f.captured.at(-1)!;
+    expect(helper.headers["x-gate-priority"]).toBeUndefined();
+    expect(helper.body.priority).toBeUndefined();
+  });
+
+  it("leaves the compaction summary a waiting turn depends on unmarked", async () => {
+    // server/index-leaves/compactConversation.ts: the summary rides this same
+    // one-shot, with no background option, because the turn that asked for it waits.
+    const f = await fixture(plain);
+    await expect(f.instance.generateText!("fold this conversation", { model: "demo-large" })).resolves.toBe("ok");
+    const summary = f.captured.at(-1)!;
+    expect(summary.headers["x-gate-priority"]).toBeUndefined();
+    expect(summary.body.priority).toBeUndefined();
+  });
+
+  it("leaves the safety review made inside a turn unmarked", async () => {
+    const f = await reviewFixture(plain);
+    // The same runtime does mark an after-turn helper, so the review's silence
+    // is the choice and not a fixture that marks nothing at all.
+    await expect(f.instance.generateText!("capture", { model: "demo-fast", background: true })).resolves.toBe("ok");
+    expect(f.captured.at(-1)?.headers["x-gate-priority"]).toBe("background");
+    await expect(f.instance.reviewPermission!("judge this card")).resolves.toBe("ok");
+    const review = f.captured.at(-1)!;
+    expect(review.headers["x-gate-priority"]).toBeUndefined();
+    expect(review.body.priority).toBeUndefined();
+  });
+
+  it("leaves an interactive turn unmarked", async () => {
+    const f = await fixture((_body, response) => say(response, "hi"));
+    await f.start({ integrations: {}, text: "hi", model: "demo-large" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    const turn = f.captured.find((entry) => entry.body.messages?.some((message) => message.role === "user"));
+    expect(turn?.body.priority).toBeUndefined();
+    expect(turn?.headers["x-gate-priority"]).toBeUndefined();
   });
 });

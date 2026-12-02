@@ -4,7 +4,7 @@ import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
 import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shared/failed-turn.ts";
 import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
-import { isTurnPrompt, turnAnchorIndex } from "./turns/turn-anchor.ts";
+import { isTurnPrompt, legacyDelegationAnchor, turnAnchorIndex } from "./turns/turn-anchor.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
 import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
@@ -463,6 +463,7 @@ export interface StoredMessage {
   /** A send that waited in the server queue: the id its 202 answered
    * (the handle's anchor), stored on the line when its own turn starts. */
   queueId?: string;
+  peerBotId?: string;
   /** #2922: a person's line that answers a card (the card message's id):
    * part of the turn it unblocked, not a new prompt. */
   replyToId?: string;
@@ -690,7 +691,7 @@ export interface AgentApiDeps {
    * checks them as well as the transcript. queuedAt is when the item was
    * queued (payload.queuedAt): only an item queued at or after the receipt's
    * issued_at can be that send. */
-  queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number }>;
+  queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number; peerBotId?: string }>;
   /** Put the prompt (and the staged files) into the conversation and start or
    * queue its turn. messageId is the stored prompt's id, when known. */
   post(caller: AgentCaller, agentId: string, threadId: string, prompt: string, files: FileInput[], wake?: PriorityDelivery): Promise<{ messageId: string | null } | Refusal>;
@@ -1877,7 +1878,7 @@ function createAgentApiHandlers(env: {
         const verified = verifyHandle(deps.secret, args.handle, now());
         // Altered or not a handle: nothing in it is trusted, nothing is read.
         if (!verified.ok && verified.reason !== "age") return badHandleRefusal(verified.reason);
-        const body = verified.body;
+        let body = verified.body;
         if (body.a !== agentId) {
           // Authentic, but for another agent (the caller mixed up agent_id).
           // Name the handle's conversation and agent only when it is one of
@@ -1888,14 +1889,17 @@ function createAgentApiHandlers(env: {
           return own ? badHandleRefusal("other_agent", body.t, body.a) : badHandleRefusal("other_agent");
         }
         const reason: BadHandleReason | null = !verified.ok ? "age" : body.c !== callerKey(caller) ? "other_caller" : null;
+        // Recovery from a changed caller or expired handle requires access to the thread.
+        if (reason && !deps.threads(caller, agentId).some(thread => thread.threadId === body.t)) return badHandleRefusal(reason);
+        if (!body.m && body.c.startsWith("bot:")) {
+          const anchor = legacyDelegationAnchor(deps, body.a, body.t, body.c.slice(4));
+          if (anchor && "ambiguous" in anchor) return refuse(409, "ambiguous_handle",
+            "This older handle could refer to the delegation or a queued prompt from the same bot. Use read_latest_page to inspect the conversation.", {
+              agent_id: body.a, thread_id: body.t,
+            });
+          if (anchor) body = { ...body, m: anchor.id };
+        }
         if (!reason) return ok({ ...resultBody(await waitTurn(body, args.handle, timeoutMs!, signal, after, caller)), ...handleLifetime(body.i) });
-        // The caller key is the person's principal id (or the bot id), never
-        // the MCP session or AI client: a person who reconnects after an idle
-        // gap (new session, same person) matches and lands above (#1896).
-        // The handle is authentic (its signature held). A conversation of the
-        // caller's own (deps.threads) is one it may read anyway with
-        // read_latest_page: naming it, or answering from it, discloses nothing.
-        if (!deps.threads(caller, agentId).some((thread) => thread.threadId === body.t)) return badHandleRefusal(reason);
         // Expired, or issued to another session of a caller who may read the
         // conversation: answer that turn as read_latest_page would, without a
         // handle (a new one would anchor at the wrong time).
@@ -2416,13 +2420,6 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
     after: CursorKey | null = null,
     caller?: AgentCaller,
   ): Promise<TurnResult> => {
-    // An idempotent send_to_bot retry reissues a handle for the same dedicated thread and opener.
-    if (!body.m && body.c.startsWith("bot:")) {
-      const opener = deps.threadOpener?.(body.a, body.t);
-      if (opener?.delegationId && body.c === `bot:${opener.botId}`) {
-        body = { ...body, m: opener.delegationId };
-      }
-    }
     const deadline = now() + timeoutMs;
     let idleLooks = 0;
     let followUpLooks = 0;

@@ -36,7 +36,7 @@ export function attachClaudeFinish(ctx: ClaudeTurnCtx): void {
   let closeFinalized = false;
   let unconfirmedStop = false;
   let cleanupRetry = 0;
-const finalizeClose = async (code: number | null) => {
+const finalizeClose = async (code: number | null, signal: NodeJS.Signals | null) => {
   if (closeFinalized) return;
   // The root can close while its MCP helpers are still running. Join
   // an in-flight stop (or reap its remaining group) before releasing
@@ -60,7 +60,7 @@ const finalizeClose = async (code: number | null) => {
     }
     const delay = UNCONFIRMED_STOP_RETRY_MS[cleanupRetry++];
     if (delay !== undefined) {
-      const timer = setTimeout(() => { void finalizeClose(code).catch(reportBackgroundError); }, delay);
+      const timer = setTimeout(() => { void finalizeClose(code, signal).catch(reportBackgroundError); }, delay);
       timer.unref?.();
     }
     return;
@@ -84,7 +84,7 @@ const finalizeClose = async (code: number | null) => {
       emit({
         ...base(threadId, currentTurnId()),
         type: "runtime.error",
-        message: `claude exited ${code} before result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`,
+        message: `claude exited ${code ?? signal} before result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`,
       });
       settleResult({ ...held, ok: false, stopReason: "exit_before_result" });
     }
@@ -166,8 +166,9 @@ const finalizeClose = async (code: number | null) => {
       /unknown option '--autocompact'/.test(session.stderr);
     if (refusedAutocompact) noteAutocompactRefused(session.autocompactVersion ?? null);
     const retry = retryState.get(threadId) ?? { attempt: 0, cancelled: false };
-    const message = `claude exited ${code} before result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`;
-    const verdict = classifyError({ exitCode: code, stderr: message });
+    const message = `claude exited ${code ?? signal} before result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`;
+    // the CLI's own words decide, never the line we compose around them
+    const verdict = classifyError({ exitCode: code, stderr: session.stderr });
     // A refused sign-in cannot heal by launching again. It is not a
     // warm-process death, and it does not get the one free resume.
     const signInRefusal = needsReconnect(verdict.reason);
@@ -367,8 +368,8 @@ const finalizeClose = async (code: number | null) => {
 };
 
   ctx.finalizeClose = finalizeClose;
-  child.on("close", (code) => {
-    session.finishClose = () => finalizeClose(code);
+  child.on("close", (code, signal) => {
+    session.finishClose = () => finalizeClose(code, signal);
     void session.finishClose().finally(markClosed).catch(reportBackgroundError);
   });
 }

@@ -43,8 +43,10 @@ const TECHNICAL: RegExp[] = [
   /^(?:[\w-]+ ){0,2}(?:API Error|HTTP|status(?: code)?)[:\s]+\d{3}\b/i,
   // a JSON parse failure
   /Unexpected token .* in JSON|is not valid JSON|Unexpected end of JSON input/,
-  // a process exit report: "claude exited 3 before result: …"
-  /^\S+ exited (?:with code )?-?\d+\b/,
+  // a process exit report: "claude exited 3 before result: …", and the same
+  // line when no code came back: a signal ("claude exited SIGTERM before
+  // result") or nothing at all ("claude exited null before result")
+  /^\S+ exited (?:with code )?(?:-?\d+|null|SIG[A-Z]{2,8})\b/,
   // a bare machine slug: "rate_limited", "invalid_request_error"
   /^[a-z]+(?:_[a-z0-9]+)+$/,
 ];

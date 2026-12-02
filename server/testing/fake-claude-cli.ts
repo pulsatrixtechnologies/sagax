@@ -22,6 +22,8 @@
 //                      | usage-limit (the account's usage limit refused the
 //                        call: the api-error frame and result 2.1.295 sends,
 //                        code usage_limit_reached, carrying the refused window)
+//                      | signal-after-delta (one text delta, then SIGTERM:
+//                        the close carries a signal and no exit code)
 //   A prompt carrying [fake:api-error] plays that one turn as api-error.
 //   A prompt carrying [fake:subagent-api-error] starts a sub-agent (Agent)
 //                      that never reports back, then fails as api-error.
@@ -1123,6 +1125,15 @@ const playTurn = (prompt: JsonValue, late = false) => {
   if (mode === "exit-early") {
     process.stderr.write("fake-claude: simulated crash before result\n");
     process.exit(3);
+  }
+  // A word streamed, then the process killed: no exit code ever comes back,
+  // only the signal.
+  if (mode === "signal-after-delta") {
+    const delta = { type: "content_block_delta", delta: { type: "text_delta", text: "half an answer" } };
+    process.stdout.write(`${JSON.stringify({ type: "stream_event", event: delta })}\n`, () => {
+      process.kill(process.pid, "SIGTERM");
+    });
+    return;
   }
   // transient-failure script for retry tests. FAKE_CLAUDE_TRANSIENTS is how
   // many launches fail transiently (503-shaped stderr, exit 5); the count of

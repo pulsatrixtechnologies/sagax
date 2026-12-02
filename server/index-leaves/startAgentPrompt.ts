@@ -19,11 +19,11 @@ async function startAgentPrompt(from: BotRecord, target: BotRecord, threadId: st
     const reason = decision.action === "queue" && (decision.reason === "capacity" || decision.reason === "group-turn" || decision.reason === "restart")
       ? decision.reason
       : "capacity";
-    queueSteeredMessage(target.id, threadId, text, {
+    const queued = queueSteeredMessage(target.id, threadId, text, {
       reason, unattended, peerAsk, speaker,
       ...((forceFront || wake?.priorityNow) ? { front: true } : {})
     });
-    return { messageId: null };
+    return { messageId: queued.id };
   }
   const before = new Set(host.store.messagesFor(threadId).map((message) => message.id));
   try {

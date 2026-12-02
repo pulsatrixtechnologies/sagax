@@ -16613,5 +16613,7 @@
   "chat.turnCause.engineToken": "This turn ended without an answer (the engine stopped with \"{token}\"). Send your message again.",
   "chat.turnCause.stopped": "This turn was stopped (Stop) before it answered.",
   "chat.turnCause.saidNothing": "The agent answered nothing in this turn and no error was recorded. Read the conversation (sagax_thread) before sending the prompt again.",
-  "myConnections.servers.onTailnet": "on your Tailscale network"
+  "myConnections.servers.onTailnet": "on your Tailscale network",
+  "capabilities.reason.tailnetOff": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.",
+  "capabilities.reason.routeNotReady": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns."
 }

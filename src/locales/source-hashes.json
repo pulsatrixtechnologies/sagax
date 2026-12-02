@@ -20214,7 +20214,9 @@
       "composer.queued.stopAndSendNext": "02338a95dff6690ac551c64e81e1765afc5e69326918bca87ee64b189e074a6e",
       "html.refused": "79c6e197cba71d3c55a6879a61e30d513b1a37ca147dd8882270b66bad62f533",
       "html.notText": "ab38bec0447a1fc5c6a28694413fc059163f2c92a41aeb824070039bde8d9083",
-      "myConnections.servers.onTailnet": "347c85a4e054a49c83915a4f075f2c4f1cab508f3600fac92fd6a4c86f99da0c"
+      "myConnections.servers.onTailnet": "347c85a4e054a49c83915a4f075f2c4f1cab508f3600fac92fd6a4c86f99da0c",
+      "capabilities.reason.tailnetOff": "dcf48a915f0277e0574993bc94043ca269bd25bd85aefa314db4e04512cd639d",
+      "capabilities.reason.routeNotReady": "d711c6d974a6668a32fd947b8926e294e1578e6e890f99951e2bbcc5865d649f"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

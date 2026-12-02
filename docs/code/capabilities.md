@@ -758,12 +758,19 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   of that one rule: a mount also needs a path into that network (`dialable`,
   `host.tailnetRouteReady`), because the engine connects from this host and
   cannot dial a tailnet address on its own; without the path the address is
-  saved and stays out of the turns with its own reason, never mounted onto an
-  address nobody can reach. Checked at add and, cached per person
+  saved and stays out of the turns, never mounted onto an address nobody can
+  reach. The check answers with its reason, and the row words that reason:
+  `private_address` (an address private to this server), `tailnet_off` (their
+  own network is not connected), `route_not_ready` (their network is up and this
+  launch has no path into it yet). The three are three different things for the
+  person to fix, so a tailnet address is never labelled a private address.
+  Checked at add and, cached per person with its reason
   (`personalHostCheckKey`, so the capabilities list reads the same answer), at
   mount; `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
   person's own listing says `tailnet: true`, and My connections names that path
-  once, on the row of the server that takes it. A command runs in the person's
+  once, on the row of the server that takes it; while the mount leaves the
+  server out, the same row says which of those two states it is (`pathState`,
+  read from that cache) instead of "connected". A command runs in the person's
   server environment through
   `sagax-stdio` (`server/sandbox/sandbox-stdio-mcp.ts`, sandboxd's signed stdio
   stream), never on the host; without server environments it is refused.

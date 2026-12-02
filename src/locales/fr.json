@@ -16598,5 +16598,7 @@
   "chat.turnCause.engineToken": "Ce tour s'est terminé sans réponse (le moteur s'est arrêté avec « {token} »). Renvoie ton message.",
   "chat.turnCause.stopped": "Ce tour a été arrêté (Stop) avant de répondre.",
   "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt.",
-  "myConnections.servers.onTailnet": "sur ton réseau Tailscale"
+  "myConnections.servers.onTailnet": "sur ton réseau Tailscale",
+  "capabilities.reason.tailnetOff": "Son adresse est sur ton réseau Tailscale, qui n'est pas connecté : tes bots n'y accèdent que par ton propre nœud.",
+  "capabilities.reason.routeNotReady": "Son adresse est sur ton réseau Tailscale et ce serveur n'a pas encore de chemin vers elle : elle reste enregistrée et hors de tes tours."
 }

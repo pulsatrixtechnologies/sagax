@@ -120,6 +120,33 @@ describe("Mes connexions", () => {
     expect(html).not.toContain("Tailscale network");
   });
 
+  // The server says when a saved address is out of the turns and why
+  // (`pathState`, the mount's own answer): a row that needs no sign-in is not
+  // "connected" while nothing can dial its address. The word is said once, in
+  // the sub-line; the icon carries the same sentence as its tooltip only.
+  it("says a blocked tailnet path on the row, instead of connected", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, pathState: "route_not_ready", auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html.match(/data-personal-path="route_not_ready"/g)?.length).toBe(1);
+    expect(html).toContain("no path into it yet");
+    // no longer a green check for a server no turn can reach
+    expect(html).not.toContain('data-row-state="ok"');
+    expect(html).toContain('data-row-state="info"');
+    // and it says which of the two blocked states this is, not a private address
+    expect(html).not.toContain("Its address is private");
+  });
+
+  it("words both blocked states in French", () => {
+    setLocale("fr");
+    const row = (pathState: "route_not_ready" | "tailnet_off") => renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, pathState, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(row("route_not_ready")).toContain("pas encore de chemin");
+    expect(row("tailnet_off")).toContain("pas connecté");
+    expect(row("tailnet_off")).not.toContain("pas encore de chemin");
+  });
+
   it("the person manages them with no admin, even when an older server still sends managedByAdmin", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, managedByAdmin: true, github: { state: "connected", deviceFlow: true, login: "octo", via: "device", connectedAt: 1 }, servers: [
       { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "connected" },

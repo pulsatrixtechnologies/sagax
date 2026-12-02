@@ -1199,7 +1199,7 @@ import { installationCapabilityBridge, makeInstallationCapabilityBridge, setInst
 import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/capabilities-store-migration.ts";
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
-import { PersonConnections, PersonConnectionsError, principalDir, type PersonalMcpServer } from "./people/person-connections.ts";
+import { PersonConnections, PersonConnectionsError, principalDir, type PersonalMcpRefusalReason, type PersonalMcpServer } from "./people/person-connections.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -13052,7 +13052,7 @@ const stdioRelay = new SandboxStdioRelay({
 function personalRemoteSpec(server: Extract<PersonalMcpServer, { kind: "remote" }>): RemoteMcpSpec {
   return { type: server.type, url: server.url, headers: {} };
 }
-const personalHostChecks = new Map<string, { at: number; refused: boolean }>();
+const personalHostChecks = new Map<string, { at: number; refused: boolean; reason: PersonalMcpRefusalReason | null }>();
 /** A person's own command, relayed to their server environment for one turn. */
 /** The turn's person's own MCP servers (organization mode): the speaker in
  * a conversation, the bot's owner for a routine (the workplace decision's

@@ -18,7 +18,8 @@ import {
 } from "@/lib/my-connections";
 import { PersonalImportForm, PersonalServerForm, stateLabel, useMyConnections } from "../settings/MyConnectionsSettings";
 import { CardTrail, ITEM_ROW_ATTR, ItemTrailer } from "./ItemTrailer";
-import { statusState } from "./StateIcon";
+import { reasonText } from "@/lib/capabilities";
+import { statusState, type RowState } from "./StateIcon";
 import type { EntryActions } from "./InstalledView";
 import { CARD_BOX, CARD_ICON, PLUGINS } from "./plugins-style";
 
@@ -83,6 +84,18 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
       remove: () => void run(`rm:${server.name}`, () => removePersonalServer(server.name)),
     };
     const status = !server.enabled ? "off" : server.authState === "connected" || server.authState === "ready" ? "connected" : "needs_auth";
+    // A server the mount leaves out of the turns (their network is off, or this
+    // launch has no path into it yet) is not "connected": its row says that one
+    // state, in its sub-line, and the icon only carries the same sentence as
+    // its tooltip. The reason comes from the server's own address check, so the
+    // row and the turn can never disagree.
+    const blocked = server.kind === "remote" ? server.pathState : undefined;
+    const blockedWord = blocked ? reasonText(blocked) : null;
+    const rowState: RowState | null = server.enabled && blocked
+      ? { tone: "info", text: blockedWord ?? "" }
+      : server.enabled && waitsForSignIn(server)
+        ? null
+        : statusState(status, () => setForm({ kind: "edit", name: server.name }));
     return {
       key: server.name,
       node: (
@@ -96,8 +109,11 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
                 {server.kind === "remote" ? server.domain : t("myConnections.servers.runsInEnvironment", { command: server.command })}
                 {/* which path a tailnet server takes, named once, next to its address */}
                 {server.kind === "remote" && server.tailnet && <>{" · "}{t("myConnections.servers.onTailnet")}</>}
-                {/* "connected" is the status on the right already */}
-                {server.authState !== "connected" && <>{" · "}{stateLabel(server)}</>}
+                {/* what the person can do about it: the blocked state, once,
+                    or the sign-in state ("connected" is the status right here) */}
+                {blocked
+                  ? <span data-personal-path={blocked}>{" · "}{blockedWord}</span>
+                  : server.authState !== "connected" && <>{" · "}{stateLabel(server)}</>}
               </span>
               {server.kind === "remote" && server.authError && <span className="block truncate text-[12px] leading-4 text-danger">{server.authError}</span>}
             </span>
@@ -107,7 +123,7 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
           {server.enabled && waitsForSignIn(server) && (
             <button type="button" className="ui-button shrink-0" data-personal-sign-in={server.name} disabled={busy !== null} onClick={() => void signIn(server.name)}>{t("myConnections.servers.signIn")}</button>
           )}
-          <ItemTrailer state={server.enabled && waitsForSignIn(server) ? null : statusState(status, () => setForm({ kind: "edit", name: server.name }))} name={server.name} where={server.enabled ? { kind: "all" } : { kind: "none" }} whereKind={server.enabled ? "all" : "none"} on={server.enabled} busy={busy !== null}
+          <ItemTrailer state={rowState} name={server.name} where={server.enabled ? { kind: "all" } : { kind: "none" }} whereKind={server.enabled ? "all" : "none"} on={server.enabled} busy={busy !== null}
             onToggle={(next) => void run(`toggle:${server.name}`, () => setPersonalServerEnabled(server.name, next))}
             actions={{ allBots: () => void run(`toggle:${server.name}`, () => setPersonalServerEnabled(server.name, true)), offEverywhere: () => void run(`toggle:${server.name}`, () => setPersonalServerEnabled(server.name, false)), links: actions.links, remove: actions.remove }} />
           </CardTrail>

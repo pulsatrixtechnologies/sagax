@@ -7,6 +7,7 @@ import { BUILTIN_PLUGINS, builtinPluginEnabled } from "../../shared/builtin-plug
 import { skillsLibraryEnabled, customMcpServers } from "../config.ts";
 import { parseStoredMcpServer, reservedMcpServerName, isRemoteMcpServer } from "../mcp/mcp-registry.ts";
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
+import { personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
 import { guarded as orgFlowGuarded } from "../org/org-flow-plugins.ts";
 import { skillDiscoveryAvailable } from "../skills/skill-discovery.ts";
 import { installedPluginDir } from "../plugins/product-skills.ts";
@@ -67,7 +68,9 @@ async function botCapabilitiesAs(
       servers,
       github: host.personGithub(principal),
       hasEnvironment: Boolean(host.userSandbox),
-      hostRefused: (url) => host.personalHostChecks.get(personalHostCheckKey(principal, url))?.refused,
+      // the reason, not just yes or no: their network being off, or this
+      // launch having no path into it yet, is not a private address
+      hostRefused: (url) => personalHostRefusalReasonCached(host, principal, url),
       signedIn: (name, server) => server.kind === "remote" && host.personOAuth(principal).status(name, host.personalRemoteSpec(server))?.auth === "connected"
     };
   }

@@ -8,7 +8,7 @@ import { BotCapabilityStore } from "../bots/bot-capability-store.ts";
 import { migrateCapabilitiesStores } from "../capabilities/capabilities-store-migration.ts";
 import { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
 import { GithubConnect } from "../github/github-connect.ts";
-import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpHostRefusal, personalMcpInputFromAgent, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
+import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -257,6 +257,22 @@ describe("personalMcpHostRefusal", () => {
     // and the mount of a public address never asks the path
     const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
     expect(await personalMcpHostRefusal("https://api.githubcopilot.com/mcp/", { dialable: false, lookup: publicName })).toBeNull();
+  });
+
+  // Each refusal carries which fact it is: their network off, no path into it
+  // yet, an address private to this server. A screen words the reason, so it
+  // never sends the person to fix the wrong thing. Example addresses only.
+  it("carries the reason of each refusal", async () => {
+    const tailnet = "http://workstation.example.ts.net:9001/mcp";
+    expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: false }))?.reason).toBe("route_not_ready");
+    expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: false }))?.reason).toBe("tailnet_off");
+    // no node on that network is the reason before any path is asked
+    expect((await personalMcpHostRefusalDetail("http://100.64.9.9:9001/mcp", { dialable: false }))?.reason).toBe("tailnet_off");
+    expect((await personalMcpHostRefusalDetail("https://127.0.0.1:9001/mcp"))?.reason).toBe("private_address");
+    expect(await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: true })).toBeNull();
+    // a name this server cannot resolve is none of the three
+    const broken = async () => { throw new Error("no such name"); };
+    expect((await personalMcpHostRefusalDetail("https://nowhere.example/mcp", { lookup: broken }))?.reason).toBeNull();
   });
 
   it("recognises an address that resolves into the tailnet ranges", async () => {

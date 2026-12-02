@@ -159,33 +159,54 @@ export const PERSONAL_MCP_TAILNET_REFUSAL = "That address is on a Tailscale netw
  * path is open (the plan's route lot, docs/plans/2026-12-01-personal-mcp-tailnet.md). */
 export const PERSONAL_MCP_TAILNET_ROUTE_REFUSAL = "That address is on your Tailscale network, and this server cannot open a path to it yet: your server keeps it saved and does not mount it for now.";
 
+/** Which refusal this is, as a code a screen words in its own language: the
+ * capabilities row and the My connections row say *why* an address is out, so
+ * an address on their network that is off, or with no path yet, is never
+ * labelled as an address private to this server (three different facts, three
+ * different things for the person to do). */
+export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "route_not_ready";
+
+export interface PersonalMcpRefusal {
+  /** the sentence for the person who saved or mounted the address */
+  message: string;
+  /** the same fact as a code, for a row that has its own words; null when
+   * none of the three fits (an address that does not resolve at all) */
+  reason: PersonalMcpRefusalReason | null;
+}
+
+function refusal(message: string, reason: PersonalMcpRefusalReason | null): PersonalMcpRefusal {
+  return { message, reason };
+}
+
 /** The answer for a destination that belongs to that person's own network:
  * theirs when their node is on it, and mounted only when this launch can dial
  * it for them. `dialable` is asked by a mount and left out when a person saves
  * an address, so saving is never held back by a path that is not up yet. */
-function tailnetAnswer(tailnet: boolean | undefined, dialable: boolean | undefined): string | null {
-  if (!tailnet) return PERSONAL_MCP_TAILNET_REFUSAL;
-  return dialable === false ? PERSONAL_MCP_TAILNET_ROUTE_REFUSAL : null;
+function tailnetAnswer(tailnet: boolean | undefined, dialable: boolean | undefined): PersonalMcpRefusal | null {
+  if (!tailnet) return refusal(PERSONAL_MCP_TAILNET_REFUSAL, "tailnet_off");
+  return dialable === false ? refusal(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, "route_not_ready") : null;
 }
 
 /** Why the engine must not connect to this address from the Sagax host
- * (a private, loopback, link-local or reserved destination), or null.
+ * (a private, loopback, link-local or reserved destination), with the reason
+ * that fact carries, or null.
  *
  * The one exception is answered per person: `tailnet` says this person's own
  * Tailscale network is up (server/people/personal-tailnet.ts), and then their
  * MagicDNS names and their `100.64/10` and `fd7a:115c:a1e0::/48` addresses are
  * theirs to reach, through their node and through nobody else's. Without it
- * those addresses are refused like any other private address, which is what
- * keeps one person's network out of another person's turns. `dialable` is the
- * second half of the mount's answer: whether this launch can reach that
- * network for them right now (server/index-leaves/personalHostRefusalCached.ts). */
-export async function personalMcpHostRefusal(
+ * those addresses are refused, which is what keeps one person's network out of
+ * another person's turns; the reason says it was their network that was not
+ * up, not an address private to this server. `dialable` is the second half of
+ * the mount's answer: whether this launch can reach that network for them
+ * right now (server/index-leaves/personalHostRefusalCached.ts). */
+export async function personalMcpHostRefusalDetail(
   url: string,
   options: { allowPrivate?: boolean; tailnet?: boolean; dialable?: boolean; lookup?: (hostname: string) => Promise<LookupAddress[]> } = {},
-): Promise<string | null> {
+): Promise<PersonalMcpRefusal | null> {
   if (options.allowPrivate) return null;
   const hostname = urlHost(url);
-  if (!hostname) return "That address is not valid.";
+  if (!hostname) return refusal("That address is not valid.", null);
   // Only their node resolves a MagicDNS name, so the host's DNS is no witness
   // either way: their network answers for it, or nothing does.
   if (isTailnetHostname(hostname)) return tailnetAnswer(options.tailnet, options.dialable);
@@ -195,10 +216,10 @@ export async function personalMcpHostRefusal(
     try {
       addresses = (await (options.lookup ?? ((name) => dnsLookup(name, { all: true, verbatim: true })))(hostname)).map((entry) => entry.address);
     } catch {
-      return `The name ${hostname} could not be resolved from the server.`;
+      return refusal(`The name ${hostname} could not be resolved from the server.`, null);
     }
   }
-  if (!addresses.length) return PRIVATE_ADDRESS_REFUSAL;
+  if (!addresses.length) return refusal(PRIVATE_ADDRESS_REFUSAL, "private_address");
   const answers = {
     public: addresses.filter((address) => isPublicDomainAddress(address)),
     tailnet: addresses.filter((address) => isTailnetAddress(address)),
@@ -209,8 +230,17 @@ export async function personalMcpHostRefusal(
   // stays refused with or without their node: the guard is about the host's
   // neighbours, and a tailnet address mixed in with one answers to the person.
   const foreign = addresses.filter((address) => !isPublicDomainAddress(address) && !isTailnetAddress(address));
-  if (foreign.length) return PRIVATE_ADDRESS_REFUSAL;
+  if (foreign.length) return refusal(PRIVATE_ADDRESS_REFUSAL, "private_address");
   return tailnetAnswer(options.tailnet, options.dialable);
+}
+
+/** The sentence to say, without the code: for a caller who only shows or
+ * throws what the rule already words (the add path, a plugin's own server). */
+export async function personalMcpHostRefusal(
+  url: string,
+  options: { allowPrivate?: boolean; tailnet?: boolean; dialable?: boolean; lookup?: (hostname: string) => Promise<LookupAddress[]> } = {},
+): Promise<string | null> {
+  return (await personalMcpHostRefusalDetail(url, options))?.message ?? null;
 }
 
 function urlError(value: string, allowPrivate = false): string | null {

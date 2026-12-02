@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** personalServerListing (#1388). Pure move from server/index.ts. */
 import { isGithubMcpServer } from "../github/github-mcp-token.ts";
+import { personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
 export type Host = Record<string, any>;
 
 export function createPersonalServerListing(getHost: () => Host): any {
@@ -9,24 +10,37 @@ async function personalServerListing(principalId: string) {
 
   const github = host.personGithub(principalId);
   const servers = host.personConnections.servers(principalId);
-  return host.personConnections.list(principalId).map((listing) => {
+  return await Promise.all(host.personConnections.list(principalId).map(async (listing) => {
     const server = servers[listing.name]!;
-    if (server.kind !== "remote") return { ...listing, auth: "none" as const, authState: host.userSandbox ? "ready" : "no_environment" };
-    if (server.auth === "github") return { ...listing, authState: github ? "connected" : "needs_github" };
-    if (server.auth === "token") return { ...listing, authState: server.token ? "connected" : "needs_token" };
+    // A tailnet row answers with the mount's own answer, not with its sign-in
+    // state: while this launch has no path into their network, or their node is
+    // off, the mount leaves the server out, so "connected" would be a promise
+    // nobody keeps. Their row says which of those it is (`pathState`).
+    let pathState: string | undefined;
+    if (listing.kind === "remote" && listing.tailnet) {
+      // the same cached answer the turn uses, so the row and the turn never
+      // disagree inside one minute
+      if (await host.personalHostRefusalCached(server.url, principalId)) {
+        pathState = personalHostRefusalReasonCached(host, principalId, server.url);
+      }
+    }
+    const row = { ...listing, ...(pathState ? { pathState } : {}) };
+    if (server.kind !== "remote") return { ...row, auth: "none" as const, authState: host.userSandbox ? "ready" : "no_environment" };
+    if (server.auth === "github") return { ...row, authState: github ? "connected" : "needs_github" };
+    if (server.auth === "token") return { ...row, authState: server.token ? "connected" : "needs_token" };
     // #3392: an address on GitHub with no sign-in goes with the person's
     // GitHub connection (personalMcpPrecheck)
-    if (server.auth === "none") return { ...listing, authState: isGithubMcpServer({ type: server.type, url: server.url, headers: {} }) ? (github ? "connected" : "needs_github") : "ready" };
+    if (server.auth === "none") return { ...row, authState: isGithubMcpServer({ type: server.type, url: server.url, headers: {} }) ? (github ? "connected" : "needs_github") : "ready" };
     const manager = host.personOAuth(principalId);
     const status = manager.status(listing.name, host.personalRemoteSpec(server));
     return {
-      ...listing,
+      ...row,
       authState: status?.auth === "connected" ? "connected" : status?.auth === "expired" ? "expired" : status?.auth === "error" ? "error" : "needs_sign_in",
       ...(status?.authError ? { authError: status.authError } : {}),
       ...(manager.pendingFor(listing.name) ? { authPending: true } : {}),
       ...(status?.authClient === "needed" ? { authClient: "needed" } : {})
     };
-  });
+  }));
 
 }
   return personalServerListing;

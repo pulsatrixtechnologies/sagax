@@ -1,9 +1,22 @@
 // @ts-nocheck
 /** personalHostRefusalCached (#1388). Pure move from server/index.ts. */
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
-import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { personalMcpHostRefusalDetail, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
+import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
+
+/** The reason of an answer already in this host's cache, for a screen that has
+ * its own words (`server/capabilities/capabilities.ts`, My connections):
+ * undefined when the address is allowed or nothing was checked for this person
+ * and address yet, which a screen reads the same way (nothing to say). */
+export function personalHostRefusalReasonCached(host: Host, principalId: string | null | undefined, url: string): PersonalMcpRefusalReason | undefined {
+  const seen = host.personalHostChecks.get(personalHostCheckKey(principalId, url));
+  if (!seen?.refused) return undefined;
+  // a refusal none of the three reasons covers (a name this server cannot
+  // resolve) keeps the word it had: an address this server cannot reach
+  return seen.reason ?? "private_address";
+}
 
 export function createPersonalHostRefusalCached(getHost: () => Host): any {
 async function personalHostRefusalCached(url: string, principalId?: string | null) {
@@ -27,13 +40,17 @@ async function personalHostRefusalCached(url: string, principalId?: string | nul
   // and stays out of the turns, so a turn is never handed a server whose calls
   // cannot be answered.
   const dialable = host.tailnetRouteReady === true;
-  const refused = Boolean(await personalMcpHostRefusal(url, {
+  // The reason travels with the answer: an address on their network that is
+  // off, or that has no path on this launch yet, is not "an address private to
+  // this server", and the capabilities row and their own row say which it is.
+  const answer = await personalMcpHostRefusalDetail(url, {
     allowPrivate: personalMcpPrivateAllowed(),
     tailnet,
     dialable,
-  }));
+  });
+  const refused = Boolean(answer);
   if (host.personalHostChecks.size > 500) host.personalHostChecks.clear();
-  host.personalHostChecks.set(key, { at: Date.now(), refused });
+  host.personalHostChecks.set(key, { at: Date.now(), refused, reason: answer?.reason ?? null });
   return refused;
 
 }

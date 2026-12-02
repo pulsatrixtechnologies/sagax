@@ -31,6 +31,9 @@ WORKDIR /app
 COPY --from=build --chown=maus:maus /src/dist-native/duckdb/linux-x64 ./duckdb
 COPY --from=build --chown=maus:maus /src/dist-server ./dist-server
 COPY --from=build --chown=maus:maus /src/dist ./dist
+# The harness reads its bundled skills from ./skills, the folder beside the
+# bundle it starts from; a missing folder answers no skill at all, quietly.
+COPY --from=build --chown=maus:maus /src/skills ./skills
 ARG ENGINES=""
 RUN if [ -n "$ENGINES" ]; then npm install -g $ENGINES; fi
 ENV HOME=/data \

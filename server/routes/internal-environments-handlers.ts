@@ -19,23 +19,20 @@ import { withCommandVariables } from "../vault/credential-command-env.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
 import { botTmpScope, handleDesktopBridgeMcp } from "../desktop/desktop-bridge-tools.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
-import { misusePathRefusal, misuseRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
+import { misusePathRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
 import { commandForEnvironment, serverPathAnswer, serverPathInCommand } from "../sandbox/sandbox-server-path.ts";
 import { deliverableNotification } from "../notify.ts";
 import { enginePluginCommandRefusal } from "../people/person-integrations.ts";
 import type { PersonalMcpServer } from "../people/person-connections.ts";
-import { readPersonalCopy } from "../personal-copy.ts";
 import { SANDBOX_CONTROL_REFUSAL } from "../sandbox/sandbox-control.ts";
 import { StdioRelayError, type StdioRelayPart } from "../sandbox/sandbox-stdio-mcp.ts";
 import { placeConnectorFiles, type PersonPlace } from "../attachments/connector-files.ts";
 import { noteTurnServedPart, turnServedMount } from "../turns/turn-trace.ts";
-import { sharedComputerOperation } from "../computer/shared-computers.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
 import { chooseComputer, nameRefersToMachine, offlineComputerText, type TurnComputer } from "../computer/device-choice.ts";
 import { teamComputerOwner } from "../computer/team-computers.ts";
-import { boundToolResult, readOnHint, type BoundToolTextOptions } from "../tools/tool-output-bound.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
@@ -58,21 +55,6 @@ export type SelectableComputer = {
   canCreate: boolean;
   reason?: string;
 };
-
-function boundSharedComputerResult(
-  operation: { action: string; encoding?: unknown },
-  result: unknown,
-  hold?: BoundToolTextOptions["hold"],
-): unknown {
-  const bound = (hint?: string) => boundToolResult(result, { ...(hint ? { hint } : {}), ...(hold ? { hold } : {}) });
-  if (operation.action === "run_command" || operation.action === "list_files" || operation.action === "read_copy") {
-    return bound();
-  }
-  if (operation.action === "read_file" && operation.encoding !== "base64") {
-    return bound(readOnHint());
-  }
-  return result;
-}
 
 /** A host the bot may use as its computer (select_computer lists it by name). */
 export type SelectableHost = {
@@ -1153,130 +1135,7 @@ async function handlePhoneClaim(deps: InternalEnvironmentsDeps, ctx: InternalRou
   return json(res, 200, { claimed: true });
 }
 
-export function routeSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
-  const { path, method } = ctx;
-  if (!(method === "GET" && path === "/api/internal/shared-computers" && deps.lendingEnabled())) return PASS;
-  return handleSharedComputersGet(deps, ctx);
-}
-
-async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
-  const { res, json, capability } = ctx;
-  const principal = deps.sharedComputerPrincipal(capability);
-  const notice = {};
-  if (deps.isPerspicax()) {
-    try {
-      const { speaker: computerSpeaker, context: computerContext } = deps.userComputerSpeaking(principal, capability);
-      return json(res, 200, {
-        computers: deps.userComputersList(computerSpeaker, computerContext).map((entry) => ({
-          ...((entry.computer && typeof entry.computer === "object" ? entry.computer : {}) as object),
-          target: entry.target,
-        })),
-      });
-    } catch (error) {
-      return json(res, (error as { status?: number }).status ?? 409, {
-        error: (error as Error).message,
-        code: (error as { code?: string }).code,
-      });
-    }
-  }
-  return json(res, 200, { computers: deps.sharedComputersList(principal), ...notice });
-}
-
-export function routeSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
-  const { path, method } = ctx;
-  if (!(method === "POST" && path === "/api/internal/shared-computers" && deps.lendingEnabled())) return PASS;
-  return handleSharedComputersPost(deps, ctx);
-}
-
-async function handleSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
-  const { res, json, capability, readBody } = ctx;
-  const parsed = sharedComputerOperation.safeParse(await readBody());
-  if (!deps.lendingEnabled()) return json(res, 404, { error: "unknown internal endpoint" });
-  if (!parsed.success) return json(res, 400, { error: "Invalid shared computer operation" });
-  if (["computer_tools", "computer_call"].includes(parsed.data.action) && deps.computerOff(capability.botId)) {
-    return json(res, 403, {
-      error: "This bot has no computer. Change its Computer setting to use a shared computer's apps and screen.",
-    });
-  }
-  const principal = deps.sharedComputerPrincipal(capability);
-  if (parsed.data.action === "read_copy") {
-    if (!principal) return json(res, 403, { error: "Only the person who published the copy can read it." });
-    const kind = parsed.data.kind;
-    const name = parsed.data.name;
-    if ((kind !== "chrome" && kind !== "folder") || !name) {
-      return json(res, 400, { error: "read_copy needs kind and name." });
-    }
-    const copy = deps.readPersonalCopy(principal, kind, name)
-      ?? readPersonalCopy(deps.dataDir(), principal, kind, name);
-    if (!copy) return json(res, 404, { error: "No copy of that name for this person." });
-    return json(res, 200, { result: { at: copy.at, kind: copy.kind, name: copy.name, files: copy.files } });
-  }
-  const active = () => deps.lendingEnabled() && deps.isActive(capability);
-  const terminalText = [parsed.data.command, parsed.data.path, parsed.data.content]
-    .filter((part) => typeof part === "string")
-    .join("\n");
-  if (terminalText) {
-    const terminalMisuse = deps.misuseRefusal(terminalText, {
-      ...deps.misuseActor(principal),
-      surface: parsed.data.action === "run_command" ? "terminal" : "file",
-      botId: capability.botId,
-      threadId: capability.threadId,
-      tool: parsed.data.action,
-    }) ?? misuseRefusal(terminalText, {
-      ...deps.misuseActor(principal),
-      surface: parsed.data.action === "run_command" ? "terminal" : "file",
-      botId: capability.botId,
-      threadId: capability.threadId,
-      tool: parsed.data.action,
-    });
-    if (terminalMisuse) {
-      return json(res, terminalMisuse.status, { error: terminalMisuse.message, code: terminalMisuse.code });
-    }
-  }
-  const who = deps.safetyPrincipal(capability.threadId);
-  const terminalPrincipal = who.principalId ?? principal ?? undefined;
-  const terminalTool = parsed.data.action === "computer_tools"
-    ? "computer_list_tools"
-    : parsed.data.action === "computer_call"
-    ? "computer_use"
-    : parsed.data.action;
-  // full-access: safety-review
-  const terminalHeld = await deps.safetyToolHold({
-    text: terminalText || parsed.data.action,
-    surface: parsed.data.action === "run_command"
-      ? "terminal"
-      : parsed.data.action.startsWith("computer")
-      ? "computer"
-      : "file",
-    tool: terminalTool,
-    known: true,
-    triage: who.triage || deps.misuseActor(principal).triage,
-    ...(terminalPrincipal ? { principalId: terminalPrincipal } : {}),
-    threadId: capability.threadId,
-    botId: capability.botId,
-    review: deps.safetyReviewer(capability.botId),
-  });
-  if (terminalHeld) return json(res, 403, { error: terminalHeld, code: "safety_blocked" });
-  const holdCut: BoundToolTextOptions["hold"] = (full) => deps.saveToolResult(capability, full, true);
-  if (deps.isPerspicax()) {
-    const { speaker: computerSpeaker, context: computerContext } = deps.userComputerSpeaking(principal, capability);
-    return json(res, 200, {
-      result: boundSharedComputerResult(
-        parsed.data,
-        await deps.userComputersRequest(computerSpeaker, parsed.data, active, computerContext),
-        holdCut,
-      ),
-    });
-  }
-  return json(res, 200, {
-    result: boundSharedComputerResult(
-      parsed.data,
-      await deps.sharedComputersRequest(parsed.data, principal, active),
-      holdCut,
-    ),
-  });
-}
-
+export { routeSharedComputersGet, routeSharedComputersPost } from "./internal-environments-shared-computers.ts";
 export function routeComputerControl(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
   const { path } = ctx;
   if (!(path === "/api/internal/computer-control")) return PASS;

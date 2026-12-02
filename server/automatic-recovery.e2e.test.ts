@@ -4,10 +4,12 @@ import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
+import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
+const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
 const spare = { ...backup, instanceId: "claudeSpare" };
@@ -32,6 +34,7 @@ async function withRecoveryFixture(
   check: (fixture: {
     api: (method: string, path: string, body?: unknown, expectedStatus?: number) => Promise<any>;
     control: (...args: string[]) => Promise<any>;
+    awaitFailedTurn: (targetId: string, threadId: string) => Promise<void>;
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
     sparePrompts: () => any[];
@@ -109,7 +112,7 @@ async function withRecoveryFixture(
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), SAGAX_TEST_INTERNAL_CAPABILITY_KEY: fixtureCapabilityKey }, stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -119,7 +122,31 @@ async function withRecoveryFixture(
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
-      api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile), sparePrompts: () => jsonLines(spareFile),
+      api, control,
+      async awaitFailedTurn(targetId, threadId) {
+        const { bot: observer } = await control("new-bot", "--name", "Recovery observer");
+        const minted = await fetch(url + "/api/testing/internal-capability", {
+          method: "POST", headers: { "content-type": "application/json", "x-sagax-test-capability": fixtureCapabilityKey },
+          body: JSON.stringify({ botId: observer.id, threadId: observer.activeTaskId, kind: "agents", depth: 0 }),
+        });
+        expect(minted.status).toBe(201);
+        const { token } = await minted.json();
+        const wait = async (handle?: string) => {
+          const response = await fetch(url + "/api/internal/agent-api/await_turn", {
+            method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+            body: JSON.stringify({ agent_id: targetId, handle, timeout_ms: 1000 }),
+          });
+          expect(response.status).toBe(200);
+          return response.json();
+        };
+        const latest = await wait();
+        expect(latest.thread_id).toBe(threadId);
+        const result = await wait(latest.handle);
+        const failure = { status: "failed", finished: true, reply: "", error: `${CLAUDE_SIGN_IN_EXPIRED} Claude said: Not logged in · Please run /login` };
+        expect(result).toMatchObject(failure);
+        expect(latest).toMatchObject(failure);
+      },
+      calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile), sparePrompts: () => jsonLines(spareFile),
       codexTurns: () => jsonLines(codexFile).filter((call) => call.event === "turn/start"),
       backupReceipt: () => {
         const { argv, prompt, systemPrompt } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
@@ -405,7 +432,7 @@ it("continues quietly on another account with automatic recovery disabled", asyn
 }, 90_000);
 
 it.each(["workspace", "bot"])("shows only the reconnect line and skips %s automatic recovery from another provider when personal sign-in accounts are exhausted", async scope => {
-  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ api, control, backupPrompts, sparePrompts, codexTurns }) => {
+  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ awaitFailedTurn, api, control, backupPrompts, sparePrompts, codexTurns }) => {
     const otherProvider = { instanceId: "codex", model: "gpt-fake-default" };
     await codexModelsListed(api);
     await api("PUT", "/api/config", { automaticRecovery: { enabled: scope === "workspace", backup: otherProvider } });
@@ -424,6 +451,7 @@ it.each(["workspace", "bot"])("shows only the reconnect line and skips %s automa
     const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
     expectReconnectLine(messages);
     expect(messages.some((message: any) => message.kind === "text" && message.role === "bot" && message.turnSucceeded === true)).toBe(false);
+    await awaitFailedTurn(bot.id, threadId);
   });
 }, 90_000);
 

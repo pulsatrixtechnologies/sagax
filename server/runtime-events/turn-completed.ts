@@ -5,6 +5,7 @@ import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
 import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
 import { isEngineEmptyFailure } from "../peers/incidents.ts";
+import { FAILED_TURN_MAX_CHARS } from "../../shared/failed-turn.ts";
 import { withBotNotify } from "../../shared/notification.ts";
 import { composerReportsSignIn } from "../../shared/send-state.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
@@ -246,8 +247,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // shared/failure-dedup.ts: one error per bot and cause, so a refused turn
       // whose row is already standing in the conversation wrote none
       // (runtime-lifecycle.ts). The row still there is this turn's report (the
-      // maintainer, 2026-10-27): M-20261129-059 gives it no second one, and the
-      // turn stays the quiet failure the person already read.
+      // maintainer, 2026-10-27). Keep the failure the person already read.
       const failureAlreadyShown = Boolean(!event.ok && bot && failureCause &&
         host.repeatsShownFailure(host.store.messagesFor(event.threadId), {
           role: "bot", kind: "activity", tool: host.failedTurnTool(failureCause),
@@ -261,9 +261,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // (shared/send-state.ts engine_signed_out). Where the composer really can
       // say it, that line is this turn's report and the conversation gets no red
       // card for it. Where it cannot (a bot on Auto, an engine that is off, a
-      // refusal already dropped), the turn keeps its own row: the rule that a
-      // turn never ends silent (M-20261129-059) may not send a person away with
-      // neither line.
+      // refusal already dropped), the turn keeps its own row so the person can see the cause.
       let composerSaysSignIn = false;
       if (!event.ok && !stopped && !limitTaken && bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
@@ -280,22 +278,30 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           const composerInstance = composerSelection?.auto === true
             ? null
             : host.registry.get(composerSelection?.instanceId ?? "");
+          const composerRefusal = composerInstance ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId) : null;
           composerSaysSignIn = composerReportsSignIn({
             auto: composerSelection?.auto === true,
             engineEnabled: Boolean(composerInstance?.enabled),
-            refusalHeld: composerInstance
-              ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId)?.kind === "signed_out"
-              : false,
+            refusalHeld: composerRefusal?.kind === "signed_out",
           });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
-
+          // #6089: the composer's line is this turn's report in the chat. The
+          // cause stays on the request so await_turn says it. Account rotation
+          // stays on the failover path (main), which writes the reconnect line
+          // only after the accounts are exhausted.
+          if (composerSaysSignIn && !signInHeld && messageId && request && !request.stopped &&
+              completedTurnId && request.turnId === completedTurnId &&
+              request.generation === host.directTurnGenerationByThread.get(event.threadId)) {
+            const cause = host.redactSecretsInText(failureCause || composerRefusal?.cause || "").slice(0, FAILED_TURN_MAX_CHARS);
+            host.store.patchMessage(event.threadId, messageId, { requestSignInFailure: cause });
+          }
         }
       }
       if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
         const broken = bot ?? (speaker ? host.store.bot(speaker.botId) : undefined);
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
       }
-      // M-20261129-059: a direct turn that ended with nothing in its
+      // #5757: a direct turn that ended with nothing in its
       // conversation saying what happened says why in a failed-turn row
       // (server/turns/silent-turn.ts), never an empty answer.
       if (bot) {

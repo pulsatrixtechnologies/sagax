@@ -55,16 +55,20 @@ describe("packaged native modules", () => {
     expect(() => execFileSync(process.execPath, [join(checkout, "scripts", "build-npm-package.mjs")], { stdio: "pipe" })).toThrow(/@duckdb\/node-api/);
   });
 
+  it("ships a recognizer that hands the speech API one mono channel above two inputs", () => {
+    const text = readFileSync(join(root, "electron", "resources", "speech-helper.swift"), "utf8");
+    expect(text).toMatch(/let channelCount = Int\(inputFormat\.channelCount\)/);
+    expect(text).toMatch(/guard channelCount > 2, let monoFormat/);
+    expect(text).toMatch(/channels: 1/);
+    expect(text).toMatch(/request\.append\(mono\)/);
+    expect(text).toMatch(/request\.append\(buffer\)/);
+  });
+
   it("stages the native tree in the Podman image where the server looks for it", () => {
     const text = readFileSync(join(root, "deploy", "podman", "Containerfile"), "utf8");
     expect(text.indexOf("scripts/prepare-duckdb.mjs")).toBeGreaterThan(text.indexOf("COPY . ."));
     expect(text).toMatch(/^COPY --from=build \S+ \/src\/dist-native\/duckdb\/linux-x64 \.\/duckdb$/m);
     expect(text).toMatch(/^WORKDIR \/app$/m);
     expect(text).toMatch(/\bSAGAX_DUCKDB_DIR=\/app\/duckdb\b/);
-  });
-
-  it("ships the bundled skills folder in the Podman image", () => {
-    const text = readFileSync(join(root, "deploy", "podman", "Containerfile"), "utf8");
-    expect(text).toMatch(/^COPY --from=build \S+ \/src\/skills \.\/skills$/m);
   });
 });

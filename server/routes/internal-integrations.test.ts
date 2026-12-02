@@ -450,16 +450,22 @@ describe("createInternalIntegrationsRoutes", () => {
     }
   });
 
-  it("POST /voice-note refuses when the saved audio file is missing", async () => {
+  it("POST /voice-note answers 500 when the saved audio file never landed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+    const missing = join(dir, "never-saved.mp3");
     const pushTurnAttachment = vi.fn();
     const route = createInternalIntegrationsRoutes(deps({
       pushTurnAttachment,
-      saveAudio: () => ({ path: "/tmp/voice-note-missing-never.mp3", mime: "audio/mpeg" }),
+      saveAudio: () => ({ path: missing, mime: "audio/mpeg" }),
     }));
-    const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
-    await expect(run()).rejects.toThrow(/audio file was not saved/);
-    expect(pushTurnAttachment).not.toHaveBeenCalled();
-    expect(sent).toEqual([]);
+    try {
+      const { sent, run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
+      await run();
+      expect(pushTurnAttachment).not.toHaveBeenCalled();
+      expect(sent).toEqual([{ status: 500, body: { error: "the voice note's audio file was not saved" } }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("POST /voice-note surfaces requireActive as 401", async () => {

@@ -80,9 +80,13 @@ export function liveHistoryFrom(messages: ReadonlyArray<Pick<Message, "role" | "
 
 export class LiveSessionError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** Whether calling again could change anything. The app reads it through
+   * the route: a refusal waiting cannot fix shows no "Try again". */
+  readonly retryable: boolean;
+  constructor(message: string, status: number, retryable = true) {
     super(message);
     this.status = status;
+    this.retryable = retryable;
   }
 }
 
@@ -207,7 +211,8 @@ export async function createLiveSession(input: CreateLiveSessionInput): Promise<
     const failure = await response.json().catch(() => null) as { error?: { param?: unknown; code?: unknown } } | null;
     const param = typeof failure?.error?.param === "string" ? failure.error.param : undefined;
     const code = typeof failure?.error?.code === "string" ? failure.error.code : undefined;
-    throw new LiveSessionError(liveErrorMessage(response.status, param, code), response.status === 429 ? 429 : 502);
+    const status = response.status === 429 ? 429 : 502;
+    throw new LiveSessionError(liveErrorMessage(response.status, param, code), status, !spentBalance(response.status, code));
   }
   const payload = await response.json().catch(() => null) as { session?: { id?: unknown }; transport?: { sdp?: unknown } } | null;
   const sessionId = payload?.session?.id;
@@ -218,7 +223,12 @@ export async function createLiveSession(input: CreateLiveSessionInput): Promise<
   return { sessionId, sdp };
 }
 
-/** `code` is the provider's `error.code`: OpenAI answers 429 `insufficient_quota` when the account has no credit left, which waiting never fixes. */
+/** `code` is the provider's `error.code`: OpenAI answers 429
+ * `insufficient_quota` when the account has no credit left. */
+function spentBalance(status: number, code?: string): boolean {
+  return status === 429 && code === "insufficient_quota";
+}
+
 export function liveErrorMessage(status: number, param?: string, code?: string): string {
   if (status === 400) {
     return param && /voice/i.test(param)
@@ -228,7 +238,7 @@ export function liveErrorMessage(status: number, param?: string, code?: string):
   if (status === 401) return "OpenAI rejected the API key. Check the key for Live calls.";
   if (status === 403) return "This OpenAI project has no access to GPT-Live. Check the project's model access and billing.";
   if (status === 404) return "GPT-Live is not available for this OpenAI project.";
-  if (status === 429 && code === "insufficient_quota") {
+  if (spentBalance(status, code)) {
     return "This OpenAI account has no credit left for Live calls. Add credit or raise the spending limit in OpenAI's billing settings, then call again.";
   }
   if (status === 429) return "OpenAI is limiting Live sessions right now (rate limit or quota). Try again in a moment.";

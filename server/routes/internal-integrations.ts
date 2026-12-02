@@ -596,7 +596,9 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         return json(res, 409, { error: "this turn has not started yet or already ended" });
       }
       const saved = deps.saveAudio(Buffer.from(spoken.bytes), spoken.mime);
-      if (!existsSync(saved.path)) throw new Error("the voice note's audio file was not saved");
+      if (!existsSync(saved.path)) {
+        return json(res, 500, { error: "the voice note's audio file was not saved" });
+      }
       deps.pushTurnAttachment(capability.threadId, turnId, {
         kind: "audio",
         path: saved.path,

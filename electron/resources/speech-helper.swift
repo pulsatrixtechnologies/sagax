@@ -201,10 +201,9 @@ SFSpeechRecognizer.requestAuthorization { status in
     }
     endpointer?.start()
   }
-  // Audio interfaces can present many input channels (a UA Apollo shows 16) with the mic on only one
-  // of them. SFSpeechRecognizer fails with a generic error on such buffers, so above two channels the
-  // helper feeds it mono: the channel carrying the most signal, tracked with a slow-decaying peak so
-  // it doesn't hop between channels mid-sentence. Mono and stereo devices take the original path.
+  // On multichannel interfaces the microphone may occupy just one input.
+  // Feed the recognizer the loudest channel and decay past peaks slowly to
+  // avoid switching inputs mid-sentence.
   let inputFormat = node.outputFormat(forBus: 0)
   let channelCount = Int(inputFormat.channelCount)
   let monoFormat = AVAudioFormat(
@@ -219,15 +218,16 @@ SFSpeechRecognizer.requestAuthorization { status in
       return
     }
     let frames = Int(buffer.frameLength)
+    let sampleStride = buffer.stride
     var loudest = 0
     for channel in 0..<channelCount {
       var peak: Float = 0
-      for frame in 0..<frames { peak = max(peak, abs(source[channel][frame])) }
+      for frame in 0..<frames { peak = max(peak, abs(source[channel][frame * sampleStride])) }
       channelPeaks[channel] = max(channelPeaks[channel] * 0.999, peak)
       if channelPeaks[channel] > channelPeaks[loudest] { loudest = channel }
     }
     mono.frameLength = buffer.frameLength
-    target[0].update(from: source[loudest], count: frames)
+    for frame in 0..<frames { target[0][frame] = source[loudest][frame * sampleStride] }
     request.append(mono)
   }
   do {

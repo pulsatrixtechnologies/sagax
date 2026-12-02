@@ -289,8 +289,9 @@ describe("live call media", () => {
   });
 
   // Try again only where a retry can help: never for a busy line, a window
-  // without WebRTC, or a refused sign-in. A microphone the browser or the
-  // computer blocked can be allowed there, then tried again.
+  // without WebRTC, a refused sign-in, or a refusal the harness says another
+  // call cannot change. A microphone the browser or the computer blocked can
+  // be allowed there, then tried again.
   describe("Try again", () => {
     it("is offered for a dropped call", async () => {
       await startLiveCall({ botId: "b1", threadId: "t1" });
@@ -329,6 +330,18 @@ describe("live call media", () => {
       request.mockRejectedValueOnce(new ApiError("OpenAI is limiting Live sessions right now (rate limit or quota). Try again in a moment.", 429));
       await startLiveCall({ botId: "b1", threadId: "t1" });
       expect(liveMedia()).toMatchObject({ phase: "failed", action: "retry" });
+    });
+
+    // The billing line asks the person to fix billing first: a call made
+    // before that answers the same line, so the notice stands alone.
+    it("is not offered when the OpenAI account has no credit left", async () => {
+      request.mockRejectedValueOnce(new ApiError(
+        "This OpenAI account has no credit left for Live calls. Add credit or raise the spending limit in OpenAI's billing settings, then call again.",
+        429,
+        { retryable: false },
+      ));
+      await startLiveCall({ botId: "b1", threadId: "t1" });
+      expect(liveMedia()).toMatchObject({ phase: "failed", notice: expect.stringContaining("no credit left"), action: null });
     });
   });
 

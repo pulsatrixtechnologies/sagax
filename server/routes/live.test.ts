@@ -154,6 +154,13 @@ describe("live routes", () => {
     expect(await request(refusal, "POST", "/api/live/session", { botId: "bot1", sdp: "v=0", client: "desktop" }))
       .toEqual({ status: 502, body: { error: "OpenAI rejected the API key. Check the key for Live calls." } });
   });
+  it.each([false, true])("passes on a rate limit's retry policy (retryable = %s)", async (retryable) => {
+    const message = retryable ? "Temporarily rate limited" : "Balance exhausted";
+    const start = vi.fn(async () => { throw new LiveSessionError(message, 429, retryable); });
+    const d = deps({ calls: { ...deps().calls, start } });
+    const response = await request(d, "POST", "/api/live/session", { botId: "bot1", sdp: "v=0", client: "desktop" });
+    expect(response).toEqual({ status: 429, body: retryable ? { error: message } : { error: message, retryable: false } });
+  });
   it("ends a call by id and 404s for another id", async () => {
     expect(await request(deps(), "POST", "/api/live/call/end", { callId: "c1" })).toMatchObject({ status: 200, body: { call: { status: "ended" } } });
     expect((await request(deps(), "POST", "/api/live/call/end", { callId: "zz" })).status).toBe(404);

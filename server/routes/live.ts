@@ -91,8 +91,11 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
         // #5147: the running call is named to its own people only
         if (error instanceof LiveCallBusyError) return json(res, 409, { error: error.message, ...(liveCallHeardBy(error.audience, deps.person(auth)) ? { activeCall: error.call } : {}) });
         if (error instanceof LiveSessionError) {
-          // The one 409 a session refuses with is a missing key.
-          return json(res, error.status, error.status === 409 ? { error: error.message, needsKey: true } : { error: error.message });
+          // The one 409 a session refuses with is a missing key. A refusal a
+          // new call cannot change (a spent balance) says so: the app shows
+          // the line with no "Try again" under it.
+          if (error.status === 409) return json(res, 409, { error: error.message, needsKey: true });
+          return json(res, error.status, { error: error.message, ...(error.retryable ? {} : { retryable: false }) });
         }
         throw error;
       }

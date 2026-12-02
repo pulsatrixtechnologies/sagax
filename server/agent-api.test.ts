@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { cancelledChatFollowup, settleChatFollowups } from "./messages/message-db.ts";
+import { cancelSteeredMessage, queueSteeredMessage } from "./turns/steer-queue.ts";
 import { createStartAgentPrompt } from "./index-leaves/startAgentPrompt.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { guardDecision } from "./tools/tool-guard.ts";
@@ -1451,6 +1453,37 @@ describe("send_prompt / await_turn", () => {
     expect(ambiguous.body).not.toHaveProperty("reply");
     expect((await read(handle("original"))).body).toMatchObject({ status: "failed", error: cause });
     expect((await read(handle("second"))).body).toMatchObject({ status: "finished", reply: "Second succeeded." });
+  });
+
+  it("keeps a legacy handle ambiguous after a queued prompt is cancelled before dispatch", async () => {
+    const w = world();
+    const thread = "dedicated-cancelled";
+    const cause = "Original failed.";
+    w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original" });
+    w.deps.hasCancelledUnidentifiedPrompt = (agentId, threadId) => cancelledChatFollowup("bot", agentId, threadId, null);
+    w.add(thread, { role: "bot", roomRequest: { phase: "request", id: "original" }, requestSignInFailure: cause });
+    w.advance(6000);
+    const read = (messageId: string | null) => w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", timeout_ms: 0,
+      handle: signTurnHandle(SECRET, { agentId: "bot-a", threadId: thread, callerKind: "bot", callerId: "sender", issuedAt: w.deps.now!(), messageId }),
+    });
+    const other = queueSteeredMessage("bot-a", thread, "Composer request", { sendId: "from-composer" });
+    try {
+      expect(cancelSteeredMessage("bot-a", other.id, thread)).toBe(true);
+      expect((await read(null)).body).toMatchObject({ status: "failed", error: cause });
+    } finally {
+      settleChatFollowups([other.id], null);
+    }
+    const queued = queueSteeredMessage("bot-a", thread, "Second request", { peerAsk: { botId: "sender", name: "Sender" } });
+    try {
+      expect(cancelSteeredMessage("bot-a", queued.id, thread)).toBe(true);
+      const result = await read(null);
+      expect(result.status).toBe(409);
+      expect(result.body).toMatchObject({ code: "ambiguous_handle", thread_id: thread });
+      expect(result.body).not.toHaveProperty("reply");
+      expect((await read("original")).body).toMatchObject({ status: "failed", error: cause });
+    } finally {
+      settleChatFollowups([queued.id], null);
+    }
   });
 
   it("returns the exact queue id for a bot prompt sent into an existing delegation thread", async () => {

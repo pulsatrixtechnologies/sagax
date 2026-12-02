@@ -34753,8 +34753,8 @@ const agentApi = createAgentApi({
     },
     delete: (key) => dropCommandReceipt("agent.send_prompt", key),
   },
-  // #2858: a queued send (busyMode after) has no line until its turn; its
-  // chat_followups row is what a pending receipt finds after a restart.
+  hasCancelledUnidentifiedPrompt: (agentId, threadId) => cancelledChatFollowup("bot", agentId, threadId, null),
+  // #2858: a pending receipt can find the durable queue entry before its line exists.
   queuedPrompts: (threadId) => chatFollowups("bot")
     .filter((row) => row.threadId === threadId && (row.status === "pending" || row.status === "dispatching" || row.status === "interrupted"))
     .map((row) => {

@@ -22,11 +22,13 @@ export function turnAnchorIndex(messages: readonly StoredMessage[], anchor: { id
 
 /** A legacy handle carried no operation tag. A queue entry from its own
  * sender and the thread's original delegation could produce the same bytes. */
-export function legacyDelegationAnchor(deps: Pick<AgentApiDeps, "threadOpener" | "messages" | "queuedPrompts">,
+export function legacyDelegationAnchor(deps: Pick<AgentApiDeps, "threadOpener" | "messages" | "queuedPrompts" | "hasCancelledUnidentifiedPrompt">,
   agentId: string, threadId: string, senderId: string): { id: string } | { ambiguous: true } | undefined {
   const opener = deps.threadOpener?.(agentId, threadId);
   if (!opener?.delegationId || opener.botId !== senderId) return;
   const otherPrompt = deps.messages(threadId).some(row => row.role === "user" && row.queueId && row.peerBotId === senderId)
-    || deps.queuedPrompts?.(threadId).some(row => row.peerBotId === senderId);
+    || deps.queuedPrompts?.(threadId).some(row => row.peerBotId === senderId)
+    // A legacy bot send had no sendId. Cancellation erases its sender from the payload.
+    || deps.hasCancelledUnidentifiedPrompt?.(agentId, threadId);
   return otherPrompt ? { ambiguous: true } : { id: opener.delegationId };
 }

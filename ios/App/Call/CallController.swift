@@ -53,6 +53,8 @@ final class CallController: ObservableObject {
     /// A room: the member whose voice is audible.
     @Published private(set) var speakingMemberId: String?
     @Published var unavailable: Unavailable?
+    /// A dropped car call is announced once to the connected scene.
+    let carCallEnded = PassthroughSubject<String, Never>()
     @Published private(set) var voiceModeAvailable = false
     @Published private(set) var voices: [VoiceModeVoice]?
     @Published private(set) var voicesError: String?
@@ -119,7 +121,7 @@ final class CallController: ObservableObject {
     private var members: [Bot] = []
     private var organization = false
     private var previewVoice: String?
-    private var callAlive: Timer?
+    private(set) var callAlive: Timer?
     /// asks the conversation for a progress line while the bot works in silence
     private var progressTick: Timer?
     /// the thread as last observed (the progress tick reads it)
@@ -235,28 +237,7 @@ final class CallController: ObservableObject {
         if organization { await seedVoiceSettings(client) }
         let useRealtime = CallStartGate.realtimeReady(status: status, demo: demo, room: isRoom)
 
-        target = chat
-        threadId = chat.threadId
-        CallQuiet.shared.set(threadId, live: true)
-        state = .initial
-        endReason = nil
-        heard = ""
-        caption = ""
-        note = nil
-        notice = nil
-        interrupted = []
-        unheard = [:]
-        speakingMemberId = nil
-        voices = nil
-        voicesError = nil
-        startedAt = Date()
-        callId = "call-" + UUID().uuidString.lowercased()
-        noteCallClockRunning()
-        devicesStarted = false
-        lastBusy = nil
-        members = []
-        if case let .room(room) = chat { members = room.memberIds.compactMap { session.state.bot($0) } }
-        conversation = CallConversation(existing: session.visibleTranscript(forThread: threadId), room: isRoom)
+        prepareCall(chat, session: session, isRoom: isRoom)
         #if DEBUG
         if injecting { CallDebug.shared.reset() }
         #endif
@@ -278,7 +259,7 @@ final class CallController: ObservableObject {
         } else {
             await startCascade(chat: chat, client: client, status: status, config: config, demo: demo, isRoom: isRoom)
         }
-        guard target?.id == chat.id else { return }
+        guard target?.id == chat.id, state.phase != .ended else { return }
 
         // the call itself: CallKit, or the audio session directly
         let bridge = CallKitBridge()
@@ -329,9 +310,34 @@ final class CallController: ObservableObject {
         }
     }
 
+    /// Set up the identity and transcript shared by the realtime and room paths.
+    func prepareCall(_ chat: Chat, session: Session, isRoom: Bool) {
+        target = chat
+        threadId = chat.threadId
+        CallQuiet.shared.set(threadId, live: true)
+        state = .initial
+        endReason = nil
+        heard = ""
+        caption = ""
+        note = nil
+        notice = nil
+        interrupted = []
+        unheard = [:]
+        speakingMemberId = nil
+        voices = nil
+        voicesError = nil
+        startedAt = Date()
+        callId = "call-" + UUID().uuidString.lowercased()
+        noteCallClockRunning()
+        devicesStarted = false
+        lastBusy = nil
+        members = []
+        if case let .room(room) = chat { members = room.memberIds.compactMap { session.state.bot($0) } }
+        conversation = CallConversation(existing: session.visibleTranscript(forThread: threadId), room: isRoom)
+    }
+
     /// One-to-one bot call on `/voice/realtime` (never STT + chat + TTS).
     private func startRealtime(bot: Bot, chat: Chat, client: CompanionClient) async {
-        let io = CallAudioIO()
         let settings = callVoiceSettings.forBot(bot.id)
         let locale = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
         let call = RealtimeVoiceCall(
@@ -350,31 +356,37 @@ final class CallController: ObservableObject {
                 (try? await client.voiceModeStatus(botId: bot.id)) == nil ? nil : 200
             }
         )
+        await startRealtime(call, bot: bot, chat: chat, client: client)
+    }
+
+    func startRealtime(_ call: RealtimeVoiceCall, bot: Bot, chat: Chat, client: CompanionClient) async {
+        let io = CallAudioIO()
         call.setPushToTalk(callSettings.input == .push)
         call.setCallbacks(RealtimeCallCallbacks(
             onState: { [weak self, weak call] next in
-                guard let self else { return }
+                guard let self, let call, self.realtime === call else { return }
                 self.state = next
-                // only the call that runs: an earlier one's last state ends nothing
-                if let call, self.realtime === call { self.endDroppedCallInCar() }
+                self.endDroppedCallInCar()
             },
             onTranscript: { [weak self] line in
                 guard let self else { return }
                 if line.who == "you" { self.heard = line.text }
                 else { self.caption = line.text }
             },
-            onNote: { [weak self] text, key in
-                self?.note = text
-                self?.notice = text
+            onNote: { [weak self, weak call] text, key in
+                guard let self, let call, self.realtime === call else { return }
+                self.note = text
+                self.notice = text
                 // "voice" is a remark during the call; anything else is why it ends
-                if key != "voice" { self?.endReason = text }
+                if key != "voice" { self.endReason = text }
             },
             onKeyOutcome: { [weak self] outcome in self?.noteKeyOutcome(outcome) },
             onPlay: { [weak self] pcm in self?.playRealtime(pcm) },
             onClear: { [weak self] in self?.clearRealtimePlayback() },
-            onEnded: { [weak self] _ in
-                self?.end()
-                self?.tellCarWhyTheCallEnded()
+            onEnded: { [weak self, weak call] _ in
+                guard let self, let call, self.realtime === call else { return }
+                self.end()
+                self.tellCarWhyTheCallEnded()
             }
         ))
         io.onFrame = { [weak call] frame in
@@ -388,10 +400,7 @@ final class CallController: ObservableObject {
         recognizerName = "realtime"
         VoiceNoteCenter.shared.beginInputOwnership(.call)
         observeAudioSession()
-        let opened = await call.connect()
-        if !opened {
-            note = String(localized: "The realtime voice could not start. Try again in a moment.")
-        }
+        guard await call.connect(), realtime === call, target?.id == chat.id, state.phase != .ended else { return }
         // realtime turns live on the server: no local progress tick / call session
         // alive still helps older servers that track the thread
         let alive = (callId: callId, threadId: threadId, language: voiceSettings.language)
@@ -634,12 +643,11 @@ final class CallController: ObservableObject {
         tellCarWhyTheCallEnded()
     }
 
-    /// The reason a call ended by itself, as the car's alert (the scene shows
-    /// `unavailable`'s title); on the phone the call screen already said it.
+    /// A transient event for the car. The phone's chat keeps its own alert state.
     private func tellCarWhyTheCallEnded() {
         guard CarRoute.carPlayConnected, let reason = endReason else { return }
         endReason = nil
-        unavailable = Unavailable(title: reason, lines: [], keysUrl: nil)
+        carCallEnded.send(reason)
     }
 
     /// Hang up (the red X, CallKit's end button, or another call).

@@ -79,16 +79,18 @@ stack read in between does not hold a template still on its way. Past three
 templates CarPlay raises "Application exceeded the hierarchy depth limit"
 whatever the completion block, so a step decided on such a read (the bot on
 the call tapped again while its screen was still arriving, an ask tapped
-several times) could end the app. Every operation of the scene now waits for
-the one before it and decides when it starts; an ask's information screen
-always sits right above the list, so the call's voice screen still fits above
-it. A call that is over before its voice screen was shown closes that screen
-when it lands, instead of leaving "Calling…" on the car with no call.
+several times) could end the app. The scene waits for the completion or for
+the requested change to appear in the car's stack. It checks every four
+seconds if a completion is missing. A refused pop leaves the screen in place.
+Before pushing a voice screen the scene checks the current call and stack
+again. Opening a bot whose call is active reopens its voice screen even if a
+call-state update is already queued. An ask sits directly above the list.
+A call that ends while its voice screen is on the way closes it when it lands.
 
-A call that ended by itself (the network dropped, the realtime voice refused
-it) stays open on the phone with its reason. With CarPlay connected nobody
-closes it, so it ends and the car shows the reason in an alert
-(`CarScreen.endsDroppedCall`); its bot can be called again at once.
+A failed realtime connection registers no call session or presence timer.
+On the phone the call stays open with its reason. With CarPlay connected the
+call ends and the current scene receives the reason once. Its bot can be
+called again immediately.
 
 The entitlements and the CarPlay scene (`UIApplicationSceneManifest`) are in
 `ios/project.yml`, so every build carries them: automatic signing needs the
@@ -119,9 +121,15 @@ The root is a tab bar:
 
 - `swift test --filter CarAssistTests`: names, replies, handles, the car's
   list, the driving rules, the voice screen states.
-- `swift test --filter CarScreenTests`: the car's stack against CarPlay's
-  refusals (the Back control, the depth, a second alert), on a car that
-  applies an operation after the app asked for it.
+- `swift test --filter 'CarScreenTests|RealtimeCallTests'` exercises stack
+  decisions, socket failure and hangup during connection.
+- Generate the project with `xcodegen generate` in `ios`. Run the hosted
+  tests on an isolated iOS simulator with `xcodebuild test -scheme Sagax
+  -destination 'platform=iOS Simulator,id=<simulator-id>'
+  -only-testing:SagaxAppTests/CarPlaySceneTests
+  -only-testing:SagaxAppTests/CarCallStartTests`. They exercise the actual
+  scene delegate with delayed and refused template operations, and the
+  call controller with an unavailable socket and an intercepted HTTP client.
 - CarPlay screen: CarPlay Simulator (Xcode 27 Device Hub, an iPhone on USB)
   or a car, with a normal build and its CarPlay profile.
   The iOS Simulator's CarPlay window needs Simulator's I/O menu: there is no

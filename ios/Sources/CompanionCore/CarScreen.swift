@@ -59,6 +59,7 @@ public enum CarScreen {
             if stack.voiceShown { return canPopToRoot(stack) ? .close : .forget }
             return held ? .forget : .none
         }
+        guard stack.depth > 0 else { return .none }
         if stack.voiceShown { return .update }
         // closed by the person during this call: it stays closed until the
         // bot is opened again from the list (CarPlaySceneDelegate.call)
@@ -70,7 +71,7 @@ public enum CarScreen {
     public static func canPopToRoot(_ stack: Stack) -> Bool { stack.depth > 1 }
 
     /// One more template stays within CarPlay's depth.
-    public static func canPush(_ stack: Stack) -> Bool { stack.depth < maximumDepth }
+    public static func canPush(_ stack: Stack) -> Bool { (1..<maximumDepth).contains(stack.depth) }
 
     public enum AlertStep: Equatable, Sendable {
         case present
@@ -91,13 +92,12 @@ public enum CarScreen {
     /// call's voice screen above it the stack is full, never over.
     public static func askStep(_ stack: Stack) -> AskStep { stack.depth > 1 ? .popToRootThenPush : .push }
 
-    /// How long an operation may run before the next one starts anyway (a car
-    /// that never answers must not stop the screen for good).
+    /// How often the scene checks for a change whose acknowledgment is missing.
     public static let operationTimeout: TimeInterval = 4
 
     /// The car's template operations, one at a time, in the order they were
     /// asked. An operation starts when the one before it finished (its
-    /// completion block, or the timeout), so what it reads from the car is
+    /// completion block, or an observed change), so what it reads from the car is
     /// what the car holds.
     public struct Line<Work> {
         public typealias Started = (id: Int, work: Work)

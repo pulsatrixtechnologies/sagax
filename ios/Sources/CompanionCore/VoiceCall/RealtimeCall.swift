@@ -248,7 +248,14 @@ public final class RealtimeVoiceCall {
     public func connect() async -> Bool {
         guard !closed else { return false }
         guard let opened = await openSocket() else {
+            guard !closed else { return false }
+            callbacks.onNote?(dropLine(.server), "dropped_server")
             set(CallState(phase: .ended, duplex: true))
+            return false
+        }
+        // The person may have hung up while the socket was opening.
+        guard !closed else {
+            opened.socket.close(code: 1000)
             return false
         }
         socket = opened.socket

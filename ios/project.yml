@@ -33,13 +33,13 @@ schemes:
     build:
       targets:
         Sagax: all
-        SagaxAppTests: [test]
         SagaxUITests: [test]
+        SagaxAppTests: [test]
     test:
       config: Debug
       targets:
-        - SagaxAppTests
         - SagaxUITests
+        - SagaxAppTests
 
   SagaxWatch:
     build:
@@ -352,11 +352,12 @@ targets:
       - path: AppTests
     dependencies:
       - target: Sagax
+      - package: CompanionCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.apptests
-        GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES
 
   # Native navigation coverage uses bundled synthetic data and no pairing.
   SagaxUITests:

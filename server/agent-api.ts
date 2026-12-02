@@ -668,7 +668,7 @@ export interface AgentApiDeps {
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
   /** The live state of one conversation. */
   turnState(agentId: string, threadId: string): TurnState;
-  threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string; at: number } | undefined;
+  threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string } | undefined;
   /** #2922: the cards the turn waits on (child threads included), filtered
    * for this caller. Absent: await_turn reads turnState only. */
   pendingApproval?(caller: AgentCaller, agentId: string, threadId: string, since?: number, anchorId?: string): PendingApproval | null;
@@ -2416,10 +2416,10 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
     after: CursorKey | null = null,
     caller?: AgentCaller,
   ): Promise<TurnResult> => {
-    // Older send_to_bot handles predate the stored delegation id in the handle.
+    // An idempotent send_to_bot retry reissues a handle for the same dedicated thread and opener.
     if (!body.m && body.c.startsWith("bot:")) {
       const opener = deps.threadOpener?.(body.a, body.t);
-      if (opener?.delegationId && body.c === `bot:${opener.botId}` && Math.abs(opener.at - body.i) <= ANCHOR_SLACK_MS) {
+      if (opener?.delegationId && body.c === `bot:${opener.botId}`) {
         body = { ...body, m: opener.delegationId };
       }
     }

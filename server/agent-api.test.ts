@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { createStartAgentPrompt } from "./index-leaves/startAgentPrompt.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { guardDecision } from "./tools/tool-guard.ts";
 import { describe, expect, it } from "vitest";
@@ -1401,6 +1402,32 @@ describe("send_prompt / await_turn", () => {
     request.requestSignInFailure = "The delegated engine needs sign-in.";
     w.add(thread, { role: "user", text: "newer question" });
     for (const handle of handles) expect(await read(handle)).toMatchObject({ finished: true, status: "failed", error: request.requestSignInFailure, reply: "" });
+  });
+
+  it("keeps a legacy handle reissued six seconds later on its original delegation", async () => {
+    const w = world();
+    const thread = "dedicated-thread";
+    const sender = bot("sender");
+    const openedAt = w.deps.now!();
+    w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original", at: openedAt });
+    const cause = "The delegated engine needs sign-in.";
+    w.add(thread, { role: "bot", text: "First request", roomRequest: { id: "original", phase: "request" }, requestSignInFailure: cause });
+    w.advance(6000);
+    const old = signTurnHandle(SECRET, { agentId: "bot-a", threadId: thread, messageId: null, issuedAt: w.deps.now!(), callerKind: "bot", callerId: "sender" });
+    w.add(thread, { role: "user", text: "Second request" });
+    w.add(thread, { role: "bot", text: "Second answer" });
+    const read = await w.api.call(sender, "await_turn", { agent_id: "bot-a", handle: old, timeout_ms: 0 });
+    expect(read.body).toMatchObject({ status: "failed", finished: true, error: cause, reply: "" });
+  });
+
+  it("returns the exact queue id for a bot prompt sent into an existing delegation thread", async () => {
+    const post = createStartAgentPrompt(() => ({
+      isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,
+      activeGroupTurnForBot: () => false, isShuttingDown: () => false,
+      admit: () => ({ action: "queue", reason: "capacity" }), queueSteeredMessage: () => ({ id: "queued-prompt" }),
+    }));
+    expect(await post({ id: "sender", name: "Sender" }, { id: "recipient" }, "dedicated-thread", "Second request", "source", 0))
+      .toEqual({ messageId: "queued-prompt" });
   });
 
   it("send_prompt and await_turn publish the handle's expires_at (audit 2026-10-29)", async () => {

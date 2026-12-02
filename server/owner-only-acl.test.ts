@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -83,7 +83,17 @@ describe("ensureOwnerOnlyAcl (#5258)", () => {
     expect(calls).toEqual([]);
   });
 
-  it("turns inheritance off then grants owner, SYSTEM and Administrators", () => {
+  it("keeps inherited access when installing the replacement grants fails", () => {
+    const calls: string[][] = [];
+    setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => {
+      calls.push(args);
+      throw new Error("access denied");
+    } });
+    expect(() => ensureOwnerOnlyAcl("fixture", { directory: true })).toThrow("access denied");
+    expect(calls.map((args) => args[1])).toEqual(["/grant:r"]);
+  });
+
+  it("grants owner, SYSTEM and Administrators before removing inherited access", () => {
     const calls: string[][] = [];
     setOwnerOnlyAclTestHooks({
       platform: "win32",
@@ -93,10 +103,10 @@ describe("ensureOwnerOnlyAcl (#5258)", () => {
       },
     });
     ensureOwnerOnlyAcl(String.raw`C:\sagax-data`, { directory: true });
-    expect(calls[0]).toEqual([String.raw`C:\sagax-data`, "/inheritance:r"]);
-    expect(calls[1]?.[0]).toBe(String.raw`C:\sagax-data`);
-    expect(calls[1]?.[1]).toBe("/grant:r");
-    const grants = calls[1]!.slice(2).join(" ");
+    expect(calls[1]).toEqual([String.raw`C:\sagax-data`, "/inheritance:r"]);
+    expect(calls[0]?.[0]).toBe(String.raw`C:\sagax-data`);
+    expect(calls[0]?.[1]).toBe("/grant:r");
+    const grants = calls[0]!.slice(2).join(" ");
     expect(grants).toContain(`${OWNER_ONLY_ACL.SYSTEM_SID}:(OI)(CI)F`);
     expect(grants).toContain(`${OWNER_ONLY_ACL.ADMINISTRATORS_SID}:(OI)(CI)F`);
     expect(grants).toMatch(/:\(OI\)\(CI\)F/);
@@ -104,12 +114,12 @@ describe("ensureOwnerOnlyAcl (#5258)", () => {
 
     calls.length = 0;
     ensureOwnerOnlyAcl(String.raw`C:\sagax-data\config.json`);
-    expect(calls[1]!.slice(2).every((grant) => grant.endsWith(":F"))).toBe(true);
+    expect(calls[0]!.slice(2).every((grant) => grant.endsWith(":F"))).toBe(true);
   });
 });
 
 describe("isOwnerOnlyProtected / writeFileAtomic (#5258)", () => {
-  it("reads POSIX mode bits off Windows", () => {
+  it.skipIf(process.platform === "win32")("reads POSIX mode bits off Windows", () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-acl-"));
     dirs.push(dir);
     const path = join(dir, "secret.json");
@@ -118,6 +128,20 @@ describe("isOwnerOnlyProtected / writeFileAtomic (#5258)", () => {
     expect(isOwnerOnlyProtected(path)).toBe(true);
     chmodSync(path, 0o644);
     expect(isOwnerOnlyProtected(path)).toBe(false);
+  });
+
+  it.runIf(process.platform === "win32")("keeps pre-existing inherited files usable when hardening the directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-acl-upgrade-"));
+    dirs.push(dir);
+    const file = join(dir, "fixture.txt");
+    writeFileSync(file, "existing");
+    ensureOwnerOnlyAcl(dir, { directory: true });
+    expect(readFileSync(file, "utf8")).toBe("existing");
+    writeFileAtomic(file, "updated", { mode: 0o600 });
+    expect(readFileSync(file, "utf8")).toBe("updated");
+  });
+
+  it("recognizes requests for owner-only access on every platform", () => {
     expect(modeRequestsOwnerOnly(0o600)).toBe(true);
     expect(modeRequestsOwnerOnly(0o644)).toBe(false);
     expect(modeRequestsOwnerOnly(undefined)).toBe(false);

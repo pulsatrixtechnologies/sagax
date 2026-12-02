@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { join } from "node:path";
+import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 const LEASE_NAME = "openmausbot-server.lease";
 const DELEGATED_CHILD_DIR = ".openmausbot-server-child";
@@ -415,6 +416,9 @@ function parseRecord(path, invalidMessage, validate) {
     raw = readFileSync(path, "utf8");
   } catch (error) {
     if (error?.code === "ENOENT") return null;
+    if (process.platform === "win32" && (error?.code === "EACCES" || error?.code === "EPERM")) {
+      throw Object.assign(leaseError(windowsLeaseReadMessage(path), error), { code: "SAGAX_LEASE_READ_DENIED" });
+    }
     throw leaseError("Sagax cannot read the data-directory lease; refusing to start to protect its state.", error);
   }
   let record;
@@ -832,7 +836,8 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
 
 /** Claim exclusive ownership of one persistent Sagax data directory. */
 export function acquireDataDirLease(dataDir, options = {}) {
-  return acquireDataDirLeaseInternal(dataDir, options);
+  if (process.platform !== "win32") return acquireDataDirLeaseInternal(dataDir, options);
+  return withWindowsLeaseAclRepair(dataDir, () => acquireDataDirLeaseInternal(dataDir, options));
 }
 
 /**

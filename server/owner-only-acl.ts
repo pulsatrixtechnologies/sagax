@@ -84,9 +84,8 @@ export function ensureOwnerOnlyAcl(path: string, options: { directory?: boolean 
   if (!onWindows()) return;
   const rights = inheritFlags(Boolean(options.directory));
   const owner = ownerGrant();
-  // /inheritance:r removes inherited ACEs from the parent. /grant:r replaces
-  // each named principal's grants so a prior Everyone ACE cannot linger.
-  runIcacls([path, "/inheritance:r"]);
+  // Install the explicit grants while inherited access still works. Dropping
+  // inheritance first can strand old files and folders with an empty DACL.
   runIcacls([
     path,
     "/grant:r",
@@ -94,6 +93,7 @@ export function ensureOwnerOnlyAcl(path: string, options: { directory?: boolean 
     `${SYSTEM_SID}:${rights}`,
     `${ADMINISTRATORS_SID}:${rights}`,
   ]);
+  runIcacls([path, "/inheritance:r"]);
 }
 
 /** True when icacls output describes an owner-only ACL (#5258). */

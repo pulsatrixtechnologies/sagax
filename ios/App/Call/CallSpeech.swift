@@ -204,8 +204,6 @@ final class CallSpeechPlayer: CallSpeaking {
 
     private let io: CallAudioIO
     private let source: CallSpeechSourcing
-    /// The cut's stop, after its fade (done at once if new audio comes first).
-    private var pendingStop: DispatchWorkItem?
     private var queue: [Sentence] = []
     private var pumping = false
     private var generation = 0
@@ -213,6 +211,7 @@ final class CallSpeechPlayer: CallSpeaking {
     private var completed = 0
     private var starts: [(index: Int, text: String, speaker: CallSpeaker?)] = []
     private var active = false
+    private var closed = false
     private var current: Task<Void, Never>?
     private var currentSentenceId: UUID?
     /// The sentences of the current answer, in order, with when they play
@@ -236,6 +235,7 @@ final class CallSpeechPlayer: CallSpeaking {
     func level() -> Float { io.outputLevel }
 
     func enqueue(_ sentence: String) {
+        guard !closed else { return }
         // the fetch starts now: the stream buffers while earlier sentences play
         let entry = Sentence(text: sentence, speaker: speaker, audio: source.audio(for: sentence, speaker: speaker))
         queue.append(entry)
@@ -248,7 +248,6 @@ final class CallSpeechPlayer: CallSpeaking {
     func unduck() { io.rampVoice(to: 1, ms: Self.duckMs) }
 
     func cancel() {
-        let wasBusy = busy
         generation += 1
         current?.cancel()
         queue = []
@@ -256,40 +255,20 @@ final class CallSpeechPlayer: CallSpeaking {
         scheduled = 0
         completed = 0
         cursor = 0
-        if io.running {
-            // fade, then stop: a cut mid-word never clicks
-            io.rampVoice(to: 0, ms: Self.fadeMs)
-            pendingStop?.cancel()
-            let stop = DispatchWorkItem { [weak self] in self?.stopVoice() }
-            pendingStop = stop
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(Self.fadeMs) + 3), execute: stop)
-        } else {
-            io.rampVoice(to: 1, ms: 0)
-        }
-        if wasBusy {
-            active = false
-            onIdle()
-        }
-    }
-
-    /// The cut's fade is over (or new audio comes): stop what was scheduled
-    /// and play on at full level.
-    private func stopVoice() {
-        pendingStop?.cancel()
-        pendingStop = nil
-        if io.running {
-            io.voice.stop()
-            io.voice.play()
-        }
-        io.rampVoice(to: 1, ms: 0)
+        io.fadeOutVoice(ms: Self.fadeMs)
+        guard active else { return }
+        active = false
+        onIdle()
     }
 
     func tone(_ earcon: CallEarcon) { io.tone(earcon) }
 
     /// The voice node's clock now (seconds since it last started playing).
     private var clock: Double {
-        guard io.running, let nodeTime = io.voice.lastRenderTime,
-              let time = io.voice.playerTime(forNodeTime: nodeTime) else { return 0 }
+        guard io.engine.isRunning, io.voice.engine === io.engine, let nodeTime = io.voice.lastRenderTime,
+              nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
+              let time = io.voice.playerTime(forNodeTime: nodeTime),
+              time.isSampleTimeValid, time.sampleRate > 0 else { return 0 }
         return Double(time.sampleTime) / time.sampleRate
     }
 
@@ -299,7 +278,11 @@ final class CallSpeechPlayer: CallSpeaking {
 
     func resetLedger() { ledger = [] }
 
-    func close() { cancel() }
+    func close() {
+        guard !closed else { return }
+        closed = true
+        cancel()
+    }
 
     private func pump() async {
         guard !pumping else { return }
@@ -317,8 +300,7 @@ final class CallSpeechPlayer: CallSpeaking {
                 var heldSeconds = 0.0
                 let play = { (buffer: AVAudioPCMBuffer) in
                     guard let self, mine == self.generation, !Task.isCancelled else { return }
-                    self.schedule(buffer, start: first ? sentence : nil, generation: mine)
-                    first = false
+                    if self.schedule(buffer, start: first ? sentence : nil, generation: mine) { first = false }
                 }
                 do {
                     for try await buffer in sentence.audio {
@@ -355,9 +337,8 @@ final class CallSpeechPlayer: CallSpeaking {
         settle()
     }
 
-    private func schedule(_ buffer: AVAudioPCMBuffer, start: Sentence?, generation mine: Int) {
-        guard io.running else { return }
-        if pendingStop != nil { stopVoice() }
+    private func schedule(_ buffer: AVAudioPCMBuffer, start: Sentence?, generation mine: Int) -> Bool {
+        guard let voice = io.voiceForSpeechBuffer() else { return false }
         let index = scheduled
         scheduled += 1
         let at = max(cursor, clock)
@@ -380,10 +361,10 @@ final class CallSpeechPlayer: CallSpeaking {
                 starts.append((index, start.text, start.speaker))
             }
         }
-        if !io.voice.isPlaying { io.voice.play() }
-        io.voice.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+        voice.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             DispatchQueue.main.async { self?.played(mine) }
         }
+        return true
     }
 
     private func played(_ mine: Int) {

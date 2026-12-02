@@ -170,11 +170,13 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const threadId = `${job}-${randomUUID()}`;
       return call(prompt, {
         ...options,
-        // A booked job is always a helper that runs after a turn (memory
-        // upkeep, the skill review), so it asks a local queue to serve
-        // interactive turns first (#5928). The summary a turn is waiting on
-        // never comes through here.
-        background: true,
+        // Memory upkeep and the skill review run after a turn, so they ask a
+        // local queue to serve interactive turns first. The helper can write a
+        // summary too, for an engine that has no one-off call of its own, and
+        // a turn is waiting on that one just as it waits on a summary written
+        // by the bot's own engine: never marked, same rule both ways (#5928).
+        // The booking is unchanged, helper or not.
+        ...(job === "compaction" ? {} : { background: true }),
         ...(model ? { model } : {}),
         onUsage: (usage) => deps.book({
           botId: bot.id,
@@ -281,6 +283,10 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       if (!helperModelAllowed(bot)) return null;
       const helper = usableHelper();
       if (!helper) return null;
+      // The helper's summary is booked as its other jobs are, and carries no
+      // background mark: the turn that waits for it waits the same way here as
+      // on a bot's own engine, so a local queue never puts that turn behind its
+      // own summary.
       return { via: "helper", generateText: booked(job, bot, helper.instance, helper.call, { kind: "helper", botId: bot.id, job }, helper.model) };
     },
   };

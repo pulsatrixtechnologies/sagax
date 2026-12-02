@@ -1420,6 +1420,39 @@ describe("send_prompt / await_turn", () => {
     expect(read.body).toMatchObject({ status: "failed", finished: true, error: cause, reply: "" });
   });
 
+  it("reports an ambiguous legacy handle when its issuer also queued a prompt in that delegation", async () => {
+    const w = world();
+    const thread = "dedicated-thread";
+    const sender = bot("sender");
+    w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original" });
+    const cause = "Original failed.";
+    w.add(thread, { role: "bot", roomRequest: { phase: "request", id: "original" }, requestSignInFailure: cause });
+    w.advance(6000);
+    const handle = (messageId: string | null) => signTurnHandle(SECRET, {
+      agentId: "bot-a", threadId: thread, callerKind: "bot", callerId: "sender", issuedAt: w.deps.now!(), messageId,
+    });
+    const legacy = handle(null);
+    const read = (handle: string) => w.api.call(sender, "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 });
+
+    const queued = { id: "second", text: "Second request", queuedAt: w.deps.now!(), peerBotId: "sender" };
+    w.deps.queuedPrompts = () => [{ ...queued, peerBotId: "another-bot" }];
+    expect((await read(legacy)).body).toMatchObject({ status: "failed", error: cause });
+    w.deps.queuedPrompts = () => [queued];
+    expect((await read(legacy)).body).toMatchObject({ code: "ambiguous_handle", thread_id: thread });
+    expect((await read(handle("second"))).body.finished).toBe(false);
+
+    w.advance(50);
+    w.add(thread, { role: "user", queueId: queued.id, peerBotId: "sender", text: queued.text });
+    w.deps.queuedPrompts = () => [];
+    w.add(thread, { role: "bot", text: "Second succeeded." });
+    const ambiguous = await read(legacy);
+    expect(ambiguous.status).toBe(409);
+    expect(ambiguous.body).toMatchObject({ code: "ambiguous_handle", thread_id: thread });
+    expect(ambiguous.body).not.toHaveProperty("reply");
+    expect((await read(handle("original"))).body).toMatchObject({ status: "failed", error: cause });
+    expect((await read(handle("second"))).body).toMatchObject({ status: "finished", reply: "Second succeeded." });
+  });
+
   it("returns the exact queue id for a bot prompt sent into an existing delegation thread", async () => {
     const post = createStartAgentPrompt(() => ({
       isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,

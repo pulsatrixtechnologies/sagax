@@ -1,4 +1,4 @@
-import type { StoredMessage } from "../agent-api.ts";
+import type { AgentApiDeps, StoredMessage } from "../agent-api.ts";
 
 /** A new request ends the previous handle's transcript slice. Replies to an
  * existing question card and the result of a delegation continue its slice. */
@@ -18,4 +18,15 @@ export function turnAnchorIndex(messages: readonly StoredMessage[], anchor: { id
   const existing = messages.findLastIndex(message => message.at <= anchor.at &&
     message.at >= anchor.at - 1_000 && isTurnPrompt(message));
   return existing >= 0 ? existing : messages.findIndex(message => message.at > anchor.at && isTurnPrompt(message));
+}
+
+/** A legacy handle carried no operation tag. A queue entry from its own
+ * sender and the thread's original delegation could produce the same bytes. */
+export function legacyDelegationAnchor(deps: Pick<AgentApiDeps, "threadOpener" | "messages" | "queuedPrompts">,
+  agentId: string, threadId: string, senderId: string): { id: string } | { ambiguous: true } | undefined {
+  const opener = deps.threadOpener?.(agentId, threadId);
+  if (!opener?.delegationId || opener.botId !== senderId) return;
+  const otherPrompt = deps.messages(threadId).some(row => row.role === "user" && row.queueId && row.peerBotId === senderId)
+    || deps.queuedPrompts?.(threadId).some(row => row.peerBotId === senderId);
+  return otherPrompt ? { ambiguous: true } : { id: opener.delegationId };
 }

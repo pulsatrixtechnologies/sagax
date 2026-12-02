@@ -34758,9 +34758,8 @@ const agentApi = createAgentApi({
   queuedPrompts: (threadId) => chatFollowups("bot")
     .filter((row) => row.threadId === threadId && (row.status === "pending" || row.status === "dispatching" || row.status === "interrupted"))
     .map((row) => {
-      const payload = row.payload as { text?: unknown; queuedAt?: unknown } | undefined;
-      // a row without queuedAt reads as queued at 0: never newer than a receipt
-      return { id: row.id, text: String(payload?.text ?? ""), queuedAt: typeof payload?.queuedAt === "number" ? payload.queuedAt : 0 };
+      const payload = row.payload as { text?: unknown; queuedAt?: unknown; peerAsk?: { botId?: string } } | undefined;
+      return { id: row.id, text: String(payload?.text ?? ""), queuedAt: typeof payload?.queuedAt === "number" ? payload.queuedAt : 0, peerBotId: payload?.peerAsk?.botId };
     }),
   secret: agentApiSecret(),
   audit: agentApiAudit,
@@ -35258,6 +35257,7 @@ const agentApi = createAgentApi({
       ...(message.queueId ? { queueId: message.queueId } : {}),
       requestSignInFailure: message.requestSignInFailure,
       roomRequest: message.roomRequest,
+      peerBotId: message.peerAsk?.botId,
       ...(message.role === "user" && message.replyToId && cardIds.has(message.id) ? { replyToId: message.replyToId } : {}),
       // #3007: an answered question card; the reply is what follows it
       ...(message.kind === "options" && message.card?.requestId && isPersistentQuestionCard(message.card)

@@ -286,14 +286,16 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
           // #6089: the composer's line is this turn's report in the chat. The
-          // cause stays on the request so await_turn says it. Account rotation
-          // stays on the failover path (main), which writes the reconnect line
-          // only after the accounts are exhausted.
-          if (composerSaysSignIn && !signInHeld && messageId && request && !request.stopped &&
+          // cause stays on the request (a delegation's own line when the handle
+          // names one) so await_turn says it. Account rotation stays on the
+          // failover path, which writes the reconnect line only after the
+          // accounts are exhausted.
+          const terminalMessageId = request?.delegatedMessageId ?? messageId;
+          if (composerSaysSignIn && !signInHeld && terminalMessageId && request && !request.stopped &&
               completedTurnId && request.turnId === completedTurnId &&
               request.generation === host.directTurnGenerationByThread.get(event.threadId)) {
             const cause = host.redactSecretsInText(failureCause || composerRefusal?.cause || "").slice(0, FAILED_TURN_MAX_CHARS);
-            host.store.patchMessage(event.threadId, messageId, { requestSignInFailure: cause });
+            host.store.patchMessage(event.threadId, terminalMessageId, { requestSignInFailure: cause });
           }
         }
       }

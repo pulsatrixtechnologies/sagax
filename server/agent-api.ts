@@ -4,6 +4,7 @@ import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
 import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shared/failed-turn.ts";
 import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
+import { isTurnPrompt, turnAnchorIndex } from "./turns/turn-anchor.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
 import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
@@ -454,6 +455,7 @@ export interface StoredMessage {
   /** false: the row ended a failed turn (a limit's words an engine said too). */
   turnSucceeded?: boolean;
   requestSignInFailure?: string;
+  roomRequest?: { id: string; phase: "request" | "result" };
   /** image: an attached image the agent API can hand over
    * (read_transcript_attachment, #3203); inline: carried by a tag in the
    * text, so it is not listed again in files. */
@@ -666,6 +668,7 @@ export interface AgentApiDeps {
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
   /** The live state of one conversation. */
   turnState(agentId: string, threadId: string): TurnState;
+  threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string; at: number } | undefined;
   /** #2922: the cards the turn waits on (child threads included), filtered
    * for this caller. Absent: await_turn reads turnState only. */
   pendingApproval?(caller: AgentCaller, agentId: string, threadId: string, since?: number, anchorId?: string): PendingApproval | null;
@@ -1164,24 +1167,6 @@ function pageBefore(entries: readonly TranscriptEntry[], before: CursorKey | nul
 
 // ── turns ─────────────────────────────────────────────────────────────
 
-/** Index of the prompt that anchors a handle, or -1 when it is not in the transcript yet. */
-function turnAnchorIndex(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }): number {
-  if (anchor.id) {
-    // #2575: a queued send is stored when its own turn starts, under a new
-    // id that carries the queueId the handle names. Until then the anchor
-    // is not in the transcript: never borrow another prompt's line.
-    return messages.findIndex((message) => message.id === anchor.id || message.queueId === anchor.id);
-  }
-  // A send that answered no id (a front send): the newest user line at or
-  // after the handle's time is the prompt.
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (message.at < anchor.at - 1_000) break;
-    if (message.role === "user") return index;
-  }
-  return -1;
-}
-
 /** #3008: a failed turn's cause as an AI client reads it: an engine that
  * died before replying is one plain sentence, never its stderr tail. */
 function turnFailureWords(cause: string): string {
@@ -1195,9 +1180,9 @@ function turnFailureWords(cause: string): string {
  * text, the words after the turn's last tool call. */
 type TurnRestart = "pending" | "resumed" | "not_resumed" | null;
 
-function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; sawAnchor: boolean; failed: string | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
+function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; promptId: string | null; laterPrompt: boolean; failed: string | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
   const start = turnAnchorIndex(messages, anchor);
-  if (start < 0) return { reply: "", sawAnchor: false, failed: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
+  if (start < 0) return { reply: "", promptId: null, laterPrompt: false, failed: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
   // #3217: a server restart cut this turn: "pending" from the stop's note
   // (or the resuming step) until the resumed turn's words ("resumed") or a
   // row saying it did not resume ("not_resumed"). The words written before
@@ -1222,11 +1207,15 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   // answer come after it (the held message, sent again at the reset). Its
   // plain words, when an engine's own failed text repeats them, are no reply.
   let limit: { line: LimitFailoverLine; words: string } | null = null;
+  let laterPrompt = false;
   for (const message of messages.slice(start + 1)) {
+    if (isTurnPrompt(message)) {
+      laterPrompt = true;
+      break;
+    }
     if (message.role === "user" && (message.kind ?? "text") === "text") {
       // #2922: the person's answer to a card is part of this turn: the reply
       // is the words after it, never the ones before the card.
-      if (!message.replyToId) break;
       if (run.length) lastRun = run;
       run = [];
       if (followUp === "answer") {
@@ -1296,7 +1285,8 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   failed = messages[start]!.requestSignInFailure ?? failed;
   return {
     reply: clipEntry(joined, REPLY_MAX_CHARS),
-    sawAnchor: true,
+    promptId: messages[start]!.id,
+    laterPrompt,
     failed: failed === null ? null : turnFailureWords(serverLineIn(language, failed)),
     stopped: stopped && !joined,
     followUp,
@@ -1319,10 +1309,8 @@ function turnSteps(
   if (start < 0) return [];
   const steps: TurnStep[] = [];
   for (const message of messages.slice(start + 1)) {
-    if (message.role === "user" && (message.kind ?? "text") === "text") {
-      if (!message.replyToId) break;
-      continue;
-    }
+    if (isTurnPrompt(message)) break;
+    if (message.role === "user" && (message.kind ?? "text") === "text") continue;
     const entry = toEntry(threadId, message, language);
     if (!entry || (entry.kind !== "tool" && entry.kind !== "note" && !(entry.kind === "text" && entry.role === "agent"))) continue;
     const key = keyOf(entry);
@@ -2424,6 +2412,13 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
     after: CursorKey | null = null,
     caller?: AgentCaller,
   ): Promise<TurnResult> => {
+    // Older send_to_bot handles predate the stored delegation id in the handle.
+    if (!body.m && body.c.startsWith("bot:")) {
+      const opener = deps.threadOpener?.(body.a, body.t);
+      if (opener?.delegationId && body.c === `bot:${opener.botId}` && Math.abs(opener.at - body.i) <= ANCHOR_SLACK_MS) {
+        body = { ...body, m: opener.delegationId };
+      }
+    }
     const deadline = now() + timeoutMs;
     let idleLooks = 0;
     let followUpLooks = 0;
@@ -2443,23 +2438,25 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       // #2922: a card of THIS turn (created after the handle's time) the
       // caller must answer, here or down the handoff, is the answer, before
       // any "finished": the turn is blocked on it.
-      const pending = caller && deps.pendingApproval ? deps.pendingApproval(caller, body.a, body.t, body.i - ANCHOR_SLACK_MS, body.m ?? undefined) : null;
+      const pending = read.promptId && !read.laterPrompt && caller && deps.pendingApproval
+        ? deps.pendingApproval(caller, body.a, body.t, body.i - ANCHOR_SLACK_MS, read.promptId) : null;
       // A waiting conversation with no card of this turn for this caller: the
       // card is someone else's (a teammate's thread another person answers,
       // or any card down the handoff for a bot caller), or one an earlier
       // turn left. The turn runs on for this caller, or is done.
-      const state: TurnState = pending && raw === "waiting" && !pending.approvals.length
+      const promptState = read.laterPrompt ? "idle" : !read.promptId && raw === "waiting" ? "queued" : raw;
+      const state: TurnState = pending && promptState === "waiting" && !pending.approvals.length
         ? (pending.blockedElsewhere || pending.engineBusy ? "running" : "idle")
-        : raw;
+        : promptState;
       if (pending?.approvals.length) {
         const result = unfinished(body, handle, "waiting", read.reply, after, "waiting_for_approval", language);
         return { ...result, approval: pending.approvals[0]!, approvals: pending.approvals };
       }
       const reviewing = pending?.reviewing === true;
       // #3530: no engine answered this turn under their usage limits
-      const limited = state === "idle" && read.sawAnchor && read.limit && !reviewing ? limitUnanswered(read.limit, language, timeZone) : null;
+      const limited = state === "idle" && read.promptId && read.limit && !reviewing ? limitUnanswered(read.limit, language, timeZone) : null;
       if (limited && !limited.held) {
-        deps.collected?.(body.a, body.t);
+        if (!read.laterPrompt) deps.collected?.(body.a, body.t);
         const signInFailed = limited.why.reason === "signed_out";
         return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: signInFailed ? "failed" : "interrupted",
           ...(signInFailed ? {} : { resumed: false }), reply: "", ...limited.why };
@@ -2468,16 +2465,16 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       const answerTurnAhead = read.answerNotStartedAt !== null
         && answerTurnSeen !== read.answerNotStartedAt
         && now() - read.answerNotStartedAt < ANSWER_TURN_START_MS;
-      if (state === "idle" && read.sawAnchor && reviewing) {
+      if (state === "idle" && read.promptId && reviewing) {
         // a reviewer still decides a card of this turn: not finished
         idleLooks = 0;
       } else if (limited) {
         // #3530: the message is held for the reset: not finished
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor && restartPending) {
+      } else if (state === "idle" && read.promptId && restartPending) {
         // #3217: the restart's resume has not answered yet: not finished
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor && read.followUp === "answer" && followUpLooks < FOLLOW_UP_LOOKS) {
+      } else if (state === "idle" && read.promptId && read.followUp === "answer" && followUpLooks < FOLLOW_UP_LOOKS) {
         // #3007: an ask_choice was answered and the person's answer line is
         // not in the conversation yet (a late answer waits for the turn
         // before it to end): not finished. Once the answer is recorded and
@@ -2485,21 +2482,21 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
         // idle looks below end the wait at once.
         followUpLooks += 1;
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor && answerTurnAhead) {
+      } else if (state === "idle" && read.promptId && answerTurnAhead) {
         // #3056: the answer is recorded but its own turn has not started
         // yet: an idle conversation now is the gap before it, never a
         // finished turn with no words. Bounded by ANSWER_TURN_START_MS.
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor) {
+      } else if (state === "idle" && read.promptId) {
         idleLooks += 1;
         // #2922: a reply needs a second idle look: a question card the bot
         // raises right after its words lands between two polls. With no
         // time left for that look (timeout_ms 0), the reply is the answer.
-        const lastLook = Boolean(signal?.aborted) || now() + POLL_MS > deadline;
+        const lastLook = read.laterPrompt || Boolean(signal?.aborted) || now() + POLL_MS > deadline;
         if (((read.reply || read.failed !== null || read.stopped) && (idleLooks >= 2 || lastLook)) || idleLooks >= IDLE_LOOKS_DONE) {
           // the reply is collected: an AI client's conversation leaves the
           // person's list (server/threads/background-sweep.ts)
-          deps.collected?.(body.a, body.t);
+          if (!read.laterPrompt) deps.collected?.(body.a, body.t);
           // #3217: a turn a restart cut and nothing resumed says so: the
           // person sends the request again.
           if (read.restart === "not_resumed" || restartLost) {

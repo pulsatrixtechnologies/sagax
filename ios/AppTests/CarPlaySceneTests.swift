@@ -171,6 +171,30 @@ final class CarPlaySceneTests: XCTestCase {
         XCTAssertEqual(fresh.requests, ["set root", "push"])
     }
 
+    func testReplacementConnectionReceivesOneAlertAfterTheOldCarDisconnects() async throws {
+        let scene = CarPlaySceneDelegate(currentCall: { (nil, .initial) })
+        let old = Car()
+        let fresh = Car()
+        scene.connect(to: old)
+        CallController.shared.carCallEnded.send("Old call")
+        scene.connect(to: fresh)
+        defer { scene.disconnect(from: fresh) }
+        _ = try fresh.take("set root")
+        scene.reconcilePendingChange()
+        scene.disconnect(from: old)
+        XCTAssertTrue(CarRoute.carPlayConnected)
+
+        CallController.shared.carCallEnded.send("Call ended")
+        // All deliveries already scheduled by Combine precede this main-queue block.
+        await withCheckedContinuation { resumed in DispatchQueue.main.async { resumed.resume() } }
+        _ = try fresh.take("present")
+        scene.reconcilePendingChange()
+
+        XCTAssertEqual(old.requests, ["set root"])
+        XCTAssertEqual(fresh.requests, ["set root", "present"])
+        XCTAssertEqual((fresh.presentedTemplate as? CPAlertTemplate)?.titleVariants, ["Call ended"])
+    }
+
     func testRepeatedAsksKeepOneScreenBelowTheCall() throws {
         let (scene, car) = try connected()
         let ask = CarApproval(requestId: "ask", threadId: "thread", botId: bot.id, botName: bot.name, title: "Continue?", detail: "", at: 0)

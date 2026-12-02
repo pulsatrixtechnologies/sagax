@@ -87,10 +87,12 @@ again. Opening a bot whose call is active reopens its voice screen even if a
 call-state update is already queued. An ask sits directly above the list.
 A call that ends while its voice screen is on the way closes it when it lands.
 
-A failed realtime connection registers no call session or presence timer.
-On the phone the call stays open with its reason. With CarPlay connected the
-call ends and the current scene receives the reason once. Its bot can be
-called again immediately.
+When the WebSocket request cannot be constructed, the call controller skips
+the call-start POST and the presence timer. Once the WebSocket task starts,
+registration can precede an asynchronous handshake refusal or network failure.
+On the phone the call screen retains the failure reason. With CarPlay
+connected the call ends and the current scene receives the reason once. Its
+bot can be called again immediately.
 
 The entitlements and the CarPlay scene (`UIApplicationSceneManifest`) are in
 `ios/project.yml`, so every build carries them: automatic signing needs the
@@ -129,7 +131,11 @@ The root is a tab bar:
   -only-testing:SagaxAppTests/CarPlaySceneTests
   -only-testing:SagaxAppTests/CarCallStartTests`. They exercise the actual
   scene delegate with delayed and refused template operations, and the
-  call controller with an unavailable socket and an intercepted HTTP client.
+  call controller with an opener that cannot construct the WebSocket request
+  and an intercepted HTTP client.
+- The next TestFlight build and the reproduction on a parked vehicle are
+  tracked in #5989. Record the build, the gesture and the matching crash
+  report to identify what ended the app.
 - CarPlay screen: CarPlay Simulator (Xcode 27 Device Hub, an iPhone on USB)
   or a car, with a normal build and its CarPlay profile.
   The iOS Simulator's CarPlay window needs Simulator's I/O menu: there is no

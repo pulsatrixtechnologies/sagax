@@ -72,8 +72,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
+        connect(to: interfaceController)
+    }
+
+    func connect(to car: any CarTemplateInterface) {
+        // A replacement can connect before the previous head unit disconnects.
+        subscriptions.removeAll()
         CarRoute.carPlayConnected = true
-        installRoot(on: interfaceController)
+        installRoot(on: car)
         let session = SessionHub.session
         session.connect()
         reload(session.state)
@@ -130,7 +136,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// called the shorter name, so a car left behind its subscriptions and a
     /// voice screen the next car's stack does not hold.
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
-        guard interface === interfaceController else { return }
+        disconnect(from: interfaceController)
+    }
+
+    func disconnect(from car: any CarTemplateInterface) {
+        guard interface === car else { return }
         CarRoute.carPlayConnected = false
         subscriptions.removeAll()
         resetTemplates()

@@ -95,7 +95,7 @@ extension ChatView {
                 switchEngine: {
                     dictation.stop()
                     composerFocused = false
-                    choosingEngineForLimit = true
+                    showingModelMenu = true
                 },
                 resend: { resendAfterRefusal() },
                 fix: { fixSendBlock($0) },

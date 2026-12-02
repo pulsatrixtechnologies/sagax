@@ -1,8 +1,9 @@
-// #5338: on iPhone and iPad the composer's mode menu keeps its root on
-// screen; Reasoning and All models open as the system's nested menus, never
-// as a page that replaces the menu with a back row (docs/model-modes.md).
+// #5338 / #5610: on iPhone and iPad the composer's mode menu keeps its root
+// on screen; Custom and Effort open as the system's nested menus, never as a
+// page that replaces the menu with a back row (docs/model-modes.md).
 import Foundation
 import XCTest
+import CompanionCore
 
 final class ModeMenuCascadeLayoutTests: XCTestCase {
     private func source(_ path: String) throws -> String {
@@ -19,14 +20,25 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         return String(rest[..<end])
     }
 
+    /// #5610: iPhone modes page matches DesktopModelMenu (Custom + Effort).
     func testPhoneModeMenuUsesNestedMenusNotReplacedPages() throws {
         let sheet = try source("App/Features/Chat/ModelMenuSheet.swift")
         let modes = try member(sheet, from: "private var modes: some View {")
-        XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Reasoning opens as a nested menu")
-        XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "All models opens as a nested menu")
-        XCTAssertFalse(modes.contains("panel = .reasoning"), "Reasoning must not replace the menu")
-        XCTAssertFalse(modes.contains("panel = .providers"), "All models must not replace the menu")
+        XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Effort opens as a nested menu")
+        XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "Custom opens as a nested menu")
+        XCTAssertTrue(modes.contains("Text(\"model.mode.custom.name\")"), "Custom row, not All models, and it reads the desktop's own key")
+        XCTAssertTrue(modes.contains("Text(\"Effort\")") || modes.contains("\"Effort\""), "Effort, one name")
+        XCTAssertFalse(modes.contains("Text(\"All models\")"), "no All models row on the modes root")
+        XCTAssertFalse(modes.contains("Text(\"Reasoning\")"), "no Reasoning label on the modes root")
+        XCTAssertFalse(modes.contains("Text(\"Build\")") || modes.contains("\"Build\""), "Build is no mode")
+        XCTAssertTrue(modes.contains("onManage"), "Manage models under Custom")
+        XCTAssertFalse(modes.contains("panel = .reasoning"), "Effort must not replace the menu")
+        XCTAssertFalse(modes.contains("panel = .providers"), "Custom must not replace the menu")
         XCTAssertFalse(modes.contains("pageButton"), "the cascade rows are menus, not page buttons")
+        // Custom before Effort (DesktopModelMenu / ModeMenu.tsx order)
+        let customAt = try XCTUnwrap(modes.range(of: "ComposerCascadeAllModels")?.lowerBound)
+        let effortAt = try XCTUnwrap(modes.range(of: "ComposerCascadeReasoning")?.lowerBound)
+        XCTAssertLessThan(customAt, effortAt, "Custom then Effort")
         // the composer path no longer swaps the whole list for a back panel
         let menu = try member(sheet, from: "private var menu: some View {")
         XCTAssertFalse(menu.contains("ComposerMenuPanel"), "no replaced-page panel in the composer menu")
@@ -42,7 +54,7 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         let modes = try member(desktop, from: "private var modesPage: some View {")
         XCTAssertTrue(modes.contains("ComposerCascadeReasoning"), "Effort opens as a nested menu")
         XCTAssertTrue(modes.contains("ComposerCascadeAllModels"), "Custom opens as a nested menu")
-        XCTAssertTrue(modes.contains("Text(\"Custom\")") || modes.contains("\"Custom\""), "Custom row, not All models")
+        XCTAssertTrue(modes.contains("Text(\"model.mode.custom.name\")"), "iPad Custom row reads the desktop's own key too")
         XCTAssertTrue(modes.contains("Text(\"Effort\")") || modes.contains("\"Effort\""), "Effort, one name")
         XCTAssertFalse(modes.contains("Text(\"All models\")"), "no All models row on the root")
         XCTAssertFalse(modes.contains("Text(\"Providers\")"), "no Providers footer")
@@ -53,10 +65,10 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
 
     func testCascadeShellLivesBesideTheSharedChrome() throws {
         let chrome = try source("App/Features/Chat/ModelMenuChrome.swift")
-        XCTAssertTrue(chrome.contains("struct ComposerCascadeAllModels"), "one shell for Custom / All models on phone and iPad")
-        XCTAssertTrue(chrome.contains("struct ComposerCascadeReasoning"), "one shell for Effort / Reasoning on phone and iPad")
+        XCTAssertTrue(chrome.contains("struct ComposerCascadeAllModels"), "one shell for Custom on phone and iPad")
+        XCTAssertTrue(chrome.contains("struct ComposerCascadeReasoning"), "one shell for Effort on phone and iPad")
         XCTAssertTrue(chrome.contains("Menu {"), "the system's nested menus")
-        XCTAssertTrue(chrome.contains("onManage"), "Manage models under Custom on iPad")
+        XCTAssertTrue(chrome.contains("onManage"), "Manage models under Custom")
         // a provider with one account skips the account level
         XCTAssertTrue(chrome.contains("ComposerModes.open"), "single-account providers open on their models")
     }
@@ -72,5 +84,30 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         let shell = try source("App/Desktop/DesktopShell.swift")
         XCTAssertTrue(shell.contains("DesktopModelMenu("), "shell hosts the 280 px menu")
         XCTAssertFalse(shell.contains("DesktopModelPicker("), "old dialog is gone from the shell")
+    }
+
+    /// #5610 captures: `-model-menu-open` shows the mode sheet (Custom, Effort)
+    /// with no tap. `-open-first` retries until the roster push sticks (#5608).
+    func testModelMenuPreviewOpensWithoutATap() throws {
+        let chat = try source("App/ChatView.swift")
+        XCTAssertTrue(chat.contains("-model-menu-open"), "launch argument")
+        XCTAssertTrue(chat.contains("showingModelMenu = true"), "the sheet opens")
+        XCTAssertTrue(chat.contains("ModelMenuSheet("), "the phone mode sheet")
+        let list = try source("App/ChatListView.swift")
+        XCTAssertTrue(previewAsksToOpenChat(["-model-menu-open"]))
+        XCTAssertTrue(list.contains("previewAsksToOpenChat(arguments)"))
+        XCTAssertTrue(list.contains("100_000_000"), "open-first retries while the roster is empty")
+        let shell = try source("App/Desktop/DesktopShell.swift")
+        XCTAssertTrue(shell.contains("-model-menu-open"), "iPad uses the same argument")
+        XCTAssertTrue(shell.contains("modelPickerOpen = true"), "the 280 pt menu opens")
+        let catalog = try source("App/Localizable.xcstrings")
+        // The mode row carries the desktop's own words, French included
+        // (ios/parity/desktop-wording.json, checked by src/components/ios-desktop-wording.test.ts).
+        let modeKey = try XCTUnwrap(catalog.range(of: "\"model.mode.custom.name\": {"))
+        XCTAssertTrue(String(catalog[modeKey.lowerBound...].prefix(460)).contains("\"value\": \"Custom\""),
+                      "the mode row says what model.mode.custom.name says, French included")
+        let shared = try XCTUnwrap(catalog.range(of: "\n    \"Custom\": {\n"))
+        XCTAssertTrue(String(catalog[shared.lowerBound...].prefix(460)).contains("\"value\": \"Sur mesure\""),
+                      "the bot wizard's Custom keeps its own French word")
     }
 }

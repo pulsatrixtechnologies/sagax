@@ -1,6 +1,6 @@
-// Shared pieces of the model menu's layout (#5051, #5338): the fixed icon
-// zone, Optimize for on one line, reasoning levels that stay whole, and the
-// composer's cascading system menus for Reasoning and All models.
+// Shared pieces of the model menu's layout (#5051, #5338, #5610): the fixed
+// icon zone, Optimize for on one line, reasoning levels that stay whole, and
+// the composer's cascading system menus for Custom and Effort.
 import CompanionCore
 import SwiftUI
 
@@ -152,7 +152,7 @@ struct ModelMenuReasoning: View {
     }
 }
 
-/// Reasoning as a system nested menu (#5338): the mode menu stays on screen.
+/// Effort as a system nested menu (#5338, #5610): the mode menu stays on screen.
 struct ComposerCascadeReasoning<LabelContent: View>: View {
     let reasoning: ComposerModes.Reasoning
     let automatic: Bool
@@ -181,10 +181,10 @@ struct ComposerCascadeReasoning<LabelContent: View>: View {
     }
 }
 
-/// Custom / All models as cascading system menus (#5338, #5529): provider,
-/// then account, then model. A provider with one account opens on its models.
-/// Favorites lead. On the iPad mode menu, Manage models sits at the foot
-/// (`onManage`); the phone sheet leaves it nil.
+/// Custom as cascading system menus (#5338, #5529, #5610): provider, then
+/// account, then model. A provider with one account opens on its models.
+/// Favorites lead. Manage models sits at the foot when `onManage` is set
+/// (desktop, iPad, and the phone sheet when Settings can open).
 struct ComposerCascadeAllModels<LabelContent: View>: View {
     let list: ComposerModes.ManualList
     let favoriteKeys: [String]

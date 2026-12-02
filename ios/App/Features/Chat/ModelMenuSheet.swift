@@ -1,16 +1,10 @@
-// The model menu (desktop ModelPanel.tsx, #4966): short by default. Auto at
-// the top (with "Optimize for" under it while Auto is on), the bot's model,
-// the person's favorites, the model in use when it is none of them, then
-// "All models": a segment per provider, every model with a star. Only the
-// models that can run a turn are listed; the one in use stays, saying it
-// does not respond. A search lists every provider's matches flat.
-//
-// The favorites are the person's own list on the server (`favoriteModels` of
-// `GET`/`PUT /api/me/models`), the one the desktop reads and writes; the
-// Simple or Advanced choice is a synced preference (`sagax.interfaceMode.v1`).
-// A pick runs this thread and becomes the bot's model (#261).
-//
-// The chat opens on the mode menu shared with iPad. The bot editor uses its short list.
+// The model menu (#4966, #5610): the chat opens on the mode menu shared with
+// desktop and iPad (Auto / Fast / Expert / Heavy, Custom cascade, Effort).
+// Custom opens favorites, providers and Manage models; Effort is nested.
+// No Build. The bot editor (choose set) keeps its short list with All models
+// as a page. Favorites are the person's own list on the server
+// (`favoriteModels` of GET/PUT /api/me/models). A pick runs this thread and
+// becomes the bot's model (#261).
 import SwiftUI
 import CompanionCore
 
@@ -80,6 +74,7 @@ struct ModelMenuSheet: View {
     /// Edit N bots: the pick is handed back instead of saved (the menu
     /// stays the bot editor's own, so one bot keeps saving at once).
     var choose: ((ModelSelection) -> Void)? = nil
+    @State private var showingProviders = false
     @Environment(\.dismiss) private var dismiss
 
     private enum Page: Hashable { case root, all }
@@ -95,7 +90,7 @@ struct ModelMenuSheet: View {
     @State private var page: Page = .root
     @State private var query = ""
     @State private var saving = false
-    /// The provider segment "All models" shows.
+    /// The provider segment the bot editor's "All models" page shows.
     @State private var segment: String?
 
     private var organization: Bool { session.surfaceGate.allows(.people) }
@@ -104,6 +99,8 @@ struct ModelMenuSheet: View {
     private var selection: ModelSelection { current.currentTaskModelSelection }
     /// The open thread follows the bot's model (nil: an older server).
     private var follows: Bool? { profile.tasks?.first { $0.threadId == bot.threadId }?.followsBotModel }
+    /// A model the person pinned by hand (Custom), not a mode.
+    private var pinned: Bool { selection.auto != true }
     /// The engine in use and the model's effort levels (`modelEffortLevels`).
     private var active: Instance? { instances.first { $0.instanceId == selection.instanceId } }
     private var efforts: [String] {
@@ -185,6 +182,9 @@ struct ModelMenuSheet: View {
             _ = await favorites.load(session)
             loaded = true
         }
+        .sheet(isPresented: $showingProviders) {
+            ModelProvidersSheet(personal: session.surfaceGate.allows(.myEngines), close: { showingProviders = false })
+        }
         .accessibilityIdentifier("model-menu")
     }
 
@@ -195,7 +195,7 @@ struct ModelMenuSheet: View {
         if choose == nil { modes } else { shortList }
     }
 
-    /// The modes available to this person, then Reasoning and All models.
+    /// The modes available to this person, then Custom and Effort (#5610).
     @ViewBuilder
     private var modes: some View {
         let mode = ComposerModes.mode(of: selection)
@@ -204,42 +204,30 @@ struct ModelMenuSheet: View {
                 modeRow(candidate, on: mode == candidate)
             }
         }
-        if levelRow.shown {
+        // Custom keeps the hook `model-all` (was "All models"; Desktop #5580)
+        if !loaded || !manual.providers.isEmpty || !manual.top.isEmpty || !manual.favorites.isEmpty || pinnedLabel != nil {
             Section {
-                ComposerCascadeReasoning(reasoning: levelRow, automatic: mode == .auto, pickEffort: setEffort) {
-                    HStack {
-                        Text("Reasoning")
-                            .foregroundStyle(levelRow.disabled ? Theme.textTertiary : Theme.textPrimary)
-                        Spacer()
-                        Text(verbatim: levelRow.label(levelRow.value, automatic: mode == .auto))
-                            .foregroundStyle(levelRow.disabled ? Theme.textTertiary : Theme.textSecondary)
-                        if !levelRow.disabled {
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-            }
-        }
-        if !manual.providers.isEmpty || !manual.top.isEmpty || !manual.favorites.isEmpty {
-            Section {
-                let pinned = mode == nil ? sections.flatMap(\.rows).first { $0.kind == .model && $0.current }?.label ?? selection.model : nil
                 ComposerCascadeAllModels(
                     list: manual,
                     favoriteKeys: favorites.keys,
                     onPick: pick,
-                    onStar: { favorites.toggle($0.key, session: session) }
+                    onStar: { favorites.toggle($0.key, session: session) },
+                    onManage: { showingProviders = true }
                 ) {
-                    HStack(spacing: 0) {
-                        Text("All models").foregroundStyle(Theme.textPrimary)
+                    HStack(spacing: 8) {
+                        DesktopIconView(icon: .slidersHorizontal, size: 16).foregroundStyle(Theme.textSecondary)
+                        Text("model.mode.custom.name").foregroundStyle(Theme.textPrimary)
                         Spacer(minLength: 4)
-                        if let pinned {
-                            Text(verbatim: pinned).font(.footnote).foregroundStyle(Theme.textSecondary)
+                        if let pinnedLabel {
+                            Text(verbatim: pinnedLabel).font(.footnote).foregroundStyle(Theme.textSecondary)
+                        }
+                        if pinned {
+                            Image(systemName: "checkmark")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
                         }
                         menuIcon {
-                            Image(systemName: "chevron.up.chevron.down")
+                            Image(systemName: "chevron.right")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Theme.textTertiary)
                         }
@@ -248,6 +236,42 @@ struct ModelMenuSheet: View {
                 }
             }
         }
+        if levelRow.shown {
+            Section {
+                // Effort keeps the hook `model-mode-reasoning`
+                ComposerCascadeReasoning(reasoning: levelRow, automatic: mode == .auto, pickEffort: setEffort) {
+                    HStack(spacing: 8) {
+                        DesktopIconView(icon: .gauge, size: 16).foregroundStyle(Theme.textSecondary)
+                        Text("Effort")
+                            .foregroundStyle(levelRow.disabled ? Theme.textTertiary : Theme.textPrimary)
+                        Spacer()
+                        if let trailing = effortTrailing(mode) {
+                            Text(verbatim: trailing)
+                                .foregroundStyle(levelRow.disabled ? Theme.textTertiary : Theme.textSecondary)
+                        }
+                        if !levelRow.disabled {
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .disabled(levelRow.disabled)
+            }
+        }
+    }
+
+    /// D-20261126-017: under Auto with no level chosen, Effort shows no value.
+    private func effortTrailing(_ mode: ComposerMode?) -> String? {
+        if mode == .auto, levelRow.value == nil { return nil }
+        let text = levelRow.label(levelRow.value, automatic: mode == .auto)
+        return text.isEmpty ? nil : text
+    }
+
+    private var pinnedLabel: String? {
+        guard pinned else { return nil }
+        return sections.flatMap(\.rows).first { $0.kind == .model && $0.current }?.label ?? selection.model
     }
 
     private func modeRow(_ mode: ComposerMode, on: Bool) -> some View {
@@ -577,7 +601,14 @@ struct ModelMenuSheet: View {
     }
 
     private func setEffort(_ level: String?) {
-        let next = levelRow.choosing(level, in: selection)
+        // Under Auto, clicking the checked level again hands it back (D-20261126-017).
+        let chosen: String?
+        if ComposerModes.mode(of: selection) == .auto, level != nil, level == levelRow.value {
+            chosen = nil
+        } else {
+            chosen = level
+        }
+        let next = levelRow.choosing(chosen, in: selection)
         apply(next, updateBotDefault: true, keepOpen: true)
     }
 

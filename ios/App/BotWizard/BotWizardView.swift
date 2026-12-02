@@ -166,7 +166,7 @@ struct BotWizardView: View {
                 }
                 .environmentObject(session)
             case .engines:
-                WizardEnginesSheet { other = nil }
+                ModelProvidersSheet { other = nil }
                     .environmentObject(session)
             }
         }
@@ -742,9 +742,9 @@ func stepIntro(_ step: WizardStep) -> String {
     }
 }
 
-/// "Connect an engine": the computer's model providers, over the wizard,
-/// so the person comes back to it once one is signed in.
-struct WizardEnginesSheet: View {
+/// Model provider settings shared by the bot wizard and Custom > Manage models.
+struct ModelProvidersSheet: View {
+    var personal = false
     let close: () -> Void
     @StateObject private var shell = DesktopShellModel()
 
@@ -752,12 +752,16 @@ struct WizardEnginesSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    DesktopEnginesSettings()
+                    if personal {
+                        MyEnginesSection(style: .phone)
+                    } else {
+                        DesktopEnginesSettings()
+                    }
                 }
                 .padding(20)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle(String(localized: "Model providers and accounts"))
+            .navigationTitle(personal ? String(localized: "My engines") : String(localized: "Model providers and accounts"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }

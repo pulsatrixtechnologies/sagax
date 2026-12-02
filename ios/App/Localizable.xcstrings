@@ -387,6 +387,22 @@
         }
       }
     },
+    "model.mode.custom.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        }
+      }
+    },
     "Heavy": {
       "localizations": {
         "en": {

@@ -245,9 +245,9 @@ public func formCardsWizardStepArgument(_ arguments: [String]) -> Int? {
 }
 
 /// #5608: the screenshot harness should push a chat without a tap.
-/// `-open-first`, or `-form-cards-wizard-step` (one FormCard wizard step).
+/// Open the first chat, its mode menu, or one FormCard wizard step.
 public func previewAsksToOpenChat(_ arguments: [String]) -> Bool {
-    arguments.contains("-open-first") || formCardsWizardStepArgument(arguments) != nil
+    arguments.contains("-open-first") || arguments.contains("-model-menu-open") || formCardsWizardStepArgument(arguments) != nil
 }
 
 /// #4490: what one form row holds while it is being filled in: the picks of

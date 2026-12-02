@@ -39,14 +39,14 @@ final class StepsModelMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["model-provider.Claude"].exists)
         shot("model-menu-modes", app)
         let reasoning = app.buttons["model-mode-reasoning"]
-        XCTAssertTrue(reasoning.label.contains("Raisonnement"), reasoning.label)
+        XCTAssertTrue(reasoning.label.contains("Effort"), reasoning.label)
         reasoning.tap()
         shot("model-menu-reasoning", app)
         let high = app.descendants(matching: .any)["model-reasoning.high"].firstMatch
         XCTAssertTrue(high.waitForExistence(timeout: 5))
         XCTAssertTrue(high.label.contains("Élevé") || high.label.contains("Elev"), high.label)
         // dismiss the reasoning menu; the root modes stay on screen
-        if app.buttons["model-mode.auto"].exists { /* root still visible */ } else { app.tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         XCTAssertTrue(app.buttons["model-mode.auto"].waitForExistence(timeout: 5), "the mode menu stays after a cascade level")
         all.tap()
         let claude = app.descendants(matching: .any)["model-provider.Claude"].firstMatch

@@ -29,11 +29,15 @@ export interface MachineWorkerOptions {
   /** How long a check-in waits for a turn to arrive. */
   waitMs?: number;
   requestTimeoutMs?: number;
+  /** How long the local engine may stay silent before the turn ends. */
+  runTimeoutMs?: number;
   /** Overrides the model list read from this computer's server. */
   engines?: () => MachineWorkerEngine[] | null | Promise<MachineWorkerEngine[] | null>;
   now?: () => number;
   random?: () => number;
 }
+
+export declare const MACHINE_RUN_TIMEOUT_MS: number;
 
 export interface MachineWorker {
   cycle: () => Promise<void>;

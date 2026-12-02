@@ -110,9 +110,9 @@ function englishMachineTurn(key: string, vars?: Record<string, string>): string 
     case "machineTurn.hostMoved":
       return "This bot moved to the organization server while this turn was waiting. Send the message again.";
     case "machineTurn.runTimeoutNamed":
-      return `${device} accepted this turn and never finished it. Ask again, or run this bot on the organization server.`;
+      return `${device} accepted this turn and stopped answering. Ask again, or run this bot on the organization server.`;
     case "machineTurn.runTimeout":
-      return "The computer accepted this turn and never finished it. Ask again, or run this bot on the organization server.";
+      return "The computer accepted this turn and stopped answering. Ask again, or run this bot on the organization server.";
     case "machineTurn.serverRestart":
       return "The organization server restarted while this turn was running. Send the message again.";
     default:

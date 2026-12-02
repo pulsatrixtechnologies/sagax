@@ -62,35 +62,54 @@ export function readMachineIdentity(file, deps = {}) {
   return { deviceId, name };
 }
 
-async function readSse(response, onEvent) {
+function abortedError(signal) {
+  const reason = signal?.reason;
+  if (reason instanceof Error) return reason;
+  return new Error(typeof reason === "string" && reason ? reason : "This operation was aborted");
+}
+
+async function readSse(response, onEvent, signal) {
+  if (signal?.aborted) throw abortedError(signal);
   const reader = response.body?.getReader?.();
   if (!reader) {
     const text = await response.text();
+    if (signal?.aborted) throw abortedError(signal);
     for (const block of text.split("\n\n")) {
+      if (signal?.aborted) throw abortedError(signal);
       const line = block.split("\n").find((item) => item.startsWith("data:"));
       if (line) await onEvent(JSON.parse(line.slice(5).trim()));
     }
     return;
   }
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let split = buffer.indexOf("\n\n");
-    while (split >= 0) {
-      const block = buffer.slice(0, split);
-      buffer = buffer.slice(split + 2);
-      const line = block.split("\n").find((item) => item.startsWith("data:"));
-      if (line) await onEvent(JSON.parse(line.slice(5).trim()));
-      split = buffer.indexOf("\n\n");
+  const onAbort = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (signal?.aborted) throw abortedError(signal);
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let split = buffer.indexOf("\n\n");
+      while (split >= 0) {
+        const block = buffer.slice(0, split);
+        buffer = buffer.slice(split + 2);
+        const line = block.split("\n").find((item) => item.startsWith("data:"));
+        if (line) await onEvent(JSON.parse(line.slice(5).trim()));
+        if (signal?.aborted) throw abortedError(signal);
+        split = buffer.indexOf("\n\n");
+      }
     }
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
   }
 }
 
-/** Bound on a local engine run while the computer stays online. Heartbeats
- * keep the computer registered; without this bound a hung engine never ends. */
+/** Bound on silence from a local engine run while the computer stays online.
+ * Each notice from the engine (progress, tool activity, text) restarts the
+ * timer; only a run that says nothing for this long is ended. Heartbeats keep
+ * the computer registered; without this bound a hung engine never ends. */
 export const MACHINE_RUN_TIMEOUT_MS = 15 * 60_000;
 
 export function createMachineWorker({
@@ -203,10 +222,22 @@ export function createMachineWorker({
       if (!local.ok) throw new Error(`This computer could not start the turn: ${await refusal(local, "no reason given")}`);
       log(`machine worker: turn started (${messageId})`);
       let runId = "";
-      const runDeadline = AbortSignal.any([stopping.signal, AbortSignal.timeout(runTimeoutMs)]);
+      // Silence bound: each engine notice restarts the timer. A long honest
+      // run that keeps reporting is not cut; only a quiet one is.
+      const silence = new AbortController();
+      let silenceTimer = null;
+      const armSilence = () => {
+        clearTimeout(silenceTimer);
+        if (silence.signal.aborted || stopping.signal.aborted) return;
+        silenceTimer = setTimeout(() => {
+          try { silence.abort(new Error("This computer's model stopped answering.")); } catch { /* already */ }
+        }, runTimeoutMs);
+      };
+      armSilence();
+      const runDeadline = AbortSignal.any([stopping.signal, silence.signal]);
       try {
         await readSse(local, async (notice) => {
-          if (runDeadline.aborted) throw new Error("This computer's model did not finish in time.");
+          armSilence();
           if (typeof notice.runId === "string") runId = notice.runId;
           if (notice.kind === "progress" || notice.kind === "reply" || notice.kind === "failed") {
             const delivered = await postJson(fetchOrg, resultUrl, notice, bounded());
@@ -218,6 +249,8 @@ export function createMachineWorker({
             return;
           }
           if (notice.kind !== "approval") return;
+          // The engine is waiting on the person: silence is not engine quiet.
+          clearTimeout(silenceTimer);
           await postJson(fetchOrg, `${origin}/api/workers/${device.deviceId}/turns/${encodeURIComponent(messageId)}`, {
             kind: "approval",
             requestId: notice.requestId,
@@ -243,12 +276,15 @@ export function createMachineWorker({
             behavior: decision?.behavior ?? "deny",
             ...(decision?.message ? { message: decision.message } : {}),
           }, bounded());
-        });
+          armSilence();
+        }, runDeadline);
       } catch (error) {
-        if (runDeadline.aborted && !stopping.signal.aborted) {
-          throw new Error("This computer's model did not finish in time.");
+        if (silence.signal.aborted && !stopping.signal.aborted) {
+          throw new Error("This computer's model stopped answering.");
         }
         throw error;
+      } finally {
+        clearTimeout(silenceTimer);
       }
       if (!terminalDelivered) throw new Error("This computer stopped before replying.");
       await postJson(fetchOrg, resultUrl, { kind: "done" }, bounded());
@@ -259,11 +295,11 @@ export function createMachineWorker({
       if (!terminalDelivered) {
         log(`machine worker: turn failed (${messageId}): ${stopped ? "this computer stopped" : reason || "no reason given"}`);
         try {
-          const timedOut = /did not finish in time/i.test(reason);
+          const timedOut = /stopped answering/i.test(reason);
           const base = stopped
             ? "This computer stopped before finishing the turn."
             : timedOut
-              ? "This computer's model did not finish in time. Ask again, or run this bot on the organization server."
+              ? "This computer's model stopped answering. Ask again, or run this bot on the organization server."
               : "This computer could not finish the turn.";
           const delivered = await postJson(fetchOrg, resultUrl, {
             kind: "failed",

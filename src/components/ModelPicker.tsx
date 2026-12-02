@@ -454,8 +454,7 @@ export function ModelPicker({
     menu,
     toggleMenu: () => toggleMenu(),
     composerLabel,
-    // M-20261126-104: in the chat bar the chip leads with the icon of its mode, or Custom's for a model picked by hand
-    chipGlyph: modeUi ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
+    chipGlyph: modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
     followLine: followLine + servedLine,
     summary,
     selection,

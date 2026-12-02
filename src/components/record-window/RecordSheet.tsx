@@ -10,14 +10,17 @@
 // which fills the room the sheet gives it.
 //
 // Leaving with a change asks first, inside the window (the app's discard
-// question, ConfirmDialogCard): Escape, Cancel and the cross alike. Asked here
-// rather than over the app because the record window is a card that a click
-// outside it closes. Tab stays in the sheet; Cmd or Ctrl + Enter saves.
+// question, ConfirmDialogCard): Escape, Cancel and the cross alike, and now
+// whatever would close the window around the sheet, since a click outside it,
+// another record opened in its place or the window's own cross dropped the
+// text without a word (RecordSheetHoldContext). The question stays the sheet's
+// one, never a second drawn over the app. Tab stays in the sheet; Cmd or
+// Ctrl + Enter saves.
 //
 // The text is the app's one markdown editor (`RecordSheetEditor`); a note with
 // no control of its own (a company's, a contact's, another plugin's record's)
 // is written whole in `RecordTextSheet`.
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialogCard } from "@/components/ConfirmDialog";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
@@ -28,6 +31,31 @@ import { RECORD_NOTE_MAX } from "../../../shared/record-actions";
 
 /** Where a record window's sheets open: a node inside its frame (RecordWindow provides it). */
 export const RecordSheetHost = createContext<HTMLElement | null>(null);
+
+/** The sheet open in a record window holds its close (M-20261129-033): whatever would close
+ * the window (a click outside it, another record opened in its place, its own cross) hands the
+ * close to the sheet instead of taking it, so the person is asked before a half-written text is
+ * dropped, the same way Escape, Cancel and the sheet's cross already ask. `current` is null
+ * while the window has no sheet: its close then goes straight through, as it always did. The
+ * asker hears the answer: `closeWindow()` takes the window with the text, `closeWindow(false)`
+ * says the text stays, and a window on its way in never opens at all. */
+export interface RecordSheetHold {
+  current: ((closeWindow: (taken?: boolean) => void) => void) | null;
+}
+
+export const RecordSheetHoldContext = createContext<RecordSheetHold | null>(null);
+
+/** The window's side of the hold: `hold` is what its sheet takes, `request` is where the
+ * window's close goes (RecordLink hands it to its HoverCard's `guardClose`). */
+export function useRecordSheetHold(): { hold: RecordSheetHold; request: (closeWindow: (taken?: boolean) => void) => void } {
+  const hold = useRef<RecordSheetHold["current"]>(null);
+  const request = useCallback((closeWindow: (taken?: boolean) => void) => {
+    const take = hold.current;
+    if (take) take(closeWindow);
+    else closeWindow();
+  }, []);
+  return { hold, request };
+}
 
 /** What the sheet's editor reads: `leave` goes as Escape does (asked first when something changed), the editor's
  * own Escape; `compact`, a sheet too narrow for the whole toolbar on one row, takes the everyday buttons (More keeps
@@ -102,8 +130,9 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   const slot = useRef<HTMLDivElement>(null);
   const compact = useEditorFill(slot);
   const [asking, setAsking] = useState(false);
-  const latest = useRef({ dirty, busy, onClose });
-  latest.current = { dirty, busy, onClose };
+  const hold = useContext(RecordSheetHoldContext);
+  const latest = useRef({ dirty, busy, onClose, asking });
+  latest.current = { dirty, busy, onClose, asking };
 
   // the opener (the note's pencil, New note) gets the focus back when the sheet goes: read as the sheet
   // first draws, before the editor takes the focus
@@ -111,16 +140,55 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   useEffect(() => () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); }, [opener]);
   useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
 
-  const requestClose = () => {
+  // the close the window itself asked for, kept while its question is up: the answer then drops
+  // the window with the text, which is what the click outside it meant, or refuses it
+  const windowClose = useRef<((taken?: boolean) => void) | null>(null);
+
+  /** the sheet goes, asked first when its text changed. `closeWindow` comes from the window
+   * (a click outside it, another record opened in its place, its cross): the answer then takes
+   * the whole window, not the sheet alone, and says so (`false` when the text stays). */
+  const requestClose = (closeWindow?: (taken?: boolean) => void) => {
     const now = latest.current;
-    if (now.busy) return;
-    if (now.dirty) setAsking(true);
-    else now.onClose();
+    // a write on its way, or the question already up: nothing happens, never a second question,
+    // and whoever asked is refused now, not left waiting on a question that is not theirs
+    if (now.busy || now.asking) {
+      closeWindow?.(false);
+      return;
+    }
+    if (!now.dirty) { (closeWindow ?? now.onClose)(); return; }
+    windowClose.current = closeWindow ?? null;
+    setAsking(true);
   };
+  /** the sheet's own ways out (its cross, Cancel, Escape, the editor's Escape): never an event */
+  const sheetLeave = () => requestClose();
   const backToText = () => {
+    const closeWindow = windowClose.current;
+    windowClose.current = null;
     setAsking(false);
+    // the window asked, the answer is to keep the text: the window stays, and the record that
+    // came to take its place, if that was the ask, never opens
+    closeWindow?.(false);
     requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>(".cm-content, textarea, [data-record-sheet-focus]")?.focus());
   };
+  const discard = () => {
+    const closeWindow = windowClose.current;
+    windowClose.current = null;
+    setAsking(false);
+    if (!closeWindow) { latest.current.onClose(); return; }
+    // the window goes with the sheet: it must not be held for a second question on the way out
+    if (hold) hold.current = null;
+    closeWindow();
+  };
+  // while the sheet is open it holds the window's close, so everything that would close the
+  // window is asked the same way, inside the window (M-20261129-033)
+  const leaving = useRef(requestClose);
+  leaving.current = requestClose;
+  useEffect(() => {
+    if (!hold) return;
+    const take = (closeWindow: (taken?: boolean) => void) => leaving.current(closeWindow);
+    hold.current = take;
+    return () => { if (hold.current === take) hold.current = null; };
+  }, [hold]);
 
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // Cmd or Ctrl + Enter saves, before the editor takes it as a new line
@@ -169,20 +237,20 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
         // about 80 % of the window, never past it, never so small the editor has no room
         className="h-[min(calc(100%-24px),max(80%,300px))] max-h-none w-[min(calc(100%-24px),max(80%,440px))] max-w-none"
         closeLabel={t("common.close")}
-        onClose={requestClose}
+        onClose={sheetLeave}
         closeDisabled={busy}
         frameProps={{ "data-record-sheet": "", "aria-busy": busy || undefined, ...data }}
         footerDivider
         footer={
           <>
             {(tools || status) && <span className="me-auto flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]" data-record-sheet-tools="">{tools}{status}</span>}
-            <button type="button" className={PILL} onClick={requestClose} disabled={busy} data-record-sheet-cancel="">{t("recordWindow.cancel")}</button>
+            <button type="button" className={PILL} onClick={sheetLeave} disabled={busy} data-record-sheet-cancel="">{t("recordWindow.cancel")}</button>
             <button type="button" className={PRIMARY_PILL} onClick={onSave} disabled={!canSave || busy} data-record-sheet-save="">{saveLabel}</button>
           </>
         }
       >
         <div ref={slot} className="flex min-h-0 flex-1 flex-col" data-record-sheet-editor="">
-          <RecordSheetContext.Provider value={{ leave: requestClose, compact }}>{children}</RecordSheetContext.Provider>
+          <RecordSheetContext.Provider value={{ leave: sheetLeave, compact }}>{children}</RecordSheetContext.Provider>
         </div>
         {below}
       </DialogFrame>
@@ -197,7 +265,7 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
             body={t("confirm.discard.body")}
             confirmLabel={t("confirm.discard.action")}
             onCancel={backToText}
-            onConfirm={() => { setAsking(false); latest.current.onClose(); }}
+            onConfirm={discard}
           />
         </div>
       )}

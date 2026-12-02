@@ -6,7 +6,7 @@
 //   pnpm verify:merge                 what the diff against origin/main needs
 //   pnpm verify:merge --base main     another base
 //   pnpm verify:merge --list          print the plan, run nothing
-//   pnpm verify:merge --ios           force the iOS stage
+//   pnpm verify:merge --ios           run the full Swift suite and simulator build
 //
 // Stages, in order:
 //   1. light checks, always: lint, typecheck, locale catalogs, source terms,
@@ -26,18 +26,12 @@
 //      a locale key, a menu or a server module merged green here and broke
 //      the tests that depend on it, found only by the run after the merge.
 //      The summary says how many the ceiling cut; they run after the merge.
-//   4. iOS, only when ios/ or shared/ changed: `swift test` and the Debug
-//      build of the Sagax scheme for the generic simulator (no device boots,
-//      no window). One rule, no switch: the stage runs wherever it can. On a
-//      host without Swift (a Linux build host: the package imports Apple-only
-//      frameworks) the whole stage is skipped with one explicit line, the
-//      gate goes on and can end OK, and the summary, the OK stamp and the
-//      pull request report all say the Swift tests were not run on that host
-//      (#3639); they run after the merge, off the Mac (#3678). With Swift
-//      present, `swift test` runs and a red result fails the gate. The skip is for
-//      ONE case: the binary is missing (ENOENT). A `swift --version` that
-//      fails any other way (non-zero status, timeout after 120 s, EACCES) fails
-//      the gate with the reason; it is never a skip.
+//   4. Compile the changed Swift package, app or watch target. Select the
+//      changed test suites and the package suites beside changed sources.
+//      Xcode runs only the selected app or UI suites. Full tests run after merge.
+//      Explicit --ios runs the full suite and the generic simulator build.
+//      A missing Swift binary is reported. Every other probe failure or
+//      nonzero build/test result fails the gate.
 //
 // Exit 1 on the first stage that fails; the summary names it. SAGAX_SKIP_HOOKS=1
 // skips the pre-push hook that runs this, never the gate itself.
@@ -262,6 +256,93 @@ export function dependentTests(base, root = ROOT, spawn = spawnSync) {
   }
 }
 
+const CORE_TESTS = "ios/Tests/CompanionCoreTests/";
+// Suites covering multiple source files can live under a different filename.
+const coreTestFiles = new Map([
+  ["ios/Sources/CompanionCore/VoiceCall/VoiceModeSettings.swift", "VoiceCallTests.swift"],
+  ["ios/Sources/CompanionCore/CardScanReading.swift", "VaultLoginCardTests.swift"],
+]);
+const nativeTestTargets = { AppTests: "SagaxAppTests", UITests: "SagaxUITests" };
+
+/** One test file may declare multiple suites, with names different from its stem. */
+function collectSuites(root, file, into, prefix = "") {
+  const path = join(root, file);
+  if (!existsSync(path)) return;
+  for (const match of readFileSync(path, "utf8").matchAll(/^[ \t]*(?:(?:final|public|private|internal|open)\s+)*class\s+(\w+)\s*:\s*(?:XCTest\.)?XCTestCase\b/gm)) {
+    into.add(prefix + match[1]);
+  }
+}
+
+export function iosPlan(changed, full, root = ROOT) {
+  if (full) return { full: true };
+  const suites = new Set();
+  const nativeSuites = new Set();
+  const sourceSuiteNames = new Set();
+  let core = false;
+  let app = false;
+  let watch = false;
+  for (const file of changed) {
+    if (file.startsWith("ios/Sources/") || file.startsWith("ios/Tests/") || file === "ios/Package.swift") {
+      core = true;
+      if (file.startsWith(CORE_TESTS) && file.endsWith(".swift")) collectSuites(root, file, suites);
+      if (file.startsWith("ios/Sources/CompanionCore/") && file.endsWith(".swift")) {
+        const name = basename(file, ".swift") + "Tests";
+        sourceSuiteNames.add(name);
+        collectSuites(root, CORE_TESTS + name + ".swift", suites);
+        const related = coreTestFiles.get(file);
+        if (related) collectSuites(root, CORE_TESTS + related, suites);
+      }
+      continue;
+    }
+    const [, folder] = file.split("/");
+    if (!file.startsWith("ios/")) continue;
+    if (Object.hasOwn(nativeTestTargets, folder)) {
+      app = true;
+      if (file.endsWith(".swift")) collectSuites(root, file, nativeSuites, nativeTestTargets[folder] + "/");
+    } else if (/^Watch(App|Cards|Resources|Session|Shared|Widget)$/.test(folder)) {
+      watch = true;
+    } else if (/^(App|AppShared|Shared|ShareExtension|NotificationService|Widgets|project\.yml|Sagax\.xcodeproj)$/.test(folder)) {
+      app = true;
+    }
+  }
+  // A source can have a matching XCTestCase in a differently named file.
+  // Scan the target once per diff and select just the requested classes.
+  const missingNames = [...sourceSuiteNames].filter((name) => !suites.has(name));
+  const testDir = join(root, CORE_TESTS);
+  if (missingNames.length && existsSync(testDir)) {
+    const declared = new Set();
+    for (const file of readdirSync(testDir, { recursive: true })) {
+      if (file.endsWith(".swift") && !/^Fixtures[/\\]/.test(file)) collectSuites(root, CORE_TESTS + file, declared);
+    }
+    for (const name of missingNames) if (declared.has(name)) suites.add(name);
+  }
+  if (!core && !app && !watch) return null;
+  return { full: false, core, suites: [...suites].sort(), scheme: app ? "Sagax" : watch ? "SagaxWatch" : null, nativeSuites: [...nativeSuites].sort() };
+}
+
+/** Pick a type and runtime for a new simulator. Older simctl versions list
+ * device types separately and provide their minimum and maximum runtime. */
+function simulatorTemplate(spawn) {
+  const list = (kind) => {
+    const result = spawn("xcrun", ["simctl", "list", kind, "--json"], { encoding: "utf8" });
+    if (result.status !== 0 || result.error) return [];
+    return JSON.parse(result.stdout)[kind] ?? [];
+  };
+  const compare = (a, b) => a.localeCompare(b, "en", { numeric: true });
+  const runtimes = list("runtimes").filter((r) => r.isAvailable && r.identifier?.startsWith("com.apple.CoreSimulator.SimRuntime.iOS-"))
+    .sort((a, b) => compare(b.version, a.version));
+  let installedTypes;
+  for (const runtime of runtimes) {
+    const types = runtime.supportedDeviceTypes ?? (installedTypes ??= list("devicetypes"));
+    const phones = types.filter((d) => d.identifier?.startsWith("com.apple.CoreSimulator.SimDeviceType.iPhone-")
+      && (!d.minRuntimeVersionString || compare(runtime.version + ".0", d.minRuntimeVersionString) >= 0)
+      && (!d.maxRuntimeVersionString || compare(runtime.version, d.maxRuntimeVersionString) <= 0));
+    const device = phones.find((d) => d.name === "iPhone 17 Pro") ?? phones.at(-1);
+    if (device) return [device.identifier, runtime.identifier];
+  }
+  return null;
+}
+
 function plan(options) {
   const changed = changedFiles(options.base);
   const tests = new Set();
@@ -283,7 +364,7 @@ function plan(options) {
   const dependent = dependentTests(options.base);
   for (const test of dependent.tests) tests.add(test);
   const related = dependent.related.filter((test) => !tests.has(test));
-  const ios = options.ios || changed.some((file) => file.startsWith("ios/") || file.startsWith("shared/"));
+  const ios = iosPlan(changed, options.ios);
   return { changed, tests: [...tests].sort(), related, cut: dependent.cut, dependentNotes: dependent.notes, electronTests: [...electronTests].sort(), ios };
 }
 
@@ -321,9 +402,8 @@ export function swiftProbe(spawn = spawnSync) {
 
 /** The iOS stage. Swift missing (and only that): one explicit line, a note for
  * the summary, the stamp and the report, and nothing else. A probe that fails
- * any other way fails the gate. With Swift: `swift test`, then the simulator
- * build when xcodegen and xcodebuild exist. Returns the notes. */
-export function runIosStage({ iosDir, stop, run: runStage = run, spawn = spawnSync, log = console.log }) {
+ * any other way fails the gate. Returns the notes. */
+export function runIosStage({ iosDir, selection, stop, run: runStage = run, spawn = spawnSync, log = console.log }) {
   const probe = swiftProbe(spawn);
   if (probe.state === "missing") {
     log(IOS_SKIPPED_LINE);
@@ -332,6 +412,30 @@ export function runIosStage({ iosDir, stop, run: runStage = run, spawn = spawnSy
   if (probe.state === "failed") {
     log(`\n== iOS stage: FAILED, the Swift probe (swift --version) failed: ${probe.why}. the Swift tests are not skipped, fix the probe or the toolchain`);
     stop({ label: "swift probe (swift --version)", ok: false, seconds: "0" });
+    return [];
+  }
+  if (!selection.full) {
+    if (selection.core) stop(runStage("swift build (CompanionCore)", ["swift", "build"], { cwd: iosDir }));
+    if (selection.suites.length) {
+      const filter = `^CompanionCoreTests\\.(${selection.suites.join("|")})/`;
+      stop(runStage("swift test (changed suites)", ["swift", "test", "--filter", filter], { cwd: iosDir }));
+    }
+    if (selection.scheme) {
+      stop(runStage("xcodegen generate", ["xcodegen", "generate"], { cwd: iosDir }));
+      const platform = selection.scheme === "SagaxWatch" ? "watchOS Simulator" : "iOS Simulator";
+      const options = ["-project", "Sagax.xcodeproj", "-scheme", selection.scheme, "-quiet", "CODE_SIGNING_ALLOWED=NO"];
+      if (selection.nativeSuites.length) {
+        const template = simulatorTemplate(spawn);
+        if (!template) {
+          stop({ label: "select an iOS runtime and device type for changed native tests", ok: false, seconds: "0" });
+          return [];
+        }
+        stop(runStage(`Xcode ${selection.scheme} selected tests`, ["bash", join(ROOT, "scripts/verify/release/test-on-fresh-simulator.sh"),
+          ...template, ...options, "-parallel-testing-enabled", "NO", ...selection.nativeSuites.map((suite) => `-only-testing:${suite}`), "test"], { cwd: iosDir }));
+      } else {
+        stop(runStage(`Xcode ${selection.scheme} build`, ["xcodebuild", ...options, "-destination", `generic/platform=${platform}`, "build"], { cwd: iosDir }));
+      }
+    }
     return [];
   }
   stop(runStage("swift test (CompanionCore)", ["swift", "test"], { cwd: iosDir }));
@@ -399,7 +503,12 @@ function main() {
   if (cut.length) console.log(`  related tests cut by the time ceiling, left to the run after the merge (${cut.length}): ${cut.slice(0, 10).join(", ")}${cut.length > 10 ? ` and ${cut.length - 10} more` : ""}`);
   for (const note of dependentNotes) console.log(`  ${note}`);
   if (electronTests.length) console.log(`  electron tests: ${electronTests.join(", ")}`);
-  console.log(`  iOS: ${ios ? "swift test + simulator build (skipped only when swift is missing)" : "skipped (no ios/ or shared/ change)"}`);
+  if (!ios) console.log("  iOS: skipped (no iOS build inputs changed)");
+  else if (ios.full) console.log("  iOS: full Swift suite and simulator build (--ios)");
+  else {
+    if (ios.core) console.log(`  iOS: swift build, selected Swift suites: ${ios.suites.join(", ") || "none"}`);
+    if (ios.scheme) console.log(`  Xcode: ${ios.scheme}, ${ios.nativeSuites.length ? ios.nativeSuites.join(", ") : "build"}`);
+  }
   const refusal = driftMessage(commitDrift(ROOT, [...changed, ...tests, ...electronTests]));
   if (options.list) {
     if (refusal) console.log(`\n${refusal}`);
@@ -440,7 +549,7 @@ function main() {
   if (diffTests.length) stop(run(`tests of the diff (${diffTests.length} files)`, [...vitest, ...knownSkip(diffTests), ...diffTests]));
   if (related.length) stop(run(`related tests (${related.length} files${cut.length ? `, ${cut.length} cut by the time ceiling` : ""})`, [...vitest, "--passWithNoTests", ...knownSkip(related), ...related]));
   for (const test of electronTests) stop(run(`electron ${test}`, [process.execPath, "--test", test]));
-  const notes = ios ? runIosStage({ iosDir: join(ROOT, "ios"), stop }) : [];
+  const notes = ios ? runIosStage({ iosDir: join(ROOT, "ios"), selection: ios, stop }) : [];
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
   console.log(`\nverify:merge OK in ${seconds}s: ${results.map((r) => `${r.label} ${r.seconds}s`).join("; ")}`);
   for (const note of notes) console.log(`verify:merge NOTE: ${note}`);

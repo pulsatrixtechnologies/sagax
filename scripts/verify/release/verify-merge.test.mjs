@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe } from "./verify-merge.mjs";
+import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
   it("strips every GIT_* key and leaves the rest", () => {
@@ -74,8 +74,155 @@ describe("iOS stage without Swift (#3639)", () => {
     };
     const run = (label, command) => { ran.push(command[0]); return label.startsWith("swift test") && swiftStatus === "red" ? { label, ok: false, seconds: "1" } : ok(label); };
     const stop = (result) => stops.push(result);
-    return { ran, logs, stops, args: { iosDir: "/x", stop, run, spawn, log: (line) => logs.push(line) } };
+    return { ran, logs, stops, args: { iosDir: "/x", selection: { full: true }, stop, run, spawn, log: (line) => logs.push(line) } };
   };
+
+  it("selects the build for iOS changes and the full suite only for explicit --ios", () => {
+    expect(iosPlan(["shared/wire.ts"], false)).toBeNull();
+    expect(iosPlan(["ios/App/ChatView.swift"], false)).toMatchObject({ scheme: "Sagax", core: false, nativeSuites: [] });
+    expect(iosPlan([], true)).toEqual({ full: true });
+  });
+
+  it("runs every suite in a changed package test file with one anchored filter", () => {
+    const root = mkdtempSync(join(tmpdir(), "swift-gate-"));
+    try {
+      const dir = "ios/Tests/CompanionCoreTests";
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, "ChatTests.swift"), "final class FirstTests: XCTestCase {}\nclass SecondTests : XCTest.XCTestCase {}");
+      const selection = iosPlan([`${dir}/ChatTests.swift`, `${dir}/RemovedTests.swift`], false, root);
+      const t = setup("green", { xcode: true });
+      const commands = [];
+      runIosStage({ ...t.args, selection, run(label, command) { commands.push(command); return ok(label); } });
+      expect(commands).toEqual([["swift", "build"], ["swift", "test", "--filter", "^CompanionCoreTests\\.(FirstTests|SecondTests)/"]]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("selects the package suite beside a changed core source even when its tests are unchanged", () => {
+    const selection = iosPlan(["ios/Sources/CompanionCore/CarScreen.swift"], false);
+    expect(selection).toMatchObject({ core: true, scheme: null, suites: ["CarScreenTests"] });
+  });
+
+  it("discovers a source's XCTestCase in a differently named file without selecting its neighbors", () => {
+    const root = mkdtempSync(join(tmpdir(), "swift-suites-"));
+    try {
+      const dir = join(root, "ios/Tests/CompanionCoreTests/Grouped");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "Bundle.swift"), "final class FirstTests: XCTestCase {}\nfinal class NeighborTests: XCTestCase {}");
+      expect(iosPlan(["ios/Sources/CompanionCore/Nested/First.swift"], false, root).suites).toEqual(["FirstTests"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it.each(["ComposerSend", "SurfaceGate", "VoiceCall/CallMachine"])("selects the declared suite for %s in the real target", (source) => {
+    expect(iosPlan([`ios/Sources/CompanionCore/${source}.swift`], false).suites).toEqual([source.split("/").at(-1) + "Tests"]);
+  });
+
+  it("selects the existing suites when their filename differs from the core source", () => {
+    const voice = iosPlan(["ios/Sources/CompanionCore/VoiceCall/VoiceModeSettings.swift"], false);
+    expect(voice.suites).toContain("VoiceModeWireTests");
+    expect(voice.suites).not.toContain("CarScreenTests");
+    const vault = iosPlan(["ios/Sources/CompanionCore/CardScanReading.swift"], false);
+    expect(vault.suites).toEqual(["CardScanReadingTests", "VaultLoginCardTests"]);
+  });
+
+  it("builds the app or watch scheme on a generic simulator for a source-only change", () => {
+    for (const [path, scheme, platform] of [
+      ["ios/App/CarAssist/CarPlaySceneDelegate.swift", "Sagax", "iOS Simulator"],
+      ["ios/WatchSession/Session.swift", "SagaxWatch", "watchOS Simulator"],
+    ]) {
+      const commands = [];
+      runIosStage({ ...setup("green").args, selection: iosPlan([path], false),
+        run(label, command) { commands.push(command); return ok(label); } });
+      expect(commands.map(([program]) => program)).toEqual(["xcodegen", "xcodebuild"]);
+      expect(commands[1]).toEqual(expect.arrayContaining(["-scheme", scheme, `generic/platform=${platform}`, "build"]));
+      expect(commands[1]).not.toContain("test");
+    }
+  });
+
+  it("runs only the selected app-hosted and UI suites against an available iOS simulator", () => {
+    const root = mkdtempSync(join(tmpdir(), "native-gate-"));
+    try {
+      const changed = ["ios/App/CarAssist/CarPlaySceneDelegate.swift"];
+      for (const [dir, suite] of [["AppTests", "CarPlaySceneTests"], ["UITests", "HomeHeaderButtonsUITests"]]) {
+        const file = `ios/${dir}/${suite}.swift`;
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), `@MainActor\nfinal class ${suite}: XCTestCase {}`);
+        changed.push(file);
+      }
+      const selection = iosPlan(changed, false, root);
+      const commands = [];
+      const runtimes = [{ identifier: "com.apple.CoreSimulator.SimRuntime.iOS-18-0", isAvailable: true, version: "18.0",
+        supportedDeviceTypes: [{ identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16" }] }];
+      runIosStage({ ...setup("green").args, selection,
+        spawn(cmd, args) {
+          if (cmd === "swift") return { status: 0 };
+          expect(args).toEqual(["simctl", "list", "runtimes", "--json"]);
+          return { status: 0, stdout: JSON.stringify({ runtimes }) };
+        },
+        run(label, command) { commands.push(command); return ok(label); } });
+      expect(commands.map(([program]) => program)).toEqual(["xcodegen", "bash"]);
+      expect(commands[1][1]).toMatch(/test-on-fresh-simulator\.sh$/);
+      expect(commands[1].filter((arg) => arg.startsWith("-only-testing:"))).toEqual([
+        "-only-testing:SagaxAppTests/CarPlaySceneTests", "-only-testing:SagaxUITests/HomeHeaderButtonsUITests",
+      ]);
+      expect(commands[1].slice(2, 4)).toEqual([runtimes[0].supportedDeviceTypes[0].identifier, runtimes[0].identifier]);
+      expect(commands[1].at(-1)).toBe("test");
+      // Older simctl reports the installed types separately. The created
+      // phone still has to be compatible with the selected runtime.
+      const separate = [];
+      runIosStage({ ...setup("green").args, selection,
+        spawn(cmd, args) {
+          if (cmd === "swift") return { status: 0 };
+          return { status: 0, stdout: JSON.stringify(args[2] === "runtimes"
+            ? { runtimes: [{ ...runtimes[0], supportedDeviceTypes: undefined }] }
+            : { devicetypes: [...runtimes[0].supportedDeviceTypes, { name: "iPhone 17 Pro",
+              identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-later", minRuntimeVersionString: "26.0.0" }] }) };
+        },
+        run(label, command) { separate.push(command); return ok(label); } });
+      expect(separate[1]).toEqual(commands[1]);
+      const failed = setup("green");
+      failed.args.spawn = () => ({ status: 0, stdout: '{"devices":{}}' });
+      runIosStage({ ...failed.args, selection });
+      expect(failed.stops.at(-1).ok).toBe(false);
+      expect(failed.ran).toEqual(["xcodegen"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it.each([0, 1])("cleans up only its own simulator when Xcode exits %i", (status) => {
+    const root = mkdtempSync(join(tmpdir(), "simulator-gate-"));
+    const id = "00000000-0000-4000-a000-000000000001";
+    const trace = join(root, "commands");
+    try {
+      writeFileSync(join(root, "xcrun"), '#!/bin/sh\necho "$*" >> "$TRACE"\nif [ "$2" = create ]; then echo "$SIM_ID"; fi\n');
+      writeFileSync(join(root, "xcodebuild"), '#!/bin/sh\necho "$*" >> "$TRACE"\nexit "$XCODE_STATUS"\n');
+      for (const tool of ["xcrun", "xcodebuild"]) chmodSync(join(root, tool), 0o755);
+      const result = spawnSync("bash", [resolve("scripts/verify/release/test-on-fresh-simulator.sh"), "gate-type", "gate-runtime",
+        "-only-testing:SagaxUITests/ExampleTests", "test"], {
+        env: { ...process.env, PATH: root + ":" + process.env.PATH, TRACE: trace, SIM_ID: id, XCODE_STATUS: String(status) },
+      });
+      expect(result.status).toBe(status);
+      expect(readFileSync(trace, "utf8").trim().split("\n")).toEqual([
+        expect.stringMatching(/^simctl create Sagax gate [0-9]+ gate-type gate-runtime$/),
+        `-destination platform=iOS Simulator,id=${id} -only-testing:SagaxUITests/ExampleTests test`,
+        `simctl shutdown ${id}`, `simctl delete ${id}`,
+      ]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("builds without launching tests for an empty selection and propagates a failed build or selected test", () => {
+    const commands = [];
+    const t = setup("green");
+    const run = (label, command) => { commands.push(command); return ok(label); };
+    runIosStage({ ...t.args, selection: { full: false, core: true, suites: [] }, run });
+    expect(commands).toEqual([["swift", "build"]]);
+    for (const fail of ["build", "test"]) {
+      const stages = [];
+      expect(() => runIosStage({ ...t.args, selection: { full: false, core: true, suites: ["ChatTests"] },
+        run(label, command) { stages.push(command[1]); return { ...ok(label), ok: command[1] !== fail }; },
+        stop(result) { if (!result.ok) throw new Error(result.label); },
+      })).toThrow(`swift ${fail}`);
+      expect(stages).toEqual(fail === "build" ? ["build"] : ["build", "test"]);
+    }
+  });
 
   it("probes swift with no shell and a bound of 120 s", () => {
     let seen;

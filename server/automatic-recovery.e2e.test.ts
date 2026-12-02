@@ -350,15 +350,15 @@ it("stops after one failed backup instead of looping between engines", async () 
     expect(calls().filter((call) => call.method === "initialize.error")).toHaveLength(1);
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
     expect(messages.filter((message: any) => message.role === "user" && message.text === "ONLY_ONE_BACKUP_4T")).toHaveLength(1);
-    // Solo TurnAuthenticationRefusedError still writes the failed-turn row
-    // (start-turn-finish). Composer send-state also carries the signed-out block.
-    // Chat quiet for that path is #2013, out of scope for D-20261130-040/041.
-    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([
-      expect.objectContaining({
-        name: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED),
-        ok: false,
-      }),
-    ]);
+    // The refusal stopped the turn before any prompt went out, so #2013 keeps it
+    // out of the chat: the message box says it with its own Connect action, the
+    // block asserted below, which carries the engine's own words. The never-silent
+    // rule (M-20261129-059) then writes no failed-turn row either, because the
+    // composer can really show that report (shared/send-state.ts
+    // composerReportsSignIn): one report, never two. Where the composer answers
+    // nothing, a bot on Auto or an engine that is off, the turn writes its own
+    // row, which server/threads/thread-model-follow.e2e.test.ts covers.
+    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
         reason: "engine_signed_out",
@@ -422,14 +422,13 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
     expect((await control("wait", "--bot", bot.id, "--timeout", "30")).status).toBe("failed");
     const { messages } = await control("messages", "--bot", bot.id, "--limit", "30");
     expect(messages.filter((message: any) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(0);
-    // Solo TurnAuthenticationRefusedError still writes the failed-turn row.
-    // Chat quiet for that path is #2013, out of scope for D-20261130-040/041.
-    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([
-      expect.objectContaining({
-        name: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED),
-        ok: false,
-      }),
-    ]);
+    // The sign-in error is preserved, in the message box: the refusal stopped the
+    // turn before any prompt went out, so #2013 keeps it out of the chat and the
+    // block below carries it, with the engine's own words in `refusal.cause`. The
+    // never-silent rule (M-20261129-059) gives the turn no failed-turn row for it,
+    // because the composer can really show that report (shared/send-state.ts
+    // composerReportsSignIn).
+    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
         reason: "engine_signed_out",

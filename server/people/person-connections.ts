@@ -154,9 +154,11 @@ const PRIVATE_ADDRESS_REFUSAL = "A personal MCP server must be on the public int
 /** Said the same way wherever a tailnet address meets a person who has no node
  * of their own on that network yet. */
 export const PERSONAL_MCP_TAILNET_REFUSAL = "That address is on a Tailscale network: your bots reach it only through your own network, so connect Tailscale first (Connect apps > Tailscale).";
-/** Said when the network is theirs and connected, but this launch has no path
- * to it yet: the address is saved, and it stays out of the turns until the
- * path is open (the plan's route lot, docs/plans/2026-12-01-personal-mcp-tailnet.md). */
+/** Said when the network is theirs and connected, but this launch has no path to
+ * it: the route (server/people/personal-mcp-route.ts) is attached only for an
+ * install that has server environments to dial through. The address stays saved
+ * and stays out of the turns until that path is open, never mounted onto an
+ * address this host cannot join. */
 export const PERSONAL_MCP_TAILNET_ROUTE_REFUSAL = "That address is on your Tailscale network, and this server cannot open a path to it yet: your server keeps it saved and does not mount it for now.";
 
 /** Which refusal this is, as a code a screen words in its own language: the

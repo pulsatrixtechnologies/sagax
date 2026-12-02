@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AUTH_KEY_PREFIX } from "../../shared/bot-tailscale.ts";
-import { BotTailscaleService, botTailscaleScope } from "../bots/bot-tailscale.ts";
+import { BotTailscaleService, TAILNET_SIGHTING_MS, botTailscaleScope } from "../bots/bot-tailscale.ts";
 import type { SandboxTailscaleExec } from "../bots/bot-tailscale-sandbox.ts";
-import { personalTailnetConnected } from "./personal-tailnet.ts";
+import { notePersonalTailnetSighting, personalTailnetConnected } from "./personal-tailnet.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -98,9 +98,31 @@ describe("personalTailnetConnected", () => {
   });
 
   it("is false, never a throw, when there is no store to read", () => {
+    notePersonalTailnetSighting({ dataDir: tempDir(), organization: true, principalId: "pr_ada" });
+    notePersonalTailnetSighting({ dataDir: "", organization: true, principalId: "pr_ada" });
     expect(connected(tempDir(), "pr_ada")).toBe(false);
     expect(connected("", "pr_ada")).toBe(false);
     expect(personalTailnetConnected({ dataDir: tempDir(), organization: false, principalId: null })).toBe(false);
+  });
+
+  // A store is a memory of the last look, not a pulse: the plan (docs/plans/
+  // 2026-12-01-personal-mcp-tailnet.md) will not let a node that died read as
+  // connected forever, and will not wake a computer to find out.
+  it("reads a node nobody has looked at for a day as not there, and a call that answered as there again", async () => {
+    const dir = tempDir();
+    const lastLook = Date.now() - TAILNET_SIGHTING_MS - 60_000;
+    const seed = new BotTailscaleService(dir, { sandboxExecFor: async () => sandboxOnTailnet(), now: () => lastLook });
+    const ada = botTailscaleScope(true, "pr_ada")!;
+    await seed.setup(ada, { mode: "authKey", authKey: `${AUTH_KEY_PREFIX}ephemeral1` });
+    await seed.join(ada, { computerId: "sandbox:pr_ada", keyKind: "ephemeral" });
+    expect(connected(dir, "pr_ada")).toBe(false);
+    // The route saw a call come back through their node: the mount's answer turns
+    // back on, and no computer was asked anything.
+    notePersonalTailnetSighting({ dataDir: dir, organization: true, principalId: "pr_ada" });
+    expect(connected(dir, "pr_ada")).toBe(true);
+    // another person's sighting never renews theirs
+    notePersonalTailnetSighting({ dataDir: dir, organization: true, principalId: "pr_nimbus" });
+    expect(connected(dir, "pr_nimbus")).toBe(false);
   });
 
   it("never asks the sandbox, so no computer is woken to answer", async () => {

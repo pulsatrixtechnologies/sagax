@@ -9,12 +9,20 @@ import {
   type BotTailscaleDeviceView,
 } from "../../shared/bot-tailscale.ts";
 
+/** The HTTP proxy tailscaled listens on inside a sandbox: the way out onto the
+ * tailnet for anything that has no kernel route there. A call for a person's own
+ * MCP server on their network is dialed through it
+ * (server/sandbox/sandbox-tailnet-dial.ts). */
+export const SANDBOX_TAILNET_PROXY_PORT = 1054;
+/** The SOCKS5 proxy beside it, for a shell that wants both. */
+export const SANDBOX_TAILNET_SOCKS_PORT = 1055;
+
 /** Userspace tailscaled flags (also encoded in deploy/sandbox/sagax-tailscale). */
 export const USERSPACE_TAILSCALED_ARGV = [
   "tailscaled",
   "--tun=userspace-networking",
-  "--outbound-http-proxy-listen=localhost:1054",
-  "--socks5-server=localhost:1055",
+  `--outbound-http-proxy-listen=localhost:${SANDBOX_TAILNET_PROXY_PORT}`,
+  `--socks5-server=localhost:${SANDBOX_TAILNET_SOCKS_PORT}`,
   "--statedir=/workspace/.tailscale",
   "--socket=/run/tailscale/tailscaled.sock",
 ] as const;
@@ -22,11 +30,11 @@ export const USERSPACE_TAILSCALED_ARGV = [
 /** Proxy env a sandbox shell should export so traffic can use the tailnet.
  * Kernel routes to 100.64/10 stay denied by DENY_HOSTS; apps use these proxies. */
 export const USERSPACE_PROXY_ENV: Readonly<Record<string, string>> = {
-  ALL_PROXY: "socks5h://localhost:1055/",
-  HTTP_PROXY: "http://localhost:1054/",
-  HTTPS_PROXY: "http://localhost:1054/",
-  http_proxy: "http://localhost:1054/",
-  https_proxy: "http://localhost:1054/",
+  ALL_PROXY: `socks5h://localhost:${SANDBOX_TAILNET_SOCKS_PORT}/`,
+  HTTP_PROXY: `http://localhost:${SANDBOX_TAILNET_PROXY_PORT}/`,
+  HTTPS_PROXY: `http://localhost:${SANDBOX_TAILNET_PROXY_PORT}/`,
+  http_proxy: `http://localhost:${SANDBOX_TAILNET_PROXY_PORT}/`,
+  https_proxy: `http://localhost:${SANDBOX_TAILNET_PROXY_PORT}/`,
 };
 
 /** Env keys the sandbox exec surface accepts (SAGAX_* only). */

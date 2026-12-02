@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** mountPersonalMcp (#1388). Pure move from server/index.ts. */
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
+import { personalMcpOnTailnet } from "../people/person-connections.ts";
+import { mountTailnetUrl } from "../people/personal-mcp-route.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
@@ -81,7 +83,16 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       if (!("url" in signed) || !Object.keys(signed.headers).length) continue;
       headers = signed.headers;
     }
-    integrations.custom = { ...integrations.custom, [name]: { type: server.type, url: server.url, headers } };
+    // A server on their tailnet is dialed from inside their own environment
+    // (server/people/personal-mcp-route.ts): the turn gets that loopback path,
+    // and their saved address stays the address they see everywhere else.
+    let url = server.url;
+    if (personalMcpOnTailnet(server.url)) {
+      const routed = await mountTailnetUrl({ principalId, server: name, url: server.url });
+      if (!routed) continue;
+      url = routed;
+    }
+    integrations.custom = { ...integrations.custom, [name]: { type: server.type, url, headers } };
   }
   if (pending.length && host.stdioRelay) {
     // #5976: one shared deadline only (personal + plugin). No extra grace

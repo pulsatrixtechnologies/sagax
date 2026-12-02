@@ -771,23 +771,36 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   Their sign-in is fetched on this host too, and an address written as a
   tailnet's is never this host's own request there
   (`server/people/personal-mcp-fetch.ts`, the fetch of each person's OAuth
-  manager): without a path into their network the probe, the metadata and the
-  token request of such an address all fail before anything is dialed. Saving and mounting are two answers
-  of that one rule: a mount also needs a path into that network (`dialable`,
-  `host.tailnetRouteReady`), because the engine connects from this host and
-  cannot dial a tailnet address on its own; without the path the address is
-  saved and stays out of the turns, never mounted onto an address nobody can
-  reach. The check answers with its reason, and the row words that reason:
-  `private_address` (an address private to this server), `tailnet_off` (their
-  own network is not connected), `route_not_ready` (their network is up and this
-  launch has no path into it yet). The three are three different things for the
-  person to fix, so a tailnet address is never labelled a private address. The
-  add and edit forms word a refusal from its `code` with the same
-  `capabilities.reason.*` keys (plus `https_required` and `unresolved`), the
-  server's sentence only as a fallback (`personalServerError`). A server the
-  check leaves out of a turn is named once in that turn's MCP section, with its
-  reason (`mountPersonalMcp` returns `leftOut`, `customMcpPrompt` words it), on
-  the direct and the room turn alike.
+  manager): it is spoken through their node when a path exists, and without one
+  the probe, the metadata and the token request of such an address all fail
+  before anything is dialed. That store
+  answers only while its last look is recent (`TAILNET_SIGHTING_MS`, a day), and
+  what renews it is a live sighting, their own Tailscale page or a call that
+  came back through their node (`notePersonalTailnetSighting`), never the
+  calendar: a node that died stops reading as connected on its own, and its
+  tool calls answer honestly until then. Saving and mounting are two answers of
+  that one rule: a mount also needs a path into that network (`dialable`,
+  `tailnetRouteReady`), because the engine connects from this host and this host
+  has no node on their tailnet. The path is `server/people/personal-mcp-route.ts`:
+  a listener bound to 127.0.0.1 with an unguessable path per mount, which opens
+  the call inside that person's own server environment
+  (`server/sandbox/sandbox-tailnet-dial.ts`, again sandboxd's signed stdio
+  stream) and speaks it there through the proxy their node runs, with `CONNECT`
+  and TLS for an https address. What the person saved stays what they saved and
+  only the mounted url points at that loopback path, so their address never
+  travels in an url an engine holds, and one mount's path answers for that
+  person and that server alone. Without the path the address is saved and stays
+  out of the turns, never mounted onto an address nobody can reach. The check
+  answers with its reason, and the row words that reason: `private_address` (an
+  address private to this server), `tailnet_off` (their own network is not
+  connected), `route_not_ready` (their network is up and this launch has no path
+  into it yet). The three are three different things for the person to fix, so a
+  tailnet address is never labelled a private address. The add and edit forms
+  word a refusal from its `code` with the same `capabilities.reason.*` keys (plus
+  `https_required` and `unresolved`), the server's sentence only as a fallback
+  (`personalServerError`). A server the check leaves out of a turn is named once
+  in that turn's MCP section, with its reason (`mountPersonalMcp` returns
+  `leftOut`, `customMcpPrompt` words it), on the direct and the room turn alike.
   Checked at add and, cached per person with its reason
   (`personalHostCheckKey`, so the capabilities list reads the same answer), at
   mount. A cached answer for an address of their network dies the minute that
@@ -796,8 +809,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
   person's own listing says `tailnet: true`, and My connections names that path
   once, on the row of the server that takes it; while the mount leaves the
-  server out, the same row says which of those two states it is (`pathState`,
-  read from that cache) instead of "connected". A command runs in the person's
+  server out, the same row says which of those states it is (`pathState`, read
+  from that cache) instead of "connected". A command runs in the person's
   server environment through
   `sagax-stdio` (`server/sandbox/sandbox-stdio-mcp.ts`, sandboxd's signed stdio
   stream), never on the host; without server environments it is refused.

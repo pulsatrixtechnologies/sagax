@@ -62,4 +62,9 @@ describe("packaged native modules", () => {
     expect(text).toMatch(/^WORKDIR \/app$/m);
     expect(text).toMatch(/\bSAGAX_DUCKDB_DIR=\/app\/duckdb\b/);
   });
+
+  it("ships the bundled skills folder in the Podman image", () => {
+    const text = readFileSync(join(root, "deploy", "podman", "Containerfile"), "utf8");
+    expect(text).toMatch(/^COPY --from=build \S+ \/src\/skills \.\/skills$/m);
+  });
 });

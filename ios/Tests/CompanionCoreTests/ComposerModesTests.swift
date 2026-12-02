@@ -16,6 +16,44 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertNil(ComposerModes.mode(of: ModelSelection(instanceId: "claude", model: "opus", mode: "fast")))
     }
 
+    /// #5609: the chat bar chip label (mode + effort), nil for a pinned Custom model.
+    func testComposerChipLabelNamesTheModeAndEffort() {
+        XCTAssertNil(ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus")))
+        XCTAssertEqual(ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true)), "Auto")
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", effort: "high", auto: true)),
+            "Auto · High"
+        )
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", effort: "high", auto: true, mode: "expert")),
+            "Expert · High"
+        )
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true, mode: "fast")),
+            "Fast"
+        )
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true, mode: "heavy")),
+            "Heavy"
+        )
+        // Build is gone: a stored Build reads as Auto on the chip too.
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true, mode: "build")),
+            "Auto"
+        )
+        XCTAssertFalse(ComposerMode.allCases.contains(where: { $0.rawValue == "build" }))
+    }
+
+    func testPinnedChipUsesTheCatalogLabelOrItsModelId() {
+        let pinned = ModelSelection(instanceId: "cloud", model: "preview")
+        XCTAssertEqual(ComposerModes.pinnedChipLabel(of: pinned, modelLabel: "Preview model"), "Preview model")
+        XCTAssertEqual(ComposerModes.pinnedChipLabel(of: pinned, modelLabel: nil), "preview")
+        XCTAssertEqual(ComposerModes.pinnedChipLabel(of: pinned, modelLabel: " "), "preview")
+        let blank = ModelSelection(instanceId: "cloud", model: "  ")
+        XCTAssertNil(ComposerModes.pinnedChipLabel(of: blank, modelLabel: nil))
+        XCTAssertNil(ComposerModes.pinnedChipLabel(of: blank, modelLabel: "Default model"))
+    }
+
     func testAModeKeepsTheBotsEngineAndAutoKeepsItsOptimize() {
         let pinned = ModelSelection(instanceId: "claude", model: "opus", effort: "high", variant: "thinking")
         let expert = ComposerModes.selection(pinned, for: .expert)

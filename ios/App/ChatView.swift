@@ -151,6 +151,7 @@ struct ChatView: View {
     @State var showingEngineSettings = false
     /// The composer, Switch engine and the preview open the same mode menu.
     @State var showingModelMenu = false
+    @State var composerModelLabel: String?
     /// A Fix on the composer's advisory line (#2013) that did not hold.
     @State var sendBlockFixError: String?
     @State var attachmentError: String?

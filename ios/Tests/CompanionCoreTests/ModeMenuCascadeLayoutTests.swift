@@ -110,4 +110,27 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(String(catalog[shared.lowerBound...].prefix(460)).contains("\"value\": \"Sur mesure\""),
                       "the bot wizard's Custom keeps its own French word")
     }
+    /// #5609: iPhone ChatComposer puts the mode chip under the glass capsule
+    /// and opens ModelMenuSheet; Build stays out of ComposerModes.
+    func testIPhoneComposerModeChipUnderCapsuleOpensModelMenuSheet() throws {
+        let composer = try source("App/Features/Chat/ChatComposer.swift")
+        let chip = try member(composer, from: "var composerModeChip: some View {")
+        XCTAssertTrue(chip.contains("showingModelMenu = true"), "chip opens the phone model menu")
+        XCTAssertTrue(chip.contains("composer-model-chip"), "stable accessibility id")
+        XCTAssertFalse(chip.contains("Build"), "Build stays off the chip")
+        let body = try member(composer, from: "var composer: some View {")
+        let glass = try XCTUnwrap(body.range(of: "themeGlass("), "glass capsule")
+        let under = try XCTUnwrap(body.range(of: "composerModeChip"), "mode chip under the capsule")
+        XCTAssertLessThan(glass.lowerBound, under.lowerBound, "chip is after the glass capsule")
+        let chat = try source("App/ChatView.swift")
+        XCTAssertTrue(chat.contains("showingModelMenu"), "dedicated sheet state")
+        XCTAssertTrue(chat.contains("ModelMenuSheet(bot: bot, close: { showingModelMenu = false })"))
+        let modes = try source("Sources/CompanionCore/ComposerModes.swift")
+        XCTAssertTrue(modes.contains("func chipLabel(of selection: ModelSelection)"), "shared chip label")
+        XCTAssertTrue(composer.contains("pinnedChipLabel"), "iPhone resolves the pinned catalog label")
+        XCTAssertFalse(modes.contains("case build"), "Build is no mode")
+        let desktop = try source("App/Desktop/DesktopComposer.swift")
+        XCTAssertTrue(desktop.contains("pinnedChipLabel"), "iPad uses the same label rule")
+        XCTAssertTrue(previewAsksToOpenChat(["-open-first"]))
+    }
 }

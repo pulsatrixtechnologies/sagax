@@ -169,6 +169,7 @@ extension ChatView {
 
     /// One glass capsule, as in the reference app (2026-11-01): the + at its leading
     /// end, the field, then dictation and the white voice / send capsule.
+    /// #5609: the mode chip sits under the capsule (iPhone), not inside it.
     var composer: some View {
         VStack(spacing: 6) {
             composerAccessories
@@ -271,6 +272,9 @@ extension ChatView {
             // corners as the draft grows, the way Messages does.
             .themeGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
             .chatGlassRim(RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+            // #5609: mode chip under the glass capsule (left); opens ModelMenuSheet.
+            composerModeChip
         }
         // One margin on both sides, inside the safe area (the container
         // already keeps a landscape bar clear of the sensor housing, so
@@ -287,6 +291,67 @@ extension ChatView {
         .task(id: heldSends.isEmpty) {
             if !heldSends.isEmpty { await power.load(botIds: [], threadId: nil, groupId: nil, session: session) }
         }
+        .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
+    }
+
+    /// Selection key for the under-pill mode chip (#5609).
+    var composerModelTaskKey: String {
+        guard case let .bot(bot) = current else { return "" }
+        let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+        let selection = live.currentTaskModelSelection
+        return [live.id, selection.instanceId, selection.model, selection.mode ?? "", selection.effort ?? "", selection.auto == true ? "1" : "0"].joined(separator: "|")
+    }
+
+    /// #5609: compact mode chip under the iPhone pill (web/iPad after #5580).
+    @ViewBuilder
+    var composerModeChip: some View {
+        if let label = composerModelLabel {
+            HStack(spacing: 0) {
+                Button {
+                    dictation.stop()
+                    composerFocused = false
+                    showingModelMenu = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(verbatim: label)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(preparingAttachments || sendingMessage)
+                .accessibilityLabel(Text("Model: \(label)"))
+                .accessibilityIdentifier("composer-model-chip")
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// Same label rule as DesktopComposer (`ComposerModes.chipLabel`).
+    func loadComposerModelLabel() async {
+        guard case let .bot(bot) = current else { composerModelLabel = nil; return }
+        let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+        guard session.canAdminister || session.canEditBotField(live, "modelSelection") else {
+            composerModelLabel = nil
+            return
+        }
+        let selection = live.currentTaskModelSelection
+        if let label = ComposerModes.chipLabel(of: selection) {
+            composerModelLabel = label
+            return
+        }
+        let instances = await session.refreshInstancesCache() ?? []
+        guard !Task.isCancelled else { return }
+        let instance = instances.first { $0.instanceId == selection.instanceId }
+        let label = instance?.models.options.first { $0.id == selection.model }?.label
+        composerModelLabel = ComposerModes.pinnedChipLabel(of: selection, modelLabel: label)
     }
 
     /// The + at the capsule's leading end: a plain glyph, a filled disc

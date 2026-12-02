@@ -16,6 +16,36 @@ import Darwin
 import Foundation
 import Speech
 
+// An interface can move the active microphone between inputs. Choose the
+// strongest channel over this buffer so a past transient cannot mute speech.
+func recognitionInput(_ buffer: AVAudioPCMBuffer, monoFormat: AVAudioFormat?) -> AVAudioPCMBuffer {
+  let channelCount = Int(buffer.format.channelCount)
+  guard channelCount > 2, let monoFormat, let source = buffer.floatChannelData,
+    let mono = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: buffer.frameLength),
+    let target = mono.floatChannelData
+  else { return buffer }
+
+  let frames = Int(buffer.frameLength)
+  let sampleStride = buffer.stride
+  var loudest = 0
+  var maxEnergy: Float = 0
+  for channel in 0..<channelCount {
+    var energy: Float = 0
+    for frame in 0..<frames {
+      let sample = source[channel][frame * sampleStride]
+      energy += sample * sample
+    }
+    if energy > maxEnergy {
+      maxEnergy = energy
+      loudest = channel
+    }
+  }
+  mono.frameLength = buffer.frameLength
+  for frame in 0..<frames { target[0][frame] = source[loudest][frame * sampleStride] }
+  return mono
+}
+
+#if !SPEECH_INPUT_TEST
 func emit(_ obj: [String: Any]) {
   if let data = try? JSONSerialization.data(withJSONObject: obj),
     let line = String(data: data, encoding: .utf8)
@@ -201,34 +231,11 @@ SFSpeechRecognizer.requestAuthorization { status in
     }
     endpointer?.start()
   }
-  // On multichannel interfaces the microphone may occupy just one input.
-  // Feed the recognizer the loudest channel and decay past peaks slowly to
-  // avoid switching inputs mid-sentence.
   let inputFormat = node.outputFormat(forBus: 0)
-  let channelCount = Int(inputFormat.channelCount)
   let monoFormat = AVAudioFormat(
     commonFormat: .pcmFormatFloat32, sampleRate: inputFormat.sampleRate, channels: 1, interleaved: false)
-  var channelPeaks = [Float](repeating: 0, count: channelCount)
   node.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, _ in
-    guard channelCount > 2, let monoFormat, let source = buffer.floatChannelData,
-      let mono = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: buffer.frameLength),
-      let target = mono.floatChannelData
-    else {
-      request.append(buffer)
-      return
-    }
-    let frames = Int(buffer.frameLength)
-    let sampleStride = buffer.stride
-    var loudest = 0
-    for channel in 0..<channelCount {
-      var peak: Float = 0
-      for frame in 0..<frames { peak = max(peak, abs(source[channel][frame * sampleStride])) }
-      channelPeaks[channel] = max(channelPeaks[channel] * 0.999, peak)
-      if channelPeaks[channel] > channelPeaks[loudest] { loudest = channel }
-    }
-    mono.frameLength = buffer.frameLength
-    for frame in 0..<frames { target[0][frame] = source[loudest][frame * sampleStride] }
-    request.append(mono)
+    request.append(recognitionInput(buffer, monoFormat: monoFormat))
   }
   do {
     engine.prepare()
@@ -255,3 +262,4 @@ SFSpeechRecognizer.requestAuthorization { status in
 }
 
 RunLoop.main.run()
+#endif

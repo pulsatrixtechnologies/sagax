@@ -55,13 +55,15 @@ describe("packaged native modules", () => {
     expect(() => execFileSync(process.execPath, [join(checkout, "scripts", "build-npm-package.mjs")], { stdio: "pipe" })).toThrow(/@duckdb\/node-api/);
   });
 
-  it("ships a recognizer that hands the speech API one mono channel above two inputs", () => {
+  it("routes microphone buffers through mono input selection", () => {
     const text = readFileSync(join(root, "electron", "resources", "speech-helper.swift"), "utf8");
-    expect(text).toMatch(/let channelCount = Int\(inputFormat\.channelCount\)/);
-    expect(text).toMatch(/guard channelCount > 2, let monoFormat/);
-    expect(text).toMatch(/channels: 1/);
-    expect(text).toMatch(/request\.append\(mono\)/);
-    expect(text).toMatch(/request\.append\(buffer\)/);
+    expect(text).toContain("request.append(recognitionInput(buffer, monoFormat: monoFormat))");
+  });
+
+  it.skipIf(process.platform !== "darwin")("follows the active microphone across PCM buffers", () => {
+    const helper = readFileSync(join(root, "electron", "resources", "speech-helper.swift"), "utf8");
+    const fixture = readFileSync(join(root, "scripts", "testing", "fixtures", "speech-input.swift"), "utf8");
+    execFileSync("swift", ["-D", "SPEECH_INPUT_TEST", "-"], { input: helper + "\n" + fixture, timeout: 45_000 });
   });
 
   it("stages the native tree in the Podman image where the server looks for it", () => {

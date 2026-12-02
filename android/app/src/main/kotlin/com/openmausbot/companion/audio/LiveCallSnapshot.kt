@@ -50,6 +50,7 @@ data class LiveCallSnapshot(
      * pairing.
      */
     val canRetry: Boolean = true,
+    val noticeCode: String? = null,
 ) {
     /** On a call or getting off one: the bar shows, the banner shows elsewhere, no new call starts. */
     val active: Boolean

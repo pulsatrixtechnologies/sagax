@@ -80,13 +80,14 @@ export function liveHistoryFrom(messages: ReadonlyArray<Pick<Message, "role" | "
 
 export class LiveSessionError extends Error {
   readonly status: number;
+  readonly code?: "insufficient_quota";
   /** Whether calling again could change anything. The app reads it through
    * the route: a refusal waiting cannot fix shows no "Try again". */
-  readonly retryable: boolean;
-  constructor(message: string, status: number, retryable = true) {
+  get retryable(): boolean { return !this.code; }
+  constructor(message: string, status: number, code?: "insufficient_quota") {
     super(message);
     this.status = status;
-    this.retryable = retryable;
+    this.code = code;
   }
 }
 
@@ -212,7 +213,7 @@ export async function createLiveSession(input: CreateLiveSessionInput): Promise<
     const param = typeof failure?.error?.param === "string" ? failure.error.param : undefined;
     const code = typeof failure?.error?.code === "string" ? failure.error.code : undefined;
     const status = response.status === 429 ? 429 : 502;
-    throw new LiveSessionError(liveErrorMessage(response.status, param, code), status, !spentBalance(response.status, code));
+    throw new LiveSessionError(liveErrorMessage(response.status, param, code), status, spentBalance(response.status, code) ? "insufficient_quota" : undefined);
   }
   const payload = await response.json().catch(() => null) as { session?: { id?: unknown }; transport?: { sdp?: unknown } } | null;
   const sessionId = payload?.session?.id;

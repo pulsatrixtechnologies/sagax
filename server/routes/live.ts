@@ -95,7 +95,7 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
           // new call cannot change (a spent balance) says so: the app shows
           // the line with no "Try again" under it.
           if (error.status === 409) return json(res, 409, { error: error.message, needsKey: true });
-          return json(res, error.status, { error: error.message, ...(error.retryable ? {} : { retryable: false }) });
+          return json(res, error.status, { error: error.message, ...(error.retryable ? {} : { code: error.code, retryable: false }) });
         }
         throw error;
       }

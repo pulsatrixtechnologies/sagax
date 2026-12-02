@@ -102,7 +102,7 @@ describe("createLiveSession", () => {
   it("says an OpenAI account with no credit left needs billing, and marks it as no use retrying", async () => {
     const noCredit = vi.fn(async () => new Response(JSON.stringify({ error: { type: "insufficient_quota", code: "insufficient_quota", message: "You exceeded your current quota" } }), { status: 429 }));
     const error = await createLiveSession({ key: "k", sdp: OFFER, bot: BOT, history: [], cloudHome: false, fetchImpl: noCredit }).catch((e) => e);
-    expect(error).toMatchObject({ status: 429, message: expect.stringContaining("no credit left"), retryable: false });
+    expect(error).toMatchObject({ status: 429, message: expect.stringContaining("no credit left"), code: "insufficient_quota", retryable: false });
     expect(error.message).not.toContain("Try again in a moment");
     // a rate limit is the same status and the opposite answer: wait, then call
     const limited = vi.fn(async () => new Response(JSON.stringify({ error: { type: "requests", code: "rate_limit_exceeded" } }), { status: 429 }));

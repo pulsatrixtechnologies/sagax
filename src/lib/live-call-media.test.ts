@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadLocale } from "./i18n";
 import { currentCall } from "./call";
 import {
   applyCaption, checkLiveSignIn, configureLiveMedia, dismissStartPrompt, endNotice, handleLiveCallKey, hangUpLiveCall, isLiveCallRunning, liveCallShortcut,
@@ -332,16 +333,23 @@ describe("live call media", () => {
       expect(liveMedia()).toMatchObject({ phase: "failed", action: "retry" });
     });
 
+    it("preserves a non-retryable message from an older server", async () => {
+      request.mockRejectedValueOnce(new ApiError("Billing action required", 429, { retryable: false }));
+      await startLiveCall({ botId: "b1", threadId: "t1" });
+      expect(liveMedia()).toMatchObject({ phase: "failed", notice: "Billing action required", action: null });
+    });
+
     // The billing line asks the person to fix billing first: a call made
     // before that answers the same line, so the notice stands alone.
-    it("is not offered when the OpenAI account has no credit left", async () => {
-      request.mockRejectedValueOnce(new ApiError(
-        "This OpenAI account has no credit left for Live calls. Add credit or raise the spending limit in OpenAI's billing settings, then call again.",
-        429,
-        { retryable: false },
-      ));
-      await startLiveCall({ botId: "b1", threadId: "t1" });
-      expect(liveMedia()).toMatchObject({ phase: "failed", notice: expect.stringContaining("no credit left"), action: null });
+    it.each([["en", "no credit left"], ["fr-CA", "paramètres de facturation"]])("shows the billing action in %s without a retry", async (locale, expected) => {
+      await loadLocale(locale);
+      try {
+        request.mockRejectedValueOnce(new ApiError("Server fallback", 429, { code: "insufficient_quota", retryable: false }));
+        await startLiveCall({ botId: "b1", threadId: "t1" });
+        expect(liveMedia()).toMatchObject({ phase: "failed", notice: expect.stringContaining(expected), action: null });
+      } finally {
+        await loadLocale("en");
+      }
     });
   });
 

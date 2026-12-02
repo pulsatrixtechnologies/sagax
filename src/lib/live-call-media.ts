@@ -297,7 +297,7 @@ export async function startLiveCall(target: { botId: string; threadId: string })
   } catch (error) {
     if (mine !== generation) return;
     const body = error instanceof ApiError
-      ? (error.body as { needsKey?: boolean; needsPro?: boolean; activeCall?: LiveCallState; retryable?: boolean } | undefined)
+      ? (error.body as { needsKey?: boolean; needsPro?: boolean; activeCall?: LiveCallState; retryable?: boolean; code?: string } | undefined)
       : undefined;
     // the session exists but this window cannot join it: free the harness's one call
     if (state.callId) void endOnServer(state.callId);
@@ -320,7 +320,8 @@ export async function startLiveCall(target: { botId: string; threadId: string })
     // balance): each needs a person to change something first.
     const hopeless = error instanceof LiveUnsupportedError
       || (error instanceof ApiError && (error.status === 401 || body?.retryable === false));
-    set({ ...failed, action: hopeless ? null : "retry", notice: readableError(error) });
+    const notice = body?.code === "insufficient_quota" ? t("call.live.billingCredit") : readableError(error);
+    set({ ...failed, action: hopeless ? null : "retry", notice });
   }
 }
 

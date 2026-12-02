@@ -7387,7 +7387,7 @@
       "myConnections.servers.runsInEnvironment": "7bf0817be77f1950104dc259b68cd93fbc93fdc67d0f06eeaa5fed23f63af43c",
       "myConnections.servers.signIn": "bfd402b2f6f3812529b55596136d3a11c51616317e3b1cd999928e2d4eae7d3f",
       "myConnections.servers.signOut": "48f0d3d397d49f135f116d947a805b49f084f637154a8e9913e7233a11dc16a0",
-      "myConnections.servers.subtitle": "3846a90af16f6aed51954a64d15234863b2866e21ff063966422c8735eeb5eb2",
+      "myConnections.servers.subtitle": "c9f76d4c703120b2f83fdfcf8fb322377f8f88b41ea3dc756c710b788fcdb002",
       "myConnections.servers.edit": "464c4ffd019e1e9691dcf0537c797353ef2b1c1d4833d3d463e5b74ae4547344",
       "myConnections.servers.startFailed": "a71051dc3fef381cf86f948718d1bc395ac03f5c0586f3af917b9ea370ea454b",
       "myConnections.state.connected": "12a7bd86e0a430327620a0e2274d0f6f091c783b21c169636ef8997f9f1da76a",
@@ -12902,6 +12902,7 @@
       "usageDetail.noLimit": "b53557b24e111e0f0ac3d8ade9d834a34841edaec9839b9fcf7ba49604a9beca",
       "usageDetail.noFigure": "8b32f57febf324e36f00405be6971235c19571a8582a96c4f7f136f9a34cf6e4",
       "usageDetail.noSession": "93f22c97678a0adba90f4d2ee384d39eef03fd1f95ed4986c040d36c4cc15071",
+      "usageDetail.sole": "e44d3f8de49ace737ec7e071f97bb8afbea1460e9a9d95c21497434143c0ad2d",
       "usageDetail.serving": "be79b4008ef74120743f66a4cb743187b6b19f6cead5c4b207ef32ee08f090ee",
       "settings.usagePill.inBar.title": "8be61258dd2ccb340878b143d837e09e26e96a94e8d207ee2494740829ed5158",
       "settings.usagePill.inBar.show": "dce71e71bb6f369624092cdd9cb91b93c19977ac9a1cf508d28cff71d55cc6e5",
@@ -20212,9 +20213,12 @@
       "myConnections.servers.onTailnet": "347c85a4e054a49c83915a4f075f2c4f1cab508f3600fac92fd6a4c86f99da0c",
       "capabilities.reason.tailnetOff": "dcf48a915f0277e0574993bc94043ca269bd25bd85aefa314db4e04512cd639d",
       "capabilities.reason.routeNotReady": "d711c6d974a6668a32fd947b8926e294e1578e6e890f99951e2bbcc5865d649f",
-      "capabilities.reason.httpsRequired": "e2fa9838c35551460f691bfc9595844ac1ab53487cf0374747dd244a37d370cb",
+      "capabilities.reason.httpsRequired": "f0fa7d83c59dd6a66468b52efb4b6f0dad3d2330ab90f91e39d3bac39dfb2df7",
       "capabilities.reason.unresolved": "1bd2b21d3da1ef0508d1830adf9b109d77515e37937092cd7f40913ada91f30d",
-      "usageDetail.sole": "e44d3f8de49ace737ec7e071f97bb8afbea1460e9a9d95c21497434143c0ad2d"
+      "myConnections.servers.onOwnComputer": "1a0d74c42dc3792500f27809ff469bcde42e7259147e3dd767987ee40e888418",
+      "capabilities.reason.computerOff": "0a167e31de066ac75cc26b231c96c9d636508676ee38cbcc0bed8c8520d27d5a",
+      "capabilities.reason.httpsOnComputer": "45646f70c3ee24f15df6a5ccaa4f4802fdf5a2929597f47fc5e70a2c2f838320",
+      "capabilities.reason.oauthOnComputer": "53aa7b8e59b2d5f3fad2bd910d529189e066db328d11e7dc7205291af059a12a"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

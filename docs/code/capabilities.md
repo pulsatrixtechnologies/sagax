@@ -746,11 +746,13 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token
-  or GitHub. A remote one must resolve to a public address, or live on that
-  person's own Tailscale network: a MagicDNS `*.ts.net` name or an address in
-  `100.64.0.0/10` / `fd7a:115c:a1e0::/48`, over `http://` as much as `https://`
-  there and nowhere else, and only while that person's own node is on that
-  network. One rule, `server/people/personal-mcp-path.ts` (names and ranges, no
+  or GitHub. A remote one must resolve to a public address, or live on one of
+  the two places that belong to that person: their own Tailscale network (a
+  MagicDNS `*.ts.net` name or an address in `100.64.0.0/10` /
+  `fd7a:115c:a1e0::/48`), over `http://` as much as `https://` there, while their
+  own node is on that network; or a port on their own computer (`localhost`,
+  `127.0.0.0/8`, `::1`, written as such), over `http://` only, while their own
+  computer is connected here. One rule, `server/people/personal-mcp-path.ts` (names and ranges, no
   DNS), which reads an address with `isTailnetAddress` from
   `shared/phone-transport.ts`, the same answer the phone transport gives for an
   inbound connection: a second copy of that test drifts, and an address of that
@@ -888,9 +890,28 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `tailnet_off` (their own network is not connected), `route_not_ready` (their
   network is up and this launch has no path into it yet). The three are three
   different things for the person to fix, so a tailnet address is never labelled
-  a private address. The add and edit forms word a refusal from its `code` with
-  the same `capabilities.reason.*` keys (plus `https_required` and
-  `unresolved`), the server's sentence only as a fallback
+  a private address; `computer_off` (the port is on their own computer, which is
+  not connected here) is a fourth. The route `computer` is that loopback text,
+  answered by `host.desktopTunnels.connected(person)`, their own tunnel and
+  nobody else's, afresh at every ask (a computer that came back or left is a
+  live fact) and stored like any other answer, so their rows read it; a name
+  whose DNS answers loopback is this host, never their computer, and stays
+  refused as `private_address`. Such a port is mounted only in a turn whose
+  network leaves from that computer: its Workspace fixed there and this server's
+  egress proxy attached (an Auto turn gets none, since it may leave that
+  computer mid-turn); any other turn leaves it out as `computer_only`. It is
+  handed to the engine as `person-local.sagax.invalid.`, which that person's
+  desktop tunnel answers by opening `127.0.0.1:<port>` on their machine
+  (`server/desktop/desktop-egress.ts`): `127.0.0.1` and `localhost` sit in the
+  turn's `NO_PROXY`, and a name under `.invalid`, written with its final dot,
+  never resolves anywhere, so the call stays on their computer or fails; the
+  audit line carries the name, never an address. https cannot work under that
+  name, so it is refused at add (`https_on_computer`), and an OAuth sign-in is
+  probed from this host, so a server there uses a token or no sign-in
+  (`oauth_on_computer`). The add and edit forms word a refusal from its `code` with
+  the same `capabilities.reason.*` keys (plus `https_required`, `unresolved`,
+  `https_on_computer` and `oauth_on_computer`), the server's sentence only as a
+  fallback
   (`personalServerError`). A server the check leaves out of a turn is named once
   in that turn's MCP section, with its reason (`mountPersonalMcp` returns
   `leftOut`, `customMcpPrompt` words it), on the direct and the room turn alike.
@@ -900,7 +921,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   path arrives: the person's node was up the whole time, and the mount would
   otherwise stay out of their turns for the five minutes an answer is kept.
   `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
-  person's own listing says `tailnet: true`, and My connections names that path
+  person's own listing says `tailnet: true` or `ownComputer: true`, and My
+  connections names that path
   once, on the row of the server that takes it; while the mount leaves the
   server out, the same row says which of those states it is (`pathState`, read
   from that cache) instead of "connected". A command runs in the person's

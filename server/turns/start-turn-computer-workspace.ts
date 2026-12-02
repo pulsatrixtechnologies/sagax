@@ -132,6 +132,11 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     const personalMcp = await mountPersonalMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
       customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,
+      // a personal MCP address on the person's own computer is dialled only by
+      // a turn whose network leaves from that computer: its Workspace fixed
+      // there, where it gets the egress proxy (an Auto turn gets none, since it
+      // may leave that computer mid-turn; start-turn-dispatch.ts)
+      onComputer: state.turnPlace.target === "user-desktop" && !state.turnAuto?.auto,
       unattended, deadlineAt,
     });
     if (personalMcp?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...personalMcp.githubWithheld];

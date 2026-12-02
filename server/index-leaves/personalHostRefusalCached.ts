@@ -2,7 +2,7 @@
 /** personalHostRefusalCached (#1388). Pure move from server/index.ts. */
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
 import { personalTailnetRouteReady } from "./personalTailnetRoute.ts";
-import { personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpOwnComputer, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
 import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
 import type { PersonalMcpRoute } from "../people/personal-mcp-path.ts";
@@ -32,8 +32,8 @@ export interface PersonalHostCheck extends PersonalHostAnswer {
 export function personalHostRefusalReasonCached(host: Host, principalId: string | null | undefined, url: string): PersonalMcpRefusalReason | undefined {
   const seen = host.personalHostChecks.get(personalHostCheckKey(principalId, url));
   if (!seen?.refused) return undefined;
-  // a refusal none of the three reasons covers (a name this server cannot
-  // resolve) keeps the word it had: an address this server cannot reach
+  // a refusal none of the reasons covers (a name this server cannot resolve)
+  // keeps the word it had: an address this server cannot reach
   return seen.reason ?? "private_address";
 }
 
@@ -45,9 +45,10 @@ export function createPersonalHostAnswerCached(getHost: () => Host): (url: strin
 async function personalHostAnswerCached(url: string, principalId?: string | null): Promise<PersonalHostAnswer> {
   const host = getHost();
 
-  // Answered per person, and cached per person: their Tailscale network is
-  // theirs, so the same address is reachable in one person's turn and refused
-  // in another's (server/people/personal-tailnet.ts).
+  // Answered per person, and cached per person: their Tailscale network and
+  // their computer are theirs, so the same address is reachable in one
+  // person's turn and refused in another's (server/people/personal-tailnet.ts,
+  // server/desktop/desktop-tunnels.ts).
   const key = personalHostCheckKey(principalId, url);
   // Whether this launch can dial a tailnet address for this person: the path
   // (a call that starts on the host and ends inside their own environment,
@@ -62,9 +63,15 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
   // connected person unmounted or a name of their network on the host's route.
   // Their own node is not such a fact, so the five minutes stand for it.
   const dialable = personalTailnetRouteReady(host);
+  // A port on that person's own computer is answered from their desktop tunnel,
+  // a live fact that needs no DNS: it is asked again every time, so a computer
+  // that just came back is mounted at once and one that left stops being
+  // mounted at once. Its answer is still stored here with its reason, like any
+  // other, so their rows read the reason the turn got.
+  const onComputer = personalMcpOwnComputer(url);
   const seen = host.personalHostChecks.get(key);
   const staleWithoutPath = seen !== undefined && seen.dialable !== dialable && personalMcpOnTailnet(url);
-  if (seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null };
+  if (!onComputer && seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null };
   // their node is asked only for an address written as one of their network's
   const tailnet = personalMcpOnTailnet(url) && personalTailnetConnected({
     dataDir: host.DATA_DIR,
@@ -80,6 +87,7 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
     allowPrivate: personalMcpPrivateAllowed(),
     tailnet,
     dialable,
+    ownComputer: onComputer && host.desktopTunnels?.connected?.(principalId) === true,
     personal: Boolean(principalId),
   });
   const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null };

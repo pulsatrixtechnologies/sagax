@@ -93,7 +93,7 @@ describe("Mes connexions", () => {
 
   it("lists a person's servers with where they run and what they need", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
-      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "needs_sign_in" },
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, ownComputer: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "needs_sign_in" },
       { name: "tools", kind: "stdio", command: "npx", args: ["-y", "x"], envKeys: ["API_KEY"], runsIn: "environment", enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(html).toContain('data-personal-server="notes"');
@@ -107,15 +107,39 @@ describe("Mes connexions", () => {
   // Example name only.
   it("names the path a tailnet server takes, once", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
-      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, ownComputer: false, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(html).toContain("workstation.example.ts.net");
     expect(html.match(/on your Tailscale network/g)?.length).toBe(1);
   });
 
+  // The other private path of the same rule: a port on the person's own
+  // computer, reached through their own desktop tunnel. The row names it once,
+  // and waits plainly while that computer is not connected here.
+  it("names the path a server on their own computer takes, once", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "desk", kind: "remote", type: "http", url: "http://127.0.0.1:3000/mcp", domain: "127.0.0.1", tailnet: false, ownComputer: true, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html).toContain("127.0.0.1");
+    expect(html.match(/on your own computer/g)?.length).toBe(1);
+  });
+
+  // Their computer being away is the same channel as the other paths: the
+  // mount's own answer (`pathState`), said once on the row instead of "ready",
+  // never a sign-in state.
+  it("says on the row of such a server that their computer is away", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "desk", kind: "remote", type: "http", url: "http://localhost:3000/mcp", domain: "localhost", tailnet: false, ownComputer: true, pathState: "computer_off", auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html.match(/data-personal-path="computer_off"/g)?.length).toBe(1);
+    expect(html).toContain("which is not connected to this server");
+    expect(html).not.toContain('data-row-state="ok"');
+    expect(html).not.toContain("Its address is private");
+  });
+
   it("names no path for a server on the public internet", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
-      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, ownComputer: false, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     // the tailnet is named once for the whole screen, in the subtitle that
     // states the rule; a row for an address off any tailnet never claims a
@@ -130,7 +154,7 @@ describe("Mes connexions", () => {
   // the sub-line; the icon carries the same sentence as its tooltip only.
   it("says a blocked tailnet path on the row, instead of connected", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
-      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, pathState: "route_not_ready", auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, ownComputer: false, pathState: "route_not_ready", auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(html.match(/data-personal-path="route_not_ready"/g)?.length).toBe(1);
     expect(html).toContain("no path into it yet");
@@ -141,14 +165,15 @@ describe("Mes connexions", () => {
     expect(html).not.toContain("Its address is private");
   });
 
-  it("words both blocked states in French", () => {
+  it("words every blocked state in French", () => {
     setLocale("fr");
-    const row = (pathState: "route_not_ready" | "tailnet_off") => renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [
-      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, pathState, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    const row = (pathState: "route_not_ready" | "tailnet_off" | "computer_off") => renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, ownComputer: false, pathState, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(row("route_not_ready")).toContain("pas encore de chemin");
     expect(row("tailnet_off")).toContain("pas connecté");
     expect(row("tailnet_off")).not.toContain("pas encore de chemin");
+    expect(row("computer_off")).toContain("ton propre ordinateur, qui");
   });
 
   // A refusal of the add form is worded here from its code, so it reads in the

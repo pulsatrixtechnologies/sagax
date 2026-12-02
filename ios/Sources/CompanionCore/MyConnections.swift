@@ -44,10 +44,15 @@ public struct MyConnections: Decodable, Equatable, Sendable {
         /// through their own node and nobody else's (the server answers this,
         /// per person). The row names that path once.
         public var tailnet: Bool
+        /// The address is a port on the person's own computer: their bots
+        /// reach it through their own desktop tunnel and nobody else's. The row
+        /// names that path once.
+        public var ownComputer: Bool
         /// Why the mount leaves this address out of the turns right now, the
         /// server's own address check (`private_address`, `tailnet_off`,
-        /// `route_not_ready`, the reasons of `shared/capabilities.ts`). Nil:
-        /// nothing blocks it, and the row says its sign-in state.
+        /// `route_not_ready`, `computer_off`, the reasons of
+        /// `shared/capabilities.ts`). Nil: nothing blocks it, and the row says
+        /// its sign-in state.
         public var pathState: String?
         public var id: String { name }
 
@@ -63,10 +68,11 @@ public struct MyConnections: Decodable, Equatable, Sendable {
             authError = try c.decodeIfPresent(String.self, forKey: .authError)
             authPending = try c.decodeIfPresent(Bool.self, forKey: .authPending)
             tailnet = try c.decodeIfPresent(Bool.self, forKey: .tailnet) ?? false
+            ownComputer = try c.decodeIfPresent(Bool.self, forKey: .ownComputer) ?? false
             pathState = try c.decodeIfPresent(String.self, forKey: .pathState)
         }
 
-        private enum CodingKeys: String, CodingKey { case name, kind, domain, command, auth, enabled, authState, authError, authPending, tailnet, pathState }
+        private enum CodingKeys: String, CodingKey { case name, kind, domain, command, auth, enabled, authState, authError, authPending, tailnet, ownComputer, pathState }
 
         public var isRemote: Bool { kind == "remote" }
         /// An OAuth server that is not signed in offers Sign in; a signed-in one Sign out.
@@ -80,6 +86,7 @@ public struct MyConnections: Decodable, Equatable, Sendable {
             "private_address": "Its address is private: this server cannot reach it.",
             "tailnet_off": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.",
             "route_not_ready": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns.",
+            "computer_off": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.",
         ]
 
         /// The words of a sign-in state, as the string catalog's keys.
@@ -103,6 +110,7 @@ public struct MyConnections: Decodable, Equatable, Sendable {
         public func rowLine(_ localized: (String) -> String) -> String {
             var parts = [isRemote ? (domain ?? "") : String(format: localized("%@ in your server environment"), command ?? "")]
             if isRemote && tailnet { parts.append(localized("on your Tailscale network")) }
+            if isRemote && ownComputer { parts.append(localized("on your own computer")) }
             if isRemote, let reason = pathState, let words = Self.pathStateWords[reason] {
                 parts.append(localized(words))
             } else {

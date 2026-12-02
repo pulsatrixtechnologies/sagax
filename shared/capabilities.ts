@@ -69,7 +69,8 @@ export interface EngineReceipt {
  * - needs_github, needs_token, needs_sign_in, no_environment, private_address
  * - tailnet_off (an address on the person's own Tailscale network, which is not
  *   connected), route_not_ready (their network is up, and this launch has no
- *   path into it yet: saved, and left out of the turns for now)
+ *   path into it yet: saved, and left out of the turns for now), computer_off
+ *   (a port on the person's own computer, which is not connected here)
  * - library_off: a skill of the library while the library is off
  * - not_assigned: a library skill not assigned to this bot
  * - guard_off: the organization's Flow while Perspicax holds it back
@@ -84,7 +85,7 @@ export interface EngineReceipt {
 export type CapabilityReason =
   | "name_taken" | "not_selected" | "host_command" | "policy"
   | "needs_github" | "needs_token" | "needs_sign_in" | "no_environment" | "private_address"
-  | "tailnet_off" | "route_not_ready"
+  | "tailnet_off" | "route_not_ready" | "computer_off"
   | "library_off" | "not_assigned" | "guard_off" | "not_member" | "not_installed" | "unknown_profile" | "disabled" | "offered" | "needs_runtime";
 
 export interface CapabilityPromptIndex {

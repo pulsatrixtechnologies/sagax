@@ -12,19 +12,20 @@ async function personalServerListing(principalId: string) {
   const servers = host.personConnections.servers(principalId);
   return await Promise.all(host.personConnections.list(principalId).map(async (listing) => {
     const server = servers[listing.name]!;
-    // A tailnet row answers with the mount's own answer, not with its sign-in
-    // state: while this launch has no path into their network, or their node is
-    // off, the mount leaves the server out, so "connected" would be a promise
-    // nobody keeps. Their row says which of those it is (`pathState`).
+    // A row on their tailnet or on their own computer answers with the mount's
+    // own answer, not with its sign-in state: while this launch has no path into
+    // their network, their node is off, or their computer is away, the mount
+    // leaves the server out, so "connected" would be a promise nobody keeps.
+    // Their row says which of those it is (`pathState`), once.
     let pathState: string | undefined;
     let tailnet = listing.kind === "remote" && listing.tailnet;
-    if (tailnet) {
+    if (listing.kind === "remote" && (listing.tailnet || listing.ownComputer)) {
       // the same cached answer the turn uses, so the row and the turn never
       // disagree inside one minute; its route names the path too, so a public
       // name under ts.net (a Funnel) saved with no node of theirs reads as the
       // public address it is
       const answer = await host.personalHostAnswerCached(server.url, principalId);
-      tailnet = answer.route === "tailnet" || answer.reason === "tailnet_off" || answer.reason === "route_not_ready";
+      if (tailnet) tailnet = answer.route === "tailnet" || answer.reason === "tailnet_off" || answer.reason === "route_not_ready";
       if (answer.refused) pathState = personalHostRefusalReasonCached(host, principalId, server.url);
     }
     const row = { ...listing, ...(listing.kind === "remote" ? { tailnet } : {}), ...(pathState ? { pathState } : {}) };

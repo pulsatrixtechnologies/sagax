@@ -21,7 +21,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { capabilityPluginStateSchema, capabilityPluginValuesSchema, type CapabilityPluginState, type CapabilityPluginValues } from "../capabilities/capability-plugin-state.ts";
 import { isPublicDomainAddress } from "../custom-domain.ts";
 import { isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
-import { isTailnetHostname, personalMcpRoute, urlHost, urlOnTailnet, type PersonalMcpRoute } from "./personal-mcp-path.ts";
+import { isTailnetHostname, personalMcpRoute, urlHost, urlOnOwnComputer, urlOnTailnet, type PersonalMcpRoute } from "./personal-mcp-path.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 
 export const MAX_PERSONAL_MCP_SERVERS = 20;
@@ -109,10 +109,12 @@ export type PersonCapabilitiesDocument = z.infer<typeof documentSchema>;
 const emptyDocument = (): PersonCapabilitiesDocument => ({ version: 2, mcpServers: {}, plugins: { version: 2, plugins: {} }, pluginValues: {}, assignedSkills: [] });
 
 /** What the person's own screen sees: names of secrets, never values. A remote
- * listing carries `tailnet: true` when the address lives on a Tailscale
- * network: theirs, reached through their own node and nobody else's. */
+ * listing carries the path its address takes, named once from the address
+ * itself: `tailnet: true` for a Tailscale network (theirs, reached through
+ * their own node and nobody else's), `ownComputer: true` for a port on their
+ * own computer (reached through their own desktop tunnel). */
 export type PersonalMcpListing =
-  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
+  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number };
 
 export class PersonConnectionsError extends Error {
@@ -161,18 +163,29 @@ export const PERSONAL_MCP_TAILNET_REFUSAL = "That address is on a Tailscale netw
  * address this host cannot join. */
 export const PERSONAL_MCP_TAILNET_ROUTE_REFUSAL = "That address is on your Tailscale network, and this server cannot open a path to it yet: your server keeps it saved and does not mount it for now.";
 
+/** Said wherever an address on the person's own computer meets a person whose
+ * computer is not connected to this server right now. It names what to do
+ * rather than refusing in silence; once their computer is back, the same
+ * address saves and mounts. */
+export const PERSONAL_MCP_LOCAL_REFUSAL = "That address is on your own computer: your bots reach it only through Sagax running there, so start Sagax on that computer and connect it first (Settings > My connections shows it connected).";
+
 /** Which refusal this is, as a code a screen words in its own language: the
  * capabilities row and the My connections row say *why* an address is out, so
- * an address on their network that is off, or with no path yet, is never
- * labelled as an address private to this server (three different facts, three
- * different things for the person to do). */
-export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "route_not_ready";
+ * an address on their network that is off, with no path yet, or on their own
+ * computer while that computer is away, is never labelled as an address
+ * private to this server (different facts, different things for the person to
+ * do). */
+export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "route_not_ready" | "computer_off";
+/** Why a turn left one of the person's own servers out: a refusal of the address
+ * check, or `computer_only` (an address on their own computer, in a turn that
+ * does not work on that computer). Said once in the turn's MCP section. */
+export type PersonalMcpLeftOutReason = PersonalMcpRefusalReason | "computer_only";
 
 export interface PersonalMcpRefusal {
   /** the sentence for the person who saved or mounted the address */
   message: string;
   /** the same fact as a code, for a row that has its own words; null when
-   * none of the three fits (an address that does not resolve at all) */
+   * none of the reasons fits (an address that does not resolve at all) */
   reason: PersonalMcpRefusalReason | null;
 }
 
@@ -189,6 +202,15 @@ function tailnetAnswer(tailnet: boolean | undefined, dialable: boolean | undefin
   return dialable === false ? refusal(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, "route_not_ready") : null;
 }
 
+/** The answer for a port on that person's own computer: theirs to use while
+ * their computer is connected to this server, and saved-but-unmounted at any
+ * other moment. `ownComputer` is read per person from their own desktop tunnel
+ * (server/desktop/desktop-tunnels.ts), so one person's computer is never
+ * another person's route. */
+function ownComputerAnswer(ownComputer: boolean | undefined): PersonalMcpRefusal | null {
+  return ownComputer ? null : refusal(PERSONAL_MCP_LOCAL_REFUSAL, "computer_off");
+}
+
 /** What one address check answers: the path a turn takes to the address
  * (`personalMcpRoute`), and why the engine must not connect to it, or null. */
 export interface PersonalMcpAddressAnswer {
@@ -203,6 +225,8 @@ export interface PersonalMcpAddressOptions {
   tailnet?: boolean;
   /** this launch can dial their network for them right now (asked by a mount) */
   dialable?: boolean;
+  /** this person's own computer is connected to this server (their desktop tunnel) */
+  ownComputer?: boolean;
   /** the address is a person's own saved server: `http://` goes only through
    * their node, never from the host in the clear */
   personal?: boolean;
@@ -222,7 +246,10 @@ export interface PersonalMcpAddressOptions {
  * person's turns; the reason says it was their network that was not up, not an
  * address private to this server. `dialable` is the second half of a mount's
  * answer: whether this launch can reach that network for them right now
- * (server/index-leaves/personalHostRefusalCached.ts).
+ * (server/index-leaves/personalHostRefusalCached.ts). A loopback address
+ * written as such is their own computer, reached through their own desktop
+ * tunnel while it is connected (`ownComputer`), and refused as `computer_off`
+ * otherwise.
  *
  * Every other address is dialled by the host, so whatever its DNS answers must
  * be public: an ordinary name whose DNS answers with a tailnet address, a
@@ -237,6 +264,9 @@ export async function personalMcpAddressAnswer(url: string, options: PersonalMcp
   const hostname = urlHost(url);
   if (!hostname) return { route, refusal: refusal("That address is not valid.", null) };
   if (route === "tailnet") return { route, refusal: tailnetAnswer(options.tailnet, options.dialable) };
+  // their own computer is an answer for a person's own server only: for any other
+  // caller (a plugin's own server, a public fetch) loopback is this host's own
+  if (route === "computer") return { route, refusal: options.personal ? ownComputerAnswer(options.ownComputer) : refusal(PRIVATE_ADDRESS_REFUSAL, "private_address") };
   // From here the Sagax host dials it itself.
   const named = isTailnetHostname(hostname);
   // Their node is up and this launch has no path into their network: the name
@@ -278,11 +308,19 @@ function urlError(value: string, allowPrivate = false): { message: string; code:
   } catch {
     return { message: "Use a full address, like https://example.com/mcp.", code: "invalid_url" };
   }
-  // A tailnet address already travels inside WireGuard, so `http://` is fine
-  // there. Everywhere else a personal server goes over https.
-  const httpAllowed = allowPrivate || urlOnTailnet(value);
+  // A tailnet address already travels inside WireGuard, and a loopback port is
+  // only ever dialled on the person's own computer, inside their own tunnel:
+  // `http://` is fine on both paths. Everywhere else a personal server goes
+  // over https, because the Sagax host would send it in the clear.
+  const httpAllowed = allowPrivate || urlOnTailnet(value) || urlOnOwnComputer(value);
   if (parsed.protocol !== "https:" && !(httpAllowed && parsed.protocol === "http:")) {
-    return { message: "A personal MCP server must use https://, or http:// on your own Tailscale network.", code: "https_required" };
+    return { message: "A personal MCP server must use https://, or http:// on your own computer or your Tailscale network.", code: "https_required" };
+  }
+  // A server on their own computer is reached under the name their desktop
+  // tunnel answers, which no certificate names: https cannot work there, so it
+  // is said here rather than saved to fail at every call.
+  if (!allowPrivate && urlOnOwnComputer(value) && parsed.protocol !== "http:") {
+    return { message: "A server on your own computer is reached with http://: https:// cannot work there.", code: "https_on_computer" };
   }
   if (parsed.username || parsed.password) return { message: "Put credentials in the token, not in the address.", code: "invalid_url" };
   return null;
@@ -293,6 +331,13 @@ function urlError(value: string, allowPrivate = false): { message: string; code:
  * right question about it. */
 export function personalMcpOnTailnet(url: string): boolean {
   return urlOnTailnet(url);
+}
+
+/** Whether this saved address is a port on the person's own computer: shown to
+ * them as the path their server takes, and read by the add form, the mount and
+ * the capabilities list to ask the right question about it. */
+export function personalMcpOwnComputer(url: string): boolean {
+  return urlOnOwnComputer(url);
 }
 
 /** A new personal server from the person's form. */
@@ -392,7 +437,7 @@ export function listingOf(name: string, server: PersonalMcpServer): PersonalMcpL
   }
   return {
     name, kind: "remote", type: server.type, url: server.url, domain: new URL(server.url).hostname,
-    tailnet: urlOnTailnet(server.url), auth: server.auth,
+    tailnet: urlOnTailnet(server.url), ownComputer: urlOnOwnComputer(server.url), auth: server.auth,
     ...(server.headerName ? { headerName: server.headerName } : {}),
     tokenConfigured: Boolean(server.token), enabled: server.enabled, addedAt: server.addedAt,
   };

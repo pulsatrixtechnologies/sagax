@@ -9,7 +9,7 @@ import { personalMcpRoute } from "./personal-mcp-path.ts";
 import { migrateCapabilitiesStores } from "../capabilities/capabilities-store-migration.ts";
 import { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
 import { GithubConnect } from "../github/github-connect.ts";
-import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
+import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_LOCAL_REFUSAL, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -272,7 +272,12 @@ describe("personalMcpHostRefusal", () => {
     expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: false, personal: true }))?.reason).toBe("tailnet_off");
     // no node on that network is the reason before any path is asked
     expect((await personalMcpHostRefusalDetail("http://100.64.9.9:9001/mcp", { dialable: false }))?.reason).toBe("tailnet_off");
-    expect((await personalMcpHostRefusalDetail("https://127.0.0.1:9001/mcp"))?.reason).toBe("private_address");
+    expect((await personalMcpHostRefusalDetail("https://10.0.0.5:9001/mcp"))?.reason).toBe("private_address");
+    // their own computer away is its own reason, never a private address
+    expect((await personalMcpHostRefusalDetail("http://127.0.0.1:9001/mcp", { personal: true }))?.reason).toBe("computer_off");
+    expect(await personalMcpHostRefusalDetail("http://127.0.0.1:9001/mcp", { ownComputer: true, personal: true })).toBeNull();
+    // for any caller that is not a person's own server, loopback is this host's
+    expect((await personalMcpHostRefusalDetail("http://127.0.0.1:9001/mcp", { ownComputer: true }))?.reason).toBe("private_address");
     expect(await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: true })).toBeNull();
     // a name this server cannot resolve is none of the three
     expect((await personalMcpHostRefusalDetail("https://nowhere.example/mcp", { lookup: noDns }))?.reason).toBeNull();
@@ -378,7 +383,9 @@ describe("a personal server saved on the person's tailnet", () => {
     expect(parsePersonalMcpInput({ name: "lab", url: tailnetUrl }, 1).server).toMatchObject({ kind: "remote", type: "http", url: tailnetUrl });
     expect(parsePersonalMcpInput({ name: "lab", url: "http://100.64.9.9:9001/mcp" }, 1).server).toMatchObject({ kind: "remote" });
     expect(parsePersonalMcpInput({ name: "lab", url: "https://workstation.example.ts.net/mcp" }, 1).server).toMatchObject({ kind: "remote" });
-    for (const bad of [{ name: "a", url: "http://example.com/mcp" }, { name: "a", url: "http://10.0.0.5:9001/mcp" }, { name: "a", url: "http://localhost:9001/mcp" }]) {
+    // `http://` on the person's own computer is the other path that carries it
+    // (inside their own desktop tunnel), so it is not in this list
+    for (const bad of [{ name: "a", url: "http://example.com/mcp" }, { name: "a", url: "http://10.0.0.5:9001/mcp" }]) {
       expect(() => parsePersonalMcpInput(bad, 1), bad.url).toThrow(PersonConnectionsError);
     }
     // the scheme rule has its own code, which a screen words in its own language
@@ -392,6 +399,75 @@ describe("a personal server saved on the person's tailnet", () => {
       .toMatchObject({ tailnet: true, domain: "workstation.example.ts.net" });
     expect(listingOf("docs", parsePersonalMcpInput({ name: "docs", url: "https://docs.example.com/mcp" }, 1).server))
       .toMatchObject({ tailnet: false });
+  });
+});
+
+// The same rule, answered for a port on the person's own computer: their own
+// desktop tunnel is the route, so the answer is per person, and the address is
+// never dialled from this host. Example addresses only.
+describe("a personal server saved on the person's own computer", () => {
+  const localUrl = "http://127.0.0.1:3000/mcp";
+  const tailnetAddress = "http://100.64.9.9:9001/mcp";
+  const lanName = async () => [{ address: "10.0.0.5", family: 4 as const }];
+
+  it("saves http there, and still refuses http on any other private address", () => {
+    for (const url of ["http://127.0.0.1:3000/mcp", "http://localhost:3000/mcp", "http://[::1]:3000/mcp"]) {
+      expect(parsePersonalMcpInput({ name: "lab", url }, 1).server).toMatchObject({ kind: "remote", type: "http", url });
+    }
+    for (const bad of [{ name: "a", url: "http://10.0.0.5:3000/mcp" }, { name: "a", url: "http://192.168.1.10:3000/mcp" }, { name: "a", url: "http://169.254.169.254:3000/mcp" }]) {
+      expect(() => parsePersonalMcpInput(bad, 1), bad.url).toThrow(PersonConnectionsError);
+    }
+  });
+
+  it("takes that port for the person whose computer is connected, and nobody else's", async () => {
+    expect(await personalMcpHostRefusal(localUrl, { personal: true })).toBe(PERSONAL_MCP_LOCAL_REFUSAL);
+    expect(await personalMcpHostRefusal(localUrl, { ownComputer: false, personal: true })).toBe(PERSONAL_MCP_LOCAL_REFUSAL);
+    expect(await personalMcpHostRefusal(localUrl, { ownComputer: true, personal: true })).toBeNull();
+    expect(await personalMcpHostRefusal("http://[::1]:3000/mcp", { ownComputer: true, personal: true })).toBeNull();
+    // the two private paths stay two questions: their computer open does not
+    // take a LAN address, and their tailnet open does not take their loopback
+    const lan = await personalMcpHostRefusal("http://internal.example/mcp", { ownComputer: true, tailnet: true, personal: true, lookup: lanName });
+    expect(lan).toBeTruthy();
+    expect(lan).not.toBe(PERSONAL_MCP_LOCAL_REFUSAL);
+    expect(await personalMcpHostRefusal(tailnetAddress, { ownComputer: true, personal: true })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+  });
+
+  // Only an address WRITTEN as loopback follows their tunnel: a name whose DNS
+  // answers loopback is dialled by the host, so it is this host's own loopback,
+  // refused as a private address even while their computer is connected.
+  it("refuses a name whose DNS answers loopback, even with their computer connected", async () => {
+    const loopbackName = async () => [{ address: "127.0.0.1", family: 4 as const }];
+    const answer = await personalMcpAddressAnswer("http://dev.example.com:3000/mcp", { ownComputer: true, personal: true, lookup: loopbackName });
+    expect(answer).toMatchObject({ route: "host", refusal: { reason: "private_address" } });
+    const six = async () => [{ address: "::1", family: 6 as const }];
+    expect((await personalMcpAddressAnswer("https://dev.example.com/mcp", { ownComputer: true, personal: true, lookup: six })).refusal?.reason).toBe("private_address");
+    // the route of an address written as loopback is their computer
+    expect((await personalMcpAddressAnswer(localUrl, { ownComputer: true, personal: true })).route).toBe("computer");
+  });
+
+  // Their computer is reached under a name no certificate names, so https can
+  // never work there: it is refused when saved, with its own code.
+  it("refuses https on their own computer, with its own code", () => {
+    let refused: unknown;
+    try { parsePersonalMcpInput({ name: "lab", url: "https://127.0.0.1:3000/mcp" }, 1); } catch (error) { refused = error; }
+    expect(refused).toMatchObject({ code: "https_on_computer" });
+    // a lab dials it as written
+    expect(parsePersonalMcpInput({ name: "lab", url: "https://127.0.0.1:3000/mcp" }, 1, true).server).toMatchObject({ kind: "remote" });
+  });
+
+  it("asks no DNS for localhost, because the machine that answers it is the one calling", async () => {
+    const noDns = async () => { throw new Error("the host's DNS has nothing to say about this machine"); };
+    expect(await personalMcpHostRefusal("http://localhost:3000/mcp", { ownComputer: true, personal: true, lookup: noDns })).toBeNull();
+    expect(await personalMcpHostRefusal("http://localhost:3000/mcp", { ownComputer: false, personal: true, lookup: noDns })).toBe(PERSONAL_MCP_LOCAL_REFUSAL);
+  });
+
+  it("names the path the saved server takes, for the person's own list", () => {
+    expect(listingOf("lab", parsePersonalMcpInput({ name: "lab", url: localUrl }, 1).server))
+      .toMatchObject({ ownComputer: true, tailnet: false, domain: "127.0.0.1" });
+    expect(listingOf("lab", parsePersonalMcpInput({ name: "lab", url: tailnetAddress }, 1).server))
+      .toMatchObject({ ownComputer: false, tailnet: true });
+    expect(listingOf("docs", parsePersonalMcpInput({ name: "docs", url: "https://docs.example.com/mcp" }, 1).server))
+      .toMatchObject({ ownComputer: false, tailnet: false });
   });
 });
 

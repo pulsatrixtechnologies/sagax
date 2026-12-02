@@ -51,6 +51,22 @@ final class MyConnectionsTests: XCTestCase {
         XCTAssertEqual(servers[4].rowLine(words), "npx in your server environment · ready")
     }
 
+    /// A port on the person's own computer names that path once, and says when
+    /// that computer is away instead of "ready".
+    func testRowNamesTheOwnComputerPathAndAComputerThatIsAway() throws {
+        let json = #"""
+        {"github":{"state":"none"},
+         "servers":[{"name":"local","kind":"remote","type":"http","url":"http://127.0.0.1:3000/mcp","domain":"127.0.0.1","tailnet":false,"ownComputer":true,"pathState":"computer_off","auth":"none","enabled":true,"addedAt":1,"authState":"ready"},
+                    {"name":"near","kind":"remote","type":"http","url":"http://localhost:3001/mcp","domain":"localhost","tailnet":false,"ownComputer":true,"auth":"none","enabled":true,"addedAt":1,"authState":"ready"}],
+         "sandbox":true}
+        """#
+        let servers = try JSONDecoder().decode(MyConnections.self, from: Data(json.utf8)).servers
+        XCTAssertTrue(servers[0].ownComputer)
+        let words: (String) -> String = { $0 }
+        XCTAssertEqual(servers[0].rowLine(words), "127.0.0.1 · on your own computer · \(MyConnections.Server.pathStateWords["computer_off"]!)")
+        XCTAssertEqual(servers[1].rowLine(words), "localhost · on your own computer · ready")
+    }
+
     func testNamesArgsAndEnv() {
         XCTAssertEqual(MyConnectionsRules.suggestName("https://mcp.linear.app/mcp"), "linear")
         XCTAssertEqual(MyConnectionsRules.suggestName("npx @modelcontextprotocol/server-github"), "server-github")

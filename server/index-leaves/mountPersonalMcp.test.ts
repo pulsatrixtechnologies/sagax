@@ -35,9 +35,9 @@ function host(people: Record<string, { servers: Record<string, PersonalMcpServer
   };
 }
 
-async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check) {
+async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check, onComputer?: boolean, extra: Record<string, unknown> = { egressProxy: {} }) {
   const integrations: { custom?: Record<string, any> } = {};
-  const result = await createMountPersonalMcp(() => host(people, refusal))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal });
+  const result = await createMountPersonalMcp(() => ({ ...host(people, refusal), ...extra }))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal, ...(onComputer !== undefined ? { onComputer } : {}) });
   return { custom: integrations.custom ?? {}, withheld: (result?.githubWithheld ?? []) as string[], leftOut: (result?.leftOut ?? []) as Array<{ name: string; reason: string }> };
 }
 
@@ -300,5 +300,69 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
     expect((await mount(both, "a", refusal)).custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
     expect((await mount(both, "b", refusal)).custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
     expect(asked.map(([url]) => url)).toEqual(["https://docs.example.com/mcp", "https://docs.example.com/mcp"]);
+  });
+});
+
+// The other private path of the same mount: a port on the person's own computer.
+// Their desktop tunnel answers it, and only a turn whose network leaves from
+// that computer has a tunnel (its Workspace fixed there; an Auto turn has no
+// proxy). Example addresses only.
+const LOCAL_URL = "http://127.0.0.1:3000/mcp";
+const PERSON_LOCAL_URL = "http://person-local.sagax.invalid.:3000/mcp";
+/** the address check's answer for a port on their computer, while it is connected */
+const onTheirComputer: Check = async () => ({ route: "computer", refused: false, reason: null });
+
+describe("a personal server on the person's own computer mounts only on their computer", () => {
+  const people = { a: { servers: { lab: remote(LOCAL_URL) } } };
+
+  it("a turn working on that computer gets it, under the name their tunnel answers", async () => {
+    const { custom, leftOut } = await mount(people, "a", onTheirComputer, true);
+    expect(custom.lab).toMatchObject({ type: "http", url: PERSON_LOCAL_URL });
+    expect(leftOut).toEqual([]);
+  });
+
+  // The list reads ready while their computer is connected, so a turn that
+  // leaves the server out says why, in the one list of the turn's MCP section.
+  it("a turn not working on that computer gets nothing, and names the server it left out", async () => {
+    const { custom, leftOut } = await mount(people, "a", onTheirComputer, false);
+    expect(custom.lab).toBeUndefined();
+    expect(leftOut).toEqual([{ name: "lab", reason: "computer_only" }]);
+  });
+
+  // A turn on their computer has a way out only through this server's egress
+  // proxy (turnNetworkProxy gives none without one): no proxy, no mount.
+  it("a turn on that computer gets nothing either when this server has no egress proxy", async () => {
+    const { custom, leftOut } = await mount(people, "a", onTheirComputer, true, {});
+    expect(custom.lab).toBeUndefined();
+    expect(leftOut).toEqual([{ name: "lab", reason: "computer_only" }]);
+  });
+
+  // Their computer away is the address check's own reason (`computer_off`,
+  // read by their rows too), said once in the same list.
+  it("a computer that is away is the address check's answer, said with its reason", async () => {
+    const asked: string[] = [];
+    const refusal: Check = async (url) => { asked.push(url); return { route: "computer", refused: true, reason: "computer_off" }; };
+    const { custom, leftOut } = await mount(people, "a", refusal, false);
+    expect(custom.lab).toBeUndefined();
+    expect(asked).toEqual([LOCAL_URL]);
+    expect(leftOut).toEqual([{ name: "lab", reason: "computer_off" }]);
+  });
+
+  it("asks no place at all for an address the host can dial itself", async () => {
+    const both = { a: { servers: { docs: remote("https://docs.example.com/mcp") } } };
+    const { custom, leftOut } = await mount(both, "a", async () => false, false);
+    expect(custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(leftOut).toEqual([]);
+  });
+
+  // The engine would bypass a proxy for 127.0.0.1 and dial its own machine, so
+  // the name is swapped only for that route: every other address is handed over
+  // exactly as the person wrote it, and a lab (whose answer is always the
+  // host's route) dials even a loopback one as written.
+  it("keeps every other address as saved", async () => {
+    const people = { a: { servers: { docs: remote("https://docs.example.com/mcp"), lab: remote(LOCAL_URL) } } };
+    const { custom } = await mount(people, "a", async () => false, true);
+    expect(custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(custom.lab).toMatchObject({ url: LOCAL_URL });
   });
 });

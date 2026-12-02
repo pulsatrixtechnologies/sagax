@@ -36,7 +36,7 @@ const bobDesktop = randomUUID();
 const registration = (id: string) => ({ id, name: "desk", platform: "linux" as const, attachmentsDir: "/tmp/x", capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false } });
 
 beforeAll(async () => {
-  upstream = createServer((req, res) => res.writeHead(200, PLAIN_TEXT).end(`intranet says hi to ${req.url}`));
+  upstream = createServer((req, res) => res.writeHead(200, PLAIN_TEXT).end(req.url === "/whoami" ? `asked as ${req.headers.host}` : `intranet says hi to ${req.url}`));
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   upstreamPort = (upstream.address() as AddressInfo).port;
   server = createServer((_req, res) => res.writeHead(404).end());
@@ -112,7 +112,7 @@ describe("the tunnel", () => {
 
 describe("the egress proxy", () => {
   let live = true;
-  let network: "all" | "lan" = "all";
+  let network: "all" | "lan" | "off" = "all";
   const opened: string[] = [];
   let adaProxy = "";
 
@@ -180,6 +180,34 @@ describe("the egress proxy", () => {
     // a LAN name still goes through the desktop
     expect((await viaProxy(adaProxy, "http://intranet.test/lan")).body).toBe("intranet says hi to /lan");
     network = "all";
+  });
+
+  // A personal MCP server on the person's own computer (server/people/personal-mcp-path.ts):
+  // `127.0.0.1` sits in the engine's NO_PROXY, so the mount hands it this name
+  // and their own desktop opens the port. Their network option does not decide
+  // it, because it is their machine and not their network, and the audit line
+  // carries the name rather than an address. Example port only.
+  it("opens a personal MCP port on their own computer, network option off included", async () => {
+    network = "off";
+    const before = opened.length;
+    const answer = await viaProxy(adaProxy, `http://person-local.sagax:${upstreamPort}/mcp`);
+    expect(answer).toEqual({ status: 200, body: "intranet says hi to /mcp" });
+    // the tunnel was asked for their loopback, not for a name it cannot know
+    expect(opened.slice(before)).toContain(`127.0.0.1:${upstreamPort}`);
+    expect(audit.at(-1)).toMatchObject({ person: ADA, host: "person-local.sagax", port: upstreamPort, via: "desktop", ok: true });
+    // and only that person's own computer is ever asked
+    const bobProxy = proxy.urlFor({ person: BOB, botId: "bot1", threadId: "t4", active: () => true, network: () => "off" });
+    expect((await viaProxy(bobProxy, `http://person-local.sagax:${upstreamPort}/mcp`)).status).toBe(502);
+    network = "all";
+  });
+
+  // Their server is asked under the loopback address it listens on: a local MCP
+  // server that checks its Host against DNS rebinding refuses any other name.
+  it("asks their own server under its loopback address, never the tunnel's name", async () => {
+    const answer = await viaProxy(adaProxy, `http://person-local.sagax:${upstreamPort}/whoami`);
+    expect(answer).toEqual({ status: 200, body: `asked as 127.0.0.1:${upstreamPort}` });
+    // any other destination keeps the Host it was asked under
+    expect((await viaProxy(adaProxy, "http://intranet.test/whoami")).body).toBe("asked as intranet.test");
   });
 
   it("closes when the session is no longer that person's", async () => {

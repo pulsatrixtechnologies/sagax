@@ -12,7 +12,7 @@ import { teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-rost
 import { ROUTINE_REPORT_CONTRACT } from "./routines/routine-report.ts";
 import { CW_FAMILIES, CW_REQUIRED_FIELDS, CW_VIEWS, CW_WIDGET_EXAMPLE, cwOrList } from "../shared/cw-widgets/schema.ts";
 import { OUTPUT_STYLE_RULE } from "../shared/output-style.ts";
-import type { PersonalMcpRefusalReason } from "./people/person-connections.ts";
+import type { PersonalMcpLeftOutReason } from "./people/person-connections.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
 export type PromptSection = PromptPart & { bytes: number };
@@ -291,10 +291,12 @@ export function cloudHomePrompt(sharedComputerTools: boolean): string {
 /** Why a person's own MCP server was left out of a turn by the address check
  * (server/index-leaves/mountPersonalMcp.ts), as the bot is told it: the same
  * reasons their own row words (`capabilities.reason.*`). */
-export const MCP_LEFT_OUT_WHY: Record<PersonalMcpRefusalReason, string> = {
-  private_address: "its address is private to the Sagax server's network, which a personal server may not use (it needs a public https address, or one on their own Tailscale network)",
+export const MCP_LEFT_OUT_WHY: Record<PersonalMcpLeftOutReason, string> = {
+  private_address: "its address is private to the Sagax server's network, which a personal server may not use (it needs a public https address, or one on their own Tailscale network or their own computer)",
   tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connect apps > Tailscale)",
   route_not_ready: "it is on their Tailscale network, and this Sagax server has no path into that network yet",
+  computer_off: "it runs on their own computer, which is not connected to Sagax right now (they start Sagax on that computer)",
+  computer_only: "it runs on their own computer, and this turn does not work on that computer; a conversation whose Workspace is their computer reaches it",
 };
 
 /** Names the user-added MCP servers a turn actually mounted, so the bot
@@ -304,7 +306,7 @@ export const MCP_LEFT_OUT_WHY: Record<PersonalMcpRefusalReason, string> = {
 export function customMcpPrompt(
   names: string[],
   off: ReadonlyArray<{ name: string; error: string }> = [],
-  leftOut: ReadonlyArray<{ name: string; reason: PersonalMcpRefusalReason }> = [],
+  leftOut: ReadonlyArray<{ name: string; reason: PersonalMcpLeftOutReason }> = [],
 ): string {
   // Sagax's built-in plugins (REA) are said as Sagax's own, not the user's
   const builtin = BUILTIN_PLUGINS.filter((plugin) => names.includes(plugin.mcpName));

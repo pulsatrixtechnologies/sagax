@@ -3834,7 +3834,7 @@
   "myConnections.servers.runsInEnvironment": "{command} dans ton environnement serveur",
   "myConnections.servers.signIn": "Se connecter",
   "myConnections.servers.signOut": "Se déconnecter",
-  "myConnections.servers.subtitle": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
+  "myConnections.servers.subtitle": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale ou ton propre ordinateur) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
   "myConnections.servers.edit": "Modifier",
   "myConnections.servers.startFailed": "Impossible de démarrer ({status})",
   "myConnections.state.connected": "connecté",
@@ -16660,6 +16660,10 @@
   "myConnections.servers.onTailnet": "sur ton réseau Tailscale",
   "capabilities.reason.tailnetOff": "Son adresse est sur ton réseau Tailscale, qui n'est pas connecté : tes bots n'y accèdent que par ton propre nœud.",
   "capabilities.reason.routeNotReady": "Son adresse est sur ton réseau Tailscale et ce serveur n'a pas encore de chemin vers elle : elle reste enregistrée et hors de tes tours.",
-  "capabilities.reason.httpsRequired": "Un serveur MCP personnel utilise https://, ou http:// sur ton propre réseau Tailscale.",
-  "capabilities.reason.unresolved": "Ce serveur ne trouve pas cette adresse : vérifie son nom."
+  "capabilities.reason.httpsRequired": "Un serveur MCP personnel utilise https://, ou http:// sur ton propre ordinateur ou ton propre réseau Tailscale.",
+  "capabilities.reason.unresolved": "Ce serveur ne trouve pas cette adresse : vérifie son nom.",
+  "myConnections.servers.onOwnComputer": "sur ton propre ordinateur",
+  "capabilities.reason.computerOff": "Son adresse est sur ton propre ordinateur, qui n'est pas connecté à ce serveur : tes bots n'y accèdent que par Sagax ouvert sur cet ordinateur.",
+  "capabilities.reason.httpsOnComputer": "Un serveur sur ton propre ordinateur se joint en http:// : https:// ne peut pas y fonctionner.",
+  "capabilities.reason.oauthOnComputer": "Un serveur sur ton propre ordinateur se connecte avec un jeton ou sans connexion : ce serveur ne peut pas ouvrir sa page de connexion."
 }

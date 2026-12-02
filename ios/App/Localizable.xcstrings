@@ -8404,24 +8404,68 @@
         }
       }
     },
-    "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server.": {
+    "A remote server (an https address, or http on your own Tailscale network or your own computer) or a command that runs in your server environment, never on the Sagax server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server."
+            "value": "A remote server (an https address, or http on your own Tailscale network or your own computer) or a command that runs in your server environment, never on the Sagax server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
+            "value": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale ou ton propre ordinateur) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um servidor remoto (um endereço https) ou um comando que roda no seu ambiente de servidor, nunca no servidor do Sagax."
+            "value": "Um servidor remoto (um endereço https, ou http na sua própria rede Tailscale ou no seu próprio computador) ou um comando que roda no seu ambiente de servidor, nunca no servidor do Sagax."
+          }
+        }
+      }
+    },
+    "on your own computer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on your own computer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sur ton propre ordinateur"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no seu próprio computador"
+          }
+        }
+      }
+    },
+    "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son adresse est sur ton propre ordinateur, qui n'est pas connecté à ce serveur : tes bots n'y accèdent que par Sagax ouvert sur cet ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço dele está no seu próprio computador, que não está conectado a este servidor: seus bots só chegam a ele pelo Sagax aberto nesse computador."
           }
         }
       }

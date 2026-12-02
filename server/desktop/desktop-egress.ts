@@ -21,6 +21,7 @@ import { Duplex } from "node:stream";
 
 import type { BotWorkplaceNetwork } from "../../shared/bot-workplace.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { isPersonLocalMcpHost } from "../people/personal-mcp-path.ts";
 
 // ── a minimal server side of RFC 6455 (binary messages only) ─────────────
 
@@ -407,6 +408,14 @@ export async function startEgressProxy(deps: {
   };
 
   const route = async (grant: EgressGrant, host: string, port: number): Promise<{ stream: Duplex; via: "desktop" | "direct" }> => {
+    // A personal MCP server on the person's own computer arrives here as
+    // `person-local.sagax` (server/people/personal-mcp-path.ts), because an
+    // engine dialling `127.0.0.1` would dial its own machine. Their computer
+    // opens that port. This is their machine and not their network, so it goes
+    // through whatever their network option says; the tunnel is theirs, so no
+    // other person's computer is ever asked. The audit line carries the name,
+    // never an address.
+    if (isPersonLocalMcpHost(host)) return { stream: await deps.tunnels.open(grant.person, "127.0.0.1", port), via: "desktop" };
     const way = egressRoute(host, grant.network());
     if (way === "direct") return { stream: await direct(host, port), via: "direct" };
     try {
@@ -434,6 +443,11 @@ export async function startEgressProxy(deps: {
     delete headers["proxy-authorization"];
     delete headers["proxy-connection"];
     headers.connection = "close";
+    // A port on the person's own computer arrives under the tunnel's name, and
+    // their desktop opens it on loopback: their server is asked under the
+    // address it listens on, because a local server that checks its Host (a
+    // guard against DNS rebinding) knows loopback, never that name.
+    if (isPersonLocalMcpHost(dest.host)) headers.host = `127.0.0.1:${dest.port}`;
     void route(grant, dest.host, dest.port).then(({ stream, via }) => {
       deps.audit({ person: grant.person, botId: grant.botId, threadId: grant.threadId, host: dest.host, port: dest.port, via, ok: true });
       const upstream = httpRequest({

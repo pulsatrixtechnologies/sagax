@@ -101,6 +101,29 @@ describe("turn plugin preparation", () => {
     expect(host.mountPluginMcp).toHaveBeenCalled();
   });
 
+  // A personal MCP server on the person's own computer is reached through the
+  // egress proxy their computer answers, and only a turn whose Workspace is fixed
+  // there gets that proxy: an Auto turn may leave that computer mid-turn and gets
+  // none (start-turn-dispatch.ts), so it must not mount such a server either.
+  it.each([
+    ["fixed on their computer", { target: "user-desktop" }, undefined, true],
+    ["Auto, starting on their computer", { target: "user-desktop" }, { auto: true }, false],
+    ["in their server environment", { target: "user-sandbox" }, undefined, false],
+  ])("a turn %s says whether its network leaves from their computer", async (_label, place, auto, onComputer) => {
+    const seen: Array<boolean | undefined> = [];
+    const host = workspaceHost(async () => {});
+    host.mountPersonalMcp = vi.fn(async (_integrations: unknown, input: { onComputer?: boolean }) => {
+      seen.push(input.onComputer);
+      return {};
+    });
+    host.mountPluginMcp = vi.fn(async () => ({}));
+    const state = workspaceState();
+    Object.assign(state, { turnPlace: { principal: "person", ...place }, ...(auto ? { turnAuto: auto } : {}) });
+    Object.assign(state.instance.adapter.capabilities, { customMcp: true });
+    await createComputerWorkspaceStartTurn(host)(state);
+    expect(seen).toEqual([onComputer]);
+  });
+
   // The person's own servers the address check left out reach the turn's MCP
   // section as one list, each with its reason (customMcpPrompt words it).
   it("carries the servers the address check left out, with their reasons, to the prompt", async () => {

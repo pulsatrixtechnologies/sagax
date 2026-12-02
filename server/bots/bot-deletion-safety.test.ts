@@ -6,7 +6,7 @@
 // compared without regard to case (one folder for both on macOS and Windows),
 // a file over its cap is left alone, and every helper that deletes by a bot or
 // conversation id refuses one that could name a parent.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -18,7 +18,7 @@ import * as mdb from "../messages/message-db.ts";
 import { Store, type BotRecord } from "../store.ts";
 import { UnsafeIdPathError } from "../store-id.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
-import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
+import { clearPendingBotDeletion, eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
 import { botFolder, BOTS_DIR, removeBotFolder } from "./bot-folder.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
@@ -46,6 +46,52 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
   afterEach(() => {
     warn.mockRestore();
     rmSync(outside, { recursive: true, force: true });
+  });
+
+  it.each(["unreadable", "oversized"])("preserves a %s pending journal before a new deletion", (kind) => {
+    const file = join(DATA_DIR, "bot-deletions.json");
+    const original = kind === "oversized" ? "[]".padEnd(PENDING_FILE_CAP + 1) : '[{"botId":"interrupted"';
+    writeFileSync(file, original);
+    notePendingBotDeletion("next", ["next-thread"]);
+    const copies = readdirSync(DATA_DIR).filter((name) => name.endsWith(".unusable"));
+    expect(copies).toHaveLength(1);
+    expect(readFileSync(join(DATA_DIR, copies[0]!), "utf8")).toBe(original);
+    expect(fileLines(warn)).toEqual([expect.stringContaining(copies[0]!)]);
+    expect(pendingBotDeletions()).toEqual([{ botId: "next", threadIds: ["next-thread"] }]);
+    clearPendingBotDeletion("next");
+    expect(existsSync(file)).toBe(false);
+    expect(existsSync(join(DATA_DIR, copies[0]!))).toBe(true);
+  });
+
+  it("preserves an oversized legacy journal when clearing a completed mark", () => {
+    const file = join(DATA_DIR, "bot-deletions.json");
+    const original = JSON.stringify([{ botId: "completed", threadIds: ["thread"] }]).padEnd(PENDING_FILE_CAP + 1);
+    writeFileSync(file, original);
+    clearPendingBotDeletion("completed");
+    expect(existsSync(file)).toBe(false);
+    const copy = readdirSync(DATA_DIR).find((name) => name.endsWith(".unusable"));
+    expect(readFileSync(join(DATA_DIR, copy!), "utf8")).toBe(original);
+    expect(pendingBotDeletions()).toEqual([]);
+  });
+
+  it("resumes a mark beyond the JSON cap and clears only the intended bot", async () => {
+    const ids = Array.from({ length: 100_000 }, (_, i) => "conversation-0123456789abcdef0123456789abcdef-" + i);
+    notePendingBotDeletion("waiting", ["keep"]);
+    notePendingBotDeletion("large", ids);
+    expect(readFileSync(join(DATA_DIR, "bot-deletions.json")).length).toBeLessThanOrEqual(PENDING_FILE_CAP);
+    expect(pendingBotDeletions().find((entry) => entry.botId === "large")?.threadIds).toEqual(ids);
+    notePendingBotDeletion("next", ["next-thread"]);
+    clearPendingBotDeletion("large");
+    expect(pendingBotDeletions()).toEqual([{ botId: "waiting", threadIds: ["keep"] }, { botId: "next", threadIds: ["next-thread"] }]);
+    notePendingBotDeletion("large", ids);
+    const erased: string[] = [];
+    const completed = vi.fn();
+    expect(await resumeBotDeletions(() => ["waiting", "next"], () => [ids[0]!], (batch) => {
+      for (const id of batch) erased.push(id);
+    }, completed)).toBe(1);
+    expect(erased).toEqual(ids.slice(1));
+    expect(completed.mock.calls).toEqual([["large"]]);
+    expect(pendingBotDeletions()).toEqual([]);
   });
 
   it("acts on no entry with an id of the wrong shape, nor for a bot, room or conversation that is there", async () => {

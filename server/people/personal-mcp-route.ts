@@ -44,6 +44,10 @@ interface TailnetMount {
   url: string;
   /** The last call that went through: a mount nobody uses is dropped. */
   lastSeen: number;
+  /** Its address was named by one of their answers, not saved by the person: it
+   * stands beside the path an engine holds for that server's name, never in
+   * place of it (`tokenFor` leaves these alone). */
+  advertised?: boolean;
 }
 
 /** A mount nobody has called in a day: the engine that held it is long gone,
@@ -126,11 +130,18 @@ function sweep(now: number): void {
  * an engine that stays warm between turns keeps the address it already has. */
 function tokenFor(input: { principalId: string; server: string; url: string }, now: number): string {
   for (const [token, mount] of mounts) {
-    if (mount.principalId === input.principalId && mount.server === input.server) {
-      if (mount.url !== input.url) mounts.delete(token);
-      else { mount.lastSeen = now; return token; }
-    }
+    // A path issued for an address one of their answers named stands beside
+    // this one: it never takes the place of the path an engine holds for a
+    // server name, and it is never replaced by it.
+    if (mount.advertised || mount.principalId !== input.principalId || mount.server !== input.server) continue;
+    if (mount.url !== input.url) mounts.delete(token);
+    else { mount.lastSeen = now; return token; }
   }
+  return issueMount(input, now);
+}
+
+/** A path of this route for one address, and the token that names it. */
+function issueMount(input: { principalId: string; server: string; url: string; advertised?: boolean }, now: number): string {
   const token = randomBytes(16).toString("hex");
   mounts.set(token, { ...input, lastSeen: now });
   return token;
@@ -235,13 +246,21 @@ function onTheirNetwork(url: URL): boolean {
 }
 
 /** What an answer advertises (the `endpoint` event of a streamed answer, a
- * `Location`), read against the address they saved, as a path of this mount.
- * A client of a mounted server resolves what it reads against the loopback
- * origin it was handed: a bare path there loses this mount's token and answers
- * 404, and their own address leaves the route, where nothing can dial it. An
- * address off their network is left as it was, because the engine can dial that
- * one itself. */
-function advertisedPath(value: string, target: URL): string | null {
+ * `Location`), read against the address they saved, as the path of the mount
+ * that can answer it. A client of a mounted server resolves what it reads
+ * against the loopback origin it was handed: a bare path there loses a token and
+ * answers 404, and their own address leaves the route, where nothing can dial
+ * it.
+ *
+ * The token is the one that stands for the address being advertised. Their
+ * answer naming this mount's own address gives this mount's token; naming
+ * another machine of their network, or this same name on another port, gets a
+ * path of its own for that address, because one token stands for one address and
+ * this mount would otherwise dial the address it was issued for and answer from
+ * the wrong machine. An address off their network gives null: the engine can dial
+ * that one itself, and the answer keeps its own words. */
+function advertisedPath(value: string, mount: TailnetMount, token: string): string | null {
+  const target = new URL(mount.url);
   let next: URL;
   try {
     next = new URL(value, `${target.protocol}//${authority(target)}/`);
@@ -249,9 +268,11 @@ function advertisedPath(value: string, target: URL): string | null {
     return null;
   }
   if (next.protocol !== "http:" && next.protocol !== "https:") return null;
-  if (next.host !== target.host && !onTheirNetwork(next)) return null;
   // the path their server named, query included: the token goes in front of it
-  return `${next.pathname}${next.search}`;
+  const path = `${next.pathname}${next.search}`;
+  if (next.host === target.host) return mountPathFor(path, token);
+  if (!onTheirNetwork(next)) return null;
+  return mountPathFor(path, issueMount({ principalId: mount.principalId, server: mount.server, url: next.href, advertised: true }, Date.now()));
 }
 
 /** The path of this mount standing for an advertised path, with its token in
@@ -455,10 +476,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   const target = new URL(mount.url);
-  const asMountPath = (value: string): string | null => {
-    const advertised = advertisedPath(value, target);
-    return advertised === null ? null : mountPathFor(advertised, token);
-  };
+  const asMountPath = (value: string): string | null => advertisedPath(value, mount, token);
   const upstream = httpRequest(
     {
       // The request is spoken on the pipe we opened, not on a socket Node would
@@ -481,8 +499,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         if (value === undefined || DROP_RESPONSE.has(name.toLowerCase())) continue;
         headers[name] = Array.isArray(value) ? value.map(String) : String(value);
       }
-      // A redirect to their own address, or to another path of it, is said again
-      // as this mount: their address is nothing the engine can dial.
+      // A redirect to an address of their network is said again as a path of
+      // this route: their address is nothing the engine can dial. Their own
+      // address stays on this mount; another machine of theirs gets a path of
+      // its own, which is dialled where it lives.
       const location = headers.location;
       if (host && location !== undefined) {
         const said = (value: string): string => {

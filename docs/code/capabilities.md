@@ -783,31 +783,51 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   only the mounted url points at that loopback path, so their address never
   travels in an url an engine holds, and one mount's path answers for that
   person and that server alone. What their answer advertises is said again as a
-  path of this mount, in both places it appears: the `endpoint` event of a
+  path of this route, in both places it appears: the `endpoint` event of a
   streamed answer (resolved by the client against the loopback origin, so a bare
   path there loses the token and answers 404, while their own address would
-  leave the route) and a `Location` naming their address, so the posts that
-  follow a Streamable HTTP server or an SSE one keep the token and reach the
-  path their server named. The sign-in of one of their servers (metadata,
+  leave the route) and a `Location`. The token written in front is the one that
+  stands for the address being advertised: an answer naming this mount's own
+  address keeps this mount, and one naming another machine of their network, or
+  this same name on another port, gets a path of its own for that address (an
+  `advertised` mount, which never takes the place of the path an engine holds
+  for a server name), because one token stands for one address and the call that
+  follows would otherwise be dialled on the wrong machine of their network. An
+  address off their network is left exactly as it arrived, because the engine
+  can dial that one itself. So the posts that follow a Streamable HTTP server or
+  an SSE one keep a token and reach the path their server named, at the address
+  their server named. The sign-in of one of their servers (metadata,
   authorization server, token endpoint) is fetched from this host as well, so it
   takes the same path (`tailnetAwareFetch`, given to their own OAuth manager,
   `server/index-leaves/personOAuth.ts`). And their network is sighted when their
   answer comes back, not when the local pipe opens: their proxy takes a
   connection even while their node or their MCP server is gone, and such a
-  failure must not renew "connected" for another day. Without the path the
-  address is saved and stays out of the turns, never mounted onto an address
-  nobody can reach. The check answers with its reason, and the row words that
-  reason: `private_address` (an address private to this server), `tailnet_off`
-  (their own network is not connected), `route_not_ready` (their network is up
-  and this launch has no path into it yet). The three are three different things
-  for the person to fix, so a tailnet address is never labelled a private
-  address. The add and edit forms word a refusal from its `code` with the same
-  `capabilities.reason.*` keys (plus `https_required` and `unresolved`), the
-  server's sentence only as a fallback (`personalServerError`). A server the
-  check leaves out of a turn is named once in that turn's MCP section, with its
-  reason (`mountPersonalMcp` returns `leftOut`, `customMcpPrompt` words it), on
-  the direct and the room turn alike. Checked at add and, cached per person with
-  its reason
+  failure must not renew "connected" for another day. What their answer
+  advertises is said again as a path of this mount, in both places it appears:
+  the `endpoint` event of a streamed answer (resolved by the client against the
+  loopback origin, so a bare path there loses the token and answers 404, while
+  their own address would leave the route) and a `Location` naming their
+  address, so the posts that follow a Streamable HTTP server or an SSE one keep
+  the token and reach the path their server named. The sign-in of one of their
+  servers (metadata, authorization server, token endpoint) is fetched from this
+  host as well, so it takes the same path (`tailnetAwareFetch`, given to their
+  own OAuth manager, `server/index-leaves/personOAuth.ts`). And their network is
+  sighted when their answer comes back, not when the local pipe opens: their
+  proxy takes a connection even while their node or their MCP server is gone,
+  and such a failure must not renew "connected" for another day. Without the
+  path the address is saved and stays out of the turns, never mounted onto an
+  address nobody can reach. The check answers with its reason, and the row words
+  that reason: `private_address` (an address private to this server),
+  `tailnet_off` (their own network is not connected), `route_not_ready` (their
+  network is up and this launch has no path into it yet). The three are three
+  different things for the person to fix, so a tailnet address is never labelled
+  a private address. The add and edit forms word a refusal from its `code` with
+  the same `capabilities.reason.*` keys (plus `https_required` and
+  `unresolved`), the server's sentence only as a fallback
+  (`personalServerError`). A server the check leaves out of a turn is named once
+  in that turn's MCP section, with its reason (`mountPersonalMcp` returns
+  `leftOut`, `customMcpPrompt` words it), on the direct and the room turn alike.
+  Checked at add and, cached per person with its reason
   (`personalHostCheckKey`, so the capabilities list reads the same answer), at
   mount. A cached answer for an address of their network dies the minute that
   path arrives: the person's node was up the whole time, and the mount would

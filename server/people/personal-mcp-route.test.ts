@@ -34,15 +34,16 @@ interface FakeProxy {
 }
 
 /** How the fake answers, once it has read the request: a plain body, a stream it
- * keeps open, an SSE stream naming its message path, a redirect (with the
- * address it names), or nothing at all, like a proxy that takes the connection
- * while the server behind it is gone. */
+ * keeps open, an SSE stream naming its message path (`sseData`: a path of its
+ * own, or a whole address of their network), a redirect (with the address it
+ * names), or nothing at all, like a proxy that takes the connection while the
+ * server behind it is gone. */
 type Answer = "plain" | "streaming" | "sse" | "redirect" | "dead";
 
 /** A socket that answers like the userspace proxy inside a person's sandbox: it
  * takes an absolute-form request, or a `CONNECT` and then the request that
  * travels inside the tunnel. */
-function fakeProxy(answer: Answer = "plain", location = "/moved/mcp"): Promise<FakeProxy> {
+function fakeProxy(answer: Answer = "plain", location = "/moved/mcp", sseData = MESSAGES): Promise<FakeProxy> {
   const proxy: FakeProxy = { port: 0, calls: [], lastWriteAt: 0, close: async () => {} };
   const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
@@ -84,7 +85,7 @@ function fakeProxy(answer: Answer = "plain", location = "/moved/mcp"): Promise<F
       proxy.calls.push({ asked, connect, line: request.line, headers: request.headers, body: request.body });
       // an SSE server names, inside the stream, the path its posts come to
       if (answer === "sse" && /accept:[^\n]*text\/event-stream/i.test(request.headers)) {
-        const event = `event: endpoint\r\ndata: ${MESSAGES}\r\n\r\n`;
+        const event = `event: endpoint\r\ndata: ${sseData}\r\n\r\n`;
         proxy.lastWriteAt = Date.now();
         socket.write("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n");
         socket.write(`${Buffer.byteLength(event).toString(16)}\r\n${event}\r\n`);
@@ -324,6 +325,83 @@ describe("the tailnet route", () => {
     expect(answer2.headers.get("location")).toBe("https://public.example/mcp");
     await answer2.body?.cancel();
     await off.close();
+  });
+
+  // A redirect may name another machine of their network, or this same name on
+  // another port. One path of this route stands for one address, so it cannot
+  // carry a second one: the address their answer named gets its own path, and
+  // the follow-up is dialled where that address lives. The mount the engine
+  // holds keeps answering for the address that was saved.
+  it("dials a redirect toward another address of their network there", async () => {
+    for (const advertised of [
+      "http://printer.example.ts.net:9100/mcp",
+      // the same name, another port: the port their answer left out is not the
+      // one this mount was issued for
+      "http://workstation.example.ts.net:9200/mcp",
+    ]) {
+      const proxy = await fakeProxy("redirect", advertised);
+      const dialed: string[] = [];
+      attachTailnetRoute({ dial: connectTo(proxy, dialed) });
+      const url = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+      const answer = await fetch(url, { method: "POST", body: "{}", redirect: "manual" });
+      expect(answer.status).toBe(302);
+      const location = new URL(answer.headers.get("location") as string);
+      await answer.body?.cancel();
+      // the loopback origin the client was handed, and a token of its own
+      expect(location.host).toBe(url.host);
+      const token = location.pathname.split("/")[1] ?? "";
+      expect(token, advertised).toMatch(/^[0-9a-f]{32}$/);
+      expect(token).not.toBe(url.pathname.slice(1));
+      // the path their server named, with its query
+      expect(`${location.pathname.slice(token.length + 1)}${location.search}`).toBe("/mcp");
+      const followed = await fetch(`http://${location.host}${location.pathname}${location.search}`, { redirect: "manual" });
+      expect(followed.status).toBe(302);
+      await followed.body?.cancel();
+      // dialled at the address their answer named, and their server was told so
+      expect(dialed.at(-1), advertised).toBe(`pr_ada ${advertised}`);
+      expect(proxy.calls.at(-1)?.line).toBe(`GET ${advertised} HTTP/1.1`);
+      expect(proxy.calls.at(-1)?.headers.toLowerCase()).toContain(`host: ${new URL(advertised).host}`);
+      // and the mount the engine holds still answers for the saved address
+      const again = await fetch(url, { method: "POST", body: "{}", redirect: "manual" });
+      expect(again.status).toBe(302);
+      await again.body?.cancel();
+      expect(dialed.at(-1)).toBe(`pr_ada ${ADA}`);
+      expect(proxy.calls.at(-1)?.line).toBe(`POST ${ADA} HTTP/1.1`);
+      await proxy.close();
+    }
+  });
+
+  // A gateway of theirs may name a machine of their network for the posts that
+  // follow the stream: the posts go to the address the stream named, through
+  // their node, and not to the one the stream opened on.
+  it("dials an SSE server's posts at the address its stream named", async () => {
+    const BACKEND = "http://printer.example.ts.net:9100/messages?sessionId=s-9";
+    const proxy = await fakeProxy("sse", "/moved/mcp", BACKEND);
+    const dialed: string[] = [];
+    attachTailnetRoute({ dial: connectTo(proxy, dialed) });
+    const url = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+    const stream = await fetch(url, { headers: { accept: "text/event-stream" } });
+    const reader = stream.body?.getReader();
+    let seen = "";
+    for (let part = 0; part < 4 && !seen.includes("sessionId=s-9"); part++) {
+      const next = await reader?.read();
+      if (next?.done) break;
+      seen += new TextDecoder().decode(next?.value);
+    }
+    // a path of this route, with its own token: the client needs nothing it was
+    // not already given, and no address of theirs travels to it
+    const said = /data: (\/\S*)/.exec(seen)?.[1] ?? "";
+    expect(said).toMatch(/^\/[0-9a-f]{32}\/messages\?sessionId=s-9$/);
+    expect(said.startsWith(`/${url.pathname.slice(1)}`)).toBe(false);
+    expect(seen).not.toContain("printer.example.ts.net");
+    await reader?.cancel();
+
+    const posted = await fetch(`http://${url.host}${said}`, { method: "POST", body: "{}" });
+    expect(posted.status).toBe(200);
+    expect(dialed.at(-1)).toBe(`pr_ada ${BACKEND}`);
+    expect(proxy.calls.at(-1)?.line).toBe(`POST ${BACKEND} HTTP/1.1`);
+    expect(proxy.calls.at(-1)?.headers.toLowerCase()).toContain("host: printer.example.ts.net:9100");
+    await proxy.close();
   });
 
   // Their network is seen when their answer comes back, not when the pipe opens:

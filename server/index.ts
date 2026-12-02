@@ -18437,12 +18437,16 @@ function captureRoomTurnFor(threadId: string, botId: string, turnId: string): Ca
   }
   const read = lines.slice(-ROOM_CAPTURE_LINES);
   if (!read.some((line) => line.by !== "peer")) return null;
+  // When the turn was said, from its own row: a capture that runs late keeps a
+  // relative day anchored to that day instead of the day it runs.
+  const saidAt = path[replyAt]!.at;
   return {
     person: read.filter((line) => line.by === "person").map((line) => line.text).join("\n"),
     bot: path[replyAt]!.text ?? "",
     // another person's words in the batch keep About me out of it
     owner: !read.some((line) => line.by === "other"),
     turnId,
+    at: saidAt,
     room: read,
   };
 }

@@ -11,11 +11,15 @@ function captureTurnFor(threadId: string, turnId: string) {
   if (replyAt < 0) return null;
   const asked = path.slice(0, replyAt).findLast((message) => message.role === "user" && message.kind === "text");
   if (!asked || asked.peerAsk) return null;
+  // When the turn was said, from its own row: a capture that runs late keeps a
+  // relative day anchored to that day instead of the day it runs.
+  const at = path[replyAt]!.at;
   return {
     person: host.extractTurnImages(asked.text ?? "").text,
     bot: path[replyAt]!.text ?? "",
     owner: !asked.sender,
-    turnId
+    turnId,
+    at
   };
 
 }

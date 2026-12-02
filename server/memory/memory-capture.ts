@@ -77,6 +77,10 @@ export interface CaptureTurn {
    * saved as these ids, never as text, and read back from the transcript at
    * the next start (memory-upkeep.ts). */
   turnId?: string;
+  /** When that finished turn was said (epoch ms, from the transcript row).
+   * A capture that runs late anchors a relative day to this day, not to the
+   * day it happens to run. Absent for a turn built without the transcript. */
+  at?: number;
   /** Set for a room turn: what the bot read since it last spoke there,
    * oldest first. The prompt shows these lines instead of `person`. */
   room?: RoomLine[];
@@ -242,18 +246,29 @@ const SENTENCE_END = /[.!?\n\u3002\uff01\uff1f\u061f]/u;
 const QUESTION = /[?\uff1f\u061f]/u;
 const HYPOTHETICAL = /\b(?:suppose|supposing|imagine|pretend|hypothetical(?:ly)?|let'?s say|let us say|what if)\b/i;
 
-/** Whether `evidence` sits in `said` as a statement: not inside a question, not in a "suppose…" sentence. */
-function statedIn(said: string, evidence: string): boolean {
-  const text = foldForMatch(said);
-  const quote = foldForMatch(evidence).replace(/[\s.!]+$/, "");
-  const at = quote.length >= 3 ? text.indexOf(quote) : -1;
-  if (at < 0 || QUESTION.test(quote)) return false;
+/** Whether the words at `at` sit in a statement: a sentence that is neither a
+ * question nor a "suppose…" example. */
+function statedSentence(text: string, at: number, quote: string): boolean {
   let start = at;
   while (start > 0 && !SENTENCE_END.test(text[start - 1]!)) start -= 1;
   const rest = text.slice(at + quote.length);
   const stop = rest.search(SENTENCE_END);
   const sentence = text.slice(start, at + quote.length + (stop < 0 ? rest.length : stop + 1));
   return !QUESTION.test(sentence.slice(-1)) && !HYPOTHETICAL.test(sentence);
+}
+
+/** Whether `evidence` sits in `said` as a statement: not inside a question, not in a "suppose…" sentence.
+ * Every occurrence is read, so words first asked about and then stated later
+ * still count: only a quote that never appears as a statement is dropped. */
+function statedIn(said: string, evidence: string): boolean {
+  if (QUESTION.test(evidence)) return false;
+  const text = foldForMatch(said);
+  const quote = foldForMatch(evidence).replace(/[\s.!]+$/, "");
+  if (quote.length < 3) return false;
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    if (statedSentence(text, at, quote)) return true;
+  }
+  return false;
 }
 
 /** A preference or fact is kept only when what was said to the bot states it

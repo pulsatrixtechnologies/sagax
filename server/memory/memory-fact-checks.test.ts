@@ -23,6 +23,20 @@ describe("capture fact checks (quoted preferences only)", () => {
     expect(checkCapturedFact(fact("The person likes jazz", "I like jazz"), turns("Suppose I like jazz?"), TODAY)).toBeNull();
   });
 
+  it("keeps a quoted number with its sign, and rejects a flipped one", () => {
+    expect(checkCapturedFact(fact("The person's balance is -10", "My balance is -10"), turns("My balance is -10."), TODAY)?.text)
+      .toBe("The person's balance is -10");
+    expect(checkCapturedFact(fact("The person's balance is 10", "My balance is -10"), turns("My balance is -10."), TODAY))
+      .toBeNull();
+  });
+
+  it("keeps a quote that is asked about first and stated afterwards", () => {
+    const said = turns("Suppose I like jazz? No, forget it. I like jazz, that is settled.");
+    expect(checkCapturedFact(fact("The person likes jazz", "I like jazz"), said, TODAY)?.text).toBe("The person likes jazz");
+    // the same words, only ever asked about, stay out
+    expect(checkCapturedFact(fact("The person likes jazz", "I like jazz"), turns("Suppose I like jazz?"), TODAY)).toBeNull();
+  });
+
   it("lets a decision through without evidence", () => {
     expect(checkCapturedFact({ text: "The launch moved to Friday", kind: "decision", aboutUser: false }, turns("ok"), TODAY))
       .toMatchObject({ text: "The launch moved to Friday" });
@@ -39,9 +53,24 @@ describe("capture fact checks (quoted preferences only)", () => {
     expect(anchorRelativeDates(text, Date.parse("2026-03-01T12:00:00"))).toBe(text);
     expect(anchorRelativeDates("Anna wrote /notes/today.md today", Date.parse("2026-03-01T12:00:00")))
       .toBe("Anna wrote /notes/today.md 2026-03-01");
+    // a segment may start with a digit: the path is still one location
+    const dated = "Anna keeps notes in /notes/2024/today.md";
+    expect(anchorRelativeDates(dated, Date.parse("2026-03-01T12:00:00"))).toBe(dated);
+    expect(anchorRelativeDates("Anna wrote /notes/2024/today.md today", Date.parse("2026-03-01T12:00:00")))
+      .toBe("Anna wrote /notes/2024/today.md 2026-03-01");
   });
 
   it("refuses relative dates without an anchor", () => {
     expect(anchorRelativeDates("Anna today")).toBeNull();
+  });
+
+  it("anchors a late capture to the day the turn was said", () => {
+    // said the night of the 24th, captured two days later
+    const late = [{ person: "I leave tomorrow", bot: "Noted.", at: Date.parse("2026-09-24T23:50:00") }];
+    expect(checkCapturedFact(fact("The person leaves tomorrow", "I leave tomorrow"), late, "2026-09-26")?.text)
+      .toBe("The person leaves 2026-09-25");
+    // a turn with no time still falls back to the capture day
+    expect(checkCapturedFact(fact("The person leaves tomorrow", "I leave tomorrow"), turns("I leave tomorrow"), "2026-09-26")?.text)
+      .toBe("The person leaves 2026-09-27");
   });
 });

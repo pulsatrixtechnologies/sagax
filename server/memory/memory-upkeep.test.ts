@@ -338,6 +338,20 @@ describe("the upkeep loop", () => {
     expect(memory()).not.toContain("17 sisters");
   });
 
+  it("anchors a relative day to the day of the turn when capture runs late", async () => {
+    ensureWorkspace(BOT.id);
+    answers.push(JSON.stringify([
+      { text: "The person leaves tomorrow", kind: "fact", evidence: "I leave tomorrow", confidence: 0.9 },
+    ]));
+    // said the night of the 24th, its batch only reaching the model on the 25th
+    await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [{ person: "I leave tomorrow", bot: "Noted.", at: Date.parse("2026-09-24T23:50:00") }] });
+    expect(memory()).toContain("The person leaves 2026-09-25");
+    expect(memory()).not.toContain("2026-09-26");
+    // flush here: the per-bot journal buffer would otherwise land in a later
+    // test's journal read
+    await flushMemoryJournal(BOT.id);
+  });
+
   it("writes nothing for a thread that turned confidential while the model answered (server/threads/confidential-threads.ts)", async () => {
     ensureWorkspace(BOT.id);
     let confidential = false;

@@ -152,6 +152,25 @@ interface FailureText {
 /** The failure shapes drivers actually hand the classifier. */
 type FailureInput = Error | CliExit | FailureText | null;
 
+/** The HTTP status a driver puts in front of a refusal ("upstream HTTP 502: ...",
+ * "503 Bad Gateway", "API Error: 504"). */
+const LEADING_STATUS = /\bHTTP[\s:]+(\d{3})\b|^\s*(\d{3})\b|\bAPI Error:?\s*(\d{3})\b/i;
+
+/** A gateway with nothing behind it (502), a queue that gave up waiting (503), a
+ * gateway whose answer came too late (504): the machine in front of a model server on
+ * the person's own network, which clears in the seconds a backoff waits. Asked again
+ * the same request usually goes through (2026-12-01, #5934). A 500 or a 429 is that
+ * server's own answer, and stays something a person reads. */
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
+
+/** Whether `err` is that gateway or queue wait, and nothing else. */
+export function isGatewayWait(err: FailureInput): boolean {
+  const text = messageOf(err);
+  const match = LEADING_STATUS.exec(text);
+  const status = Number(match?.[1] ?? match?.[2] ?? match?.[3]);
+  return GATEWAY_STATUSES.has(status);
+}
+
 const messageOf = (err: FailureInput): string => {
   if (!err) return "";
   if (err instanceof Error) return `${err.message}${err.cause ? ` ${String(err.cause)}` : ""}`;

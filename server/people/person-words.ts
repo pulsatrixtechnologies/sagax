@@ -14,6 +14,7 @@ import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
 import { outwardDetailIn, restartSentenceKey, RESUMING_STEP } from "../../shared/restart-words.ts";
 import { turnCauseIn, turnCauseSentenceKey } from "../../shared/turn-cause-words.ts";
+import { localModelFailureIn, localModelFailureSentenceKey } from "../../shared/local-model-failure-words.ts";
 import { parseWorkspaceLine, workspaceLineWords } from "../../shared/workspace-line.ts";
 import { connectorRefusalIn } from "../../shared/connector-refusal.ts";
 import { runStatusReason, type RunStatusNote } from "../../shared/person-attention.ts";
@@ -67,7 +68,8 @@ const RESTART_KEYS: Record<NonNullable<ReturnType<typeof restartSentenceKey>>["k
 const ASKED_BY = /^Asked by (.+)$/;
 
 /** `text`, a line the server stored in English, in the reader's language:
- * a restart line, the Workspace line, a teammate's ask, and the connector's
+ * a restart line, the Workspace line, a teammate's ask, a turn that failed on a
+ * model server on the person's own network, and the connector's
  * refusal of its sign-in (in any language, English too: its stored words
  * are too long to read whole, and the step to take must survive;
  * shared/connector-refusal.ts, the app's step detail reads it the same
@@ -86,6 +88,8 @@ export function serverLineIn(language: string | undefined, text: string): string
   if (asked) return `${asked[1]} ${say("chat.askLine.incoming")}`;
   const turnCause = turnCauseSentenceKey(words);
   if (turnCause) return turnCauseIn(turnCause, say);
+  const localModel = localModelFailureSentenceKey(words);
+  if (localModel) return localModelFailureIn(localModel, say);
   const known = restartSentenceKey(words);
   if (!known) return text;
   if (known.key === "restart.outward") return say(RESTART_KEYS[known.key], { detail: outwardDetailIn(known, say) });

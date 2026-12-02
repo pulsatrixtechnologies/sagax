@@ -16,6 +16,7 @@ import {
   TURN_STOPPED_ERROR,
   worksOnStoppedTurnCause,
 } from "../../shared/turn-cause-words";
+import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words";
 import { engineErrorMessage, localizedEngineCause, restartSentence } from "./engine-error-text";
 
 afterEach(() => setLocale("en"));
@@ -93,6 +94,33 @@ describe("M-20261129-059: turn stop and silent causes in the app's language", ()
     }
     expect(localizedEngineCause(worksOnStoppedTurnCause("off"))).toContain("Désactivé");
     expect(localizedEngineCause(EMERGENCY_ASK_DOWNGRADE_CAUSE)).toContain("Demander");
+  });
+});
+
+describe("a turn that failed on a model server on the person's own network", () => {
+  it("keeps the English card on the words the server wrote", () => {
+    setLocale("en");
+    expect(localizedEngineCause(LOCAL_MODEL_FAILURE_EN.down)).toBe(LOCAL_MODEL_FAILURE_EN.down);
+    const withReason = localModelFailureWords("key", "invalid api key");
+    expect(localizedEngineCause(withReason)).toBe(withReason);
+  });
+
+  it("says the same failure in French, and keeps the server's own reason", () => {
+    setLocale("fr");
+    const said = localizedEngineCause(LOCAL_MODEL_FAILURE_EN.down)!;
+    expect(said).not.toBe(LOCAL_MODEL_FAILURE_EN.down);
+    expect(said).not.toMatch(/[–—]/);
+    expect(said).toContain("Le modèle local ne répond pas");
+    expect(said).toContain("le serveur de modèles");
+    const withReason = localizedEngineCause(localModelFailureWords("key", "invalid api key"))!;
+    expect(withReason).toContain("clé d'API");
+    expect(withReason).toContain("invalid api key");
+  });
+
+  it("leaves the transport words to plain-error, which never invents a local server", () => {
+    setLocale("fr");
+    expect(localizedEngineCause("upstream HTTP 502: upstream unreachable")).toBeNull();
+    expect(localizedEngineCause("fetch failed")).toBeNull();
   });
 });
 

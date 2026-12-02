@@ -20134,7 +20134,13 @@
       "chat.turnCause.noReason": "059011e4be7011ea671a54a89172b3d487a7555dd7ff593aa674f383b5088a35",
       "chat.turnCause.engineToken": "8e394ff2292616c7a25ac1ab6168595ebf94bbdaa85f894183161774efaedb03",
       "chat.turnCause.stopped": "7ed1ebf45a58be929215fe1f8cd29acde5b21436c17e820b94d4c71e23c36750",
-      "chat.turnCause.saidNothing": "5bdd371d08c51a83fd483b74b6f38aa6c713d2e67f2c284e6bcdae315920059a"
+      "chat.turnCause.saidNothing": "5bdd371d08c51a83fd483b74b6f38aa6c713d2e67f2c284e6bcdae315920059a",
+      "chat.error.localModelDown": "4dccdff2083b7d59c59659efaca7671d0dab9429131259e201d4e2345e043d18",
+      "chat.error.localModelKey": "6e17fa9b2295b66b0c472347a982e3fc44ccb4257287255229bfaf141f17c953",
+      "chat.error.localModelNotLoaded": "a81dc95fda3d0ddb41fac1ebeefade2290394144aa83ef7a09be693cda3e98b9",
+      "chat.error.localModelBusy": "a44896512cc2a6abcb6157c4a38da278b2667d116b03698a56348b40afd73cec",
+      "chat.error.localModelContext": "ddadaee5ba5e2399e3a289da14da6ceb32bf30d35d535256e7d317c1cfa7d548",
+      "chat.error.localModelSaid": "30c17e3e750199a013ff11261547e130792cd69592a2cd2eeba555db6b2dc5da"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

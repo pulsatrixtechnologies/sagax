@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { BACKOFF_BASE_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff, mayResendTurn } from "./retry.ts";
+import { BACKOFF_BASE_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff, isGatewayWait, mayResendTurn } from "./retry.ts";
+
+describe("isGatewayWait: the answer a model server on this network clears by itself", () => {
+  it("takes the three statuses a gateway or a queue writes, in the shape a driver throws them", () => {
+    for (const line of ["upstream HTTP 502: upstream unreachable", "upstream HTTP 503: queue timeout", "upstream HTTP 504: gateway timeout"]) {
+      expect(isGatewayWait(new Error(line)), line).toBe(true);
+      expect(isGatewayWait({ text: line }), line).toBe(true);
+    }
+    expect(isGatewayWait({ text: "503 Service Unavailable" })).toBe(true);
+  });
+
+  it("leaves every other refusal to the person, including a busy server and a broken one", () => {
+    for (const line of ["upstream HTTP 429: queue full", "upstream HTTP 500: internal error", "upstream HTTP 401: invalid api key",
+      "fetch failed", "400 This model's maximum context length is 32768 tokens", "something odd happened (502 requests in the queue)"]) {
+      expect(isGatewayWait(new Error(line)), line).toBe(false);
+    }
+    expect(isGatewayWait(null)).toBe(false);
+  });
+});
 
 describe("classifyError", () => {
   // upstream #5273

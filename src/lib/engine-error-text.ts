@@ -14,6 +14,7 @@ import {
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../shared/model-access-disabled";
 import { outwardDetailIn, restartSentenceKey } from "../../shared/restart-words";
 import { turnCauseIn, turnCauseSentenceKey } from "../../shared/turn-cause-words";
+import { localModelFailureIn, localModelFailureSentenceKey } from "../../shared/local-model-failure-words";
 
 /** The no-engine, removed-engine or model-turned-off sentence in the app's language, or null
  * when `text` is some other cause. */
@@ -25,6 +26,11 @@ export function localizedEngineCause(text: string): string | null {
   // M-20261129-059: a turn that stopped or ended silent (#5758)
   const turnCause = turnCauseSentenceKey(text);
   if (turnCause) return turnCauseIn(turnCause, (key, vars) => t(key as LocaleKey, vars));
+  // A turn that failed on a model server on the person's own network: the
+  // transport words blame Sagax, which is running fine; the sentence says what
+  // to fix there, in their language (shared/local-model-failure-words.ts).
+  const localModel = localModelFailureSentenceKey(text);
+  if (localModel) return localModelFailureIn(localModel, (key, vars) => t(key as LocaleKey, vars));
   return restartSentence(text);
 }
 

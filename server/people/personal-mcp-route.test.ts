@@ -191,6 +191,21 @@ describe("the tailnet route", () => {
     await proxy.close();
   });
 
+  it("names the port the proxy must dial, even when the saved address left it out", async () => {
+    const proxy = await fakeProxy();
+    attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
+    await fetch(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: "http://workstation.example.ts.net/mcp" }) as string, { method: "POST", body: "{}" });
+    await fetch(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: "https://laptop.example.ts.net/mcp" }) as string, { method: "POST", body: "{}" });
+    // to a proxy an address without a port is a dialing error, never the
+    // scheme's default: what it is asked for always carries one
+    expect(proxy.calls[0]?.line).toBe("POST http://workstation.example.ts.net:80/mcp HTTP/1.1");
+    expect(proxy.calls[1]?.connect).toBe("CONNECT laptop.example.ts.net:443 HTTP/1.1");
+    expect(proxy.calls[1]?.line).toBe("POST /mcp HTTP/1.1");
+    // and their server still reads the name it was saved under, port left out
+    expect(proxy.calls[0]?.headers.toLowerCase()).toContain("host: workstation.example.ts.net\r\n");
+    await proxy.close();
+  });
+
   it("issues its own path per person, and nobody else's turn can ride it", async () => {
     const proxy = await fakeProxy();
     const dialed: string[] = [];

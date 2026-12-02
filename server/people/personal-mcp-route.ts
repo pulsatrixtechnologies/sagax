@@ -176,6 +176,15 @@ function refuse(res: ServerResponse, status: number, text: string): void {
   res.end(`${text}\n`);
 }
 
+/** The address as a proxy must be asked for it, port always written out: a
+ * proxy dials that text as an address, and an address with no port is a dialing
+ * error there, never a default. The url a person saved may well leave the port
+ * out, so this writes the one its scheme means. */
+function authority(target: URL): string {
+  if (target.port) return target.host;
+  return `${target.hostname}:${target.protocol === "https:" ? "443" : "80"}`;
+}
+
 /** The headers their server gets: what the engine sent, less what this endpoint
  * answers for, with the Host of the address they saved (a server that serves
  * several names reads that, not this loopback one). */
@@ -244,7 +253,8 @@ async function expectTunnel(source: Duplex, target: URL): Promise<Duplex> {
     timer.unref?.();
     source.on("data", onData);
     source.on("error", onError);
-    source.write(`CONNECT ${target.host} HTTP/1.1\r\nHost: ${target.host}\r\n\r\n`);
+    const asked = authority(target);
+    source.write(`CONNECT ${asked} HTTP/1.1\r\nHost: ${asked}\r\n\r\n`);
   });
   return rest;
 }
@@ -289,9 +299,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   const target = new URL(mount.url);
-  // An https address already sits inside TLS here, so the client speaks plain
-  // HTTP over the secure socket; an http one goes to the proxy in absolute
-  // form, which is how that proxy reads it.
   const upstream = httpRequest(
     {
       // The request is spoken on the pipe we opened, not on a socket Node would
@@ -300,7 +307,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       // connection alive here: every call ends with its pipe).
       createConnection: (_connectOptions: ClientRequestArgs) => socket,
       method: req.method,
-      path: target.protocol === "https:" ? `${target.pathname}${target.search}` : mount.url,
+      // an https address already sits inside TLS here, so the request keeps its
+      // own path; an http one is given to the proxy in absolute form, with its
+      // port written out, which is how that proxy reads it
+      path: target.protocol === "https:" ? `${target.pathname}${target.search}` : `${target.protocol}//${authority(target)}${target.pathname}${target.search}`,
       headers: forwardedHeaders(req, target),
     },
     (answer) => {

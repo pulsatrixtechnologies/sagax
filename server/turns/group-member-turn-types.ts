@@ -14,7 +14,6 @@ export type GroupMemberTurnHost = {
   HOSTED_WORKSPACE: any,
   IDENTITY: any,
   LEARN_PROMPT: any,
-  MACHINE_OFFLINE_NOTE: any,
   MAX_GROUP_HOPS: any,
   PlaceUnavailableError: any,
   MEME_PROMPT: any,

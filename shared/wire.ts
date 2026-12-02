@@ -1227,6 +1227,9 @@ export interface WireMessage extends WaitLineField {
     /** #3296: the live state of the "server environment is starting" row
      * (shared/sandbox-wake.ts): what is waited for, since when, and its end. */
     sandboxWake?: SandboxWakeLine;
+    /** #6019: a turn waiting on, or failing on, a person's computer
+     * (shared/machine-turn-line.ts); drawn in the reader's language. */
+    machineTurn?: import("./machine-turn-line.ts").MachineTurnLine;
     /** #4901: a Heavy run, the Team of Experts's agents and the Leader's
      * steps (shared/heavy-team.ts), patched in place while it runs. */
     team?: import("./heavy-team.ts").HeavyTeamLine;

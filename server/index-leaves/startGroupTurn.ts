@@ -199,14 +199,9 @@ function startGroupTurn(
     authorId: options.sender?.id ?? host.localPrincipalId(),
     queued: host.queuedWorkerTurns
   });
+  // The hold surface says it, once per held bot and with the computer's name
+  // (replaceQueuedWorkerTurns): this route only queues (#6019).
   host.replaceQueuedWorkerTurns(gate.queued);
-  if (gate.status === "machine-offline") {
-    host.store.appendMessage(threadId, {
-      role: "bot",
-      kind: "activity",
-      tool: { name: host.MACHINE_OFFLINE_NOTE, ok: false }
-    });
-  }
   if (goalCoordinator) {
     if (!gate.fleetIds.includes(goalCoordinator.id)) return message;
   } else {

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** finishMachineTurn (#1388). Pure move from server/index.ts. */
+import { machineLog } from "../workers.ts";
 export type Host = Record<string, any>;
 
 export function createFinishMachineTurn(getHost: () => Host): any {
@@ -8,6 +9,7 @@ function finishMachineTurn(messageId: string, outcome: { ok: boolean; text: stri
 
   const held = host.machineTurnDone.get(messageId);
   if (!held) return;
+  machineLog(outcome.ok ? "finished" : "failed", { turn: messageId, bot: held.botId });
   host.machineTurnDone.delete(messageId);
   host.machinePrompts.delete(messageId);
   host.machineProgressIds.delete(messageId);

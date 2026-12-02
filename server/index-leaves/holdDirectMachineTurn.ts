@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** holdDirectMachineTurn (#1388). Pure move from server/index.ts. */
 import { randomUUID } from "node:crypto";
+import { followHostModel } from "../machine-turn-model.ts";
 export type Host = Record<string, any>;
 
 export function createHoldDirectMachineTurn(getHost: () => Host): any {
@@ -37,6 +38,11 @@ function holdDirectMachineTurn(bot: BotRecord, threadId: string, text: string, o
     }
   }
   if (opts?.cardContinuation) host.machinePrompts.set(userMessage.id, text);
+  // A bot that runs on a computer runs on a model that computer has. A
+  // conversation switched to this computer keeps the model it used before,
+  // which the computer cannot run: the conversation moves to the host's model
+  // instead of the turn quietly running another one (#6019).
+  followHostModel({ store: host.store, bot, threadId, workers: host.registeredWorkers, host: bot.host, ...(host.hostedModels ? { hostedModels: host.hostedModels } : {}) });
   host.replaceQueuedWorkerTurns(enqueueOfflineTurn({
     queued: host.queuedWorkerTurns,
     messageId: userMessage.id,
@@ -52,16 +58,9 @@ function holdDirectMachineTurn(bot: BotRecord, threadId: string, text: string, o
     coordination: opts?.coordination?.settle,
     onError: opts?.onDispatchError
   });
-  if (!plan.online) {
-    host.store.appendMessage(threadId, {
-      role: "bot",
-      kind: "activity",
-      from: { botId: bot.id, name: bot.name, color: bot.color },
-      tool: { name: host.MACHINE_OFFLINE_NOTE, ok: false }
-    });
-  } else {
-    host.store.setTaskActivity(bot.id, threadId, "working");
-  }
+  // The waiting line itself is the shared hold surface (see
+  // replaceQueuedWorkerTurns): it names the computer, on both hold paths.
+  if (plan.online) host.store.setTaskActivity(bot.id, threadId, "working");
   return userMessage;
 
 }

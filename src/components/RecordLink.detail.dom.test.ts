@@ -504,7 +504,7 @@ describe("the ticket window through its chip", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("asks before another record takes the window's place, once, and leaves that record open when the text is dropped", async () => {
+  it("asks before another record takes the window's place, keeps one window up while it asks, and never opens that record when the text is kept", async () => {
     detail = ((base) => (url, method, body) => method === "POST" ? json({ updated: true }) : base(url, method, body))(detail);
     await act(async () => root.render(createElement(ChatMarkdown, {
       text: "[#481516](sagax://record/nimbus_desk/ticket/481516) and [Acme Fabrication](sagax://record/nimbus_desk/company/1001)",
@@ -516,7 +516,9 @@ describe("the ticket window through its chip", () => {
     await settle();
     await act(async () => windowOf("nimbus_desk/ticket")!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     await typeNote("Draft");
-    // the other chip opens its record in this window's place: the note is asked about first
+    // the other chip opens its record in this window's place: the note is asked about first, and
+    // the record on its way in stays off the screen while the question is up, so it neither covers
+    // that question nor takes its focus (one window, and the question is what is on screen)
     await act(async () => { chipOf("company").click(); });
     await settle();
     const questions = document.querySelectorAll("[data-record-sheet-discard]");
@@ -525,8 +527,24 @@ describe("the ticket window through its chip", () => {
     expect(question.querySelector("[role=alertdialog]")!.textContent).toContain("Close without saving?");
     expect(question.closest("[data-record-window]")!.getAttribute("data-record-window")).toBe("nimbus_desk/ticket");
     expect(markdownText(document.querySelector<HTMLElement>("[data-record-sheet] .cm-content")!)).toBe("Draft");
-    // dropping the text drops the ticket window; the record that took its place stays
-    await act(async () => question.querySelector<HTMLElement>("[data-confirm-action]")!.click());
+    expect(document.querySelectorAll("[data-record-window]")).toHaveLength(1);
+    expect(windowOf("nimbus_desk/company")).toBeNull();
+    // keeping the text keeps the ticket window and its sheet exactly as they were, and the record
+    // that came to take its place never opened at all
+    await act(async () => question.querySelector<HTMLElement>("button:not([data-confirm-action])")!.click());
+    await settle();
+    expect(document.querySelectorAll("[data-record-sheet-discard]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-record-window]")).toHaveLength(1);
+    expect(windowOf("nimbus_desk/company")).toBeNull();
+    expect(windowOf("nimbus_desk/ticket")!.querySelector("[data-record-sheet]")).not.toBeNull();
+    expect(markdownText(sheetEditor())).toBe("Draft");
+    // the other chip asked the same way a second time: dropping the text drops the ticket window,
+    // and the record that took its place is the one left open
+    await act(async () => { chipOf("company").click(); });
+    await settle();
+    expect(document.querySelectorAll("[data-record-sheet-discard]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-record-window]")).toHaveLength(1);
+    await act(async () => document.querySelector<HTMLElement>("[data-record-sheet-discard]")!.querySelector<HTMLElement>("[data-confirm-action]")!.click());
     await settle();
     expect(windowOf("nimbus_desk/ticket")).toBeNull();
     expect(windowOf("nimbus_desk/company")).not.toBeNull();

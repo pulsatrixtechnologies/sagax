@@ -36,18 +36,20 @@ export const RecordSheetHost = createContext<HTMLElement | null>(null);
  * the window (a click outside it, another record opened in its place, its own cross) hands the
  * close to the sheet instead of taking it, so the person is asked before a half-written text is
  * dropped, the same way Escape, Cancel and the sheet's cross already ask. `current` is null
- * while the window has no sheet: its close then goes straight through, as it always did. */
+ * while the window has no sheet: its close then goes straight through, as it always did. The
+ * asker hears the answer: `closeWindow()` takes the window with the text, `closeWindow(false)`
+ * says the text stays, and a window on its way in never opens at all. */
 export interface RecordSheetHold {
-  current: ((closeWindow: () => void) => void) | null;
+  current: ((closeWindow: (taken?: boolean) => void) => void) | null;
 }
 
 export const RecordSheetHoldContext = createContext<RecordSheetHold | null>(null);
 
 /** The window's side of the hold: `hold` is what its sheet takes, `request` is where the
  * window's close goes (RecordLink hands it to its HoverCard's `guardClose`). */
-export function useRecordSheetHold(): { hold: RecordSheetHold; request: (closeWindow: () => void) => void } {
+export function useRecordSheetHold(): { hold: RecordSheetHold; request: (closeWindow: (taken?: boolean) => void) => void } {
   const hold = useRef<RecordSheetHold["current"]>(null);
-  const request = useCallback((closeWindow: () => void) => {
+  const request = useCallback((closeWindow: (taken?: boolean) => void) => {
     const take = hold.current;
     if (take) take(closeWindow);
     else closeWindow();
@@ -139,16 +141,20 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
 
   // the close the window itself asked for, kept while its question is up: the answer then drops
-  // the window with the text, which is what the click outside it meant
-  const windowClose = useRef<(() => void) | null>(null);
+  // the window with the text, which is what the click outside it meant, or refuses it
+  const windowClose = useRef<((taken?: boolean) => void) | null>(null);
 
   /** the sheet goes, asked first when its text changed. `closeWindow` comes from the window
    * (a click outside it, another record opened in its place, its cross): the answer then takes
-   * the whole window, not the sheet alone. */
-  const requestClose = (closeWindow?: () => void) => {
+   * the whole window, not the sheet alone, and says so (`false` when the text stays). */
+  const requestClose = (closeWindow?: (taken?: boolean) => void) => {
     const now = latest.current;
-    // a write on its way, or the question already up: nothing happens, never a second question
-    if (now.busy || now.asking) return;
+    // a write on its way, or the question already up: nothing happens, never a second question,
+    // and whoever asked is refused now, not left waiting on a question that is not theirs
+    if (now.busy || now.asking) {
+      closeWindow?.(false);
+      return;
+    }
     if (!now.dirty) { (closeWindow ?? now.onClose)(); return; }
     windowClose.current = closeWindow ?? null;
     setAsking(true);
@@ -156,8 +162,12 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   /** the sheet's own ways out (its cross, Cancel, Escape, the editor's Escape): never an event */
   const sheetLeave = () => requestClose();
   const backToText = () => {
+    const closeWindow = windowClose.current;
     windowClose.current = null;
     setAsking(false);
+    // the window asked, the answer is to keep the text: the window stays, and the record that
+    // came to take its place, if that was the ask, never opens
+    closeWindow?.(false);
     requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>(".cm-content, textarea, [data-record-sheet-focus]")?.focus());
   };
   const discard = () => {
@@ -175,7 +185,7 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   leaving.current = requestClose;
   useEffect(() => {
     if (!hold) return;
-    const take = (closeWindow: () => void) => leaving.current(closeWindow);
+    const take = (closeWindow: (taken?: boolean) => void) => leaving.current(closeWindow);
     hold.current = take;
     return () => { if (hold.current === take) hold.current = null; };
   }, [hold]);

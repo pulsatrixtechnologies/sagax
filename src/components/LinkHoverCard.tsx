@@ -121,12 +121,19 @@ export interface HoverCardState {
   pin: () => void;
 }
 
-type Mode = "closed" | "hover" | "pinned";
+// `pending`: this card asked for the place of the pinned card and waits for that card's
+// guard to answer; nothing of it is on screen, takes focus or holds a place while it waits.
+type Mode = "closed" | "hover" | "pending" | "pinned";
 
 // When the last card that asked for the warm switch closed, and the one card
-// that is pinned (only one at a time).
+// that is pinned (only one at a time), as the hand that gives its place away: the
+// card that wants that place calls it instead of taking it. The pinned card's
+// guard, if it has one, answers with `taken` when the person does, so a card
+// holding work the person has not finished is never covered by the card that came
+// to replace it, and the card on its way in learns both answers: taken, it mounts,
+// refused, it never opened at all.
 let warmClosedAt = Number.NEGATIVE_INFINITY;
-let pinnedHolder: { close: () => void } | null = null;
+let pinnedHolder: ((answered: (taken: boolean) => void) => void) | null = null;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -142,8 +149,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  *   pinned card is a non-modal dialog (named by `label`), keeps its place
  *   while the transcript scrolls, holds Tab inside, and closes on Escape
  *   (focus goes back to the anchor), a click outside or its own close. One
- *   card is pinned at a time. After Escape the card stays closed until the
- *   pointer has left the anchor;
+ *   card is pinned at a time, and the card that takes another's place asks it
+ *   first: while that card holds its close, the new one waits unseen (nothing
+ *   of it mounts, takes focus or covers the question), and it never opens at
+ *   all when the answer is that the other card stays. After Escape the card
+ *   stays closed until the pointer has left the anchor;
  * - `warm`: a card that closed less than 300 ms ago makes the next one open
  *   after 80 ms;
  * - `motion`: the card fades in over 160 ms with a 4 px rise from the side
@@ -157,7 +167,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  *   it (a click outside, its own close, another card taking its place, the
  *   anchor again) hands the close to `guardClose`, which takes it when it
  *   pleases, later, or never: a card holding work the person has not
- *   finished, like a record window with a note half written.
+ *   finished, like a record window with a note half written. It answers that
+ *   the card stays with `close(false)`, and the card then does not go.
  */
 export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place, guardClose }: {
   card: (state: HoverCardState) => ReactNode;
@@ -174,12 +185,15 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
    * hover, focus or long press; the pointer resting still runs `onIntent` */
   trigger?: "hover" | "click";
   place?: (card: { width: number; height: number }, view: { width: number; height: number }) => { left: number; top: number; room?: number };
-  /** asked before the card closes, with the close to take: it calls `close` now, later, or never */
-  guardClose?: (close: () => void) => void;
+  /** asked before the card closes, with the close to take: it calls `close` now, later, or
+   * never, and `close(false)` answers that the card stays (a card waiting to take its place
+   * reads that answer) */
+  guardClose?: (close: (taken?: boolean) => void) => void;
 }) {
   const byClick = trigger === "click";
   const [mode, setMode] = useState<Mode>("closed");
-  const open = mode !== "closed";
+  // a card waiting on another card's answer is not open: none of this card is on screen
+  const open = mode === "hover" || mode === "pinned";
   const pinned = mode === "pinned";
   const id = useId();
   const anchorRef = useRef<HTMLElement | null>(null);
@@ -209,7 +223,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   };
   const later = useCallback((value: boolean, ms: number) => {
     clear();
-    timer.current = setTimeout(() => setMode((current) => value ? (current === "closed" ? "hover" : current) : current === "pinned" ? current : "closed"), ms);
+    timer.current = setTimeout(() => setMode((current) => value ? (current === "closed" ? "hover" : current) : current === "pinned" || current === "pending" ? current : "closed"), ms);
   }, []);
   const closeNow = useCallback(() => {
     clear();
@@ -218,13 +232,83 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // the guard read as it is now, so the document listeners never re-attach for it
   const guard = useRef(guardClose);
   guard.current = guardClose;
+  /** what a guard is handed back: taking the close means the card goes; `false` means the
+   * answer was to stay, and nothing here changes */
+  const go = useCallback((taken?: boolean) => {
+    if (taken !== false) closeNow();
+  }, [closeNow]);
   /** the card goes, unless its content holds the close: it then asks its own
    * question and takes `closeNow` when the person answers, or not at all */
   const requestClose = useCallback(() => {
     const ask = guard.current;
-    if (ask) ask(closeNow);
+    if (ask) ask(go);
     else closeNow();
+  }, [closeNow, go]);
+
+  // the card waiting on this one's answer, the mode this card goes back to when its own
+  // pin is refused, and the hand it asked with (a later one supersedes it)
+  const handOffWait = useRef<((taken: boolean) => void) | null>(null);
+  const pendingFrom = useRef<Mode>("closed");
+  const pinTry = useRef(0);
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
+
+  /** this card's place in the one-card-at-a-time registry, for as long as it is pinned:
+   * the card that wants that place calls it instead of taking it, and hears the answer
+   * when the person gives it. No guard: the place is handed over at once, as before. */
+  const handOff = useCallback((answered: (taken: boolean) => void) => {
+    const ask = guard.current;
+    if (!ask) {
+      closeNow();
+      answered(true);
+      return;
+    }
+    handOffWait.current = answered;
+    ask((taken = true) => {
+      if (handOffWait.current === answered) handOffWait.current = null;
+      if (!taken) {
+        answered(false);
+        return;
+      }
+      closeNow();
+      answered(true);
+    });
   }, [closeNow]);
+  /** this card went without answering the card waiting on it (its own close took it, its
+   * content closed it): the place is free, so that card takes it */
+  const releaseHandOff = () => {
+    const waiting = handOffWait.current;
+    handOffWait.current = null;
+    waiting?.(true);
+  };
+
+  /** this card pins. The pinned card it takes the place of is asked first, like any other
+   * close. A card with nothing to hold gives way on the spot; a card that stops to ask
+   * leaves this one unseen until that close really runs, and this pin never happened at all
+   * when the answer is to keep the other card, so the question is never covered. */
+  const takePin = () => {
+    const other = pinnedHolder;
+    if (!other || other === handOff) {
+      setMode("pinned");
+      return;
+    }
+    pendingFrom.current = modeNow.current;
+    const hand = ++pinTry.current;
+    let answered = false;
+    other((taken) => {
+      answered = true;
+      // an answer to a pin this card gave up on, or asked for again, changes nothing here
+      if (hand !== pinTry.current) return;
+      setMode(taken ? "pinned" : pendingFrom.current);
+    });
+    if (!answered) setMode("pending");
+  };
+  /** the person gave up on a pin still waiting: back where the click found them, and the
+   * answer that card eventually gives (it still holds the place) is not theirs anymore */
+  const dropPin = () => {
+    pinTry.current++;
+    setMode(pendingFrom.current);
+  };
   useEffect(() => () => { clear(); clearIntent(); }, []);
 
   const anim = useMenuMotion(motion && open, HOVER_EXIT_MS);
@@ -236,15 +320,17 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     if (!open) lock.current = null;
   }, [open, warm]);
 
-  // one pinned card at a time
+  // one pinned card at a time: the place changes hands in takePin, which asks the card
+  // holding it first, and the registry only ever names the card that is really pinned
   useEffect(() => {
     if (!pinned) return;
-    // the card this one takes the place of is asked first, like any other close
-    const holder = { close: requestClose };
-    pinnedHolder?.close();
-    pinnedHolder = holder;
-    return () => { if (pinnedHolder === holder) pinnedHolder = null; };
-  }, [pinned, requestClose]);
+    pinnedHolder = handOff;
+    return () => {
+      if (pinnedHolder !== handOff) return;
+      pinnedHolder = null;
+      releaseHandOff();
+    };
+  }, [pinned, handOff]);
 
   // pinning moves focus into the card's first action; a card still loading
   // has none yet, so focus waits for it to arrive (and falls back to the
@@ -344,7 +430,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const holdsFocus = cardRef.current?.contains(document.activeElement) ?? false;
-      const proceed = () => {
+      const proceed = (taken?: boolean) => {
+        if (taken === false) return;
         dismissed.current = pointerOver.current;
         clear();
         setMode("closed");
@@ -370,10 +457,16 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     // the anchor's own click closes like any other: a card that holds its close is asked first
     const ask = guard.current;
     if (mode === "pinned" && ask) {
-      ask(() => setMode("closed"));
+      ask((taken = true) => { if (taken) setMode("closed"); });
       return;
     }
-    setMode((current) => current === "pinned" ? "closed" : "pinned");
+    if (mode === "pinned") {
+      setMode("closed");
+      return;
+    }
+    // a pin still waiting on another card's question, pressed again: that pin is given up
+    if (mode === "pending") dropPin();
+    else takePin();
   };
 
   const anchor: AnchorProps = {
@@ -415,7 +508,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       if (event.key === "Escape" && open) {
         event.stopPropagation();
         clear();
-        const proceed = () => {
+        const proceed = (taken?: boolean) => {
+          if (taken === false) return;
           dismissed.current = pinnable && pointerOver.current;
           setMode("closed");
         };
@@ -518,7 +612,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
             // closing a pinned card by hand puts focus back on its anchor
             close: () => {
               const held = pinned || (cardRef.current?.contains(document.activeElement) ?? false);
-              const close = () => {
+              const close = (taken?: boolean) => {
+                if (taken === false) return;
                 closeNow();
                 if (held) returnFocus();
               };
@@ -528,7 +623,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
             },
             pin: () => {
               clear();
-              setMode("pinned");
+              takePin();
               const a = anchorRef.current, box = cardRef.current;
               if (a && box && !lock.current) {
                 const rects = a.getClientRects();

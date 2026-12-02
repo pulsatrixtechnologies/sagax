@@ -1709,6 +1709,7 @@
   "call.hangUpOn": "Hang up on {name}",
   "call.live.back": "Back to the call",
   "call.live.badge": "On a Live call",
+  "call.live.billingCredit": "This OpenAI account has no credit left for Live calls. Add credit or raise the spending limit in OpenAI's billing settings, then call again.",
   "call.live.busy.android": "Another Live call is running on an Android phone. Hang up there first.",
   "call.live.busy.desktop": "Another Live call is running in the desktop app. Hang up there first.",
   "call.live.busy.ios": "Another Live call is running on an iPhone. Hang up there first.",

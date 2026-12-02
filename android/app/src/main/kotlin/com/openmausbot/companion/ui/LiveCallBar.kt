@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -105,7 +106,8 @@ private fun LocalBar(model: LiveCallBarModel.Local, actions: LiveCallBarActions,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (model.phase == LiveCallPhase.ENDED) {
-            EndedRow(notice = model.title, canRetry = model.canRetry, actions = actions)
+            val notice = if (model.noticeCode == "insufficient_quota") stringResource(R.string.live_call_billing_credit) else model.title
+            EndedRow(notice = notice, canRetry = model.canRetry, actions = actions)
         } else if (model.phase == LiveCallPhase.ENDING) {
             // As tall as the row with its buttons, so the bar does not jump.
             Row(modifier = Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {

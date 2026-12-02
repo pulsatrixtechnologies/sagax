@@ -22,6 +22,7 @@ sealed interface LiveCallBarModel {
         val canRetry: Boolean = true,
         /** While live: the clock after [title]. A name too long for the line gives way; the clock never does. */
         val clock: String? = null,
+        val noticeCode: String? = null,
     ) : LiveCallBarModel
 
     /**
@@ -212,7 +213,7 @@ object LiveCallRules {
                 LiveCallPhase.IDLE -> ""
             }
             val clock = if (local.phase == LiveCallPhase.LIVE) elapsed(local.liveSince ?: nowMs, nowMs) else null
-            return LiveCallBarModel.Local(title, local.caption, local.heard, local.muted, local.speaker, local.phase, local.canRetry, clock)
+            return LiveCallBarModel.Local(title, local.caption, local.heard, local.muted, local.speaker, local.phase, local.canRetry, clock, local.noticeCode)
         }
         val remote = server
             ?.takeIf {

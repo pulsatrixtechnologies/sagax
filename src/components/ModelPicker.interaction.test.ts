@@ -1057,10 +1057,10 @@ describe("the composer's mode menu (#4900, #5088)", () => {
     expect(menu.props.pinnedTitle).toBeUndefined();
   });
 
-  it("M-20261126-104: the chip leads with the icon of its mode, or Custom's for a model picked by hand; no other chip takes one", () => {
+  it("shows icons for explicit modes and Custom, with a text-only Auto chip", () => {
     fixture.instances = [signedIn(), codex];
     const glyph = (html: string) => html.match(/<svg[^>]*class="([^"]*)"[^>]*data-composer-model-glyph|<svg[^>]*data-composer-model-glyph[^>]*class="([^"]*)"/)?.slice(1).find(Boolean) ?? "";
-    expect(glyph(render(onAuto(), composerModes).html)).toContain("lucide-sparkles");
+    expect(render(onAuto(), composerModes).html).not.toContain("data-composer-model-glyph");
     expect(glyph(render(onAuto("expert"), composerModes).html)).toContain("lucide-brain");
     expect(glyph(render(bot("claude", "claude-opus-5-5"), composerModes).html)).toContain("lucide-sliders-horizontal");
     expect(render(onAuto(), { inComposer: true, modes: false }).html).not.toContain("data-composer-model-glyph");

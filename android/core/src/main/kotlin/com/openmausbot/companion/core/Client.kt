@@ -928,8 +928,8 @@ class CompanionClient(
 
     /**
      * The offer goes up byte for byte: SDP is CRLF-sensitive and the harness
-     * relays it unchanged. The two 409 shapes are answers, not errors — the
-     * bar words them; every other failure throws with the computer's text.
+     * relays it unchanged. The bar handles missing keys, busy lines and
+     * non-retryable refusals. Other failures throw with the computer's text.
      */
     suspend fun startLiveCall(botId: String, threadId: String, sdp: String): LiveCallStart {
         val request = makeRequest(
@@ -943,12 +943,15 @@ class CompanionClient(
             },
         )
         val raw = perform(request, liveSessionClient)
-        if (raw.code == 409) {
-            val conflict = runCatching {
-                CompanionJson.decodeFromString<LiveConflictBody>(raw.data.toString(Charsets.UTF_8))
+        if (raw.code !in 200..299 && raw.code != 401) {
+            val refusal = runCatching {
+                CompanionJson.decodeFromString<LiveRefusalBody>(raw.data.toString(Charsets.UTF_8))
             }.getOrNull()
-            if (conflict?.needsKey == true) return LiveCallStart.NeedsKey(conflict.error)
-            if (conflict?.activeCall != null) return LiveCallStart.Busy(conflict.activeCall, conflict.error)
+            if (raw.code == 409 && refusal != null) {
+                if (refusal.needsKey == true) return LiveCallStart.NeedsKey(refusal.error)
+                if (refusal.activeCall != null) return LiveCallStart.Busy(refusal.activeCall, refusal.error)
+            }
+            if (refusal?.retryable == false) return LiveCallStart.NonRetryable(refusal.error, refusal.code)
         }
         check(raw)
         return try {

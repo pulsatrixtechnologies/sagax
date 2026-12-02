@@ -45,7 +45,8 @@ export interface LiveMediaState {
   needsPro: boolean;
   busyWith: LiveCallState | null;
   /** a stopped call's one action, only where it can help: never for a busy
-   * line, a window without WebRTC or a sign-in that ended */
+   * line, a window without WebRTC, a sign-in that ended, or a refusal the
+   * harness says a new call cannot change */
   action: LiveCallAction | null;
   /** this window's Hang up asked for the end, and the computer has not
    * confirmed it yet: the bar says "Hanging up…" and the end is quiet. Any
@@ -295,7 +296,9 @@ export async function startLiveCall(target: { botId: string; threadId: string })
     }
   } catch (error) {
     if (mine !== generation) return;
-    const body = error instanceof ApiError ? (error.body as { needsKey?: boolean; needsPro?: boolean; activeCall?: LiveCallState } | undefined) : undefined;
+    const body = error instanceof ApiError
+      ? (error.body as { needsKey?: boolean; needsPro?: boolean; activeCall?: LiveCallState; retryable?: boolean; code?: string } | undefined)
+      : undefined;
     // the session exists but this window cannot join it: free the harness's one call
     if (state.callId) void endOnServer(state.callId);
     release();
@@ -312,10 +315,13 @@ export async function startLiveCall(target: { botId: string; threadId: string })
       if (mine !== generation) return;
       return set({ ...failed, ...micBlocked(deps.capabilities(), pageMic) });
     }
-    // Trying again cannot help a window without WebRTC or a refused
-    // sign-in: each needs a person to change something first.
-    const hopeless = error instanceof LiveUnsupportedError || (error instanceof ApiError && error.status === 401);
-    set({ ...failed, action: hopeless ? null : "retry", notice: readableError(error) });
+    // Trying again cannot help a window without WebRTC, a refused sign-in, or
+    // a refusal the harness says a new call cannot change (a spent OpenAI
+    // balance): each needs a person to change something first.
+    const hopeless = error instanceof LiveUnsupportedError
+      || (error instanceof ApiError && (error.status === 401 || body?.retryable === false));
+    const notice = body?.code === "insufficient_quota" ? t("call.live.billingCredit") : readableError(error);
+    set({ ...failed, action: hopeless ? null : "retry", notice });
   }
 }
 

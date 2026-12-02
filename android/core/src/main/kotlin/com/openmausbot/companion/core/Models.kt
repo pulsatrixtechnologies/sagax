@@ -946,6 +946,8 @@ sealed interface LiveCallStart {
 
     /** Someone is already on the line, from the device [activeCall] names. */
     data class Busy(val activeCall: LiveCallState, val message: String) : LiveCallStart
+
+    data class NonRetryable(val message: String, val code: String?) : LiveCallStart
 }
 
 @Serializable
@@ -1273,7 +1275,7 @@ internal data class ActiveBranchResponse(val activeLeafId: String)
 @Serializable
 internal data class BotResponse(val bot: Bot)
 
-/** What `POST /api/live/session` says on 201. The 409 bodies decode through [LiveConflictBody]. */
+/** What `POST /api/live/session` says on 201. Refusals decode through [LiveRefusalBody]. */
 @Serializable
 internal data class LiveSessionResponse(val call: LiveCallState, val transport: LiveTransportAnswer)
 
@@ -1286,12 +1288,14 @@ internal data class LiveCallResponse(val call: LiveCallState? = null)
 @Serializable
 internal data class LiveSettingsResponse(val live: LiveSettings)
 
-/** A 409 from `POST /api/live/session`: either the Mac has no key, or someone is already on the line. */
+/** A structured start-call refusal from the harness. */
 @Serializable
-internal data class LiveConflictBody(
+internal data class LiveRefusalBody(
     val error: String,
     val needsKey: Boolean? = null,
     val activeCall: LiveCallState? = null,
+    val retryable: Boolean? = null,
+    val code: String? = null,
 )
 
 @Serializable

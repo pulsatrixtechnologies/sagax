@@ -66,6 +66,25 @@ class LiveCallBarTest {
     }
 
     @Test
+    @Config(qualifiers = "fr-w360dp-h800dp")
+    fun billingRefusalShowsFrenchGuidanceWithoutRetry() =
+        assertBillingNotice("Crédit épuisé. Ajoute des fonds ou relève ta limite de facturation OpenAI.")
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp")
+    fun billingRefusalShowsEnglishGuidanceWithoutRetry() =
+        assertBillingNotice("Out of credit. Add funds or raise your limit in OpenAI billing.")
+
+    private fun assertBillingNotice(text: String) {
+        mountInChat(fontScale = 1.3f) {
+            LiveCallBarModel.Local("Server fallback", "", "", false, true, LiveCallPhase.ENDED, canRetry = false, noticeCode = "insufficient_quota")
+        }
+        compose.onNodeWithText(text).assertIsDisplayed()
+        assertFalse(layoutOf(text).multiParagraph.didExceedMaxLines, "billing guidance must fit at 130 %")
+        compose.onAllNodesWithText("Try again").assertCountEquals(0)
+    }
+
+    @Test
     fun aLiveBarShowsTheClockTheCaptionAndTheThreeControls() {
         mount(LiveCallBarModel.Local("Live with Ada", "Hello there", "", muted = false, speaker = true, phase = LiveCallPhase.LIVE, clock = "1:05"))
         compose.onNodeWithContentDescription("Live call").assertExists()

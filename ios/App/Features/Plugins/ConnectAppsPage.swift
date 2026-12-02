@@ -55,6 +55,9 @@ final class ConnectAppsModel: ObservableObject {
     /// the private skills and Tailscale; apps and servers are the
     /// workspace's (its Organization scope, or a bot's Access).
     @Published var personalScope = false
+    @Published var kind: ConnectAppsKind = .connectors
+
+    var kindItems: [ConnectAppItem] { scopedItems.filter { kind.contains($0.kind) } }
 
     /// The items the scope shows.
     var scopedItems: [ConnectAppItem] {
@@ -64,15 +67,18 @@ final class ConnectAppsModel: ObservableObject {
 
     /// Discover: what can still be added (installed rows live in Installed).
     var sections: [ConnectApps.Section] {
-        ConnectApps.sections(ConnectApps.discover(scopedItems), query: query, filter: filter, type: type, extraSources: marketplaces.map(\.name))
+        ConnectApps.sections(ConnectApps.discover(kindItems), query: query, filter: filter, type: type, extraSources: marketplaces.map(\.name))
     }
 
-    var summary: (count: Int, icons: [ConnectAppItem]) { ConnectApps.connected(items, extra: claudeConnectors) }
+    var summary: (count: Int, icons: [ConnectAppItem]) { ConnectApps.connected(scopedItems, extra: claudeConnectors) }
 
     func item(_ key: String) -> ConnectAppItem? { items.first { $0.key == key } }
 
     /// Manage > Installed: one entry per thing (CompanionCore InstalledEntries).
-    var entries: [InstalledEntry] { ConnectApps.installedEntries(scopedItems, catalog: Set(featured.map(\.url))) }
+    var entries: [InstalledEntry] {
+        let installed = ConnectApps.installedEntries(scopedItems, catalog: Set(featured.map(\.url)))
+        return installed.filter { kind.contains($0.primary.kind) && ConnectApps.matches($0.primary, filter: filter) }
+    }
 
     func load(_ session: Session) async {
         guard let client = session.settingsClient else { loading = false; return }
@@ -268,8 +274,6 @@ struct ConnectAppsPage: View {
     /// Drawn inside the iPad's desktop Capabilities window, which has its
     /// own title and close button: no navigation bar of its own.
     var embedded = false
-    /// The desktop window's own search field, when embedded.
-    var embeddedQuery: Binding<String>? = nil
     /// The desktop window's Me scope: the person's own capabilities only.
     var personalScope = false
     @Environment(\.desktopTheme) private var desktopTheme
@@ -327,9 +331,6 @@ struct ConnectAppsPage: View {
         }
         .tint(Theme.textPrimary)
         .environment(\.capabilitiesDesktop, embedded)
-        .onValueChange(of: embeddedQuery?.wrappedValue ?? "") { value in
-            if embedded { model.query = value }
-        }
         .task {
             model.personalScope = personalScope
             await model.load(session)
@@ -535,6 +536,8 @@ struct ConnectAppRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("connect-apps-action.\(item.key)")
+            } else if item.status == .connected {
+                Image(systemName: "checkmark").foregroundStyle(theme.inkSecondary).accessibilityLabel(Text("Connected"))
             } else {
                 Text(verbatim: ConnectAppsWords.status(item.status))
                     .font(theme.font(12))
@@ -573,6 +576,8 @@ struct ConnectAppRow: View {
             Spacer(minLength: 12)
             if busy {
                 ProgressView().controlSize(.small)
+            } else if item.status == .connected && item.action == nil {
+                Image(systemName: "checkmark").foregroundStyle(Theme.textSecondary).accessibilityLabel(Text("Connected"))
             } else {
                 ConnectAppPillButton(pill: ConnectAppPill.of(item), action: act)
                     .accessibilityIdentifier(ConnectAppPill.of(item).acts ? "connect-apps-action.\(item.key)" : "connect-apps-status.\(item.key)")
@@ -691,7 +696,12 @@ struct ConnectAppsMain: View {
     var body: some View {
         // one search on every tab: it looks everywhere (ConnectAppsSearch)
         Group {
-            if desktop { list } else { phone }
+            if desktop {
+                VStack(alignment: .leading, spacing: 0) {
+                    catalogHeader
+                    list
+                }
+            } else { phone }
         }
             .onValueChange(of: model.query) { _ in expandedResults = [] }
             #if DEBUG
@@ -704,29 +714,11 @@ struct ConnectAppsMain: View {
 
     private var list: some View {
         CapabilitiesList(desktop: desktop) {
-            if desktop {
-                if model.marketplaces.isEmpty {
-                    // `mt-2 rounded-lg bg-inset px-3 py-2 text-[12px]` (18 line)
-                    Text("No marketplace yet. Add one in Connect Apps > Sources.")
-                        .font(theme.font(12))
-                        .foregroundStyle(theme.inkSecondary)
-                        .frame(minHeight: 18)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        // the title block's pr-12: it ends with the search field
-                        .padding(.trailing, 16)
-                        .padding(.top, 6)
-                        .padding(.bottom, 6)
-                }
-                desktopTabs
-            }
             if searching {
                 // the tab's own filters stay above the results and narrow
                 // its groups (Discover's are the phone's chips)
                 switch current {
-                case .discover: if desktop { Section { desktopChips } }
+                case .discover: EmptyView()
                 case .bots: BrowseBotsFilters(model: bots)
                 default: EmptyView()
                 }
@@ -755,73 +747,6 @@ struct ConnectAppsMain: View {
 
     // MARK: The desktop's tabs and chips
 
-    /// Underlined text tabs, the refresh at the right, a hairline under.
-    private var desktopTabs: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 24) {
-                ForEach(shownTabs, id: \.self) { item in
-                    Button { tab = item } label: {
-                        Text(verbatim: item.title)
-                            .font(theme.font(13.5, current == item ? .medium : .regular))
-                            .foregroundStyle(current == item ? theme.ink : theme.inkSecondary)
-                            .padding(.vertical, 10)
-                            .overlay(alignment: .bottom) {
-                                if current == item { Rectangle().fill(theme.ink).frame(height: 2) }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(current == item ? .isSelected : [])
-                    .accessibilityIdentifier("connect-apps-tab.\(item.title)")
-                }
-                Spacer(minLength: 0)
-                Button { Task { await model.load(session) } } label: {
-                    DesktopIconView(icon: .refresh, size: 16).foregroundStyle(theme.inkSecondary)
-                        .frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Refresh"))
-            }
-            Rectangle().fill(theme.hairlineWeak).frame(height: 1)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("connect-apps-tabs")
-    }
-
-    /// The category chips of Discover: All, then each category with apps.
-    private var desktopChips: some View {
-        let present = ConnectAppCategory.order.filter { category in
-            model.items.contains { $0.category == category }
-        }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                desktopChip(String(localized: "All"), selected: model.filter == .all && model.type == .any) {
-                    model.filter = .all
-                    model.type = .any
-                }
-                ForEach(present, id: \.self) { category in
-                    desktopChip(ConnectAppsWords.category(category), selected: model.filter == .category(category)) {
-                        model.filter = model.filter == .category(category) ? .all : .category(category)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func desktopChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .font(theme.font(13, .medium))
-                .foregroundStyle(selected ? theme.accentInk : theme.ink)
-                .padding(.horizontal, 14)
-                .frame(height: 28)
-                .background(selected ? theme.accent : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(selected ? .clear : theme.hairline.opacity(0.5), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
     private func sectionTitle(_ title: String) -> some View {
         Text(verbatim: title)
             // PLUGINS.sectionTitle (14 medium, 6 under, 12 in) under the
@@ -838,7 +763,7 @@ struct ConnectAppsMain: View {
 
     private var searchSections: [ConnectAppsSearchSection] {
         let sources = ConnectAppsSearchSources(
-            apps: model.items,
+            apps: model.scopedItems,
             bots: botsShown ? bots.data?.entries ?? [] : [],
             templates: botsShown ? bots.templates : [],
             marketplaces: model.marketplaces
@@ -951,32 +876,11 @@ struct ConnectAppsMain: View {
 
     @ViewBuilder
     private var discover: some View {
-        Section {
-            desktopChips
-        }
         if model.loading && model.items.isEmpty {
-            Section { HStack { Spacer(); ProgressView(); Spacer() } }
+            ProgressView().frame(maxWidth: .infinity)
         }
         ForEach(model.sections) { section in
-            Section {
-                ForEach(section.items) { item in
-                    Button { open(item) } label: {
-                        ConnectAppRow(item: item, busy: model.busy.contains(item.key)) { act(item) }
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let viewAll = section.viewAll, section.total > section.items.count {
-                    Button(String(localized: "View all")) {
-                        switch viewAll {
-                        case let .filter(filter): model.filter = filter
-                        case let .type(type): model.type = type
-                        }
-                    }
-                    .accessibilityIdentifier("connect-apps-view-all")
-                }
-            } header: {
-                sectionTitle(ConnectAppsWords.section(section.id))
-            }
+            catalogSection(section)
         }
         if !model.loading, model.sections.isEmpty {
             Section {
@@ -1001,120 +905,119 @@ struct ConnectAppsMain: View {
             if current == .discover && !searching { phoneDiscover } else { list }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: CGFloat(PhoneSheetMetrics.chipsTop)) {
-                phoneBar
-                phoneChips
-            }
-            .padding(.top, SettingsMetrics.headerInset)
-            .padding(.bottom, 4)
-            .background(Theme.bg.ignoresSafeArea(edges: .top))
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            SettingsSearchField(prompt: "Search across apps and skills", text: $model.query, identifier: "connect-apps-search",
-                                height: CGFloat(PhoneSheetMetrics.searchHeight), textSize: CGFloat(PhoneSheetMetrics.searchTextSize))
-                .padding(.horizontal, CGFloat(PhoneSheetMetrics.searchMargin))
-                .padding(.bottom, CGFloat(PhoneSheetMetrics.searchBottom))
+            catalogHeader
+                .padding(.top, SettingsMetrics.headerInset)
+                .background(Theme.bg.ignoresSafeArea(edges: .top))
         }
         .background(Theme.bg.ignoresSafeArea())
     }
 
-    private var phoneBar: some View {
-        HStack(spacing: 0) {
-            GlassCircleButton(systemImage: "xmark", size: .large, accessibilityLabel: "Close", action: close)
-                .accessibilityIdentifier("connect-apps-done")
-            // a narrow phone (and the longer French words) scales the
-            // title and the count down a little rather than cutting them
-            Text("Connect apps")
-                .font(SettingsMetrics.rowFont)
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .padding(.leading, SettingsMetrics.titleGap)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            // what is connected (Installed, the Claude account's connectors
-            // with them); pressed again, back to the catalog
-            Button {
-                Haptics.selection()
-                model.query = ""
-                tab = current == .installed ? .discover : .installed
-            } label: {
-                Text(String(localized: "\(model.summary.count) connected"))
-                    .font(Theme.font(CGFloat(PhoneSheetMetrics.countSize)))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, CGFloat(PhoneSheetMetrics.countPadding))
-                    .frame(height: GlassCircleButton.Size.large.rawValue)
-                    .contentShape(Capsule())
+    private var catalogHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if !desktop {
+                    GlassCircleButton(systemImage: "xmark", size: .large, accessibilityLabel: "Close", action: close)
+                        .accessibilityIdentifier("connect-apps-done")
+                }
+                Text("Connect apps").font(.headline).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                Button { model.query = ""; tab = .installed } label: {
+                    HStack(spacing: 4) {
+                        if desktop {
+                            HStack(spacing: -5) {
+                                ForEach(model.summary.icons) { item in ConnectAppIcon(item: item, size: 20) }
+                            }
+                        }
+                        Text(String(localized: "\(model.summary.count) connected"))
+                        Image(systemName: "chevron.right")
+                    }.font(.footnote)
+                }.buttonStyle(.plain).accessibilityIdentifier("connect-apps-manage")
+                Menu {
+                    ForEach(shownTabs.filter { $0 != .discover && $0 != .installed }, id: \.self) { target in
+                        Button(target.title) { model.query = ""; tab = target }
+                            .accessibilityIdentifier("connect-apps-view.\(target)")
+                    }
+                    Button("Refresh") { Task { await model.load(session) } }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 36, height: 36)
+                }.accessibilityLabel(Text("More options")).accessibilityIdentifier("connect-apps-more")
             }
-            .buttonStyle(.plain)
-            .themeGlass(Capsule())
-            .layoutPriority(1)
-            .accessibilityAddTraits(current == .installed ? [.isSelected, .isButton] : .isButton)
-            .accessibilityIdentifier("connect-apps-manage")
-        }
-        .padding(.horizontal, SettingsMetrics.headerInset)
-    }
-
-    /// All, the categories with apps, the types, then the lists that were
-    /// tabs (ConnectAppsChip).
-    private var phoneChips: some View {
-        let chips = ConnectAppsChip.chips(
-            items: model.items, marketplaces: model.marketplaces.map(\.name),
-            bots: botsShown, sources: shownTabs.contains(.sources)
-        )
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.PhonePanel.chipGap) {
-                ForEach(chips, id: \.self) { chip in
-                    PhoneChip(title: Text(verbatim: Self.chipTitle(chip)), selected: isSelected(chip), id: "connect-apps-chip.\(chip.key)") {
-                        choose(chip)
+            SettingsSearchField(prompt: "Search across apps and skills", text: $model.query, identifier: "connect-apps-search",
+                                height: CGFloat(PhoneSheetMetrics.searchHeight), textSize: CGFloat(PhoneSheetMetrics.searchTextSize))
+            if current == .discover || current == .installed {
+                categoryRow
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(ConnectAppsKind.allCases, id: \.self) { kind in
+                            let title: LocalizedStringKey = switch kind {
+                            case .connectors: "Connectors"
+                            case .plugins: "Plugins"
+                            case .skills: "Skills"
+                            }
+                            catalogChoice(title, selected: kind == model.kind, id: "connect-apps-kind.\(kind)") {
+                                model.kind = kind
+                                model.type = .any
+                                model.filter = .all
+                            }
+                        }
+                        Divider().frame(height: 18)
+                        catalogChoice("connectApps.view.yours", selected: current == .installed, id: "connect-apps-view.yours") { tab = .installed }
+                        catalogChoice("Discover", selected: current == .discover, id: "connect-apps-view.discover") { tab = .discover }
                     }
                 }
+            } else {
+                Button { tab = .discover } label: { Label("Discover", systemImage: "chevron.left") }
             }
-            .padding(.horizontal, CGFloat(PhoneSheetMetrics.appsMargin))
         }
-        .accessibilityIdentifier("connect-apps-tabs")
+        .padding(.horizontal, desktop ? 32 : CGFloat(PhoneSheetMetrics.appsMargin))
+        .padding(.vertical, 8)
     }
 
-    static func chipTitle(_ chip: ConnectAppsChip) -> String {
-        switch chip {
-        case .all: String(localized: "All")
-        case let .category(category): ConnectAppsWords.category(category)
-        case let .type(type): ConnectAppsWords.type(type)
-        case .bots: ConnectAppsTab.bots.title
-        case .pages: ConnectAppsTab.pages.title
-        case .sources: ConnectAppsTab.sources.title
+    private func catalogChoice(_ title: LocalizedStringKey, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.medium)).lineLimit(1)
+                .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
+                .padding(.horizontal, 8).padding(.vertical, 7)
+                .background(selected ? Theme.cardRaised : Color.clear, in: Capsule())
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier(id)
     }
 
-    private func isSelected(_ chip: ConnectAppsChip) -> Bool {
-        switch chip {
-        case .all: current == .discover && model.filter == .all && model.type == .any
-        case let .category(category): current == .discover && model.filter == .category(category)
-        case let .type(type): current == .discover && model.type == type
-        case .bots: current == .bots
-        case .pages: current == .pages
-        case .sources: current == .sources
-        }
-    }
-
-    private func choose(_ chip: ConnectAppsChip) {
-        switch chip {
-        case .all:
-            tab = .discover
-            model.filter = .all
-            model.type = .any
-        case let .category(category):
-            tab = .discover
-            model.filter = model.filter == .category(category) ? .all : .category(category)
-        case let .type(type):
-            tab = .discover
-            model.type = model.type == type ? .any : type
-        case .bots: tab = .bots
-        case .pages: tab = .pages
-        case .sources: tab = .sources
-        }
+    private var categoryRow: some View {
+        let present = Set(model.kindItems.map(\.category))
+        let more = ConnectAppCategory.more.filter { present.contains($0) || model.filter == .category($0) }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                PhoneChip(title: Text("All"), selected: model.filter == .all, id: "connect-apps-chip.all") {
+                    model.filter = .all
+                    model.type = .any
+                }
+                ForEach(ConnectAppCategory.main.filter { present.contains($0) || model.filter == .category($0) }, id: \.self) { category in
+                    PhoneChip(title: Text(verbatim: ConnectAppsWords.category(category)), selected: model.filter == .category(category), id: "connect-apps-chip.category.\(category.rawValue)") {
+                        model.filter = .category(category)
+                        model.type = .any
+                    }
+                }
+                if !more.isEmpty {
+                    Menu {
+                        ForEach(more, id: \.self) { category in
+                            Button(ConnectAppsWords.category(category)) { model.filter = .category(category); model.type = .any }
+                        }
+                    } label: {
+                        HStack {
+                            if case let .category(category) = model.filter, more.contains(category) {
+                                Text(verbatim: ConnectAppsWords.category(category))
+                            } else { Text("More") }
+                            Image(systemName: "chevron.down")
+                        }.font(.footnote)
+                    }.accessibilityIdentifier("connect-apps-categories-more")
+                }
+            }
+        }.accessibilityIdentifier("connect-apps-tabs")
     }
 
     /// Discover as the reference lists it: a title and a chevron over each
@@ -1126,13 +1029,7 @@ struct ConnectAppsMain: View {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }
                 ForEach(model.sections) { section in
-                    phoneSectionTitle(section)
-                    ForEach(section.items) { item in
-                        Button { open(item) } label: {
-                            ConnectAppRow(item: item, busy: model.busy.contains(item.key)) { act(item) }
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    catalogSection(section)
                 }
                 if !model.loading, model.sections.isEmpty {
                     Text(model.filter == .all && model.type == .any
@@ -1153,35 +1050,29 @@ struct ConnectAppsMain: View {
         .accessibilityIdentifier("connect-apps")
     }
 
-    /// "Recommended for you >": the chevron (View all) shows when the
-    /// section holds more than it lists.
-    @ViewBuilder
-    private func phoneSectionTitle(_ section: ConnectApps.Section) -> some View {
-        let more = section.viewAll.flatMap { section.total > section.items.count ? $0 : nil }
-        Button {
-            guard let more else { return }
-            Haptics.selection()
-            switch more {
-            case let .filter(filter): model.filter = filter
-            case let .type(type): model.type = type
+    private func catalogSection(_ section: ConnectApps.Section) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                sectionTitle(ConnectAppsWords.section(section.id)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let more = section.viewAll, section.total > section.items.count {
+                    Button("View all") {
+                        switch more {
+                        case let .filter(filter): model.filter = filter
+                        case let .type(type): model.type = type
+                        }
+                    }.font(.footnote).accessibilityIdentifier("connect-apps-view-all")
+                }
             }
-        } label: {
-            HStack(spacing: 8) {
-                Text(verbatim: ConnectAppsWords.section(section.id))
-                    .font(Theme.font(CGFloat(PhoneSheetMetrics.sectionSize)))
-                    .foregroundStyle(Theme.textTertiary)
-                    .lineLimit(1)
-                if more != nil { ProfileChevron() }
+            // The desktop row grid uses two columns above 560 and one below.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 8)], spacing: 2) {
+                ForEach(section.items) { item in
+                    Button { open(item) } label: {
+                        ConnectAppRow(item: item, busy: model.busy.contains(item.key)) { act(item) }
+                    }.buttonStyle(.plain)
+                }
             }
-            .padding(.top, CGFloat(PhoneSheetMetrics.sectionTop))
-            .padding(.bottom, 6)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        // a title without more keeps its full ink (no disabled dimming)
-        .allowsHitTesting(more != nil)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier(more == nil ? "" : "connect-apps-view-all")
     }
 
     private func open(_ item: ConnectAppItem) {
@@ -1216,7 +1107,7 @@ enum ConnectAppsTab: Hashable, Identifiable {
         }
     }
 
-    /// Discover, or a DEBUG launch argument's tab (`-parityConnectAppsTab
+    /// Yours, or a DEBUG launch argument's tab (`-parityConnectAppsTab
     /// accounts`, for the parity captures).
     static var launch: ConnectAppsTab {
         #if DEBUG
@@ -1224,10 +1115,11 @@ enum ConnectAppsTab: Hashable, Identifiable {
         case "bots": return .bots
         case "installed", "accounts", "providers": return .installed
         case "sources": return .sources
-        default: return .discover
+        case "discover": return .discover
+        default: return .installed
         }
         #else
-        return .discover
+        return .installed
         #endif
     }
 }
@@ -1301,24 +1193,25 @@ struct ConnectAppsManage: View {
     @ViewBuilder
     private var desktopInstalled: some View {
         let entries = model.entries
-        let skills = ConnectApps.privateSkills(model.items)
-        PhoneIntegrationsSection()
+        let skills = ConnectApps.privateSkills(model.kindItems).filter { ConnectApps.matches($0, filter: model.filter) }
         Section {
-            Button { creatingSkill = true } label: {
-                HStack(spacing: 6) {
-                    DesktopIconView(icon: .plus, size: 14)
-                    Text("New skill").font(theme.font(12.5, .medium))
+            if model.kind == .skills {
+                Button { creatingSkill = true } label: {
+                    HStack(spacing: 6) {
+                        DesktopIconView(icon: .plus, size: 14)
+                        Text("New skill").font(theme.font(12.5, .medium))
+                    }
+                    .foregroundStyle(theme.ink)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(theme.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .foregroundStyle(theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(theme.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("connect-apps-new-skill")
-            .sheet(isPresented: $creatingSkill) {
-                NewPersonalSkillSheet { await model.load(session) }
-                    .environmentObject(session)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("connect-apps-new-skill")
+                .sheet(isPresented: $creatingSkill) {
+                    NewPersonalSkillSheet { await model.load(session) }
+                        .environmentObject(session)
+                }
             }
             if entries.isEmpty && skills.isEmpty && !model.loading {
                 HStack(spacing: 12) {
@@ -1344,9 +1237,12 @@ struct ConnectAppsManage: View {
             installedRows
         }
         // Providers, 1:1 with the desktop (AccountsView.tsx)
-        DesktopProvidersSection(servers: session.surfaceGate.allows(.myConnections))
-        if session.surfaceGate.allows(.myConnections) {
-            Section { DesktopMyConnectionsSettings(part: .servers) }
+        if model.kind == .connectors {
+            PhoneIntegrationsSection()
+            DesktopProvidersSection(servers: session.surfaceGate.allows(.myConnections))
+            if session.surfaceGate.allows(.myConnections) {
+                Section { DesktopMyConnectionsSettings(part: .servers) }
+            }
         }
     }
 
@@ -1355,7 +1251,7 @@ struct ConnectAppsManage: View {
     @ViewBuilder
     private var installed: some View {
         let entries = model.entries
-        let skills = ConnectApps.privateSkills(model.items)
+        let skills = ConnectApps.privateSkills(model.kindItems).filter { ConnectApps.matches($0, filter: model.filter) }
         if entries.isEmpty && skills.isEmpty && !model.loading {
             Section {
                 Button(String(localized: "Nothing installed yet. Find apps, plugins and skills in Discover.")) { tab = .discover }
@@ -1364,60 +1260,66 @@ struct ConnectAppsManage: View {
             }
         }
         installedRows
-        // What this iPhone can offer. The Mac's Messages setup is not shown here.
-        PhoneIntegrationsSection()
-        // Providers (2026-10-29): once a tab of their own, now the last
-        // section of Installed. A provider listed is already installed.
-        accounts
+        if model.kind == .connectors {
+            PhoneIntegrationsSection()
+            accounts
+        }
     }
 
     /// The entries, then the private skills.
     @ViewBuilder
     private var installedRows: some View {
         let entries = model.entries
-        let skills = ConnectApps.privateSkills(model.items)
+        let skills = ConnectApps.privateSkills(model.kindItems).filter { ConnectApps.matches($0, filter: model.filter) }
         if !entries.isEmpty {
             Section {
-                ForEach(entries) { entry in
-                    HStack(spacing: 12) {
-                        Button {
-                            if entry.primary.key == tailscaleConnectAppKey { push(.tailscale) }
-                            else { push(.detail(entry.primary.key)) }
-                        } label: {
-                            // InstalledView.tsx InstalledRow on the desktop: a 36
-                            // tile, the name 13 medium over what it brings 11.5
-                            HStack(spacing: 12) {
-                                ConnectAppIcon(item: icon(entry), size: desktop ? 36 : 34)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: entry.name)
-                                        .font(desktop ? theme.font(13, .medium) : .body)
-                                        .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(1)
-                                    Text(verbatim: brings(entry.brings))
-                                        .font(desktop ? theme.font(11.5) : .footnote)
-                                        .foregroundStyle(desktop ? theme.inkSecondary : Theme.textSecondary).lineLimit(1)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 8) {
+                    ForEach(entries) { entry in
+                        HStack(spacing: 12) {
+                            Button {
+                                if entry.primary.key == tailscaleConnectAppKey { push(.tailscale) }
+                                else { push(.detail(entry.primary.key)) }
+                            } label: {
+                                // InstalledView.tsx InstalledRow on the desktop: a 36
+                                // tile, the name 13 medium over what it brings 11.5
+                                HStack(spacing: 12) {
+                                    ConnectAppIcon(item: icon(entry), size: desktop ? 36 : 34)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(verbatim: entry.name)
+                                            .font(desktop ? theme.font(13, .medium) : .body)
+                                            .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(1)
+                                        Text(verbatim: brings(entry.brings))
+                                            .font(desktop ? theme.font(11.5) : .footnote)
+                                            .foregroundStyle(desktop ? theme.inkSecondary : Theme.textSecondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 8)
+                                    if entry.status == .connected {
+                                        Image(systemName: "checkmark").foregroundStyle(Theme.success)
+                                            .accessibilityLabel(Text("Connected"))
+                                    } else {
+                                        Text(verbatim: ConnectAppsWords.status(entry.status))
+                                            .font(desktop ? theme.font(12) : .footnote)
+                                            .foregroundStyle(Theme.textSecondary)
+                                    }
                                 }
-                                Spacer(minLength: 8)
-                                Text(verbatim: ConnectAppsWords.status(entry.status))
-                                    .font(desktop ? theme.font(12) : .footnote)
-                                    .foregroundStyle(entry.status == .connected ? (desktop ? theme.accent : Theme.success) : (desktop ? theme.inkSecondary : Theme.textSecondary))
+                                .padding(.vertical, desktop ? 2 : 0)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, desktop ? 2 : 0)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Menu {
-                            if entry.members.contains(where: { $0.kind == .plugin || $0.kind == .mcp }) {
-                                Button(String(localized: "Remove"), role: .destructive) { removing = entry }
+                            .buttonStyle(.plain)
+                            Menu {
+                                if entry.members.contains(where: { $0.kind == .plugin || $0.kind == .mcp }) {
+                                    Button(String(localized: "Remove"), role: .destructive) { removing = entry }
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .frame(width: 28, height: 28)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .frame(width: 28, height: 28)
-                                .foregroundStyle(Theme.textSecondary)
+                            .accessibilityLabel(Text(String(localized: "More for \(entry.name)")))
+                            .accessibilityIdentifier("connect-apps-entry-menu.\(entry.key)")
                         }
-                        .accessibilityLabel(Text(String(localized: "More for \(entry.name)")))
-                        .accessibilityIdentifier("connect-apps-entry-menu.\(entry.key)")
+                        .accessibilityIdentifier("connect-apps-installed.\(entry.key)")
                     }
-                    .accessibilityIdentifier("connect-apps-installed.\(entry.key)")
                 }
             } header: {
                 Text(String(localized: "Installed"))

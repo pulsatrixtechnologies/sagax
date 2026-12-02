@@ -20,11 +20,46 @@ public struct VaultAddressPublic: Decodable, Equatable, Sendable {
     public var country: String
 }
 
+public struct VaultLoginDraft: Sendable {
+    public var sites: [String]
+    public var username: String
+    public var name: String
+    public var password = ""
+    public var totpSeed = ""
+    public var notes = ""
+
+    public init(item: VaultItemPublic? = nil) {
+        let domains = item?.domains ?? []
+        sites = domains.isEmpty ? [""] : domains
+        username = item?.username ?? ""
+        name = item?.name ?? ""
+    }
+
+    public var domains: [String] { CompanionClient.vaultDomains(sites.joined(separator: ",")) }
+    public var savedName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? domains.first ?? "" : trimmed
+    }
+
+    func body(editing item: VaultItemPublic?) -> [String: Any] {
+        var fields: [String: Any] = ["name": savedName, "domains": domains]
+        if item == nil { fields["kind"] = "login" }
+        if item?.source != "1password" {
+            fields["username"] = username
+            if item == nil || !password.isEmpty { fields["password"] = password }
+            if item == nil || !totpSeed.isEmpty { fields["totpSeed"] = totpSeed }
+        }
+        if item == nil || !notes.isEmpty { fields["notes"] = notes }
+        return fields
+    }
+}
+
 public struct VaultItemPublic: Decodable, Equatable, Sendable, Identifiable {
     public var id: String
     public var kind: String
     public var name: String
     public var domains: [String]
+    public var username: String?
     public var hasPassword: Bool
     public var hasNotes: Bool
     public var card: VaultCardPublic?
@@ -289,6 +324,12 @@ private struct PurchaseHistoryBody: Decodable {
 public extension CompanionClient {
     func vaultItems() async throws -> VaultList {
         try await send(makeRequest("POST", "/api/me/credentials/list", body: [:]), as: VaultList.self)
+    }
+
+    func saveVaultLogin(_ draft: VaultLoginDraft, editing item: VaultItemPublic?) async throws {
+        let path = "/api/me/credentials"
+        let request = try makeRequest(item == nil ? "POST" : "PATCH", item.map { path + "/" + $0.id } ?? path, body: draft.body(editing: item))
+        try await send(request)
     }
 
     /// Shared logins of a team bot (managers only). Listings never carry a value.

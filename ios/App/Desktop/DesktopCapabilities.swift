@@ -14,8 +14,6 @@ struct DesktopCapabilitiesModal: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     @State private var scope: Scope = .me
-    @State private var query = ""
-    @FocusState private var searching: Bool
     let close: () -> Void
 
     private var bot: Bot? {
@@ -44,15 +42,11 @@ struct DesktopCapabilitiesModal: View {
         DesktopModalFrame(width: 900, background: \.app, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    DesktopText(Text("Connect apps"), size: 17, weight: .semibold, line: 24, tracking: -0.136)
-                        .padding(.trailing, 48)
-                    // the scope and the one search share a line (2026-10-29)
-                    HStack(spacing: 12) {
-                        scopeToggle
-                        Spacer(minLength: 0)
-                        if scope == .me { searchField }
+                    if scope == .bot {
+                        DesktopText(Text("Connect apps"), size: 17, weight: .semibold, line: 24, tracking: -0.136)
                     }
-                    .padding(.top, 12)
+                    scopeToggle
+                        .padding(.top, 8)
                     DesktopText(scope == .bot ? Text("Plugins installed here go to \(bot?.name ?? "") only, with their agents, commands and skills. Hooks and the plugin's own MCP servers are left out.")
                                               : scope == .organization ? Text("Plugins for members of the organization.")
                                               : Text("These plugins serve all of your bots. You manage them here."),
@@ -60,6 +54,7 @@ struct DesktopCapabilitiesModal: View {
                         .frame(minHeight: 36, alignment: .topLeading)
                         .padding(.top, 8)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 32)
                 .padding(.trailing, 48)
                 .padding(.top, 24)
@@ -105,26 +100,6 @@ struct DesktopCapabilitiesModal: View {
         .fixedSize()
     }
 
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            DesktopIconView(icon: .search, size: 14).foregroundStyle(theme.inkSecondary)
-            TextField(text: $query, prompt: Text("Search plugins, skills, MCP servers, bots, templates, pages and sources").foregroundColor(theme.inkSecondary)) {
-                Text("Search")
-            }
-            .font(theme.font(13))
-            .foregroundStyle(theme.ink)
-            .focused($searching)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .accessibilityIdentifier("desktop-capabilities.search")
-        }
-        .padding(.horizontal, 11)
-        .frame(minWidth: 200, maxWidth: 320)
-        .frame(height: 34)
-        .background(theme.ink.opacity(0.03), in: Capsule())
-        .overlay(Capsule().strokeBorder(searching ? theme.borderStrong : theme.border, lineWidth: 1))
-    }
-
     @ViewBuilder
     private var content: some View {
         switch scope {
@@ -134,7 +109,7 @@ struct DesktopCapabilitiesModal: View {
             }
         case .me, .organization:
             // Organization lists the workspace's own (every app and server)
-            ConnectAppsPage(initialTab: Self.parityTab, embedded: true, embeddedQuery: $query, personalScope: scope == .me)
+            ConnectAppsPage(initialTab: Self.parityTab, embedded: true, personalScope: scope == .me)
                 .environmentObject(session)
         }
     }

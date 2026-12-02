@@ -271,6 +271,7 @@ struct DesktopVaultSettings: View {
     @State private var failed = false
     @State private var filter = "all"
     @State private var managing = false
+    @State private var loginEditor: VaultLoginEditor.Target?
 
     @State private var failure: String?
 
@@ -340,7 +341,9 @@ struct DesktopVaultSettings: View {
                         DesktopSettingsTextRow(Text("Your vault is empty. Add a login here, or save one when a bot asks."))
                     }
                     ForEach(items) { item in
-                        Button { managing = true } label: {
+                        Button {
+                            if item.kind == "login" { loginEditor = .edit(item) } else { managing = true }
+                        } label: {
                             DesktopDescribedRow(Text(verbatim: item.name), description: item.domains.isEmpty ? nil : Text(verbatim: item.domains.joined(separator: ", "))) {
                                 DesktopSettingsIconView(icon: .chevronRight, size: 14).foregroundStyle(theme.inkSecondary)
                             }
@@ -352,7 +355,11 @@ struct DesktopVaultSettings: View {
                         Spacer(minLength: 0)
                         Button("Import") { managing = true }.buttonStyle(DesktopPillButtonStyle())
                         Button("Export") { managing = true }.buttonStyle(DesktopPillButtonStyle()).disabled(list.items.isEmpty)
-                        Button("Add an item") { managing = true }.buttonStyle(DesktopPillButtonStyle(primary: true))
+                        Menu {
+                            Button("vault.new.login") { loginEditor = .new }
+                            Button("Add an item") { managing = true }
+                        } label: { Text("vault.new") }
+                        .buttonStyle(DesktopPillButtonStyle(primary: true))
                             .accessibilityIdentifier("desktop-settings.vault.add")
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -389,6 +396,9 @@ struct DesktopVaultSettings: View {
                 }
             }
             Color.clear.frame(height: 0)
+                .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+                    VaultLoginEditor(target: target)
+                }
                 .sheet(isPresented: $managing, onDismiss: { Task { await load() } }) {
                     NavigationStack { VaultSettingsView() }
                         .environmentObject(session)

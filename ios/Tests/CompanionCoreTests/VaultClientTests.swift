@@ -2,6 +2,39 @@ import XCTest
 @testable import CompanionCore
 
 final class VaultClientTests: XCTestCase {
+    func testNewLoginUsesFirstWebsiteWhenNameIsBlank() {
+        var draft = VaultLoginDraft()
+        draft.sites = [" example.test ", "another.test"]
+        let fields = draft.body(editing: nil)
+        XCTAssertEqual(fields["name"] as? String, "example.test")
+        XCTAssertEqual(fields["domains"] as? [String], ["example.test", "another.test"])
+        XCTAssertEqual(fields["kind"] as? String, "login")
+    }
+
+    func testEditingALoginKeepsExistingSecretsAndPrivateNotes() throws {
+        let json = """
+        {"id":"sample","kind":"login","name":"Portal","domains":[],"username":"member","hasPassword":true,"hasNotes":true}
+        """
+        let item = try JSONDecoder().decode(VaultItemPublic.self, from: Data(json.utf8))
+        let fields = VaultLoginDraft(item: item).body(editing: item)
+        XCTAssertEqual(fields["username"] as? String, "member")
+        for key in ["password", "totpSeed", "notes", "kind"] { XCTAssertNil(fields[key], key) }
+    }
+
+    func testPasswordManagerLoginUpdatesNameAndNoteOnlyAlongWithSites() throws {
+        let json = """
+        {"id":"reference","source":"1password","kind":"login","name":"Imported","domains":["example.test"],"hasPassword":true,"hasNotes":true}
+        """
+        let item = try JSONDecoder().decode(VaultItemPublic.self, from: Data(json.utf8))
+        var draft = VaultLoginDraft(item: item)
+        draft.name = "Member portal"
+        draft.notes = "For my records"
+        let fields = draft.body(editing: item)
+        XCTAssertEqual(Set(fields.keys), ["domains", "name", "notes"])
+        XCTAssertEqual(fields["name"] as? String, "Member portal")
+        XCTAssertEqual(fields["notes"] as? String, "For my records")
+    }
+
     func testACardListingShowsTheLastFourAndNotANumber() throws {
         let json = """
         {"items":[{"id":"abc12345","kind":"card","name":"Shop","domains":[],"hasPassword":false,"hasNotes":false,"card":{"brand":"visa","last4":"4242","expMonth":12,"expYear":2030,"holder":"Ada"}}],"purchases":[{"id":"pay_0123456789abcdef","title":"Pay 12.50 CAD to Shop?","line":"Card ending 4242 (visa).","merchant":"Shop"}]}

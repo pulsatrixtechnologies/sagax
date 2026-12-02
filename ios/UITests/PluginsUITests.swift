@@ -40,10 +40,10 @@ final class PluginsUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(discover: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.terminate()
-        app.launchArguments = arguments
+        app.launchArguments = arguments + (discover ? ["-parityConnectAppsTab", "discover"] : [])
         app.launch()
         // Settings > Connect apps (#203, #218)
         XCTAssertTrue(app.element("connect-apps-manage").waitForExistence(timeout: 20), app.debugDescription)
@@ -108,21 +108,15 @@ final class PluginsUITests: XCTestCase {
 
     /// The main view: one row per app with Add or Connect, a section per
     /// category, and "N connected" to what is connected (#203, #218).
-    /// Discover has no "Browse Bots" button (2026-10-29): Bots is one of
-    /// the chips that scroll sideways (#4103), for every bot.
     @MainActor
-    func testDiscoverHasNoBrowseBotsButtonAndBotsIsAChip() {
-        let app = launch()
-        let botsChip = chip("bots", in: app)
-        XCTAssertFalse(app.element("connect-apps-bot-templates").exists, "no Browse Bots button in Discover")
-        XCTAssertFalse(app.element("connect-apps-chip.providers").exists, "Providers is a section of Installed")
+    func testDiscoverOpensBotsFromMoreOptions() {
+        let app = launch(discover: true)
+        XCTAssertFalse(app.element("connect-apps-bot-templates").exists)
         ParityShots.save("Connect apps Discover", app)
-        botsChip.tap()
-        XCTAssertTrue(eventually(5) { botsChip.isSelected }, "the Bots chip is in front")
-        XCTAssertFalse(app.element("connect-apps-chip.all").isSelected)
-        XCTAssertTrue(app.element("connect-apps-manage").exists, "Connect apps stays open")
-        XCTAssertTrue(app.element("browse-bots.category.all").waitForExistence(timeout: 10), "Browse Bots' categories in the chip's list")
-        ParityShots.save("Connect apps Bots chip", app)
+        app.element("connect-apps-more").tap()
+        app.buttons["Bots"].tap()
+        XCTAssertTrue(app.element("browse-bots.category.all").waitForExistence(timeout: 10))
+        ParityShots.save("Connect apps Bots", app)
     }
 
     /// One search on every list: the bots are found from what is connected
@@ -131,7 +125,6 @@ final class PluginsUITests: XCTestCase {
     func testOneSearchFindsBotsFromAnyTab() {
         let app = launch()
         app.element("connect-apps-manage").tap()
-        // the floating search at the sheet's foot (#4103)
         let field = app.textFields["connect-apps-search"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the search shows on what is connected")
         field.tap()
@@ -145,8 +138,8 @@ final class PluginsUITests: XCTestCase {
 
     @MainActor
     func testTheMainViewListsAppsAndCountsWhatIsConnected() {
-        let app = launch()
-        XCTAssertTrue(chip("all", in: app).isSelected, "All is the chip in front")
+        let app = launch(discover: true)
+        XCTAssertTrue(app.element("connect-apps-chip.all").isSelected, "All is the chip in front")
         let manage = app.element("connect-apps-manage")
         XCTAssertTrue(manage.label.contains("connected"), manage.label)
         // the featured connectors (the managed connected-apps broker is gone)
@@ -155,33 +148,16 @@ final class PluginsUITests: XCTestCase {
         XCTAssertEqual(notion.label, "Connect")
     }
 
-    /// The chips (the reference's row that scrolls sideways, #4103): a type
-    /// chip narrows the list to that type, pressed again or All goes back.
     @MainActor
-    func testATypeChipPicksATypeAndAllClears() {
-        let app = launch()
-        let all = chip("all", in: app)
-        let skills = chip("type.skills", in: app)
+    func testKindsAndCategoriesCanBeSelectedIndependently() {
+        let app = launch(discover: true)
+        let skills = app.element("connect-apps-kind.skills")
         skills.tap()
-        XCTAssertTrue(eventually(5) { skills.isSelected && !all.isSelected })
-        // a featured app is no skill: the type hides it
-        XCTAssertTrue(eventually(5) { !app.element("connect-apps-row.featured:notion").exists }, app.debugDescription)
-        let back = chip("all", in: app)
-        back.tap()
-        XCTAssertTrue(eventually(5) { back.isSelected && !skills.isSelected })
+        XCTAssertTrue(skills.isSelected)
+        XCTAssertTrue(app.element("connect-apps-chip.all").isSelected)
+        XCTAssertFalse(app.element("connect-apps-row.featured:notion").exists)
+        app.element("connect-apps-kind.connectors").tap()
         XCTAssertTrue(app.element("connect-apps-row.featured:notion").waitForExistence(timeout: 10), app.debugDescription)
-    }
-
-    /// A chip, scrolled sideways into reach.
-    @MainActor
-    private func chip(_ key: String, in app: XCUIApplication) -> XCUIElement {
-        let chip = app.element("connect-apps-chip.\(key)")
-        XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
-        let row = app.element("connect-apps-tabs")
-        for _ in 0..<8 where !chip.isHittable { row.swipeLeft() }
-        for _ in 0..<8 where !chip.isHittable { row.swipeRight() }
-        XCTAssertTrue(chip.isHittable, key)
-        return chip
     }
 
     // MARK: MCP servers

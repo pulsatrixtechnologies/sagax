@@ -6,6 +6,12 @@ import XCTest
 @testable import CompanionCore
 
 final class ConnectAppsTests: XCTestCase {
+    func testEveryItemBelongsToExactlyOneCatalogKind() {
+        for (item, expected) in [(ConnectAppKind.mcp, ConnectAppsKind.connectors), (.featured, .connectors), (.plugin, .plugins), (.skill, .skills)] {
+            XCTAssertEqual(ConnectAppsKind.allCases.filter { $0.contains(item) }, [expected])
+        }
+    }
+
     private var sources: ConnectAppSources {
         ConnectAppSources(
             servers: [ConnectAppServer(name: "docs", url: "https://mcp.example.com/mcp", auth: "required"),

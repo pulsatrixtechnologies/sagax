@@ -14,6 +14,19 @@ public enum ConnectAppKind: String, Hashable, Sendable {
     case mcp, featured, skill, plugin
 }
 
+/// The three catalog kinds, in the same order as the desktop Connect apps window.
+public enum ConnectAppsKind: CaseIterable, Hashable, Sendable {
+    case connectors, plugins, skills
+
+    public func contains(_ kind: ConnectAppKind) -> Bool {
+        switch kind {
+        case .mcp, .featured: self == .connectors
+        case .plugin: self == .plugins
+        case .skill: self == .skills
+        }
+    }
+}
+
 /// The chips: All, then the main categories in the reference order, then
 /// the ones under More.
 public enum ConnectAppCategory: String, CaseIterable, Hashable, Sendable {

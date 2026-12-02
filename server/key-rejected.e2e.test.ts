@@ -7,10 +7,16 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
+import { localModelFailureWords } from "../shared/local-model-failure-words.ts";
 import { openSse } from "./testing/sse.ts";
 
 const BAD = "fixture-revoked-key";
 const GOOD = "fixture-working-key";
+// #6044: a server on the person's own network says what to fix there and
+// keeps its own words behind it; the refusal row is that sentence, never a
+// bare status line.
+const REFUSED = localModelFailureWords("key", "Incorrect API key provided");
+const refusalRows = (rows: any[]) => rows.filter((row: any) => String(row.tool?.name ?? "").includes(REFUSED));
 
 it("a key the provider rejects stops showing Ready until it changes or works again", async () => {
   let chat: "limit" | "auth" = "auth";
@@ -74,12 +80,12 @@ it("a key the provider rejects stops showing Ready until it changes or works aga
     chat = "auth";
     const seq = sse.frames.at(-1)?.seq ?? 0;
     expect((await turn()).status).toBe("failed");
-    let messages = await control(["messages", "--bot", bot.id, "--limit", "10"]);
-    if (!JSON.stringify(messages).includes("HTTP 401") && JSON.stringify(messages).includes("fetch failed")) {
+    let rows = (await control(["messages", "--bot", bot.id, "--limit", "10"])).messages as any[];
+    if (!refusalRows(rows).length && JSON.stringify(rows).includes("fetch failed")) {
       expect((await turn()).status).toBe("failed");
-      messages = await control(["messages", "--bot", bot.id, "--limit", "10"]);
+      rows = (await control(["messages", "--bot", bot.id, "--limit", "10"])).messages as any[];
     }
-    expect(JSON.stringify(messages)).toContain("HTTP 401");
+    expect(refusalRows(rows), JSON.stringify(rows)).toHaveLength(1);
     // The renderer refetches /api/instances on a config event.
     await sse.until((frame) => frame.kind === "config" && frame.seq > seq);
     expect(await snapshot()).toEqual(expect.objectContaining({
@@ -101,7 +107,7 @@ it("a key the provider rejects stops showing Ready until it changes or works aga
     // The same refusal again, with no reply in between: the row is not
     // written twice (shared/failure-dedup.ts), so the turn ends quietly;
     // the mark is back all the same.
-    const refusals = async () => (JSON.stringify(await control(["messages", "--bot", bot.id, "--limit", "20"])).match(/upstream HTTP 401/g) ?? []).length;
+    const refusals = async () => refusalRows((await control(["messages", "--bot", bot.id, "--limit", "20"])).messages as any[]).length;
     expect(await refusals()).toBe(1);
     accepted.delete(`Bearer ${BAD}`);
     expect((await turn()).status).toBe("settled");

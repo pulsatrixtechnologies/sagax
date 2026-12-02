@@ -76,7 +76,11 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
         planned.push({
           name,
           pending: { spec: stdioSpec },
+          // kept: mount at once. Refused by the person's own environment
+          // (not up yet, busy): mount anyway, its first call starts there
+          // (#3181: the refusal is not the server's fault).
           make: () => host.stdioRelay.hasKept(person, input.botId, name, stdioSpec)
+            || host.stdioRelay.environmentRefused?.(person, name, stdioSpec)
             ? host.personalStdioIntegration(input.botId, input.threadId, input.generation, person, name, { scope, key, name })
             : null,
         });

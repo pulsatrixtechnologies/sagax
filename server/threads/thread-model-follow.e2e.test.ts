@@ -84,8 +84,8 @@ async function withEngines(check: (fixture: Fixture) => Promise<void>) {
   }
 }
 
-/** A bot on Claude with one thread a person moved to `own`. */
-async function botWithOwnModel(fixture: Fixture, own: { instanceId: string; model: string }) {
+/** A bot on Claude with one thread a person moved to `own` (Auto included). */
+async function botWithOwnModel(fixture: Fixture, own: { instanceId: string; model: string; auto?: true }) {
   const { bot: created } = await fixture.control("new-bot", "--name", "Ada");
   const { task } = await fixture.api("POST", `/api/bots/${created.id}/tasks`, { title: "Own model" });
   await fixture.api("PATCH", `/api/bots/${created.id}/tasks/${task.threadId}`, { modelSelection: own });
@@ -135,6 +135,24 @@ it("gives way to a signed-out engine when the bot's model is on another engine t
     expect(messages.filter(notice)).toHaveLength(1);
     expect(messages.find(notice).tool.name).toContain("This thread's model (Spare Claude · Claude Opus 5) isn't available");
     expect((await thread()).followsBotModel).toBe(true);
+  });
+}, 120_000);
+
+// A bot on Auto has no composer line to read: shared/send-state.ts says Auto is
+// never blocked, and sendStateFor answers nothing for it (#2013). With the only
+// engine signed out and no backup to answer on, the conversation is the only
+// place this turn's end can be said (M-20261129-059).
+it("says a signed-out turn in the conversation when the bot is on Auto and nothing else can answer", async () => {
+  await withEngines(async (fixture) => {
+    const { bot, threadId } = await botWithOwnModel(fixture, { instanceId: "claude", model: "claude-opus-5", auto: true });
+    await fixture.restart({ claude: "signed-out" });
+    const messages = await sendAndSettle(fixture, bot.id, threadId, "AUTO_SIGN_IN_NO_BACKUP_8T", "failed");
+    const { block } = await fixture.api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`);
+    expect(block, "Auto is never blocked in the message box").toBeNull();
+    const errors = messages.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"));
+    expect(errors.map((message) => message.tool?.name), JSON.stringify(errors.slice(-3))).toHaveLength(1);
+    expect(errors[0].tool.name, JSON.stringify(errors)).toMatch(/sign/i);
+    expect(messages.filter(notice)).toHaveLength(0);
   });
 }, 120_000);
 

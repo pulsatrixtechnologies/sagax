@@ -121,10 +121,51 @@ function readFirstLine(socket: Duplex, head: Buffer): Promise<{ line: Buffer; re
   });
 }
 
+/** What an upgrade's socket gets, once the provisioner is done with it, to
+ * hand out what it holds and hear the client's own goodbye before it is
+ * destroyed. */
+const UPGRADE_CLOSE_MS = 1_000;
+
+/** Let go of an upgrade's socket for good. `end` on its own is not enough: a
+ * switched connection has no keep-alive timeout to reap it, and a client that
+ * already has its answer can leave the read half open with bytes nobody reads,
+ * so `end` never fires and the connection never closes. It then holds the
+ * environment's stdio slot (MAX_STDIO_STREAMS), the touch timer that keeps that
+ * environment from idling out, and the provisioner's own `close()`. */
+function closeUpgrade(socket: Duplex, answer?: string): void {
+  if (answer === undefined) socket.end();
+  else socket.end(answer);
+  const gone = setTimeout(() => socket.destroy(), UPGRADE_CLOSE_MS);
+  gone.unref?.();
+}
+
+/** Splice a switched socket to a stream inside the sandbox, and end the pair as
+ * soon as either side does. `pipe` only ends the other half: this socket is
+ * then left paused with the bytes nobody read, and (same as `closeUpgrade`)
+ * nothing ever reaps it. The terminal wires its own ends (server/sandbox/
+ * sandbox-tty-frames.ts keeps size frames this splice could not pass on). */
+function spliceUpgrade(socket: Duplex, stream: Duplex, first?: Buffer): void {
+  if (socket.destroyed) { stream.destroy(); return; }
+  if (first?.length) stream.write(first);
+  let ending = false;
+  const endPair = (): void => {
+    if (ending) return;
+    ending = true;
+    stream.destroy();
+    closeUpgrade(socket);
+  };
+  stream.on("error", () => socket.destroy());
+  stream.on("end", endPair);
+  socket.on("end", endPair);
+  socket.on("close", () => stream.destroy());
+  stream.on("close", () => { if (!ending) socket.destroy(); });
+  socket.pipe(stream).pipe(socket);
+}
+
 function refuseUpgrade(socket: Duplex, status: number, code: string): void {
   const body = JSON.stringify({ error: code, code });
   const reason = status === 401 ? "Unauthorized" : status === 404 ? "Not Found" : status === 409 ? "Conflict" : status === 429 ? "Too Many Requests" : "Error";
-  socket.end(`HTTP/1.1 ${status} ${reason}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`);
+  closeUpgrade(socket, `HTTP/1.1 ${status} ${reason}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`);
 }
 
 /** The live view's stream: authenticated like every other call (an empty
@@ -151,17 +192,12 @@ export function createSandboxdUpgradeHandler(service: SandboxService, verifier: 
           argv: spec.argv as string[],
           ...(spec.env && typeof spec.env === "object" ? { env: spec.env as Record<string, string> } : {}),
         });
-        if (socket.destroyed) { stream.destroy(); return; }
-        if (rest.length) stream.write(rest);
-        stream.on("error", () => socket.destroy());
-        socket.on("close", () => stream.destroy());
-        stream.on("close", () => socket.destroy());
-        socket.pipe(stream).pipe(socket);
+        spliceUpgrade(socket, stream, rest);
       }).catch((error: unknown) => {
         // after the 101 the only answer left is one JSON line, then close
         const code = error instanceof SandboxError ? error.code : "internal";
         if (!(error instanceof SandboxError)) console.error(`sandboxd: stdio stream failed: ${error instanceof Error ? error.message : String(error)}`);
-        socket.end(`${JSON.stringify({ sagaxStdioError: code, message: error instanceof SandboxError ? error.message : "the provisioner failed" })}\n`);
+        closeUpgrade(socket, `${JSON.stringify({ sagaxStdioError: code, message: error instanceof SandboxError ? error.message : "the provisioner failed" })}\n`);
       });
       return;
     }
@@ -208,13 +244,8 @@ export function createSandboxdUpgradeHandler(service: SandboxService, verifier: 
     const control = url.searchParams.get("control") === "1";
     socket.pause();
     void service.desktopStream(match[1]!, { control }).then((stream) => {
-      if (socket.destroyed) { stream.destroy(); return; }
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nconnection: Upgrade\r\nupgrade: ${SANDBOXD_DESKTOP_UPGRADE}\r\n\r\n`);
-      if (head.length) stream.write(head);
-      stream.on("error", () => socket.destroy());
-      socket.on("close", () => stream.destroy());
-      stream.on("close", () => socket.destroy());
-      socket.pipe(stream).pipe(socket);
+      spliceUpgrade(socket, stream, head);
       socket.resume();
     }, (error: unknown) => {
       if (error instanceof SandboxError) return refuseUpgrade(socket, error.status, error.code);

@@ -82,7 +82,8 @@ card and OMP's are #5792.
 ```sh
 pnpm exec vitest run server/drivers/acp/vibe.test.ts server/drivers/acp/kiro.test.ts server/drivers/acp/commandcode.test.ts \
   server/config.test.ts server/runtime/capabilities.test.ts server/engines/engines-self-check.test.ts \
-  shared/harness-matrix.test.ts shared/model-provider.test.ts shared/tool-scope-coverage.test.ts \
+  shared/harness-matrix.test.ts shared/model-provider.test.ts \
+  server/drivers/tool-scope-coverage.test.ts \
   src/components/EngineLibrary.test.ts src/components/settings/ProvidersSettings.dom.test.ts
 ```
 

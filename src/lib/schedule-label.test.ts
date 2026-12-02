@@ -141,9 +141,11 @@ describe("compact schedule label", () => {
   });
   it("shows the zone only when it differs from the person's own", () => {
     setLocale("en");
+    const weekdays = "30 8 * * 1-5";
     const other = local === "Asia/Kolkata" ? "Pacific/Auckland" : "Asia/Kolkata";
-    expect(scheduleLabelCompact(cron("30 8 * * 1-5", other))).toBe(`Weekdays around 8:30 AM · ${other}`);
-    expect(scheduleLabel(cron("30 8 * * 1-5", local))).toMatch(/ time$/);
+    expect(scheduleLabelCompact(cron(weekdays, local))).toBe("Weekdays around 8:30 AM");
+    expect(scheduleLabelCompact(cron(weekdays, other))).toBe(`Weekdays around 8:30 AM · ${other}`);
+    expect(scheduleLabel(cron(weekdays, "Asia/Kolkata"))).toBe("Every weekday at 08:30 India time");
   });
   it("uses 24 h in French", () => {
     setLocale("fr");

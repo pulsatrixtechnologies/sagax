@@ -688,10 +688,10 @@ export interface AgentApiDeps {
   /** #2858: the prompts still waiting in this conversation's queue
    * (chat_followups rows not yet settled), with the id a queued send's handle
    * is anchored on. They survive a restart; a pending send_prompt receipt
-   * checks them as well as the transcript. queuedAt is when the item was
-   * queued (payload.queuedAt): only an item queued at or after the receipt's
-   * issued_at can be that send. */
+   * checks them as well as the transcript. Only an item queued at or after
+   * the receipt's issued_at can be that send. */
   queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number; peerBotId?: string }>;
+  hasCancelledUnidentifiedPrompt?(agentId: string, threadId: string): boolean;
   /** Put the prompt (and the staged files) into the conversation and start or
    * queue its turn. messageId is the stored prompt's id, when known. */
   post(caller: AgentCaller, agentId: string, threadId: string, prompt: string, files: FileInput[], wake?: PriorityDelivery): Promise<{ messageId: string | null } | Refusal>;
@@ -1894,7 +1894,7 @@ function createAgentApiHandlers(env: {
         if (!body.m && body.c.startsWith("bot:")) {
           const anchor = legacyDelegationAnchor(deps, body.a, body.t, body.c.slice(4));
           if (anchor && "ambiguous" in anchor) return refuse(409, "ambiguous_handle",
-            "This older handle could refer to the delegation or a queued prompt from the same bot. Use read_latest_page to inspect the conversation.", {
+            "This older handle could refer to the delegation or another queued prompt. Use read_latest_page to inspect the conversation.", {
               agent_id: body.a, thread_id: body.t,
             });
           if (anchor) body = { ...body, m: anchor.id };

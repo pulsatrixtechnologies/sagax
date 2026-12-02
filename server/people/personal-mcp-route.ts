@@ -17,7 +17,9 @@
 import { createServer, request as httpRequest, type ClientRequestArgs, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect as tlsConnect } from "node:tls";
 import { randomBytes } from "node:crypto";
-import { PassThrough, type Duplex } from "node:stream";
+import { PassThrough, Transform, type Duplex } from "node:stream";
+
+import { isTailnetAddress, isTailnetHostname } from "./personal-mcp-path.ts";
 
 /** Opens a byte connection that ends inside one person's server environment, at
  * their proxy. Provided by the boot wiring (their own sandbox handle); tests
@@ -154,6 +156,33 @@ export async function mountTailnetUrl(input: { principalId: string; server: stri
   return `http://127.0.0.1:${port}/${token}`;
 }
 
+/** A fetch that speaks one person's own network for them: the sign-in of a
+ * server of theirs (its metadata, its authorization server, its token endpoint)
+ * all happens on this host, which has no node on their tailnet, so an address of
+ * theirs is fetched through their node exactly as a tool call is. Any other
+ * address, and a launch with no path, fetch as they always did.
+ *
+ * The path is keyed by the address being fetched, not by the server's name: one
+ * sign-in reads three addresses that may be three servers, and none of it may
+ * disturb the path an engine already holds for that server. */
+export function tailnetAwareFetch(principalId: string): typeof fetch {
+  const inner = fetch;
+  return async (resource, init) => {
+    const href = typeof resource === "string" ? resource : resource instanceof URL ? resource.href : resource.url;
+    let target: URL;
+    try {
+      target = new URL(href);
+    } catch {
+      return inner(resource, init);
+    }
+    if (!wiring || (target.protocol !== "http:" && target.protocol !== "https:") || !onTheirNetwork(target)) {
+      return inner(resource, init);
+    }
+    const routed = await mountTailnetUrl({ principalId, server: `sign-in ${target.host}`, url: target.href });
+    return inner(routed ?? href, init);
+  };
+}
+
 /** Fails when a step takes longer than its budget. The step itself is left
  * alone: whoever opened it is closed by the caller's own cleanup. */
 function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
@@ -196,6 +225,124 @@ function forwardedHeaders(req: IncomingMessage, target: URL): Record<string, str
   }
   headers.host = target.host;
   return headers;
+}
+
+/** Whether an address belongs to a network only their node can speak: theirs, or
+ * nobody's. */
+function onTheirNetwork(url: URL): boolean {
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  return isTailnetHostname(host) || isTailnetAddress(host);
+}
+
+/** What an answer advertises (the `endpoint` event of a streamed answer, a
+ * `Location`), read against the address they saved, as a path of this mount.
+ * A client of a mounted server resolves what it reads against the loopback
+ * origin it was handed: a bare path there loses this mount's token and answers
+ * 404, and their own address leaves the route, where nothing can dial it. An
+ * address off their network is left as it was, because the engine can dial that
+ * one itself. */
+function advertisedPath(value: string, target: URL): string | null {
+  let next: URL;
+  try {
+    next = new URL(value, `${target.protocol}//${authority(target)}/`);
+  } catch {
+    return null;
+  }
+  if (next.protocol !== "http:" && next.protocol !== "https:") return null;
+  if (next.host !== target.host && !onTheirNetwork(next)) return null;
+  // the path their server named, query included: the token goes in front of it
+  return `${next.pathname}${next.search}`;
+}
+
+/** The path of this mount standing for an advertised path, with its token in
+ * front: what comes back here is forwarded to the path their server named. */
+function mountPathFor(advertised: string, token: string): string {
+  return `/${token}${advertised}`;
+}
+
+/** Where a streamed answer ends a line: `\n`, or `\r\n`. A `\r` with no `\n`
+ * after it (yet) is part of the line being read, not an ending. */
+function lineEnd(buffer: Buffer): { end: number, length: number } | null {
+  const newline = buffer.indexOf(0x0a);
+  if (newline < 0) return null;
+  if (newline > 0 && buffer[newline - 1] === 0x0d) return { end: newline - 1, length: 2 };
+  return { end: newline, length: 1 };
+}
+
+/** The two lines of a streamed answer this route reads at all. */
+const FIELDS = ["data", "event"];
+
+/** Whether bytes read so far could still become a line worth reading: one that
+ * starts a field, or the start of such a word. Everything else goes out as it
+ * arrived, so a streamed answer stays streamed. */
+function maybeField(buffer: Buffer): boolean {
+  if (!buffer.length) return true;
+  const text = buffer.toString("ascii", 0, Math.min(buffer.length, 5)).toLowerCase();
+  return FIELDS.some((name) => name.startsWith(text) || text.startsWith(name));
+}
+
+/** One line of a streamed answer: the `data:` line of an `endpoint` event, said
+ * again as a path of this mount; every other byte as it arrived. Only whole
+ * lines are ever read, so nothing is decoded across two parts. */
+function sseEndpointRewriter(rewrite: (data: string) => string | null): Transform {
+  let held: Buffer = Buffer.alloc(0);
+  /** the `event:` name of the event being read, dropped by its blank line */
+  let event = "";
+  /** whether what comes next starts a line, rather than the middle of one this
+   * route already gave up on */
+  let atLineStart = true;
+  const line = (text: Buffer): string | null => {
+    const value = text.toString("utf8");
+    const named = /^event[ \t]*:[ \t]*(.*)$/.exec(value);
+    if (named) { event = named[1].trim(); return null; }
+    if (!value.trim()) { event = ""; return null; }
+    if (event !== "endpoint") return null;
+    const data = /^(data[ \t]*:[ \t]*)(.*)$/.exec(value);
+    if (!data) return null;
+    const replaced = rewrite(data[2].trim());
+    return replaced === null ? null : `${data[1]}${replaced}`;
+  };
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      held = held.length ? Buffer.concat([held, chunk]) : chunk;
+      const out: Buffer[] = [];
+      for (;;) {
+        const cut = lineEnd(held);
+        if (!cut) break;
+        const raw = held.subarray(0, cut.end);
+        const terminator = held.subarray(cut.end, cut.end + cut.length);
+        held = held.subarray(cut.end + cut.length);
+        const rewritten = atLineStart ? line(raw) : null;
+        out.push(rewritten === null ? raw : Buffer.from(rewritten, "utf8"), terminator);
+        atLineStart = true;
+      }
+      // an unfinished line: kept only while it may still name a field, never
+      // looked at again once it has proved it does not, and never held past
+      // 64 KiB, whatever an odd server writes
+      if (held.length && (!atLineStart || held.length > 64 * 1024 || !maybeField(held))) {
+        out.push(held);
+        held = Buffer.alloc(0);
+        atLineStart = false;
+      }
+      callback(null, out.length ? Buffer.concat(out) : undefined);
+    },
+    flush(callback) {
+      const rest = held;
+      held = Buffer.alloc(0);
+      callback(null, rest.length ? rest : undefined);
+    },
+  });
+}
+
+/** The path their server gets: the saved address's own path, or, when the engine
+ * asked past this mount's token, the path this route advertised from their own
+ * answer (an SSE server names a path of its own for the posts that follow).
+ * Written the way their proxy reads it. */
+function upstreamPath(target: URL, rest: string[], search: string): string {
+  const path = rest.length ? `/${rest.join("/")}` : target.pathname;
+  const suffix = `${path}${search || target.search}`;
+  if (target.protocol === "https:") return suffix;
+  return `${target.protocol}//${authority(target)}${suffix}`;
 }
 
 /** A Duplex is not a socket: a pooled HTTP client asks for these five. */
@@ -283,7 +430,9 @@ async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring): Prom
  * can answer it. */
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const attach = wiring;
-  const token = (req.url ?? "/").split("?")[0].split("/").filter(Boolean)[0] ?? "";
+  const asked = (req.url ?? "/").split("?");
+  const parts = asked[0].split("/").filter(Boolean);
+  const token = parts[0] ?? "";
   const mount = mounts.get(token);
   if (!attach || !mount) {
     // A path nobody issued is no one's business, and says nothing back.
@@ -291,6 +440,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   mount.lastSeen = Date.now();
+  // What the engine asked past this mount's token, and its own query: an SSE
+  // server advertises a path of its own, and its posts come to it here.
+  const rest = parts.slice(1);
+  const search = asked.length > 1 ? `?${asked.slice(1).join("?")}` : "";
+  // The origin the engine asked this mount on: a rewrite of an answer says the
+  // same address back, it never invents a name or a port.
+  const host = Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host;
   let socket: Duplex;
   try {
     socket = await within(openSocket(mount, attach), OPEN_MS, "your server environment did not open a path to your network");
@@ -299,6 +455,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   const target = new URL(mount.url);
+  const asMountPath = (value: string): string | null => {
+    const advertised = advertisedPath(value, target);
+    return advertised === null ? null : mountPathFor(advertised, token);
+  };
   const upstream = httpRequest(
     {
       // The request is spoken on the pipe we opened, not on a socket Node would
@@ -307,22 +467,38 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       // connection alive here: every call ends with its pipe).
       createConnection: (_connectOptions: ClientRequestArgs) => socket,
       method: req.method,
-      // an https address already sits inside TLS here, so the request keeps its
-      // own path; an http one is given to the proxy in absolute form, with its
-      // port written out, which is how that proxy reads it
-      path: target.protocol === "https:" ? `${target.pathname}${target.search}` : `${target.protocol}//${authority(target)}${target.pathname}${target.search}`,
+      path: upstreamPath(target, rest, search),
       headers: forwardedHeaders(req, target),
     },
     (answer) => {
       clearTimeout(timer);
+      // Their answer is on the wire: their node carried it, whatever the answer
+      // says about itself. The pipe alone proves nothing (a proxy takes the
+      // connection while their server is dead), so this is the sighting.
+      attach.sighted?.(mount.principalId);
       const headers: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(answer.headers)) {
         if (value === undefined || DROP_RESPONSE.has(name.toLowerCase())) continue;
         headers[name] = Array.isArray(value) ? value.map(String) : String(value);
       }
+      // A redirect to their own address, or to another path of it, is said again
+      // as this mount: their address is nothing the engine can dial.
+      const location = headers.location;
+      if (host && location !== undefined) {
+        const said = (value: string): string => {
+          const path = asMountPath(value);
+          return path === null ? value : `http://${host}${path}`;
+        };
+        headers.location = Array.isArray(location) ? location.map(said) : said(location);
+      }
+      // A streamed answer names its message endpoint inside the stream: same
+      // rewrite, line by line. The length no longer describes what goes out.
+      const streamed = String(headers["content-type"] ?? "").toLowerCase().includes("text/event-stream");
+      if (streamed) delete headers["content-length"];
       res.writeHead(answer.statusCode ?? 502, headers);
-      answer.pipe(res);
-      answer.on("end", () => res.end());
+      const body = streamed ? answer.pipe(sseEndpointRewriter(asMountPath)) : answer;
+      body.pipe(res);
+      body.on("end", () => res.end());
     },
   );
   const timer = setTimeout(() => {
@@ -346,7 +522,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     socket.destroy();
     upstream.destroy();
   });
-  attach.sighted?.(mount.principalId);
   req.pipe(upstream);
 }
 

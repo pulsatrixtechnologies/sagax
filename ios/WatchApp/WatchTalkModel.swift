@@ -25,12 +25,18 @@ final class WatchTalkModel: ObservableObject {
     let recorder = VoiceNoteRecorder()
     private var voices: WatchVoices?
     private var voicesClient: CompanionClient?
-    private var work: Task<Void, Never>?
+    private var visibleTurn: UUID?
+    private var readback: Task<Void, Never>?
     private var forward: AnyCancellable?
+    private var recordingError: AnyCancellable?
 
     init() {
         // the recorder's clock and phase redraw the chat's mic
         forward = recorder.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        recordingError = recorder.$error.sink { [weak self] error in
+            guard let self, self.phase == .listening, let error else { return }
+            self.fail(error)
+        }
     }
 
     /// Whether this bot can be talked to: asked when the chat opens.
@@ -62,6 +68,7 @@ final class WatchTalkModel: ObservableObject {
     /// The mic was held past the hold threshold: record.
     func press() {
         guard available, phase == .idle || phase == .speaking else { return }
+        readback?.cancel()
         MessageSpeaker.shared.stop()
         problem = nil
         phase = .listening
@@ -83,9 +90,19 @@ final class WatchTalkModel: ObservableObject {
         if phase == .listening { phase = .idle }
     }
 
+    func leaveChat() {
+        visibleTurn = nil
+        readback?.cancel()
+        readback = nil
+        cancel()
+        if phase == .speaking { stopSpeaking() }
+        phase = .idle
+    }
+
     /// The mic was let go: hear the words, send them as a call turn, wait for
     /// the answer, say it.
-    func release(bot: Bot, threadId: String, client: CompanionClient?, refresh: @escaping () async -> Void) {
+    func release(bot: Bot, threadId: String, client: CompanionClient?, sameSession: @escaping () -> Bool,
+                 refresh: @escaping () async -> Void) {
         guard phase == .listening else { return }
         guard let clip = recorder.finish() else {
             phase = .idle
@@ -94,53 +111,60 @@ final class WatchTalkModel: ObservableObject {
         }
         guard let client else { phase = .idle; return }
         phase = .hearing
+        let turn = UUID()
+        visibleTurn = turn
         let voices = voices(for: client)
-        work?.cancel()
-        work = Task { [weak self] in
-            guard let self else { return }
+        // Releasing the mic commits this send to the originating conversation.
+        // Navigation ends its local read-aloud, while a re-pair ends delivery.
+        Task {
             let settings = await voices.voiceSettings()
-            let words: String
+            guard sameSession() else { return }
             do {
-                words = try await client.transcribeRecording(pcm: clip.pcm, sampleRate: clip.sampleRate, botId: bot.id, threadId: threadId, language: settings.language)
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.fail("Your words did not go through. Try again.")
-                return
-            }
-            guard !Task.isCancelled else { return }
-            guard !words.isEmpty else {
-                self.fail("I didn’t catch that. Hold the mic and speak again.")
-                return
-            }
-            self.phase = .sending
-            // what the conversation already holds: anything the bot adds is the answer
-            let baseline = Set((try? await self.transcript(threadId, client: client))?.map(\.id) ?? [])
-            let meta = VoiceCallMeta(callId: WatchTalk.callId(), language: settings.language, utteranceId: WatchTalk.utteranceId())
-            do {
+                let words = try await client.transcribeRecording(pcm: clip.pcm, sampleRate: clip.sampleRate, botId: bot.id, threadId: threadId, language: settings.language)
+                guard sameSession() else { return }
+                guard !words.isEmpty else {
+                    if visibleTurn == turn { fail("I didn’t catch that. Hold the mic and speak again.") }
+                    return
+                }
+                let baseline: Set<String>
+                if visibleTurn == turn {
+                    phase = .sending
+                    baseline = Set((try? await transcript(threadId, client: client))?.map(\.id) ?? [])
+                } else {
+                    baseline = []
+                }
+                guard sameSession() else { return }
+                let meta = VoiceCallMeta(callId: WatchTalk.callId(), language: settings.language, utteranceId: WatchTalk.utteranceId())
                 _ = try await client.send(text: words, toBot: bot.id, threadId: threadId, voiceCall: meta)
+                guard visibleTurn == turn, sameSession() else { return }
+                WKInterfaceDevice.current().play(.success)
+                await refresh()
+                guard visibleTurn == turn, sameSession() else { return }
+                phase = .waiting
+                readback = Task {
+                    await answer(bot: bot, threadId: threadId, baseline: baseline, client: client, voices: voices,
+                                 sameSession: sameSession, refresh: refresh)
+                }
             } catch {
-                guard !Task.isCancelled else { return }
-                self.fail("Your words did not go through. Try again.")
-                return
+                if visibleTurn == turn, sameSession() { fail("Your words did not go through. Try again.") }
             }
-            WKInterfaceDevice.current().play(.success)
-            await refresh()
-            self.phase = .waiting
-            await self.answer(bot: bot, threadId: threadId, baseline: baseline, client: client, voices: voices, refresh: refresh)
         }
     }
 
     /// Wait for the bot's answer to settle, show it, say it in its voice.
-    private func answer(bot: Bot, threadId: String, baseline: Set<String>, client: CompanionClient, voices: WatchVoices, refresh: () async -> Void) async {
+    private func answer(bot: Bot, threadId: String, baseline: Set<String>, client: CompanionClient, voices: WatchVoices,
+                        sameSession: () -> Bool, refresh: () async -> Void) async {
         let deadline = Date().addingTimeInterval(WatchTalk.answerWait)
         while Date() < deadline {
             do { try await Task.sleep(for: .seconds(WatchTalk.answerPoll)) } catch { return }
+            guard sameSession() else { return }
             guard let messages = try? await transcript(threadId, client: client) else { continue }
             let fleet = try? await client.fleet(messages: 0)
             let runs = WatchTalk.turnRuns(fleet?.bots.first(where: { $0.id == bot.id }), threadId: threadId)
             guard let reply = Walkie.settledReply(transcript: messages, baseline: baseline, busy: runs) else { continue }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, sameSession() else { return }
             await refresh()
+            guard !Task.isCancelled, sameSession() else { return }
             phase = .speaking
             WKInterfaceDevice.current().play(.notification)
             let speaker = MessageSpeaker.shared
@@ -148,7 +172,7 @@ final class WatchTalkModel: ObservableObject {
             while speaker.status != .idle, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(300))
             }
-            if phase == .speaking { phase = .idle }
+            if !Task.isCancelled, phase == .speaking { phase = .idle }
             return
         }
         // no answer in time: it still lands in the chat when it comes

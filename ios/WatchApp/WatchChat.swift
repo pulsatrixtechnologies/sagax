@@ -20,6 +20,11 @@ struct WatchChat: View {
         let sendId = UUID().uuidString
     }
 
+    private struct Subscription: Equatable {
+        let connection: Connection
+        let threads: [String]
+    }
+
     @State private var messages: [Line] = []
     @State private var history: [String: [Line]] = [:]
     @State private var refreshId = UUID()
@@ -38,6 +43,12 @@ struct WatchChat: View {
     /// Live home folds earlier segments into one chat; a past open stays alone.
     private var isLiveHome: Bool { threadId == nil || threadId == Self.home(of: bot) }
 
+    private var subscription: Subscription? {
+        guard phase == .active, let client = session.client else { return nil }
+        let earlier = isLiveHome ? SingleStream.earlierSegments(bot.tasks, before: activeThreadId).map(\.threadId) : []
+        return Subscription(connection: client.connection, threads: [activeThreadId] + earlier)
+    }
+
     /// The bot's conversation on the watch, as on the phone's single stream.
     static func home(of bot: Bot) -> String { SingleStream.home(of: bot) ?? bot.mainThreadId ?? bot.threadId }
     private var palette: SkinPalette {
@@ -51,8 +62,10 @@ struct WatchChat: View {
                     ForEach(messages) { line in
                         let message = line.message
                         if message.card != nil {
-                            WatchMessageCard(bot: bot, threadId: line.threadId,
-                                             message: message, session: session, onAnswered: { await refresh() })
+                            WatchMessageCard(bot: bot, threadId: line.threadId, message: message, session: session) {
+                                history[line.threadId] = nil
+                                await refresh()
+                            }
                                 .id(message.id)
                         } else if let text = message.text {
                             bubble(text, fromUser: message.role == .user)
@@ -75,7 +88,9 @@ struct WatchChat: View {
                                 String(localized: "Thanks!"), String(localized: "Continue"), String(localized: "Tell me more")
                             ]) }
                             WatchTalkButton(talk: talk, dictate: { compose(suggestions: nil) }, release: {
-                                talk.release(bot: bot, threadId: activeThreadId, client: session.client) { await refresh() }
+                                let identity = session.identity
+                                talk.release(bot: bot, threadId: activeThreadId, client: session.client,
+                                             sameSession: { session.identity == identity }) { await refresh() }
                             })
                         }
                         WatchTalkStatus(talk: talk)
@@ -126,13 +141,15 @@ struct WatchChat: View {
             await call.check(bot: bot, client: session.client)
         }
         .onChange(of: session.phoneCallEndedAt) { _, _ in call.phoneEnded() }
-        .onDisappear { talk.cancel(); talk.stopSpeaking() }
-        .task(id: phase == .active ? activeThreadId : nil) {
-            guard phase == .active else { return }
-            repeat {
-                await refresh()
-                do { try await Task.sleep(for: .seconds(4)) } catch { return }
-            } while !Task.isCancelled
+        .onDisappear { talk.leaveChat() }
+        .task(id: subscription) {
+            guard let subscription, let client = session.client else { return }
+            let updates = WatchChatUpdates(threads: Set(subscription.threads))
+            await updates.follow(events: { try session.chatEvents(using: client) },
+                                 recover: { await session.recover(after: $0, using: client) }) { changed in
+                for id in changed { history[id] = nil }
+                return await refresh()
+            }
         }
     }
 
@@ -153,14 +170,15 @@ struct WatchChat: View {
         Color(.sRGB, red: token.red, green: token.green, blue: token.blue, opacity: token.alpha)
     }
 
-    @MainActor private func refresh() async {
-        guard let client = session.client else { return }
+    @discardableResult
+    @MainActor private func refresh() async -> Bool {
+        guard let client = session.client else { return false }
         let request = UUID()
         refreshId = request
         let open = activeThreadId
         do {
             var rows = try await latest(in: open, client: client)
-            guard !Task.isCancelled, refreshId == request else { return }
+            guard !Task.isCancelled, refreshId == request else { return false }
             readFailed = false
             if !loaded && !rows.isEmpty {
                 messages = rows
@@ -169,6 +187,7 @@ struct WatchChat: View {
             // Live home: a fresh segment can be empty. Earlier segments are
             // history in this same chat, as on the phone. A past open from
             // History (#5651) stays that thread alone.
+            var complete = true
             if isLiveHome {
                 for segment in SingleStream.earlierSegments(bot.tasks, before: open).reversed() {
                     if rows.count >= 35 { break }
@@ -176,21 +195,26 @@ struct WatchChat: View {
                     if let cached = history[segment.threadId] {
                         previous = cached
                     } else {
-                        guard let page = try? await latest(in: segment.threadId, client: client) else { break }
-                        guard !Task.isCancelled, refreshId == request else { return }
+                        guard let page = try? await latest(in: segment.threadId, client: client) else {
+                            complete = false
+                            break
+                        }
+                        guard !Task.isCancelled, refreshId == request else { return false }
                         previous = page
                         history[segment.threadId] = previous
                     }
                     rows.insert(contentsOf: previous.suffix(35 - rows.count), at: 0)
                 }
             }
-            guard !Task.isCancelled, refreshId == request else { return }
+            guard !Task.isCancelled, refreshId == request else { return false }
             messages = rows
             loaded = true
+            return complete
         } catch {
-            guard !Task.isCancelled, refreshId == request else { return }
+            guard !Task.isCancelled, refreshId == request else { return false }
             readFailed = true
             await session.recover(after: error, using: client)
+            return false
         }
     }
 
@@ -275,6 +299,11 @@ private struct WatchTalkButton: View {
             .contentShape(Capsule())
             .gesture(DragGesture(minimumDistance: 0).updating($touching) { _, state, _ in state = true })
             .onChange(of: touching) { _, now in now ? pressed() : released() }
+            .onDisappear {
+                pressedAt = nil
+                hold?.cancel()
+                hold = nil
+            }
             .accessibilityElement()
             .accessibilityLabel(talk.available ? Text("Hold to talk to my bot") : Text("Talk to my bot"))
             .accessibilityAddTraits(.isButton)

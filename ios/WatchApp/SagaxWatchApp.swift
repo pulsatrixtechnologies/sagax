@@ -10,7 +10,7 @@ struct SagaxWatchApp: App {
     static let activeSession: WatchSession = {
         #if DEBUG
         if WatchDemo.screen != nil {
-            return WatchSession.preview(client: WatchDemo.server.makeClient())
+            return WatchSession.preview(server: WatchDemo.server)
         }
         #endif
         return WatchSession.shared

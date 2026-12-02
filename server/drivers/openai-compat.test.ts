@@ -3,6 +3,7 @@ import { CALL_MARK, ENDED_MARK, INTERRUPTED_MARK, voiceCallTurn } from "../testi
 import { recordEvents } from "../testing/events.ts";
 import { buildTurnContext, replaysNatively } from "../turns/turn-context.ts";
 import { instanceConfigs } from "../config.ts";
+import { localOnlyEngine, selectDefaultModelSelection } from "../models/default-model-selection.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 describe("OpenAICompatDriver", () => {
@@ -285,6 +286,72 @@ describe("OpenAICompatDriver", () => {
     await expect(inst.generateText?.("question")).resolves.toBe("the answer, in reasoning");
     const chat = calls.find((call) => call.url.endsWith("/chat/completions"));
     expect(chat).toEqual({ url: "https://models.example.test/v1/chat/completions", auth: "Bearer fake-key", model: "vendor-chat" });
+    await inst.dispose();
+  });
+
+  // D-20261119-027: a server on this network (Another server / personal) marks
+  // every chat row local + custom so modes never pick it.
+  it("marks loopback Another-server rows as local and custom", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      data: [{ id: "demo-large" }, { id: "demo-fast" }],
+    }), { status: 200 })));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-demo", displayName: "Demo server", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:9/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true,
+      }),
+      environment: { SAGAX_COMPAT_SERVER_API_KEY: "fake-key" },
+    });
+    await vi.waitFor(() => expect(inst.models.options.map((option) => option.id).sort()).toEqual(["demo-fast", "demo-large"]));
+    for (const option of inst.models.options) {
+      expect(option, option.id).toMatchObject({ local: true, custom: true });
+    }
+    await inst.dispose();
+  });
+
+  it("marks a personal loopback server's list as local and custom, not as an official catalog", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      data: [{ id: "demo-large" }],
+    }), { status: 200 })));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "personal-demo", displayName: "Demo server", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:9/v1", apiKeyEnv: "TEST_KEY", personal: true, allowNoKey: true,
+      }),
+      environment: { TEST_KEY: "fake-key" },
+    });
+    await vi.waitFor(() => expect(inst.models.options).toEqual([
+      expect.objectContaining({ id: "demo-large", local: true, custom: true }),
+    ]));
+    await inst.dispose();
+  });
+
+  // The seeded list is what the engine offers before the first `/models` read
+  // succeeds, and forever if it never does: those rows are local too, so the
+  // engine never becomes the automatic default (D-20261119-027).
+  it("keeps a loopback server local-only when its /models list is never read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed: connect ECONNREFUSED 127.0.0.1:9");
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-seed", displayName: "Demo server", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:9/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true,
+      }),
+      environment: { SAGAX_COMPAT_SERVER_API_KEY: "fake-key" },
+    });
+    const models = inst.models;
+    expect(models.options.length).toBeGreaterThan(0);
+    for (const option of models.options) {
+      expect(option, option.id).toMatchObject({ local: true, custom: true });
+    }
+    const snapshot = await inst.snapshot();
+    // Ready to run: what keeps it out of the automatic default is the local
+    // mark, not an engine that is down.
+    expect(snapshot.state).toBe("available");
+    const server = { instanceId: "compat-seed", driverKind: "openai-compat", snapshot, models };
+    expect(localOnlyEngine(server)).toBe(true);
+    expect(selectDefaultModelSelection([server])).toEqual({ instanceId: "", model: "" });
     await inst.dispose();
   });
 

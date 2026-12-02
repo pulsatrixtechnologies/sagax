@@ -155,7 +155,7 @@ export interface AutoEngine {
   instanceId: string;
   driverKind: string;
   displayName: string;
-  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean }> };
+  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean }> };
   /** #4900: the rows the catalogue never ranks (a local model, a model
    * server's row, a custom id), the person's own to use. Auto never picks
    * them; a composer mode falls back on them when nothing ranked is usable. */
@@ -446,7 +446,8 @@ export interface Candidate {
 
 function candidatesOf(engine: AutoEngine, catalog: CatalogLookup, skip: readonly AutoChainEntry[]): Candidate[] {
   const all = engine.models.options
-    .filter((option) => !option.custom)
+    // D-20261119-027: custom and local rows stay for a hand pick only.
+    .filter((option) => !option.custom && !option.local)
     // A row the engine itself marks as not confirmed for this account is
     // never picked: it is a placeholder, not access.
     .filter((option) => !/unverified/i.test(option.label))
@@ -727,7 +728,7 @@ export function pickVoiceModel(input: AutoRequest): AutoPick | null {
 function ownEngineFast(request: AutoRequest, engine: AutoEngine | undefined): AutoPick | null {
   if (!engine) return null;
   const skip = request.skip ?? [];
-  const listed = engine.models.options.filter((option) => !option.custom && !/unverified/i.test(option.label)
+  const listed = engine.models.options.filter((option) => !option.custom && !option.local && !/unverified/i.test(option.label)
     && !skip.some((entry) => entry.instanceId === engine.instanceId && entry.model === option.id));
   const isFast = (id: string) => tierOfModel(engine.driverKind, id) === "fast";
   const base = listed.find((option) => option.id === request.base.model && isFast(option.id));

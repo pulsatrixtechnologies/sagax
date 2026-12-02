@@ -48,6 +48,14 @@ const defaultModel = (instance: SelectableInstance) => instance.models.default.t
   ? instance.models.default
   : instance.models.options.find((model) => model.id.trim())?.id ?? "";
 
+/** An engine whose listed models are all local (a server on this network).
+ * D-20261119-027: never the automatic default; a hand pick still runs. Cloud
+ * engines that also list inject rows keep a non-local default and stay. */
+export function localOnlyEngine(instance: SelectableInstance): boolean {
+  const options = instance.models.options.filter((model) => model.id.trim());
+  return options.length > 0 && options.every((model) => model.local === true);
+}
+
 /** The engine a new bot gets, and the one a bot moved off a removed engine
  * gets (computer-engine-removal.ts): one picker for both.
  *
@@ -83,7 +91,8 @@ export function selectDefaultModelSelection(
     return selection;
   }
   // The organisation's policy is inert (no refusal) unless this desktop is enrolled.
-  const available = instances.filter((instance) => instance.enabled !== false && instance.snapshot.state === "available" && context.refusal?.(instance) === undefined && defaultModel(instance));
+  // D-20261119-027: a local-only server is never the automatic default.
+  const available = instances.filter((instance) => instance.enabled !== false && instance.snapshot.state === "available" && context.refusal?.(instance) === undefined && !localOnlyEngine(instance) && defaultModel(instance));
   const ready = available.filter((instance) => readyToRun(instance, context));
   const company = context.company;
   const personal = company && instances.some((instance) => company(instance.instanceId))

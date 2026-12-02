@@ -62,7 +62,7 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
     for (const option of instance.models.options) {
       if (!modelOn(switches, instance.instanceId, option.id)) excluded?.push({ instanceId: instance.instanceId, engineLabel: host.engineDisplayName(instance), model: option.id, modelLabel: option.label || option.id, reason: "modelOff" });
     }
-    const options = instance.models.options.filter((option) => !option.custom && modelOn(switches, instance.instanceId, option.id) &&
+    const options = instance.models.options.filter((option) => !option.custom && !option.local && modelOn(switches, instance.instanceId, option.id) &&
       (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })));
     // The bot's fast model (#1209): any row this engine lists, a local or
     // custom one included, when hosted models allow it.
@@ -74,7 +74,7 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
     // model server's row, a custom id) is never Auto's or a mode's to pick.
     // Locals stay listed for a hand pick in All models only.
     const unranked = instance.models.options.filter((option) => modelOn(switches, instance.instanceId, option.id) &&
-      (option.custom || !host.autoCatalogLookup(instance.driverKind, option.id)) &&
+      (option.custom || option.local || !host.autoCatalogLookup(instance.driverKind, option.id)) &&
       (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
       .map((option) => ({ id: option.id, label: option.label || option.id, ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}) }));
     engines.push({

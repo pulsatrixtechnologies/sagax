@@ -310,6 +310,33 @@ describe("pickWorkerModel", () => {
   });
 });
 
+// D-20261119-027: a model server on this network marks its rows local. Auto
+// never picks them, even when the catalogue knows the id the row carries.
+describe("a server on this network under Auto", () => {
+  const loopback: AutoEngine = {
+    instanceId: "compat-demo",
+    driverKind: "openai-compat",
+    displayName: "Demo server",
+    models: {
+      default: "claude-opus-5-5",
+      options: [
+        { id: "claude-opus-5-5", label: "Demo Large", local: true, custom: true },
+        { id: "claude-haiku-4-5", label: "Demo Fast", local: true, custom: true },
+      ],
+    },
+  };
+  const request = { base: claudeBase, engines: [claude, loopback], catalog };
+
+  it("takes a cloud engine and never one of the local rows", () => {
+    expect(modelForTier(loopback, "top", catalog)).toBeNull();
+    expect(pickOrchestrationModel(request, { text: "hello there" }).selection.instanceId).toBe("claude");
+    expect(pickOrchestrationModel(request).selection.instanceId).toBe("claude");
+    const worker = pickWorkerModel({ ...request, task: { text: "Sync the tickets from the service desk, export them, then upload the backup to the shared drive." } });
+    expect(worker.selection.instanceId).toBe("claude");
+    expect(pickEquivalentModel(request, "top")!.chain.every((entry) => entry.instanceId !== "compat-demo")).toBe(true);
+  });
+});
+
 describe("helpers", () => {
   it("orders engines own first, then the fixed order, then by id", () => {
     expect(orderEngines([local, grok, codex, claude], "ollama").map((engine) => engine.instanceId)).toEqual(["ollama", "claude", "codex", "grok-build"]);

@@ -10,7 +10,7 @@
 // into the app's own prefix, no sudo and no terminal (server/engines/
 // engine-install.ts).
 //
-// Three rules keep this a person's own machine:
+// Four rules keep this a person's own machine:
 //   - nothing rolls while it works. A pass runs on its own (past ten minutes,
 //     then hourly, spread). An engine whose executable has a running turn on
 //     it is left for the next pass, and for the whole install, check and
@@ -20,6 +20,11 @@
 //   - an engine the image owns stays pinned. The same instances the page
 //     refuses with `engine_pinned` are skipped here: on an organization server
 //     the answer stays "change engines.lock.json and redeploy".
+//   - a registry that cannot be reached is not asked again right away. One
+//     attempt holds the engine's instances and spends one model probe on the
+//     person's own account, and npm may hold it there for its whole timeout,
+//     so a failed one is waited out on a backoff instead of repeating at every
+//     pass (`registryBackoffMs`, #5959 point 1).
 //   - the previous copy is not lost. It is kept on disk while the new one
 //     installs (`setAside`), and the new one is proved to start (`--version`)
 //     and, when a model answered through the old one, to answer too, before
@@ -51,6 +56,17 @@ export const FIRST_PASS_DELAY_MS = 10 * 60_000;
 export const PASS_INTERVAL_MS = 60 * 60_000;
 /** A random share of this is added to every wait, so a fleet does not move at once. */
 export const PASS_SPREAD_MS = 10 * 60_000;
+/** #5959 point 1: how long an engine whose package registry could
+ * not be reached is left alone before it is asked again. One attempt spends a
+ * model probe on the person's own account and holds the engine's instances for
+ * as long as npm takes to time out, so a registry that is down or hanging is
+ * waited out instead of being asked at every pass. Longer than
+ * `PASS_INTERVAL_MS` on purpose: a wait that ends as the next pass starts waits
+ * for nothing. */
+export const REGISTRY_BACKOFF_MS = 6 * 60 * 60_000;
+/** How far that wait grows: doubled for each failure in a row, never longer.
+ * A registry unreachable for a day is asked about once a day after that. */
+export const REGISTRY_BACKOFF_MAX_MS = 24 * 60 * 60_000;
 
 /** One instance the app could update: its configured executable, never a path
  * or a version that came from a request. */
@@ -80,6 +96,10 @@ export interface EngineUpdateReport {
   /** npm failed for the network or the registry (`retryLater`): not kept as
    * tried, so the next pass tries this version again. */
   retry?: true;
+  /** npm reached the package registry at some point in this attempt, even on
+   * the way back to the previous copy: the registry answers, so this engine is
+   * not waited out (`registryBackoff`, #5959 point 1). */
+  npmReached?: true;
 }
 
 /** What a model call through the engine gave: an answer, or nothing to judge
@@ -124,8 +144,9 @@ export interface EngineUpdateDeps {
   /** Install `version` of this engine's package the way it was installed. */
   install: (engine: TestedEngine, version: string, cli: string, env: NodeJS.ProcessEnv) => Promise<void>;
   /** True when `install` failed for the network or the registry, not for
-   * the version (#5699 review 3, point 2): such an attempt is not kept, and
-   * the next pass tries the version again. Absent: every failure is kept. */
+   * the version (#5699 review 3, point 2): such an attempt is not kept as
+   * tried, and the engine is left alone for a while before npm is asked
+   * again (`registryBackoff`). Absent: every failure is kept. */
   retryLater?: (error: unknown) => boolean;
   /** `<cli> --version`, its first line; rejects when the CLI does not start. */
   probe: (cliPath: string, env: NodeJS.ProcessEnv) => Promise<string>;
@@ -164,6 +185,13 @@ export interface EngineUpdateDeps {
    * is not installed back and forth at every pass and every start; tried
    * again once the lock names another version. In memory when absent. */
   attempts?: UpdateAttempts;
+  /** What this machine waits on an engine's package registry after npm could
+   * not reach it (#5959 point 1): the pass holds it across its own
+   * passes. A pass with none never waits (tests). */
+  registryBackoff?: RegistryBackoff;
+  /** The clock the waits and the attempts are read against; `Date.now` by
+   * default, so a test can move time forward without waiting. */
+  now?: () => number;
   /** The copy an update of this engine kept aside and never settled (the app
    * was stopped in the middle of it); null when there is none. */
   kept?: (engine: TestedEngine) => PreviousCopy | null;
@@ -217,6 +245,46 @@ export function memoryAttempts(): UpdateAttempts {
     },
   };
 }
+
+/** What this machine waits before it asks one engine's package registry again.
+ * Kept in this process only: a restart is one attempt of its own, and the
+ * version's own fate is kept across restarts (`UpdateAttempts`). */
+export interface RegistryBackoff {
+  /** How long this engine is still left alone, in ms; 0: it may be asked. */
+  wait(engine: TestedEngine, at: number): number;
+  /** npm could not reach the registry: the next wait is longer. */
+  failed(engine: TestedEngine, at: number): void;
+  /** npm answered: whatever it said of the version, the waiting is over. */
+  reached(engine: TestedEngine): void;
+}
+
+/** How long to wait after `failures` failures in a row: six hours, then
+ * doubling, to the cap. */
+export function registryBackoffMs(failures: number): number {
+  if (failures <= 0) return 0;
+  return Math.min(REGISTRY_BACKOFF_MS * 2 ** (failures - 1), REGISTRY_BACKOFF_MAX_MS);
+}
+
+/** The backoff this process remembers, one streak of failures per engine. */
+export function memoryRegistryBackoff(): RegistryBackoff {
+  const streaks = new Map<string, { failures: number; until: number }>();
+  return {
+    wait: (engine, at) => {
+      const streak = streaks.get(engine.id);
+      return streak ? Math.max(0, streak.until - at) : 0;
+    },
+    failed: (engine, at) => {
+      const failures = (streaks.get(engine.id)?.failures ?? 0) + 1;
+      streaks.set(engine.id, { failures, until: at + registryBackoffMs(failures) });
+    },
+    reached: (engine) => {
+      streaks.delete(engine.id);
+    },
+  };
+}
+
+/** A pass run with no backoff of its own never waits on a registry. */
+const fallbackBackoff: RegistryBackoff = { wait: () => 0, failed: () => {}, reached: () => {} };
 
 function reason(error: unknown): string {
   const text = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").trim().slice(0, 300);
@@ -335,6 +403,8 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
   const slot: Slot = deps.slot ?? directSlot;
   const log = deps.log ?? ((line: string) => console.log(line));
   const attempts = deps.attempts ?? null;
+  const backoff = deps.registryBackoff ?? fallbackBackoff;
+  const now = deps.now ?? (() => Date.now());
   const reports: EngineUpdateReport[] = [];
   // Settings is replacing these engines right now: its own install wins.
   if (deps.settingsBusy?.()) return reports;
@@ -364,6 +434,12 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
     // Tried on this machine already, this start or an earlier one: the next
     // release's tested version is tried again.
     if (triedHere(attempts?.last(engine) ?? null, engine.version)) continue;
+    // #5959 point 1: npm could not reach this engine's package
+    // registry a while ago. The engine is left entirely alone until the wait is
+    // over: no probe, no model call on the person's account, no hold on its
+    // instances, and no npm run that may sit out its whole timeout.
+    const waiting = backoff.wait(engine, now());
+    if (waiting > 0) continue;
     seen.add(key);
     let reported: string;
     try {
@@ -406,11 +482,22 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
       deps.afterUpdate?.(target);
     }
     // #5699 review 3, point 2: npm failed for the network or the registry (a
-    // wake before the Wi-Fi is back): that says nothing about the version,
-    // so it is not kept as tried and the next pass asks npm for it again.
+    // wake before the Wi-Fi is back): that says nothing about the version, so
+    // it is not kept as tried and the next pass asks npm for it again.
+    // #5959 point 1: the next pass is now a while away, so one
+    // registry that cannot be reached costs one attempt and not one an hour.
+    // The rule is that an npm which answered ends the waiting, whatever it was
+    // asked for: when the way back to the previous copy reached the registry
+    // (`npmReached`), the registry is up again and the next pass may ask it.
+    if (outcome.retry && !outcome.npmReached) {
+      backoff.failed(engine, now());
+      log(`[engines] ${engine.id}: the package registry did not answer; it is asked again in ${waitWords(backoff.wait(engine, now()))}`);
+    } else {
+      backoff.reached(engine);
+    }
     if (!outcome.retry) {
       try {
-        (attempts ?? fallbackAttempts).record(engine, { version: engine.version, from, status: outcome.status, at: Date.now() });
+        (attempts ?? fallbackAttempts).record(engine, { version: engine.version, from, status: outcome.status, at: now() });
       } catch (error) {
         log(`[engines] ${engine.id}: what this update did could not be saved: ${reason(error)}`);
       }
@@ -422,6 +509,17 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
 
 /** A pass run with no attempts of its own records nowhere. */
 const fallbackAttempts: UpdateAttempts = { last: () => null, record: () => {} };
+
+/** How many, in the words of a log line. */
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** How long a registry is being waited out, in the words of a log line. */
+function waitWords(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes < 60 ? plural(minutes, "minute") : plural(Math.max(1, Math.round(minutes / 60)), "hour");
+}
 
 interface UpdateContext {
   deps: EngineUpdateDeps;
@@ -457,7 +555,7 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
     previous = null;
   }
   let installError: string | null = null;
-  // npm failed for the network or the registry: tried again at the next pass
+  // npm failed for the network or the registry: waited out, never kept as tried
   let retry = false;
   try {
     await slot(`engine ${engine.id} update`, () => deps.install(engine, engine.version, base.cli, env));
@@ -465,7 +563,9 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
     installError = reason(error);
     retry = deps.retryLater?.(error) ?? false;
   }
-  const again = retry ? "at the next pass" : "with the next release";
+  // npm never reached the registry: the version is asked for again once it
+  // answers, on the pass that follows the wait (REGISTRY_BACKOFF_MS).
+  const again = retry ? "when the package registry answers" : "with the next release";
   const retried = retry ? { retry: true as const } : {};
   let failure: UpdateFailure;
   let detail: string;
@@ -505,15 +605,18 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
   }
   const back = await rollback(ctx, previous);
   const status: UpdateStatus = installError === null ? "restored" : "install-failed";
+  // The way back is often what proves the registry answers again: an npm that
+  // answered ends the waiting, even one that only put the previous copy back.
+  const answered = back.npmReached ? { npmReached: true as const } : {};
   if (back.ok) {
     deps.settled?.(instanceIds);
     log(`[engines] ${engine.id}: back on ${base.from}, which starts; the tested version ${engine.version} will be tried again ${again}`);
-    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}`, ...retried };
+    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}`, ...retried, ...answered };
   }
   const why = back.error;
   log(`[engines] ${engine.id}: ${engine.version} did not take, ${FAILURE_WORDS[failure]}: ${detail} Putting ${base.from} back failed too: ${why}`);
   deps.failed?.(instanceIds, { from: base.from, to: engine.version, failure, detail, reason: why });
-  return { ...base, status: "restore-failed", error: why, ...retried };
+  return { ...base, status: "restore-failed", error: why, ...retried, ...answered };
 }
 
 /** #5699 review 2, point 5: one answer that went wrong is not a verdict on
@@ -532,11 +635,18 @@ async function modelAnswersAgain(ctx: UpdateContext): Promise<string | null> {
   return said;
 }
 
+/** What putting the previous copy back gave: whether it starts, and whether
+ * npm reached the package registry getting it there. */
+type Rollback = { ok: true; npmReached: boolean } | { ok: false; error: string; npmReached: boolean };
+
 /** The copy that ran before goes back: the one kept on disk, else its version
- * from npm. Then it must start. */
-async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Promise<{ ok: true } | { ok: false; error: string }> {
+ * from npm. Then it must start. `npmReached` says whether npm got as far as
+ * the package registry on the way: the registry answering is news the pass
+ * needs for its own waiting, whatever it was being asked to install. */
+async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Promise<Rollback> {
   const { deps, engine, env, base, slot } = ctx;
   let restored = false;
+  let npmReached = false;
   if (previous) {
     try {
       previous.restore();
@@ -548,13 +658,18 @@ async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Prom
   if (!restored) {
     try {
       await slot(`engine ${engine.id} rollback`, () => deps.install(engine, base.from, base.cli, env));
+      npmReached = true;
     } catch (error) {
+      // The same reading as the install this attempt came back from: an npm
+      // that failed for the network never saw the registry, and one that
+      // failed on what the registry said did see it.
+      npmReached = !(deps.retryLater?.(error) ?? false);
       const still = await verify(ctx);
-      return still.ok ? { ok: true } : { ok: false, error: reason(error) };
+      return still.ok ? { ok: true, npmReached } : { ok: false, error: reason(error), npmReached };
     }
   }
   const started = await verify(ctx);
-  return started.ok ? { ok: true } : { ok: false, error: started.error };
+  return started.ok ? { ok: true, npmReached } : { ok: false, error: started.error, npmReached };
 }
 
 /** Does the copy on disk start, and what version does it report? */
@@ -586,6 +701,9 @@ export function startEngineTestedUpdates(deps: EngineUpdateDeps): { stop(): void
   const log = deps.log ?? ((line: string) => console.log(line));
   const random = deps.random ?? Math.random;
   const attempts = deps.attempts ?? memoryAttempts();
+  // One registry's failures are remembered across this service's passes: each
+  // pass is a new call, and the wait only grows if the streak survives them.
+  const backoff = deps.registryBackoff ?? memoryRegistryBackoff();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   let running: Promise<unknown> | null = null;
@@ -600,7 +718,7 @@ export function startEngineTestedUpdates(deps: EngineUpdateDeps): { stop(): void
   };
   const pass = () => {
     if (running) return;
-    track(runEngineUpdatePass({ ...deps, attempts, log }), "the tested-version pass");
+    track(runEngineUpdatePass({ ...deps, attempts, registryBackoff: backoff, log }), "the tested-version pass");
   };
   const schedule = (delay: number) => {
     if (stopped) return;

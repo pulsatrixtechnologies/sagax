@@ -169,22 +169,24 @@ const GROUPS = ["all", "hosts", "others"];
  * checked against this checkout's lock before anything is written: the
  * artifact comes from a job that installed and ran third-party releases, so
  * it is data to check, not a file to copy. Throws on the first bump that does
- * not fit. */
+ * not fit, and says which entry by its index with a fixed reason: what the
+ * plan holds is its own text (#5959 point 3), never shown here. */
 export function bumpsFromPlan(lock, plan) {
   if (!plan || typeof plan !== "object" || !Array.isArray(plan.bumps)) throw new Error("plan.json has no bumps list");
   const engines = Array.isArray(lock?.engines) ? lock.engines : [];
   const seen = new Set();
-  return plan.bumps.map((bump) => {
+  return plan.bumps.map((bump, index) => {
+    const where = `plan entry ${index}`;
     const id = typeof bump?.id === "string" ? bump.id : "";
     const engine = engines.find((candidate) => candidate.id === id);
-    if (!engine) throw new Error(`${id || "a bump"}: not an engine of this lock`);
-    if (seen.has(id)) throw new Error(`${id}: named twice in the plan`);
+    if (!engine) throw new Error(`${where}: not an engine of this lock`);
+    if (seen.has(id)) throw new Error(`${where}: its engine is named twice in the plan`);
     seen.add(id);
-    if (engine.kind !== "npm" || typeof engine.package !== "string") throw new Error(`${id}: not an npm engine here`);
-    if (bump.package !== engine.package) throw new Error(`${id}: the plan names ${String(bump.package)}, this lock ${engine.package}`);
-    if (bump.from !== engine.version) throw new Error(`${id}: the plan moves it from ${String(bump.from)}, this lock has ${engine.version}; download a newer artifact`);
-    if (typeof bump.to !== "string" || !STRICT_VERSION.test(bump.to) || !isNewerStable(engine.version, bump.to)) throw new Error(`${id}: ${String(bump.to)} is not a stable release newer than ${engine.version}`);
-    if (typeof bump.integrity !== "string" || !INTEGRITY.test(bump.integrity)) throw new Error(`${id}: ${bump.to} has no sha512 integrity`);
+    if (engine.kind !== "npm" || typeof engine.package !== "string") throw new Error(`${where}: not an npm engine here`);
+    if (bump.package !== engine.package) throw new Error(`${where}: its package is not this lock's`);
+    if (bump.from !== engine.version) throw new Error(`${where}: it does not move from this lock's version; download a newer artifact`);
+    if (typeof bump.to !== "string" || !STRICT_VERSION.test(bump.to) || !isNewerStable(engine.version, bump.to)) throw new Error(`${where}: its version is not a stable release newer than this lock's`);
+    if (typeof bump.integrity !== "string" || !INTEGRITY.test(bump.integrity)) throw new Error(`${where}: its release has no sha512 integrity`);
     return {
       id,
       name: engine.name ?? id,

@@ -8,8 +8,10 @@ import { isOwnerOrAdmin, readSessionState, type SessionState } from "../lib/sess
 import { readMembership } from "../lib/membership";
 import { loadPerspicaxOrg } from "../lib/perspicax-org";
 import { revealPhonePairing } from "../lib/phone-pairing";
+import { phoneAppAcceptsLink } from "../../shared/pairing-link";
 import { Card, cardCount } from "./SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
+import { brand } from "@/lib/brand";
 
 /** What the server hands out for a new device (POST /api/auth/pairing). */
 export interface PairingOffer {
@@ -77,6 +79,17 @@ export function lastSeen(lastSeenAt: number, now = Date.now()): string {
   if (minutes < 60) return t("remote.serverPairing.minutesAgo", { minutes });
   if (minutes < 1440) return t("remote.serverPairing.hoursAgo", { hours: Math.round(minutes / 60) });
   return t("remote.serverPairing.daysAgo", { days: Math.round(minutes / 1440) });
+}
+
+/** The address in a phone pairing link the phone app refuses (plain http to a Tailscale IP, a bare machine name or a
+ * `.home.arpa` name), so no phone QR is shown for it; null when the app takes the link or there is none. */
+export function phoneRefusedHost(url: string | null): string | null {
+  if (!url || phoneAppAcceptsLink(url)) return null;
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
 }
 
 const button = "ui-button ui-button-primary";
@@ -226,19 +239,24 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
         <div className="mt-4 rounded-lg border border-hairline/40 bg-inset p-4">
           {expired ? (
             <p className="text-[13px] text-ink-secondary">{t("remote.serverPairing.expired")}</p>
-          ) : (
+          ) : (() => {
+            const refusedHost = phoneRefusedHost(offer.url);
+            const phoneUrl = refusedHost ? null : offer.url;
+            return (
             <div className="flex flex-wrap items-start gap-5">
-              {offer.url ? (
+              {phoneUrl ? (
                 <div className="rounded-md bg-white p-2">
-                  <QRCodeSVG value={offer.url} size={160} level="M" bgColor="#ffffff" fgColor="#111111" />
+                  <QRCodeSVG value={phoneUrl} size={160} level="M" bgColor="#ffffff" fgColor="#111111" />
                 </div>
               ) : null}
               <div className="min-w-[200px] flex-1">
                 <div className="font-mono text-[18px] tracking-[0.14em] text-ink">{offer.code}</div>
                 <div className="mt-1 text-[12.5px] text-ink-secondary">{t("remote.serverPairing.expires", { minutes: minutesLeft(offer.expiresAt, now) })}</div>
-                {offer.url ? (
+                {refusedHost ? (
+                  <p data-pair-app-refuses="" className="mt-3 text-[12.5px] text-ink-secondary">{t("phone.code.appRefusesAddress", { app: brand().name, host: refusedHost })}</p>
+                ) : phoneUrl ? (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <code className="break-all text-[12px] text-ink-secondary">{offer.url}</code>
+                    <code className="break-all text-[12px] text-ink-secondary">{phoneUrl}</code>
                     <button type="button" onClick={() => void copyLink()} className={quiet}>
                       {t(copied === "copied" ? "remote.serverPairing.copied" : copied === "failed" ? "common.copyFailed" : "remote.serverPairing.copyLink")}
                     </button>
@@ -251,7 +269,8 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
                 ) : null}
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       ) : null}
       <div className="mt-5 text-[13px] font-medium text-ink">{t(offered ? "remote.serverPairing.devices" : "remote.serverPairing.portalDevices")}</div>

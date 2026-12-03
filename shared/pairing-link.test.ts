@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { phonePairingLink } from "./pairing-link";
+import { phoneAppAcceptsLink, phonePairingLink } from "./pairing-link";
 
 describe("phonePairingLink", () => {
   const token = `omb_pair_${"a".repeat(43)}`;
@@ -185,5 +185,22 @@ describe("phonePairingLink", () => {
     expect(phonePairingLink({ address: "https://mini.example/omb", token })).toBeNull();
     expect(phonePairingLink({ address: "https://mini.example/?x=1", token })).toBeNull();
     expect(phonePairingLink({ address: "https://mini.example/#pair", token })).toBeNull();
+  });
+});
+
+describe("phoneAppAcceptsLink", () => {
+  it("takes https anywhere and plain http only to home, local or .ts.net hosts", () => {
+    expect(phoneAppAcceptsLink("https://bots.example.com/pair#code=x")).toBe(true);
+    expect(phoneAppAcceptsLink("https://100.101.102.103:8799/pair")).toBe(true);
+    expect(phoneAppAcceptsLink("http://192.168.1.20:8799/pair")).toBe(true);
+    expect(phoneAppAcceptsLink("http://10.0.0.5:8799/pair")).toBe(true);
+    expect(phoneAppAcceptsLink("http://my-pc.local:8799/pair")).toBe(true);
+    expect(phoneAppAcceptsLink("http://my-pc.tail1234.ts.net:8799/pair")).toBe(true);
+    expect(phoneAppAcceptsLink("http://localhost:8799/pair")).toBe(true);
+    expect(phoneAppAcceptsLink("http://100.101.102.103:8799/pair")).toBe(false);
+    expect(phoneAppAcceptsLink("http://homeserver:8799/pair")).toBe(false);
+    expect(phoneAppAcceptsLink("http://nas.home.arpa:8799/pair")).toBe(false);
+    expect(phoneAppAcceptsLink("http://bots.example.com/pair")).toBe(false);
+    expect(phoneAppAcceptsLink("not a link")).toBe(false);
   });
 });

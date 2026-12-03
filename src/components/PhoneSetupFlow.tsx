@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n";
 import { SettingsText } from "@/components/SettingsLink";
 import { PhonePreview } from "@/components/onboarding/PhonePreview";
 import { ConnectionDetail } from "./ConnectionDetail";
+import { FirewallNotes } from "./HostFirewallNote";
 import { brand } from "../lib/brand";
 import { companionPairingMode } from "../lib/phone-setup";
 
@@ -391,11 +392,7 @@ export function PhoneSetupFlowView({
         <p className="mt-3 text-[11.5px] text-ink-secondary">{t("phone.code.expiresIn", { seconds: c.secondsLeft })}</p>
       )}
       {/* Only the Wi-Fi QR is dialed on this network; a hosted QR connects outward. */}
-      {!c.pairingExpired && c.localFallback && c.state?.publicNetwork && (
-        <p role="note" className="mt-3 w-full max-w-[390px] rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-left text-[12px] leading-relaxed text-warning">
-          {t("phone.code.publicNetwork", { network: c.state.publicNetwork })}
-        </p>
-      )}
+      {!c.pairingExpired && c.localFallback && c.state && <FirewallNotes state={c.state} />}
       {c.pairingExpired && (
         <button onClick={c.refreshCode} className="mt-5 rounded-lg bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink">
           {t("phone.code.createNew")}

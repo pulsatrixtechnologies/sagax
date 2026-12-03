@@ -4222,6 +4222,8 @@
   "phone.code.expiresIn": "Le code expire dans {seconds}s",
   "phone.code.manual": "Code manuel",
   "phone.code.manualIntro": "Ouvre l’application mobile et saisis ce code manuel.",
+  "phone.code.appRefusesAddress": "L’application {app} ne peut pas se connecter à {host}. Elle a besoin d’une adresse HTTPS, d’une adresse Wi-Fi maison comme 192.168.1.20, ou d’un nom Tailscale qui se termine par .ts.net. Ouvre cette page avec une de ces adresses, puis crée un nouveau code.",
+  "phone.code.hostFirewall": "Le pare-feu de cet ordinateur (ufw) peut bloquer ton téléphone sur le Wi-Fi. Si ton téléphone ne parvient pas à se connecter, utilise l’accès HTTPS sécurisé par {app}, ou laisse ton téléphone entrer en exécutant ceci dans un terminal :",
   "phone.code.publicNetwork": "Windows a défini le réseau {network} de cet ordinateur sur Public : son pare-feu peut donc bloquer ton téléphone. Si ton téléphone ne parvient pas à se connecter, ouvre Réglages Windows → Réseau et Internet → {network} et choisis le type de profil réseau Privé.",
   "phone.code.qrAria": "QR code d’appairage de l’appareil",
   "phone.code.title": "Scanne ou saisis le code",

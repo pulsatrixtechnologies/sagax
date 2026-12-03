@@ -7806,6 +7806,8 @@
       "phone.code.expiresIn": "fee99c86425762c6f1e6db7e4baf5c6e307eb83e2caf64d48571e09a9dd07988",
       "phone.code.manual": "39bdb9be587a4e5d6fcab23f80b89e1f0f5c57c156d80552b5140c647c963c35",
       "phone.code.manualIntro": "d4efbd48aedd1d951060106797166457510fe1f6ef34cb06941f0dde3c70c422",
+      "phone.code.appRefusesAddress": "fa3e5629ea7a5470d25758a3a2072b57bf08f734a70c9cb9675af12ed30c2dc7",
+      "phone.code.hostFirewall": "be204f570a3feaddf91537db9561e7124c1a9ce35e888b590f4591cbb8cc0755",
       "phone.code.publicNetwork": "20f38f95d0b7b4a00638f08ad12ed38e71f87197a55d2cef7e44e9e42e4efb71",
       "phone.code.qrAria": "c96039cdc6aedba93378d421d271eaa9909844773df60277b6d0ade2951ba199",
       "phone.code.title": "dd09cdfb50cbff83496f1c52609edf0139f7312c4457c0fe79228b0c78220844",

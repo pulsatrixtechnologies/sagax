@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 
+import { keepAvatarOnFailure } from "@/lib/sidebar-preferences";
+
 import { SidebarPinnedGrid } from "./SidebarPinnedGrid";
 import type { SidebarState } from "./types";
 
@@ -38,12 +40,13 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   host.remove();
+  localStorage.removeItem(keepAvatarOnFailure.key);
 });
 
-async function draw(renameBotId: string | null, dispatch = vi.fn()) {
+async function draw(renameBotId: string | null, dispatch = vi.fn(), bot = primary) {
   await act(async () => {
     root.render(createElement(SidebarPinnedGrid, {
-      pinnedBots: [primary],
+      pinnedBots: [bot],
       density: "comfortable",
       state,
       viewerId: "local-owner",
@@ -85,4 +88,28 @@ describe("rename on the Primary Bot tile", () => {
     });
     expect(dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "nova", patch: { name: "Nimbus" } });
   });
+});
+
+it("keeps a pinned shape visible with a separate alert when the preference is on", async () => {
+  const failed: Bot = {
+    ...primary,
+    mascotLook: { character: "shape", shape: "circle" },
+    messages: [
+      { id: "failure", role: "bot", kind: "activity", at: 1, tool: { name: "Check status", ok: false } },
+      { id: "receipt", role: "bot", kind: "digest", at: 2 },
+    ],
+  };
+  await draw(null, vi.fn(), failed);
+  expect(host.querySelector("[data-agent-state]")?.getAttribute("data-agent-state")).toBe("blocked");
+  expect(host.querySelector("[data-sidebar-step-failed]")).toBeNull();
+
+  act(() => keepAvatarOnFailure.set("on"));
+  expect(host.querySelector("[data-agent-state]")?.getAttribute("data-agent-state")).toBe("idle");
+  expect(host.querySelector("[data-sidebar-step-failed]")?.textContent).toBe("Step failed");
+
+  await draw(null, vi.fn(), {
+    ...failed,
+    messages: [...failed.messages, { id: "reply", role: "bot", kind: "text", text: "Ready", at: 3 }],
+  });
+  expect(host.querySelector("[data-sidebar-step-failed]")).toBeNull();
 });

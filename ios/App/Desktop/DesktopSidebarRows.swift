@@ -140,7 +140,7 @@ struct DesktopPinnedTile: View {
         let menu = DesktopSidebarMenus(session: session, model: model, prefs: prefs).entries(for: menuKind).0
         Button { model.open(session.returning(to: chat)) } label: {
             VStack(spacing: rail ? 6 : 3) {
-                ChatAvatarView(chat: chat, size: rail ? 36 : 64, state: .idle, background: theme.sidebar, fillBox: true)
+                ChatAvatarView(chat: chat, size: rail ? 36 : 64, state: .idle, background: theme.sidebar, fillBox: true, sidebar: true)
                     .frame(width: rail ? 36 : 64, height: rail ? 36 : 64)
                 if !rail {
                     DesktopLineText(text: PeopleDirectory.shared.name(chat, session: session), size: 12,
@@ -171,6 +171,7 @@ struct DesktopPinnedTile: View {
         .onDrag { NSItemProvider(object: "bot:\(chat.id)" as NSString) }
         .sidebarBotPinSwipe(chat, session: session)
         .accessibilityLabel(Text(verbatim: PeopleDirectory.shared.name(chat, session: session)))
+        .accessibilityValue(Text(verbatim: prefs.showsAvatarFailure(chat, in: session) ? String(localized: "Step failed") : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("desktop-pinned.\(chat.id)")
     }
@@ -446,6 +447,7 @@ struct DesktopSidebarRow: View {
             name += ", " + PresenceDot.words(presence)
         }
         if chat.unread { name += ", " + String(localized: "Unread") }
+        if prefs.showsAvatarFailure(chat, in: session) { name += ", " + String(localized: "Step failed") }
         return name
     }
 
@@ -456,7 +458,7 @@ struct DesktopSidebarRow: View {
             if case let .room(room) = chat, PeopleDirectory.shared.peer(room, session: session) == nil {
                 DesktopStackedMauses(members: room.memberIds.compactMap { session.state.bot($0) }, density: density)
             } else {
-                ChatAvatarView(chat: chat, size: size, state: MausState.forChat(chat, in: session), background: theme.sidebar, fillBox: true)
+                ChatAvatarView(chat: chat, size: size, state: MausState.forChat(chat, in: session), background: theme.sidebar, fillBox: true, sidebar: true)
                     .frame(width: size, height: size)
             }
         }

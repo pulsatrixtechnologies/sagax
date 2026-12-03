@@ -30,6 +30,17 @@ final class ChatPreferencesTests: XCTestCase {
         return try! JSONDecoder().decode(Message.self, from: Data(json.utf8))
     }
 
+    func testSidebarFailureFollowsTheLatestVisibleStep() {
+        let failed = activity("failure", ok: false)
+        var stopped = activity("stopped", ok: false)
+        stopped.tool = ToolActivity(name: "error: turn stopped", ok: false)
+        XCTAssertFalse(lastVisibleStepFailed([]))
+        XCTAssertFalse(lastVisibleStepFailed([stopped]))
+        XCTAssertTrue(lastVisibleStepFailed([failed, digest("receipt"), stopped]))
+        XCTAssertFalse(lastVisibleStepFailed([failed, text("reply"), digest("receipt")]))
+        XCTAssertFalse(lastVisibleStepFailed([failed, activity("retry")]))
+    }
+
     // MARK: - Full
 
     func testFullFoldsToolStepsIntoOneLineBetweenTheTexts() {

@@ -25,7 +25,7 @@ import { viewerActorId } from "@/lib/viewer";
 import { setShowAllHistory, setShowPermissions, setShowSuggestions, useShowAllHistory, useShowPermissions, useShowSuggestions } from "@/lib/panel-visibility";
 import { chooseThreadsView, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
 import { FRESH_TOPIC_AFTER_CHOICES, useFreshTopicAfter, writeFreshTopicAfter, type FreshTopicAfterHours } from "@/lib/fresh-topic";
-import { parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
+import { keepAvatarOnFailure, parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
@@ -699,6 +699,7 @@ export function AppearanceSettings() {
   // #1098: on an organization server Show tool calls is each person's own.
   const personalSettings = state.config?.personalSettings === true;
   const logo = useShowSidebarLogo();
+  const keepAvatar = keepAvatarOnFailure.use() === "on";
   const menuAbove = useAccountMenuAbove();
   const routinesBadge = useShowRoutinesBadge();
   const suggestions = useShowSuggestions();
@@ -732,6 +733,7 @@ export function AppearanceSettings() {
       </SettingsGroup>
       <SettingsGroup title={t("settings.group.sidebar")} groupId="sidebar">
         <SidebarDensityRow />
+        <SwitchLine label={t("settings.keepAvatarOnFailure.title")} checked={keepAvatar} onChange={(on) => keepAvatarOnFailure.set(on ? "on" : "off")} rowId="keepAvatarOnFailure" />
         <PrimaryBotStyleRow />
         <SwitchLine label={t("settings.accountMenuAbove.title")} ariaLabel={t("settings.accountMenuAbove.show")} checked={menuAbove} onChange={(on) => accountMenuAbove.set(on ? "on" : "off")} rowId="accountMenuAbove" />
         <BotPanelHeadAlignRow />

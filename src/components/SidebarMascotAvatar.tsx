@@ -3,6 +3,10 @@
 // row or pinned tile keeps the click for navigation. Manual turn stays on
 // the bot page and the mascot picker (#5389).
 import { useEffect, useRef, type ReactNode } from "react";
+import { CircleAlert } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { agentStateForBot, lastVisibleStepFailed, stateForBot, type MascotBotProfile } from "@/lib/mascot";
+import { keepAvatarOnFailure } from "@/lib/sidebar-preferences";
 import { botMascotLook, completeMascotLook } from "../../shared/mascot-look";
 import { pointerGazeOffset } from "@/lib/owl/owl-art";
 import { attachSidebarMascotRoot, registerSidebarMascot, refreshSidebarMascotReducedMotion } from "@/lib/sidebar-mascot/loop";
@@ -27,8 +31,18 @@ export function SidebarMascotProvider({ rootRef, children }: { rootRef: React.Re
   return children;
 }
 
-export function SidebarMascotAvatar(props: BotAvatarProps & { botId: string; seat?: AliveSeatAsk }) {
-  const { botId, seat, ...avatarProps } = props;
+export function useSidebarMascotState(bot: MascotBotProfile, messages: MascotBotProfile["messages"]) {
+  const stepFailed = keepAvatarOnFailure.use() === "on" && lastVisibleStepFailed(messages);
+  const visibleBot = { ...bot, messages };
+  return {
+    state: stateForBot(visibleBot, !stepFailed),
+    agentState: agentStateForBot(visibleBot, !stepFailed),
+    stepFailed,
+  };
+}
+
+export function SidebarMascotAvatar(props: BotAvatarProps & { botId: string; seat?: AliveSeatAsk; stepFailed?: boolean }) {
+  const { botId, seat, stepFailed, ...avatarProps } = props;
   const wrap = useRef<HTMLSpanElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   const mascotRef = useRef<MausAvatarHandle>(null);
@@ -59,7 +73,7 @@ export function SidebarMascotAvatar(props: BotAvatarProps & { botId: string; sea
   return (
     <span
       ref={wrap}
-      className="inline-flex origin-center will-change-transform"
+      className="relative inline-flex origin-center will-change-transform"
       data-sidebar-mascot=""
     >
       <span ref={box} className="inline-flex">
@@ -74,6 +88,12 @@ export function SidebarMascotAvatar(props: BotAvatarProps & { botId: string; sea
           />
         </AliveSeatAskContext.Provider>
       </span>
+      {stepFailed && (
+        <span data-sidebar-step-failed="" className="pointer-events-none absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-card text-warning">
+          <CircleAlert size={12} aria-hidden="true" />
+          <span className="sr-only">{t("sidebar.stepFailed")}</span>
+        </span>
+      )}
     </span>
   );
 }

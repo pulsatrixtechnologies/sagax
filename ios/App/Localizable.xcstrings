@@ -43458,6 +43458,22 @@
         }
       }
     },
+    "Keep the avatar when a step fails": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the avatar when a step fails"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder l’avatar quand une étape échoue"
+          }
+        }
+      }
+    },
     "Keep the built-in browser unavailable to this bot.": {
       "localizations": {
         "en": {
@@ -82271,6 +82287,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ainda estou nisso."
+          }
+        }
+      }
+    },
+    "Step failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step failed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec d’une étape"
           }
         }
       }

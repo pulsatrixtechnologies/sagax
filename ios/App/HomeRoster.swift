@@ -220,7 +220,7 @@ struct HomePinnedCell: View {
             ZStack {
                 switch chat {
                 case let .bot(bot):
-                    BotMascotView(bot: bot, size: mascot, state: state, animated: state.showsActivity)
+                    SidebarBotMascot(bot: bot, size: mascot, state: state, animated: state.showsActivity)
                 case let .room(room):
                     if let peer = people.peer(room, session: session) {
                         PersonAvatar(initials: peer.initials, size: mascot, presenceId: peer.id)
@@ -378,6 +378,7 @@ struct HomeChatRow: View {
     var state: MausState = .idle
     /// Bulk selection: non-nil while rows can be picked.
     var selection: Selection?
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     struct Selection: Equatable { var selected: Bool }
 
@@ -389,7 +390,7 @@ struct HomeChatRow: View {
             Group {
                 switch chat {
                 case let .bot(bot):
-                    BotMascotView(bot: bot, size: HomeMetrics.rowMascotDrawn, state: state, animated: state.showsActivity)
+                    SidebarBotMascot(bot: bot, size: HomeMetrics.rowMascotDrawn, state: state, animated: state.showsActivity)
                 case let .room(room):
                     if let peer = people.peer(room, session: session) {
                         PersonAvatar(initials: peer.initials, size: HomeMetrics.rowMascotDrawn, presenceId: peer.id,
@@ -445,6 +446,7 @@ struct HomeChatRow: View {
         .background(selection?.selected == true ? Color.accentColor.opacity(0.12) : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: prefs.showsAvatarFailure(chat, in: session) ? String(localized: "Step failed") : ""))
         .accessibilityAddTraits(selection?.selected == true ? .isSelected : [])
     }
 

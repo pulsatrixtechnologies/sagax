@@ -54,6 +54,8 @@ Rules only. How the code works (files, routes, tests, history) lives in
 
 ## Design
 
+- Keep the avatar when a step fails is a personal Appearance switch, off by default. When on, the sidebar keeps the avatar with a separate alert badge on desktop, web and native iOS (2026-12-03, #5964).
+
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` (section 8 holds the appearance rules per surface) and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).

@@ -71,8 +71,7 @@ import { showBotArchive, showBotDelete, showBotRename, showServerSectionMove } f
 import { llmThreadTitlesEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
 
-import { SidebarMascotAvatar, SidebarMascotProvider } from "./SidebarMascotAvatar";
-import { agentStateForBot, stateForBot } from "@/lib/mascot";
+import { SidebarMascotAvatar, SidebarMascotProvider, useSidebarMascotState } from "./SidebarMascotAvatar";
 import { mascotRowAnimated } from "@/lib/mascot-animate";
 import { useBotUnread } from "./unread-notice";
 import { cn } from "@/lib/cn";
@@ -1742,8 +1741,7 @@ export function BotListItem({
   const avatarSize = iconOnly ? 36 : density === "compact" ? 28 : 36;
   // the visible branch, so a version switch changes the row with the chat
   const visible = useVisibleMessages(bot);
-  // The role (Bot settings > Title) is the pill beside the name, as Grok
-  // Bot draws it ("Service Desk Ops").
+  const mascotState = useSidebarMascotState(bot, visible);
   const title = (bot.title ?? "").trim();
   const inSidebar = threadsMode === "sidebar" && !iconOnly;
   const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`bot:${bot.id}`, inSidebar ? query : "", searchMatchesThreads(query, bot.tasks, bot.projects), true);
@@ -1818,7 +1816,7 @@ export function BotListItem({
           bot={bot}
           primary={primary}
           primaryRingClassName="ring-sidebar"
-          state={stateForBot({ ...bot, messages: visible })} agentState={agentStateForBot({ ...bot, messages: visible })}
+          {...mascotState}
           size={avatarSize}
           motion={mascotMotion?.kind ?? "none"}
           motionKey={mascotMotion?.nonce ?? 0}
@@ -1931,7 +1929,7 @@ export function BotListItem({
           !renaming && iconOnly
             ? deleting
               ? t("sidebar.bot.deletingAria", { name: bot.name })
-              : `${bot.name}${share ? ` · ${botShareLabel(share).replace("\n", ", ")}` : ""}${waiting ? ` · ${waitingLine(bot)}` : working ? ` · ${t("chat.activity.working")}` : teammateWait ? ` · ${teammateWaitLine(bot)}` : queued ? ` · ${t("task.queued")}` : ""}${unread ? ` · ${t("task.unread")}` : ""}`
+              : `${bot.name}${share ? ` · ${botShareLabel(share).replace("\n", ", ")}` : ""}${waiting ? ` · ${waitingLine(bot)}` : working ? ` · ${t("chat.activity.working")}` : teammateWait ? ` · ${teammateWaitLine(bot)}` : queued ? ` · ${t("task.queued")}` : ""}${unread ? ` · ${t("task.unread")}` : ""}${mascotState.stepFailed ? ` · ${t("sidebar.stepFailed")}` : ""}`
             : undefined
         }
         aria-busy={deleting || undefined}

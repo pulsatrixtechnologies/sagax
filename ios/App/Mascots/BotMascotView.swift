@@ -178,6 +178,41 @@ private struct AnimatedAttachmentView: UIViewRepresentable {
     }
 }
 
+/// The roster overlays the alert on its existing avatar so its unread,
+/// working and sharing badges keep their own positions.
+struct SidebarBotMascot: View {
+    @Environment(\.themePalette) private var themePalette
+    @EnvironmentObject private var session: Session
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+    let bot: Bot
+    let size: CGFloat
+    let state: MausState
+    var animated = false
+    var sidebarTapReact = false
+    var fillBox = false
+
+    var body: some View {
+        let failed = prefs.showsAvatarFailure(.bot(bot), in: session)
+        BotMascotView(
+            bot: bot, size: size,
+            state: failed && state == .alerting ? MausState.forBot(bot, last: nil, showStepFailure: false) : state,
+            animated: animated, sidebarTapReact: sidebarTapReact, fillBox: fillBox
+        )
+        .overlay(alignment: .topTrailing) {
+            if failed {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.warning)
+                    .frame(width: 14, height: 14)
+                    .background(Theme.card, in: Circle())
+                    .offset(x: 2, y: -2)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel(Text("Step failed"))
+            }
+        }
+    }
+}
+
 /// A chat's avatar: a bot's own, or a room's members as a group.
 struct ChatAvatarView: View {
     @Environment(\.themePalette) var themePalette
@@ -191,13 +226,18 @@ struct ChatAvatarView: View {
     /// The sidebar's `fillBox` (BotMascotView).
     var fillBox = false
     var compactFullBody = false
+    var sidebar = false
 
     @EnvironmentObject private var session: Session
 
     var body: some View {
         switch chat {
         case let .bot(bot):
-            BotMascotView(bot: bot, size: size, state: state, animated: animated, comets: comets, fillBox: fillBox, compactFullBody: compactFullBody)
+            if sidebar {
+                SidebarBotMascot(bot: bot, size: size, state: state, animated: animated, fillBox: fillBox)
+            } else {
+                BotMascotView(bot: bot, size: size, state: state, animated: animated, comets: comets, fillBox: fillBox, compactFullBody: compactFullBody)
+            }
         case let .room(room):
             MascotComets(size: size, active: comets) {
                 // WP15 (RM22): a conversation with a person shows them

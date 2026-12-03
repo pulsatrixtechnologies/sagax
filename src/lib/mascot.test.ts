@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { mascotColorsIn } from "../../shared/mascot-colors";
 import { describe, expect, it } from "vitest";
 
-import { AGENT_STATES, agentStateForBot, MAUS_COLORS, MAUS_COLOR_NAMES, mausInk, stateForBot, swatchStyle } from "./mascot";
+import { AGENT_STATES, agentStateForBot, lastVisibleStepFailed, MAUS_COLORS, MAUS_COLOR_NAMES, mausInk, stateForBot, swatchStyle } from "./mascot";
 
 describe("stateForBot", () => {
   it("still alerts on a failed tool call when a digest receipt follows it", () => {
@@ -133,6 +133,15 @@ describe("agentStateForBot", () => {
     expect(stateForBot(failed)).toBe("alerting");
     expect(agentStateForBot(failed)).toBe("blocked");
     expect(agentStateForBot({ ...failed, busy: true })).toBe("blocked");
+  });
+
+  it("keeps the mascot face when the sidebar draws a separate failure badge", () => {
+    const messages = [{ kind: "activity", tool: { ok: false } }, { kind: "digest" }];
+    const failed = { ...bot, unread: true, messages };
+    expect(lastVisibleStepFailed(messages)).toBe(true);
+    expect(stateForBot(failed, false)).toBe("notifying");
+    expect(agentStateForBot(failed, false)).toBe("done");
+    expect(lastVisibleStepFailed([...messages, { kind: "text" }])).toBe(false);
   });
 
   it("is done when a finished turn waits to be read", () => {

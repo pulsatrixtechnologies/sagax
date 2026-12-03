@@ -353,6 +353,11 @@ struct DesktopAppearanceSettings: View {
                     identifier: "desktop-settings.density"
                 ) { density = $0 }
             }
+            DesktopCompactRow(Text("Keep the avatar when a step fails"), identifier: "keepAvatarOnFailure") {
+                DesktopSwitch(isOn: prefs.prefs.keepAvatarOnFailure, label: Text("Keep the avatar when a step fails"), identifier: "settings.keepAvatarOnFailure") {
+                    prefs.update(session) { $0.setKeepAvatarOnFailure(!$0.keepAvatarOnFailure) }
+                }
+            }
             if advanced && SidebarLogoRuntime.showsSetting {
                 DesktopCompactRow(Text("Sidebar logo"), identifier: "sidebarLogo") {
                     DesktopSwitch(isOn: showSidebarLogo, label: Text("Show the sidebar logo"), identifier: "desktop-settings.sidebar-logo") {

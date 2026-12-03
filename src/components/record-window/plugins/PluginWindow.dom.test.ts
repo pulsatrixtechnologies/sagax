@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMarkdownEditorCore } from "@/components/markdown/MarkdownEditor";
-import { typeMarkdown } from "@/components/markdown/markdown-editor-test-utils";
+import { markdownText, typeMarkdown } from "@/components/markdown/markdown-editor-test-utils";
 import { setLocale } from "@/lib/i18n";
 import { resetPersonProducts, seedPersonProducts } from "@/lib/person-products";
 import { PLUGIN_PRODUCTS, pluginConsole, type PluginScene } from "@/lib/record-plugin-fixtures";
@@ -31,6 +31,11 @@ let stand: ReturnType<typeof pluginConsole>;
 /** a change of the console's answer to one section (null: it refuses it) */
 let override: (section: string) => unknown | null | undefined = () => undefined;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const threat = PLUGIN_PRODUCTS.threat;
+const imageUrl = `/api/v1/pulsabot/people/me/products/${threat.id}/records/${threat.kind}/${threat.record}/detail?section=download&field=78`;
+const imageMarkdown = `![screen.png](${imageUrl})`;
+const imageBytes = { contentType: "image/png", base64: "AA==" };
 
 const settle = async () => { for (let i = 0; i < 8; i++) await act(async () => { await vi.advanceTimersByTimeAsync(20); }); };
 const windowTabs = () => [...document.querySelectorAll<HTMLElement>("[data-record-tab]")].map((one) => one.dataset.recordTab);
@@ -72,7 +77,13 @@ beforeEach(() => {
     if (!match) return json({ products: stand.products });
     const [product, kind, id] = [decodeURIComponent(match[1]!), decodeURIComponent(match[2]!), decodeURIComponent(match[3]!)];
     if (!match[4]) return json({ card: stand.card(product, kind, id) });
-    if (method === "POST") return stand.write(JSON.parse(body!)) ? json({ updated: true }) : json({ code: "action_unknown" }, 400);
+    if (method === "POST") {
+      const action = JSON.parse(body!);
+      if (action.action === "attachment.add" && kind === threat.kind) {
+        return json({ updated: true, document: { id: "78", name: "screen.png", url: imageUrl } });
+      }
+      return stand.write(action) ? json({ updated: true }) : json({ code: "action_unknown" }, 400);
+    }
     const section = url.searchParams.get("section") ?? "";
     const changed = override(section);
     const answer = changed === undefined ? stand.section(product, kind, id, section, Number(url.searchParams.get("page") ?? 1)) : changed;
@@ -165,6 +176,50 @@ describe("an AcmeGuard threat", () => {
     await settle();
     expect(writes()).toEqual([{ action: "note.add", set: { text: "Checked the other mailboxes.", kind: "discussion" } }]);
     expect(document.querySelectorAll("[data-record-note]")).toHaveLength(2);
+  });
+
+  it("attaches an image through the plugin note sheet and previews it before saving", async () => {
+    override = (section) => {
+      if (section === "counts") return { counts: { notes: 1 }, actions: ["note.add", "attachment.add"] };
+      if (section === "download") return imageBytes;
+    };
+    await open("threat");
+    await tab("notes");
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-record-plugin-notes] [data-record-add]")!.click());
+    const sheet = document.querySelector("[data-record-note-form]")!;
+    const input = sheet.querySelector<HTMLInputElement>("[data-markdown-editor] input[type=file]");
+    expect(input).not.toBeNull();
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array([0])], "screen.png", { type: "image/png" }));
+    await act(async () => {
+      input!.files = transfer.files;
+      input!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(markdownText(sheet.querySelector<HTMLElement>(".cm-content")!)).toBe(imageMarkdown);
+    await act(async () => sheet.querySelector<HTMLButtonElement>('[title="Preview"]')!.click());
+    await settle();
+    expect(sheet.querySelector('[data-record-note-image="shown"]')?.getAttribute("alt")).toBe("screen.png");
+    await act(async () => sheet.querySelector<HTMLButtonElement>("[data-record-sheet-save]")!.click());
+    await settle();
+    expect(writes()).toEqual([
+      { action: "attachment.add", set: { name: "screen.png", content_type: "image/png", base64: "AA==" } },
+      { action: "note.add", set: { text: imageMarkdown, kind: "discussion" } },
+    ]);
+  });
+
+  it("reads a saved plugin note's attachment from the open record", async () => {
+    override = (section) => {
+      if (section === "notes") return { lines: [{ id: "n1", author: "Ada", text: imageMarkdown }] };
+      if (section === "download") return imageBytes;
+    };
+    await open("threat");
+    await tab("notes");
+    expect(document.querySelector('[data-record-note] [data-record-note-image="shown"]')?.getAttribute("alt")).toBe("screen.png");
+    const downloads = calls.map((call) => new URL(call.url, "http://console.test"))
+      .filter((url) => url.searchParams.get("section") === "download");
+    expect(downloads.map((url) => [url.pathname, url.searchParams.get("field")]))
+      .toEqual([[`/api/me/records/${threat.id}/${threat.kind}/${threat.record}/detail`, "78"]]);
   });
 });
 

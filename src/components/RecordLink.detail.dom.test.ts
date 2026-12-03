@@ -411,7 +411,7 @@ describe("the ticket window through its chip", () => {
     expect(card()!.querySelector("[data-record-sheet]")).toBeNull();
   });
 
-  it("inserts a chosen attachment at the caret and saves its Markdown with the note", async () => {
+  it.each(["choose", "paste", "drop"] as const)("inserts an image via %s at the caret and saves its Markdown with the note", async (inputMethod) => {
     const url = "/api/v1/pulsabot/people/me/products/nimbus_desk/records/ticket/481516/detail?section=download&field=78";
     const base = detail;
     detail = (request, method, body) => {
@@ -424,12 +424,19 @@ describe("the ticket window through its chip", () => {
     await open();
     await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     await typeNote("**Keep this text.**");
-    const input = document.querySelector<HTMLInputElement>("[data-record-sheet] [data-markdown-editor] input[type=file]")!;
     const transfer = new DataTransfer();
     transfer.items.add(new File([new Uint8Array([0])], "screen.png", { type: "image/png" }));
     await act(async () => {
-      input.files = transfer.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
+      if (inputMethod === "choose") {
+        const input = document.querySelector<HTMLInputElement>("[data-record-sheet] [data-markdown-editor] input[type=file]")!;
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        const event = inputMethod === "paste"
+          ? new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true })
+          : Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer: transfer });
+        expect(sheetEditor().dispatchEvent(event)).toBe(false);
+      }
     });
     await settle();
     const expected = `![screen.png](${url})\n\n**Keep this text.**`;

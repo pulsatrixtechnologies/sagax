@@ -231,6 +231,30 @@ export interface MarkdownEditorProps {
   };
 }
 
+function MarkdownImagePicker({ accept, label, disabled, buttonClassName, iconSize, onChoose }: {
+  accept: string;
+  label: string;
+  disabled: boolean;
+  buttonClassName: string;
+  iconSize: number;
+  onChoose: (files: File[]) => Promise<void>;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input ref={input} type="file" accept={accept} multiple hidden tabIndex={-1} onChange={(event) => {
+        const files = [...(event.currentTarget.files ?? [])];
+        event.currentTarget.value = "";
+        void onChoose(files);
+      }} />
+      <button type="button" data-md-tool="image" tabIndex={-1} className={buttonClassName} title={label} aria-label={label}
+        disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => input.current?.click()}>
+        <ImagePlus size={iconSize} aria-hidden="true" />
+      </button>
+    </>
+  );
+}
+
 export function MarkdownEditor({
   value,
   onChange,
@@ -272,7 +296,6 @@ export function MarkdownEditor({
   const shell = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
   const uploadInFlight = useRef(false);
   const [uploading, setUploading] = useState(false);
   const statusId = useId();
@@ -579,17 +602,8 @@ export function MarkdownEditor({
             </button>
           )}
           {images && mode !== "preview" && (
-            <>
-              <input ref={imageInput} type="file" accept={images.accept} multiple hidden tabIndex={-1} onChange={(event) => {
-                const files = [...(event.currentTarget.files ?? [])];
-                event.currentTarget.value = "";
-                void insertImages(files);
-              }} />
-              <button type="button" data-md-tool="image" tabIndex={-1} className={toolBtn} title={images.label} aria-label={images.label}
-                disabled={!editable} onMouseDown={(event) => event.preventDefault()} onClick={() => imageInput.current?.click()}>
-                <ImagePlus size={toolIcon} aria-hidden="true" />
-              </button>
-            </>
+            <MarkdownImagePicker accept={images.accept} label={images.label} disabled={!editable}
+              buttonClassName={toolBtn} iconSize={toolIcon} onChoose={insertImages} />
           )}
         </div>
         <div role="group" aria-label={t("markdownEditor.viewLabel")} className="flex items-center gap-0.5">

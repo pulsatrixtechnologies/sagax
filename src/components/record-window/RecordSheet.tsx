@@ -288,6 +288,8 @@ export function RecordSheet({ title, dirty, busy: saving = false, saveLabel, can
   return host ? createPortal(sheet, host) : sheet;
 }
 
+type RecordSheetDetail = Pick<RecordDetail, "can" | "attachImage" | "readImage">;
+
 /** The text in the sheet: the app's one markdown editor, filling the sheet, its Escape the sheet's. Plain Markdown in,
  * the same out: the editor adds no escape. */
 export function RecordSheetEditor({ value, onChange, placeholder, readOnly, detail, maxLength = RECORD_NOTE_MAX }: {
@@ -296,7 +298,7 @@ export function RecordSheetEditor({ value, onChange, placeholder, readOnly, deta
   placeholder?: string;
   readOnly?: boolean;
   maxLength?: number;
-  detail?: RecordDetail;
+  detail?: RecordSheetDetail;
 }) {
   const { leave, compact, saving, setUploading, setImageError } = useRecordSheet();
   const attach = detail?.can("attachment.add") ? detail.attachImage : undefined;
@@ -337,7 +339,7 @@ export function RecordTextSheet({ title, initial = "", saveLabel, placeholder, s
   initial?: string;
   saveLabel: string;
   placeholder?: string;
-  detail?: RecordDetail;
+  detail?: RecordSheetDetail;
   save: (text: string) => Promise<void>;
   onClose: () => void;
   data?: Record<`data-${string}`, string>;

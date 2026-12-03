@@ -101,7 +101,7 @@ const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", 
 // the one file-manager call (#5018): the person asks to show one absolute
 // path, and the page learns only shown, missing, invalid or failed. Opening
 // a file, listing which paths exist, and saving a copy stay on the local page.
-const BUNDLED_EXTRA = new Set(["floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "windowControls", "windowFullscreen", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
+const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "windowControls", "windowFullscreen", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
 let bundledPage = false;
 // main.mjs always answers this channel: a sendSync nobody answers would
 // block this page for good (a test harness must answer it too).
@@ -149,6 +149,7 @@ let desktopLanguageCache;
 const bridge = {
   /** Host platform ("darwin" | "win32" | "linux") — for platform-aware UI. */
   platform: process.platform,
+  desktopAppVersion: process.argv.find((arg) => arg.startsWith("--sagax-desktop-version="))?.slice("--sagax-desktop-version=".length),
   /** This window draws without a GPU (electron/software-rendering.mjs): the page
    * makes its glass pop-ups solid, because the CPU redraws a backdrop blur. */
   softwareRendering: process.argv.includes("--omb-software-rendering=1"),

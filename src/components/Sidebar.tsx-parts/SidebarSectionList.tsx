@@ -19,7 +19,7 @@ import { SectionNameInput } from "../OrgSectionMenu";
 import { sidebarBotActivityTasks } from "../SidebarBotActivity";
 import { MIN_QUERY } from "../SearchResults";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import { GENERAL_SECTION_ID, isAutomaticSidebarSection, sectionLabel } from "./helpers";
+import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, SECTION_DRAG_TYPE, isAutomaticSidebarSection, sectionLabel } from "./helpers";
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
 import { UiMovable, uiMovableTag } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
@@ -153,7 +153,7 @@ export function SidebarSectionList({
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
-        const savedOrder = team?.key ? botOrder[team.name] : undefined;
+        const savedOrder = team?.key ? botOrder[team.name] : id === GENERAL_SECTION_ID ? botOrder[GENERAL_BOT_ORDER_KEY] : undefined;
         const sectionChiefItems = orderedBots((team?.chiefs ?? []).filter((bot) => !inTopGrid(bot)), savedOrder);
         const sectionGroupItems = roomDrag.list(
           id === BOT_CHATS_SECTION_ID
@@ -165,6 +165,7 @@ export function SidebarSectionList({
                 : [],
         );
         const sectionBotItems = orderedBots((team?.members ?? []).filter((bot) => !inTopGrid(bot)), savedOrder);
+        const visibleBotIds = [...sectionChiefItems, ...sectionBotItems].map((bot) => bot.id);
         // A sub-team (#2045) sits under its parent, one step in, and folds
         // away with it.
         let ancestor = team?.parent;
@@ -194,8 +195,8 @@ export function SidebarSectionList({
             style={depth ? { paddingLeft: depth * 12 } : undefined}
             onDragOver={(event) => {
               if (customizeSections) return;
-              if (!acceptItemDrag(event, id)) updateSectionDropTarget(event, id);
-              else updateBotDropLine(event, id, [...sectionChiefItems, ...sectionBotItems].map((bot) => bot.id));
+              if (!acceptItemDrag(event, id, visibleBotIds)) updateSectionDropTarget(event, id);
+              else updateBotDropLine(event, id, visibleBotIds);
             }}
             onDragLeave={(event) => {
               if (customizeSections) return;
@@ -206,7 +207,7 @@ export function SidebarSectionList({
             }}
             onDrop={(event) => {
               if (customizeSections) return;
-              if (!dropItem(event, id, team?.key ?? "")) dropSection(event);
+              if (!dropItem(event, id, team?.key ?? "", visibleBotIds)) dropSection(event);
             }}
             data-item-drop={itemDropId === id ? "" : undefined}
             className={cn(
@@ -236,7 +237,7 @@ export function SidebarSectionList({
                 dragging={draggingSectionId === id}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("application/x-openmausbot-sidebar-section", id);
+                  event.dataTransfer.setData(SECTION_DRAG_TYPE, id);
                   event.dataTransfer.setData("text/plain", id);
                   sectionDragRef.current = { from: id, over: null };
                   setDraggingSectionId(id);
@@ -301,7 +302,7 @@ export function SidebarSectionList({
                     })}
                   </div>
                 ))}
-                {botDropLine?.sectionId === id && botDropLine.beforeId === null && [...sectionChiefItems, ...sectionBotItems].length > 0 && (
+                {botDropLine?.sectionId === id && botDropLine.beforeId === null && visibleBotIds.length > 0 && (
                   <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                 )}
               </div>

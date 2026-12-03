@@ -91,7 +91,15 @@ const classes = (node: Element | null) => (node?.getAttribute("class") ?? "").sp
 const drawerButton = () => container.querySelector<HTMLButtonElement>("[data-drawer-button]")!;
 const separator = () => container.querySelector('[role="separator"]');
 const row = (id: string) => container.querySelector<HTMLElement>(`[data-sidebar-bot-row="${id}"]`)!;
+const section = (id: string) => container.querySelector<HTMLElement>(`[data-sidebar-section-id="${id}"]`)!;
 const savedDensity = () => localStorage.getItem(prefs.SIDEBAR_DENSITY_KEY);
+
+function drag(target: HTMLElement, type: string, dataTransfer: DataTransfer, clientY = 0) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+  Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+  target.dispatchEvent(event);
+  return event;
+}
 
 beforeAll(() => {
   vi.stubGlobal("matchMedia", matchMedia);
@@ -162,6 +170,75 @@ describe("the sidebar at 1338 px (wide)", () => {
     const atlas = row("atlas");
     const iris = row("iris");
     expect(iris.compareDocumentPosition(atlas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([undefined, "Ops"])("reorders bots in the icon rail within their section (%s)", async (section) => {
+    prefs.setSidebarDensity("icons");
+    state.sections = section ? [section] : [];
+    state.bots = state.bots.map((entry) => ({ ...entry, section }));
+    await draw();
+    const transfer = new DataTransfer();
+    await act(async () => {
+      drag(row("iris"), "dragstart", transfer);
+      drag(row("atlas"), "dragover", transfer);
+      drag(row("atlas"), "drop", transfer);
+      drag(row("iris"), "dragend", transfer);
+    });
+    expect(row("iris").compareDocumentPosition(row("atlas")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => {
+      drag(row("atlas"), "dragstart", transfer);
+      drag(row("iris"), "dragover", transfer, 1);
+      drag(row("iris"), "drop", transfer, 1);
+      drag(row("atlas"), "dragend", transfer);
+    });
+    expect(row("atlas").compareDocumentPosition(row("lina")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dispatched).toEqual([]);
+  });
+
+  it("moves sidebar sections using the Sagax drag format", async () => {
+    prefs.setSidebarDensity("comfortable");
+    state.sections = ["Design", "Ops"];
+    state.bots = state.bots.map((entry) => ({ ...entry, section: entry.id === "iris" ? "Ops" : "Design" }));
+    await draw();
+    const ops = section("section:Ops");
+    const design = section("section:Design");
+    expect(design.compareDocumentPosition(ops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const transfer = new DataTransfer();
+    const header = ops.querySelector<HTMLElement>("[draggable=true]")!;
+    await act(async () => { drag(header, "dragstart", transfer); });
+    expect(transfer.getData("application/x-sagax-sidebar-section")).toBe("section:Ops");
+    const getData = vi.spyOn(transfer, "getData");
+    transfer.clearData("text/plain");
+    await act(async () => {
+      drag(design, "dragover", transfer, -1);
+      drag(design, "drop", transfer, -1);
+    });
+    expect(getData).toHaveBeenCalledWith("application/x-sagax-sidebar-section");
+    expect(ops.compareDocumentPosition(design) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    { density: "comfortable", target: "builtin:people" },
+    { density: "icons", target: "section:Ops" },
+  ] as const)("cancels the browser drop on $target in $density mode", async ({ density, target }) => {
+    prefs.setSidebarDensity(density);
+    state.sections = ["Ops"];
+    state.bots = state.bots.map((entry) => entry.id === "iris" ? { ...entry, section: "Ops" } : entry);
+    state.groups = [{
+      id: "ada", threadId: "t-ada", name: "Ada", memberIds: [], humanIds: ["pr_me", "pr_ada"],
+      peopleDm: true, defaultResponder: { kind: "everyone" }, bulletin: "", unread: false,
+      createdAt: 1, messages: [],
+    }];
+    await draw();
+
+    const transfer = new DataTransfer();
+    await act(async () => {
+      drag(row("atlas"), "dragstart", transfer);
+      expect(drag(section(target), "drop", transfer).defaultPrevented).toBe(true);
+      drag(row("atlas"), "dragend", transfer);
+    });
+    expect(dispatched).toEqual([]);
   });
 
   it("draws the Primary Bot as a regular row when that style is chosen (#4853)", async () => {

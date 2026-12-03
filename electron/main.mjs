@@ -3863,6 +3863,7 @@ function mainPageWebPreferences() {
     // renderer's remote-only feature gates. Keep the two facts independent:
     // upstream's origin boundary must not erase the client-mode marker.
     additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
+      ...(app.isPackaged ? [`--sagax-desktop-version=${app.getVersion()}`] : []),
       ...(app.isPackaged && !desktopRemoteAccess ? ["--omb-company-desktop=1"] : []),
       // The page drops its backdrop blurs when this window has no GPU.
       ...(softwareRendering ? [SOFTWARE_RENDERING_ARG] : [])],

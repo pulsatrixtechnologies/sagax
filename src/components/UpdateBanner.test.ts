@@ -22,10 +22,10 @@ const LOCAL = "http://127.0.0.1:8799";
 const OTHER = "https://bots.example.test";
 /** The window.ogb that electron/preload.cjs gives a server's page; `answered`:
  * whether main answers that page about updates. */
-function serverPageBridge(origin: string, answered: boolean) {
+function serverPageBridge(origin: string, answered: boolean, argv: string[] = [], bundled = false) {
   let bridge: unknown;
   vm.runInNewContext(readFileSync(new URL("../../electron/preload.cjs", import.meta.url), "utf8"), {
-    process: { platform: "darwin", argv: [`--omb-local-origin=${LOCAL}`] },
+    process: { platform: "darwin", argv: [`--omb-local-origin=${LOCAL}`, ...argv] },
     location: { origin }, navigator: { userActivation: { isActive: false } },
     TextEncoder, localStorage: { getItem: () => null },
     require: () => ({
@@ -33,7 +33,7 @@ function serverPageBridge(origin: string, answered: boolean) {
       contextBridge: { exposeInMainWorld: (_name: string, value: unknown) => { bridge = value; } },
       ipcRenderer: {
         on() {}, removeListener() {}, send() {}, invoke: () => Promise.resolve({ status: "idle" }),
-        sendSync: (channel: string) => channel === "update:offered" && answered,
+        sendSync: (channel: string) => channel === "workspace:bundled-ui" ? bundled : channel === "update:offered" && answered,
       },
     }),
   });
@@ -45,6 +45,15 @@ describe("UpdateBanner", () => {
     const ogb = serverPageBridge(OTHER, false) as { updater?: unknown };
     expect(ogb.updater).toBeUndefined();
     expect(render({ status: "downloaded", version: "0.2.0" }, { location: { origin: OTHER }, ogb })).toBe("");
+  });
+
+  it("reports the installed desktop version after checking for updates", () => {
+    const argv = ["--sagax-desktop-version=9.8.7"];
+    const ogb = serverPageBridge(OTHER, true, argv, true);
+    expect(serverPageBridge(OTHER, false, argv)).not.toHaveProperty("desktopAppVersion");
+    vi.stubGlobal("window", { ogb });
+    const html = renderToStaticMarkup(createElement(UpdateCheckDialog, { checking: false, onDismiss: () => {} }));
+    expect(html).toContain("9.8.7");
   });
 
   it("cannot restart or retry while macOS is preparing the downloaded bytes", () => {

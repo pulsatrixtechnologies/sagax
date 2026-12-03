@@ -11,14 +11,20 @@ vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.state }));
 import { UpdatesRow } from "./SettingsModal";
 
 afterEach(() => vi.unstubAllGlobals());
-function render(state: UpdaterState | null) {
+function render(state: UpdaterState | null, desktopAppVersion?: string) {
   fixture.state = state;
-  vi.stubGlobal("window", { ogb: { updater: { check: vi.fn(), install: vi.fn(), onState: vi.fn() } } });
+  vi.stubGlobal("window", { ogb: { desktopAppVersion, updater: { check: vi.fn(), install: vi.fn(), onState: vi.fn() } } });
   return renderToStaticMarkup(createElement(UpdatesRow));
 }
 
 it("says nothing about updates on a page the desktop app doesn't answer, such as another server's", () => {
   expect(render(null)).toBe("");
+});
+
+it("labels an update with the installed version while it downloads the next version", () => {
+  const html = render({ status: "downloading", version: "9.8.8", percent: 40 }, "9.8.7");
+  expect(html).toContain("Sagax 9.8.7");
+  expect(html).toContain("Downloading 40%");
 });
 
 it("shows this app's update where the desktop app answers, with no Download step", () => {

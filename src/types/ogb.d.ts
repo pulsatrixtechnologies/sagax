@@ -146,6 +146,8 @@ const __BUILD_DATE__: string;
     };
     ogb?: {
       platform: NodeJS.Platform;
+      /** Installed desktop release, independent of the renderer build. */
+      desktopAppVersion?: string;
       /** This window draws without a GPU (Linux, or "Use hardware acceleration"
        * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
       softwareRendering?: boolean;

@@ -118,6 +118,7 @@ export interface LimitFailoverHostDeps {
   threadSelection: (botId: string, threadId: string) => ModelSelection | null;
   /** The thread still runs a turn (the failed one settling, or a newer one). */
   busy: (botId: string, threadId: string) => boolean;
+  accountRetryFinished?: (botId: string) => void;
   /** Moves the thread (not the bot); the refusal in words, or null once done. */
   /** `back`: the conversation goes back to the engine it left (a hidden
    * provider it was on stays its own, D-20261126-018). */
@@ -158,6 +159,8 @@ export interface LimitFailoverHostDeps {
 }
 
 export interface LimitFailoverHost {
+  /** A request is still being routed between personal accounts. */
+  accountRetryPending(threadId: string): boolean;
   /** #5014: what this thread's latest turn ran on and who pays, while it runs. */
   dispatchOf(threadId: string): LimitDispatch | undefined;
   /** Readiness uses the same selection as beforeTurn without moving a thread. */
@@ -275,6 +278,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
    * engine could answer. */
   const runLimitSettled = new Set<string>();
   const pending = new Set<Promise<unknown>>();
+  const accountRetries = new Map<string, LimitRequest>();
   let timer: { cancel(): void } | null = null;
   let started = false;
 
@@ -812,6 +816,10 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
   };
 
   const host: LimitFailoverHost = {
+    accountRetryPending(threadId) {
+      const request = accountRetries.get(threadId);
+      return request !== undefined && !request.stopped && deps.request(threadId) === request;
+    },
     async backupFor(botId, threadId, speaker, from) {
       if (!deps.enabled()) return null;
       const engine = deps.engine(from);
@@ -1112,6 +1120,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           const { botId, speaker, engine, payer, trigger } = dispatch;
           const messageId = request.messageId;
           const tried = [...(dispatch.accountRetry?.tried ?? []), engine.instanceId];
+          accountRetries.set(threadId, request);
           track((async () => {
             const stillCurrent = () => deps.request(threadId) === request && !request.stopped;
             try {
@@ -1138,7 +1147,11 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
               console.warn(`[limit-failover] ${threadId}: could not select a personal account`);
             }
             if (stillCurrent()) reconnect();
-          })());
+          })().finally(() => {
+            if (accountRetries.get(threadId) !== request) return;
+            accountRetries.delete(threadId);
+            deps.accountRetryFinished?.(botId);
+          }));
           return true;
         }
         if (dispatch.accountRetry) return false;

@@ -35,6 +35,7 @@ async function withRecoveryFixture(
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
     sparePrompts: () => any[];
+    codexTurns: () => any[];
     backupReceipt: () => { argv: string[]; prompt: unknown; systemPrompt: string };
     dataDir: string; failureFile: string; gateFile: string; evidence: unknown[];
   }) => Promise<void>,
@@ -47,6 +48,7 @@ async function withRecoveryFixture(
   const rpcFile = join(dataDir, "primary-rpc.jsonl");
   const backupFile = join(dataDir, "backup-prompts.jsonl");
   const spareFile = join(dataDir, "spare-prompts.jsonl");
+  const codexFile = join(dataDir, "codex-startup.jsonl");
   const evidence: unknown[] = [{ url, options }];
   let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
@@ -86,6 +88,7 @@ async function withRecoveryFixture(
     config.instances.secondary = { ...config.instances.opencodeGo, displayName: "Second startup fixture" };
     if (options.codexBackup) config.instances.codex = {
       driver: "codex", config: { cli: fileURLToPath(new URL("./testing/fake-codex-app-server.ts", import.meta.url)) },
+      environment: { FAKE_CODEX_STARTUP_LOG: codexFile },
     };
     config.instances.claude.environment = {
       ...config.instances.claude.environment,
@@ -117,6 +120,7 @@ async function withRecoveryFixture(
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
       api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile), sparePrompts: () => jsonLines(spareFile),
+      codexTurns: () => jsonLines(codexFile).filter((call) => call.event === "turn/start"),
       backupReceipt: () => {
         const { argv, prompt, systemPrompt } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
         return { argv, prompt, systemPrompt };
@@ -401,20 +405,22 @@ it("continues quietly on another account with automatic recovery disabled", asyn
 }, 90_000);
 
 it.each(["workspace", "bot"])("shows one reconnect line when accounts are exhausted with a %s backup from another provider", async scope => {
-  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ api, control, backupPrompts, sparePrompts }) => {
+  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ api, control, backupPrompts, sparePrompts, codexTurns }) => {
     const otherProvider = { instanceId: "codex", model: "gpt-fake-default" };
     await codexModelsListed(api);
     await api("PUT", "/api/config", { automaticRecovery: { enabled: scope === "workspace", backup: otherProvider } });
     const { bot } = await control("new-bot", "--name", "Account exhaustion");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: backup, updateBotDefault: true, approvalMode: "ask" });
-    if (scope === "bot") await api("PATCH", `/api/bots/${bot.id}`, {
-      fallback: [{ ...backup, model: "claude-opus-5" }, otherProvider],
-    });
+    if (scope === "bot") {
+      await api("PATCH", `/api/bots/${bot.id}/runtime-settings`, { automaticRecovery: { enabled: true, backup: otherProvider } });
+      await api("PATCH", `/api/bots/${bot.id}`, { fallback: [{ ...backup, model: "claude-opus-5" }, otherProvider] });
+    }
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "EXHAUST_SIGN_IN_7A");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
     expect(backupPrompts()).toHaveLength(1);
     expect(sparePrompts()).toHaveLength(1);
+    expect(codexTurns()).toHaveLength(0);
     const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
     expectReconnectLine(messages);
     expect(messages.some((message: any) => message.kind === "text" && message.role === "bot" && message.turnSucceeded === true)).toBe(false);

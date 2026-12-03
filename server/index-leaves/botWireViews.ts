@@ -15,7 +15,7 @@ interface BotWireViewDeps {
   store: Pick<Store, "activityOf" | "bot" | "bots" | "messagesFor" | "messagesTail" | "tasks">;
   threadsWithActiveCoordination(): ReadonlySet<string>;
   cacheKeepWarmStatus(threadId: string): KeepWarmStatus | undefined;
-  continuationHolds: ReadonlySet<string>;
+  turnContinuationPending: (threadId: string) => boolean;
   approvalLevelOf(botId: string, threadId: string): { setting: ApprovalMode; applied?: AppliedApprovalLevel } | null;
   threadBusy(botId: string, threadId: string): boolean;
   outstandingDirect: Coordinator["outstandingDirect"];
@@ -31,7 +31,7 @@ export function createBotWireViews({
   store,
   threadsWithActiveCoordination,
   cacheKeepWarmStatus,
-  continuationHolds,
+  turnContinuationPending,
   approvalLevelOf,
   threadBusy,
   outstandingDirect,
@@ -50,7 +50,7 @@ export function createBotWireViews({
     const keepWarm = cacheKeepWarmStatus(task.threadId);
     const closed = Boolean(task.closedBy);
     const wired = { ...base, ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
-      ...(!closed && !task.busy && continuationHolds.has(task.threadId) ? HELD_ACTIVITY : {}) };
+      ...(!closed && !task.busy && turnContinuationPending(task.threadId) ? HELD_ACTIVITY : {}) };
     const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
     return asleep ? { ...wired, snoozedUntil } : wired;
   };
@@ -84,7 +84,7 @@ export function createBotWireViews({
     rest.busy = folded.busy;
     // As the aggregate itself (store.activityOf): a routine run's own task
     // never makes the bot read busy (2026-11-03).
-    if (!rest.busy && allTasks?.some((task) => continuationHolds.has(task.threadId) && !task.routineRunId && (task.hidden !== true || task.threadId === bot.threadId))) {
+    if (!rest.busy && allTasks?.some((task) => turnContinuationPending(task.threadId) && !task.routineRunId && (task.hidden !== true || task.threadId === bot.threadId))) {
       Object.assign(rest, HELD_ACTIVITY);
     }
     // An elevated selection is inert until the desktop confirms its exact

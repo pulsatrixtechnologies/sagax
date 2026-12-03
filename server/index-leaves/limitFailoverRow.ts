@@ -25,6 +25,7 @@ function limitFailoverRow(threadId: string, line: LimitFailoverLine) {
   return {
     name: `${failed ? "error:" : quiet ? "notice:" : "recovery:"} ${words}`,
     ok: !failed,
+    ...(failed && line.cause === "signed_out" ? { terminal: true } : {}),
     limitFailover: line,
   };
 

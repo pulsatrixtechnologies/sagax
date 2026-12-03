@@ -6497,6 +6497,7 @@ bindLeafHost({
   get threadsWithActiveCoordination() { return threadsWithActiveCoordination; },
   get cacheKeepWarmStatus() { return cacheKeepWarmStatus; },
   get continuationHolds() { return continuationHolds; },
+  get turnContinuationPending() { return turnContinuationPending; },
   get HELD_ACTIVITY() { return HELD_ACTIVITY; },
   get wireTask() { return wireTask; },
   get wireBot() { return wireBot; },
@@ -13743,11 +13744,12 @@ let cacheKeepWarmStatus = (_threadId: string): KeepWarmStatus | undefined => und
  * server waits on them; a client sees them working until the continuation
  * starts or is dropped, so its wait does not settle between the two turns. */
 const continuationHolds = new Set<string>();
+const turnContinuationPending = (threadId: string) => continuationHolds.has(threadId) || limitFailover.accountRetryPending(threadId);
 const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot, botWaitingOn, botWaitingOnTeammates, threadHasMessages } = createBotWireViews({
   store,
   threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
   cacheKeepWarmStatus: (threadId) => cacheKeepWarmStatus(threadId),
-  continuationHolds,
+  turnContinuationPending,
   approvalLevelOf,
   threadBusy,
   outstandingDirect: (threadId) => coordinator.outstandingDirect(threadId),
@@ -16665,6 +16667,10 @@ const limitFailover = createLimitFailoverHost({
   },
   threadSelection: (botId, threadId) => store.projectBotForTask(botId, threadId)?.modelSelection ?? null,
   busy: threadBusy,
+  accountRetryFinished: (botId) => {
+    const bot = store.bot(botId);
+    if (bot) broadcast({ kind: "bot", bot: wireBot(bot) });
+  },
   switchThread: (botId, threadId, to, back) => {
     const current = store.projectBotForTask(botId, threadId);
     if (!current) return "the conversation is gone";

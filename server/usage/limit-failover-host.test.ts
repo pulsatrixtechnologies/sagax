@@ -143,7 +143,9 @@ describe("a turn its engine's limit refused", () => {
     host.noteDispatch("thread", { botId: "bot", engine: { instanceId: A.instanceId, driverKind: "claudeAgent" },
       selection: A, payer: "person", at: w.clock.now });
     expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "401 Unauthorized" })).toBe(true);
+    expect(host.accountRetryPending("thread")).toBe(true);
     await host.idle();
+    expect(host.accountRetryPending("thread")).toBe(false);
     expect(attempts).toEqual([{ messageId: "m1", resume: { turnId: "turn-1",
       accountRetry } }]);
     expect(w.state.lines).toEqual([]);
@@ -153,7 +155,9 @@ describe("a turn its engine's limit refused", () => {
     host.noteDispatch("thread", { botId: "bot", engine: { instanceId: spare.instanceId, driverKind: "piAgent" },
       selection: spare, payer: "person", at: w.clock.now, accountRetry });
     expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "429 Too Many Requests; retry-after: 600" })).toBe(true);
+    expect(host.accountRetryPending("thread")).toBe(true);
     await host.idle();
+    expect(host.accountRetryPending("thread")).toBe(false);
     expect(attempts).toHaveLength(1);
     expect(w.state.lines).toEqual([{ threadId: "thread", replaced: "turn-1",
       line: { kind: "exhausted", tried: [], cause: "signed_out" } }]);

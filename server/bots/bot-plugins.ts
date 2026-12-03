@@ -60,7 +60,7 @@ import type { MarketplaceCredentialView } from "../../shared/github-credentials.
 import { applyPluginConfig, checkPluginConfig, readConfigValues, readPluginConfigFields, writeConfigValues, type PluginConfigField, type PluginConfigValue } from "../plugins/plugin-config.ts";
 import { invalidatePluginMetaCache, pluginMetadataCacheRoot, rebuildPluginMetaCache } from "../plugins/plugin-metadata-cache.ts";
 import { withoutMacMetadata } from "../mac-metadata.ts";
-import { copyTreeAsync } from "../plugins/plugin-tree-copy.ts";
+import { copyTreeAsync, removeCopiedTree } from "../plugins/plugin-tree-copy.ts";
 import { changelogNotes, pluginListedFields } from "../capabilities/capability-update-providers.ts";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -365,7 +365,7 @@ export function swapInPlace(staged: string, target: string, aside: string, renam
   // #3619: the turn's plugin copy computes this folder's digest again
   notePluginFolderChanged(target);
   if (hadOld) {
-    rmSync(aside, { recursive: true, force: true });
+    removeCopiedTree(aside);
     notePluginFolderChanged(aside);
   }
 }
@@ -384,7 +384,7 @@ export function clearSwapLeftovers(target: string): void {
     notePluginFolderChanged(target);
   }
   for (const name of [...previous, ...names.filter((name) => name.startsWith(`${base}.staging-`))]) {
-    rmSync(join(dir, name), { recursive: true, force: true });
+    removeCopiedTree(join(dir, name));
     notePluginFolderChanged(join(dir, name));
   }
 }
@@ -813,7 +813,7 @@ export class BotPlugins {
         }
         swapInPlace(staged, target, `${target}.previous-${process.pid}-${this.now()}`);
       } finally {
-        rmSync(staged, { recursive: true, force: true });
+        removeCopiedTree(staged);
       }
       // the copy is fresh: this bot's values (or the defaults) go in again
       const fields = readPluginConfigFields(target);

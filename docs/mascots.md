@@ -669,6 +669,14 @@ drawing in `MascotPicker.tsx`, the skins in `skin-catalog.tsx`. A look read
 with a key this build does not know keeps everything else
 (`botMascotLook`, `MascotLook` on the phone); a write stays strict.
 
+On iPhone and iPad the right-panel mascot anchors the SwiftUI picker.
+Bot and Characters pick from the existing catalog, with skins by rarity
+and the shape's material and eyes beside the color swatches. Generate uses
+the bot's shape generator and also offers picture generation when configured.
+Upload accepts a shape definition or a photo. Picks write through the bot
+profile route. Reset restores the color, skin, look and avatar framing
+captured at opening, including the previous photo if it changed.
+
 ### Files
 
 | What | Where |

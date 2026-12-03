@@ -7,11 +7,9 @@
 // the close button top right and the open page under its title.
 //
 // The bot panel's "..." Edit bot and the sidebar menu's Edit bot open it on
-// Identity; a click on the panel's mascot opens it on Appearance
-// (`openPersonaEditor`). Every page draws the iPad's own section view
-// (BotPanelMore's sections, the bot folder and rules editors), so it saves
-// through the same session paths the panel used; Appearance is
-// PersonaAppearancePane.swift. A page this pairing may not change stays
+// Identity. Each page draws the iPad's own section view and saves through
+// the same session paths the panel uses. Appearance uses the same anchored
+// picker as the right-panel mascot. A page this pairing may not change stays
 // listed with its padlock and says so, as the desktop's `botSectionLock`.
 //
 // Sub-trees are type-erased (`AnyView`): a deep SwiftUI type overflowed the
@@ -435,7 +433,7 @@ struct PersonaEditorWindow: View {
             case .overview:
                 PersonaIdentityPage(bot: current)
             case .appearance:
-                PersonaAppearancePane(bot: current)
+                BotAppearancePane(bot: current)
             case .soul:
                 PersonaPersonalityPage(bot: current, slackURL: slackURL)
             case .skills:

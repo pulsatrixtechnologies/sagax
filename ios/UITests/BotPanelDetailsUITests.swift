@@ -136,7 +136,7 @@ final class BotPanelDetailsUITests: XCTestCase {
         let edit = app.buttons["Edit avatar"].firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 10), "the mascot's menu offers Edit avatar")
         edit.tap()
-        XCTAssertTrue(element("phone-avatar-editor", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("persona-appearance.reset", in: app).waitForExistence(timeout: 15))
     }
 
     private func scrollTo(_ target: XCUIElement, in app: XCUIApplication) {
@@ -410,9 +410,10 @@ final class BotPanelDetailsUITests: XCTestCase {
         defer { _ = try? api("PATCH", "/api/bots/\(id)", ["mascotLook": ["character": "owl"], "mascotSkin": "none"]) }
         let app = launchProfile()
         openAvatarEditor(in: app)
-        let inferno = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'inferno'")).firstMatch
+        element("persona-appearance.skins", in: app).tap()
+        let inferno = element("persona-appearance.skin.inferno", in: app)
+        for _ in 0..<8 where !inferno.isHittable { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(inferno.waitForExistence(timeout: 15))
-        XCTAssertEqual(inferno.value as? String, "Locked")
         inferno.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         XCTAssertEqual(try bot(named: "Ara")?["mascotSkin"] as? String ?? "none", "none", "a locked skin is not saved")
@@ -420,10 +421,10 @@ final class BotPanelDetailsUITests: XCTestCase {
 
     /// Character row (BP6, #475): every character shows. Shiba, until
     /// character:shiba (or one of its skins) is in rewards, carries the
-    /// padlock: a tap previews it ("nothing is saved") and the server keeps
+    /// padlock: a tap leaves the server wearing
     /// the owl.
     @MainActor
-    func testALockedCharacterShowsWithItsPadlockAndPreviewsOnly() throws {
+    func testALockedCharacterIsNotWorn() throws {
         let rewards = (try api("GET", "/api/me/achievements", allowFailure: true) as? [String: Any])?["rewards"] as? [String]
         guard let rewards else { throw XCTSkip("this server keeps no achievements: nothing is locked") }
         let ara = try XCTUnwrap(try bot(named: "Ara"))
@@ -439,10 +440,8 @@ final class BotPanelDetailsUITests: XCTestCase {
         guard !rewards.contains(where: { $0 == "character:shiba" || $0.hasPrefix("skin:shiba:") }) else {
             throw XCTSkip("Shiba is unlocked on this fixture")
         }
-        XCTAssertEqual(shiba.value as? String, "Locked")
         shiba.tap()
-        XCTAssertTrue(element("character-skin-preview", in: app).waitForExistence(timeout: 5), "a locked character previews")
-        attach("Locked Shiba preview", app)
+        attach("Locked character", app)
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let worn = (try bot(named: "Ara")?["mascotLook"] as? [String: Any])?["character"] as? String
         XCTAssertEqual(worn ?? "owl", "owl", "a locked character is not saved")

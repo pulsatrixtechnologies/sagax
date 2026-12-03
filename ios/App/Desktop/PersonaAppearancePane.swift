@@ -1,116 +1,10 @@
-// iPad and phone: the bot editor's Appearance page (src/components/
-// appearance/AppearancePane.tsx with floating-bots/MascotLookEditor.tsx):
-// the preview band (the character large on a ground tinted with the bot's
-// color, a tap playing its next move, its name and Randomize) over the tabs
-// (Mascot, Shape for Shapes, Color, Skin), each with its current value under
-// its label and the open one underlined in the bot's color, Reset at the
-// right of their row. Mascot is the filter chips (All, Owned, To unlock,
-// then one per family) and the shelves (Yours "n of m", To unlock) of the
-// registry (wardrobe.ts); Color the palettes as chips over their swatches;
-// Skin the rarities as chips over the skin cards. No source bar (Mascot,
-// Generate, Upload, the search) and no strip under the name (the summary
-// line, In use, the moves menu, Play a move): the page is the mascot choice
-// only (the owner 2026-11-12, #4076). While a picture is the bot's avatar,
-// the page says so with Use the mascot.
-//
-// It saves through the same path the old avatar popover used (`PATCH
-// /api/bots/:id/profile` via `ProfileClient.editBot`, then
-// `Session.applyProfileBot`), each choice as it is made; a locked character
-// or skin previews on the stage and saves nothing (#475, #518).
+import CompanionCore
+import PhotosUI
 import SwiftUI
 import UIKit
-import CompanionCore
+import UniformTypeIdentifiers
 
-// MARK: - Catalog
-
-/// The gallery's registry rules (`mascots.tsx` families, `wardrobe.ts`
-/// filters and shelves, `editor-tabs.ts` palettes) for the iPad's characters.
 enum PersonaWardrobe {
-    enum Family: String, CaseIterable { case classics, shapes, animals }
-    enum Filter: Hashable { case all, owned, locked, family(Family) }
-    enum Tab: String, CaseIterable { case mascot, shape, color, skin }
-    enum ColorGroup: String, CaseIterable { case vivid, pastel, deep, neon, neutral, clay }
-
-    static func family(_ character: MascotCharacter) -> Family {
-        switch character {
-        case .owl, .trombi: .classics
-        case .shape: .shapes
-        case .crab, .bunbu, .shiba, .grump, .ogre, .frog: .animals
-        }
-    }
-
-    static func familyName(_ family: Family) -> String {
-        switch family {
-        case .classics: AppStrings.localized("Classics")
-        case .shapes: AppStrings.localized("Shapes")
-        case .animals: AppStrings.localized("Animals")
-        }
-    }
-
-    static func filters(_ listed: [MascotCharacter], locked: (MascotCharacter) -> Bool) -> [Filter] {
-        var out: [Filter] = [.all, .owned]
-        if listed.contains(where: locked) { out.append(.locked) }
-        out += Family.allCases.filter { family in listed.contains { self.family($0) == family } }.map(Filter.family)
-        return out
-    }
-
-    static func filterName(_ filter: Filter) -> String {
-        switch filter {
-        case .all: AppStrings.localized("appearance.filter.all")
-        case .owned: AppStrings.localized("Owned")
-        case .locked: AppStrings.localized("To unlock")
-        case let .family(family): familyName(family)
-        }
-    }
-
-    /// The tabs a character offers: Shape for Shapes, Color for one that takes the bot's color.
-    static func tabs(_ character: MascotCharacter) -> [Tab] {
-        Tab.allCases.filter { ($0 != .shape || character == .shape) && ($0 != .color || character != .trombi) }
-    }
-
-    static func tabName(_ tab: Tab) -> String {
-        switch tab {
-        case .mascot: AppStrings.localized("Mascot")
-        case .shape: AppStrings.localized("Shape")
-        case .color: AppStrings.localized("Color")
-        case .skin: AppStrings.localized("mascot.skin.title")
-        }
-    }
-
-    /// `MASCOT_COLOR_PALETTES`, each in its swatch row's order (`paletteSwatches`).
-    static func colors(_ group: ColorGroup) -> [String] {
-        switch group {
-        case .vivid: ["red", "coral", "orange", "amber", "yellow", "green", "teal", "cyan", "blue", "purple", "pink"]
-        case .pastel: ["blush", "peach", "butter", "pistachio", "mint", "aqua", "sky", "periwinkle", "lavender", "lilac"]
-        case .deep: ["wine", "rust", "olive", "forest", "petrol", "navy", "midnight", "indigo", "plum", "berry"]
-        case .neon: ["scarlet", "blaze", "citrus", "lime", "volt", "laser", "electric", "ultraviolet", "magenta", "hotpink"]
-        case .neutral: ["white", "silver", "grey", "graphite", "black", "sand", "taupe", "brown", "bronze", "copper", "brass"]
-        case .clay: MausColors.clay
-        }
-    }
-
-    /// The palette a color belongs to (`mascotColorGroup`): brown is neutral's, unknown reads as vivid.
-    static func group(of color: String) -> ColorGroup {
-        ColorGroup.allCases.first { group in group != .clay ? colors(group).contains(color) : (colors(.clay).contains(color) && color != "brown") } ?? .vivid
-    }
-
-    /// `colorGroupsFor`: Clay for Shapes, Shiba, Grump, Ogre, Frog and Crab, or a bot already in a Clay color.
-    static func groups(for character: MascotCharacter, color: String) -> [ColorGroup] {
-        let clay: Set<MascotCharacter> = [.shape, .shiba, .grump, .ogre, .frog, .crab]
-        return ColorGroup.allCases.filter { $0 != .clay || clay.contains(character) || group(of: color) == .clay }
-    }
-
-    static func groupName(_ group: ColorGroup) -> String {
-        switch group {
-        case .vivid: AppStrings.localized("Vivid")
-        case .pastel: AppStrings.localized("Pastel")
-        case .deep: AppStrings.localized("Deep")
-        case .neon: AppStrings.localized("Neon")
-        case .neutral: AppStrings.localized("mascot.color.group.neutral")
-        case .clay: AppStrings.localized("Clay")
-        }
-    }
-
     static func characterName(_ character: MascotCharacter) -> String {
         switch character {
         case .owl: AppStrings.localized("Owl")
@@ -192,817 +86,581 @@ enum PersonaMascotWords {
     static let owl: [String: String] = ["none": "mascot.skin.classic", "snowy": "mascot.skin.snowy", "barn": "mascot.skin.barn", "carbon": "mascot.skin.carbon", "gold": "mascot.skin.gold", "frost": "mascot.skin.frost", "neon": "mascot.skin.neon", "lightning": "mascot.skin.lightning", "chrome": "mascot.skin.chrome", "inferno": "mascot.skin.inferno", "holo": "mascot.skin.holo", "galaxy": "mascot.skin.galaxy", "spirit": "mascot.skin.spirit"]
 }
 
-// MARK: - Pane
-
-/// The width the Appearance pane is given (see `PersonaAppearancePane.compact`).
-private struct PersonaPaneWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
+// MARK: - Picker
 
 struct PersonaAppearancePane: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
-    @EnvironmentObject private var model: DesktopShellModel
     let bot: Bot
+    let resumed: BotAppearanceSnapshot?
+    let requestImport: (MascotAppearanceImport, BotAppearanceSnapshot) -> Void
+    @Binding var photo: PhotosPickerItem?
+    @Binding var document: URL?
+    @Binding var frameEdit: BotProfileEdit?
 
-    @State private var draft = CharacterDraft()
+    private enum Tab: String, CaseIterable {
+        case bot, characters, generate, upload
+    }
+
+    @State private var tab: Tab?
+    @State private var opened: BotAppearanceSnapshot?
     @State private var unlocks: MascotUnlocks = .lockedUntilLoaded
+    @State private var config: ConfigStatus?
+    @State private var busy = false
+    @State private var skinsOpen = false
+    @State private var pendingColor: Color?
+    @State private var direction = ""
+    @State private var definition = ""
+    @State private var generated: MascotAvatarDef?
 
-    // the look editor's own state
-    @State private var shown: MascotCharacter?
-    @State private var previewSkin: String?
-    @State private var tab: PersonaWardrobe.Tab = .mascot
-    @State private var filter: PersonaWardrobe.Filter = .all
-    @State private var colorTab: PersonaWardrobe.ColorGroup?
-    @State private var tierTab: SkinTier?
-    @State private var nextMove = 0
-    @State private var hop = false
-    @StateObject private var stageHandle = OwlMascotHandle()
-    /// The width the pane is given: under `compactBelow` (a phone, or a
-    /// narrow iPad window) its rows stack or scroll inside themselves
-    /// instead of widening the page past the screen (#4041). Nil until
-    /// measured: the window's size class decides until then, so an iPad
-    /// opens on its wide layout instead of the phone's for one frame (#4066).
-    @State private var paneWidth: CGFloat?
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    private static let palette = [
+        ["white", "brown", "red", "orange", "amber", "yellow"],
+        ["green", "teal", "blue", "violet", "pink", "grey"]
+    ]
 
-    /// The desktop's side by side preview needs the stage (170), the name
-    /// and the two buttons beside it: below this width they stack.
-    static let compactBelow: CGFloat = 560
-    private var compact: Bool {
-        guard let paneWidth else { return sizeClass == .compact }
-        return paneWidth < Self.compactBelow
+    private var current: Bot { session.state.bot(bot.id) ?? bot }
+    private var look: CompleteMascotLook { current.resolvedMascotLook }
+    private var skin: MascotSkin { current.resolvedMascotSkin }
+    private var color: String { look.engine?.bodyColor ?? current.color }
+    private var picture: Bool { current.avatarUrl != nil && (current.avatarCrop ?? .mascot) != .mascot }
+    private var canGeneratePicture: Bool {
+        session.surfaceGate.allows(.botAvatarGenerate, bot: current) && config?.imageGen?.configured == true
     }
-
-    private var worn: CharacterDraft { CharacterDraft(bot: bot) }
-    private var wornCharacter: MascotCharacter { worn.character }
-    private var current: MascotCharacter { shown ?? draft.character }
-    private var crop: AvatarCrop { bot.avatarCrop ?? .mascot }
-
-    private func locked(_ character: MascotCharacter) -> Bool {
-        unlocks.characterLocked(character, current: wornCharacter)
+    private var canGenerate: Bool { session.profileClient != nil }
+    private var activeTab: Tab { tab ?? (look.character == .shape ? .bot : .characters) }
+    private var shapesLocked: Bool { unlocks.characterLocked(.shape, current: look.character) }
+    private var ownShape: MascotAvatarDef? {
+        guard let definition = look.avatarDef, ShapeEngineStill.bakedShape(look.shape, avatarDef: definition) == nil else { return nil }
+        return definition
     }
-
-    private var listed: [MascotCharacter] { unlocks.listedCharacters(current: wornCharacter) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if crop == .mascot { AnyView(lookEditor) } else { AnyView(pictureInUse) }
+        VStack(spacing: 0) {
+            if picture { pictureNotice }
+            tabRow
+            tabContent
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background {
-            GeometryReader { box in
-                Color.clear.preference(key: PersonaPaneWidthKey.self, value: box.size.width)
+        .frame(idealWidth: 400, maxWidth: 400)
+        .background(theme.raised)
+        .disabled(busy)
+        .overlay(alignment: .bottomTrailing) {
+            if busy { ProgressView().padding(8).allowsHitTesting(false) }
+        }
+        .onAppear {
+            if opened == nil {
+                opened = resumed ?? BotAppearanceSnapshot(bot: current)
+                if resumed != nil { tab = .upload }
             }
         }
-        .onPreferenceChange(PersonaPaneWidthKey.self) { width in
-            guard width > 0 else { return }
-            if paneWidth.map({ abs(width - $0) > 0.5 }) ?? true { paneWidth = width }
-        }
-        .onAppear { draft = worn }
-        .onValueChange(of: CharacterDraft(bot: bot)) { server in draft = server }
         .task {
-            if session.isDemo { unlocks = .demo }
-            if session.surfaceGate.allows(.characterExtras), session.surfaceGate.allows(.achievements),
-               let client = session.profileClient, let earned = try? await client.mascotUnlocks() {
+            if session.isDemo {
+                unlocks = .demo
+            } else if !session.surfaceGate.allows(.characterExtras) {
+                unlocks = .nothingLocked
+            } else if session.surfaceGate.allows(.achievements), let client = session.profileClient,
+                      let earned = try? await client.mascotUnlocks() {
                 unlocks = earned
             }
+            config = await session.configStatus()
+        }
+        .task(id: photo) {
+            guard let item = photo else { return }
+            run { await upload(item) }
+        }
+        .task(id: document) {
+            guard let url = document else { return }
+            document = nil
+            importDefinition(url)
+        }
+        .task(id: frameEdit) {
+            guard let change = frameEdit else { return }
+            frameEdit = nil
+            save(change)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("persona-appearance")
     }
 
-    private var resetButton: some View {
-        Button {
-            draft = .default
-            shown = nil
-            previewSkin = nil
-            Task { await edit(.resetLook) }
-        } label: {
-            Text(verbatim: AppStrings.localized("Reset"))
-                .font(theme.font(13))
-                .foregroundStyle(theme.inkSecondary)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairlineWeak, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(DesktopHoverFill(radius: 8, fill: \.control))
-        .accessibilityIdentifier("persona-appearance.reset")
-    }
-
-    private var pictureInUse: some View {
-        HStack(spacing: 12) {
-            Text(verbatim: AppStrings.localized("This bot shows a picture instead of its mascot."))
-                .font(theme.font(12.5))
-                .foregroundStyle(theme.inkSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                Task { await edit(BotProfileEdit(avatarCrop: .mascot)) }
-            } label: {
-                Text(verbatim: AppStrings.localized("Use the mascot"))
-                    .font(theme.font(12.5))
-                    .foregroundStyle(theme.ink)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(theme.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    @ViewBuilder private var tabContent: some View {
+        switch activeTab {
+        case .bot, .characters:
+            tiles
+            Divider()
+            finishes
+            if look.character != .trombi {
+                Divider()
+                colors
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("persona-appearance.use-mascot")
+        case .generate:
+            ScrollView { generateForm.padding(12) }
+                .frame(height: 250)
+        case .upload:
+            ScrollView { uploadForm.padding(12) }
+                .frame(height: 250)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    // MARK: Look editor
-
-    private var lookEditor: some View {
-        let tabs = PersonaWardrobe.tabs(current)
-        let open = tabs.contains(tab) ? tab : .mascot
-        return VStack(alignment: .leading, spacing: 16) {
-            AnyView(hero)
-            AnyView(tabRow(tabs, open: open))
-            Group {
-                switch open {
-                case .mascot: AnyView(browser)
-                case .shape: AnyView(shapeGrid)
-                case .color: AnyView(colorPicker)
-                case .skin: AnyView(skinPicker)
+    private var tabRow: some View {
+        HStack(spacing: 2) {
+            ForEach(Tab.allCases.filter { $0 != .generate || canGenerate }, id: \.self) { item in
+                pill(tabName(item), selected: item == activeTab) {
+                    tab = item
+                    skinsOpen = false
                 }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("persona-appearance.panel.\(open.rawValue)")
-        }
-    }
-
-    // MARK: Hero
-
-    private var tint: Color { MausPalette.color(draft.color) }
-    private var ink: Color { MausPalette.ink(draft.color) }
-
-    private var shownLook: CompleteMascotLook {
-        var look = draft.complete
-        look.character = current
-        if let previewSkin, current != .owl { look.setSkin(previewSkin, for: current) }
-        return look
-    }
-
-    private var shownOwlSkin: MascotSkin {
-        guard current == .owl else { return draft.skin }
-        return previewSkin.flatMap(MascotSkin.init(rawValue:)) ?? draft.skin
-    }
-
-    private var shownSkinID: String {
-        previewSkin ?? (current == .owl ? draft.skin.rawValue : (draft.complete.skinID(current) ?? ""))
-    }
-
-    private enum Move: Hashable { case owl(OwlWingMove), shape(ShapeMove), hop }
-
-    private var moves: [Move] {
-        switch current {
-        case .owl: OwlWingMove.allCases.map(Move.owl)
-        case .shape: ShapeMove.allCases.map(Move.shape)
-        default: [.hop]
-        }
-    }
-
-    private func play(_ move: Move) {
-        switch move {
-        case let .owl(wing):
-            stageHandle.flourish(wing)
-            // the wing move also plays on the bot's avatars across the app
-            model.avatarMove = nil
-            DispatchQueue.main.async { model.avatarMove = wing }
-        case let .shape(shape):
-            stageHandle.shape(shape)
-            model.avatarShapeMove = nil
-            DispatchQueue.main.async { model.avatarShapeMove = shape }
-        case .hop:
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.5)) { hop = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { hop = false }
-            }
-        }
-    }
-
-    private func playNext() {
-        guard !moves.isEmpty else { return }
-        play(moves[nextMove % moves.count])
-        nextMove += 1
-    }
-
-    /// The preview band. Wide (the desktop): the stage, the name and
-    /// Randomize side by side, 210 high. Compact (a phone): the stage
-    /// centred, the name under it, then Randomize at full width (#4041).
-    /// Nothing under the name (#4076).
-    private var hero: some View {
-        let name = PersonaWardrobe.characterName(current)
-        let isLocked = locked(current)
-        return Group {
-            if compact {
-                VStack(spacing: 16) {
-                    heroStage(name: name, isLocked: isLocked)
-                    heroName(name)
-                    randomizeButton
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity)
-            } else {
-                HStack(spacing: 28) {
-                    heroStage(name: name, isLocked: isLocked)
-                    heroName(name)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    randomizeButton
-                        .fixedSize()
-                }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 20)
-                .frame(maxWidth: .infinity, minHeight: 210, maxHeight: 210)
-            }
-        }
-        .background { heroGround }
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairlineWeak, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("persona-appearance.hero")
-    }
-
-    /// The character large, a tap plays the next move.
-    private func heroStage(name: String, isLocked: Bool) -> some View {
-        ZStack {
-            MascotCharacterView(look: shownLook, color: draft.color, skin: shownOwlSkin, size: 150, animated: true, owlHandle: stageHandle)
-                .grayscale(isLocked ? 1 : 0)
-                .opacity(isLocked ? 0.6 : 1)
-                .offset(y: hop ? -10 : 0)
-            if isLocked {
-                PersonaIconView(icon: .lock, size: 12, strokeWidth: 2.4)
-                    .foregroundStyle(theme.inkSecondary)
-                    .frame(width: 24, height: 24)
-                    .background(theme.control, in: Circle())
-                    .padding(4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            }
-            if previewSkin != nil || isLocked {
-                Text(verbatim: AppStrings.localized("Preview: locked, nothing is saved"))
-                    .font(theme.font(11))
-                    .foregroundStyle(theme.inkSecondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(theme.control.opacity(0.9), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .padding(4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .accessibilityIdentifier("persona-appearance.preview-note")
-            }
-        }
-        .frame(width: 170, height: 170)
-        .contentShape(Rectangle())
-        .onTapGesture { playNext() }
-        .onHover { inside in if inside, let first = moves.first { play(first) } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: String(format: AppStrings.localized("%@ preview"), name)))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("persona-appearance.stage")
-    }
-
-    private func heroName(_ name: String) -> some View {
-        Text(verbatim: name)
-            .font(theme.font(24, .semibold))
-            .foregroundStyle(theme.ink)
-            .lineLimit(1)
-            .frame(height: 32)
-            .accessibilityIdentifier("persona-appearance.name")
-    }
-
-    /// Randomize: beside the name when wide, under it at full width when compact.
-    private var randomizeButton: some View {
-        heroButton(.shuffle, AppStrings.localized("Randomize"), id: "persona-appearance.randomize") { randomize() }
-    }
-
-    /// `radial-gradient(120% 140% at 20% 50%, tint 26 % into panel, panel 58 %)`.
-    private var heroGround: some View {
-        GeometryReader { geometry in
-            let rx = geometry.size.width * 1.2
-            let ry = geometry.size.height * 1.4
-            ZStack {
-                theme.panel
-                RadialGradient(
-                    stops: [
-                        .init(color: tint.opacity(0.26), location: 0),
-                        .init(color: tint.opacity(0), location: 0.58),
-                    ],
-                    center: .center, startRadius: 0, endRadius: rx
-                )
-                .frame(width: rx * 2, height: rx * 2)
-                .scaleEffect(x: 1, y: ry / rx)
-                .position(x: geometry.size.width * 0.2, y: geometry.size.height * 0.5)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func heroButton(_ icon: PersonaIcon, _ title: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                PersonaIconView(icon: icon, size: 13, strokeWidth: 2)
-                // one line in its 34 pt button, a longer language included
-                Text(verbatim: title).font(theme.font(13)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .frame(maxWidth: .infinity)
-            .background(theme.control.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairlineWeak, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
-    }
-
-    /// Randomize (`randomLook`): an owned character, a color it takes, an owned skin; saved at once.
-    private func randomize() {
-        let owned = listed.filter { !locked($0) }
-        guard let character = owned.randomElement() else { return }
-        var next = draft
-        next.character = character
-        if character != .trombi {
-            let colors = PersonaWardrobe.groups(for: character, color: draft.color).flatMap(PersonaWardrobe.colors)
-            next.color = colors.randomElement() ?? next.color
-        }
-        let skins = CompleteMascotLook.skinIDs(character).filter { !unlocks.skinLocked(character, skin: $0, current: "") }
-        var look = next.complete
-        if character == .shape, let shape = MascotShape.allCases.randomElement() { look.shape = shape }
-        if character == .owl {
-            next.skin = skins.randomElement().flatMap(MascotSkin.init(rawValue:)) ?? next.skin
-        } else if let skin = skins.randomElement() {
-            look.setSkin(skin, for: character)
-        }
-        if character != .owl { next.look = look.stored }
-        shown = nil
-        previewSkin = nil
-        save(next)
-    }
-
-    // MARK: Tabs
-
-    /// Mascot, Shape, Color, Skin over one hairline, Reset at the right of
-    /// the row (the desktop's tab actions). Compact, the tabs keep the full
-    /// width and scroll inside themselves, keeping the open one in view
-    /// (#4041), and Reset sits on its own row under them so it never
-    /// squeezes a tab's value (#4076).
-    @ViewBuilder
-    private func tabRow(_ tabs: [PersonaWardrobe.Tab], open: PersonaWardrobe.Tab) -> some View {
-        if compact {
-            VStack(alignment: .trailing, spacing: 8) {
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        tabButtons(tabs, open: open)
-                    }
-                    .onAppear { reader.scrollTo(open, anchor: .center) }
-                    .onValueChange(of: open) { now in
-                        withAnimation(.easeOut(duration: 0.15)) { reader.scrollTo(now, anchor: .center) }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.hairlineWeak).frame(height: 1) }
-                resetButton
-            }
-        } else {
-            HStack(spacing: 8) {
-                tabButtons(tabs, open: open)
-                resetButton
-            }
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairlineWeak).frame(height: 1) }
-        }
-    }
-
-    private func tabButtons(_ tabs: [PersonaWardrobe.Tab], open: PersonaWardrobe.Tab) -> some View {
-        HStack(spacing: 4) {
-            ForEach(tabs, id: \.self) { item in
-                let on = item == open
-                Button { tab = item } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: PersonaWardrobe.tabName(item))
-                            .font(theme.font(13.5, .medium))
-                            .foregroundStyle(on ? theme.ink : theme.inkSecondary)
-                            .frame(height: 20)
-                        AnyView(tabValue(item))
-                            .font(theme.font(11.5))
-                            .foregroundStyle(theme.inkTertiary)
-                            .lineLimit(1)
-                            .frame(height: 16)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 10)
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(on ? ink : .clear).frame(height: 2)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("persona-appearance.tab.\(item.rawValue)")
-                .id(item)
             }
             Spacer(minLength: 0)
+            pill(AppStrings.localized("Reset")) {
+                guard let opened else { return }
+                save(opened.restoration(from: current))
+            }
+            .disabled(opened == nil || opened == BotAppearanceSnapshot(bot: current))
+            .accessibilityIdentifier("persona-appearance.reset")
         }
+        .padding(.horizontal, 8)
     }
 
-    @ViewBuilder
-    private func tabValue(_ tab: PersonaWardrobe.Tab) -> some View {
+    private func tabName(_ tab: Tab) -> String {
         switch tab {
-        case .mascot: Text(verbatim: PersonaWardrobe.characterName(current))
-        case .shape: Text(verbatim: ownShape.map(PersonaWardrobe.ownShapeName) ?? PersonaWardrobe.shapeName(draft.complete.shape))
-        case .color:
-            HStack(spacing: 4) {
-                Circle().fill(tint).frame(width: 8, height: 8).overlay(Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1))
-                Text(verbatim: PersonaWardrobe.groupName(PersonaWardrobe.group(of: draft.color)))
-            }
-        case .skin: Text(verbatim: PersonaWardrobe.skinName(current, shownSkinID))
+        case .bot: AppStrings.localized("Bot")
+        case .characters: AppStrings.localized("mascotPicker.tab.characters")
+        case .generate: AppStrings.localized("mascotPicker.tab.generate")
+        case .upload: AppStrings.localized("mascotPicker.tab.upload")
         }
     }
 
-    // MARK: Mascot tab
-
-    private var browser: some View {
-        let filters = PersonaWardrobe.filters(listed) { locked($0) }
-        let kept = listed.filter { character in
-            let isLocked = locked(character)
-            return switch filter {
-            case .all: true
-            case .owned: !isLocked
-            case .locked: isLocked
-            case let .family(family): PersonaWardrobe.family(character) == family
-            }
+    private var pictureNotice: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: AppStrings.localized("This bot shows a picture instead of its mascot."))
+                .font(theme.font(12))
+                .foregroundStyle(theme.inkSecondary)
+            Spacer(minLength: 0)
+            pill(AppStrings.localized("Use the mascot")) { save(BotProfileEdit(avatarCrop: .mascot)) }
+                .accessibilityIdentifier("persona-appearance.use-mascot")
         }
-        let yours = kept.filter { !locked($0) }
-        let toUnlock = kept.filter { locked($0) }
-        let owned = listed.filter { !locked($0) }.count
-        return VStack(alignment: .leading, spacing: 12) {
-            if compact {
-                // a phone: the chips scrolling in their row (#4041)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) { filterChips(filters) }
-                        .padding(.vertical, 1)
+        .padding(.horizontal, 12)
+    }
+
+    private var tiles: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 3), count: 5), spacing: 3) {
+                    if activeTab == .bot {
+                        ForEach(MascotShape.allCases, id: \.self) { shape in
+                            let next = shapeLook(shape)
+                            tile(look: next, title: PersonaWardrobe.shapeName(shape),
+                                 id: "shape.\(shape.rawValue)",
+                                 selected: look.character == .shape && ownShape == nil && look.shape == shape,
+                                 locked: shapesLocked) {
+                                let pumpkin = shape == .pumpkin && (look.character != .shape || look.shape != shape)
+                                    && [.plain, .pastel, .glossy, .outline, .crystal].contains(look.shapeSkin)
+                                save(BotProfileEdit(color: pumpkin ? "orange" : nil, mascotLook: next.stored))
+                            }
+                        }
+                        if let ownShape {
+                            let next = shapeLook(look.shape, definition: ownShape)
+                            tile(look: next, title: PersonaWardrobe.ownShapeName(ownShape), id: "shape.own",
+                                 selected: look.character == .shape, locked: shapesLocked) {
+                                save(BotProfileEdit(mascotLook: next.stored))
+                            }
+                        }
+                    } else {
+                        ForEach(unlocks.listedCharacters(current: look.character).filter { $0 != .shape }, id: \.self) { character in
+                            let next = characterLook(character)
+                            tile(look: next, title: PersonaWardrobe.characterName(character), id: "character.\(character.rawValue)",
+                                 selected: look.character == character,
+                                 locked: unlocks.characterLocked(character, current: look.character)) {
+                                save(BotProfileEdit(mascotLook: next.stored))
+                            }
+                        }
+                    }
                 }
-            } else {
-                PanelFlow(spacing: 6, lineSpacing: 6) { filterChips(filters) }
+                .padding(8)
             }
-            if !yours.isEmpty {
-                shelf(AppStrings.localized("Yours"), count: String(format: AppStrings.localized("%@ of %@"), "\(owned)", "\(listed.count)"), entries: yours, id: "yours")
-            }
-            if !toUnlock.isEmpty {
-                shelf(AppStrings.localized("To unlock"), count: "\(toUnlock.count)", entries: toUnlock, id: "locked")
-            }
-            if kept.isEmpty {
-                Text(verbatim: AppStrings.localized("No mascot here yet."))
-                    .font(theme.font(12))
-                    .foregroundStyle(theme.inkSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+            .frame(height: activeTab == .bot ? 222 : 128)
+            .task(id: activeTab) {
+                if activeTab == .bot, look.character == .shape {
+                    reader.scrollTo(ownShape == nil ? "shape.\(look.shape.rawValue)" : "shape.own", anchor: .center)
+                }
             }
         }
     }
 
-    private func filterChips(_ filters: [PersonaWardrobe.Filter]) -> some View {
-        ForEach(filters, id: \.self) { item in
-            chip(PersonaWardrobe.filterName(item), on: filter == item) { filter = item }
-                .accessibilityIdentifier("persona-appearance.filter.\(filterID(item))")
-        }
-    }
-
-    private func filterID(_ filter: PersonaWardrobe.Filter) -> String {
-        switch filter {
-        case .all: "all"
-        case .owned: "owned"
-        case .locked: "locked"
-        case let .family(family): "family-\(family.rawValue)"
-        }
-    }
-
-    private func shelf(_ title: String, count: String, entries: [MascotCharacter], id: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: title)
-                    .font(theme.font(11, .medium))
-                    .foregroundStyle(theme.inkSecondary)
-                Text(verbatim: count)
-                    .font(theme.font(11))
-                    .monospacedDigit()
-                    .foregroundStyle(theme.inkTertiary)
-            }
-            PersonaGrid(minimum: 84, spacing: 8) {
-                ForEach(entries, id: \.self) { character in tile(character) }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("persona-appearance.shelf.\(id)")
-    }
-
-    private func tile(_ character: MascotCharacter) -> some View {
-        let isLocked = locked(character)
-        let inUse = character == draft.character
-        let selected = character == current
-        var look = draft.complete
-        look.character = character
-        return Button {
-            previewSkin = nil
-            shown = character
-            guard !isLocked, character != draft.character else { return }
-            var next = draft
-            next.character = character
-            save(next)
+    private func tile(look preview: CompleteMascotLook, title: String, id: String, selected: Bool,
+                      locked: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            guard !locked && !selected else { return }
+            action()
         } label: {
-            VStack(spacing: 4) {
-                MascotCharacterView(look: look, color: draft.color, skin: character == .owl ? draft.skin : .none, size: 52, hd: false)
-                    .frame(width: 56, height: 56)
-                    .grayscale(isLocked ? 0.85 : 0)
-                    .brightness(isLocked ? -0.2 : 0)
-                    .opacity(isLocked ? 0.6 : 1)
-                Text(verbatim: PersonaWardrobe.characterName(character))
-                    .font(theme.font(12))
-                    .foregroundStyle(theme.ink)
-                    .lineLimit(1)
-                    .frame(height: 16)
-                Text(verbatim: PersonaWardrobe.familyName(PersonaWardrobe.family(character)))
-                    .font(theme.font(11))
-                    .foregroundStyle(theme.inkTertiary)
-                    .lineLimit(1)
-                    .frame(height: 12)
-                    .opacity(isLocked ? 0 : 1)
-            }
-            .padding(.top, 12)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112, alignment: .top)
-            .background(theme.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? theme.accentBorder : .clear, lineWidth: 2))
-            .overlay(alignment: .topLeading) {
-                if inUse {
-                    PersonaIconView(icon: .check, size: 10, strokeWidth: 3)
-                        .foregroundStyle(theme.accentInk)
-                        .frame(width: 16, height: 16)
-                        .background(theme.accent, in: Circle())
-                        .padding(6)
+            MascotCharacterView(look: preview, color: current.color, skin: skin, size: 49, hd: false)
+                .grayscale(locked ? 1 : 0)
+                .opacity(locked ? 0.55 : 1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(selected ? theme.control : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .topTrailing) {
+                    if locked {
+                        Image(systemName: "lock.fill")
+                            .font(theme.font(9))
+                            .foregroundStyle(theme.inkSecondary)
+                            .padding(4)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityHint(Text(verbatim: locked ? lockHint(preview.character) : ""))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("persona-appearance.\(id)")
+        .id(id)
+    }
+
+    private var finishes: some View {
+        HStack(spacing: 2) {
+            if look.character == .shape {
+                ForEach(["flat", "fluffy", "glass"], id: \.self) { material in
+                    pill(AppStrings.localized("appearance.material.\(material)"), selected: (look.engine?.material ?? "flat") == material) {
+                        editEngine { $0.material = material == "flat" ? nil : material }
+                    }
+                    .accessibilityIdentifier("persona-appearance.material.\(material)")
                 }
             }
-            .overlay(alignment: .topTrailing) { if isLocked { lockBadge } }
+            pill(AppStrings.localized("mascotPicker.skins"), selected: skinsOpen) { skinsOpen.toggle() }
+                .accessibilityIdentifier("persona-appearance.skins")
+                .popover(isPresented: $skinsOpen, arrowEdge: .top) {
+                    skinList
+                        .desktopPopoverOnCompact()
+                }
+            Spacer(minLength: 0)
+            if look.character == .shape {
+                mood("neutral", symbol: "eyes")
+                mood("happy", symbol: "face.smiling")
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private func mood(_ value: String, symbol: String) -> some View {
+        Button {
+            editEngine { $0.mood = value == "neutral" ? nil : value }
+        } label: {
+            Image(systemName: symbol)
+                .font(theme.font(15))
+                .foregroundStyle(theme.ink)
+                .frame(width: 44, height: 44)
+                .background((look.engine?.mood ?? "neutral") == value ? theme.control : .clear, in: Capsule())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: AppStrings.localized("appearance.mood.\(value)")))
+        .accessibilityAddTraits((look.engine?.mood ?? "neutral") == value ? .isSelected : [])
+        .accessibilityIdentifier("persona-appearance.mood.\(value)")
+    }
+
+    private var skinList: some View {
+        let character = look.character
+        let selected = character == .owl ? skin.rawValue : look.skinID(character) ?? ""
+        let ids = CompleteMascotLook.skinIDs(character)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(SkinTier.allCases, id: \.self) { tier in
+                    let entries = ids.filter { MascotUnlocks.tier(character, skin: $0) == tier }
+                    if !entries.isEmpty {
+                        Text(verbatim: PersonaWardrobe.tierName(tier))
+                            .font(theme.font(12, .medium))
+                            .foregroundStyle(theme.inkSecondary)
+                        ForEach(entries, id: \.self) { id in
+                            skinRow(id, character: character, selected: selected)
+                        }
+                    }
+                }
+            }
+            .padding(12)
+        }
+        .frame(idealWidth: 280, idealHeight: 270)
+        .background(theme.raised)
+    }
+
+    private func skinRow(_ id: String, character: MascotCharacter, selected: String) -> some View {
+        let locked = unlocks.skinLocked(character, skin: id, current: selected)
+        var preview = look
+        preview.setSkin(id, for: character)
+        if character == .shape { preview.engine?.material = nil }
+        let previewSkin = character == .owl ? (MascotSkin(rawValue: id) ?? .none) : skin
+        return Button {
+            guard !locked else { return }
+            save(character == .owl ? BotProfileEdit(mascotSkin: previewSkin) : BotProfileEdit(mascotLook: preview.stored))
+        } label: {
+            HStack(spacing: 8) {
+                MascotCharacterView(look: preview, color: current.color, skin: previewSkin, size: 32, hd: false)
+                    .opacity(locked ? 0.55 : 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: PersonaWardrobe.skinName(character, id))
+                        .font(theme.font(13))
+                    if locked {
+                        Text(verbatim: lockHint(character, skin: id))
+                            .font(theme.font(11))
+                            .foregroundStyle(theme.inkSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if locked || (id == selected && (look.engine?.material ?? "flat") == "flat") {
+                    Image(systemName: locked ? "lock.fill" : "checkmark")
+                }
+            }
+            .foregroundStyle(theme.ink)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: PersonaWardrobe.characterName(character)))
-        .accessibilityValue(isLocked ? Text(verbatim: lockHint(character) ?? "") : Text(verbatim: ""))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("persona-appearance.character.\(character.rawValue)")
+        .accessibilityIdentifier("persona-appearance.skin.\(id)")
     }
 
-    private var lockBadge: some View {
-        PersonaIconView(icon: .lock, size: 10, strokeWidth: 2.6)
-            .foregroundStyle(.white)
-            .frame(width: 16, height: 16)
-            .background(Color(.sRGB, red: 15 / 255, green: 16 / 255, blue: 20 / 255, opacity: 0.72), in: Circle())
-            .padding(3)
-    }
-
-    // MARK: Shape tab
-
-    /// A person's own shape (a pasted definition, or an earlier drawing that
-    /// is no catalog preset) is the chosen one, by its name (`ownShape` in
-    /// MascotLookEditor.tsx).
-    private var ownShape: MascotAvatarDef? {
-        guard let def = draft.complete.avatarDef, ShapeEngineStill.bakedShape(draft.complete.shape, avatarDef: def) == nil else { return nil }
-        return def
-    }
-
-    private var shapeGrid: some View {
-        let isLocked = locked(current)
-        let own = ownShape
-        return PersonaGrid(minimum: 76, spacing: 8) {
-            if let own {
-                // the person's own shape first, chosen; picking a catalog body replaces it
-                let name = PersonaWardrobe.ownShapeName(own)
-                VStack(spacing: 4) {
-                    MascotCharacterView(look: shapeLook(draft.complete.shape, keeping: own), color: draft.color, skin: .none, size: 40, hd: false)
-                        .frame(width: 40, height: 40)
-                    Text(verbatim: name)
-                        .font(theme.font(11))
-                        .foregroundStyle(theme.inkSecondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, minHeight: 78)
-                .background(theme.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.accentBorder, lineWidth: 2))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: String(format: AppStrings.localized("appearance.shape.ownNamed"), name)))
-                .accessibilityAddTraits([.isButton, .isSelected])
-            }
-            ForEach(MascotShape.allCases, id: \.self) { shape in
-                let on = own == nil && draft.complete.shape == shape
-                let look = shapeLook(shape)
-                Button {
-                    var next = draft
-                    var complete = next.complete
-                    if let color = MascotShape.pickedColor(shape, from: complete.shape, skin: complete.shapeSkin) { next.color = color }
-                    complete.shape = shape
-                    // a catalog body replaces the person's own shape, as on the desktop (`pickShape`)
-                    complete.avatarDef = nil
-                    next.look = complete.stored
-                    save(next)
-                } label: {
-                    VStack(spacing: 4) {
-                        MascotCharacterView(look: look, color: draft.color, skin: .none, size: 40, hd: false)
-                            .frame(width: 40, height: 40)
-                        Text(verbatim: PersonaWardrobe.shapeName(shape))
-                            .font(theme.font(11))
-                            .foregroundStyle(theme.inkSecondary)
-                            .lineLimit(1)
+    private var colors: some View {
+        VStack(spacing: 0) {
+            ForEach(Self.palette.indices, id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(Self.palette[row], id: \.self) { name in
+                        swatch(name)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 78)
-                    .background(theme.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? theme.accentBorder : .clear, lineWidth: 2))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(isLocked)
-                .accessibilityLabel(Text(verbatim: PersonaWardrobe.shapeName(shape)))
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
-
-    // MARK: Color tab
-
-    private var colorPicker: some View {
-        let groups = PersonaWardrobe.groups(for: current, color: draft.color)
-        let worn = PersonaWardrobe.group(of: draft.color)
-        let open = colorTab.flatMap { groups.contains($0) ? $0 : nil } ?? (groups.contains(worn) ? worn : groups[0])
-        let isLocked = locked(current)
-        return VStack(alignment: .leading, spacing: 12) {
-            PanelFlow(spacing: 6, lineSpacing: 6) {
-                ForEach(groups, id: \.self) { group in
-                    chip(PersonaWardrobe.groupName(group), on: group == open, dot: group == worn ? tint : nil) { colorTab = group }
-                        .accessibilityIdentifier("persona-appearance.palette.\(group.rawValue)")
-                }
-            }
-            PanelFlow(spacing: 12, lineSpacing: 12) {
-                ForEach(PersonaWardrobe.colors(open), id: \.self) { name in
-                    let on = draft.color == name
-                    Button {
-                        var next = draft
-                        next.color = name
-                        save(next)
-                    } label: {
-                        Circle()
-                            .fill(MausPalette.color(name))
-                            .frame(width: 36, height: 36)
-                            .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
-                            .overlay {
-                                if on { Circle().strokeBorder(theme.ink.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46) }
-                            }
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isLocked)
-                    .accessibilityLabel(Text(verbatim: name))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("persona-appearance.color.\(name)")
-                }
-            }
-            .padding(4)
-        }
-    }
-
-    // MARK: Skin tab
-
-    private var skinPicker: some View {
-        let character = current
-        let all = CompleteMascotLook.skinIDs(character)
-        let tiers = SkinTier.allCases.map { tier in (tier, all.filter { MascotUnlocks.tier(character, skin: $0) == tier }) }.filter { !$0.1.isEmpty }
-        let selected = shownSkinID
-        let selectedTier = MascotUnlocks.tier(character, skin: selected)
-        let open = tierTab.flatMap { tier in tiers.contains { $0.0 == tier } ? tier : nil }
-            ?? (tiers.contains { $0.0 == selectedTier } ? selectedTier : tiers.first?.0 ?? .common)
-        let wornSkin: String = character != wornCharacter ? "" : character == .owl ? worn.skin.rawValue : (worn.complete.skinID(character) ?? "")
-        let characterLocked = locked(character)
-        return VStack(alignment: .leading, spacing: 12) {
-            PanelFlow(spacing: 6, lineSpacing: 6) {
-                ForEach(tiers, id: \.0) { entry in
-                    chip(PersonaWardrobe.tierName(entry.0), on: entry.0 == open, count: entry.1.count) { tierTab = entry.0 }
-                        .accessibilityIdentifier("persona-appearance.tier.\(entry.0.rawValue)")
-                }
-            }
-            PersonaGrid(minimum: 88, spacing: 8) {
-                ForEach(tiers.first { $0.0 == open }?.1 ?? [], id: \.self) { id in
-                    let isLocked = characterLocked || unlocks.skinLocked(character, skin: id, current: wornSkin)
-                    let look = skinLook(character, id)
-                    Button {
-                        if isLocked { previewSkin = id; return }
-                        previewSkin = nil
-                        var next = draft
-                        if character == .owl {
-                            next.skin = MascotSkin(rawValue: id) ?? .none
-                        } else {
-                            var complete = next.complete
-                            complete.setSkin(id, for: character)
-                            next.look = complete.stored
+                    if row == 1 {
+                        ColorPicker(selection: Binding(get: { MausPalette.color(color) }, set: pickCustomColor), supportsOpacity: false) {
+                            Text(verbatim: AppStrings.localized("mascotPicker.color.custom"))
                         }
-                        save(next)
-                    } label: {
-                        VStack(spacing: 6) {
-                            MascotCharacterView(look: look, color: draft.color, skin: character == .owl ? (MascotSkin(rawValue: id) ?? .none) : .none, size: 52, hd: false)
-                                .frame(width: 56, height: 56)
-                                .grayscale(isLocked ? 0.85 : 0)
-                                .opacity(isLocked ? 0.6 : 1)
-                            Text(verbatim: PersonaWardrobe.skinName(character, id))
-                                .font(theme.font(12))
-                                .foregroundStyle(theme.ink)
-                                .lineLimit(1)
-                        }
-                        .padding(.top, 6)
-                        .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 96)
-                        .background(theme.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected == id ? theme.accentBorder : .clear, lineWidth: 2))
-                        .overlay(alignment: .topTrailing) { if isLocked { lockBadge } }
-                        .contentShape(Rectangle())
+                        .labelsHidden()
+                        .frame(width: 44, height: 44)
+                        .accessibilityIdentifier("persona-appearance.color.custom")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "\(PersonaWardrobe.skinName(character, id)), \(PersonaWardrobe.tierName(MascotUnlocks.tier(character, skin: id)))"))
-                    .accessibilityValue(isLocked ? Text(verbatim: lockHint(character, skin: id) ?? "") : Text(verbatim: ""))
-                    .accessibilityAddTraits(selected == id ? .isSelected : [])
-                    .accessibilityIdentifier("persona-appearance.skin.\(id)")
                 }
             }
         }
+        .padding(.horizontal, 4)
     }
 
-    // MARK: Pieces
-
-    /// A shape's tile: the catalog body, or the person's own shape when kept.
-    private func shapeLook(_ shape: MascotShape, keeping own: MascotAvatarDef? = nil) -> CompleteMascotLook {
-        var look = draft.complete
-        look.character = .shape
-        look.shape = shape
-        look.avatarDef = own
-        return look
-    }
-
-    private func skinLook(_ character: MascotCharacter, _ id: String) -> CompleteMascotLook {
-        var look = draft.complete
-        look.character = character
-        look.setSkin(id, for: character)
-        return look
-    }
-
-    private func chip(_ title: String, on: Bool, dot: Color? = nil, count: Int? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let dot {
-                    Circle().fill(dot).frame(width: 8, height: 8).overlay(Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1))
-                }
-                Text(verbatim: title)
-                if let count {
-                    Text(verbatim: "\(count)").monospacedDigit().foregroundStyle(theme.inkTertiary)
-                }
-            }
-            .font(theme.font(12))
-            .foregroundStyle(on ? theme.ink : theme.inkSecondary)
-            .padding(.horizontal, 12)
-            .frame(height: 26)
-            .background(on ? theme.selected : .clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(on ? theme.accentBorder : theme.hairlineWeak, lineWidth: 1))
-            .contentShape(Capsule())
+    private func swatch(_ name: String) -> some View {
+        let selected = look.engine?.bodyColor == nil && current.color == name
+        return Button {
+            var next = look
+            next.engine?.bodyColor = nil
+            save(BotProfileEdit(color: name, mascotLook: look.engine?.bodyColor == nil ? nil : next.stored))
+        } label: {
+            Circle().fill(MausPalette.color(name))
+                .frame(width: 22, height: 22)
+                .overlay(Circle().strokeBorder(theme.hairlineWeak))
+                .padding(3)
+                .overlay(Circle().strokeBorder(selected ? theme.ink : .clear))
+                .frame(minWidth: 40, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(Text(verbatim: AppStrings.localized("mascotPicker.color.\(name)")))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("persona-appearance.color.\(name)")
     }
 
-    /// "Unlock: <achievement>" (`lockHint`), or nil when no achievement unlocks it.
-    private func lockHint(_ character: MascotCharacter, skin: String? = nil) -> String? {
-        guard let achievement = unlocks.lockAchievement(character, skin: skin) else { return nil }
+    private func pickCustomColor(_ color: Color) {
+        guard !busy else {
+            pendingColor = color
+            return
+        }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return }
+        let rgb = [red, green, blue].map { Int((min(1, max(0, $0)) * 255).rounded()) }
+        let hex = String(format: "#%02x%02x%02x", rgb[0], rgb[1], rgb[2])
+        let named = MausColors.hex.keys.sorted().min { colorDistance(MausColors.hex[$0], rgb) < colorDistance(MausColors.hex[$1], rgb) }
+        var next = look
+        var engine = look.engine ?? MascotLook.EngineSettings()
+        engine.bodyColor = (named.flatMap { MausColors.hex[$0]?.lowercased() } == hex) ? nil : hex
+        next.engine = engine
+        save(BotProfileEdit(color: named, mascotLook: next.stored))
+    }
+
+    private func colorDistance(_ hex: String?, _ rgb: [Int]) -> Int {
+        guard let hex, let value = Int(hex.dropFirst(), radix: 16) else { return Int.max }
+        let components = [value >> 16, (value >> 8) & 255, value & 255]
+        return zip(components, rgb).reduce(0) { sum, pair in
+            let delta = pair.0 - pair.1
+            return sum + delta * delta
+        }
+    }
+
+    private var generateForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            field("mascotPicker.add.describe", text: $direction)
+                .accessibilityIdentifier("avatar-generate-prompt")
+            pill(AppStrings.localized("mascotPicker.tab.generate")) {
+                guard let client = session.profileClient else { return }
+                run {
+                    do {
+                        generated = try await client.generateShapeAvatar(botId: current.id, direction: direction)
+                    } catch { session.actionError = error.localizedDescription }
+                }
+            }
+            .disabled(shapesLocked || direction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if let generated {
+                HStack {
+                    MascotCharacterView(look: shapeLook(look.shape, definition: generated), color: current.color, size: 52)
+                    pill(AppStrings.localized("mascotPicker.add.keep")) { applyDefinition(generated) }
+                }
+            }
+            if canGeneratePicture {
+                pill(AppStrings.localized("Generate a picture")) {
+                    run {
+                        if await session.generateAvatar(prompt: String(direction.prefix(400)), for: current) != nil { tab = .upload }
+                    }
+                }
+                .disabled(direction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("character-photo-generate")
+            }
+        }
+    }
+
+    private var uploadForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            field("mascotPicker.add.definition", text: $definition)
+            HStack {
+                pill(AppStrings.localized("mascotPicker.add.import")) { applyDefinitionText(definition) }
+                    .disabled(definition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                pill(AppStrings.localized("mascotPicker.add.chooseFile")) { chooseSource(.definition) }
+            }
+            .disabled(shapesLocked)
+            Divider()
+            pill(AppStrings.localized("Choose a picture")) { chooseSource(.picture) }
+            .accessibilityIdentifier("character-photo-upload")
+            if current.avatarUrl != nil {
+                HStack {
+                    pill(AppStrings.localized("Frame")) { chooseSource(.framing) }
+                        .accessibilityIdentifier("character-photo-frame")
+                    pill(AppStrings.localized("Use the character")) {
+                        save(BotProfileEdit(avatarCrop: .mascot, avatarUrl: .clear))
+                    }
+                    .accessibilityIdentifier("character-photo-remove")
+                }
+                Picker(String(localized: "Shape"), selection: Binding(get: { picture ? current.avatarCrop ?? .circle : .mascot }, set: {
+                    save(BotProfileEdit(avatarCrop: $0))
+                })) {
+                    if !picture { Text("Mascot").tag(AvatarCrop.mascot) }
+                    Text("Circle").tag(AvatarCrop.circle)
+                    Text("Rounded").tag(AvatarCrop.rounded)
+                    Text("Square").tag(AvatarCrop.square)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("avatar-shape")
+            }
+        }
+    }
+
+    private func field(_ title: String, text: Binding<String>) -> some View {
+        TextField(AppStrings.localized(title), text: text, axis: .vertical)
+            .lineLimit(2...4)
+            .font(theme.font(13))
+            .padding(8)
+            .background(theme.inset, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func pill(_ title: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .font(theme.font(13, .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .foregroundStyle(selected ? theme.ink : theme.inkSecondary)
+                .padding(.horizontal, 5)
+                .frame(minHeight: 32)
+                .background(selected ? theme.control : .clear, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func characterLook(_ character: MascotCharacter) -> CompleteMascotLook {
+        var next = look
+        next.character = character
+        return next
+    }
+
+    private func shapeLook(_ shape: MascotShape, definition: MascotAvatarDef? = nil) -> CompleteMascotLook {
+        var next = characterLook(.shape)
+        next.shape = shape
+        next.avatarDef = definition
+        return next
+    }
+
+    private func chooseSource(_ source: MascotAppearanceImport) {
+        requestImport(source, opened ?? BotAppearanceSnapshot(bot: current))
+    }
+
+    private func importDefinition(_ url: URL) {
+        do {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let file = try FileHandle(forReadingFrom: url)
+            defer { try? file.close() }
+            guard let data = try file.read(upToCount: 256 * 1024 + 1),
+                  data.count <= 256 * 1024, let text = String(data: data, encoding: .utf8) else {
+                session.actionError = AppStrings.localized("appearance.shape.pasteReason.json")
+                return
+            }
+            applyDefinitionText(text)
+        } catch {
+            session.actionError = error.localizedDescription
+        }
+    }
+
+    private func applyDefinitionText(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let json = trimmed.firstIndex(of: "{").flatMap { first in
+            trimmed.lastIndex(of: "}").flatMap { last in last > first ? String(trimmed[first...last]) : nil }
+        } ?? trimmed
+        guard let parsed = try? JSONDecoder().decode(MascotAvatarDef.self, from: Data(json.utf8)) else {
+            session.actionError = AppStrings.localized("appearance.shape.pasteReason.json")
+            return
+        }
+        applyDefinition(parsed)
+    }
+
+    private func applyDefinition(_ definition: MascotAvatarDef) {
+        run {
+            if await edit(BotProfileEdit(mascotLook: shapeLook(look.shape, definition: definition).stored)) {
+                tab = .bot
+            }
+        }
+    }
+
+    private func editEngine(_ mutate: (inout MascotLook.EngineSettings) -> Void) {
+        var next = look
+        var settings = next.engine ?? MascotLook.EngineSettings()
+        mutate(&settings)
+        next.engine = settings
+        save(BotProfileEdit(mascotLook: next.stored))
+    }
+
+    private func lockHint(_ character: MascotCharacter, skin: String? = nil) -> String {
+        guard let achievement = unlocks.lockAchievement(character, skin: skin) else { return "" }
         let name = achievement.hidden ? String(localized: "Secret achievement") : achievement.name.resolved(AchievementLanguage.current)
         return String(localized: "Unlock: \(name)")
     }
 
-    // MARK: Saving (the old avatar popover's path)
-
-    private func save(_ next: CharacterDraft) {
-        let previous = draft
-        guard next != previous else { return }
-        draft = next
-        var change = BotProfileEdit()
-        if next.color != previous.color { change.color = next.color }
-        if next.look != previous.look { change.mascotLook = next.look }
-        if next.skin != previous.skin { change.mascotSkin = next.skin }
-        guard !change.isEmpty else { return }
+    private func run(_ operation: @escaping @MainActor () async -> Void) {
+        guard !busy else { return }
+        busy = true
         Task {
-            if !(await edit(change)) { draft = previous }
+            await operation()
+            busy = false
+            if let next = pendingColor {
+                pendingColor = nil
+                pickCustomColor(next)
+            }
         }
     }
 
-    @discardableResult
+    private func save(_ change: BotProfileEdit) {
+        run { _ = await edit(change) }
+    }
+
     private func edit(_ change: BotProfileEdit) async -> Bool {
         guard let client = session.profileClient else { return false }
         do {
@@ -1013,51 +671,94 @@ struct PersonaAppearancePane: View {
             return false
         }
     }
+
+    private func upload(_ item: PhotosPickerItem) async {
+        defer { photo = nil }
+        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+        guard let mime = avatarImageMIME(data) else {
+            session.actionError = String(localized: "Choose a PNG, JPEG, GIF, or WebP image.")
+            return
+        }
+        guard data.count <= 10 * 1_024 * 1_024 else {
+            session.actionError = String(localized: "That image is larger than 10 MB.")
+            return
+        }
+        let crop = picture ? (current.avatarCrop ?? .circle) : .circle
+        _ = await session.uploadAvatar(data, mime: mime, for: current, crop: crop)
+    }
 }
 
-// MARK: - Layout
+enum MascotAppearanceImport { case picture, definition, framing }
 
-/// `grid-cols-[repeat(auto-fill,minmax(<minimum>px,1fr))]`: as many equal
-/// columns of at least `minimum` as the width holds.
-struct PersonaGrid: Layout {
-    var minimum: CGFloat
-    var spacing: CGFloat
+private struct MascotAppearancePresenter: ViewModifier {
+    @EnvironmentObject private var session: Session
+    let bot: Bot
+    @Binding var isPresented: Bool
 
-    /// ScrollView / full-bleed main column can propose infinity or NaN; fall
-    /// back to a finite width so Int conversion never traps (#1939).
-    private func finiteWidth(_ width: CGFloat) -> CGFloat {
-        width.isFinite && width > 0 ? width : minimum * 4
-    }
+    @State private var openingSnapshot: BotAppearanceSnapshot?
+    @State private var choosingSource = false
+    @State private var photosOpen = false
+    @State private var filesOpen = false
+    @State private var frameOpen = false
+    @State private var photo: PhotosPickerItem?
+    @State private var document: URL?
+    @State private var frameEdit: BotProfileEdit?
 
-    private func columns(_ width: CGFloat) -> (count: Int, size: CGFloat) {
-        let safe = finiteWidth(width)
-        let count = max(1, Int(((safe + spacing) / (minimum + spacing)).rounded(.down)))
-        return (count, (safe - CGFloat(count - 1) * spacing) / CGFloat(count))
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = finiteWidth(proposal.width ?? minimum * 4)
-        let (count, size) = columns(width)
-        var height: CGFloat = 0
-        for row in stride(from: 0, to: subviews.count, by: count) {
-            let rowHeight = subviews[row..<min(row + count, subviews.count)]
-                .map { $0.sizeThatFits(ProposedViewSize(width: size, height: nil)).height }.max() ?? 0
-            height += rowHeight + (row > 0 ? spacing : 0)
+    func body(content: Content) -> some View {
+        content.popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+            PersonaAppearancePane(bot: bot, resumed: openingSnapshot, requestImport: openSource,
+                                  photo: $photo, document: $document, frameEdit: $frameEdit)
+                .id(bot.id)
+                .desktopPopoverOnCompact()
         }
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (count, size) = columns(bounds.width)
-        var y = bounds.minY
-        for row in stride(from: 0, to: subviews.count, by: count) {
-            let slice = subviews[row..<min(row + count, subviews.count)]
-            let rowHeight = slice.map { $0.sizeThatFits(ProposedViewSize(width: size, height: nil)).height }.max() ?? 0
-            for (index, subview) in slice.enumerated() {
-                subview.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (size + spacing), y: y),
-                              proposal: ProposedViewSize(width: size, height: rowHeight))
+        .photosPicker(isPresented: $photosOpen, selection: $photo, matching: .images)
+        .fileImporter(isPresented: $filesOpen, allowedContentTypes: [.json]) { result in
+            switch result {
+            case let .success(url): document = url
+            case let .failure(error): session.actionError = error.localizedDescription
             }
-            y += rowHeight + spacing
         }
+        .sheet(isPresented: $frameOpen, onDismiss: resumePicker) {
+            PictureFramingSheet(bot: session.state.bot(bot.id) ?? bot) { zoom, x, y in
+                frameEdit = BotProfileEdit(avatarZoom: zoom, avatarFocusX: x, avatarFocusY: y)
+            }
+        }
+        .onValueChange(of: photosOpen) { open in if !open { resumePicker() } }
+        .onValueChange(of: filesOpen) { open in if !open { resumePicker() } }
+        .onValueChange(of: isPresented) { open in
+            if !open && !choosingSource { openingSnapshot = nil }
+        }
+    }
+
+    /// The system pickers present from the mascot's host after the popover
+    /// has dismissed. The same opening snapshot follows the return to Upload.
+    private func openSource(_ source: MascotAppearanceImport, snapshot: BotAppearanceSnapshot) {
+        guard !choosingSource else { return }
+        openingSnapshot = snapshot
+        choosingSource = true
+        isPresented = false
+        Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            switch source {
+            case .picture: photosOpen = true
+            case .definition: filesOpen = true
+            case .framing: frameOpen = true
+            }
+        }
+    }
+
+    private func resumePicker() {
+        guard choosingSource else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            choosingSource = false
+            isPresented = true
+        }
+    }
+}
+
+extension View {
+    func mascotAppearancePopover(bot: Bot, isPresented: Binding<Bool>) -> some View {
+        modifier(MascotAppearancePresenter(bot: bot, isPresented: isPresented))
     }
 }

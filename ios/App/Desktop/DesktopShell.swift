@@ -90,6 +90,7 @@ final class DesktopShellModel: ObservableObject {
     /// opened from the sidebar takes the column back.
     @Published var page: DesktopPage?
     @Published var panelOpen = false
+    @Published var appearanceRequest: String?
     @Published var panelTab: BotPanelTab = .activity
     /// The routine page that covers the whole bot panel (desktop PanelPage,
     /// ff87bf7daf): one header row (back, title, X), no gear, no toggle.
@@ -285,17 +286,13 @@ final class DesktopShellModel: ObservableObject {
         personaOpen = true
     }
 
-    /// A click on the bot's avatar: Edit bot on Appearance (`openPersonaEditor`).
-    /// Set the page before opening so the host does not land on the profile
-    /// root for one frame (#1939).
-    func showAppearance() {
+    func showAppearance(for bot: Bot) {
+        personaOpen = false
         panelSection = nil
-        personaPage = .appearance
+        personaPage = .overview
         page = nil
-        if panelOpen {
-            withAnimation(.easeOut(duration: 0.2)) { panelOpen = false }
-        }
-        personaOpen = true
+        showPanel(.activity)
+        appearanceRequest = bot.id
     }
 
     /// The panel's Inspector button (`toggleInspector`): the Inspector takes
@@ -943,7 +940,7 @@ private struct DesktopShellRouting: ViewModifier {
                 model.open(.bot(ara))
                 model.panelOpen = screen.opensBotPanel
                 if let tab = screen.panelTab { model.panelTab = tab }
-                if screen == .panelAvatarEditor { model.showAppearance() }
+                if screen == .panelAvatarEditor { model.showAppearance(for: ara) }
                 else if let page = screen.personaParityPage {
                     // persona-* / org-persona-*: Edit bot in the main column (#4271)
                     model.panelSection = page.section

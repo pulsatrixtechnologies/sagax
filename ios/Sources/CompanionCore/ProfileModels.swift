@@ -111,6 +111,42 @@ public struct BotProfileEdit: Encodable, Equatable, Sendable {
     }
 }
 
+/// The appearance captured when the picker opens. Restore only fields that
+/// changed, so a crop or mascot edit never needs permission to write a photo.
+public struct BotAppearanceSnapshot: Equatable, Sendable {
+    private let color: String
+    private let look: MascotLook
+    private let skin: MascotSkin
+    private let crop: AvatarCrop
+    private let url: String?
+    private let zoom: Double
+    private let focusX: Double
+    private let focusY: Double
+
+    public init(bot: Bot) {
+        color = bot.color
+        look = bot.mascotLook ?? .owl
+        skin = bot.resolvedMascotSkin
+        crop = bot.avatarCrop ?? .mascot
+        url = bot.avatarUrl
+        (zoom, focusX, focusY) = bot.framing
+    }
+
+    public func restoration(from bot: Bot) -> BotProfileEdit {
+        let current = Self(bot: bot)
+        return BotProfileEdit(
+            color: color == current.color ? nil : color,
+            mascotLook: look == current.look ? nil : look,
+            mascotSkin: skin == current.skin ? nil : skin,
+            avatarCrop: crop == current.crop ? nil : crop,
+            avatarZoom: zoom == current.zoom ? nil : zoom,
+            avatarFocusX: focusX == current.focusX ? nil : focusX,
+            avatarFocusY: focusY == current.focusY ? nil : focusY,
+            avatarUrl: url == current.url ? nil : (url.map(BotProfileEdit.AvatarURL.set) ?? .clear)
+        )
+    }
+}
+
 // MARK: - GET /api/bots/:id/links
 
 /// One URL found in the bot's messages: newest first, one per URL.

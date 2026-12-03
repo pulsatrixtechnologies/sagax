@@ -27,11 +27,12 @@ struct MascotCharacterView: View {
     }
 
     @ViewBuilder private var character: some View {
+        let color = look.engine?.bodyColor ?? color
         switch look.character {
         case .owl:
             OwlMascotView(color: color, skin: skin, size: size, state: state.owlState, animated: animated, handle: owlHandle)
         case .shape:
-            ShapeMascotView(shape: look.shape, skin: look.shapeSkin, color: color, size: size, mood: state.shapeMood, avatarDef: look.avatarDef, animated: animated, handle: owlHandle)
+            ShapeMascotView(shape: look.shape, skin: look.shapeSkin, color: color, size: size, mood: state.shapeMood, avatarDef: look.avatarDef, animated: animated, handle: owlHandle, settings: look.engine)
         case .trombi:
             TrombiMascotView(skin: look.trombiSkin, size: size, pose: state.trombiPose, animated: animated)
         case .bunbu:

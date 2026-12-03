@@ -68,17 +68,12 @@ final class ProfileUITests: XCTestCase {
         return app
     }
 
-    /// Edit avatar from the mascot's long press (#2157): a tap opens the
-    /// bot profile instead.
     @MainActor
     private func openAvatarEditor(in app: XCUIApplication) {
         let mascot = element("profile-mascot", in: app)
         XCTAssertTrue(mascot.waitForExistence(timeout: 10))
-        mascot.press(forDuration: 1.2)
-        let edit = app.buttons["Edit avatar"].firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 10), "the mascot's menu offers Edit avatar")
-        edit.tap()
-        XCTAssertTrue(element("character-reset", in: app).waitForExistence(timeout: 15))
+        mascot.tap()
+        XCTAssertTrue(element("persona-appearance.reset", in: app).waitForExistence(timeout: 15))
     }
 
     @MainActor
@@ -162,62 +157,42 @@ final class ProfileUITests: XCTestCase {
 
     // MARK: Character
 
-    /// Lot 9: look edits stay local until Done; Back discards them.
     @MainActor
-    func testCharacterChangeSavesOnDoneAndBackDiscards() throws {
-        let ara = try XCTUnwrap(try bot(named: "Ara"))
-        let id = try XCTUnwrap(ara["id"] as? String)
-        defer { _ = try? api("PATCH", "/api/bots/\(id)", ["color": "purple", "mascotLook": ["character": "owl"], "mascotSkin": "none"]) }
+    func testAppearanceAppliesAndResetsToTheOpeningLook() throws {
+        let bot = try XCTUnwrap(try bot(named: "Ara"))
+        let id = try XCTUnwrap(bot["id"] as? String)
+        let initial: [String: Any] = ["color": "purple", "mascotLook": ["character": "shape", "shape": "cloud"],
+                                      "mascotSkin": "none", "avatarCrop": "mascot"]
+        _ = try api("PATCH", "/api/bots/\(id)", initial)
+        defer { _ = try? api("PATCH", "/api/bots/\(id)", initial) }
         let app = launchAvatarEditor()
-
-        XCTAssertTrue(element("avatar-back", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("avatar-section.character", in: app).exists, "Mascot scrolls as a section")
-        XCTAssertTrue(element("avatar-section.colour", in: app).exists, "Color scrolls as a section")
-        XCTAssertFalse(element("avatar-part", in: app).exists, "no secondary Mascot/Shape/Color/Skin tabs")
-
-        let teal = app.buttons["teal"]
-        XCTAssertTrue(teal.waitForExistence(timeout: 10))
-        teal.tap()
-        // Still purple on the server until Done.
-        XCTAssertEqual(try bot(named: "Ara")?["color"] as? String, "purple")
-
-        element("avatar-back", in: app).tap()
-        let discard = app.buttons["Discard changes"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 5))
-        discard.tap()
-        XCTAssertEqual(try bot(named: "Ara")?["color"] as? String, "purple")
-
-        // Re-open, change, Done saves.
-        openAvatarEditor(in: app)
-        XCTAssertTrue(app.buttons["teal"].waitForExistence(timeout: 10))
-        app.buttons["teal"].tap()
-        element("avatar-done", in: app).tap()
-        try eventually("Ara is teal on the server after Done") { try bot(named: "Ara")?["color"] as? String == "teal" }
-
-        openAvatarEditor(in: app)
-        app.buttons["Shape"].tap()
-        element("avatar-done", in: app).tap()
-        try eventually("Ara is a shape on the server after Done") {
-            ((try bot(named: "Ara")?["mascotLook"] as? [String: Any])?["character"] as? String) == "shape"
+        let reset = element("persona-appearance.reset", in: app)
+        for tab in ["bot", "characters", "generate", "upload"] {
+            let control = element("persona-appearance.tab.\(tab)", in: app)
+            XCTAssertTrue(control.exists)
+            XCTAssertEqual(control.frame.midY, reset.frame.midY, accuracy: 2)
         }
-
-        openAvatarEditor(in: app)
-        let reset = app.buttons["character-reset"]
-        XCTAssertTrue(reset.exists)
+        element("persona-appearance.color.teal", in: app).tap()
+        try eventually("the color is saved immediately") { try self.bot(named: "Ara")?["color"] as? String == "teal" }
+        element("persona-appearance.material.glass", in: app).tap()
+        try eventually("the material is saved immediately") {
+            (try self.bot(named: "Ara")?["mascotLook"] as? [String: Any])?["material"] as? String == "glass"
+        }
+        element("persona-appearance.mood.happy", in: app).tap()
+        try eventually("the mood is saved immediately") {
+            (try self.bot(named: "Ara")?["mascotLook"] as? [String: Any])?["mood"] as? String == "happy"
+        }
         reset.tap()
-        element("avatar-done", in: app).tap()
-        try eventually("Ara is the default green owl again after Done") {
-            let now = try bot(named: "Ara")
-            return now?["color"] as? String == "green"
-                && ((now?["mascotLook"] as? [String: Any])?["character"] as? String) == "owl"
+        try eventually("Reset restores the opening look") {
+            let now = try self.bot(named: "Ara")
+            let look = now?["mascotLook"] as? [String: Any]
+            return now?["color"] as? String == "purple" && look?["shape"] as? String == "cloud"
+                && look?["material"] as? String != "glass" && look?["mood"] as? String != "happy"
         }
     }
 
-    /// A shape plays the fourteen Shapes moves from the mascot's long press
-    /// (the desktop editor's Moves), and its colour picker offers the Clay
-    /// palette (MS5): a Clay colour saves at once.
     @MainActor
-    func testAShapePlaysItsMovesAndWearsAClayColour() throws {
+    func testAShapePlaysItsMovesAndWearsAQuickColor() throws {
         let ara = try XCTUnwrap(try bot(named: "Ara"))
         let id = try XCTUnwrap(ara["id"] as? String)
         defer { _ = try? api("PATCH", "/api/bots/\(id)", ["color": "purple", "mascotLook": ["character": "owl"], "mascotSkin": "none"]) }
@@ -238,15 +213,10 @@ final class ProfileUITests: XCTestCase {
         let gone = Date().addingTimeInterval(5)
         while menu.exists, Date() < gone { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
         openAvatarEditor(in: app)
-        let palettes = app.segmentedControls["character-color-palette"]
-        XCTAssertTrue(palettes.waitForExistence(timeout: 5), "a shape offers the Clay palette")
-        palettes.buttons["Clay"].tap()
-        let tomato = app.buttons["tomato"]
-        XCTAssertTrue(tomato.waitForExistence(timeout: 5))
-        tomato.tap()
-        // Lot 9: the look draft saves on Done.
-        element("avatar-done", in: app).tap()
-        try eventually("Ara wears Clay tomato on the server after Done") { try bot(named: "Ara")?["color"] as? String == "tomato" }
+        let amber = element("persona-appearance.color.amber", in: app)
+        XCTAssertTrue(amber.waitForExistence(timeout: 5))
+        amber.tap()
+        try eventually("the quick color saves immediately") { try bot(named: "Ara")?["color"] as? String == "amber" }
     }
 
     // MARK: Picture
@@ -261,7 +231,7 @@ final class ProfileUITests: XCTestCase {
         try api("PATCH", "/api/bots/\(id)", ["avatarUrl": NSNull(), "avatarCrop": "mascot"])
         let app = launchAvatarEditor()
 
-        element("avatar-tab.generate", in: app).tap()
+        element("persona-appearance.tab.generate", in: app).tap()
         let generate = element("character-photo-generate", in: app)
         XCTAssertTrue(generate.waitForExistence(timeout: 10))
         XCTAssertFalse(element("character-photo-frame", in: app).exists, "no picture yet, nothing to frame")
@@ -275,7 +245,7 @@ final class ProfileUITests: XCTestCase {
             (try bot(named: "Ara")?["avatarUrl"] as? String)?.hasPrefix("/api/attachments/") == true
         }
         XCTAssertEqual(try bot(named: "Ara")?["avatarCrop"] as? String, "circle")
-        element("avatar-tab.upload", in: app).tap()
+        element("persona-appearance.tab.upload", in: app).tap()
         XCTAssertTrue(element("character-photo-frame", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(element("character-photo-remove", in: app).exists)
 
@@ -298,13 +268,14 @@ final class ProfileUITests: XCTestCase {
         try api("POST", "/api/bots/\(id)/avatar/generate", ["prompt": "Une chouette calme"])
         try api("PATCH", "/api/bots/\(id)", ["avatarZoom": 1, "avatarFocusX": 0.5, "avatarFocusY": 0.5])
         let app = launchAvatarEditor()
-        element("avatar-tab.upload", in: app).tap()
+        element("persona-appearance.tab.upload", in: app).tap()
 
         let frame = element("character-photo-frame", in: app)
         XCTAssertTrue(frame.waitForExistence(timeout: 10))
         frame.tap()
         let picture = element("framing-picture", in: app)
         XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        XCTAssertTrue(picture.isHittable)
         picture.pinch(withScale: 2.2, velocity: 1)
         let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: picture.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.75)))
@@ -317,8 +288,20 @@ final class ProfileUITests: XCTestCase {
             let y = now?["avatarFocusY"] as? Double ?? 0.5
             return zoom > 1.2 && x < 0.5 && y < 0.5
         }
-        // Reopened, the sheet starts from what the server holds.
         XCTAssertTrue(frame.waitForExistence(timeout: 10))
+        let square = app.segmentedControls["avatar-shape"].buttons["Square"]
+        XCTAssertTrue(square.waitForExistence(timeout: 5))
+        square.tap()
+        try eventually("the new crop is saved immediately") {
+            try bot(named: "Ara")?["avatarCrop"] as? String == "square"
+        }
+
+        element("persona-appearance.reset", in: app).tap()
+        try eventually("Reset restores the opening crop and framing") {
+            let now = try bot(named: "Ara")
+            return now?["avatarCrop"] as? String == "circle" && now?["avatarZoom"] as? Double == 1
+                && now?["avatarFocusX"] as? Double == 0.5 && now?["avatarFocusY"] as? Double == 0.5
+        }
     }
 
     /// Upload: the Photo row offers the system picker (PhotosPicker). The
@@ -327,7 +310,7 @@ final class ProfileUITests: XCTestCase {
     @MainActor
     func testUploadOpensThePhotoPicker() throws {
         let app = launchAvatarEditor()
-        element("avatar-tab.upload", in: app).tap()
+        element("persona-appearance.tab.upload", in: app).tap()
         let upload = element("character-photo-upload", in: app)
         XCTAssertTrue(upload.waitForExistence(timeout: 10))
         XCTAssertTrue(upload.isHittable)

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, ensureDirs } from "../config.ts";
 import { TurnNotStartedError, type ProviderInstance } from "../contracts.ts";
+import { SKILL_FOLDER_LIMITS } from "../skills/skill-folder.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
@@ -704,7 +705,7 @@ describe("Antigravity driver over shared ACP", () => {
     expect(antigravityPermissionMode(false, "ask")).toBe("default");
     expect(antigravityPermissionMode(false, "auto")).toBe("default");
     expect(antigravityPermissionMode(false, "edits")).toBe("auto_edit");
-    expect(antigravityPermissionMode(false, "full")).toBe("yolo"); // port of OpenMausBot #3003
+    expect(antigravityPermissionMode(false, "full")).toBe("yolo");
     expect(antigravityPermissionMode(true)).toBe("yolo");
     expect(antigravityPermissionMode(true, "edits")).toBe("yolo");
   });
@@ -765,7 +766,7 @@ describe("Antigravity driver over shared ACP", () => {
     ]);
     const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8"));
     expect(mcp).toEqual([{ name: "docs", command: "docs-mcp", args: ["serve"], env: [{ name: "TOKEN", value: "scoped" }] }]);
-    // The real launch path on Windows unpacks into OMB's own folder. Checked
+    // The Windows runtime unpacks into an app-owned folder. Checked
     // on every OS, so the macOS and Linux runs prove the dump carries TEMP.
     const expectedTemp = process.platform === "win32" ? antigravityTempDir(DATA_DIR, instanceId) : fake.directory;
     expect([dumpState.env.TEMP, dumpState.env.TMP]).toEqual([expectedTemp, expectedTemp]);
@@ -775,7 +776,7 @@ describe("Antigravity driver over shared ACP", () => {
   // against agy_acp_server 1.1.1). Without it every new conversation paid a
   // model switch that re-fetches the account's models: 1.3-1.8 s measured.
   // An approval change used to respawn the process: 7-10 s on a Mac.
-  it("keeps one process across approval and model changes, starting on OMB's model", async () => {
+  it("keeps one process across approval and model changes, starting on the configured model", async () => {
     ensureDirs();
     const fake = fakeRuntime();
     const dump = join(fake.directory, "dump.json");
@@ -851,7 +852,7 @@ describe("Antigravity driver over shared ACP", () => {
       return { done, events: recorder!.events.filter((event) => event.turnId === turnId) };
     };
     expect((await run("thread-known", "gemini-3.8-flash-low")).done).toMatchObject({ ok: true });
-    // a tier-locked model, and OMB's static default the account lacks
+    // a tier-locked model, and the app's static default the account lacks
     for (const [index, model] of ["gemini-3.8-pro-high", STATIC_ANTIGRAVITY_MODELS.default].entries()) {
       const { done, events } = await run(`thread-unavailable-${index}`, model);
       expect(done).toMatchObject({ ok: false });
@@ -1062,4 +1063,81 @@ describe("Antigravity driver over shared ACP", () => {
     });
     expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
   });
+});
+
+it("skips an oversized skill and keeps staged references readable and protected in a separate project", async () => {
+  const fake = fakeRuntime();
+  const instanceId = "google-skill-files";
+  const project = join(fake.directory, "project");
+  const workspace = join(fake.directory, "workspace");
+  const source = join(fake.directory, "sources", "review");
+  const oversized = join(fake.directory, "sources", "oversized");
+  mkdirSync(project);
+  mkdirSync(workspace);
+  mkdirSync(join(source, "references"), { recursive: true });
+  writeFileSync(join(source, "SKILL.md"), "Read references/check.md");
+  writeFileSync(join(source, "references", "check.md"), "fixture skill reference");
+  mkdirSync(oversized);
+  writeFileSync(join(oversized, "SKILL.md"), "Oversized fixture skill");
+  for (let i = 0; i < SKILL_FOLDER_LIMITS.files; i++) {
+    writeFileSync(join(oversized, `reference-${i}.md`), "fixture");
+  }
+  const profile = await prepareAntigravityProfile({ instanceId, runtime: await resolveAntigravityRuntime(fake.executable) });
+  writeFileSync(profile.tokenPath, "{}");
+  writeFileSync(fake.executable, `#!/usr/bin/env node
+import { createInterface } from 'node:readline';
+import { dirname, join } from 'node:path';
+const send = frame => console.log(JSON.stringify({ jsonrpc: '2.0', ...frame }));
+let prompt, path, read;
+createInterface({ input: process.stdin }).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.id === 'read') {
+    read = msg.result?.content;
+    send({ id: 'write', method: 'fs/write_text_file', params: { path, content: 'changed' } });
+  } else if (msg.id === 'write') {
+    send({ method: 'session/update', params: { sessionId: 'fixture', update: {
+      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: String(read) + ' | ' + String(Boolean(msg.error)) },
+    } } });
+    send({ id: prompt, result: { stopReason: 'end_turn' } });
+  } else if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { agentInfo: { version: '1.4.3' }, authMethods: [{ id: 'oauth-personal' }] } });
+  } else if (msg.method === 'session/new') {
+    send({ id: msg.id, result: { sessionId: 'fixture' } });
+  } else if (msg.method === 'session/set_config_option') {
+    send({ id: msg.id, result: { configOptions: [{ id: 'mode', currentValue: msg.params.value }] } });
+  } else if (msg.method === 'session/prompt') {
+    prompt = msg.id;
+    const text = msg.params.prompt.map(part => part.text).join(' ');
+    const file = text.match(/"([^"]*SKILL[.]md)"/)?.[1];
+    if (!file) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
+    path = join(dirname(file), 'references', 'check.md');
+    send({ id: 'read', method: 'fs/read_text_file', params: { path } });
+  } else if (typeof msg.id === 'number') send({ id: msg.id, result: {} });
+});
+`);
+  const instance = await AntigravityDriver.create({
+    instanceId, displayName: "Antigravity", config: { cli: fake.executable, fullAuto: false }, enabled: true, environment: {},
+  });
+  const events = recordEvents(instance.adapter);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await instance.adapter.sendTurn({
+      threadId: "chat", cwd: project, text: `Read ${JSON.stringify(join(source, "SKILL.md"))}`,
+      antigravitySkills: {
+        workspace,
+        sources: [
+          { name: "oversized", file: join(oversized, "SKILL.md") },
+          { name: "review", file: join(source, "SKILL.md") },
+        ],
+      },
+    });
+    await expect(events.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
+    expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | true" }));
+    expect(readFileSync(join(source, "references", "check.md"), "utf8")).toBe("fixture skill reference");
+    expect(warn).toHaveBeenCalledWith('[antigravity] Skipped skill "oversized" because its folder exceeds the skill folder limits.');
+  } finally {
+    events.stop();
+    await instance.dispose();
+    rmSync(profile.directory, { recursive: true, force: true });
+  }
 });

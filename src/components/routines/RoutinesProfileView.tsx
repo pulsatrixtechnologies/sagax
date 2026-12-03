@@ -10,7 +10,8 @@
 // Each tab is a view of the profile (src/lib/profile-views.ts), so the store
 // opens it: the Calendar is still today's page until its own lot, and
 // Webhooks is the Webhooks view (D-20261202-019). A run of the Run logs opens
-// in place; from the List, a run still opens in the main chat area.
+// in place; from the List, a run still opens in the main chat area. Escape
+// and Cmd+[ close that run before they leave the view (useProfileInnerBack).
 // The frame's round close does what the page's own close did (back to the
 // Team map when it opened from there, else the chat), so the page draws none.
 import { useEffect, useRef, useState } from "react";
@@ -25,6 +26,7 @@ import type { RunsPeriod } from "@/lib/routine-figures";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
 import { routineListGroupBy, saveRoutineListGroupBy, type RoutineListGroupBy } from "@/lib/routine-grouping";
 import { isRoutineProblemRun, type Routine, type RoutineRun } from "@/lib/routines";
+import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
 import { RoutinesPagePanels, type RoutinesPanelsChrome } from "../RoutineCalendarPage.tsx-parts/RoutinesPagePanels";
 import type { RoutinesPageModel } from "../RoutineCalendarPage.tsx-parts/useRoutinesPage";
 import { RoutineAwayBanner } from "./RoutineAwayBanner";
@@ -46,8 +48,8 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     botFilter, setBotFilter, routineFilter, setRoutineFilter, statusFilter, setStatusFilter, calls, setSelected,
     error, setError, visibleBots, scopedRoutines, scopedRuns, botChoices, running, unseenFailures,
     filteredRoutines, filteredRuns, routineOwnerOf, clearLogs, rowMenu, setRowMenu, renamingId, setRenamingId, viewerId,
-    createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine, openRun, openCreate,
-    scopeShown, overviewShown, hideStatus, activeFilters, clearFilters,
+    createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine, openRun, markRunSeen, openRoomOf, openCreate,
+    scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, liveSelected,
   } = m;
   const logs = section === "logs";
   const [query, setQuery] = useState("");
@@ -63,10 +65,14 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     botChoices, initialPeriod: state.routinesFocus.period,
   });
   // A link or a button opened the page again (another routine's runs, the failed runs of a period): the log starts
-  // over on what it named, as the Routines page's log does.
+  // over on what it named, as the Routines page's log does. Never on the first draw: the log already starts there,
+  // and a run pressed before this effect ran would close again.
   const focus = state.routinesFocus;
   const { setQuery: setLogQuery, setLimit: setLogLimit, setPeriod: setLogPeriod } = logFilters;
+  const drawnFor = useRef(focus.nonce);
   useEffect(() => {
+    if (drawnFor.current === focus.nonce) return;
+    drawnFor.current = focus.nonce;
     setLogQuery("");
     setLogLimit(ROUTINE_LOG_PAGE);
     setLogPeriod(focus.period ?? "all");
@@ -91,17 +97,20 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   const openProblemLogs = () => { badgePressed.current = true; dispatch({ type: "showRoutines", section: "logs", runStatus: "problems" }); };
   const toList = () => { if (logs) dispatch({ type: "showProfile", view: "routines" }); };
   const viewRuns = (routine: Routine) => dispatch({ type: "showRoutines", section: "logs", routineId: routine.id });
-  const openRoomOf = (routine: Routine) => {
-    const room = routine.target === "room-goal" ? state.groups.find((group) => group.id === routine.groupId) : undefined;
-    return room ? () => onOpenRoom(room.id) : undefined;
-  };
   const moveTargets = (routine: Routine) => folderMoveTargets(routine, state.routineFolders?.[routine.botId] ?? [], (folder) => void moveRoutinesToFolder(dispatch, routine.botId, [routine], folder));
   const openCall = (call: CalendarCall) => setSelected({ kind: "call", id: call.id, at: call.schedule.type === "once" ? call.schedule.at : atLocalTime(Date.now(), call.schedule.time), durationMinutes: call.durationMinutes, call });
   const toggleRun = (run: RoutineRun) => {
     const opening = openRunId !== run.id;
     setOpenRunId(opening ? run.id : null);
-    if (opening && ["failed", "missed"].includes(run.status) && !run.seenAt && !run.redacted) dispatch({ type: "markRoutineRunSeen", runId: run.id });
+    if (opening) markRunSeen(run);
   };
+  // The page's own back step (Escape, Cmd+[): the run opened in place closes first, then the routine or the call open
+  // beside the page; only then does the frame leave the view.
+  useProfileInnerBack(() => {
+    if (logs && openRunId) { setOpenRunId(null); return true; }
+    if (!editor && liveSelected && (liveSelected.kind === "call" || liveSelected.routine)) { setSelected(null); return true; }
+    return false;
+  });
   // The app's own confirmation (ConfirmProvider): it sits above the frame, so its Escape cancels it and nothing else.
   const confirmClearLogs = async () => {
     if (await m.confirm({ title: t("routines.clearLogsTitle"), body: t("routines.clearLogsBody"), confirmLabel: t("routines.clearLogsConfirm"), tone: "danger" })) clearLogs();
@@ -139,7 +148,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
             ? <PageSearch value={logFilters.query} onChange={(next) => { logFilters.setQuery(next); logFilters.setLimit(ROUTINE_LOG_PAGE); }} placeholder={t("routines.searchLogs")} label={t("routines.searchLogs")} data-logs-search="" />
             : <PageSearch value={query} onChange={setQuery} placeholder={t("routinesOverview.search")} label={t("routinesOverview.search")} data-routines-search="" />}
           {logs
-            ? <RunLogsMenu menuRef={navMenuRef} filters={logFilters} status={statusFilter} onStatus={setStatusFilter} routineId={routineFilter} onRoutine={setRoutineFilter} scope={scopeFields}
+            ? <RunLogsMenu menuRef={navMenuRef} filters={logFilters} status={statusFilter} onStatus={setStatusFilter} routineId={routineFilter} onRoutine={setRoutineFilter} scope={scopeFields} scopeActive={logScopeFilters}
                 unread={filteredRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt)}
                 onMarkAllSeen={() => dispatch({ type: "markAllRoutineRunsSeen" })} onClearLogs={() => void confirmClearLogs()} canClear={filteredRuns.length > 0} />
             : <RoutinesListMenu menuRef={navMenuRef} scope={scopeFields} botFilter={botFilter} botChoices={botChoices} onBot={(next) => { setBotFilter(next); setRoutineFilter(undefined); }}

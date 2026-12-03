@@ -4014,7 +4014,11 @@ fr and en, with a check that no menu leaves the page). Tests:
 Routines inside the profile's frame is the Routines page's own model
 (`useRoutinesPage`) drawn from the shared blocks of 8.15
 (`src/components/routines/RoutinesProfileView.tsx`); outside the frame the
-page is today's, pixel for pixel.
+page is today's, pixel for pixel. Like every view whose page has landed, it
+draws its frame with the one shared wrapper, `ProfileViewFrame`
+(`src/components/my-profile/`, the recipe is its doc comment): the List and
+the Run logs share one wrapper and one page, so moving between them keeps the
+search and the filters.
 
 - Title row: "Routines", a grey line ("Your bots' scheduled work", then how
   many runs are in flight in the accent), and the ONE primary action,
@@ -4058,9 +4062,12 @@ page is today's, pixel for pixel.
   Result, Steps, Conversation, Configuration, then Run again (the small filled
   pill), Continue in the conversation (the bot's one conversation in the main
   chat area; a team goal opens its group chat), Routine and Check routine as
-  quiet pills. Its "⋯": Status, Routine, Bot, Period, whose routines, then
-  Mark all as read and Clear logs (asked first). "Show more runs" at the
-  bottom.
+  quiet pills. The Result is the run's whole report, loaded as the run's
+  window loads it, never the 2,000 characters its record keeps. Escape and
+  Cmd+[ close the open run first, then leave the view. Its "⋯": Status,
+  Routine, Bot, Period, whose routines, then Mark all as read and Clear logs
+  (asked first); its count includes an owner or a team that narrows the log.
+  "Show more runs" at the bottom.
 - Empty states (`PageEmpty`): "No schedules yet." with New routine, "No
   routine matches.", "No runs recorded yet." and "No runs match these
   filters." with Show all routines when one routine narrows the log.
@@ -4069,7 +4076,10 @@ Captures: `node scripts/capture/my-profile.mjs --gallery routines --out DIR`
 (the gallery `src/gallery/my-profile-routines.html`). Tests:
 `src/components/routines/routines.inventory.dom.test.ts` (every action of
 today's page, found where the mock-up puts it),
-`src/components/my-profile/MyProfileHost.framed.dom.test.ts`.
+`src/components/my-profile/MyProfileHost.framed.dom.test.ts` (the contract of
+every slot: a framed one draws one frame and no bar of the host),
+`src/components/my-profile/ProfileViewFrame.dom.test.ts`.
+
 
 ### 8.16 Recherche sur iPhone (#6012)
 

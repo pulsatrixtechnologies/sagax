@@ -30,7 +30,7 @@ import { ROUTINE_LOG_PAGE, ROUTINE_LOG_STATUSES, type RoutineLogFilters, type Ro
 export const RUN_LOG_PILL = cn(PILL, "h-7 min-h-0 gap-1.5 px-3 text-[13px] leading-[18px]");
 
 /** The Run logs' "⋯": Status, Routine, Bot, Period, whose routines, then Mark all as read and Clear logs. */
-export function RunLogsMenu({ menuRef, filters, status, onStatus, routineId, onRoutine, scope, unread, onMarkAllSeen, onClearLogs, canClear }: {
+export function RunLogsMenu({ menuRef, filters, status, onStatus, routineId, onRoutine, scope, scopeActive = 0, unread, onMarkAllSeen, onClearLogs, canClear }: {
   menuRef: RefObject<HTMLDetailsElement | null>;
   filters: RoutineLogFilters;
   status: RoutineRunStatusFilter;
@@ -39,6 +39,8 @@ export function RunLogsMenu({ menuRef, filters, status, onStatus, routineId, onR
   onRoutine: (routineId: string | undefined) => void;
   /** Whose routines, Owner and Team (RoutineScopeBar), when the person has a scope to choose. */
   scope: ReactNode;
+  /** How many of those narrow the log (an owner, a team): counted on the "⋯" with the log's own filters. */
+  scopeActive?: number;
   /** A problem run is unread: Mark all as read shows. */
   unread: boolean;
   onMarkAllSeen: () => void;
@@ -48,7 +50,7 @@ export function RunLogsMenu({ menuRef, filters, status, onStatus, routineId, onR
   canClear: boolean;
 }) {
   const close = () => menuRef.current?.removeAttribute("open");
-  const narrowed = (status !== "all" ? 1 : 0) + (routineId ? 1 : 0) + (filters.botId ? 1 : 0) + (filters.period !== "all" ? 1 : 0);
+  const narrowed = (status !== "all" ? 1 : 0) + (routineId ? 1 : 0) + (filters.botId ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + scopeActive;
   const first = () => filters.setLimit(ROUTINE_LOG_PAGE);
   return (
     <PageMenu name="logs" menuRef={menuRef} label={t("routinesProfile.more")} badge={narrowed || undefined}>

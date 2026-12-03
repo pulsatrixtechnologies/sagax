@@ -27,7 +27,8 @@ import { RoutineTableHead, type RowMenu, type RowProps } from "./RoutineTable";
 import { useRoutineOverviewData } from "./useRoutineOverviewData";
 
 const FIGURE = "min-w-0 px-[18px] py-3.5";
-const FIGURE_LABEL = "block truncate text-[13px] leading-5 text-ink-secondary";
+// On a phone the label wraps instead of being cut: its period ("last 7 days") is what the figure is about.
+const FIGURE_LABEL = "block truncate text-[13px] leading-5 text-ink-secondary @max-[560px]/profile:whitespace-normal";
 const FIGURE_VALUE = "text-[22px] font-medium leading-8 tabular-nums text-ink";
 
 /** The three figures of the period: the runs, the share that succeeded, the ones that failed. The older runs of a

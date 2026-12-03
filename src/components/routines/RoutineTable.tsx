@@ -124,34 +124,46 @@ export interface RowProps {
   renaming: boolean; onRenameStart?: (routine: Routine) => void; onRenameSave?: (routine: Routine, name: string) => void; onRenameCancel?: () => void;
 }
 
-export const RoutineTableRowView = memo(function RoutineTableRowView({ columns = "both", row, now, viewerPrincipalId, onOpen, onOpenRun, onRowMenu, onDragStart, onStep, dropSection, renaming, onRenameStart, onRenameSave, onRenameCancel }: RowProps) {
-  const { routine } = row;
-  const readOnly = routine.canEdit === false;
-  const otherOwner = routine.owner?.id && routine.owner.id.toLowerCase() !== viewerPrincipalId?.toLowerCase() ? routine.owner : null;
+/** A press on one of the row's own controls (its menu, its "⋯", a trend mark): never the start of a drag. */
+export const inRowControl = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest?.('[role="menu"],[data-routine-row-menu],[data-routine-row-more],[data-trend-mark]'));
+
+/** What a routine's row answers, whichever look draws it (the table's row, the card row of My profile): its menu at a
+ * place or under what opened it; a mouse press that may become a drag onto a folder; and the keys on its focused
+ * name: F2 renames, the menu key or Shift+F10 opens the menu, Alt+Up and Alt+Down step to the previous or next folder. */
+export function routineRowGestures({ routine, onRowMenu, onDragStart, onStep, onRenameStart }: Pick<RowProps, "onRowMenu" | "onDragStart" | "onStep" | "onRenameStart"> & { routine: Routine }) {
   const openMenu = (trigger: HTMLElement, at?: { x: number; y: number }) => {
     const rect = trigger.getBoundingClientRect();
     onRowMenu?.(routine, at ?? { x: rect.left, y: rect.bottom + 4 }, trigger);
   };
+  const onPress = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === "touch" || event.button !== 0 || inRowControl(event.target)) return;
+    onDragStart?.(routine, event);
+  };
+  const onNameKey = (event: ReactKeyboardEvent<HTMLElement>, name: HTMLElement) => {
+    if (onRenameStart && event.key === "F2") { event.preventDefault(); onRenameStart(routine); }
+    else if (onRowMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) { event.preventDefault(); openMenu(name); }
+    else if (onStep && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) { event.preventDefault(); onStep(routine, event.key === "ArrowUp" ? -1 : 1); }
+  };
+  return { openMenu, onPress, onNameKey };
+}
+
+export const RoutineTableRowView = memo(function RoutineTableRowView({ columns = "both", row, now, viewerPrincipalId, onOpen, onOpenRun, onRowMenu, onDragStart, onStep, dropSection, renaming, onRenameStart, onRenameSave, onRenameCancel }: RowProps) {
+  const { routine } = row;
+  const readOnly = routine.canEdit === false;
+  const otherOwner = routine.owner?.id && routine.owner.id.toLowerCase() !== viewerPrincipalId?.toLowerCase() ? routine.owner : null;
+  const { openMenu, onPress, onNameKey } = routineRowGestures({ routine, onRowMenu, onDragStart, onStep, onRenameStart });
   const reset = "@[44rem]/routines:[grid-area:auto]";
   // Phone: one muted line (never a third), cut at the edge; the whole line is its tooltip.
   const folded = [columns === "folder" ? null : row.botName, columns === "bot" ? null : routine.folder, row.paused ? routineState(routine).label : row.when, !row.paused && routine.enabled && routine.nextRunAt != null ? routineNextText(routine) : null].filter(Boolean).join(" · ");
   return <div role="row" data-routine-row data-routine-id={routine.id} data-routine-enabled={routine.enabled ? "" : undefined} data-routine-folder-section={dropSection ? (routine.folder ?? "") : undefined}
-    onPointerDown={onDragStart && !readOnly ? (event) => {
-      if (event.pointerType === "touch" || event.button !== 0) return;
-      if ((event.target as HTMLElement).closest?.("[data-routine-row-menu],[data-trend-mark]")) return;
-      onDragStart(routine, event);
-    } : undefined}
+    onPointerDown={onDragStart && !readOnly ? onPress : undefined}
     onContextMenu={onRowMenu && !readOnly ? (event) => { event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); } : undefined}
     className={cn("relative grid items-center border-b border-hairline/40 py-2.5 hover:bg-hover", onDragStart && !readOnly && "cursor-grab select-none", dropSection?.active && "bg-hover/60 ring-1 ring-accent/50", COLUMNS[columns])}>
     <div role="cell" className={cn("flex min-w-0 flex-col [grid-area:1/1]", reset)}>
       {renaming && onRenameSave ? <RoutineNameInput initial={routine.name} onSave={(name) => onRenameSave(routine, name)} onCancel={() => onRenameCancel?.()} /> : (
         <span className="flex min-w-0 items-center gap-2">
           <button type="button" data-routine-title onClick={() => onOpen(routine)}
-            onKeyDown={!readOnly ? (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-              if (onRenameStart && event.key === "F2") { event.preventDefault(); onRenameStart(routine); }
-              else if (onRowMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) { event.preventDefault(); openMenu(event.currentTarget); }
-              else if (onStep && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) { event.preventDefault(); onStep(routine, event.key === "ArrowUp" ? -1 : 1); }
-            } : undefined}
+            onKeyDown={!readOnly ? (event: ReactKeyboardEvent<HTMLButtonElement>) => onNameKey(event, event.currentTarget) : undefined}
             className="min-w-0 break-words text-left text-[13px] font-medium leading-[18px] text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent/60">{routine.name}</button>
           {otherOwner && <RoutineOwnerBadge owner={otherOwner} size={14} className="relative max-w-[40%] shrink-0 rounded-md bg-inset px-1.5 text-[12px] leading-[18px] text-ink-secondary" />}
         </span>)}
@@ -186,11 +198,13 @@ export function sameRowProps(a: RowProps, b: RowProps): boolean {
   return true;
 }
 
-/** The table's column titles, once at the top, whatever the grouping. */
+/** The table's column titles, once at the top, whatever the grouping. None inside My profile: a card row there is
+ * one cell (RoutineCardRow), so six column titles would name columns a screen reader never finds. */
 export function RoutineTableHead({ columns = "both" }: { columns?: ColumnsMode }) {
   const wide = "hidden @[44rem]/routines:block";
   const framed = useProfileLook();
-  return <div role="row" className={framed ? "sr-only" : cn("grid items-center border-b border-hairline/40 pb-2", COLUMNS[columns])}>
+  if (framed) return null;
+  return <div role="row" className={cn("grid items-center border-b border-hairline/40 pb-2", COLUMNS[columns])}>
     <span role="columnheader" className={cn(HEAD_CELL, "[grid-area:1/1] @[44rem]/routines:[grid-area:auto]")}>{t("routinesOverview.col.routine")}</span>
     {columns !== "folder" && <span role="columnheader" className={cn(HEAD_CELL, wide)}>{t("routinesOverview.col.bot")}</span>}
     {columns !== "bot" && <span role="columnheader" className={cn(HEAD_CELL, wide)}>{t("routinesOverview.col.folder")}</span>}

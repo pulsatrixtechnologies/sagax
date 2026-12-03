@@ -40,6 +40,14 @@ export type RoutinesPageProps = {
   fill?: boolean;
 };
 
+/** A team goal's room opens from its routine's row: the way in for a routine, nothing for any other target. */
+function roomOpener(groups: readonly { id: string }[], onOpenRoom: (id: string) => void) {
+  return (routine: Routine): (() => void) | undefined => {
+    const room = routine.target === "room-goal" ? groups.find((group) => group.id === routine.groupId) : undefined;
+    return room ? () => onOpenRoom(room.id) : undefined;
+  };
+}
+
 export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = false }: RoutinesPageProps) {
   const confirm = useConfirm();
   const state = useStoreSelector(selectRoutinesPage, shallowEqual);
@@ -212,11 +220,14 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
     if (routine.nextRunAt != null) setAnchor(startOfDay(routine.nextRunAt));
     openRoutine(routine);
   };
+  // A failed or missed run is read once it is opened, wherever it opens (the chat, or in place in My profile's Run logs).
+  const markRunSeen = (run: RoutineRun) => { if (["failed", "missed"].includes(run.status) && !run.seenAt && !run.redacted) dispatch({ type: "markRoutineRunSeen", runId: run.id }); };
   // 2026-11-05 (#2098): a run opens in the chat, at its message.
   const openRun = (run: RoutineRun) => {
     openRoutineRun(dispatch, { runId: run.id, routineId: run.routineId, botId: run.botId });
-    if (["failed", "missed"].includes(run.status) && !run.seenAt && !run.redacted) dispatch({ type: "markRoutineRunSeen", runId: run.id });
+    markRunSeen(run);
   };
+  const openRoomOf = roomOpener(state.groups, onOpenRoom);
   // 2026-10-28: "Running" on a bot panel row lands on that run, open.
   useEffect(() => {
     const runId = state.routinesFocus?.runId;
@@ -371,6 +382,8 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
       + ((advanced || overviewShown) && !hideStatus && scoped.prefs.status ? 1 : 0)
     : 0;
   const activeFilters = scopeFilters + (botFilter !== "all" ? 1 : 0);
+  // The Run logs count the owner and the team that narrow them on their own filters' badge.
+  const logScopeFilters = (scoped.prefs.ownerId ? 1 : 0) + (scoped.scope !== "mine" && scoped.prefs.teamId ? 1 : 0);
   const clearFilters = () => {
     setBotFilterState("all");
     scoped.setPrefs({ scope: "mine" });
@@ -382,8 +395,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   // a routine or a call opens its details beside the calendar.
   const openGridItem = useStableHandler((item: CalendarEventItem) => {
     if (item.kind === "routine" && item.run) {
-      openRoutineRun(dispatch, { runId: item.run.id, routineId: item.run.routineId, botId: item.run.botId });
-      if (["failed", "missed"].includes(item.run.status) && !item.run.seenAt && !item.run.redacted) dispatch({ type: "markRoutineRunSeen", runId: item.run.id });
+      openRun(item.run);
       return;
     }
     setSelected(item);
@@ -410,9 +422,9 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
     filteredRoutines, upcoming, inFlightRuns, filteredRuns, routineOwnerOf, clearLogs,
     rowMenu, setRowMenu, renamingId, setRenamingId, viewerId, groupBy, setGroupBy,
     createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine, showUpcoming,
-    openRun, macInset, windowDragStyle, windowNoDragStyle, setView, goToday,
+    openRun, markRunSeen, openRoomOf, macInset, windowDragStyle, windowNoDragStyle, setView, goToday,
     handleWebhookCreateHandled, openCreate, upsertCall, moveEvent, dropOnReset, resizeEvent,
-    overviewShown, scopeShown, calendarGrid, hideStatus, scopeFilters, activeFilters, clearFilters,
+    overviewShown, scopeShown, calendarGrid, hideStatus, scopeFilters, activeFilters, logScopeFilters, clearFilters,
     openGridItem, moveGridItem, resizeGridItem, dropGridReset, selectSidebarDate,
     openSidebarRoutine, collapseSidebar, pendingSlot,
   };

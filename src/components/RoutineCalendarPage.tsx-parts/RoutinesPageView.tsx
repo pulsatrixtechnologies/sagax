@@ -62,7 +62,7 @@ export type RoutinesPageChrome = RoutinesPanelsChrome & {
 export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrome) {
   const { CalendarGrid, RoutineWakeBar } = chrome;
   const {
-    onOpenRoom, onBack, embedded, fill,
+    onBack, embedded, fill,
     state, dispatch, advanced, routinesOnly,
     newMenuRef, navMenuRef, filtersMenuRef, dragProps, noDragStyle, controlsShiftStyle,
     section, setSection, scheduleView, setScheduleView, scoped, viewDays,
@@ -75,9 +75,9 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
     filteredRoutines, upcoming, inFlightRuns, filteredRuns, routineOwnerOf, clearLogs,
     rowMenu, setRowMenu, renamingId, setRenamingId, viewerId, groupBy, setGroupBy,
     createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine,
-    openRun, macInset, windowDragStyle, windowNoDragStyle, setView, goToday,
+    openRun, openRoomOf, macInset, windowDragStyle, windowNoDragStyle, setView, goToday,
     handleWebhookCreateHandled, openCreate,
-    scopeShown, calendarGrid, hideStatus, activeFilters, clearFilters,
+    scopeShown, calendarGrid, hideStatus, activeFilters, logScopeFilters, clearFilters,
     openGridItem, moveGridItem, resizeGridItem, dropGridReset, selectSidebarDate,
     openSidebarRoutine, collapseSidebar, pendingSlot, overviewShown,
   } = m;
@@ -148,10 +148,6 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
   // switch and the ☰ menu's section entries.
   // Row menu: "View runs" opens the run log on that routine; a team goal's room opens from its row too.
   const viewRuns = (routine: Routine) => { setStatusFilter("all"); setRoutineFilter(routine.id); setSection("logs"); };
-  const openRoomOf = (routine: Routine) => {
-    const room = routine.target === "room-goal" ? state.groups.find((group) => group.id === routine.groupId) : undefined;
-    return room ? () => onOpenRoom(room.id) : undefined;
-  };
   const tab = section === "logs" ? "logs" : section === "webhooks" ? "webhooks" : scheduleView === "calendar" ? "calendar" : "overview";
   const selectTab = (next: "overview" | "calendar" | "logs" | "webhooks") => {
     // In My profile (its switch on) each tab is a view of the profile: the store opens it, and a view whose lot has
@@ -221,7 +217,7 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
       <RoutineWakeBar />
 
       {section === "webhooks" ? <TriggersPanel bots={visibleBots} createRequest={webhookCreateRequest} onCreateHandled={handleWebhookCreateHandled} /> : section === "logs" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto"><RoutineLogs key={state.routinesFocus.nonce} botId={botFilter === "all" ? "" : botFilter} onBotChange={(next) => { setBotFilter(next || "all"); setRoutineFilter(undefined); }} scopeActive={(scoped.prefs.ownerId ? 1 : 0) + (scoped.scope !== "mine" && scoped.prefs.teamId ? 1 : 0)} scopeControl={scopeShown ? (part) => <RoutineScopeBar only={part} stacked={part === "fields"} prefs={scoped.prefs} allowed={scoped.allowed} teams={scoped.facets.teams} owners={scoped.facets.owners} advanced={advanced} hideStatus={hideStatus} viewerPrincipalId={state.config?.viewer?.principalId ?? null} onChange={(next) => { scoped.setPrefs(next); setRoutineFilter(undefined); }} /> : undefined} botChoices={botChoices} initialPeriod={state.routinesFocus.period} onMarkAllSeen={() => dispatch({ type: "markAllRoutineRunsSeen" })} runs={filteredRuns} bots={state.bots} ownerOf={routineOwnerOf} viewerPrincipalId={state.config?.viewer?.principalId ?? null} loading={(scoped.live ? state.routinesLoadState === "loading" : scoped.loading) && filteredRuns.length === 0} error={scoped.live ? state.routinesLoadState === "error" : scoped.error} routineId={routineFilter} status={statusFilter} onStatusChange={setStatusFilter} onClearRoutine={() => setRoutineFilter(undefined)} onRoutineChange={setRoutineFilter} onClearLogs={clearLogs} onOpen={openRun} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto"><RoutineLogs key={state.routinesFocus.nonce} botId={botFilter === "all" ? "" : botFilter} onBotChange={(next) => { setBotFilter(next || "all"); setRoutineFilter(undefined); }} scopeActive={logScopeFilters} scopeControl={scopeShown ? (part) => <RoutineScopeBar only={part} stacked={part === "fields"} prefs={scoped.prefs} allowed={scoped.allowed} teams={scoped.facets.teams} owners={scoped.facets.owners} advanced={advanced} hideStatus={hideStatus} viewerPrincipalId={state.config?.viewer?.principalId ?? null} onChange={(next) => { scoped.setPrefs(next); setRoutineFilter(undefined); }} /> : undefined} botChoices={botChoices} initialPeriod={state.routinesFocus.period} onMarkAllSeen={() => dispatch({ type: "markAllRoutineRunsSeen" })} runs={filteredRuns} bots={state.bots} ownerOf={routineOwnerOf} viewerPrincipalId={state.config?.viewer?.principalId ?? null} loading={(scoped.live ? state.routinesLoadState === "loading" : scoped.loading) && filteredRuns.length === 0} error={scoped.live ? state.routinesLoadState === "error" : scoped.error} routineId={routineFilter} status={statusFilter} onStatusChange={setStatusFilter} onClearRoutine={() => setRoutineFilter(undefined)} onRoutineChange={setRoutineFilter} onClearLogs={clearLogs} onOpen={openRun} /></div>
       ) : scheduleView === "list" ? (
         <div className={PAGE_SCROLL}><div className={PAGE_FULL}>
           <RoutinesOverview trendRuns={state.routineTrendRuns} routines={filteredRoutines} runs={botFilter === "all" ? scopedRuns : scopedRuns.filter((run) => run.botId === botFilter)} bots={state.bots} viewerPrincipalId={viewerId}

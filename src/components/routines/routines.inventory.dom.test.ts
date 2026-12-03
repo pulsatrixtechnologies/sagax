@@ -132,6 +132,11 @@ const type = async (selector: string, value: string) => {
 };
 const options = (selector: string) => [...(find<HTMLSelectElement>(selector)?.options ?? [])].map((option) => option.value);
 const view = () => find("[data-my-profile]")?.getAttribute("data-my-profile-view");
+/** A key pressed while the focus is in the frame, as Escape or Cmd+[ on the page. */
+const press = async (init: KeyboardEventInit) => {
+  await act(async () => { find("[data-profile-frame]")!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })); });
+  await settle();
+};
 const names = () => all("[data-routine-row] [data-card-row-open] > span:first-child").map((node) => node.textContent);
 
 beforeEach(() => {
@@ -372,6 +377,17 @@ describe("Routines in My profile: the List", () => {
     expect(sent.some((action) => action.type === "openRoutineRunWindow")).toBe(true);
   });
 
+  it("Escape closes a routine open beside the List before it leaves the view", async () => {
+    await mount();
+    await click('[data-routine-id="r1"] [data-card-row-open]');
+    expect(find("[data-routine-panel-page]")).not.toBeNull();
+    await press({ key: "Escape" });
+    expect(find("[data-routine-panel-page]")).toBeNull();
+    expect(view()).toBe("routines");
+    await press({ key: "Escape" });
+    expect(view()).toBe("profile");
+  });
+
   it("the scheduled calls keep their card; a call opens its details", async () => {
     await mount();
     expect(find("[data-routines-calls] h3")?.textContent).toBe("Scheduled calls");
@@ -451,6 +467,34 @@ describe("Routines in My profile: the Run logs", () => {
     await click('[data-run-log-row="x1"] [data-card-row-open]');
     await settle();
     expect(readOneByOne).toEqual(["long"]);
+  });
+
+  it("Escape and Cmd+[ close the run opened in place first, then leave the view", async () => {
+    await mount("routines-logs");
+    await click('[data-run-log-row="x1"] [data-card-row-open]');
+    expect(find('[data-run-log-detail="x1"]')).not.toBeNull();
+    await press({ key: "Escape" });
+    expect(find('[data-run-log-detail="x1"]')).toBeNull();
+    expect(view()).toBe("routines-logs");
+    await press({ key: "Escape" });
+    expect(view()).toBe("profile");
+    // the page stays mounted from the List to the Run logs, and so does its back step
+    await mount("routines");
+    await click('[data-page-tab="logs"]');
+    await click('[data-run-log-row="x1"] [data-card-row-open]');
+    await press({ key: "[", code: "BracketLeft", metaKey: true, ctrlKey: true });
+    expect(find('[data-run-log-detail="x1"]')).toBeNull();
+    expect(view()).toBe("routines-logs");
+  });
+
+  it("the more menu's count includes an owner or a team that narrows the log", async () => {
+    await mount("routines-logs");
+    const count = () => find("[data-logs-menu] > summary")?.textContent ?? "";
+    expect(count()).toBe("");
+    await choose('[data-logs-menu] [data-routine-filter="owner"]', "pr_other");
+    expect(count()).toBe("1");
+    await choose("[data-logs-status]", "completed");
+    expect(count()).toBe("2");
   });
 
   it("a failed run that paused its routine offers Resume; a team goal opens its group chat; opening marks a failure read", async () => {

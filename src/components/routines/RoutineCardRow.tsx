@@ -17,7 +17,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { RoutineNameInput } from "./RoutineRowMenu";
 import { RoutineOwnerBadge } from "./RoutineScopeBar";
-import { NextRun, RoutineTableRowView, sameRowProps, TrendCell, type RowProps } from "./RoutineTable";
+import { inRowControl, NextRun, routineRowGestures, RoutineTableRowView, sameRowProps, TrendCell, type RowProps } from "./RoutineTable";
 
 /** What the routine is doing now, read from its last 7 runs: running, waiting on the person, or how many failed. */
 function RowActivity({ row }: { row: RowProps["row"] }) {
@@ -31,29 +31,20 @@ function RowActivity({ row }: { row: RowProps["row"] }) {
   return null;
 }
 
-const inMenu = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest?.('[role="menu"],[data-routine-row-more],[data-trend-mark]'));
-
 const RoutineCardRow = memo(function RoutineCardRow({ columns = "both", row, now, viewerPrincipalId, onOpen, onOpenRun, onRowMenu, menuItems, onDragStart, onStep, dropSection, renaming, onRenameStart, onRenameSave, onRenameCancel }: RowProps) {
   const { routine } = row;
   const readOnly = routine.canEdit === false;
   const otherOwner = routine.owner?.id && routine.owner.id.toLowerCase() !== viewerPrincipalId?.toLowerCase() ? routine.owner : null;
-  const openMenu = (trigger: HTMLElement, at?: { x: number; y: number }) => {
-    const rect = trigger.getBoundingClientRect();
-    onRowMenu?.(routine, at ?? { x: rect.left, y: rect.bottom + 4 }, trigger);
-  };
+  const { openMenu, onPress, onNameKey } = routineRowGestures({ routine, onRowMenu, onDragStart, onStep, onRenameStart });
   // The group's label already says its bot or its folder.
   const line = [row.when, columns === "folder" ? null : row.botName, columns === "bot" ? null : routine.folder].filter(Boolean).join(" · ");
   return <div role="row" data-routine-row data-routine-id={routine.id} data-routine-enabled={routine.enabled ? "" : undefined} data-routine-folder-section={dropSection ? (routine.folder ?? "") : undefined}
-    onPointerDown={onDragStart && !readOnly ? (event) => {
-      if (event.pointerType === "touch" || event.button !== 0 || inMenu(event.target)) return;
-      onDragStart(routine, event);
-    } : undefined}
-    onContextMenu={onRowMenu && !readOnly ? (event) => { if (inMenu(event.target)) return; event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); } : undefined}
+    onPointerDown={onDragStart && !readOnly ? onPress : undefined}
+    onContextMenu={onRowMenu && !readOnly ? (event) => { if (inRowControl(event.target)) return; event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); } : undefined}
     onKeyDown={!readOnly ? (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (!(event.target as HTMLElement).matches?.("[data-card-row-open]")) return;
-      if (onRenameStart && event.key === "F2") { event.preventDefault(); onRenameStart(routine); }
-      else if (onRowMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) { event.preventDefault(); openMenu(event.target as HTMLElement); }
-      else if (onStep && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) { event.preventDefault(); onStep(routine, event.key === "ArrowUp" ? -1 : 1); }
+      // the keys of the focused name only (the shared row's name button)
+      const name = event.target as HTMLElement;
+      if (name.matches?.("[data-card-row-open]")) onNameKey(event, name);
     } : undefined}
     className={cn("relative", onDragStart && !readOnly && "cursor-grab select-none", dropSection?.active && "bg-hover/60 ring-1 ring-inset ring-accent/50")}>
     {renaming && onRenameSave

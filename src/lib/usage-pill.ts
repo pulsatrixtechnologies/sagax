@@ -39,7 +39,8 @@ export interface UsageAccount {
   /** The share used, 0 to 100; null when the account has no such window. */
   fiveHour: number | null;
   weekly: number | null;
-  /** Upcoming renewals (epoch ms) of the two reported windows. */
+  /** Upcoming renewals (epoch ms) of the two reported windows, only when the
+   * provider confirmed them: each meter's "Renews <date>" tip (D-20261202-011). */
   fiveHourResetsAt?: number;
   weeklyResetsAt?: number;
   /** The short window's length in hours, as the vendor sets it. */

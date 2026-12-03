@@ -2,6 +2,7 @@
 // write-before-act, dedupe, typed refusals, budgets, the three clocks,
 // restart reconciliation, cancel and stop, poll. checkInvariants runs after
 // every scenario; the full scenario suite lives in scenarios.test.ts.
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../../shared/redact.ts";
@@ -343,6 +344,38 @@ describe("Runtime: one tree, one lane", () => {
     } finally {
       removeScrubber();
     }
+  });
+
+  it("clips the masked form of an over-long parked answer at any position relative to a held secret", async () => {
+    const limit = 12_000;
+    const secret = fc.array(fc.constantFrom("a", "7", " ", "é", "🙂"), { minLength: 2, maxLength: 30 })
+      .map(parts => parts.join(""));
+    const answerParts = secret.chain(value => fc.record({
+      secret: fc.constant(value),
+      // A positive offset puts the cut inside the original secret.
+      offset: fc.integer({ min: -5, max: value.length + 5 }),
+      suffixLength: fc.integer({ min: 6, max: 30 }),
+    }));
+
+    await fc.assert(fc.asyncProperty(answerParts, async ({ secret, offset, suffixLength }) => {
+      const prefix = "x".repeat(limit - offset);
+      const suffix = "z".repeat(suffixLength);
+      const removeScrubber = addHeldSecretScrubber(text => text.replaceAll(secret, HELD_SECRET_MASK));
+      const w = world(() => ({ kind: "needs_input", question: "Done?" }));
+      try {
+        const root = w.runtime.begin(beginReq());
+        const lead = ok(w.runtime.enqueue(toBot("lead", root.id)));
+        w.runtime.tick();
+        await flush();
+        expect(w.runtime.answer(lead.id, prefix + secret + suffix)).toBe(true);
+        const answer = w.store.get(lead.id)?.answer;
+        expect(answer === (prefix + HELD_SECRET_MASK + suffix).slice(0, limit)).toBe(true);
+      } finally {
+        removeScrubber();
+        w.runtime.close();
+        w.store.close();
+      }
+    }), { seed: 6153, numRuns: 60 });
   });
 
   it("answers a parked question and the results that settled meanwhile in one resume", async () => {

@@ -9,6 +9,7 @@ import type { Action } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { editBotFixture } from "@/gallery/edit-bot-api";
+import { BOT_PANEL_HEAD_ALIGN_KEY, setBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,7 +65,37 @@ beforeAll(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setBotPanelHeadAlign("center");
+  globalThis.localStorage?.removeItem(BOT_PANEL_HEAD_ALIGN_KEY);
 });
+
+async function mountPanel() {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell))); });
+  await settle();
+}
+
+/** The classes of each part of the head whose alignment the person chooses. */
+function headClasses() {
+  const one = (selector: string) => {
+    const node = host.querySelector<HTMLElement>(selector);
+    expect(node, selector).toBeTruthy();
+    return node!.className.split(/\s+/);
+  };
+  return {
+    head: one("[data-bot-panel-head]"),
+    mascotRow: one("[data-bot-panel-head] [data-avatar-align]"),
+    name: one("[data-bot-panel-head] [data-bot-name-title]"),
+    title: one("[data-bot-panel-head] [data-bot-title-line]"),
+    tabs: one("[data-bot-panel-tabs]"),
+  };
+}
+
+const CENTRED = { head: "items-center", mascotRow: "justify-center", name: "items-center", title: "justify-center", tabs: "justify-center" } as const;
+const LEFT = { head: "items-start", mascotRow: "justify-start", name: "items-start", title: "justify-start", tabs: "justify-start" } as const;
+const PARTS = ["head", "mascotRow", "name", "title", "tabs"] as const;
 
 describe("bot panel header: name and title stacked", () => {
   it("draws the name and the title on separate lines so the name can wrap", async () => {
@@ -84,5 +115,53 @@ describe("bot panel header: name and title stacked", () => {
     expect(block!.querySelector("[data-bot-title-line]")).not.toBeNull();
     expect(block!.querySelector("[data-bot-header-text]")).toBeNull();
     expect(nameEl!.tagName).toBe("BUTTON");
+  });
+});
+
+// The owner, 2026-12-03 [M-20261203-009, D-20261203-018]: the head of the bot
+// panel is centred as it was before #5985, the whole of it (mascot, name and
+// title, the tabs switch); Left is a personal choice in Settings > Appearance
+// > Sidebar and keeps the left-aligned head.
+describe("bot panel header: centred by default, on the left edge when the person chose it", () => {
+  it("centres the mascot, the name and title and the tabs for a person who never touched the setting", async () => {
+    expect(globalThis.localStorage?.getItem(BOT_PANEL_HEAD_ALIGN_KEY) ?? null).toBeNull();
+    await mountPanel();
+    expect(host.querySelector("[data-bot-panel-head]")?.getAttribute("data-bot-panel-head-align")).toBe("center");
+    const classes = headClasses();
+    for (const part of PARTS) {
+      expect(classes[part], part).toContain(CENTRED[part]);
+      expect(classes[part], part).not.toContain(LEFT[part]);
+    }
+    expect(classes.name).toContain("text-center");
+    expect(classes.name).not.toContain("text-left");
+    // the rest of the head is as #5985 drew it: banner, stacked name, controls grouped at the top right
+    expect(host.querySelector("[data-bot-panel-banner-block]")).not.toBeNull();
+    expect(classes.head).toContain("-mt-8");
+    expect(host.querySelector("[data-bot-panel-head] [data-bot-name-title]")?.className).toContain("flex-col");
+    expect(host.querySelector("[data-bot-panel-gear]")?.parentElement?.querySelector('[aria-label="Close"]')).not.toBeNull();
+  });
+
+  it("Left keeps the left-aligned head: mascot, name and title, tabs", async () => {
+    setBotPanelHeadAlign("left");
+    await mountPanel();
+    expect(host.querySelector("[data-bot-panel-head]")?.getAttribute("data-bot-panel-head-align")).toBe("left");
+    const classes = headClasses();
+    for (const part of PARTS) {
+      expect(classes[part], part).toContain(LEFT[part]);
+      expect(classes[part], part).not.toContain(CENTRED[part]);
+    }
+    expect(classes.name).toContain("text-left");
+    expect(classes.name).not.toContain("text-center");
+  });
+
+  it("follows the choice live, without reopening the panel", async () => {
+    await mountPanel();
+    expect(headClasses().tabs).toContain("justify-center");
+    await act(async () => { setBotPanelHeadAlign("left"); });
+    expect(headClasses().tabs).toContain("justify-start");
+    expect(headClasses().head).toContain("items-start");
+    await act(async () => { setBotPanelHeadAlign("center"); });
+    expect(headClasses().head).toContain("items-center");
+    expect(headClasses().mascotRow).toContain("justify-center");
   });
 });

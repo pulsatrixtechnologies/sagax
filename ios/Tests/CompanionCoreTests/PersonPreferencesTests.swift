@@ -98,6 +98,37 @@ final class PersonPreferencesTests: XCTestCase {
         XCTAssertFalse(prefs.showSuggestions)
     }
 
+    // MARK: Bot panel head
+
+    /// A person who never touched the setting gets the centred head; Left is
+    /// stored and read back in the desktop's own words, and travels with the
+    /// person's other preferences.
+    func testBotPanelHeadIsCentredUnlessLeft() {
+        XCTAssertEqual(SidebarPrefs().botPanelHeadAlign, .center)
+        XCTAssertNil(SidebarPrefs().values["sagax.botPanelHeadAlign.v1"])
+        XCTAssertEqual(BotPanelHeadAlign.parse(nil), .center)
+        XCTAssertEqual(BotPanelHeadAlign.parse(""), .center)
+        XCTAssertEqual(BotPanelHeadAlign.parse("right"), .center)
+        XCTAssertEqual(BotPanelHeadAlign.parse("center"), .center)
+        XCTAssertEqual(BotPanelHeadAlign.parse("left"), .left)
+        XCTAssertEqual(BotPanelHeadAlign.allCases, [.center, .left])
+        XCTAssertEqual(BotPanelHeadAlign.allCases.map(\.label), ["Centered", "Left"])
+
+        var prefs = SidebarPrefs()
+        prefs.setBotPanelHeadAlign(.left)
+        XCTAssertEqual(prefs.values["sagax.botPanelHeadAlign.v1"], "left")
+        XCTAssertEqual(prefs.botPanelHeadAlign, .left)
+        XCTAssertEqual(prefs.changedKeys(from: SidebarPrefs()), ["sagax.botPanelHeadAlign.v1"])
+        prefs.setBotPanelHeadAlign(.center)
+        XCTAssertEqual(prefs.values["sagax.botPanelHeadAlign.v1"], "center")
+        XCTAssertEqual(prefs.botPanelHeadAlign, .center)
+
+        XCTAssertEqual(BotPanelHeadAlign.key, "sagax.botPanelHeadAlign.v1")
+        XCTAssertTrue(SidebarPrefKey.synced.contains("sagax.botPanelHeadAlign.v1"))
+        // a value written by the desktop is read as it stands
+        XCTAssertEqual(SidebarPrefs(values: ["sagax.botPanelHeadAlign.v1": "left"]).botPanelHeadAlign, .left)
+    }
+
     func testSuggestionsPutWhatWaitsFirstAndKeepFour() {
         var waiting = BotTask(threadId: "t1", title: "Invoices", createdAt: 1)
         waiting.activity = "waiting-on-you"

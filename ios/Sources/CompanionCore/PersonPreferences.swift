@@ -1,8 +1,9 @@
 // The person's own preferences beyond the sidebar that the phone now reads
 // and writes (shared/user-preferences.ts): language, the skin's colour
 // variant, the bot colour as accent, HD mascots, the bot panel's Suggestions
-// card, read receipts, the notification sound and the Automations page's
-// scope. They travel in the same record as the sidebar values
+// card and the alignment of its head, read receipts, the notification sound
+// and the Automations page's scope. They travel in the same record as the
+// sidebar values
 // (`SidebarPrefs`, GET/PATCH /api/me/preferences, the `preferences` frame),
 // so a change on the desktop reaches the phone within seconds and the other
 // way round. Each reader below is the desktop module's own, value for value.
@@ -34,8 +35,11 @@ public enum PersonPrefKey {
     /// "on" | "off"; absent is on: a bot's reply is drawn in a bubble
     /// (src/lib/bot-reply-bubbles.ts).
     public static let botReplyBubbles = "sagax.botReplyBubbles.v1"
+    /// "center" | "left"; absent is center: the bot panel's head
+    /// (src/lib/bot-panel-head-align.ts).
+    public static let botPanelHeadAlign = BotPanelHeadAlign.key
 
-    public static let all = [language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles]
+    public static let all = [language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, botPanelHeadAlign]
 }
 
 public extension SidebarPrefKey {
@@ -91,6 +95,13 @@ public extension SidebarPrefs {
         values[PersonPrefKey.botReplyBubbles] = on ? "on" : "off"
     }
 
+    /// The bot panel's head: centred unless "left".
+    var botPanelHeadAlign: BotPanelHeadAlign { BotPanelHeadAlign.parse(values[PersonPrefKey.botPanelHeadAlign]) }
+
+    mutating func setBotPanelHeadAlign(_ align: BotPanelHeadAlign) {
+        values[PersonPrefKey.botPanelHeadAlign] = align.rawValue
+    }
+
     /// The Suggestions card: shown unless "0".
     var showSuggestions: Bool { values[PersonPrefKey.showSuggestions] != "0" }
 
@@ -118,6 +129,33 @@ public extension SidebarPrefs {
 
     mutating func setRoutineScope(_ prefs: RoutineScopePrefs, for principalId: String?) {
         values[PersonPrefKey.routineScope] = RoutineScopePrefs.write(prefs, principalId: principalId, over: values[PersonPrefKey.routineScope])
+    }
+}
+
+// MARK: - Bot panel head
+
+/// Settings > Appearance > Sidebar > "Bot panel header"
+/// (src/lib/bot-panel-head-align.ts): the whole head of the bot's panel, the
+/// mascot, the name and its label and the tabs, centred (the default) or on
+/// the panel's leading edge. One choice per person, the desktop's own key
+/// and values.
+public enum BotPanelHeadAlign: String, CaseIterable, Sendable {
+    case center
+    case left
+
+    public static let key = "sagax.botPanelHeadAlign.v1"
+
+    /// `parseBotPanelHeadAlign`: anything but "left" is centred, absent included.
+    public static func parse(_ raw: String?) -> BotPanelHeadAlign {
+        raw == BotPanelHeadAlign.left.rawValue ? .left : .center
+    }
+
+    /// The desktop's label key (`settings.botPanelHeadAlign.<id>`), in English.
+    public var label: String {
+        switch self {
+        case .center: "Centered"
+        case .left: "Left"
+        }
     }
 }
 

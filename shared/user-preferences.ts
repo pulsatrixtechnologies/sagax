@@ -33,6 +33,10 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.showSuggestions.v1",
   "sagax.showAllHistory.v1",
   "sagax.showPermissions.v1",
+  // Settings > Appearance > Sidebar: the bot panel's head (mascot, name and
+  // title, tabs), "center" | "left"; absent is center
+  // (src/lib/bot-panel-head-align.ts, D-20261203-018)
+  "sagax.botPanelHeadAlign.v1",
   "omb.retro98.on",
   "omb.retro98.unlocked",
   "omb.retro98.previousSkin",

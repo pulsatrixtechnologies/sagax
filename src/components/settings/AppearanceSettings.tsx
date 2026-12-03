@@ -45,6 +45,7 @@ import {
   type UsagePillShape,
 } from "@/lib/usage-pill-preferences";
 import { CONVERSATION_HEADERS, parseConversationHeader, setConversationHeader, useConversationHeader, type ConversationHeader } from "@/lib/conversation-header";
+import { BOT_PANEL_HEAD_ALIGNS, parseBotPanelHeadAlign, setBotPanelHeadAlign, useBotPanelHeadAlign, type BotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { parseSendKey, SEND_KEYS, sendKeyLabel, setSendKey, useSendKey } from "@/lib/send-key";
 import { setShowSidebarLogo, useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { personWorkThreads, usePersonWorkThreads } from "@/lib/person-work-threads";
@@ -164,6 +165,25 @@ function PrimaryBotStyleRow() {
           { value: "tile", label: t("sidebar.primaryStyle.tile") },
           { value: "row", label: t("sidebar.primaryStyle.row") },
         ]}
+      />
+    </CompactRow>
+  );
+}
+
+/** The bot panel's head (mascot, name and title, tabs): centred, the default,
+ * or on the left edge [D-20261203-018]. */
+function BotPanelHeadAlignRow() {
+  const align = useBotPanelHeadAlign();
+  return (
+    <CompactRow label={t("settings.botPanelHeadAlign.title")} rowId="botPanelHeadAlign">
+      <PillSelect<BotPanelHeadAlign>
+        value={align}
+        ariaLabel={t("settings.botPanelHeadAlign.chooseAria")}
+        onChange={(next) => setBotPanelHeadAlign(parseBotPanelHeadAlign(next))}
+        options={BOT_PANEL_HEAD_ALIGNS.map((option) => ({
+          value: option,
+          label: t(option === "left" ? "settings.botPanelHeadAlign.left" : "settings.botPanelHeadAlign.center"),
+        }))}
       />
     </CompactRow>
   );
@@ -714,6 +734,7 @@ export function AppearanceSettings() {
         <SidebarDensityRow />
         <PrimaryBotStyleRow />
         <SwitchLine label={t("settings.accountMenuAbove.title")} ariaLabel={t("settings.accountMenuAbove.show")} checked={menuAbove} onChange={(on) => accountMenuAbove.set(on ? "on" : "off")} rowId="accountMenuAbove" />
+        <BotPanelHeadAlignRow />
         <SwitchLine label={t("settings.showSuggestions.title")} ariaLabel={t("settings.showSuggestions.show")} checked={suggestions} onChange={setShowSuggestions} rowId="showSuggestions" />
         <SwitchLine label={t("settings.allHistory.title")} ariaLabel={t("settings.allHistory.show")} checked={allHistory} onChange={setShowAllHistory} rowId="allHistory" />
         <SwitchLine label={t("settings.sidebarBotThreads.title")} ariaLabel={t("settings.sidebarBotThreads.show")} checked={botThreads} onChange={(on) => sidebarBotThreads.set(on ? "on" : "off")} rowId="sidebarBotThreads" />

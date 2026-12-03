@@ -5,7 +5,9 @@
  * answered by a fetch stub. Not shipped in the app.
  * ?rows=states (#4202): a running routine, paused and active change
  * triggers, a paused webhook, beside a plain schedule.
- * ?skin=<id>&lang=<code>&width=<px>&long=1&rows=states */
+ * ?head=left: the head on the left edge (Settings > Appearance > Sidebar >
+ * Bot panel header); without it, the centred head a person gets by default.
+ * ?skin=<id>&lang=<code>&width=<px>&long=1&rows=states&head=left */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -13,6 +15,7 @@ import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { loadLocale } from "../lib/i18n";
 import { BotEditorStore, initialState, type Bot } from "../state/store";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
+import { parseBotPanelHeadAlign, setBotPanelHeadAlign } from "../lib/bot-panel-head-align";
 import type { Routine, RoutineRun } from "../../shared/routines";
 import "../styles.css";
 
@@ -26,6 +29,8 @@ await loadLocale(lang);
 const fr = lang === "fr";
 const long = params.get("long") === "1";
 const width = Number(params.get("width") ?? 1280);
+// each page states its own alignment: a capture run draws both in one browser
+setBotPanelHeadAlign(parseBotPanelHeadAlign(params.get("head")));
 
 const NOW = Date.now();
 const H = 3_600_000;

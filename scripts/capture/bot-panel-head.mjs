@@ -5,10 +5,13 @@
  * Upcoming rows whose last run went fine, failed or ended with problems,
  * then the same rows with each clock's tooltip drawn beside it (a browser
  * draws a title tooltip outside the page, so the capture draws its words).
- * Light and dark, French and English, 1280 and 390 px. It also prints the
- * head's measures (gaps from the top bar to the painted mascot, the mascot to
- * the name, the name to the tabs). Headless Chrome only: no window opens.
- * Usage: node scripts/capture/bot-panel-head.mjs [--out DIR] [--port N] [--prefix before|after]
+ * Light and dark, French and English, 1280, 700 and 480 px, the head centred
+ * (the default) and on the left edge (Settings > Appearance > Sidebar > Bot
+ * panel header). It also prints the head's measures (gaps from the top bar to
+ * the painted mascot, the mascot to the name, the name to the tabs, and how
+ * far the mascot, the name and the tabs sit from the panel's middle).
+ * Headless Chrome only: no window opens.
+ * Usage: node scripts/capture/bot-panel-head.mjs [--out DIR] [--port N] [--prefix before|after] [--head center|left]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chromium> to use an installed browser)
  */
 import { spawn } from "node:child_process";
@@ -23,6 +26,7 @@ const port = Number(arg("--port") ?? 5347);
 const prefix = arg("--prefix") ?? "after";
 const skins = [{ id: "daylight", label: "light" }, { id: "pulsatrix", label: "dark" }];
 const widths = [1280, 700, 480];
+const heads = arg("--head") ? [arg("--head")] : ["center", "left"];
 
 async function waitForServer(url, ms = 120_000) {
   const start = Date.now();
@@ -58,24 +62,29 @@ try {
   for (const { id, label } of skins) {
     for (const lang of ["fr", "en"]) {
       for (const width of widths) {
+       for (const head of heads) {
         for (const long of [false, true]) {
           await page.setViewportSize({ width, height: 900 });
-          await page.goto(`${base}?skin=${id}&lang=${lang}&width=${width}${long ? "&long=1" : ""}`, { waitUntil: "load" });
+          await page.goto(`${base}?skin=${id}&lang=${lang}&width=${width}&head=${head}${long ? "&long=1" : ""}`, { waitUntil: "load" });
           await page.waitForSelector("[data-panel-bot] [data-routine-row]");
           await page.evaluate(() => document.fonts.ready);
           await page.waitForTimeout(400);
           const panel = page.locator("[data-panel-bot]");
-          const name = `${prefix}-${label}-${lang}-${width}-${long ? "long" : "short"}.png`;
+          const name = `${prefix}-${head}-${label}-${lang}-${width}-${long ? "long" : "short"}.png`;
           await panel.screenshot({ path: join(outDir, name) });
           console.log(name);
-          if (!long && label === "light" && lang === "en" && width === 1280) {
+          if (!long && label === "light" && lang === "en") {
             const measures = await page.evaluate(() => {
+              const panelBox = document.querySelector("[data-panel-bot]")?.getBoundingClientRect();
+              const middle = panelBox && panelBox.left + panelBox.width / 2;
+              const offCentre = (rect) => rect && middle !== undefined ? Math.round(rect.left + rect.width / 2 - middle) : null;
               const top = document.querySelector("[data-panel-bot] .content-topbar")?.getBoundingClientRect();
               const shapes = [...document.querySelectorAll("[data-panel-bot] [data-avatar-edit] svg :is(path,circle,ellipse,rect,polygon)")]
                 .map((node) => node.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
               const painted = shapes.length ? { top: Math.min(...shapes.map((r) => r.top)), bottom: Math.max(...shapes.map((r) => r.bottom)), left: Math.min(...shapes.map((r) => r.left)), right: Math.max(...shapes.map((r) => r.right)) } : null;
               const box = document.querySelector("[data-panel-bot] [data-avatar-edit]")?.getBoundingClientRect();
               const nameLine = document.querySelector("[data-panel-bot] [data-bot-name-title]")?.getBoundingClientRect();
+              const nameText = document.querySelector("[data-panel-bot] #bot-settings-title")?.getBoundingClientRect();
               const tabs = document.querySelector("[data-panel-bot] [data-bot-panel-tabs] [role=tablist]")?.getBoundingClientRect();
               const row = document.querySelector("[data-panel-bot] [data-routine-row]")?.getBoundingClientRect();
               return {
@@ -88,12 +97,14 @@ try {
                 nameHeight: nameLine && Math.round(nameLine.height),
                 nameToTabs: nameLine && tabs && Math.round(tabs.top - nameLine.bottom),
                 rowHeight: row && Math.round(row.height),
+                // 0 when the part sits on the panel's middle, negative when it is left of it
+                offCentre: { mascot: offCentre(box), name: offCentre(nameText), tabs: offCentre(tabs) },
               };
             });
-            console.log("measures", JSON.stringify(measures));
+            console.log("measures", head, width, JSON.stringify(measures));
           }
-          if (!long) {
-            // the clock's tooltip, drawn where the browser would show it
+          if (!long && head === heads[0]) {
+            // the clock's tooltip, drawn where the browser would show it (the rows are the same under either head)
             const shown = await page.evaluate(() => {
               let count = 0;
               for (const clock of document.querySelectorAll("[data-panel-bot] [data-routine-clock][title]")) {
@@ -114,6 +125,7 @@ try {
             console.log(tipName, `tooltips ${shown}`);
           }
         }
+       }
       }
     }
   }

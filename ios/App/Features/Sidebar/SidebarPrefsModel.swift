@@ -403,6 +403,10 @@ final class SidebarPrefsModel: ObservableObject {
     var showSuggestions: Bool { prefs.showSuggestions }
     func setShowSuggestions(_ session: Session, _ on: Bool) { update(session) { $0.setShowSuggestions(on) } }
 
+    /// The bot panel's head, centred or on the leading edge (`sagax.botPanelHeadAlign.v1`).
+    var botPanelHeadAlign: BotPanelHeadAlign { prefs.botPanelHeadAlign }
+    func setBotPanelHeadAlign(_ session: Session, _ align: BotPanelHeadAlign) { update(session) { $0.setBotPanelHeadAlign(align) } }
+
     var readReceipts: Bool { prefs.readReceipts }
     func setReadReceipts(_ session: Session, _ on: Bool) { update(session) { $0.setReadReceipts(on) } }
 

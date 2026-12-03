@@ -844,7 +844,13 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   endpoint on several lines, a field name in capitals or a field line too long
   to read never pass an address unread. What it holds is bounded: an event with
   more data than the bound goes out unheld, and the stream ends if that event
-  then says `endpoint`. The answer to a request that asked for a stream is read
+  then says `endpoint`; a line that may still name a field and passes the bound
+  before it ends ends that stream. It runs in the process every person's turns
+  run in, so it reads each byte a bounded number of times however their server
+  cuts its stream (one byte per chunk included): a line's kind is told by its
+  first bytes, a held line is joined and decoded once, a part is answered in the
+  turn it came in, and after each share of work the stream waits for the event
+  loop's next turn. The answer to a request that asked for a stream is read
   as one whatever type it claims, and a compressed stream is refused (the
   request asks for none). This reader is the second lock; the first is the
   client's own same-origin rule above. No answer of a person's server can stop

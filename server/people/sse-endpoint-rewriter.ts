@@ -16,31 +16,117 @@
 // an event it could have to rewrite ends the stream with an error instead of
 // passing unread. What it holds is bounded: an event with more data than
 // `MAX_HELD` goes out unheld, and the stream ends if that event then turns out
-// to name an endpoint.
-import { Transform } from "node:stream";
+// to name an endpoint; a line that may still name a field and grows past
+// `MAX_HELD` before it ends ends the stream.
+//
+// It runs in the process every person's turns run in, and their server chooses
+// how its stream is cut (one byte per chunk, if it likes). So it reads each
+// byte a bounded number of times whatever the size of the parts: a line's kind
+// is told by its first bytes and never looked at again, a line it keeps is
+// joined once (at its end, or at the bound) and decoded once, and the next line
+// end is looked for from where the last search stopped. A part is answered in
+// the turn it came in unless an address is being checked, and after each share
+// of work (`SHARE`) the stream waits for the event loop's next turn, so no
+// stream holds the process for everyone else.
+import { Transform, type TransformCallback } from "node:stream";
 
 /** The most this holds of one event (and of one unfinished line) before it
  * lets the event through unheld, or gives up on the stream. */
 const MAX_HELD = 64 * 1024;
-const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
-/** A line that is one of the two fields this reads, whatever follows its name. */
-const FIELD = /^(event|data)[ \t]*(?::|$)/i;
-/** What may still become one of those two names. */
-const FIELD_START = /^(?:e(?:v(?:e(?:n(?:t[ \t]*)?)?)?)?|d(?:a(?:t(?:a[ \t]*)?)?)?)?$/i;
+/** The work one stream does before it lets the event loop take a turn: one
+ * unit per part, per line end and per KiB of a part. */
+const SHARE = 1024;
+/** How many parts are kept apart before they are joined into one. */
+const JOIN_AFTER = 256;
+const BOM = [0xef, 0xbb, 0xbf];
+const NO_BYTES = Buffer.alloc(0);
 /** A whole field line: its name, the words before its value, its value. The
  * value crosses every character a line may hold (U+2028 is no line end here). */
 const FIELD_LINE = /^((event|data)[ \t]*(?::[ \t]*)?)([\s\S]*)$/i;
 
-type Kind = "event" | "data" | "none" | "unknown";
+type Field = "event" | "data";
+type Kind = Field | "none";
+
+/** Bytes kept in the order they came, joined once when they leave. Small parts
+ * are joined as they pile up, so no byte is copied more than twice and a part
+ * of one byte costs no more to keep than a large one. */
+class Kept {
+  private parts: Buffer[] = [];
+  private loose = 0;
+  bytes = 0;
+
+  add(part: Buffer): void {
+    if (!part.length) return;
+    this.parts.push(part);
+    this.bytes += part.length;
+    this.loose += 1;
+    if (this.loose < JOIN_AFTER) return;
+    this.parts.push(Buffer.concat(this.parts.splice(this.parts.length - this.loose)));
+    this.loose = 0;
+  }
+
+  /** Everything kept, as one part; nothing is kept after. */
+  take(): Buffer {
+    const all = this.parts.length === 1 ? this.parts[0] : Buffer.concat(this.parts, this.bytes);
+    this.parts = [];
+    this.loose = 0;
+    this.bytes = 0;
+    return all;
+  }
+}
+
+/** The next line end of `chunk` from a place: each of CR and LF is looked for
+ * again only once the reading has passed the last one found, so a part is
+ * searched once however many lines it holds. */
+function lineEnds(chunk: Buffer): (from: number) => number {
+  let cr = -2;
+  let lf = -2;
+  return (from) => {
+    if (cr !== -1 && cr < from) cr = chunk.indexOf(0x0d, from);
+    if (lf !== -1 && lf < from) lf = chunk.indexOf(0x0a, from);
+    if (cr < 0) return lf;
+    return lf < 0 ? cr : Math.min(cr, lf);
+  };
+}
+
+/** `value` without the spaces and tabs around it, read once from each end (a
+ * pattern that does this tries a long run of spaces again from each space). */
+function blankTrimmed(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && (value[start] === " " || value[start] === "\t")) start += 1;
+  while (end > start && (value[end - 1] === " " || value[end - 1] === "\t")) end -= 1;
+  return value.slice(start, end);
+}
+
+/** What follows a field's name on its line, as a client reads it. */
+function fieldOf(raw: Buffer, atStart: boolean): { prefix: string; value: string } {
+  const all = raw.toString("utf8");
+  // a byte order mark is no part of the first line: a client skips it
+  const read = atStart && all.startsWith("\uFEFF") ? all.slice(1) : all;
+  const value = FIELD_LINE.exec(read)?.[3] ?? "";
+  // the words before the value go out as they arrived, byte order mark included
+  return { prefix: all.slice(0, all.length - value.length), value };
+}
+
+const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
 /** `rewrite` is given the address an `endpoint` event names and answers the
  * words to say instead, or null to keep them. It throws to refuse the address:
  * the stream then fails, and the event is never passed on. */
 export function sseEndpointRewriter(rewrite: (data: string) => Promise<string | null>): Transform {
   /** the unfinished line, kept while it may still be a field this reads */
-  let partial: Buffer = Buffer.alloc(0);
-  /** the unfinished line has proved it is no field: its bytes are not kept */
+  const partial = new Kept();
+  /** the unfinished line has proved it is no field (or is data too long to
+   * keep): its bytes go out as they arrive */
   let passing = false;
+  /** what the first bytes of the unfinished line spelled: a byte order mark,
+   * the letters of a field's name, and the kind once its colon (or a byte no
+   * field holds) told it */
+  let bomRead = 0;
+  let name: Field | null = null;
+  let spelled = 0;
+  let kind: Kind | null = null;
   /** nothing of the stream has been read yet: a byte order mark may come first */
   let atStart = true;
   /** the last line ended on a `\r` that closed its part: a `\n` first in the
@@ -48,114 +134,158 @@ export function sseEndpointRewriter(rewrite: (data: string) => Promise<string | 
   let afterCr = false;
   /** the event being read: whether any of its `event:` lines says `endpoint` */
   let endpoint = false;
-  /** its `data:` lines so far, and the one an endpoint names (its place in `held`) */
+  /** its `data:` lines so far */
   let dataLines = 0;
-  let named: { at: number; prefix: string; value: string } | null = null;
-  /** its lines since the first `data:` one, kept until the event ends */
-  let held: Buffer[] = [];
-  let heldBytes = 0;
+  /** its first `data:` line (the one an endpoint names, first of what is held)
+   * and whether it was the stream's first line, then the rest of what is held */
+  let first: Buffer | null = null;
+  let firstAtStart = false;
+  const held = new Kept();
   let holding = false;
   /** its data went out unheld (too long to keep): it may no longer be an endpoint */
   let released = false;
   let out: Buffer[] = [];
+  /** the work done since the event loop last had a turn */
+  let work = 0;
 
   const emit = (bytes: Buffer): void => {
     if (!bytes.length) return;
-    if (!holding) { out.push(bytes); return; }
-    held.push(bytes);
-    heldBytes += bytes.length;
+    if (holding) held.add(bytes);
+    else out.push(bytes);
+  };
+  const heldBytes = (): number => (first?.length ?? 0) + held.bytes;
+  /** What was held of the event goes out. */
+  const letGo = (): void => {
+    if (first) out.push(first);
+    first = null;
+    if (held.bytes) out.push(held.take());
   };
   /** Stop holding an event with more data than this keeps. */
   const release = (): void => {
     if (endpoint) throw new Error("your MCP server named its endpoint in an event too long to read");
-    out.push(...held);
-    held = [];
-    heldBytes = 0;
+    letGo();
     holding = false;
     released = true;
-    named = null;
   };
-  const text = (raw: Buffer): string => {
-    const value = raw.toString("utf8");
-    // a byte order mark is no part of the first line: a client skips it
-    return atStart && value.startsWith("﻿") ? value.slice(1) : value;
+  const bound = (): void => {
+    if (holding && heldBytes() > MAX_HELD) release();
   };
-  const kindOf = (raw: Buffer, whole: boolean): Kind => {
-    if (!whole && atStart && raw.length < BOM.length && BOM.subarray(0, raw.length).equals(raw)) return "unknown";
-    const value = text(raw);
-    const field = FIELD.exec(value);
-    if (field) return field[1].toLowerCase() as Kind;
-    return !whole && FIELD_START.test(value) ? "unknown" : "none";
+  /** Reads the first bytes of the unfinished line until they tell its kind: a
+   * byte is looked at once, and none after the kind is told. A field's name is
+   * read in any case; the spaces or tabs after it, and its colon, tell it. */
+  const look = (bytes: Buffer): void => {
+    for (let index = 0; index < bytes.length && kind === null; index += 1) {
+      const byte = bytes[index];
+      if (name === null) {
+        if (bomRead > 0 && bomRead < BOM.length) {
+          if (byte === BOM[bomRead]) bomRead += 1;
+          else kind = "none";
+        } else if (bomRead === 0 && atStart && byte === BOM[0]) {
+          bomRead = 1;
+        } else {
+          // an ASCII letter in either case (the two names hold letters only)
+          const letter = byte | 0x20;
+          name = letter === 0x65 ? "event" : letter === 0x64 ? "data" : null;
+          if (name === null) kind = "none";
+          else spelled = 1;
+        }
+      } else if (spelled < name.length) {
+        if ((byte | 0x20) === name.charCodeAt(spelled)) spelled += 1;
+        else kind = "none";
+      } else if (byte === 0x3a) {
+        kind = name;
+      } else if (byte !== 0x20 && byte !== 0x09) {
+        kind = "none";
+      }
+    }
+  };
+  /** The field the unfinished line names, or still names if it ends here. */
+  const naming = (): Kind | null => kind ?? (name !== null && spelled === name.length ? name : null);
+  const nextLine = (): void => {
+    bomRead = 0;
+    name = null;
+    spelled = 0;
+    kind = null;
   };
   const sayEndpoint = (): void => {
     endpoint = true;
     if (released) throw new Error("your MCP server named its endpoint in an event too long to read");
   };
   /** One whole line of the stream, with the bytes that ended it. */
-  const line = (raw: Buffer, ending: Buffer): void => {
-    const kind = kindOf(raw, true);
-    const field = kind === "none" ? null : FIELD_LINE.exec(text(raw));
-    atStart = false;
-    if (kind === "event" && (field?.[3] ?? "").trim().toLowerCase() === "endpoint") sayEndpoint();
-    if (kind === "data") {
+  const line = (raw: Buffer, lineKind: Kind, ending: Buffer): void => {
+    if (lineKind === "event" && fieldOf(raw, atStart).value.trim().toLowerCase() === "endpoint") sayEndpoint();
+    if (lineKind === "data") {
       dataLines += 1;
-      if (!released) {
+      if (!released && dataLines === 1) {
+        // the event is held from here; its first data line is read only if
+        // the event turns out to name an endpoint
         holding = true;
-        // the words before the value go out as they arrived, byte order mark included
-        const value = field?.[3] ?? "";
-        const all = raw.toString("utf8");
-        if (dataLines === 1) named = { at: held.length, prefix: all.slice(0, all.length - value.length), value: value.replace(/^[ \t]+|[ \t]+$/g, "") };
+        first = raw;
+        firstAtStart = atStart;
+        atStart = false;
+        emit(ending);
+        bound();
+        return;
       }
     }
+    atStart = false;
     emit(raw);
     emit(ending);
-    if (holding && heldBytes > MAX_HELD) release();
+    bound();
   };
   /** The empty line that ends an event, or the end of the stream: the event is
-   * judged whole, and what was held of it goes out. */
-  const endEvent = async (): Promise<void> => {
+   * judged whole, and what was held of it goes out. Waits only to check the
+   * address an endpoint names. */
+  const endEvent = (): Promise<void> | undefined => {
     if (endpoint && dataLines > 1) throw new Error("your MCP server named its endpoint on more than one line");
-    if (endpoint && named) {
-      const said = await rewrite(named.value);
-      if (said !== null) {
-        heldBytes -= held[named.at].length;
-        // a `data` line with no colon names an empty value: the colon is written
-        const prefix = named.prefix.includes(":") ? named.prefix : `${named.prefix.replace(/[ \t]+$/, "")}: `;
-        held[named.at] = Buffer.from(`${prefix}${said}`, "utf8");
-      }
+    const named = endpoint ? first : null;
+    if (named === null) {
+      closeEvent();
+      return undefined;
     }
-    out.push(...held);
-    held = [];
-    heldBytes = 0;
+    const { prefix, value } = fieldOf(named, firstAtStart);
+    return Promise.resolve(rewrite(blankTrimmed(value))).then((said) => {
+      if (said !== null) {
+        // a `data` line with no colon names an empty value: the colon is written
+        const head = prefix.includes(":") ? prefix : `${blankTrimmed(prefix)}: `;
+        first = Buffer.from(`${head}${said}`, "utf8");
+      }
+      closeEvent();
+    });
+  };
+  const closeEvent = (): void => {
+    letGo();
     holding = false;
     released = false;
     endpoint = false;
     dataLines = 0;
-    named = null;
   };
   /** The bytes of a line that has not ended yet. */
   const unfinished = (bytes: Buffer): void => {
     if (!bytes.length) return;
-    if (passing) { emit(bytes); if (holding && heldBytes > MAX_HELD) release(); return; }
-    partial = partial.length ? Buffer.concat([partial, bytes]) : bytes;
-    const kind = kindOf(partial, false);
+    if (passing) {
+      emit(bytes);
+      bound();
+      return;
+    }
+    if (kind === null) look(bytes);
     if (kind === "none") {
       // it names no field of its own: it goes out as it arrives and is never
       // looked at again
       atStart = false;
       passing = true;
-      const rest = partial;
-      partial = Buffer.alloc(0);
-      emit(rest);
-      if (holding && heldBytes > MAX_HELD) release();
+      if (partial.bytes) emit(partial.take());
+      emit(bytes);
+      bound();
       return;
     }
-    if (kind !== "data") {
+    partial.add(bytes);
+    if (naming() !== "data") {
       // a line that long that may still name a field is one this cannot read
-      if (partial.length > MAX_HELD) throw new Error("your MCP server sent a line of its stream too long to read");
+      if (partial.bytes > MAX_HELD) throw new Error("your MCP server sent a line of its stream too long to read");
       return;
     }
-    if (partial.length + heldBytes <= MAX_HELD) return;
+    if (partial.bytes + heldBytes() <= MAX_HELD) return;
     // A `data:` line too long to keep goes out unheld, with what was held
     // before it, unless its event already says `endpoint`.
     if (endpoint) throw new Error("your MCP server named its endpoint in an event too long to read");
@@ -163,69 +293,98 @@ export function sseEndpointRewriter(rewrite: (data: string) => Promise<string | 
     dataLines += 1;
     release();
     passing = true;
-    const rest = partial;
-    partial = Buffer.alloc(0);
-    emit(rest);
+    emit(partial.take());
   };
-  const endLine = async (ending: Buffer): Promise<void> => {
+  const endLine = (ending: Buffer): Promise<void> | undefined => {
+    const lineKind = naming() ?? "none";
+    nextLine();
     if (passing) {
       passing = false;
       emit(ending);
+      return undefined;
+    }
+    if (partial.bytes) {
+      line(partial.take(), lineKind, ending);
+      return undefined;
+    }
+    // only an empty line ends an event: one holding a space or a tab does not
+    const waiting = endEvent();
+    if (!waiting) {
+      out.push(ending);
+      return undefined;
+    }
+    return waiting.then(() => { out.push(ending); });
+  };
+  /** The event loop's next turn, once this stream has done its share. */
+  const nextTurn = (): Promise<void> => new Promise((resolve) => {
+    work = 0;
+    setImmediate(resolve);
+  });
+  /** `chunk` from `from` on: read at once to its end, unless an address is
+   * being checked or this stream has done its share, and then after. */
+  const read = (chunk: Buffer, from: number, ends: (from: number) => number): Promise<void> | undefined => {
+    for (let start = from; ;) {
+      const end = ends(start);
+      if (end < 0) {
+        unfinished(chunk.subarray(start));
+        return undefined;
+      }
+      unfinished(chunk.subarray(start, end));
+      const crlf = chunk[end] === 0x0d && chunk[end + 1] === 0x0a;
+      afterCr = chunk[end] === 0x0d && end === chunk.length - 1;
+      const next = end + (crlf ? 2 : 1);
+      const waiting = endLine(chunk.subarray(end, next));
+      work += 1;
+      if (waiting) return waiting.then(() => read(chunk, next, ends));
+      if (work >= SHARE) return nextTurn().then(() => read(chunk, next, ends));
+      start = next;
+    }
+  };
+  const taken = (): Buffer | undefined => {
+    const bytes = out.length === 0 ? undefined : out.length === 1 ? out[0] : Buffer.concat(out);
+    out = [];
+    return bytes;
+  };
+  const answer = (step: () => Promise<void> | undefined, callback: TransformCallback): void => {
+    let waiting: Promise<void> | undefined;
+    try {
+      waiting = step();
+    } catch (error) {
+      callback(asError(error));
       return;
     }
-    const raw = partial;
-    partial = Buffer.alloc(0);
-    if (raw.length) { line(raw, ending); return; }
-    // only an empty line ends an event: one holding a space or a tab does not
-    await endEvent();
-    out.push(ending);
+    if (!waiting) callback(null, taken());
+    else waiting.then(() => callback(null, taken()), (error: unknown) => callback(asError(error)));
   };
-  const read = async (chunk: Buffer): Promise<Buffer | undefined> => {
-    out = [];
-    let start = 0;
-    if (afterCr && chunk.length) {
-      afterCr = false;
-      if (chunk[0] === 0x0a) {
-        emit(chunk.subarray(0, 1));
-        start = 1;
-      }
-    }
-    for (let index = start; index < chunk.length; index += 1) {
-      const byte = chunk[index];
-      if (byte !== 0x0a && byte !== 0x0d) continue;
-      unfinished(chunk.subarray(start, index));
-      const crlf = byte === 0x0d && chunk[index + 1] === 0x0a;
-      afterCr = byte === 0x0d && index === chunk.length - 1;
-      const end = index + (crlf ? 2 : 1);
-      await endLine(chunk.subarray(index, end));
-      start = end;
-      index = end - 1;
-    }
-    unfinished(chunk.subarray(start));
-    return out.length ? Buffer.concat(out) : undefined;
-  };
-  const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       // one part at a time: the next is not read before this one is written
-      read(chunk).then((bytes) => callback(null, bytes), (error: unknown) => callback(asError(error)));
+      answer(() => {
+        let start = 0;
+        if (afterCr && chunk.length) {
+          afterCr = false;
+          if (chunk[0] === 0x0a) {
+            emit(chunk.subarray(0, 1));
+            start = 1;
+          }
+        }
+        work += 1 + (chunk.length >> 10);
+        const waiting = read(chunk, start, lineEnds(chunk));
+        if (waiting || work < SHARE) return waiting;
+        return nextTurn();
+      }, callback);
     },
     flush(callback) {
       // The stream ended in the middle of a line or of an event. A strict
       // client drops that event; one that does not must still never read an
       // address this did not.
-      out = [];
-      const last = async (): Promise<Buffer | undefined> => {
+      answer(() => {
+        const lineKind = naming() ?? "none";
+        nextLine();
         if (passing) passing = false;
-        else if (partial.length) {
-          const raw = partial;
-          partial = Buffer.alloc(0);
-          line(raw, Buffer.alloc(0));
-        }
-        await endEvent();
-        return out.length ? Buffer.concat(out) : undefined;
-      };
-      last().then((bytes) => callback(null, bytes), (error: unknown) => callback(asError(error)));
+        else if (partial.bytes) line(partial.take(), lineKind, NO_BYTES);
+        return endEvent();
+      }, callback);
     },
   });
 }

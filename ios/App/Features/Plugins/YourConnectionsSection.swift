@@ -161,22 +161,8 @@ struct YourConnectionsSection: View {
 
     // MARK: Servers
 
-    private func stateLabel(_ server: MyConnections.Server) -> String {
-        switch server.authState {
-        case "connected": AppStrings.localized("connected")
-        case "ready": AppStrings.localized("ready")
-        case "needs_sign_in": AppStrings.localized("sign-in needed")
-        case "needs_github": AppStrings.localized("connect GitHub first")
-        case "needs_token": AppStrings.localized("token needed")
-        case "expired": AppStrings.localized("sign-in expired")
-        case "no_environment": AppStrings.localized("no server environment on this server")
-        default: AppStrings.localized("error")
-        }
-    }
-
     private func row(_ server: MyConnections.Server) -> some View {
         let busy = model.busy != nil
-        let place = server.isRemote ? (server.domain ?? "") : String(format: AppStrings.localized("%@ in your server environment"), server.command ?? "")
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -184,7 +170,9 @@ struct YourConnectionsSection: View {
                         .font(.system(.body, design: .monospaced))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
-                    Text(verbatim: "\(place) · \(stateLabel(server))")
+                    // where it lives, the path a tailnet server takes, then
+                    // one state: why the turns leave it out, or its sign-in state
+                    Text(verbatim: server.rowLine(AppStrings.localized))
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(2)

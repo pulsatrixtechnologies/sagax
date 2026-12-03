@@ -323,26 +323,14 @@ private struct MyConnectionsServersCard: View {
         }
     }
 
-    private func stateLabel(_ server: MyConnections.Server) -> String {
-        switch server.authState {
-        case "connected": AppStrings.localized("connected")
-        case "ready": AppStrings.localized("ready")
-        case "needs_sign_in": AppStrings.localized("sign-in needed")
-        case "needs_github": AppStrings.localized("connect GitHub first")
-        case "needs_token": AppStrings.localized("token needed")
-        case "expired": AppStrings.localized("sign-in expired")
-        case "no_environment": AppStrings.localized("no server environment on this server")
-        default: AppStrings.localized("error")
-        }
-    }
-
     private func row(_ server: MyConnections.Server) -> some View {
         let busy = model.busy != nil
-        let place = server.isRemote ? (server.domain ?? "") : String(format: AppStrings.localized("%@ in your server environment"), server.command ?? "")
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: server.name).font(Theme.mono(12.5)).foregroundStyle(theme.ink).lineLimit(1)
-                Text(verbatim: "\(place) · \(stateLabel(server))").font(theme.font(11.5)).foregroundStyle(theme.inkSecondary).lineLimit(1)
+                // where it lives, the path a tailnet server takes, then one
+                // state: why the turns leave it out, or its sign-in state
+                Text(verbatim: server.rowLine(AppStrings.localized)).font(theme.font(11.5)).foregroundStyle(theme.inkSecondary).lineLimit(2)
                 if let error = server.authError {
                     Text(verbatim: error).font(theme.font(11.5)).foregroundStyle(theme.danger)
                 }

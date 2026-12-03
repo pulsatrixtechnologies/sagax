@@ -23,6 +23,34 @@ final class MyConnectionsTests: XCTestCase {
         XCTAssertFalse(data.servers[1].enabled)
     }
 
+    /// A tailnet server names its path once on its row, and a server the mount
+    /// leaves out of the turns says why in place of "ready", the way the
+    /// desktop's row says it (`PersonalServers.tsx`).
+    func testRowNamesTheTailnetPathAndWhyATurnLeavesItOut() throws {
+        let json = #"""
+        {"github":{"state":"none"},
+         "servers":[{"name":"lab","kind":"remote","type":"http","url":"http://workstation.example.ts.net:9001/mcp","domain":"workstation.example.ts.net","tailnet":true,"pathState":"route_not_ready","auth":"none","enabled":true,"addedAt":1,"authState":"ready"},
+                    {"name":"box","kind":"remote","type":"http","url":"http://workstation.example.ts.net:9002/mcp","domain":"workstation.example.ts.net","tailnet":true,"pathState":"tailnet_off","auth":"none","enabled":true,"addedAt":1,"authState":"ready"},
+                    {"name":"wiki","kind":"remote","type":"http","url":"http://workstation.example.ts.net:9003/mcp","domain":"workstation.example.ts.net","tailnet":true,"auth":"none","enabled":true,"addedAt":1,"authState":"ready"},
+                    {"name":"notes","kind":"remote","type":"http","url":"https://mcp.example.com/mcp","domain":"mcp.example.com","auth":"oauth","enabled":true,"addedAt":1,"authState":"needs_sign_in"},
+                    {"name":"gh","kind":"stdio","command":"npx","args":[],"envKeys":[],"runsIn":"environment","enabled":true,"addedAt":1,"authState":"ready"}],
+         "sandbox":true}
+        """#
+        let servers = try JSONDecoder().decode(MyConnections.self, from: Data(json.utf8)).servers
+        XCTAssertTrue(servers[0].tailnet)
+        XCTAssertEqual(servers[0].pathState, "route_not_ready")
+        XCTAssertFalse(servers[3].tailnet)
+        XCTAssertNil(servers[3].pathState)
+        let words: (String) -> String = { $0 }
+        XCTAssertEqual(servers[0].rowLine(words), "workstation.example.ts.net · on your Tailscale network · \(MyConnections.Server.pathStateWords["route_not_ready"]!)")
+        XCTAssertEqual(servers[1].rowLine(words), "workstation.example.ts.net · on your Tailscale network · \(MyConnections.Server.pathStateWords["tailnet_off"]!)")
+        // nothing blocks it: the path once, then its sign-in state
+        XCTAssertEqual(servers[2].rowLine(words), "workstation.example.ts.net · on your Tailscale network · ready")
+        // an address off any tailnet never names one
+        XCTAssertEqual(servers[3].rowLine(words), "mcp.example.com · sign-in needed")
+        XCTAssertEqual(servers[4].rowLine(words), "npx in your server environment · ready")
+    }
+
     func testNamesArgsAndEnv() {
         XCTAssertEqual(MyConnectionsRules.suggestName("https://mcp.linear.app/mcp"), "linear")
         XCTAssertEqual(MyConnectionsRules.suggestName("npx @modelcontextprotocol/server-github"), "server-github")

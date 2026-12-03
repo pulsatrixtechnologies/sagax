@@ -40,6 +40,15 @@ public struct MyConnections: Decodable, Equatable, Sendable {
         public var authState: String
         public var authError: String?
         public var authPending: Bool?
+        /// The address is on a Tailscale network: the person's bots reach it
+        /// through their own node and nobody else's (the server answers this,
+        /// per person). The row names that path once.
+        public var tailnet: Bool
+        /// Why the mount leaves this address out of the turns right now, the
+        /// server's own address check (`private_address`, `tailnet_off`,
+        /// `route_not_ready`, the reasons of `shared/capabilities.ts`). Nil:
+        /// nothing blocks it, and the row says its sign-in state.
+        public var pathState: String?
         public var id: String { name }
 
         public init(from decoder: Decoder) throws {
@@ -53,14 +62,54 @@ public struct MyConnections: Decodable, Equatable, Sendable {
             authState = try c.decodeIfPresent(String.self, forKey: .authState) ?? "error"
             authError = try c.decodeIfPresent(String.self, forKey: .authError)
             authPending = try c.decodeIfPresent(Bool.self, forKey: .authPending)
+            tailnet = try c.decodeIfPresent(Bool.self, forKey: .tailnet) ?? false
+            pathState = try c.decodeIfPresent(String.self, forKey: .pathState)
         }
 
-        private enum CodingKeys: String, CodingKey { case name, kind, domain, command, auth, enabled, authState, authError, authPending }
+        private enum CodingKeys: String, CodingKey { case name, kind, domain, command, auth, enabled, authState, authError, authPending, tailnet, pathState }
 
         public var isRemote: Bool { kind == "remote" }
         /// An OAuth server that is not signed in offers Sign in; a signed-in one Sign out.
         public var offersSignIn: Bool { isRemote && auth == "oauth" && authState != "connected" }
         public var offersSignOut: Bool { isRemote && auth == "oauth" && authState == "connected" }
+
+        /// The words of a path state, as the string catalog's keys: the
+        /// desktop's own sentences (`capabilities.reason.*`,
+        /// `src/lib/capabilities.ts`), one per reason.
+        public static let pathStateWords: [String: String] = [
+            "private_address": "Its address is private: this server cannot reach it.",
+            "tailnet_off": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.",
+            "route_not_ready": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns.",
+        ]
+
+        /// The words of a sign-in state, as the string catalog's keys.
+        public static let authStateWords: [String: String] = [
+            "connected": "connected",
+            "ready": "ready",
+            "needs_sign_in": "sign-in needed",
+            "needs_github": "connect GitHub first",
+            "needs_token": "token needed",
+            "expired": "sign-in expired",
+            "no_environment": "no server environment on this server",
+        ]
+
+        /// The second line of this server's row on the iPhone and in the
+        /// desktop window, as `src/components/plugins/PersonalServers.tsx` says
+        /// it: where it lives, the path a tailnet server takes (named once),
+        /// then one state. A server the mount leaves out of the turns says why
+        /// (`pathState`) in place of "connected" or "ready", so the row and the
+        /// turn never disagree. Every word goes through `localized` (the app's
+        /// catalog).
+        public func rowLine(_ localized: (String) -> String) -> String {
+            var parts = [isRemote ? (domain ?? "") : String(format: localized("%@ in your server environment"), command ?? "")]
+            if isRemote && tailnet { parts.append(localized("on your Tailscale network")) }
+            if isRemote, let reason = pathState, let words = Self.pathStateWords[reason] {
+                parts.append(localized(words))
+            } else {
+                parts.append(localized(Self.authStateWords[authState] ?? "error"))
+            }
+            return parts.joined(separator: " · ")
+        }
     }
 
     public var github: GitHub

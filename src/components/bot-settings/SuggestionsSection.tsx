@@ -140,7 +140,7 @@ function SuggestionRowBody({ row, panel }: { row: SuggestionRow; panel: boolean 
   const body = <>
     <Icon size={panel ? 16 : 15} className="shrink-0 text-ink-secondary" />
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className={cn("truncate leading-5 text-ink", panel ? "text-[14px] font-normal" : "text-[13px] font-semibold")} title={row.title}>{row.title}</span>
+      <span className={cn("truncate text-ink", panel ? "text-[14px]/5 font-normal" : "text-[13px]/5 font-semibold")} title={row.title}>{row.title}</span>
       {row.subtitle && <span className="line-clamp-2 text-[12px] leading-4 text-ink-secondary">{row.subtitle}</span>}
     </span>
     <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-tertiary" />

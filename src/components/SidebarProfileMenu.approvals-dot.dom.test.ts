@@ -7,9 +7,14 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAchievementsForTests } from "@/lib/achievements";
+import { setOrgApprovalsCount } from "@/lib/org-approvals";
 import type { AppState } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState>, dispatch: vi.fn() }));
+const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState>, dispatch: vi.fn(), orgAdmin: false }));
+vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
+  usePerspicaxOrg: () => fixture.orgAdmin ? { viewerRole: "admin", org: { name: "Nimbus" } } : null,
+}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -41,6 +46,8 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   resetAchievementsForTests();
+  fixture.orgAdmin = false;
+  setOrgApprovalsCount(0);
 });
 
 const render = (props: Parameters<typeof SidebarProfileMenu>[0] = {}) => {
@@ -132,4 +139,12 @@ describe("sidebar trophy", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showAchievements" });
     expect(accountButton().getAttribute("aria-expanded")).toBe("false");
   });
+});
+
+it.each([true, false])("keeps an 18px line in the admin approvals count with avatarOnly=%s", (avatarOnly) => {
+  fixture.orgAdmin = true;
+  setOrgApprovalsCount(3);
+  render({ avatarOnly });
+  const badge = container.querySelector("[data-admin-approvals]");
+  expect(badge?.classList.contains(avatarOnly ? "text-[11px]/[18px]" : "text-[13px]/[18px]")).toBe(true);
 });

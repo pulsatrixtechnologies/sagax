@@ -129,7 +129,7 @@ export function EndpointKeyEditor({ endpoint, hasKey, onChange }: { endpoint: En
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(); } if (event.key === "Escape") close(); }}
           placeholder={t("localModels.key.placeholder")} aria-label={t("localModels.key.placeholder")}
-          className={cn(FIELD, "flex-1 font-mono text-[12px]")} />
+          className={cn(FIELD, "flex-1 font-mono text-[12px]/[18px]")} />
         <button type="button" aria-label={reveal ? t("localModels.key.hide") : t("localModels.key.show")}
           title={reveal ? t("localModels.key.hide") : t("localModels.key.show")}
           className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control" onClick={() => setReveal((value) => !value)}>
@@ -261,7 +261,7 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
             <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); add(); }}>
               <input value={draft} onChange={(event) => { setDraft(event.target.value); setInvalid(false); }}
                 placeholder={t("localModels.placeholder")} aria-label={t("localModels.endpoints")}
-                className={cn(FIELD, "flex-1 font-mono text-[12px]")} />
+                className={cn(FIELD, "flex-1 font-mono text-[12px]/[18px]")} />
               <button type="submit" disabled={!loaded} className={cn(PILL, "shrink-0")}>{t("localModels.add")}</button>
             </form>
             {invalid && <p role="alert" className="text-[12px] text-danger">{t("localModels.invalid")}</p>}

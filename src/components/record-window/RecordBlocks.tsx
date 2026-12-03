@@ -265,7 +265,7 @@ export function RecordAvatar({ name, size = "sm", square = false }: { name: stri
   const words = name.trim().split(/\s+/).filter(Boolean);
   const initials = (words.length > 1 ? `${Array.from(words[0]!)[0]}${Array.from(words.at(-1)!)[0]}` : Array.from(words[0] ?? "?").slice(0, 2).join("")).toLocaleUpperCase();
   return (
-    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center bg-popover-hover font-medium leading-none text-popover-ink", size === "lg" ? "size-10 text-[14px]" : "size-7 text-[11px]", square ? "rounded-lg" : "rounded-full")} data-record-avatar="">
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center bg-popover-hover font-medium text-popover-ink", size === "lg" ? "size-10 text-[14px]/[1]" : "size-7 text-[11px]/[1]", square ? "rounded-lg" : "rounded-full")} data-record-avatar="">
       {initials || "?"}
     </span>
   );

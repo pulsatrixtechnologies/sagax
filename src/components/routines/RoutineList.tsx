@@ -225,7 +225,7 @@ export function RoutineList({ routines, viewerPrincipalId, runs, bots, loading, 
                     <span data-routine-title className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-ink">{title}</span>
                     <span data-routine-state className={`shrink-0 rounded-md ${UPCOMING_TONES[state.tone]} px-1.5 text-[11px] leading-[16px]`}>{state.label}</span>
                   </span>
-                ) : <span data-routine-title className={cn("block truncate leading-[18px] text-ink", leadingClock ? "text-[14px]" : "text-[13px]")}>{title}</span>}
+                ) : <span data-routine-title className={cn("block truncate text-ink", leadingClock ? "text-[14px]/[18px]" : "text-[13px]/[18px]")}>{title}</span>}
                 {upcoming ? (
                   <span data-routine-when={when} title={[botName ? `${botName} · ${when}` : when, watchWords, fullWhen !== when ? fullWhen : null].filter(Boolean).join("\n")} className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
                     {bot && <BotAvatar bot={bot} size={16} animated={false} />}

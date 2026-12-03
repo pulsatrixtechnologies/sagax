@@ -122,6 +122,11 @@ describe("ToolSelectionCard on the profile page (plain surface)", () => {
     await click('[data-tool-group="mcp:mail"] button[aria-expanded]');
     expect($('[data-tool-row="mcp:mail:send"]')?.textContent).toContain("Blocked");
     expect(host.textContent).toContain("Advanced");
+    const textareas = [...host.querySelectorAll("[data-tool-advanced] textarea")];
+    expect(textareas).toHaveLength(2);
+    for (const textarea of textareas) {
+      expect(textarea.classList.contains("text-[12px]/[18px]")).toBe(true);
+    }
     // Save appears once there is a change, as a plain pill.
     await click('[data-tool-group="mcp:github"] [role="switch"]');
     const save = [...host.querySelectorAll("button")].find((button) => button.textContent === "Save tool selection");

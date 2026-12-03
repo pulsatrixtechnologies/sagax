@@ -738,7 +738,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
           data-mascot-picker-tabs=""
           className="min-w-0 flex-1 flex-nowrap"
           tabAttributes={(id) => ({ "data-mascot-picker-tab": id })}
-          tabClassName={() => "px-1.5 py-1 text-[13px]"}
+          tabClassName={() => "px-1.5"}
           label={(id) => t(PICKER_TAB_LABEL[id])}
         />
         {controls.gear && showGrid && (

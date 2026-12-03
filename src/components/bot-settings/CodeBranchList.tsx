@@ -801,7 +801,7 @@ export function CommitDialog({ botId, branch, info, onClose, onCommitted }: {
       >
         <label className="flex flex-col gap-1.5">
           <span className="text-[12px] leading-4 text-ink-secondary">{t("botPanel.branch.commit.message")}</span>
-          <textarea ref={area} data-branch-commit-message="" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} className={cn(FIELD, "resize-y font-mono text-[12.5px]")} />
+          <textarea ref={area} data-branch-commit-message="" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} className={cn(FIELD, "resize-y font-mono text-[12.5px]/[18px]")} />
         </label>
         <fieldset className="flex min-h-0 flex-col gap-1.5">
           <legend className="mb-1.5 text-[12px] leading-4 text-ink-secondary">{t("botPanel.branch.commit.files", { count: chosen.size })}</legend>

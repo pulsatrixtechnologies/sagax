@@ -24,7 +24,7 @@ export function orgHostToolsText(instance: Pick<InstanceInfo, "displayName" | "d
 
 export function OrgHostToolsNote({ instance, className }: { instance: Pick<InstanceInfo, "displayName" | "driverKind" | "instanceId">; className?: string }) {
   return (
-    <p data-model-host-tools={instance.instanceId} className={cn("text-[11.5px] leading-relaxed text-ink-tertiary", className)}>
+    <p data-model-host-tools={instance.instanceId} className={cn("text-[11.5px]/relaxed text-ink-tertiary", className)}>
       {orgHostToolsText(instance)}
     </p>
   );

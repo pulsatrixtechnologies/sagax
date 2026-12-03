@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { SettingsSurfaceProvider } from "../SettingsPrimitives";
 import * as server from "../../../server/skills/skill-upload.ts";
 import { SKILL_FILE_MAX_BYTES } from "../../../shared/skill-md.ts";
 import {
@@ -39,6 +40,14 @@ describe("SkillUpload", () => {
     expect(html).toContain('accept=".md,.markdown,.zip,text/markdown,application/zip"');
     expect(html).toContain(">Upload<");
     expect(html).toContain("Skills arrive switched off");
+  });
+
+  it.each([["plain", "12"], ["bordered", "11.5"]] as const)("keeps snug help text on the %s surface", (surface, size) => {
+    const upload = createElement(SkillUpload, { botId: "nimbus", onAdded: () => {} });
+    const html = renderToStaticMarkup(surface === "plain"
+      ? createElement(SettingsSurfaceProvider, { surface, children: upload })
+      : upload);
+    expect(html).toContain(`class="text-[${size}px]/snug text-ink-secondary">Upload a SKILL.md`);
   });
 
   it("previews each skill with the files that are not imported", () => {

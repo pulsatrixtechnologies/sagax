@@ -241,6 +241,7 @@ describe("Coding branches: the card", () => {
     const html = renderToStaticMarkup(createElement(CommitDialog, { botId: "pepper", branch: local, info: info(), onClose: () => {}, onCommitted: () => {} }));
     expect(html).toContain("Commit on feat/it-tools-widgets");
     expect(html).toContain(">Add IT tools widgets</textarea>");
+    expect(html).toMatch(/<textarea[^>]+class="[^"]+\btext-\[12\.5px\]\/\[18px\]"/);
     expect(html).toContain("Files to commit (2)");
     expect(html).toContain("src/widget.ts");
     expect(html).toContain("src/new.ts");

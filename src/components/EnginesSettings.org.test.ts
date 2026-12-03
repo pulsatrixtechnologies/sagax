@@ -114,7 +114,7 @@ describe("Model providers on an organization server", () => {
     const html = await render();
     expect(html).not.toContain('data-model-host-tools="claude"');
     expect(html).not.toContain('data-model-host-tools="gemini"');
-    expect(html).toContain('data-model-host-tools="droid"');
+    expect(html).toMatch(/data-model-host-tools="droid" class="[^"]*\btext-\[12px\]\/relaxed"/);
     expect(html).toContain("Droid cannot hold back its own tools on this server. Its ACP mode ignores the tool selection, so its shell and file tools would run there.");
     expect(html).toContain("Cursor Agent cannot hold back its own tools on this server. Its service chooses the tools it offers, and no setting removes its shell and file tools.");
     setLocale("fr");

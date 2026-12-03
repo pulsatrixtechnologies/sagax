@@ -224,11 +224,11 @@ function XMediaView({ media }: { media: XMedia[] }) {
   );
 }
 
-function XHeader({ post, compact = false }: { post: XPostView; compact?: boolean }) {
+function XHeader({ post }: { post: XPostView }) {
   const date = xTimeText(post.createdAt);
   const full = post.createdAt && Number.isFinite(Date.parse(post.createdAt)) ? new Date(post.createdAt).toLocaleString(activeLocale().startsWith("fr") ? "fr-CA" : "en-US") : undefined;
   return (
-    <div className={cn("flex min-w-0 items-center gap-1 leading-5", compact ? "text-[15px]" : "text-[15px]")}>
+    <div className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
       <span className="min-w-0 truncate font-bold text-[var(--x-ink)]">{post.name || (post.handle ? post.handle : t("rich.x.you"))}</span>
       {post.verified && <span title={t("rich.x.verified")} className="inline-flex shrink-0"><VerifiedBadge /></span>}
       {post.handle && <span className="min-w-0 truncate text-[var(--x-sub)]">@{post.handle}</span>}
@@ -247,7 +247,7 @@ function XQuote({ post, compact = false }: { post: XPostView; compact?: boolean 
     <div data-x-quote="" data-x-parent={compact ? "" : undefined} className="mt-3 overflow-hidden rounded-2xl border border-[var(--x-quote-line)] px-3 pb-3 pt-3">
       <div className="flex min-w-0 items-center gap-1.5">
         <XAvatar url={post.avatarUrl} name={post.name} size={20} />
-        <XHeader post={post} compact />
+        <XHeader post={post} />
       </div>
       <XText text={post.text} className={cn("mt-1 text-[15px] leading-5 text-[var(--x-ink)]", compact && "line-clamp-2")} />
       {!compact && <XMediaView media={post.media} />}

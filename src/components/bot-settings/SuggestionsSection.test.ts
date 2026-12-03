@@ -60,3 +60,8 @@ describe("SuggestionsSection", () => {
     expect(source).not.toContain("hideSuggestions");
   });
 });
+
+it.each([true, false])("keeps suggestion titles on a 20px line with panel=%s", (panel) => {
+  const html = renderToStaticMarkup(createElement(SuggestionsCard, { headingId: "suggestions", panel, rows: [{ id: "open", title: "Open notes" }] }));
+  expect(html).toContain(`class="truncate text-ink ${panel ? "text-[14px]/5 font-normal" : "text-[13px]/5 font-semibold"}" title="Open notes"`);
+});

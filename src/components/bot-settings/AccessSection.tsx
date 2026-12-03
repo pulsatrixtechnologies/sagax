@@ -99,7 +99,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
             botId={bot.id}
             solo={solo}
             plainWithoutComputer
-            inputClassName={cn(plain ? PLAIN_FIELD : inputCls, "font-mono text-[12.5px]")}
+            inputClassName={plain ? cn(PLAIN_FIELD, "font-mono text-[12.5px]/[18px]") : cn(inputCls, "font-mono text-[12.5px]")}
             placeholder={t("botPanel.access.placeholder")}
             value={draft ?? shown}
             onChange={setDraft}

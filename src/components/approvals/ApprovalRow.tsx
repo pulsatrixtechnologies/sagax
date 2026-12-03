@@ -143,7 +143,7 @@ export const ApprovalRow = memo(function ApprovalRow({
         {(preview.text || !entry.decidable) && (
           <div
             data-approval-preview={!entry.decidable ? "waiting" : preview.code ? "code" : "text"}
-            className={cn("mt-0.5 truncate text-[12px] leading-4 text-ink-secondary", entry.decidable && preview.code && "font-mono text-[11.5px]")}
+            className={cn("mt-0.5 truncate text-ink-secondary", entry.decidable && preview.code ? "font-mono text-[11.5px]/4" : "text-[12px]/4")}
           >
             {!entry.decidable
               ? entry.waitingOn === "admin" ? t("approvals.waitingAdmin") : t("approvals.waitingOn", { name: entry.waitingOnName ?? entry.ownerName ?? t("approval.someone") })

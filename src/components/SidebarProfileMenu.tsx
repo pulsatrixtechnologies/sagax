@@ -932,8 +932,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
         openAdminApprovals();
       }}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-md px-1 text-[13px] leading-[18px] tabular-nums text-warning hover:bg-sidebar-hover",
-        avatarOnly && "absolute -left-1 -top-1 z-10 rounded-full bg-sidebar px-1 py-0 text-[11px]",
+        "inline-flex shrink-0 items-center gap-1 rounded-md px-1 tabular-nums text-warning hover:bg-sidebar-hover",
+        avatarOnly ? "absolute -left-1 -top-1 z-10 rounded-full bg-sidebar py-0 text-[11px]/[18px]" : "text-[13px]/[18px]",
       )}
     >
       <ShieldCheck size={avatarOnly ? 11 : 13} strokeWidth={2.2} aria-hidden="true" />

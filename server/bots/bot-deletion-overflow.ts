@@ -52,8 +52,7 @@ export function overflowBotDeletions(): PendingBotDeletion[] {
     const browsers = new Map<string, string>();
     for (const { bot, session } of db.prepare("SELECT bot, session FROM pending_browsers").iterate()) {
       if (typeof bot !== "string" || !marks.has(bot)) continue;
-      if (!isTemporaryBrowserSessionId(session)) marks.delete(bot);
-      else if (isTemporaryBrowserSession(session)) browsers.set(bot, session);
+      if (isTemporaryBrowserSessionId(session) && isTemporaryBrowserSession(session)) browsers.set(bot, session);
     }
     const viewers = new Map<string, string[]>();
     for (const { bot, principal } of db.prepare("SELECT bot, principal FROM pending_viewers").iterate()) {

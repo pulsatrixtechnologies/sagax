@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { browserSessionId } from "../browser/browser-engine.ts";
@@ -16,10 +17,11 @@ import { DATA_DIR, EVENTS_DIR, NATIVE_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { journalFile } from "../memory/memory-journal.ts";
 import * as mdb from "../messages/message-db.ts";
-import { Store, type BotRecord } from "../store.ts";
+import { Store, type BotRecord, type StoreChange } from "../store.ts";
 import { UnsafeIdPathError } from "../store-id.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { clearPendingBotDeletion, eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
+import { setOverflowBotDeletion } from "./bot-deletion-overflow.ts";
 import { botFolder, BOTS_DIR, removeBotFolder } from "./bot-folder.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
@@ -95,6 +97,40 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     }, completed)).toBe(1);
     expect(erased).toEqual(ids.slice(1));
     expect(completed.mock.calls).toEqual([["large", audience]]);
+    expect(pendingBotDeletions()).toEqual([]);
+  });
+
+  it("runs deletion listeners before finishing a legacy mark for a removed bot", async () => {
+    const store = new Store(selection);
+    notePendingBotDeletion("gone", ["gone-thread"]);
+    const events: StoreChange[] = [];
+    store.onChange((change) => events.push(change));
+    let eventsAtFinish: StoreChange[] = [];
+    const finish = vi.fn(async () => { eventsAtFinish = events.slice(); });
+
+    expect(await store.resumeBotDeletions(finish)).toBe(1);
+    expect(finish).toHaveBeenCalledExactlyOnceWith("gone");
+    expect(eventsAtFinish[0]).toEqual({ type: "bot.deleted", botId: "gone", resumed: true });
+    expect(eventsAtFinish).not.toContainEqual({ type: "bot.erased", botId: "gone" });
+    expect(events.at(-1)).toEqual({ type: "bot.erased", botId: "gone" });
+    expect(await store.resumeBotDeletions(finish)).toBe(0);
+  });
+
+  it("resumes overflow threads and resources when the browser row is invalid", async () => {
+    const audience = { principals: ["ada"], visibility: "admins" } as const;
+    const savedAudience = { ...audience, principals: [...audience.principals] };
+    setOverflowBotDeletion("gone", ["gone-thread"], browserSessionId("gone", "guest"), savedAudience);
+    const db = new DatabaseSync(join(DATA_DIR, "bot-deletions.sqlite"));
+    try { db.prepare("UPDATE pending_browsers SET session = ? WHERE bot = ?").run("named-profile", "gone"); }
+    finally { db.close(); }
+
+    const erase = vi.fn();
+    const finish = vi.fn();
+    const erased = vi.fn();
+    expect(await resumeBotDeletions(() => [], () => [], erase, erased, finish)).toBe(1);
+    expect(erase).toHaveBeenCalledExactlyOnceWith(["gone-thread"], expect.any(Map));
+    expect(finish).toHaveBeenCalledExactlyOnceWith("gone");
+    expect(erased).toHaveBeenCalledExactlyOnceWith("gone", audience);
     expect(pendingBotDeletions()).toEqual([]);
   });
 

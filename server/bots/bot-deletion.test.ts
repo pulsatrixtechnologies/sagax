@@ -242,14 +242,17 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     }
   });
 
-  it("resumes a disk mark without announcing removal and forwards the recorded audience", async () => {
+  it("runs deletion listeners on resume and forwards the recorded erasure audience", async () => {
     const audience = { principals: ["ada"], visibility: "everyone" } as const;
     notePendingBotDeletion("gone", ["history"], undefined, { ...audience, principals: [...audience.principals] });
     const restarted = new Store(selection);
     const events: StoreChange[] = [];
     restarted.onChange((change) => events.push(change));
     expect(await restarted.resumeBotDeletions()).toBe(1);
-    expect(events.filter(({ type }) => type.startsWith("bot."))).toEqual([{ type: "bot.erased", botId: "gone", audience }]);
+    expect(events.filter(({ type }) => type.startsWith("bot."))).toEqual([
+      { type: "bot.deleted", botId: "gone", resumed: true },
+      { type: "bot.erased", botId: "gone", audience },
+    ]);
   });
 
   it("sweeps old unmarked orphans in ranges and keeps recent or referenced transcripts", async () => {
@@ -390,7 +393,10 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     const told: StoreChange[] = [];
     restarted.onChange((change) => { if (change.type === "bot.deleted" || change.type === "bot.erased") told.push(change); });
     expect(await restarted.resumeBotDeletions()).toBe(1);
-    expect(told).toEqual([{ type: "bot.erased", botId: helper.id }]);
+    expect(told).toEqual([
+      { type: "bot.deleted", botId: helper.id, resumed: true },
+      { type: "bot.erased", botId: helper.id },
+    ]);
     expect(rowsOf("h")).toEqual({ messages: 0, receipts: 0, sendReceipts: 0, followups: 0, reads: 0, leaves: 0 });
     expect(rowsOf("o").messages).toBe(threads * TURNS * 2);
     expect(existsSync(workspaceDir(helper.id))).toBe(false);
@@ -512,7 +518,10 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     } finally {
       now.mockRestore();
     }
-    expect(announced.filter((change) => change.type === "bot.deleted")).toEqual([{ type: "bot.deleted", botId: bot.id }]);
+    expect(announced.filter((change) => change.type === "bot.deleted")).toEqual([
+      { type: "bot.deleted", botId: bot.id },
+      { type: "bot.deleted", botId: bot.id, resumed: true },
+    ]);
     expect(announced.at(-1)).toEqual({ type: "bot.erased", botId: bot.id });
     expect(pendingBotDeletions()).toEqual([]);
   });

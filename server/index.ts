@@ -15195,7 +15195,7 @@ store.onChange((change) => {
     }
     case "bot.deleted":
       sentThreads.delete(change.botId);
-      // Startup deletion can precede memory upkeep.
+      // Clear queued memory upkeep even when deletion happens during startup.
       try { memoryUpkeep.forgetBot(change.botId); }
       catch { console.error("[memory-upkeep] Could not forget deleted bot's upkeep state."); }
       try { cacheKeepWarm.cancelBot(change.botId); }
@@ -15210,8 +15210,7 @@ store.onChange((change) => {
           const label = (domain: string) => { try { return flowWatches.label(domain, language); } catch { return domain; } };
           watchChatLine(moved.botId, watchMovedLine(moved.domains.map(label), language));
         }
-      }
-      catch { console.error("[proactive-choices] Could not move a deleted bot's watch domains."); }
+      } catch { console.error("[proactive-choices] Could not move a deleted bot's watch domains."); }
       // Its plugins and the tokens saved for its marketplaces go with it.
       try { botPlugins.forgetBot(change.botId); }
       catch { console.error("[bot-plugins] Could not remove deleted bot's plugins."); }
@@ -15225,7 +15224,7 @@ store.onChange((change) => {
       catch { console.error("[artifacts] Could not remove deleted bot's artifacts."); }
       try { botTaskStore.removeBot(change.botId); }
       catch { console.error("[tasks] Could not remove deleted bot's task list."); }
-      broadcast({ kind: "bot.deleted", botId: change.botId });
+      if (!change.resumed) broadcast({ kind: "bot.deleted", botId: change.botId });
       break;
     case "group": {
       const group = store.group(change.groupId);

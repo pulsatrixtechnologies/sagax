@@ -71,8 +71,6 @@ import {
   managedCompanionTunnelAccess,
   resolveCloudflaredBinary,
   resolveManagedCompanionGuardian,
-  withManagedCompanionTunnelAccess,
-  withoutManagedCompanionTunnelAccess,
 } from "./managed-companion-tunnel.mjs";
 import { createSecureCredentialState } from "./secure-credential-state.mjs";
 import {
@@ -1190,8 +1188,7 @@ installDesktopCrashListeners({
 });
 
 // ── managed companion connection ───────────────────────────────────────
-// Account onboarding provisions one remote Cloudflare Tunnel per desktop,
-// then calls reconcileManagedCompanionEndpointProvision below. Only the
+// The account service provisions each desktop's managed tunnel. Only the
 // endpoint is public state. The connector token stays in credentials.bin and
 // is passed to cloudflared through a private token file by the lifecycle
 // module — never through IPC, argv, the environment, or logs.
@@ -1415,28 +1412,6 @@ setCompanionLifecycleListener(({ expected, pid }) => {
   // sidecar module removes this generation's private socket.
   void managedCompanionConnector?.stop().catch(() => {});
 });
-
-/** Narrow main-process hook for the account onboarding flow. Its return value
- * is explicitly secret-free and can be used to refresh the settings panel. */
-export async function reconcileManagedCompanionEndpointProvision(provision) {
-  await updateSecureCredentialDocument((credentials) =>
-    withManagedCompanionTunnelAccess(credentials, provision),
-  );
-  if (companionDesiredThisLaunch) {
-    await startManagedCompanionConnection({ waitForVerification: true });
-  }
-  return publicManagedCompanionState();
-}
-
-/** Called only after the control plane has revoked/deleted the endpoint. */
-export async function clearManagedCompanionEndpointCredentials() {
-  await updateSecureCredentialDocument((credentials) =>
-    withoutManagedCompanionTunnelAccess(credentials),
-  );
-  await managedCompanionConnector?.stop();
-  if (companionDesiredThisLaunch) await reconcileCompanionAdvertisement(null);
-  return publicManagedCompanionState();
-}
 
 /** Account sign-out must stop advertising the hosted route before it asks
  * the control plane to revoke anything, but it must not erase the retry

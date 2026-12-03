@@ -1,4 +1,5 @@
 import { Cron, scheduledJobs } from "croner";
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCronRunPreview, normalizeCronSchedule, nextCronRuns, type RoutineCronSchedule } from "./routine-schedule.ts";
 
@@ -108,6 +109,69 @@ describe("cron date calculator", () => {
     expect(preview(after - 1, 1)).toEqual([after]);
     expect(preview(after, 2)).toEqual([after + 60_000, after + 120_000]);
     expect(() => preview(after, 0)).toThrow(/1 and 1000/);
+  });
+});
+
+describe("daily schedules across clock changes", () => {
+  const changes = fc.constantFrom(
+    { zone: "America/New_York", spring: "2026-03-08T07:00:00Z", fall: "2026-11-01T06:00:00Z", gapHour: 2, foldHour: 1, shiftMinutes: 60 },
+    { zone: "Europe/Berlin", spring: "2026-03-29T01:00:00Z", fall: "2026-10-25T01:00:00Z", gapHour: 2, foldHour: 2, shiftMinutes: 60 },
+    { zone: "Australia/Lord_Howe", spring: "2026-10-03T15:30:00Z", fall: "2026-04-04T15:00:00Z", gapHour: 2, foldHour: 1, shiftMinutes: 30 },
+  );
+  const minute = fc.integer({ min: 0, max: 59 });
+  const minuteMs = 60_000;
+  const dayMs = 24 * 60 * minuteMs;
+
+  it("runs every fixed time skipped by a spring jump at the first valid instant", () => {
+    fc.assert(fc.property(changes, minute, ({ zone, spring, gapHour, shiftMinutes }, offset) => {
+      const change = Date.parse(spring);
+      const localMinute = offset % shiftMinutes;
+      const preview = createCronRunPreview(schedule(localMinute + " " + gapHour + " * * *", zone));
+      const before = change - dayMs + localMinute * minuteMs;
+      const after = change + dayMs + (localMinute - shiftMinutes) * minuteMs;
+      expect(preview(before - 1, 3)).toEqual([before, change, after]);
+      expect(preview(change, 1)).toEqual([after]);
+    }), { seed: 6153, numRuns: 60 });
+  });
+
+  it("runs every repeated fixed time once and resumes after a cursor anywhere in the fold", () => {
+    fc.assert(fc.property(changes, minute, minute, ({ zone, fall, foldHour, shiftMinutes }, offset, cursor) => {
+      const change = Date.parse(fall);
+      const offsetInFold = offset % shiftMinutes;
+      const localMinute = 60 - shiftMinutes + offsetInFold;
+      const first = change + (offsetInFold - shiftMinutes) * minuteMs;
+      const after = first + dayMs + shiftMinutes * minuteMs;
+      const preview = createCronRunPreview(schedule(localMinute + " " + foldHour + " * * *", zone));
+      expect(preview(first - dayMs - 1, 3)).toEqual([first - dayMs, first, after]);
+      expect(preview(first, 1)).toEqual([after]);
+      expect(preview(change - 1, 1)).toEqual([after]);
+      expect(preview(change + (cursor % shiftMinutes) * minuteMs, 1)).toEqual([after]);
+    }), { seed: 6153, numRuns: 60 });
+  });
+
+  it("runs an interval schedule through both occurrences of the repeated times", () => {
+    fc.assert(fc.property(changes, minute, ({ zone, fall, foldHour, shiftMinutes }, offset) => {
+      const offsetInFold = offset % (shiftMinutes - 1);
+      const localMinute = 60 - shiftMinutes + offsetInFold;
+      const second = Date.parse(fall) + offsetInFold * minuteMs;
+      const first = second - shiftMinutes * minuteMs;
+      const preview = createCronRunPreview(schedule(localMinute + "," + (localMinute + 1) + " " + foldHour + " * * *", zone));
+      expect(preview(first - 1, 4)).toEqual([first, first + minuteMs, second, second + minuteMs]);
+    }), { seed: 6153, numRuns: 60 });
+  });
+
+  it("runs two distinct schedules that meet at the end of a spring gap once", () => {
+    fc.assert(fc.property(changes, minute, minute, ({ zone, spring, gapHour, shiftMinutes }, offset, spread) => {
+      const change = Date.parse(spring);
+      const firstMinute = offset % shiftMinutes;
+      const secondMinute = (firstMinute + 1 + spread % (shiftMinutes - 1)) % shiftMinutes;
+      const minutes = [firstMinute, secondMinute].sort((a, b) => a - b);
+      const expression = minutes.map(localMinute => localMinute + " " + gapHour + " * * *").join("; ");
+      const before = minutes.map(localMinute => change - dayMs + localMinute * minuteMs);
+      const after = minutes.map(localMinute => change + dayMs + (localMinute - shiftMinutes) * minuteMs);
+      const preview = createCronRunPreview(schedule(expression, zone));
+      expect(preview(before[0]! - 1, 5)).toEqual([...before, change, ...after]);
+    }), { seed: 6153, numRuns: 60 });
   });
 });
 

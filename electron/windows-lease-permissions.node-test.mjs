@@ -8,10 +8,12 @@ import test from "node:test";
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
-test("a denied read names the affected entry and who can restore the private permissions", () => {
-  for (const [locale, expected] of [["en", "file owner or a Windows administrator"], ["fr-CA", "propriétaire du fichier"]]) {
-    const message = windowsLeaseReadMessage("fixture.lease", locale);
+test("a denied read names the entry and gives the elevated command, in French and English", () => {
+  for (const [locale, expected] of [["en", "opened as administrator"], ["fr-CA", "en tant qu’administrateur"]]) {
+    const message = windowsLeaseReadMessage("fixture.lease", "C:\\data", locale);
     assert.ok(message.includes("fixture.lease") && message.includes(expected));
+    assert.ok(message.includes('icacls "C:\\\\data\\\\*" /reset /T /C /Q'));
+    assert.ok(!/\b(tu|ton|ta|tes)\b/i.test(message));
   }
 });
 

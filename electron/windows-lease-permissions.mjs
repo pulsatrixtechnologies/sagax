@@ -30,11 +30,12 @@ $acl.SetSecurityDescriptorBinaryForm($binary, $sections::Access)
 `;
 
 /** The same diagnostic reaches the desktop startup dialog and the standalone server. */
-export function windowsLeaseReadMessage(path, locale = Intl.DateTimeFormat().resolvedOptions().locale) {
+export function windowsLeaseReadMessage(path, dataDir, locale = Intl.DateTimeFormat().resolvedOptions().locale) {
   const file = JSON.stringify(path);
+  const command = `icacls ${JSON.stringify(`${dataDir}\\*`)} /reset /T /C /Q`;
   return /^fr\b/i.test(locale)
-    ? `Windows refuse l’accès au fichier de bail de Sagax ${file}. Demande au propriétaire du fichier ou à un administrateur Windows de rétablir les autorisations privées des entrées touchées dans ton dossier de données pour ton compte, SYSTEM et le groupe Administrateurs, puis rouvre Sagax.`
-    : `Windows denied access to the Sagax lease at ${file}. Ask the file owner or a Windows administrator to restore private access on the affected entries in your data folder for your account, SYSTEM and Administrators, then reopen Sagax.`;
+    ? `Windows refuse l’accès au fichier de bail de Sagax ${file}. Sagax n’a pas pu rétablir les autorisations privées de votre dossier de données. Dans une invite de commandes ouverte en tant qu’administrateur, exécutez cette commande, puis rouvrez Sagax : ${command}`
+    : `Windows denied access to the Sagax lease at ${file}. Sagax could not restore private access to your data folder. In a command prompt opened as administrator, run this command, then reopen Sagax: ${command}`;
 }
 
 /** Never take ownership or replace a child's ACL to get past a denied read. */

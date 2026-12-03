@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 const LEASE_NAME = "openmausbot-server.lease";
@@ -417,7 +417,7 @@ function parseRecord(path, invalidMessage, validate) {
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     if (process.platform === "win32" && (error?.code === "EACCES" || error?.code === "EPERM")) {
-      throw Object.assign(leaseError(windowsLeaseReadMessage(path), error), { code: "SAGAX_LEASE_READ_DENIED" });
+      throw Object.assign(leaseError(windowsLeaseReadMessage(path, dirname(path)), error), { code: "SAGAX_LEASE_READ_DENIED" });
     }
     throw leaseError("Sagax cannot read the data-directory lease; refusing to start to protect its state.", error);
   }

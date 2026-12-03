@@ -136,6 +136,7 @@ describe("isOwnerOnlyProtected / writeFileAtomic (#5258)", () => {
     const file = join(dir, "fixture.txt");
     writeFileSync(file, "existing");
     ensureOwnerOnlyAcl(dir, { directory: true });
+    expect(isOwnerOnlyProtected(dir)).toBe(true);
     expect(readFileSync(file, "utf8")).toBe("existing");
     writeFileAtomic(file, "updated", { mode: 0o600 });
     expect(readFileSync(file, "utf8")).toBe("updated");

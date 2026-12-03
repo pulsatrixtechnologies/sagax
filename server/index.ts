@@ -28,7 +28,7 @@ import { createCustomSecretVault,
   SECRET_VALUE_MAX_BYTES} from "./host/custom-secrets.ts";
 import { createBotsMutateRoutes } from "./routes/bots-mutate.ts";
 // Sagax server — the harness host. Clients hold no transports
-// (upstream rule): the React app dispatches typed commands over HTTP and
+// The React app dispatches typed commands over HTTP and
 // folds one SSE event stream; every provider process runs here.
 // First of all, SAGAX_* settings onto the names the code reads (step 1 of
 // the rename, electron/legacy-names.mjs).
@@ -40,7 +40,7 @@ import { healthzBody, healthzUnreadyBody } from "./process/healthz.ts";
 import { drainHttpServers, isShuttingDown, keepIdleConnectionsOpen, markShuttingDown } from "./process/http-shutdown.ts";
 import { citeAppFigures, noteAppRead, type AppPiece } from "./app-figure.ts";
 import { harnessMcpHttpKind, serveHarnessMcpHttp } from "./mcp/harness-mcp-http.ts";
-// Then the upstream/analytics network block (network-guard.ts).
+// Then install the network block for analytics and legacy service endpoints.
 import "./safety/network-guard.ts";
 // The console's server log tail captures from here on (server-log-ring.ts).
 import { serverLog } from "./process/server-log-capture.ts";
@@ -9237,7 +9237,7 @@ const customRules = new CustomRuleStore(join(DATA_DIR, "custom-approval-rules.js
 const botSettings = createBotSettingsStore(DATA_DIR);
 const SESSION_COOKIE = sessionCookieName(PORT, ENVIRONMENT_ID);
 const HOSTED_WORKSPACE = hostedWorkspaceConfigured();
-// omb #2808 / PRO-RÈGLE: Full access is every bot's default on a solo
+// Full access is every bot's default on a solo
 // server. On a shared company workspace or organization server, unset bots
 // stay at Ask; new bots still take the org New-bot policy via
 // newBotApprovalMode().
@@ -9261,7 +9261,7 @@ const LOOPBACK = IDENTITY.kind === "perspicax" && !DESKTOP_MANAGED && process.en
 // this server starts does not inherit it. Never logged.
 const WORKER_RELAY_TOKEN = readWorkerRelayToken();
 delete process.env.SAGAX_WORKER_RELAY_TOKEN;
-// `openmausbot serve` on a service-trust server hands the server it starts a
+// The CLI on a service-trust host hands the server it starts a
 // per-launch secret on stdin, then closes it (server/cli.ts). It opens only
 // the pairing route, for that CLI. Never an environment variable: every
 // engine this server starts inherits its environment.
@@ -10615,7 +10615,7 @@ const directRequestOwners = new Map<string, {
 // Stop revokes credentials before completion, but the receipt must retain its
 // exact provider-turn owner until that completion or explicit failure cleanup.
 /** `stalled`: the stall watchdog stopped the turn, so its work fails as
- * stalled, not as a provider error (port de OpenMausBot #3325). */
+ * stalled, not as a provider error. */
 type DirectTurnOutcome = {
   ok: boolean;
   text: string;
@@ -10774,7 +10774,7 @@ function settleDirectCoordination(generation: string | undefined, outcome: Direc
   const settler = directCoordinationSettlers.get(generation);
   directCoordinationSettlers.delete(generation);
   const own = settler ? undefined : coordinator.node(generation);
-  // A root this turn opened with beginTurn (OpenMausBot, #2204) ends through
+  // A root this turn opened with beginTurn ends through
   // endTurn below, which parks it on its cards; the legacy sourceSettled
   // would end it first and drop them. Every other generation keeps it.
   const ownRoot = own && !own.parentId && (own.status === "source" || own.status === "running");
@@ -11067,7 +11067,7 @@ const compactionControllers = new Map<string, { generation: string; controller: 
 // Every Chrome Sagax launches for a bot goes through an egress gate: a SOCKS5
 // server per browser session that resolves names itself and never reaches
 // Sagax's own listeners, cloud metadata, link-local addresses, nor (on a
-// server) the local network (server/browser/egress, port of OpenMausBot #2930).
+// server) the local network.
 // A shared server (organization, hosted workspace, service trust) runs many
 // people's bots side by side: a bot's browser reaches the servers its own
 // person's bots started (#1098, 2026-10-27: the person's environment is
@@ -11818,7 +11818,7 @@ try {
 } catch (error) { console.warn(`startup: the speakers of cut turns could not be read: ${error instanceof Error ? error.message : String(error)}`); }
 // #1388: boot leaves (refreshUnsetModelSelectionsFrom, moveOffComputerEngine, …)
 // read these before the final bag assign. Function decls below are hoisted.
-/** Bot-owned MCP claim + leave-out of servers that do not start (OMB #3751 / #2115).
+/** Mount bot-owned MCP servers and skip those that fail to start.
  * Boxed on a hosted workspace (Cloud); on desktop every bot reaches every folder. */
 const mcpServersHost = createMcpServersHost({
   dataDir: DATA_DIR,
@@ -13747,7 +13747,7 @@ if (!cfg.identityMigratedAt) { cfg.identityMigratedAt = Date.now(); saveConfig({
  * than the desktop window did. Stripped here rather than at each call site
  * so a new broadcast cannot forget. */
 /** The threads with direct coordinated work running, read once per bot
- * (port de OpenMausBot #3126): one store read per thread was a SQLite query
+ * to avoid a SQLite query per thread
  * and a JSON parse of every live assignment, for every task of every bot on
  * every broadcast. */
 let threadsWithActiveCoordination = (): ReadonlySet<string> => new Set<string>();
@@ -13809,7 +13809,7 @@ const wireBot = (bot: BotRecord): WireBot => {
   // private reply. Every ordinary client sees the level the bot runs at: Ask
   // during that two-phase window, never a grant that may still roll back.
   // Otherwise the resolved default (Full on solo, Ask on shared/org) so a
-  // record with no stored level still shows what the turn will run (omb #2808).
+  // record with no stored level still shows the approval level the turn will use.
   const visible = approvalGrant && !approvalGrant.threadOnly
     ? { ...rest, approvalMode: "ask" as const, autoApprove: false }
     : { ...rest, approvalMode: approvalModeFor(rest) };
@@ -14022,7 +14022,7 @@ const delegatedLevel = createDelegatedLevel({
 });
 
 /** A running turn's Sagax decisions read the conversation's saved level now
- * (omb #3627), never the copy frozen on directTurnBots at dispatch. */
+ * each time it is needed because approval can change after dispatch. */
 const liveApprovalMode = createLiveApprovalMode({ store, turnLevel: approvalModeForTurn });
 
 /** The teammate's own level for a thread of its own, before any delegation. */
@@ -14451,7 +14451,7 @@ const coordinator: Coordinator = createCoordinator({
     busy: n => {
       if (reviewHolds(n)) return true;
       // A root parked at the computer wait ceiling waits for its seat, not
-      // only for a free slot (#1651, #2204).
+      // only for a free slot (#1651).
       const seat = parkedSeats.get(n.id);
       if (seat && !turnResources.free(seat)) return true;
       // A normal one-way send starts once its sender's turn ends (send_to_bot);
@@ -14540,7 +14540,7 @@ const coordinator: Coordinator = createCoordinator({
         if (child.goalRunId) return;
         const room = child.groupId ? store.group(child.groupId) : undefined;
         if (child.groupId ? !room || !store.groupTaskByThread(room.id, child.threadId) : !store.taskByThread(child.botId, child.threadId)) return;
-        // port of OpenMausBot #2998: a poll root settled once its peers finished did not fail
+        // Preserve a completed poll root when its peers have finished.
         if (child.status === "completed") return;
         // A restart that found an outward action done ends the turn instead
         // of running it again (contract §5): the line says what was done.
@@ -14910,13 +14910,13 @@ const coordinator: Coordinator = createCoordinator({
     },
     // The level the target thread really runs with (invariant I6), and when
     // that came down a Primary Bot's chain, the Primary Bot conversation's
-    // level (omb #3470). `source` is the requester's node whose parents lead
+    // level. `source` is the requester's node whose parents lead
     // up the chain.
     levelOf: (target, source) => delegatedLevel.levelOf(target, source),
     chiefOf: address => Boolean(store.bot(address.botId)?.chiefOfStaff),
     // A person's cut root never reruns after a follow-up in its thread: that
     // would hand the person's words to a model again, or redo an older
-    // request (port of OpenMausBot #2735). Otherwise a cut turn that already
+    // request. Otherwise a cut turn that already
     // sent, posted, pushed or paid ends with what it did (contract §5).
     outward: node => {
       const followup = node.parentId || node.groupId ? undefined : followupAtBoot(node.threadId);
@@ -15193,7 +15193,7 @@ store.onChange((change) => {
     case "bot.deleted":
       sentThreads.delete(change.botId);
       // its memory upkeep state (waiting turns, deferred batches, status),
-      // whatever path deleted it (port de OpenMausBot #2856)
+      // whatever path deleted it
       // (a deletion during startup may come before the upkeep exists)
       try { memoryUpkeep.forgetBot(change.botId); }
       catch { console.error("[memory-upkeep] Could not forget deleted bot's upkeep state."); }
@@ -15914,7 +15914,7 @@ sessions.onSessionRevoked((sessionId) => {
   providerAuthSessions.revokeOwner(sessionId);
   engineLogins?.revokeOwner(sessionId);
   closeSessionStreams(sessionId);
-  // Phone tools registered under this bearer session end with it (port of upstream 035101e08).
+  // Phone tools registered under this bearer session end with it.
   phoneTools.dropDevice(`session:${sessionId}`);
   // A revoked owner device no longer vouches for its lines (cloudOwnerPerson).
 });
@@ -15936,7 +15936,7 @@ const SSE_HEARTBEAT_MS =
     ? configuredSseHeartbeatMs
     : 15_000;
 let lastSeq = 0;
-// Capped by count and by size (port de OpenMausBot #3127).
+// Cap the replay buffer by count and by size.
 const replayBuffer = new ReplayBuffer();
 
 /** Screen frames are the only kind a client can decline. */
@@ -16330,7 +16330,7 @@ function temporaryAgentFrame(payload: Record<string, unknown>): boolean {
 
 onSteeredQueueChange(() => broadcast({ kind: "bot.queued", queues: publicBotQueuedMessages() }));
 
-// ── server-side event folding (upstream's ingestion worker, miniature) ──
+// Server-side event folding
 // The canonical stream is the source of truth; the persisted transcript
 // and every client view are projections of it.
 // keyed by `${threadId}:${itemId}` / `${threadId}:${requestId}` — provider
@@ -16480,7 +16480,7 @@ function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolea
   return turnStops.read(event.threadId, event.turnId)?.error ?? (event.stopReason?.trim() || undefined);
 }
 
-// ── usage limits (port of OpenMausBot #3074 and #2754, server/usage/limit-failover.ts) ──
+// Usage limits
 // An engine whose usage limit refuses a turn hands the same message to
 // another engine this speaker really has, at once, with one line in the
 // thread; the thread goes back after the reset. Off with SAGAX_LIMIT_FAILOVER=0.
@@ -18053,10 +18053,10 @@ const watchdog = new TurnWatchdog({
     const engine = runningTurnEngines.get(turn.threadId);
     return engine ? engineProcessGone(engine.adapter, turn.threadId) : false;
   },
-  // port of OpenMausBot #5967: a turn whose engine process exited waits two minutes, not the tool limit
+  // A turn whose engine process exited has its own two-minute stall threshold.
   engineExitStallMs: ENGINE_EXIT_STALL_MS,
   engineExited: (turn) => engineProcessExited(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId),
-  // port of OpenMausBot #5585: a long command whose processes still use CPU is working
+  // A long command whose processes still use CPU is working.
   commandCpuMs: (turn, since) => engineCommandCpuMs(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId, since),
   // #3300: a conversation shown working that nothing holds is freed.
   unheld: { threads: () => idleThreads.unheld(), free: (threadId, botId) => idleThreads.free(botId, threadId) },
@@ -18074,7 +18074,7 @@ const watchdog = new TurnWatchdog({
     // The stopped process can never answer the approvals it raised: close
     // them as Stop does (durable question cards and proposals stay, and keep
     // their own expiry), once the interrupt settled and only while no
-    // replacement turn took the thread (port de OpenMausBot #3325).
+    // replacement turn took the thread.
     const stillStalledTurn = () => {
       const generation = directTurnGenerationByThread.get(turn.threadId);
       const owner = turnResourceOwners.get(turn.threadId);
@@ -18218,8 +18218,8 @@ bus.subscribe((event: RuntimeEvent) => {
   }
 });
 
-// A step cap continues the same turn in place (decision 11, upstream
-// a5b2e437fd): the handoff rides the turn's outcome (turn.completed above)
+// A step cap continues the same turn in place (decision 11).
+// The handoff rides the turn's outcome (turn.completed above)
 // and the runtime runs the node again with it, root or teammate alike. No
 // `Continue:` thread, no second owner of the work, so the older
 // makeCapContinuationSubscriber is no longer subscribed.
@@ -19067,7 +19067,7 @@ function cloudEngine(instance: ReturnType<typeof registry.get>, model?: string):
 /** How a turn's engine reaches a cloud computer. Every engine keeps its own
  * model and sign-in and gets the Boat as one more stdio computer server
  * (harness-mcp-proxy computer), in the same slot a Local VM or VPS uses: one
- * mechanism on a desktop, a headless server and an OMB Cloud. The agent
+ * mechanism on a desktop, a headless server and a hosted workspace. The agent
  * process holds only a turn-scoped capability naming this Boat, never a Boat
  * credential. */
 function cloudComputerMount(botId: string, owner: TurnOwner, boxId: string): Pick<NonNullable<SendTurnInput["integrations"]>, "localComputer"> {
@@ -20852,7 +20852,7 @@ function generateThreadTitle(...args: any[]) {
 /** Threads whose Regenerate title one-shot is still running: one at a time. */
 const titleRegenerations = new Set<string>();
 
-// ── turn dispatch (upstream ProviderCommandReactor, miniature) ──────────
+// Turn dispatch
 /** What a direct turn needs before it claims its slot: the thread free, no
  * live room turn, a capacity slot (the main chat never waits for one).
  * Synchronous; startTurn runs it before its first wait and again after one. */
@@ -22979,9 +22979,8 @@ const webhooks = new WebhookManager({
   // delivery:"post" webhooks land in a dedicated "Updates" task, never
   // bot.threadId (the bot's currently-selected task) -- see
   // resolvePostThread below. Fixes
-  // upstream issue #2071: a post used to
-  // land wherever the owner (or another automation) had last switched
-  // that bot's selection, including a live conversation.
+  // Post to the thread named by the routine. The bot's selected thread may
+  // have changed while the routine was running.
   post: (botId, threadId, text) => {
     if (!store.bot(botId)) return;
     const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true });
@@ -23078,7 +23077,7 @@ const roomHandoffTimer = setInterval(() => {
       runtimePrunedAt = Date.now();
       coordinator.prune(Date.now() - RUNTIME_KEEP_MS);
     }
-    roomSpeakers.tick(); // upstream #7886: a speaker whose turn never came back stops holding its room
+    roomSpeakers.tick(); // Release the room when a speaker's turn never returns.
     for (const id of parkedNodesToReconcile) {
       const node = coordinator.node(id);
       if (!node || ENDED.has(node.status)) { parkedNodesToReconcile.delete(id); continue; }
@@ -23455,7 +23454,7 @@ const pendingComputerResumes = new Map<string, ComputerResumeEntry>();
 
 function registerComputerResume(entry: ComputerResumeEntry): void {
   // A turn the runtime owns parks on the seat there and continues in place
-  // once it frees (#2204, hostTurnResult): a host resume as well ran the
+  // once it frees (hostTurnResult): a host resume as well ran the
   // member a third time. Every park site (the lazy claims too) defers to it.
   if (coordinator.node(entry.generation) || directCoordinationSettlers.has(entry.generation)) return;
   // One per thread: the newest park replaces an older one.
@@ -26258,7 +26257,7 @@ const perspicaxEvents = createPerspicaxEventsRoute({
   },
   ingest: (id, event, key) => webhooks.ingest(id, event, key),
 });
-// An imported bot's public card (port of OpenMausBot #3073).
+// An imported bot's public card.
 ROUTES.push(createTeamLibraryGrokRoutes());
 // The xAI Bot Marketplace, a template source of Browse Bots (read a few hours at a time).
 const xaiMarketplace = new XaiMarketplaceSource();
@@ -29113,8 +29112,8 @@ async function finishBotAct(threadId: string, requestId: string, behavior: strin
 
 const cwActionPasses = createCwActionPasses();
 
-/** The language to word a text for the person behind this request: their own
- * `omb-language`, else the language their app last asked in, else the
+/** The language for a message to the person behind this request comes from
+ * their saved preference, then the app's last requested language, then the
  * server's default (server/people/person-language.ts, #2803). */
 function languageOfPerson(person: string | null | undefined): string {
   return personLanguageOf(person, (id) => userPreferenceStore.get(id).preferences, askedLanguageOf(person) ?? cfg.language);
@@ -29793,7 +29792,7 @@ function newBotGreetingLanguage(ownerUserId: string | undefined): "fr" | "en" {
   return greetingLanguage([person, askedLanguageOf(ownerUserId), cfg.language, process.env.SAGAX_DESKTOP_LANGUAGE ?? ""]);
 }
 function newBotApprovalMode(): "ask" | "auto" | "full" {
-  // omb #2808 / PRO-RÈGLE: solo bots start on Full access. Organization
+  // Solo bots start on Full access. Organization
   // servers keep #1098 (Approve for me, or Ask when the org chose Ask).
   if (IDENTITY.kind === "perspicax") return orgNewBotApprovalMode(cfg.newBotDefaults?.profile.approvalMode);
   if (HOSTED_WORKSPACE) return "ask";
@@ -39479,7 +39478,7 @@ if (earlyListener) {
   server.listen(PORT, "127.0.0.1", onListening);
 }
 
-// A second listener for `openmausbot serve --tunnel` (server/tunnel.ts): the
+// The tunnel uses a second listener.
 if (TUNNEL_SOCKET) {
   if (process.platform !== "win32") rmSync(TUNNEL_SOCKET, { force: true });
   tunnelListener = keepIdleConnectionsOpen(createServer(gzipTunnelReplies(handleRequest)));

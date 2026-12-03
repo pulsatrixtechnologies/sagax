@@ -24,8 +24,8 @@ export type StdioMcpStartNoticeDetail = {
 };
 
 /** The start-failure notice for a relayed stdio server, in the person's
- * language (#6000). Same fix path as step.mcpProblem.fix. Status and
- * optional tail are worded here so French never mixes with English. */
+ * language (#6000). Same fix path as step.mcpProblem.fix. Keep technical
+ * status codes and the optional scrubbed stderr as process diagnostics. */
 export function stdioMcpStartFailureNotice(
   server: string,
   detail: StdioMcpStartNoticeDetail,

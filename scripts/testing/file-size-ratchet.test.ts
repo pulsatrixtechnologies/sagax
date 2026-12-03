@@ -51,7 +51,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39589,
+  "server/index.ts": 39560,
   "server/routines/routines.ts": 6771,
   "electron/main.mjs": 6255,
   "server/store.ts": 4550,
@@ -124,7 +124,7 @@ const LINES: Record<string, number> = {
   "server/drivers/claude.ts": 1061,
   "server/auth/sessions.ts": 1053,
   "server/routes/internal-requests-handlers.ts": 1041,
-  "server/drivers/chat-mcp-tools.ts": 1039,
+  "server/drivers/chat-mcp-tools.ts": 1029,
   "src/components/ModelMenu.tsx": 1032,
   "server/voice/live-call-controller.ts": 1028,
   "server/mcp-gate.ts": 1023,

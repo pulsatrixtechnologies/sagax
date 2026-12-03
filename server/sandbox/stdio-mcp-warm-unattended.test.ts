@@ -35,10 +35,10 @@ describe("stdioMcpStartFailureNotice (#6000)", () => {
     expect(notice.output).not.toMatch(/\.\./);
   });
 
-  it("French only for a French person, no mixed English why and no double period", () => {
+  it("uses French notice copy around the technical exit status", () => {
     const notice = stdioMcpStartFailureNotice("notes", { status: "exit code 127", tail: "command not found: demo-bin" }, "fr-CA");
     expect(notice.name).toContain("notes");
-    expect(notice.output).toContain("Impossible de démarrer");
+    expect(notice.output).toContain("Impossible de démarrer le serveur MCP « notes » dans ton environnement serveur (exit code 127).");
     expect(notice.output).toContain("(exit code 127)");
     expect(notice.output).toContain("Dernières lignes d'erreur :");
     expect(notice.output).toContain("Capacités > Installés");

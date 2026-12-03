@@ -98,7 +98,6 @@ describe("Mes connexions", () => {
     ] } }));
     expect(html).toContain('data-personal-server="notes"');
     expect(html).toContain("sign-in needed");
-
     expect(html).toContain(">Sign in<");
     expect(html).toContain("npx in your server environment");
   });

@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { PersonSettingsStore, personalProfilePartition } from "../people/person-settings.ts";
+import type { RequestAuth } from "../auth/request-auth.ts";
+import { createActorPrincipalId } from "../index-leaves/actorPrincipalId.ts";
+import { PersonSettingsStore, personalProfilePartition, personSettingsPrincipal } from "../people/person-settings.ts";
+import { channelViewerId } from "../rooms/channel-visibility.ts";
 import { createPersonSettingsRoutes, PERSON_SETTINGS_PATH } from "./person-settings.ts";
 
 const dirs: string[] = [];
@@ -65,5 +68,32 @@ describe("a person's own Experimental settings (#1098)", () => {
     expect(store.get("sam").learnedRouting).toBeUndefined();
     expect(store.setLearnedRouting("alex", false).learnedRouting).toBeUndefined();
     expect(store.get("alex").learnedRouting).toBeUndefined();
+  });
+});
+
+// The server reads the person with actorPrincipalId (server/index.ts), so the
+// operator at the server's own computer saves their own switches, "My bots'
+// files" included, as the row Settings shows them asks; a bot's shell on a
+// shared server is nobody.
+describe("the operator at the server's own computer", () => {
+  it("saves their own switch from a loopback request", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-person-settings-"));
+    dirs.push(dir);
+    const store = new PersonSettingsStore(dir);
+    const actorPrincipalId = createActorPrincipalId(() => ({ channelViewerId, localPrincipalId: () => "operator" }));
+    const route = createPersonSettingsRoutes({ store, principal: (auth) => personSettingsPrincipal(actorPrincipalId(auth)) });
+    const call = async (auth: RequestAuth, method: string, body?: unknown) => {
+      let status = 0;
+      await route({
+        req: {} as never, res: { setHeader() {} } as never, path: PERSON_SETTINGS_PATH, method, auth,
+        json: (_res: unknown, code: number) => { status = code; },
+        readBody: async () => body,
+      } as never);
+      return status;
+    };
+    expect(await call({ kind: "loopback", scopes: ["admin", "client"] }, "PATCH", { features: { shareBotFiles: false } })).toBe(200);
+    expect(store.get("operator").features).toEqual({ shareBotFiles: false });
+    expect(await call({ kind: "loopback", scopes: ["client"], trust: "service" }, "PATCH", { features: { shareBotFiles: true } })).toBe(404);
+    expect(store.get("operator").features).toEqual({ shareBotFiles: false });
   });
 });

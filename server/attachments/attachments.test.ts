@@ -61,8 +61,10 @@ const {
   __resetAttachmentAccountingForTests,
   cleanupStaleAttachmentPartials,
   deleteAttachment,
+  BOT_ARCHIVE_DOWNLOAD_MIMES,
   extensionForFileMime,
   extensionForMime,
+  storedFileType,
   parseAudioRange,
   readAttachment,
   sanitizeSharedFileName,
@@ -595,11 +597,25 @@ describe("shared files", () => {
     expect(extensionForFileMime("application/x-tar")).toBe(".tar");
     expect(extensionForFileMime("application/gzip")).toBe(".tgz");
     expect(extensionForFileMime("application/x-7z-compressed")).toBe(".7z");
-    expect(extensionForFileMime("application/x-rar-compressed")).toBeNull();
     expect(extensionForFileMime("application/x-msdownload")).toBeNull();
     expect(extensionForFileMime("application/octet-stream")).toBeNull();
     expect(extensionForFileMime("text/html")).toBeNull();
     expect(extensionForFileMime("image/svg+xml")).toBeNull();
+  });
+
+  it("types a bot's plain-download archives without touching what an upload may claim", () => {
+    // A person's rar, bz2 or xz upload stays the inert .bin download it always
+    // was: an archive the app cannot list would only say "unreadable" on the chip.
+    for (const mime of ["application/vnd.rar", "application/x-rar-compressed", "application/x-bzip2", "application/x-xz"]) {
+      expect(extensionForFileMime(mime)).toBeNull();
+      expect(storedFileType(mime)).toEqual({ mime: "application/octet-stream", extension: ".bin" });
+      // Only the bot's own attach_file path names its copy by that type.
+      expect(storedFileType(mime, BOT_ARCHIVE_DOWNLOAD_MIMES)).toEqual({ mime, extension: BOT_ARCHIVE_DOWNLOAD_MIMES[mime] });
+    }
+    // And an archive an upload may claim is still an archive for both paths.
+    expect(storedFileType("application/zip")).toEqual({ mime: "application/zip", extension: ".zip" });
+    expect(isArchiveAttachment("3f2a1b6c-0000-4000-8000-000000000000.zip")).toBe(true);
+    expect(isArchiveAttachment("3f2a1b6c-0000-4000-8000-000000000000.rar")).toBe(false);
   });
 
   it("sanitizes the display name and derives its extension from the mime", () => {

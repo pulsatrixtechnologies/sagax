@@ -1801,5 +1801,6 @@
   "listening.couldNotStart": "Zuhören konnte nicht starten: {error}",
   "listening.computerDenied": "Der Computerton braucht die Systemberechtigung für Bildschirm- und Systemaudioaufnahme.",
   "listening.openSettings": "Einstellungen öffnen",
-  "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here."
+  "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
+  "usage.headline.renews": "Erneuerung am {date}"
 }

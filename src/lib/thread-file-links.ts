@@ -8,6 +8,8 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { ThreadFile } from "@/lib/chat-files";
 import { api } from "@/state/store/api";
+import { listenLiveFrames } from "./live-events";
+import { looksLikeAbsoluteLocalPath, normalizeLocalPath } from "../../shared/local-path";
 
 export interface ThreadFileLink {
   threadId: string;
@@ -19,6 +21,7 @@ export interface ThreadFileLink {
 
 interface Entry {
   files: ThreadFile[];
+  citationAccess?: { default: boolean; bots: string[] };
   /** Raw path → absolute local path, or null when not on this computer. */
   local: ReadonlyMap<string, string | null>;
   fetchedAt: number;
@@ -32,6 +35,7 @@ const REFRESH_MS = 4_000;
 
 const entries = new Map<string, Entry>();
 const listeners = new Map<string, Set<() => void>>();
+let stopWatching: (() => void) | undefined;
 
 function emit(threadId: string) {
   for (const listener of listeners.get(threadId) ?? []) listener();
@@ -45,39 +49,33 @@ function set(threadId: string, entry: Entry) {
 /** Tests and sign-out. */
 export function resetThreadFileLinks() {
   entries.clear();
+  for (const threadId of listeners.keys()) emit(threadId);
 }
 
-function normalize(value: string): string {
-  let path = value.trim();
-  if (/^file:\/\//i.test(path)) {
-    try { path = decodeURIComponent(new URL(path).pathname); } catch { /* keep */ }
-  }
-  return path.replace(/\\/g, "/").replace(/^\.\//, "");
+/** Read a conversation's list again (a grant may have changed) while what is
+ * known stays shown: a failed read leaves it as it was. A read still in flight
+ * from before is dropped, since its entry is replaced. */
+function refresh(threadId: string) {
+  const entry = entries.get(threadId);
+  if (!entry) return;
+  entries.set(threadId, { ...entry, loading: false });
+  void load(threadId);
 }
+
+function refreshAll() {
+  for (const threadId of entries.keys()) refresh(threadId);
+}
+
+/** The path spelling the rules below read (shared/local-path.ts). */
+const normalize = normalizeLocalPath;
 
 function basename(path: string): string {
   return path.split("/").filter(Boolean).at(-1) ?? path;
 }
 
-/** Home or drive root on this computer (not an API path like `/api/bots`). */
-function looksLikeHomeOrDrivePath(path: string): boolean {
-  return /^(?:~[\\/]|\/(?:Users|home)(?:[\\/]|$)|[a-zA-Z]:[\\/])/i.test(path);
-}
-
-/** Absolute path on this computer (#5393): home/drive prefix, or another
- * absolute path with a file extension. Spaces are allowed. */
-export function looksLikeAbsoluteLocalPath(text: string): boolean {
-  const value = text.trim();
-  if (!value || value.length > 1024) return false;
-  if (/[<>|*?"`$]/.test(value)) return false;
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value) && !/^file:\/\//i.test(value)) return false;
-  if (!/^(?:\/(?!\/)|~[\\/]|[a-zA-Z]:[\\/]|file:\/\/)/i.test(value)) return false;
-  const path = normalize(value);
-  const hasSlash = /[\\/]/.test(path.slice(1));
-  const hasExt = /\.[A-Za-z0-9]{1,8}$/.test(path);
-  if (looksLikeHomeOrDrivePath(path)) return hasSlash || hasExt;
-  return hasSlash && hasExt;
-}
+/** Absolute path on this computer (#5393): one rule, shared with the plain-path
+ * scanner (shared/local-path.ts), so the chat never grows a second one. */
+export { looksLikeAbsoluteLocalPath };
 
 /** A word the bot could mean as a file: one token with an extension, or a
  * path. Keeps prose, commands and identifiers like `useState` out. Absolute
@@ -121,13 +119,19 @@ export function matchThreadFile(text: string, files: readonly ThreadFile[]): Thr
 async function load(threadId: string) {
   const current = entries.get(threadId) ?? EMPTY;
   if (current.loading) return;
-  set(threadId, { ...current, loading: true, fetchedAt: Date.now() });
+  const pending = { ...current, loading: true, fetchedAt: Date.now() };
+  set(threadId, pending);
+  // A failed read keeps the list and the access already known, as before.
   let files: ThreadFile[] = current.files;
+  let citationAccess = current.citationAccess;
   try {
-    files = (await api<{ files: ThreadFile[] }>(`/api/threads/${encodeURIComponent(threadId)}/files`)).files ?? [];
+    const response = await api<Pick<Entry, "files" | "citationAccess">>(`/api/threads/${encodeURIComponent(threadId)}/files`);
+    files = response.files ?? [];
+    citationAccess = response.citationAccess;
   } catch {
-    // Offline or an older server: names stay plain code.
+    // Offline: names stay what they were.
   }
+  if (entries.get(threadId) !== pending) return;
   const local = new Map(current.local);
   const bridge = localBridge();
   if (bridge) {
@@ -141,15 +145,34 @@ async function load(threadId: string) {
       }
     }
   }
-  set(threadId, { files, local, fetchedAt: Date.now(), loading: false });
+  if (entries.get(threadId) === pending) set(threadId, { files, local, citationAccess, fetchedAt: Date.now(), loading: false });
 }
 
 function subscribe(threadId: string, listener: () => void) {
   let set = listeners.get(threadId);
   if (!set) listeners.set(threadId, set = new Set());
   set.add(listener);
+  stopWatching ??= listenLiveFrames({
+    onFrame: (frame) => {
+      if (frame.kind === "config") {
+        refreshAll();
+      } else if (frame.kind === "message" && frame.message.role === "bot" && frame.message.from?.botId) {
+        const access = entries.get(frame.threadId)?.citationAccess;
+        if (access && !access.default && !access.bots.includes(frame.message.from.botId)) refresh(frame.threadId);
+      }
+    },
+    onMissedFrames: refreshAll,
+  });
   return () => {
     set!.delete(listener);
+    if (set!.size === 0) {
+      listeners.delete(threadId);
+      entries.delete(threadId);
+    }
+    if (!listeners.size) {
+      stopWatching?.();
+      stopWatching = undefined;
+    }
   };
 }
 
@@ -168,15 +191,7 @@ export function resolveThreadFileLink(threadId: string, text: string, entry: Pic
  * file written this turn links as soon as the message shows. */
 export function useThreadFileLink(threadId: string | undefined, text: string): ThreadFileLink | null {
   const candidate = Boolean(threadId) && looksLikeFileName(text);
-  const subscribeThread = useCallback(
-    (listener: () => void) => (candidate && threadId ? subscribe(threadId, listener) : () => undefined),
-    [candidate, threadId],
-  );
-  const entry = useSyncExternalStore(
-    subscribeThread,
-    () => (candidate ? entries.get(threadId!) ?? EMPTY : EMPTY),
-    () => EMPTY,
-  );
+  const entry = useThreadFilesEntry(candidate ? threadId : undefined);
   const link = candidate ? resolveThreadFileLink(threadId!, text, entry) : null;
   useEffect(() => {
     if (!candidate || link || entry.loading) return;
@@ -184,6 +199,28 @@ export function useThreadFileLink(threadId: string | undefined, text: string): T
     void load(threadId!);
   }, [candidate, threadId, link, entry]);
   return link;
+}
+
+function useThreadFilesEntry(threadId: string | undefined) {
+  const subscribeThread = useCallback(
+    (listener: () => void) => (threadId ? subscribe(threadId, listener) : () => undefined),
+    [threadId],
+  );
+  return useSyncExternalStore(subscribeThread, () => threadId ? entries.get(threadId) ?? EMPTY : EMPTY, () => EMPTY);
+}
+
+/** A room citation follows the author's choice for this reader, even on desktop.
+ * Only a refusal the server sent hides a link: no answer (an older server that
+ * never sends citationAccess, a list not read yet) leaves it, since the server
+ * rechecks every download. */
+export function useThreadCitationAccess(threadId: string, botId: string | undefined, messageId: string, filePath: string): boolean {
+  const entry = useThreadFilesEntry(threadId);
+  useEffect(() => {
+    if (!entry.fetchedAt && !entry.loading) void load(threadId);
+  }, [threadId, entry]);
+  const access = entry.citationAccess;
+  return !access || access.default || Boolean(botId && access.bots.includes(botId))
+    || entry.files.some((file) => file.source === "attachment" && file.messageId === messageId && file.path === filePath);
 }
 
 /** Absolute local paths written as inline code (#5393), even when the

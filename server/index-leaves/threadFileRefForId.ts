@@ -3,6 +3,9 @@
 export type Host = Record<string, any>;
 
 export function createThreadFileRefForId(getHost: () => Host): any {
+/** Resolve an opaque file outside the 500-row Files listing without making
+ * the listing itself unbounded. This slow path keeps older visible messages
+ * downloadable one message at a time. */
 function threadFileRefForId(threadId: string, id: string) {
   const host = getHost();
   const { activePath, threadFileRefs } = host;

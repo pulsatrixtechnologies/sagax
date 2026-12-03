@@ -31,6 +31,11 @@ export interface ThreadFileRef {
   botId?: string;
 }
 
+/** A workspace citation follows its bot owner's preference; an attached copy is already shared. */
+export function isBotCitation(ref: { source?: string } | null | undefined): boolean {
+  return ref?.source === "link" || ref?.source === "written";
+}
+
 export interface ThreadFile extends ThreadFileRef {
   size: number | null;
   /** Readable on this server right now. False for a path on a remote
@@ -271,7 +276,7 @@ export function threadFileRefs(messages: readonly Message[], directBotId?: strin
         push(message, { source: "attachment", path: attachment.path, name, mime: attachment.mime, botId });
       }
       if (message.text) {
-        for (const href of renderedMarkdownTargets(message.text)) {
+        for (const href of renderedMarkdownTargets(message.text, true)) {
           if (stored.has(href) || !isLocalFileHref(href)) continue;
           push(message, { source: "link", path: href, name: basenameOf(href), botId });
         }
@@ -294,6 +299,16 @@ export function threadFileRefs(messages: readonly Message[], directBotId?: strin
     .filter((ref, index) => ref.source !== "written" || (latestWrite.get(ref.path) === index && !linked.has(ref.path)))
     .reverse()
     .slice(0, MAX_THREAD_FILES);
+}
+
+/** Check each author's grant once, before a library exposes file names or resolves local paths. */
+export function visibleThreadFileRefs(refs: readonly ThreadFileRef[], canReadCitation: (botId: string | undefined) => boolean): ThreadFileRef[] {
+  const grants = new Map<string | undefined, boolean>();
+  return refs.filter((ref) => {
+    if (!isBotCitation(ref)) return true;
+    if (!grants.has(ref.botId)) grants.set(ref.botId, canReadCitation(ref.botId));
+    return grants.get(ref.botId);
+  });
 }
 
 /** Attach size and availability. `stat` is the root-contained lookup the

@@ -23,7 +23,8 @@ import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { GENERIC_FILE_MIME, UploadContentError, assertContentMatches, checkUploadedFile } from "./upload-content-check.ts";
 import { isSharedHost } from "../host-kind.ts";
 import { privateMediaIdentity } from "../media/media-proxy.ts";
-import { ARCHIVE_EXTENSIONS, ARCHIVE_MIMES, FILE_MIMES, IMAGE_MIMES } from "./attachment-mimes.ts";
+import { ARCHIVE_EXTENSIONS, ARCHIVE_MIMES, FILE_MIMES, IMAGE_MIMES, extensionForFileMime, extensionForMime, normalizedMime } from "./attachment-mimes.ts";
+export { BOT_ARCHIVE_DOWNLOAD_MIMES, extensionForFileMime, extensionForMime } from "./attachment-mimes.ts";
 
 export const ATTACHMENTS_DIR = join(DATA_DIR, "attachments");
 
@@ -163,11 +164,6 @@ export function maxBytesForFileMime(mime: string | undefined): number {
   const value = normalizedMime(mime);
   if (value?.startsWith("video/")) return VIDEO_MAX_BYTES;
   return value && ARCHIVE_MIMES[value] ? ARCHIVE_MAX_BYTES : fileMaxBytes();
-}
-
-export function extensionForMime(mime: string | undefined): string | null {
-  if (!mime) return null;
-  return IMAGE_MIMES[mime.split(";")[0]!.trim().toLowerCase()] ?? null;
 }
 
 export function ensureAttachmentsDir(): void {
@@ -428,10 +424,16 @@ async function withUploadLock<T>(uploadId: string | undefined, operation: () => 
 const GENERIC_FILE_EXTENSION = ".bin";
 
 /** The type and extension an attached file is stored under: its own when
- * the app knows it, else the generic download. */
-export function storedFileType(mime: string | undefined): { mime: string; extension: string } {
+ * the app knows it, else the generic download. `extra` is a caller's own mime
+ * to extension table: a bot's plain-download archives (BOT_ARCHIVE_DOWNLOAD_MIMES).
+ * An upload never passes one, so a type the app does not know stays the inert
+ * `.bin` download (GENERIC_FILE_MIME). */
+export function storedFileType(
+  mime: string | undefined,
+  extra?: Readonly<Record<string, string>>,
+): { mime: string; extension: string } {
   const normalized = normalizedMime(mime);
-  const known = normalized ? extensionForFileMime(normalized) : null;
+  const known = normalized ? extensionForFileMime(normalized) ?? extra?.[normalized] ?? null : null;
   return known && normalized ? { mime: normalized, extension: known } : { mime: GENERIC_FILE_MIME, extension: GENERIC_FILE_EXTENSION };
 }
 
@@ -488,16 +490,6 @@ function statusError(status: number, message: string): Error & { status: number 
   return Object.assign(new Error(message), { status });
 }
 
-function normalizedMime(mime: string | undefined): string | null {
-  const value = mime?.split(";")[0]?.trim().toLowerCase();
-  return value || null;
-}
-
-export function extensionForFileMime(mime: string | undefined): string | null {
-  const value = normalizedMime(mime);
-  return value ? FILE_MIMES[value] ?? null : null;
-}
-
 /** Strip platform-reserved characters and replace any sender-provided
  * extension with the canonical one for the accepted mime. Separators and
  * encoded separators are rejected rather than massaged so traversal attempts
@@ -540,7 +532,11 @@ export async function saveFile(
   chunks: AsyncIterable<Uint8Array>,
   originalName: string,
   mime: string,
-  options: { uploadId?: string; expectedBytes?: number; owner?: string | null } = {},
+  options: {
+    uploadId?: string; expectedBytes?: number; owner?: string | null;
+    /** Types this one call only: a bot's plain-download archive (storedFileType). */
+    extraMimes?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<SavedFile> {
   return saveAttachmentStream(chunks, originalName, mime, options);
 }
@@ -788,9 +784,10 @@ export async function resumableAttachmentUpload(input: {
 
 async function saveAttachmentStream(
   chunks: AsyncIterable<Uint8Array>, originalName: string, mime: string,
-  options: { uploadId?: string; expectedBytes?: number; owner?: string | null }, image = false,
+  options: { uploadId?: string; expectedBytes?: number; owner?: string | null; extraMimes?: Readonly<Record<string, string>> },
+  image = false,
 ): Promise<SavedFile> {
-  const stored = image ? null : storedFileType(mime);
+  const stored = image ? null : storedFileType(mime, options.extraMimes);
   const normalized = stored ? stored.mime : normalizedMime(mime);
   const extension = stored ? stored.extension : extensionForMime(normalized ?? undefined);
   if (!normalized || !extension) {

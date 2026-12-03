@@ -1,7 +1,8 @@
 /** Isolated gallery for headless screenshots of what an organization member
  * sets in their own environment (#1098, 2026-10-28): their own voice keys
  * next to their own web search key (Settings > Models and voice), and their
- * own Show tool calls (Settings > Appearance), and the working folder of a
+ * own Show tool calls (Settings > Appearance), their own My bots' files
+ * (Settings > Privacy, never chosen: on), and the working folder of a
  * group they own (group panel > Advanced). Not shipped. A mocked fetch
  * answers; nothing connects. Fictitious values only. ?skin=<id>&lang=<code> */
 import { StrictMode, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { createRoot } from "react-dom/client";
 
 import { PersonalProviderKey } from "../components/settings/PersonalProviderAccount";
 import { WebSearchSettings } from "../components/settings/WebSearchSettings";
-import { ToolCallsRow } from "../components/settings/AppearanceSettings";
+import { ShareBotFilesRow, ToolCallsRow } from "../components/settings/AppearanceSettings";
 import { RoomWorkingFolder, roomFolderEditable } from "../components/GroupView";
 import { MEMBER_ALWAYS_PERMISSIONS } from "../../shared/permissions";
 import { SettingsGroup } from "../components/SettingsPrimitives";
@@ -79,6 +80,11 @@ function Gallery() {
       <Sample id="appearance-tool-calls-member">
         <SettingsGroup title={t("settings.group.conversation")} groupId="conversation">
           <ToolCallsRow />
+        </SettingsGroup>
+      </Sample>
+      <Sample id="privacy-bot-files-member">
+        <SettingsGroup title={t("settings.section.privacy")} groupId="privacy">
+          <ShareBotFilesRow />
         </SettingsGroup>
       </Sample>
     </main>

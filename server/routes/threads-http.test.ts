@@ -3,9 +3,24 @@
 // reactions, threads/:id/events. Auth gate already ran; fake deps cover PASS,
 // refusals, and happy paths.
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { PassThrough } from "node:stream";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { effectiveBotOwner } from "../bots/bot-owner.ts";
+import { PersonSettingsStore } from "../people/person-settings.ts";
+import { channelViewerId } from "../rooms/channel-visibility.ts";
+import { createActorPrincipalId } from "../index-leaves/actorPrincipalId.ts";
+import { createBotFileGrant } from "../index-leaves/botFileGrant.ts";
+import { VisibleSet, pathSubject } from "../bots/bot-visibility.ts";
+import { activePath, threadFileRefs } from "../threads/thread-files.ts";
+import { createThreadFileRefForPath } from "../index-leaves/threadFileRefForPath.ts";
+import { createThreadFileRefForId } from "../index-leaves/threadFileRefForId.ts";
+import type { OpenedMessageFile } from "../messages/message-file.ts";
 import type { BotRecord, GroupRecord, Message } from "../store.ts";
 import {
   createThreadsHttpRoutes,
@@ -55,6 +70,21 @@ const sessionMember: RequestAuth = {
   } as never,
 };
 
+/** The server's own grant (server/index-leaves/botFileGrant.ts) on an
+ * organization server: bot b1 belongs to "owner", who is also the operator at
+ * the server's own computer; `threadPeople` names whose conversation a thread is. */
+function fileGrant(settings: PersonSettingsStore, threadPeople: Record<string, string> = {}) {
+  const actorPrincipalId = createActorPrincipalId(() => ({ channelViewerId, localPrincipalId: () => "owner" }));
+  return createBotFileGrant(() => ({
+    IDENTITY: { kind: "perspicax" },
+    store: { bot: (id: string) => (id === "b1" ? { ownerUserId: "owner" } : null) },
+    personSettings: settings,
+    effectiveBotOwner: (record: { ownerUserId?: unknown }) => effectiveBotOwner(record, "owner"),
+    actorPrincipalId,
+    achievementThreadPerson: (threadId: string) => threadPeople[threadId] ?? null,
+  }));
+}
+
 function storeStub(over: Partial<ThreadsHttpStore> = {}): ThreadsHttpStore {
   return {
     bots: [bot],
@@ -99,6 +129,7 @@ function baseDeps(over: Partial<ThreadsHttpRouteDeps> = {}): ThreadsHttpRouteDep
     messageFileRootsForThread: () => ["/tmp"],
     threadFileRefForPath: () => ({ id: "a".repeat(24) }),
     threadFileRefsFor: () => [],
+    botFileGrant: () => true,
     threadFileRoots: () => ["/tmp"],
     threadFileRefForId: () => null,
     threadFilePins: { ids: () => new Set() },
@@ -141,13 +172,14 @@ function call(
     query?: string;
     headers?: Record<string, string>;
     res?: Partial<ServerResponse>;
+    response?: ServerResponse;
   } = {},
 ) {
   const sent: Sent[] = [];
   const path = opts.path ?? "/api/threads/t1/read";
   const url = new URL(`http://x${path}${opts.query ? `?${opts.query}` : ""}`);
   const route = createThreadsHttpRoutes(deps);
-  const res = {
+  const res = opts.response ?? {
     headersSent: false,
     writableEnded: false,
     destroyed: false,
@@ -281,6 +313,202 @@ describe("createThreadsHttpRoutes", () => {
     const result = await call(baseDeps(), { path: "/api/threads/t1/files" });
     expect(result.sent?.status).toBe(200);
     expect(result.sent?.body).toMatchObject({ files: [] });
+  });
+
+  it("applies the bot owner's setting to the room list, location and downloaded bytes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-file-sharing-"));
+    try {
+      const settings = new PersonSettingsStore(dir);
+      const path = join(dir, "report.pdf"), spaced = join(dir, "final report.pdf");
+      const attached = join(dir, "delivered.pdf");
+      for (const file of [path, spaced, attached]) writeFileSync(file, "fixture bytes");
+      const from = { botId: "b1", name: "Ada", color: "green" };
+      const notes: Message[] = [
+        { id: "prose", text: "Ready: " + path },
+        { id: "code", text: "`" + spaced + "`" },
+        { id: "markdown", text: "[report](" + pathToFileURL(spaced).href + ")" },
+        { id: "attached", text: "Attached.", attachments: [{ kind: "file", path: attached, name: "report.pdf", mime: "application/pdf" }] },
+      ].map((note, at) => ({ role: "bot", kind: "text", from, at, ...note }) as Message);
+      const store = storeStub({ messagesFor: () => notes, activePath: () => notes, activeLeaf: () => undefined });
+      const threadFileRefsFor = () => threadFileRefs(notes);
+      const host = () => ({ store, activePath, threadFileRefs, threadFileRefsFor });
+      let streamed: Promise<Buffer> | undefined;
+      const deps = baseDeps({
+        store, identityKind: "perspicax", attachmentsDir: dir, threadFileRefsFor,
+        threadFileRefForPath: createThreadFileRefForPath(host),
+        threadFileRefForId: createThreadFileRefForId(host),
+        botFileGrant: fileGrant(settings),
+        messageFileRootsForThread: () => [dir], threadFileRoots: () => [dir],
+        streamOpenedHttpFile: (_req, _res, file) => {
+          const opened = file as OpenedMessageFile;
+          streamed = opened.read().finally(() => opened.handle.close());
+        },
+      });
+      const owner = { ...sessionMember, session: { ...sessionMember.session, principalId: "owner" } } as RequestAuth;
+      const reader = sessionMember;
+      const base = "/api/threads/t-g1";
+      const list = (auth: RequestAuth) => call(deps, { path: base + "/files", auth });
+      const location = (messageId: string, file: string, auth: RequestAuth) => call(deps, {
+        path: base + "/messages/" + messageId + "/file", method: "POST", auth,
+        headers: { "content-type": "application/json" }, body: { path: file, location: true },
+      });
+      const expectBytes = async (messageId: string, file: string, auth: RequestAuth) => {
+        const found = await location(messageId, file, auth);
+        expect(found.sent?.status).toBe(200);
+        const { downloadUrl } = found.sent!.body as { downloadUrl: string };
+        streamed = undefined;
+        await call(deps, { path: downloadUrl, auth });
+        expect(await streamed).toEqual(Buffer.from("fixture bytes"));
+        return downloadUrl;
+      };
+      // D-20261202-010: on by default, so nothing changes for a reader at the update.
+      const opened = (await list(reader)).sent?.body as { citationAccess: unknown; files: Array<{ messageId: string }> };
+      expect(opened.citationAccess).toEqual({ default: false, bots: ["b1"] });
+      expect(opened.files.map((ref) => ref.messageId).sort()).toEqual(["attached", "code", "markdown", "prose"]);
+      await expectBytes("prose", path, reader);
+      settings.setFeatures("owner", { shareBotFiles: false });
+      // A reader's own sharing switch never grants another person's citations.
+      settings.setFeatures("pr_member", { shareBotFiles: true });
+      const hidden = await list(reader);
+      expect(hidden.sent?.body).toMatchObject({ citationAccess: { default: false, bots: [] }, files: [{ source: "attachment" }] });
+      expect((await list(owner)).sent?.body).toMatchObject({ citationAccess: { default: false, bots: ["b1"] } });
+      const ownerUrl = await expectBytes("prose", path, owner);
+      expect((await location("prose", path, reader)).sent?.status).toBe(403);
+      expect((await call(deps, { path: ownerUrl, auth: reader })).sent?.status).toBe(403);
+      await expectBytes("attached", attached, reader);
+
+      settings.setFeatures("owner", { shareBotFiles: true });
+      const shared = (await list(reader)).sent?.body as { citationAccess: unknown; files: Array<{ messageId: string }> };
+      expect(shared.citationAccess).toEqual({ default: false, bots: ["b1"] });
+      expect(shared.files.map((ref) => ref.messageId).sort()).toEqual(["attached", "code", "markdown", "prose"]);
+      await expectBytes("prose", path, reader);
+      await expectBytes("code", encodeURI(spaced), reader);
+      const sharedUrl = await expectBytes("markdown", spaced, reader);
+      const outsider = new VisibleSet([{ ...bot, visibility: "admins" }], [room], { kind: "member", personId: "outsider" });
+      for (const url of [base + "/files", base + "/messages/markdown/file", sharedUrl]) {
+        const subject = pathSubject(url);
+        expect(subject).toEqual({ kind: "thread", id: room.threadId });
+        expect(outsider.thread(room.threadId)).toBe(false);
+      }
+
+      settings.setFeatures("owner", { shareBotFiles: false });
+      expect((await call(deps, { path: sharedUrl, auth: reader })).sent?.status).toBe(403);
+      await expectBytes("code", spaced, owner);
+      expect(settings.canReadBotCitation(null, "owner")).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rechecks image previews after revocation and serves only an explicitly attached copy", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-image-sharing-"));
+    try {
+      const workspace = join(dir, "workspace"), attachments = join(dir, "attachments");
+      mkdirSync(workspace);
+      mkdirSync(attachments);
+      const privatePath = join(workspace, "private.png"), original = join(workspace, "chart.png");
+      const saved = join(attachments, "saved.png");
+      const workspaceBytes = Buffer.from("workspace image"), savedBytes = Buffer.from("delivered image");
+      writeFileSync(privatePath, workspaceBytes);
+      writeFileSync(original, workspaceBytes);
+      writeFileSync(saved, savedBytes);
+      const from = { botId: "b1", name: "Ada", color: "green" };
+      const messages = [
+        { id: "private", text: "![private](" + privatePath + ")" },
+        { id: "attachment", text: "![chart](" + saved + ")", attachments: [{ kind: "image", path: saved, name: "chart.png", mime: "image/png" }] },
+        { id: "reply", parentId: "attachment", text: "![chart](" + original + ")" },
+      ].map((row, at) => ({ role: "bot", kind: "text", from, at, ...row }) as Message);
+      const settings = new PersonSettingsStore(dir);
+      const roots = vi.fn(() => [workspace]);
+      const deps = baseDeps({
+        store: storeStub({ messagesFor: () => messages }), identityKind: "perspicax", attachmentsDir: attachments,
+        botFileGrant: fileGrant(settings),
+        messageFileRootsForThread: roots,
+      });
+      const preview = async (messageId: string, auth: RequestAuth) => {
+        const response = Object.assign(new PassThrough(), { writeHead: vi.fn() });
+        const got = await call(deps, {
+          path: "/api/threads/t-g1/messages/" + messageId + "/file", query: "preview=1&ref=0", auth,
+          response: response as unknown as ServerResponse,
+        });
+        if (got.sent) {
+          response.destroy();
+          return { status: got.sent.status };
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of response) chunks.push(Buffer.from(chunk));
+        return { status: response.writeHead.mock.calls[0]?.[0], bytes: Buffer.concat(chunks) };
+      };
+      const owner = { ...sessionMember, session: { ...sessionMember.session, principalId: "owner" } } as RequestAuth;
+      expect(await preview("private", owner)).toEqual({ status: 200, bytes: workspaceBytes });
+      expect(await preview("private", sessionMember)).toEqual({ status: 200, bytes: workspaceBytes });
+      settings.setFeatures("owner", { shareBotFiles: false });
+      expect(await preview("private", sessionMember)).toEqual({ status: 403 });
+      settings.setFeatures("owner", { shareBotFiles: true });
+      expect(await preview("private", sessionMember)).toEqual({ status: 200, bytes: workspaceBytes });
+      settings.setFeatures("owner", { shareBotFiles: false });
+      roots.mockClear();
+      expect(await preview("private", sessionMember)).toEqual({ status: 403 });
+      expect(await preview("attachment", sessionMember)).toEqual({ status: 200, bytes: savedBytes });
+      expect(await preview("reply", sessionMember)).toEqual({ status: 200, bytes: savedBytes });
+      expect(roots).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("opens a bot's cited files for the person whose conversation it is and for the operator at the server's own computer, sharing off", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-own-thread-files-"));
+    try {
+      const settings = new PersonSettingsStore(dir);
+      settings.setFeatures("owner", { shareBotFiles: false });
+      const cited = join(dir, "plan.md"), gone = join(dir, "old.md");
+      writeFileSync(cited, "fixture bytes");
+      writeFileSync(gone, "fixture bytes");
+      // t1: the member's own conversation with the owner's shared bot b1;
+      // t-g1: a room where b1 and a bot since removed both cited a file.
+      const direct = [{ id: "d1", role: "bot", kind: "text", at: 1, text: "Saved " + cited } as Message];
+      const roomNotes = [
+        { id: "r1", role: "bot", kind: "text", at: 1, text: "Saved " + cited, from: { botId: "b1", name: "Ada", color: "green" } },
+        { id: "r2", role: "bot", kind: "text", at: 2, text: "Saved " + gone, from: { botId: "removed", name: "Old", color: "blue" } },
+      ] as Message[];
+      const messagesOf = (tid: string) => (tid === "t1" ? direct : tid === "t-g1" ? roomNotes : []);
+      const store = storeStub({ messagesFor: messagesOf, activePath: messagesOf, activeLeaf: () => undefined });
+      const threadFileRefsFor = (tid: string) => threadFileRefs(messagesOf(tid), tid === "t1" ? "b1" : undefined);
+      const host = () => ({ store, activePath, threadFileRefs, threadFileRefsFor });
+      const deps = baseDeps({
+        store, identityKind: "perspicax", attachmentsDir: dir, threadFileRefsFor,
+        threadFileRefForPath: createThreadFileRefForPath(host),
+        threadFileRefForId: createThreadFileRefForId(host),
+        botFileGrant: fileGrant(settings, { t1: "pr_member" }),
+        messageFileRootsForThread: () => [dir], threadFileRoots: () => [dir],
+      });
+      const other = { ...sessionMember, session: { ...sessionMember.session, principalId: "pr_other" } } as RequestAuth;
+      const operatorHere: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+      const location = (tid: string, messageId: string, file: string, auth: RequestAuth) => call(deps, {
+        path: "/api/threads/" + tid + "/messages/" + messageId + "/file", method: "POST", auth,
+        headers: { "content-type": "application/json" }, body: { path: file, location: true },
+      });
+      // D-20261202-010: the member's own conversation, whatever the owner's switch
+      expect((await call(deps, { path: "/api/threads/t1/files", auth: sessionMember })).sent?.body)
+        .toMatchObject({ citationAccess: { default: true, bots: ["b1"] }, files: [{ messageId: "d1", source: "link" }] });
+      const own = await location("t1", "d1", cited, sessionMember);
+      expect(own.sent?.status).toBe(200);
+      const { downloadUrl } = own.sent!.body as { downloadUrl: string };
+      expect((await call(deps, { path: downloadUrl, auth: other })).sent?.status).toBe(403);
+      expect((await location("t1", "d1", cited, other)).sent?.status).toBe(403);
+      // the operator at the server's own computer is the owner, not nobody
+      const room = (await call(deps, { path: "/api/threads/t-g1/files", auth: operatorHere })).sent?.body as { citationAccess: { bots: string[] } };
+      expect(room.citationAccess.bots).toContain("b1");
+      expect((await location("t-g1", "r1", cited, operatorHere)).sent?.status).toBe(200);
+      expect((await location("t-g1", "r1", cited, other)).sent?.status).toBe(403);
+      // a removed bot's citation stays readable by the room's readers
+      expect((await location("t-g1", "r2", gone, other)).sent?.status).toBe(200);
+      const listed = (await call(deps, { path: "/api/threads/t-g1/files", auth: other })).sent?.body as { files: Array<{ messageId: string }> };
+      expect(listed.files.map((file) => file.messageId)).toEqual(["r2"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("reads thread events for a known thread", async () => {

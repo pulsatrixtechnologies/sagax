@@ -11,19 +11,42 @@ export const IMAGE_MIMES: Record<string, string> = {
   "image/webp": ".webp",
 };
 
+/** Every archive the app types, said once, one row per file extension: the
+ * type a file with that name is served and attached as (`mime`, read by
+ * server/messages/message-file.ts mimeFor), the other declared types stored
+ * under it (`aliases`), the extension it is stored under when not its own
+ * (`stored`: a gzip upload is a tar.gz, stored as .tgz), and whether a
+ * person's upload of it is unpacked for the bot (`unpacked`,
+ * server/attachments/attachment-archives.ts). The others are a bot's plain
+ * downloads: Sagax never lists or unpacks them. */
+const ARCHIVE_TYPES: ReadonlyArray<{ extension: string; mime: string; aliases?: readonly string[]; stored?: string; unpacked: boolean }> = [
+  { extension: ".zip", mime: "application/zip", aliases: ["application/x-zip-compressed"], unpacked: true },
+  { extension: ".tar", mime: "application/x-tar", unpacked: true },
+  { extension: ".tgz", mime: "application/x-compressed-tar", aliases: ["application/x-gtar"], unpacked: true },
+  { extension: ".gz", mime: "application/gzip", aliases: ["application/x-gzip"], stored: ".tgz", unpacked: true },
+  { extension: ".7z", mime: "application/x-7z-compressed", unpacked: true },
+  { extension: ".rar", mime: "application/vnd.rar", aliases: ["application/x-rar-compressed"], unpacked: false },
+  { extension: ".bz2", mime: "application/x-bzip2", unpacked: false },
+  { extension: ".xz", mime: "application/x-xz", unpacked: false },
+];
+
+function storedArchiveMimes(unpacked: boolean): Readonly<Record<string, string>> {
+  return Object.fromEntries(ARCHIVE_TYPES.filter((row) => row.unpacked === unpacked)
+    .flatMap((row) => [row.mime, ...(row.aliases ?? [])].map((mime) => [mime, row.stored ?? row.extension])));
+}
+
 /** Archives a person may attach: the bot gets the archive and, unpacked
- * where it works, its contents (server/attachments/attachment-archives.ts). A gzip
- * upload is a tar.gz: it is stored as .tgz. */
-export const ARCHIVE_MIMES: Readonly<Record<string, string>> = {
-  "application/zip": ".zip",
-  "application/x-zip-compressed": ".zip",
-  "application/x-tar": ".tar",
-  "application/gzip": ".tgz",
-  "application/x-gzip": ".tgz",
-  "application/x-gtar": ".tgz",
-  "application/x-compressed-tar": ".tgz",
-  "application/x-7z-compressed": ".7z",
-};
+ * where it works, its contents (server/attachments/attachment-archives.ts). */
+export const ARCHIVE_MIMES: Readonly<Record<string, string>> = storedArchiveMimes(true);
+
+/** Archives a bot can attach as a download, never listed or unpacked, so they
+ * stay out of ARCHIVE_MIMES on purpose. An upload of one is still the inert
+ * `.bin` download it always was (storedFileType); only the bot's own copy is
+ * typed by its name (server/bots/bot-attachment.ts passes this table to saveFile). */
+export const BOT_ARCHIVE_DOWNLOAD_MIMES: Readonly<Record<string, string>> = storedArchiveMimes(false);
+
+/** The type an archive file is served as, by its last extension (foo.tar.gz is a .gz). */
+export const ARCHIVE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Object.fromEntries(ARCHIVE_TYPES.map((row) => [row.extension, row.mime]));
 
 export const ARCHIVE_EXTENSIONS = new Set(Object.values(ARCHIVE_MIMES));
 
@@ -78,3 +101,18 @@ export const FILE_MIMES: Readonly<Record<string, string>> = {
   "application/vnd.oasis.opendocument.presentation": ".odp",
   ...ARCHIVE_MIMES,
 };
+
+export function extensionForMime(mime: string | undefined): string | null {
+  if (!mime) return null;
+  return IMAGE_MIMES[mime.split(";")[0]!.trim().toLowerCase()] ?? null;
+}
+
+export function normalizedMime(mime: string | undefined): string | null {
+  const value = mime?.split(";")[0]?.trim().toLowerCase();
+  return value || null;
+}
+
+export function extensionForFileMime(mime: string | undefined): string | null {
+  const value = normalizedMime(mime);
+  return value ? FILE_MIMES[value] ?? null : null;
+}

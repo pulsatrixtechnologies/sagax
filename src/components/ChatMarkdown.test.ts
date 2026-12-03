@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
+import * as threadFiles from "@/lib/thread-file-links";
 
 import {
   ChatMarkdown,
@@ -45,6 +46,11 @@ vi.mock("shiki/core", () => ({
 vi.mock("shiki/engine/javascript", () => ({
   createJavaScriptRegexEngine: () => ({}),
 }));
+
+// Static rendering has no session. These fixtures exercise an authorized reader;
+// the live reader, revoked grant and desktop bridge are covered in ChatFileLink.dom.test.ts.
+beforeEach(() => { vi.spyOn(threadFiles, "useThreadCitationAccess").mockReturnValue(true); });
+afterEach(() => { vi.mocked(threadFiles.useThreadCitationAccess).mockRestore(); });
 
 describe("mention highlighting", () => {
   const mentionPeers = [{ name: "Atlas" }, { name: "調査担当" }];
@@ -651,6 +657,23 @@ describe("ChatMarkdown attachments", () => {
     expect(html).toContain('title="Save a copy"');
     expect(html).not.toContain("/Users/milind/report.md");
     expect(html).not.toContain("C:/Users/Maus/report.md");
+  });
+
+  it("links a plain path in a reply, and leaves it prose where no message can open it", () => {
+    const text = "I saved it to /Users/me/reports/q3.md, take a look.";
+    const bubble = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text, message: { threadId: "thread-1", messageId: "message-1" },
+    }));
+    expect(bubble).toContain('title="Save a copy"');
+    // A record note's preview, a memory note, routine output, a plugin's file,
+    // a widget or a streaming reply carries no message: there the same path was
+    // only turning grey as an unusable reference, so it stays readable prose.
+    for (const surface of [{}, { inert: true }]) {
+      const html = renderToStaticMarkup(createElement(ChatMarkdown, { text, ...surface }));
+      expect(html).not.toContain('title="Save a copy"');
+      expect(html).not.toContain("Unavailable legacy file reference");
+      expect(html).toContain("/Users/me/reports/q3.md");
+    }
   });
 
   it("says an image with no source is unavailable in the person's language", () => {

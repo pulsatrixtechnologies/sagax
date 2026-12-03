@@ -28,11 +28,9 @@ import {
   Hash,
   Info,
   Lightbulb,
-  LoaderCircle,
   Maximize2,
   MessageSquareWarning,
   OctagonAlert,
-  RotateCcw,
   TriangleAlert,
   WrapText,
   X,
@@ -50,10 +48,12 @@ import {
   getLanguageDisplayName,
   getSnippetFileName,
 } from "../lib/code-block";
-import { ChatCodeSpan, ChatFileHref } from "./ChatFileLink";
+import { ChatCodeSpan, ChatFileHref, LocalFileLink } from "./ChatFileLink";
+import { useThreadCitationAccess } from "@/lib/thread-file-links";
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { TRANSCRIPT_WINDOW_SIZE } from "../lib/transcript-window";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
+import { linkPlainPaths } from "../../shared/markdown-plain-paths";
 import { githubRefFromProps, remarkGithubRefs } from "@/lib/github-refs";
 import { GITHUB_REF_ICONS, LinkHoverCard } from "@/components/LinkHoverCard";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
@@ -66,7 +66,8 @@ import { OsPermissionChatButton } from "./settings/OsPermissions";
 import type { PreviewImage } from "./AttachmentPreview";
 import { MemeImage } from "./MemeImage";
 import { MarkdownImageContext } from "./markdown-image-context";
-import { AttachmentPreviewDialog, MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, canRevealLocalPath, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
+import { provideMarkdownRenderer } from "./markdown-renderer";
+import { AttachmentPreviewDialog, MarkdownImagePreview, canRevealLocalPath, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { t } from "../lib/i18n";
 import {
@@ -91,7 +92,6 @@ import { parseXDraftFence, parseXPostsFence } from "../../shared/x-post";
 import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
-import { TableFileButton } from "./TableFilePreview";
 import { exportableMermaidSource, inlineDiagramMaxHeight, inlineDiagramSize, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
@@ -211,6 +211,13 @@ export function chatUrlTransform(value: string, key?: string): string {
 function remarkWindowsPathDestinations(this: { data(): object }) {
   const data = this.data() as { fromMarkdownExtensions?: unknown[] };
   (data.fromMarkdownExtensions ??= []).push(windowsPathDestinations);
+}
+
+/** A file path written in prose or backticks becomes the same file link a Markdown link gets. */
+function remarkPlainPaths() {
+  return (tree: object, file: { value?: unknown }) => {
+    if (typeof file.value === "string") linkPlainPaths(tree, file.value);
+  };
 }
 
 // Reuse the renderer's installed GFM plugin, including literal autolinks.
@@ -745,77 +752,28 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   );
 }
 
-// A bot handing over a file it created renders as a button, not an anchor.
-// Two reasons the href is dropped rather than merely preventDefault()ed:
-// an absolute path in an href resolves against the page origin, so the link
-// pointed at http://127.0.0.1:8799<path> and opened the chat UI in a browser;
-// and an <a href="file://…"> would still reach setWindowOpenHandler on a
-// middle or modifier click, which calls shell.openExternal without the main
-// process' containment check.
-function LocalFileLink({ filePath, name, children, message }: { filePath: string; name?: string; children?: ReactNode; message?: MessageAttachmentContext }) {
-  "use memo";
-  const save = useLocalFileSave(filePath, name, message);
-  const revealable = canRevealLocalPath(filePath);
-  if (!message) {
-    return <span title={t("chatMarkdown.legacyFile")} className="break-words text-ink-secondary">{children}{revealable && <span className="ms-1.5"><OutsideWorkspaceFile filePath={filePath} /></span>}</span>;
-  }
-  // #5018: an absolute local path opens in the file manager at once. The
-  // download is for a path this computer cannot reveal (a remote client).
-  const label = revealable
-    ? null
-    : save.state === "saving"
-    ? t("folder.saving")
-    : save.state === "saved"
-      ? t("connectApps.skill.saved")
-      : save.state === "failed"
-        ? t("chat.retry")
-        : null;
+function fileLabelText(node: HastNode): string {
+  return node.value ?? node.children?.map(fileLabelText).join("") ?? "";
+}
 
-  return (
-    <span dir="ltr" className="inline-flex flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]">
-      <TableFileButton path={filePath} name={name ?? fileName(filePath)} message={message} />
-      {revealable ? (
-        <span className="inline-flex items-center gap-1 break-words text-start">
-          {children}
-          <OutsideWorkspaceFile filePath={filePath} />
-        </span>
-      ) : (
-      <button
-        type="button"
-        onClick={() => void save.save()}
-        disabled={save.state === "saving"}
-        title={t("chatMarkdown.saveCopy")}
-        className="inline-flex items-center gap-1 break-words text-start text-accent-text underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
-      >
-        {children}
-        {save.state === "saving" ? (
-          <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
-        ) : save.state === "saved" ? (
-          <Check size={12} className="shrink-0 text-success" aria-hidden="true" />
-        ) : save.state === "failed" ? (
-          !save.outsideWorkspace && <RotateCcw size={12} className="shrink-0" aria-hidden="true" />
-        ) : (
-          <Download size={12} className="shrink-0" aria-hidden="true" />
-        )}
-      </button>
-      )}
-      {label && (
-        <span
-          role={save.state === "failed" ? "alert" : "status"}
-          title={save.state === "saved" ? save.savedTo : undefined}
-          className={`text-[12px] ${save.state === "saved" ? "text-success" : save.state === "failed" ? "text-danger" : "text-ink-secondary"}`}
-        >
-          {save.state === "failed" ? saveFailureText(save) : label}
-        </span>
-      )}
-      {!revealable && save.state === "failed" && save.outsideWorkspace && (
-        <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[12px]">
-          <OutsideWorkspaceFile filePath={filePath} />
-        </span>
-      )}
-      {save.folder && <MessageFolderFiles folderPath={filePath} listing={save.folder} message={message} />}
-    </span>
-  );
+function CitedFileAccess({ filePath, botId, message, fallback, children }: {
+  filePath: string; botId?: string; message: MessageAttachmentContext; fallback: ReactNode; children: ReactNode;
+}) {
+  const allowed = useThreadCitationAccess(message.threadId, botId, message.messageId, filePath);
+  return <>{allowed ? children : fallback}</>;
+}
+
+function CitedFileLink({ filePath, botId, message, node, inlinePath, children }: {
+  filePath: string; botId?: string; message: MessageAttachmentContext; node: HastNode; inlinePath: boolean; children?: ReactNode;
+}) {
+  const code = node.children?.length === 1 && node.children[0]?.tagName === "code";
+  const label = fileLabelText(node) || filePath;
+  const plain = code ? <code dir="ltr" className="ui-code-chip break-words">{label}</code> : label;
+  return <CitedFileAccess filePath={filePath} botId={botId} message={message} fallback={plain}>
+    {inlinePath && canRevealLocalPath(label)
+      ? <ChatCodeSpan threadId={message.threadId}>{label}</ChatCodeSpan>
+      : <LocalFileLink filePath={filePath} message={message}>{code ? plain : children}</LocalFileLink>}
+  </CitedFileAccess>;
 }
 
 /** A bare picture URL a bot wrote on its own line: the picture itself, the
@@ -1220,8 +1178,10 @@ const MAY_LINK_THREAD = /#[^\s#]|sagax/i;
 const NO_THREAD_REFS: ThreadRefsValue = { threads: [] };
 
 /** Render message Markdown with math, protected code, scoped attachments, and mentions. */
-function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId }: {
+function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false }: {
   text: string; message?: MessageAttachmentContext; botId?: string;
+  /** A room is streaming this text. The stored message will establish file access. */
+  pendingFileAccess?: boolean;
   /** False when this bot's email drafts are turned off. */
   emailDrafts?: boolean;
   /** Markdown inside a declarative chat widget (src/components/widget):
@@ -1368,6 +1328,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         if (!src) {
           return <span className="text-[12px] text-danger" role="alert">{t("attach.imageUnavailable")}</span>;
         }
+        const filePath = localFilePath(src) ?? undefined;
+        const deliveredImage = filePath && delivered && Object.hasOwn(delivered, fileName(filePath));
+        if (filePath && pendingFileAccess && !deliveredImage) return <>{alt || filePath}</>;
         const linkedTo = (props as Record<string, unknown>)["data-open-url"];
         const drawn = drawImage?.({ src, alt, ...(typeof linkedTo === "string" ? { openUrl: linkedTo } : {}) });
         if (drawn !== undefined) return drawn;
@@ -1378,10 +1341,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           const url = markdownImageOpenUrl(src);
           return <BareImage src={src} name={markdownImageName(src, alt)} openUrl={url} />;
         }
-        const filePath = localFilePath(src) ?? undefined;
         const sourceOffset = (props as { node?: { position?: { start?: { offset?: number } } } })
           .node?.position?.start?.offset;
-        return (
+        const preview = (
           <MarkdownImagePreview
             src={src}
             name={markdownImageName(src, alt)}
@@ -1391,6 +1353,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
             sourceOffset={sourceOffset === undefined ? undefined : imageOffsetsRef.current?.get(sourceOffset) ?? sourceOffset}
           />
         );
+        return filePath && scopedMessage && !deliveredImage
+          ? <CitedFileAccess filePath={filePath} botId={botId} message={scopedMessage} fallback={alt || filePath}>{preview}</CitedFileAccess>
+          : preview;
       },
       code({ children }: { children?: ReactNode }) {
         // Compact monospace chip: wrap at path separators (see code-wrap.ts)
@@ -1467,6 +1432,10 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           // a link to a file the bot delivered saves that delivered copy, so
           // the file shows once, in the text
           const copy = delivered && Object.hasOwn(delivered, fileName(localPath)) ? delivered[fileName(localPath)] : undefined;
+          if (pendingFileAccess && !copy) return <>{fileLabelText(rest.node as HastNode) || localPath}</>;
+          if (scopedMessage && !copy) {
+            return <CitedFileLink filePath={localPath} botId={botId} message={scopedMessage} node={rest.node as HastNode} inlinePath={Boolean((rest as Record<string, unknown>)["data-cited-code"])}>{children}</CitedFileLink>;
+          }
           return <LocalFileLink filePath={copy ?? localPath} name={copy ? fileName(localPath) : undefined} message={scopedMessage}>{children}</LocalFileLink>;
         }
         const claudeUrl = href && !inert ? claudeArtifactUrl(href) : null;
@@ -1586,7 +1555,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         return <hr className="border-hairline/40" />;
       },
     } as Components;
-  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage]);
+  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess]);
   // KaTeX loads the first time a message actually holds math (ensureChatKatex).
   const needsMath = normalizedSourceHasMath(source);
   const [katexReady, setKatexReady] = useState(() => katexPlugin !== null);
@@ -1614,7 +1583,14 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
     <div className="chat-md min-w-0 [&>*+*]:mt-2">
       <Markdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations, unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
+          // A plain path is a file link only on a surface that can open it: the
+          // message it was written in. A note's preview, a memory note, routine
+          // output, a plugin's file, a widget or a streaming reply has no
+          // message, and there the same path would only turn grey as an
+          // unusable reference, so the scanner stays out.
+          ...(message ? [remarkPlainPaths] : []),
+          unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
         rehypePlugins={mathPlugin ? [mathPlugin] : []}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}
@@ -1652,9 +1628,13 @@ export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
   && previous.botId === next.botId
   && previous.emailDrafts === next.emailDrafts
   && previous.inert === next.inert
+  && previous.pendingFileAccess === next.pendingFileAccess
   && previous.draftId === next.draftId
   && sameDelivered(previous.delivered, next.delivered)
 ));
+
+// The Markdown file preview draws with this renderer without importing it back.
+provideMarkdownRenderer(ChatMarkdown);
 
 function sameDelivered(previous: DeliveredFiles | undefined, next: DeliveredFiles | undefined): boolean {
   if (previous === next) return true;

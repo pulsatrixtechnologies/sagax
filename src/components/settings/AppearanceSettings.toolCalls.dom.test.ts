@@ -12,7 +12,7 @@ vi.mock("@/state/store", () => ({
   useStore: () => ({ state: { config: fixture.config }, dispatch: fixture.dispatch }),
 }));
 
-import { ToolCallsRow } from "./AppearanceSettings";
+import { ShareBotFilesRow, ToolCallsRow } from "./AppearanceSettings";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -52,5 +52,33 @@ describe("Show tool calls", () => {
     act(() => root.render(createElement(ToolCallsRow)));
     await click();
     expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { showToolCalls: false } }) });
+  });
+});
+
+// D-20261202-010: "My bots' files" is on for a person who never chose, so
+// nothing changes at the update; turning it off is their own choice. It is the
+// same personal switch row as Show tool calls, with no installation fallback.
+describe("My bots' files", () => {
+  it("is on until the person turns it off, and saves their own choice", async () => {
+    fixture.config = { personalSettings: true, features: {}, viewer: { role: "member", operator: false } };
+    fixture.api.mockResolvedValue({ features: { shareBotFiles: false } });
+    act(() => root.render(createElement(ShareBotFilesRow)));
+    const toggle = container.querySelector('[role="switch"]') as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await click();
+    expect(fixture.api).toHaveBeenCalledWith("/api/me/experimental", { method: "PATCH", body: JSON.stringify({ features: { shareBotFiles: false } }) });
+    expect(fixture.api.mock.calls.some(([path, init]) => path === "/api/config" && init?.method === "PATCH")).toBe(false);
+  });
+
+  it("shows off once the person turned it off", () => {
+    fixture.config = { personalSettings: true, features: { shareBotFiles: false }, viewer: { role: "member", operator: false } };
+    act(() => root.render(createElement(ShareBotFilesRow)));
+    expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("has no row where nobody else reads the bots' files (a solo server)", () => {
+    fixture.config = { features: {} };
+    act(() => root.render(createElement(ShareBotFilesRow)));
+    expect(container.querySelector('[role="switch"]')).toBeNull();
   });
 });

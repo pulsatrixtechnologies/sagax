@@ -39,6 +39,10 @@ export interface UsageAccount {
   /** The share used, 0 to 100; null when the account has no such window. */
   fiveHour: number | null;
   weekly: number | null;
+  /** Upcoming renewals (epoch ms) of the two reported windows, only when the
+   * provider confirmed them: each meter's "Renews <date>" tip (D-20261202-011). */
+  fiveHourResetsAt?: number;
+  weeklyResetsAt?: number;
   /** The short window's length in hours, as the vendor sets it. */
   hours: number;
   /** It runs this conversation's turns now. */
@@ -60,6 +64,10 @@ function usedOf(window: PlanWindow): number | null {
   if (!window.available) return null;
   const used = window.usedPercent ?? (window.remainingPercent === null ? null : 100 - window.remainingPercent);
   return used === null || !Number.isFinite(used) ? null : clamp(used);
+}
+
+function upcomingReset(at: number | null | undefined, now: number): number | undefined {
+  return at != null && Number.isFinite(at) && at > now ? at : undefined;
 }
 
 const idsOf = (row: PlanRow) => (row.instanceIds?.length ? row.instanceIds : row.instanceId ? [row.instanceId] : []);
@@ -84,6 +92,8 @@ function accountOfRow(row: PlanRow, engine: string | undefined, limits: readonly
     plan: row.plan,
     fiveHour,
     weekly,
+    fiveHourResetsAt: upcomingReset(Date.parse(row.fiveHour.resetsAt ?? ""), now),
+    weeklyResetsAt: upcomingReset(Date.parse(row.weekly.resetsAt ?? ""), now),
     hours: row.fiveHour.hours ?? 5,
     serving: Boolean(engine) && ids.includes(engine!),
     blocked,
@@ -99,6 +109,9 @@ function accountOfRow(row: PlanRow, engine: string | undefined, limits: readonly
  * it (#5372 review); a refusal with no share reported stays without one. */
 function accountOfEngine(engine: string, name: string, serving: boolean, limit: EngineLimit | undefined, now: number, unlimited: boolean): UsageAccount {
   const blocked = Boolean(limit?.blocked);
+  // On a blocked engine the clock reports when work can resume, which a
+  // refusal can override even when it still names a plan window.
+  const windowReset = blocked ? undefined : upcomingReset(limit?.resetsAt, now);
   const used = limit && nearLimit(limit) && limit.usedPercent !== null && Number.isFinite(limit.usedPercent) ? clamp(limit.usedPercent) : null;
   return {
     id: `engine:${engine}`,
@@ -107,6 +120,8 @@ function accountOfEngine(engine: string, name: string, serving: boolean, limit: 
     // a hold that names no window (a key's refusal) is no week's figure (#5421 round 2)
     fiveHour: limit?.window === "5-hour" ? used : null,
     weekly: limit?.window === "weekly" || limit?.window === "other" ? used : null,
+    fiveHourResetsAt: limit?.window === "5-hour" ? windowReset : undefined,
+    weeklyResetsAt: limit?.window === "weekly" ? windowReset : undefined,
     hours: 5,
     serving,
     blocked,

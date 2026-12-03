@@ -94,11 +94,20 @@ describe("message-linked files", () => {
       "[Open the notes](file:///Users/milind/Project/release%20notes.md)",
       "/Users/milind/Project/release notes.md",
     )).toBe(true);
+    // A path with spaces stays prose (plain-path scanner needs no spaces).
     expect(messageReferencesFile(
       "I created /Users/milind/Project/release notes.md for you.",
       "/Users/milind/Project/release notes.md",
-    ))
-      .toBe(false);
+    )).toBe(false);
+    // A plain path without spaces is authorized the same way a Markdown link is.
+    expect(messageReferencesFile(
+      "I saved it to /Users/me/Project/report.md for you.",
+      "/Users/me/Project/report.md",
+    )).toBe(true);
+    expect(messageReferencesFile(
+      "Open `/Users/me/Project/release notes.md`.",
+      "/Users/me/Project/release notes.md",
+    )).toBe(true);
     expect(messageReferencesFile(
       "[Open it](C:\\Users\\Maus\\report.md)",
       "C:\\Users\\Maus\\report.md",

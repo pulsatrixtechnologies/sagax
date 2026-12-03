@@ -5608,11 +5608,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
-/* #2013: the connection notice slides in from the top, once. */
-.connection-notice { animation: connection-notice-in 260ms var(--ease-out-soft) both; }
+/* Electron uses layout coordinates for the close button's window drag exclusion. */
+.connection-notice { position: relative; animation: connection-notice-in 260ms var(--ease-out-soft) both; }
 @keyframes connection-notice-in {
-  from { opacity: 0; transform: translateY(-12px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; top: -12px; }
+  to { opacity: 1; top: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .connection-notice { animation: none; }

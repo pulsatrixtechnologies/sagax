@@ -36,7 +36,7 @@ import { useSettingsModal } from "./settings/useSettingsModal";
 import { railSections } from "./settings/settings-nav";
 import { SubPageEntry } from "./settings/sub-page-entry";
 import { SubPagesForSearch } from "./settings/settings-sub-pages";
-import { SidebarPeopleApartRow } from "./settings/AppearanceSettings";
+import { ShareBotFilesRow, SidebarPeopleApartRow } from "./settings/AppearanceSettings";
 
 // The threads choice moved with Appearance (0.5.6); old imports still work.
 // Re-exported from the thin preference module so this shell chunk does not
@@ -377,6 +377,10 @@ export function SettingsModal() {
                 <div data-settings-card="notifications.privacy">
                   <SettingsGroup title={t("settings.section.privacy")} groupId="privacy">
                     {allowed("appearance") && <SidebarPeopleApartRow />}
+                    {/* D-20261130-003: each person's own choice about their own
+                        bots' files, so it needs no right to edit a section: the
+                        row itself only shows where a person has their own settings. */}
+                    <ShareBotFilesRow />
                     {allowed("notifications") && <PrivacyRows privacy={allowed("privacy")} />}
                   </SettingsGroup>
                 </div>

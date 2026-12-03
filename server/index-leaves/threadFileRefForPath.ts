@@ -3,6 +3,9 @@
 export type Host = Record<string, any>;
 
 export function createThreadFileRefForPath(getHost: () => Host): any {
+/** Find the visible reference that can mint an opaque GET. An exact message
+ * stays exact; a delivered attach_file copy may live earlier in the same
+ * visible turn and is found by its private stored path. */
 function threadFileRefForPath(threadId: string, path: string, messageId?: string) {
   const host = getHost();
   const { activePath, threadFileRefs } = host;

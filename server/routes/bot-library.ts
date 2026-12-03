@@ -32,7 +32,7 @@ export interface BotLibraryRouteDeps<B extends BotLibraryBot> {
   threadsFor: (bot: B, auth: RequestAuth) => string[];
   /** The visible branch of one thread. */
   messages: (threadId: string) => readonly LinkSourceMessage[];
-  files: (threadId: string) => Promise<readonly ThreadFile[]>;
+  files: (threadId: string, auth: RequestAuth) => Promise<readonly ThreadFile[]>;
   /** The bot's owner or an admin (or the owner at this computer). */
   mayExport: (auth: RequestAuth, bot: B) => boolean;
   /** Throws an error carrying `status` for a refusal the person can act on. */
@@ -78,7 +78,7 @@ export function createBotLibraryRoutes<B extends BotLibraryBot>(deps: BotLibrary
     const kindRaw = url.searchParams.get("kind");
     if (kindRaw !== null && kindRaw !== "media" && kindRaw !== "file") return json(res, 400, { error: "kind must be media or file" });
     const kind = (kindRaw ?? undefined) as BotFileKind | undefined;
-    const listings = await Promise.all(threads.map(async (threadId) => ({ threadId, files: await deps.files(threadId).catch(() => []) })));
+    const listings = await Promise.all(threads.map(async (threadId) => ({ threadId, files: await deps.files(threadId, auth).catch(() => []) })));
     const { items, nextCursor, total } = pageOf(mergeBotFiles(listings, kind), page.offset, page.limit);
     return json(res, 200, { files: items, nextCursor, total });
   };

@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { openRoutineRun, type Action, type AppState, type Bot } from "@/state/store";
+import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { canRunRoutineNow } from "./RunNowButton";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -94,6 +95,17 @@ export function RoutineRowMenuItems({ routine, actions }: { routine: Routine; ac
       <span aria-hidden="true" className="flex size-3.5 items-center justify-center">{item.icon}</span>{item.label}
     </button>
   </Fragment>)}</>;
+}
+
+/** A routine's menu items wired to the store, for a menu that draws them only while it is open (the row's "⋯" in
+ * My profile, RowMenu): the same actions and the same order as everywhere else. */
+export function RoutineRowMenuConnected({ routine, close, ...handlers }: {
+  routine: Routine;
+  close: () => void;
+} & Pick<Parameters<typeof routineRowActions>[0], "onOpen" | "onDuplicate" | "onRename" | "onViewRuns" | "onOpenRoom" | "moveTo">) {
+  const state = useStoreSelector((current) => ({ config: current.config, routineRuns: current.routineRuns, bots: current.bots }), shallowEqual);
+  const dispatch = useStoreDispatch();
+  return <RoutineRowMenuItems routine={routine} actions={routineRowActions({ routine, bot: state.bots.find((bot) => bot.id === routine.botId), state, dispatch, close, ...handlers })} />;
 }
 
 /** The menu's floating card at the pointer (or under its trigger). No

@@ -14,8 +14,6 @@ import {
   Webhook,
   X,
 } from "lucide-react";
-import { DetailPanel } from "@/components/DetailPanel";
-import { RoutinePanelPage } from "@/components/bot-settings/RoutinePanelPage";
 import { CalendarSidebar } from "@/components/routines/CalendarSidebar";
 import { RightRailStrip } from "@/components/RightRail";
 import { RoutineMenuPortal, routineRowActions, RoutineRowMenuItems } from "@/components/routines/RoutineRowMenu";
@@ -39,6 +37,8 @@ import { RoutineScopeBar } from "@/components/routines/RoutineScopeBar";
 import { RoutineAwayBanner } from "@/components/routines/RoutineAwayBanner";
 import { TriggersPanel } from "@/components/TriggersPanel";
 import { cn } from "@/lib/cn";
+import { profilePageEnabled } from "@/lib/feature-flags";
+import type { ProfileViewName } from "@/lib/profile-views";
 import { addDays, atLocalTime, calendarRangeLabel } from "@/lib/routine-calendar";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { PillSelect } from "../SettingsPrimitives";
@@ -46,43 +46,37 @@ import { t } from "@/lib/i18n";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
 import { LimitMoveMenu } from "@/components/automations/LimitMoveMenu";
 import type { Routine } from "@/lib/routines";
-import type { EventSeed } from "./types";
+import { RoutinesPagePanels, type RoutinesPanelsChrome } from "./RoutinesPagePanels";
 import type { RoutinesPageModel } from "./useRoutinesPage";
+
+/** The view of My profile each tab of the page is. */
+const PROFILE_TAB_VIEW: Record<"overview" | "calendar" | "logs" | "webhooks", ProfileViewName> = { overview: "routines", calendar: "routines-calendar", logs: "routines-logs", webhooks: "routines-webhooks" };
 
 /** Sibling calendar chrome still declared in the parent module; passed in so
  * this part never imports the parent. */
-export type RoutinesPageChrome = {
+export type RoutinesPageChrome = RoutinesPanelsChrome & {
   CalendarGrid: ComponentType<any>;
-  QuickComposer: ComponentType<any>;
-  EventEditor: ComponentType<any>;
-  EventDetails: ComponentType<any>;
   RoutineWakeBar: ComponentType<any>;
 };
 
 export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrome) {
-  const {
-    CalendarGrid,
-    QuickComposer,
-    EventEditor,
-    EventDetails,
-    RoutineWakeBar,
-  } = chrome;
+  const { CalendarGrid, RoutineWakeBar } = chrome;
   const {
     onOpenRoom, onBack, embedded, fill,
     state, dispatch, advanced, routinesOnly,
     newMenuRef, navMenuRef, filtersMenuRef, dragProps, noDragStyle, controlsShiftStyle,
     section, setSection, scheduleView, setScheduleView, scoped, viewDays,
     anchor, setAnchor, botFilter, setBotFilter, routineFilter, setRoutineFilter,
-    statusFilter, setStatusFilter, calls, setCalls, quick, setQuick, editor, setEditor,
+    statusFilter, setStatusFilter, calls,
     setSelected, botsOpen, setBotsOpen,
     webhookCreateRequest, setWebhookCreateRequest, error, setError, visibleBots,
     rangeStart, markers, scopedRoutines, scopedRuns, botChoices,
-    loadCalls, items, liveSelected, running, unseenFailures,
+    items, running, unseenFailures,
     filteredRoutines, upcoming, inFlightRuns, filteredRuns, routineOwnerOf, clearLogs,
     rowMenu, setRowMenu, renamingId, setRenamingId, viewerId, groupBy, setGroupBy,
     createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine,
     openRun, macInset, windowDragStyle, windowNoDragStyle, setView, goToday,
-    handleWebhookCreateHandled, openCreate, upsertCall,
+    handleWebhookCreateHandled, openCreate,
     scopeShown, calendarGrid, hideStatus, activeFilters, clearFilters,
     openGridItem, moveGridItem, resizeGridItem, dropGridReset, selectSidebarDate,
     openSidebarRoutine, collapseSidebar, pendingSlot, overviewShown,
@@ -160,6 +154,9 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
   };
   const tab = section === "logs" ? "logs" : section === "webhooks" ? "webhooks" : scheduleView === "calendar" ? "calendar" : "overview";
   const selectTab = (next: "overview" | "calendar" | "logs" | "webhooks") => {
+    // In My profile (its switch on) each tab is a view of the profile: the store opens it, and a view whose lot has
+    // landed draws its own page there (the List and the Run logs, #6181).
+    if (fill && profilePageEnabled(state.config)) { dispatch({ type: "showProfile", view: PROFILE_TAB_VIEW[next] }); return; }
     if (next === "logs") { setRoutineFilter(undefined); setSection("logs"); return; }
     if (next === "webhooks") { setSection("webhooks"); return; }
     setSection("calendar");
@@ -260,51 +257,7 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
       )}
       </div>
 
-      {quick && <QuickComposer seed={quick} bots={visibleBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed: EventSeed) => { setQuick(null); setSelected(null); setEditor(seed); }} onSavedRoutine={(routine: Routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} />}
-      {/* 2026-11-01 (no modals): new/copy editors and calendar calls share
-          the right detail panel. An existing routine opens the same
-          RoutinePanelPage as the bot chat (D-20261127-005). */}
-      {editor && (
-        <DetailPanel bare label={editor.routine || editor.call ? t("routineCalendar.editEventAria") : t("routineCalendar.createEventAria")} onClose={() => setEditor(null)} data-calendar-editor-panel="">
-          <EventEditor key={`${editor.kind}:${editor.routine?.id ?? editor.call?.id ?? editor.copyOf?.id ?? "new"}`} seed={editor} bots={visibleBots} routinesOnly={routinesOnly} presentation="panel" onClose={() => setEditor(null)} onDismiss={() => { setEditor(null); setSelected(null); }} onDeleted={() => { setEditor(null); setSelected(null); }} onDuplicate={duplicateRoutine} onSavedCall={upsertCall} />
-        </DetailPanel>
-      )}
-      {!editor && liveSelected?.kind === "call" && (
-        <EventDetails
-          key={`call:${liveSelected.id}`}
-          item={liveSelected}
-          bots={state.bots}
-          onClose={() => setSelected(null)}
-          onEdit={() => {
-            setEditor({
-              kind: "call",
-              at: liveSelected.at,
-              durationMinutes: liveSelected.call.durationMinutes,
-              botIds: liveSelected.call.botIds,
-              call: liveSelected.call,
-            });
-          }}
-          onCallChanged={(id?: string) => { if (id) setCalls((current) => current.filter((call) => call.id !== id)); else void loadCalls(); }}
-          onOpenRoom={onOpenRoom}
-        />
-      )}
-      {!editor && liveSelected?.kind === "routine" && liveSelected.routine && (
-        <DetailPanel bare label={t("routineCalendar.eventDetails")} onClose={() => setSelected(null)} data-routine-panel-page="">
-          <RoutinePanelPage
-            key={liveSelected.routine.id}
-            routine={liveSelected.routine}
-            bot={state.bots.find((bot) => bot.id === liveSelected.routine!.botId)}
-            bots={state.bots}
-            runs={state.routineRuns}
-            lockedBotId={liveSelected.routine.botId}
-            onOpenRun={openRun}
-            onBack={() => setSelected(null)}
-            onDismiss={() => setSelected(null)}
-            onDeleted={() => setSelected(null)}
-            onDuplicate={duplicateRoutine}
-          />
-        </DetailPanel>
-      )}
+      <RoutinesPagePanels m={m} chrome={chrome} />
       </div>
     </main>
   );

@@ -4009,6 +4009,68 @@ fr and en, with a check that no menu leaves the page). Tests:
 `src/components/content-page.test.ts`, `src/lib/topbar-parity.test.ts`,
 `src/components/my-profile/ProfileFrame.dom.test.ts`.
 
+### 8.15.7 My profile: Routines, the List and the Run logs (owner's mock-up version 12, D-20261202-016, #6181)
+
+Routines inside the profile's frame is the Routines page's own model
+(`useRoutinesPage`) drawn from the shared blocks of 8.15
+(`src/components/routines/RoutinesProfileView.tsx`); outside the frame the
+page is today's, pixel for pixel.
+
+- Title row: "Routines", a grey line ("Your bots' scheduled work", then how
+  many runs are in flight in the accent), and the ONE primary action,
+  "+ New routine": a menu of Scheduled task, Scheduled call and Webhook, each
+  with one grey line. No close of the page's own: the frame's round close
+  does what it did (back to the Team map when Routines opened from there,
+  else the chat).
+- Toolbar: the segment List, Calendar, Run logs (its red badge counts the
+  unread problem runs and opens the log on them), the search, the round "⋯".
+  Each segment is a view of the profile (`routines`, `routines-calendar`,
+  `routines-logs`), opened through the store.
+- The List's "⋯", top to bottom: the fields (Whose routines to show, Owner,
+  Team, Status with Paused, Bot, Group by, Figures for), Clear filters while
+  one narrows the list, a hairline, then Webhooks › (its own view,
+  D-20261202-019), New folder…, Rename a folder…, Delete a folder…, Sort by
+  prefix, Move to after reset (the engine at the row's end) and the keep-awake
+  switch with what it does now in grey under it. A row that cannot apply is
+  left out, never drawn disabled. A folder entry asks which bot or which
+  folder inside the menu, then the name.
+- The List: the away notice (a warm tinted card, Got it as a quiet pill, Run
+  now as the small filled one), then three figures in one card (the runs of
+  the period, the share that succeeded with "N of M runs", the failed ones in
+  the danger ink with "View ›" to the Run logs; two columns under 560px), then
+  the routines. Group by is Next run by default: Today (a run in flight, a
+  next run before midnight or a run today) and Later; Bot and Folder are the
+  Routines table's own groups (a section label with its fold, count, running
+  and failing figures and its "⋯"); None is one section. Each section label
+  carries its count at the right.
+- A routine's row (`RoutineCardRow`): the card row of 8.15: the name opens the
+  routine, one grey line (schedule, bot, folder), then its last 7 runs as the
+  table's marks (hidden under 560px), what it is doing (Running in the accent,
+  Waiting in the warning ink, "N failing" in the danger ink) and its next run
+  or its state, then the round "⋯" (`RowMenu`) with every action of the
+  routine. F2, the right click, Shift+F10, the drag onto a folder and Alt+Up /
+  Alt+Down work as in the table. Scheduled calls keep their own card.
+- Run logs: the runs by day (Today, Yesterday, a date), each day a card. A
+  row: the state's icon in the tile, the routine, one grey line (a "new" badge
+  while a problem is unread, the state in its ink, the bot, the time, what
+  started it, how long), the first words of its result under it, its cost at
+  the right and Stop on a run in flight. A run opens in place: the segment
+  Result, Steps, Conversation, Configuration, then Run again (the small filled
+  pill), Continue in the conversation (the bot's one conversation in the main
+  chat area; a team goal opens its group chat), Routine and Check routine as
+  quiet pills. Its "⋯": Status, Routine, Bot, Period, whose routines, then
+  Mark all as read and Clear logs (asked first). "Show more runs" at the
+  bottom.
+- Empty states (`PageEmpty`): "No schedules yet." with New routine, "No
+  routine matches.", "No runs recorded yet." and "No runs match these
+  filters." with Show all routines when one routine narrows the log.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery routines --out DIR`
+(the gallery `src/gallery/my-profile-routines.html`). Tests:
+`src/components/routines/routines.inventory.dom.test.ts` (every action of
+today's page, found where the mock-up puts it),
+`src/components/my-profile/MyProfileHost.framed.dom.test.ts`.
+
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,

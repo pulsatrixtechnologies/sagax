@@ -256,9 +256,10 @@ describe("#2096 Stop on the running card, not in a bottom bar", () => {
       expect(bar.text, bar.name).not.toContain("cancelRoutineRun");
       expect(bar.text, bar.name).not.toMatch(/routine-runs\/[^`"']*\/cancel/);
     }
-    // A routine's Stop lives on its card in the chat and in the routine panel.
+    // A routine's Stop lives on its card in the chat and in the routine panel, and on its own row of My profile's
+    // Run logs, where the approved mock-up draws it on a run in flight (D-20261202-016, #6181): a row, never a bar.
     const stopUsers = files.filter((file) => file.text.includes("data-run-stop")).map((file) => file.name).sort();
-    expect(stopUsers).toEqual(["components/RoutineRunCard.tsx", "components/routines/RoutineRunDetail.tsx"]);
+    expect(stopUsers).toEqual(["components/RoutineRunCard.tsx", "components/routines/RoutineRunDetail.tsx", "components/routines/RunLogsProfile.tsx"]);
   });
 });
 

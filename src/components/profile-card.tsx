@@ -19,7 +19,7 @@ type DataAttributes = { [key: `data-${string}`]: string | undefined };
  * the row's figures and status before its action ("● ran 8:00"); under 560px
  * of column it moves to a second line under the name, the action staying on
  * the first (the mock-up's). */
-export function CardRow({ icon, label, state, meta, action, children, rowId, onOpen }: {
+export function CardRow({ icon, label, state, meta, action, children, rowId, onOpen, expanded }: {
   icon: ReactNode;
   label: string;
   state?: ReactNode;
@@ -28,6 +28,8 @@ export function CardRow({ icon, label, state, meta, action, children, rowId, onO
   children?: ReactNode;
   rowId: string;
   onOpen?: () => void;
+  /** The row unfolds its children in place (a run of the Run logs): said on its button. */
+  expanded?: boolean;
 }) {
   const framed = useProfileLook();
   const hasState = state !== undefined && state !== null;
@@ -43,7 +45,7 @@ export function CardRow({ icon, label, state, meta, action, children, rowId, onO
       <div className={cn("flex items-center gap-3 px-4", framed ? "min-h-[56px] py-3 @max-[560px]/profile:flex-wrap" : action || hasState ? "min-h-[56px] py-2.5" : "min-h-[44px] py-2")}>
         <span className={cn("flex shrink-0 items-center justify-center text-ink-secondary", framed ? "size-8 rounded-lg bg-ink/[0.06] [&>svg]:size-4" : "size-5 [&>svg]:size-5")} aria-hidden="true">{icon}</span>
         {onOpen
-          ? <button type="button" data-card-row-open="" onClick={onOpen} className="group/row flex min-w-0 flex-1 flex-col rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{text}</button>
+          ? <button type="button" data-card-row-open="" aria-expanded={expanded} onClick={onOpen} className="group/row flex min-w-0 flex-1 flex-col rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{text}</button>
           : <div className="flex min-w-0 flex-1 flex-col">{text}</div>}
         {meta && <div data-card-row-meta="" className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 text-[14px] leading-5 text-ink-secondary @max-[560px]/profile:order-3 @max-[560px]/profile:w-full @max-[560px]/profile:justify-start @max-[560px]/profile:pl-11">{meta}</div>}
         {action && meta ? <div className="flex shrink-0 items-center @max-[560px]/profile:order-2">{action}</div> : action}
@@ -52,6 +54,10 @@ export function CardRow({ icon, label, state, meta, action, children, rowId, onO
     </div>
   );
 }
+
+/** My profile's card of rows (the mock-up's): a hairline around it and between its rows. ProfileCard draws it under
+ * its label; a list that brings its own heading (a group of a table) wears it directly. */
+export const PROFILE_CARD_ROWS = "flex flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card [&>*+*]:border-t [&>*+*]:border-hairline/50";
 
 /** A card of the page: a grey label (and its accessory) over a borderless
  * surface a step lighter than the page (Grok Bot). */
@@ -76,7 +82,7 @@ export function ProfileCard({ title, groupId, accessory, children }: {
       </div>
       )}
       {repeated && !accessory && <h3 id={headingId} className="sr-only">{title}</h3>}
-      <div className={framed ? "flex flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card [&>*+*]:border-t [&>*+*]:border-hairline/50" : "flex flex-col rounded-2xl bg-card py-1"}>{children}</div>
+      <div className={framed ? PROFILE_CARD_ROWS : "flex flex-col rounded-2xl bg-card py-1"}>{children}</div>
     </section>
   );
 }

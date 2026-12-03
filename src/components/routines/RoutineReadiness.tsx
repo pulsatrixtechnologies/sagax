@@ -25,8 +25,8 @@ export function useRoutineReadiness(routineId: string) {
   return { ...(state.id === routineId ? state : { id: routineId }), check };
 }
 export type RoutineReadinessControl = ReturnType<typeof useRoutineReadiness>;
-export function RoutineCheckButton({ control, disabled = false }: { control: RoutineReadinessControl; disabled?: boolean }) {
-  return <button type="button" data-routine-check title={t(control.checking ? "routineReadiness.checking" : "routineReadiness.action")} aria-label={t(control.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={disabled || control.checking} onClick={() => void control.check()} className={cn(PILL, "gap-1.5")}>
+export function RoutineCheckButton({ control, disabled = false, className = cn(PILL, "gap-1.5") }: { control: RoutineReadinessControl; disabled?: boolean; /** The pill it is drawn as, where a row of small pills holds it (My profile's Run logs). */ className?: string }) {
+  return <button type="button" data-routine-check title={t(control.checking ? "routineReadiness.checking" : "routineReadiness.action")} aria-label={t(control.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={disabled || control.checking} onClick={() => void control.check()} className={className}>
     {control.checking ? <Loader2 size={13} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <ClipboardCheck size={13} aria-hidden="true" />}
     {t(control.checking ? "routineReadiness.checking" : "routineReadiness.action")}
   </button>;

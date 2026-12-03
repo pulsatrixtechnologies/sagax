@@ -2,8 +2,14 @@
 // grouped one: the six-column row (name, bot, schedule, the trend of the last 7
 // runs, next run, "..."), its head, and a group's heading row. At a narrow page
 // the row is two lines under the name: the trend, then the bot and schedule.
+// Inside My profile's frame the same table draws the approved mock-up's rows
+// (RoutineCardRow.tsx: RoutineRow picks the row for the look): the column
+// titles stay for screen readers only and a group's band is a section label
+// over its card of rows.
 import { ChevronRight, Loader2, MoreHorizontal } from "lucide-react";
 import { memo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useProfileLook } from "@/components/content-page";
+import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
@@ -60,7 +66,7 @@ function markTitle(run: RoutineRun, now: number): string {
 
 /** The last 7 runs, oldest at the left, then how long ago the newest was. One tab stop for the whole strip: the
  * arrow keys (Home and End too) move between its bars and Enter or Space opens the focused run. */
-function TrendCell({ trend, now, onOpenRun }: { trend: RoutineTrend; now: number; onOpenRun: (run: RoutineRun) => void }) {
+export function TrendCell({ trend, now, onOpenRun }: { trend: RoutineTrend; now: number; onOpenRun: (run: RoutineRun) => void }) {
   const runs = trend.marks.flatMap((mark) => mark.run ? [mark.run] : []);
   const [active, setActive] = useState(runs.length - 1);
   const stop = Math.min(Math.max(active, 0), runs.length - 1);
@@ -93,7 +99,7 @@ function TrendCell({ trend, now, onOpenRun }: { trend: RoutineTrend; now: number
   </div>;
 }
 
-function NextRun({ routine }: { routine: Routine }) {
+export function NextRun({ routine }: { routine: Routine }) {
   const state = routineState(routine);
   if (!routine.enabled || routine.suspended) {
     return <span data-routine-state={state.tone} title={state.label} className={cn("inline-block max-w-full truncate rounded-md px-1.5 align-top text-[12px] leading-[18px]", state.tone === "warning" ? "bg-warning/15 text-warning" : "bg-inset text-ink-secondary")}>{state.label}</span>;
@@ -103,10 +109,12 @@ function NextRun({ routine }: { routine: Routine }) {
   return <span data-routine-next className="text-[12px] leading-4 text-ink-secondary">{routineNextText(routine)}</span>;
 }
 
-interface RowProps {
+export interface RowProps {
   /** Which of the Bot and Folder columns this table shows. */
   columns?: ColumnsMode;
   row: RoutineTableRow; now: number; viewerPrincipalId?: string | null; onOpen: (routine: Routine) => void; onOpenRun: (run: RoutineRun) => void; onRowMenu?: RowMenu;
+  /** My profile: the row's "⋯" holds these items (the same menu a right click opens through onRowMenu). */
+  menuItems?: (routine: Routine, close: () => void) => ReactNode;
   /** A mouse press on the row: the folder logic may turn it into a drag onto a folder. */
   onDragStart?: (routine: Routine, event: ReactPointerEvent<HTMLElement>) => void;
   /** Alt+Up / Alt+Down on the focused name: to the previous or next folder. */
@@ -168,7 +176,7 @@ const trendKey = (row: RoutineTableRow) => row.trend.marks.map((mark) => `${mark
 /** A row redraws only when what it shows changed: its routine, its bot's name, its schedule words, paused, its
  * trend's runs and results, or any other prop. The row object is rebuilt on every run event, so a plain shallow
  * compare never skipped one. */
-function sameRowProps(a: RowProps, b: RowProps): boolean {
+export function sameRowProps(a: RowProps, b: RowProps): boolean {
   if (a.row !== b.row && (a.row.routine !== b.row.routine || a.row.botName !== b.row.botName || a.row.when !== b.row.when || a.row.paused !== b.row.paused || trendKey(a.row) !== trendKey(b.row))) return false;
   for (const key of Object.keys({ ...a, ...b }) as Array<keyof RowProps>) {
     if (key === "row") continue;
@@ -181,7 +189,8 @@ function sameRowProps(a: RowProps, b: RowProps): boolean {
 /** The table's column titles, once at the top, whatever the grouping. */
 export function RoutineTableHead({ columns = "both" }: { columns?: ColumnsMode }) {
   const wide = "hidden @[44rem]/routines:block";
-  return <div role="row" className={cn("grid items-center border-b border-hairline/40 pb-2", COLUMNS[columns])}>
+  const framed = useProfileLook();
+  return <div role="row" className={framed ? "sr-only" : cn("grid items-center border-b border-hairline/40 pb-2", COLUMNS[columns])}>
     <span role="columnheader" className={cn(HEAD_CELL, "[grid-area:1/1] @[44rem]/routines:[grid-area:auto]")}>{t("routinesOverview.col.routine")}</span>
     {columns !== "folder" && <span role="columnheader" className={cn(HEAD_CELL, wide)}>{t("routinesOverview.col.bot")}</span>}
     {columns !== "bot" && <span role="columnheader" className={cn(HEAD_CELL, wide)}>{t("routinesOverview.col.folder")}</span>}
@@ -213,21 +222,23 @@ export function GroupBand({ lead, name, count, countLabel, running, failing, col
   columnCount?: number;
   children?: ReactNode;
 } & Record<`data-${string}`, string | number | undefined>) {
-  return <div role="row" {...rest} onContextMenu={onMenu ? (event) => { event.preventDefault(); onMenu({ x: event.clientX, y: event.clientY }, event.currentTarget); } : undefined}>
-    <div role="rowheader" aria-colspan={columnCount} className="flex min-w-0 items-center gap-1 rounded-lg bg-inset">
+  // My profile: a section label (15px grey, the mock-up's) over the group's card of rows, the same fold and menu.
+  const framed = useProfileLook();
+  return <div role="row" {...rest} className={framed ? "mb-2" : undefined} onContextMenu={onMenu ? (event) => { event.preventDefault(); onMenu({ x: event.clientX, y: event.clientY }, event.currentTarget); } : undefined}>
+    <div role="rowheader" aria-colspan={columnCount} className={framed ? "mx-1 flex min-h-7 min-w-0 items-center gap-2" : "flex min-w-0 items-center gap-1 rounded-lg bg-inset"}>
       <button type="button" aria-expanded={!collapsed} data-group-toggle onClick={onToggle}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+        className={cn("flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", framed ? "rounded-md" : "rounded-lg py-2")}>
         <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-ink-tertiary transition-transform motion-reduce:transition-none", !collapsed && "rotate-90")} />
         <span aria-hidden="true" className="flex shrink-0 items-center text-ink-secondary">{lead}</span>
-        <span className="min-w-0 break-words text-[13px] font-medium leading-[18px] text-ink">{name}</span>
-        <span data-group-count={count} className="shrink-0 text-[12px] leading-4 tabular-nums text-ink-secondary">{countLabel ?? (count === 1 ? t("routineCalendar.countOne") : t("routineCalendar.count", { count }))}</span>
+        <span className={framed ? "min-w-0 truncate text-[15px] leading-5 text-ink-secondary" : "min-w-0 break-words text-[13px] font-medium leading-[18px] text-ink"}>{name}</span>
+        <span data-group-count={count} className={cn("shrink-0 tabular-nums", framed ? "text-[13px] leading-5 text-ink-tertiary" : "text-[12px] leading-4 text-ink-secondary")}>{countLabel ?? (count === 1 ? t("routineCalendar.countOne") : t("routineCalendar.count", { count }))}</span>
         {running ? <span data-group-running={running} title={t("routineCalendar.activeCount", { count: running })} aria-label={t("routineCalendar.activeCount", { count: running })} className="flex shrink-0 items-center gap-1 text-[12px] leading-4 tabular-nums text-accent"><Loader2 size={12} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />{running}</span> : null}
         {failing ? <span data-group-failing={failing} title={t("routines.group.failing", { count: failing })} aria-label={t("routines.group.failing", { count: failing })} className="shrink-0 rounded-full bg-danger/10 px-1.5 text-[11px] leading-4 tabular-nums text-danger">{failing}</span> : null}
       </button>
       {children}
       {onMenu && menuLabel && <button type="button" data-group-menu aria-haspopup="menu" aria-label={menuLabel} title={menuLabel}
         onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); onMenu({ x: rect.left, y: rect.bottom + 4 }, event.currentTarget); }}
-        className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"><MoreHorizontal size={16} aria-hidden="true" /></button>}
+        className={framed ? cn(CIRCLE_BUTTON, "size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60") : "flex size-7 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"}><MoreHorizontal size={16} aria-hidden="true" /></button>}
     </div>
   </div>;
 }

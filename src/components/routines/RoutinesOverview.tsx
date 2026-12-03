@@ -3,7 +3,7 @@
 // section (search, filters and New on the heading row, a plain table). The
 // figures come from runFigures (src/lib/routine-figures.ts) over the runs the
 // app already holds; the rows from routineTableRows (src/lib/routine-table.ts).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Repeat2, Rows3 } from "lucide-react";
 import { StatCard } from "@/components/code/StatCard";
 import { PAGE_HEADER_BUTTON, PAGE_POPOVER, PageHeading, PageSearch, PageSegment } from "@/components/content-page";
@@ -11,31 +11,11 @@ import { PillSelect } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import type { RoutineGroupBy } from "@/lib/routine-grouping";
-import { RUNS_PERIODS, RUNS_PERIOD_MS, runFigures, runsInPeriod, type RunsPeriod } from "@/lib/routine-figures";
-import { routineTableRows } from "@/lib/routine-table";
-import { TREND_SLOTS } from "@/lib/routine-trend";
-import { useRoutineRunsCover, useRoutineRunsFrom, useRoutineTrendRuns } from "@/state/older-routine-runs";
+import { RUNS_PERIODS, runFigures, runsInPeriod, type RunsPeriod } from "@/lib/routine-figures";
 import type { Bot } from "@/state/store";
 import { RoutineGroupedTable } from "./RoutineGroupedTable";
 import { RoutineTableHead, RoutineTableRowView, type RowMenu } from "./RoutineTable";
-
-// Each routine's last 7 runs: the app holds two weeks, a weekly routine needs about seven weeks.
-const TREND_LOOKBACK_MS = 56 * 86_400_000;
-const DAY_MS = 86_400_000;
-/** A range start rounded down to the day, so the read it names does not change on every render or every minute. */
-const dayStart = (at: number) => Math.floor(at / DAY_MS) * DAY_MS;
-
-/** The page's clock: the time it was given (a test, a fixed view), else the real one, moved on every minute, so
- * nothing that reads it changes on every render. */
-function useClock(given: number | undefined): number {
-  const [tick, setTick] = useState(() => Date.now());
-  useEffect(() => {
-    if (given !== undefined) return;
-    const timer = setInterval(() => setTick(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, [given]);
-  return given ?? tick;
-}
+import { useRoutineOverviewData } from "./useRoutineOverviewData";
 
 /** Group by on a narrow page: one icon button, its three choices in a menu. Escape closes it and gives the button the
  * focus back; Up and Down (Home, End) move between the choices. */
@@ -136,26 +116,7 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
 }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
-  const now = useClock(nowGiven);
-  // Each routine's last 7 runs: the app holds two weeks, a weekly routine needs about seven weeks. Only the newest 7 of
-  // each routine are asked for (not every run of eight weeks), once for the day.
-  useRoutineTrendRuns(dayStart(now - TREND_LOOKBACK_MS), TREND_SLOTS);
-  // "Last 30 days" needs every run of those days, so only while it is chosen are they loaded; until they are
-  // here its figures say loading rather than show the 14 days the app already holds.
-  const monthStart = dayStart(now - RUNS_PERIOD_MS.month);
-  useRoutineRunsFrom(period === "month" ? monthStart : Infinity);
-  const covered = useRoutineRunsCover(period === "month" ? monthStart : Infinity);
-  const loadingFigures = period === "month" && !covered;
-  // The bars read the runs the app holds and the older ones the trend asked for; the figures read only the former.
-  const barRuns = useMemo(() => {
-    if (!trendRuns?.length) return runs;
-    const held = new Set(runs.map((run) => run.id));
-    return [...runs, ...trendRuns.filter((run) => !held.has(run.id))];
-  }, [runs, trendRuns]);
-  const rows = useMemo(() => routineTableRows(routines, barRuns, {
-    botName: (routine) => bots.find((bot) => bot.id === routine.botId)?.name ?? routine.bot?.name ?? t("routines.unavailableBot"),
-    query,
-  }), [routines, barRuns, bots, query]);
+  const { now, rows, loadingFigures } = useRoutineOverviewData({ routines, runs, bots, trendRuns, now: nowGiven, query, period });
   // Row handlers that keep their identity, so a run event redraws only the rows whose data changed.
   const latest = useRef({ onOpen, onOpenRun, onRowMenu, onRenameStart, onRenameSave, onRenameCancel });
   latest.current = { onOpen, onOpenRun, onRowMenu, onRenameStart, onRenameSave, onRenameCancel };

@@ -4,12 +4,16 @@
 // today's page: the store opened it through that page's own action
 // (src/state/store/reduce-profile.ts), so the page shows the part the view
 // names (a routine's run log, the calendar, the Achievements settings).
+// A view whose lot has landed draws itself inside the shared frame
+// (ProfileFrame, the mock-up's look): its slot says so (`framedSlot`), and the
+// host then draws no bar of its own and leaves the keys to the frame.
 import type { MutableRefObject, ReactNode } from "react";
 
 import type { ProfileViewName } from "@/lib/profile-views";
 import { AchievementsScreen, MemoryManagerPanel, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { ProfileIndex } from "./ProfileIndex";
+import { RoutinesProfileFrame } from "./RoutinesProfileFrame";
 
 export interface ProfileViewContext {
   /** The server is linked to a Perspicax organization. */
@@ -24,7 +28,14 @@ export interface ProfileViewContext {
   innerBack: MutableRefObject<(() => boolean) | null>;
 }
 
-type ProfileViewSlot = (context: ProfileViewContext) => ReactNode;
+type ProfileViewSlot = ((context: ProfileViewContext) => ReactNode) & {
+  /** The view draws its own ProfileFrame (its lot has landed). */
+  framed?: boolean;
+};
+
+function framedSlot(slot: (context: ProfileViewContext) => ReactNode): ProfileViewSlot {
+  return Object.assign(slot, { framed: true });
+}
 
 const achievements: ProfileViewSlot = () => <AchievementsScreen />;
 const routines: ProfileViewSlot = (context) => <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />;
@@ -44,13 +55,13 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   achievements,
 
   // L7: Routines, the list.
-  routines,
+  routines: framedSlot((context) => <RoutinesProfileFrame view="routines" onClose={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />),
 
   // L8: Routines, the calendar.
   "routines-calendar": routines,
 
   // L7: Routines, the run logs.
-  "routines-logs": routines,
+  "routines-logs": framedSlot((context) => <RoutinesProfileFrame view="routines-logs" onClose={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />),
 
   // L9: Webhooks.
   "routines-webhooks": routines,

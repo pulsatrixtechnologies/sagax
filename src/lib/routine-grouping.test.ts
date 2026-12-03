@@ -7,6 +7,8 @@ import {
   groupRoutinesByBot,
   routineGroupBy,
   routineGroupHealth,
+  routineListGroupBy,
+  saveRoutineListGroupBy,
   saveCollapsedRoutineGroups,
   saveRoutineGroupBy,
   sidebarBotOrder,
@@ -86,5 +88,28 @@ describe("routineGroupHealth over many runs", () => {
     })();
     expect(routineGroupHealth(routines, runs)).toEqual(slow);
     expect(routineGroupHealth([], runs)).toEqual({ running: 0, failing: 0 });
+  });
+});
+
+describe("My profile's List grouping (Today and Later by default)", () => {
+  it("groups by next run until the person chooses, and keeps None as a choice", () => {
+    expect(routineListGroupBy("me")).toBe("next");
+    saveRoutineListGroupBy("me", "none");
+    expect(routineListGroupBy("me")).toBe("none");
+    saveRoutineListGroupBy("me", "folder");
+    expect(routineListGroupBy("me")).toBe("folder");
+    saveRoutineListGroupBy("me", "next");
+    expect(routineListGroupBy("me")).toBe("next");
+    expect(routineListGroupBy("someone-else")).toBe("next");
+  });
+  it("shares the Routines page's choice: Bot and Folder read the same there, the rest is its own default", () => {
+    saveRoutineListGroupBy("me", "bot");
+    expect(routineGroupBy("me")).toBe("bot");
+    saveRoutineListGroupBy("me", "none");
+    expect(routineGroupBy("me")).toBe("none");
+    saveRoutineListGroupBy("me", "next");
+    expect(routineGroupBy("me")).toBe("none");
+    saveRoutineGroupBy("me", "folder");
+    expect(routineListGroupBy("me")).toBe("folder");
   });
 });

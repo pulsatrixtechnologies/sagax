@@ -1,5 +1,7 @@
 # Push notifications for the phone app (APNs)
 
+License: the iOS app is under `ios/LICENSE` (PolyForm Noncommercial 1.0.0) with `ios/ADDITIONAL-PERMISSION.md`; see [LICENSING.md](../LICENSING.md).
+
 The phone app shows notifications by itself only while it runs or lingers in
 the background with its live stream open. Once it is closed, or suspended
 for long, only Apple Push Notification service (APNs) can reach it. The

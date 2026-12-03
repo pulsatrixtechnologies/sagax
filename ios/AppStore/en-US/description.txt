@@ -27,3 +27,7 @@ USE IT AT HOME OR AWAY
 Bonjour finds your computer on a trusted local network. For remote access, use Tailscale on both devices or enable the optional email-verified HTTPS connection in Sagax’s desktop Companion settings.
 
 Requires Sagax running on a Mac, Windows, or Linux computer. Tailscale is optional and is not affiliated with Sagax.
+
+LICENSE
+
+Free for personal use, nonprofits and public bodies, and small organizations (under 100,000 US dollars of yearly revenue and fewer than 10 people). Other commercial use needs a commercial license from Pulsatrix Technologies inc. Terms: https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md

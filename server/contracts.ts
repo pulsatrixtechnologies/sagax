@@ -907,6 +907,8 @@ export interface ProviderInstance {
    * (`onThisNetwork`, drivers/openai-compat.ts): its turns draw on no usage
    * limit, so a refusal there is a busy queue, never a limit (#5933). */
   readonly localModel?: boolean;
+  /** Internal transport of an address that announced this media model. */
+  mediaEndpoint?(use: "images" | "speech" | "transcription"): { baseUrl: string; model: string; key?: string } | undefined;
   /** Refresh a live catalog without recreating the provider instance. */
   readonly refreshModels?: () => Promise<void>;
   /** #4416: the models the account an access signs in with offers (an

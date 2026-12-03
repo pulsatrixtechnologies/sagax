@@ -9,6 +9,8 @@ import { useVoiceNoteRecorder } from "../useVoiceNoteRecorder";
 import { dictationEngine, isDictationHold, joinDictated } from "@/lib/composer-dictation";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 import { botCtaColors } from "@/lib/voice-cta";
+import { voiceRoleAvailable } from "../../../shared/voice-providers";
+import { useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { useVoiceModeCheck } from "@/lib/voice-mode/api";
 import { openProviderKeyDialog } from "../settings/ProviderKeys";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -74,9 +76,11 @@ export function useComposerVoice({
   // Dictation (the grey mic): the Mac's own, else voice mode's speech to
   // text for this bot, else the mic opens the Keys card (lib/composer-dictation).
   const voiceCheck = useVoiceModeCheck(!group && bot && !remoteClient ? bot.id : "");
+  const choice = voiceSettingsForBot(useVoiceModeSettings(), bot?.id);
+  const canHear = voiceCheck.state === "ready" && voiceRoleAvailable(voiceCheck.status.providers?.stt, choice.stt, voiceCheck.status.available);
   const engine = dictationEngine({
     native: capabilities.dictation.available && Boolean(window.ogb),
-    xai: Boolean(!group && bot && voiceCheck.state === "ready" && voiceCheck.status.available),
+    xai: Boolean(!group && bot && canHear),
   });
   const dictation = useComposerDictation({ engine, botId: bot?.id, threadId, text, editText });
   const recording = dictation.phase === "recording";
@@ -87,7 +91,7 @@ export function useComposerVoice({
   const voiceNote = useVoiceNoteRecorder({
     botId: !group ? bot?.id : undefined,
     threadId,
-    transcribe: Boolean(!group && bot && voiceCheck.state === "ready" && voiceCheck.status.available),
+    transcribe: Boolean(!group && bot && canHear),
     onReady: ({ attachment, transcript }) => {
       editAttachments((prev) => [...prev, attachment]);
       if (transcript) editText(joinDictated(text.trim(), transcript));
@@ -205,7 +209,7 @@ export function useComposerVoice({
       label: t("listening.menu"),
       icon: LISTEN_ICON,
       onSelect: () => {
-        if (!(voiceCheck.state === "ready" && voiceCheck.status.available)) {
+        if (!canHear) {
           openDictationSetup();
           return;
         }

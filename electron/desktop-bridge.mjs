@@ -27,7 +27,7 @@ import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
 import { archiveKind, extractArchive, extractedFolderName } from "./archive-extract.mjs";
-import { executeLocalModel, LOCAL_MEDIA_BODY_BASE64_MAX, LOCAL_MODEL_PATHS, normalizeLoopbackBase, probeLoopbackCatalog } from "./local-models.mjs";
+import { executeLocalModel, LOCAL_MEDIA_BODY_BASE64_MAX, LOCAL_MODEL_PATHS, localModelJsonLimit, normalizeLoopbackBase, probeLoopbackCatalog } from "./local-models.mjs";
 import { createLocalTasks, runBridgeJob } from "./desktop-bridge-local-tasks.mjs";
 import { MAC_APP_TOOLS, isMacAppTool, macAppTarget } from "./mac-apps.mjs";
 
@@ -302,7 +302,7 @@ export function validBridgeOperation(operation) {
   if (operation.endpoint !== undefined && (typeof operation.endpoint !== "string" || !/^desk[a-z0-9]{3,24}$/.test(operation.endpoint))) return false;
   if (operation.http_method !== undefined && operation.http_method !== "GET" && operation.http_method !== "POST") return false;
   if (operation.http_path !== undefined && !LOCAL_MODEL_PATHS.includes(operation.http_path)) return false;
-  if (operation.json !== undefined && (typeof operation.json !== "string" || operation.json.length > 1_000_000)) return false;
+  if (operation.json !== undefined && (typeof operation.json !== "string" || Buffer.byteLength(operation.json) > localModelJsonLimit(operation))) return false;
   // A transcription's audio and its multipart type, for a local model only.
   if (operation.body_base64 !== undefined && (operation.action !== "local_model" || typeof operation.body_base64 !== "string" || operation.body_base64.length > LOCAL_MEDIA_BODY_BASE64_MAX)) return false;
   if (operation.content_type !== undefined && (operation.action !== "local_model" || typeof operation.content_type !== "string" || operation.content_type.length > 200)) return false;
@@ -646,7 +646,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
       if (typeof deps.macApp !== "function") return failure("The Apple apps run only in the Sagax desktop app on a Mac.");
       return deps.macApp(operation.tool_name, operation.arguments, signal);
     case "local_model":
-      return executeLocalModel(operation, deps.localModelBase ?? (() => null), deps.fetchUrl, signal, deps.localModelAnthropic ?? (() => false), deps.localModelKey ?? (() => null));
+      return executeLocalModel(operation, deps.localModelBase ?? (() => null), deps.fetchUrl, signal, deps.localModelAnthropic ?? (() => false), deps.localModelKey ?? (() => null), deps.localModelChunk);
     default:
       throw new Error("Unsupported operation");
   }
@@ -747,8 +747,8 @@ export function createDesktopBridge({
           const mac = macApp && platform === "darwin";
           const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
           const offers = [
-            // The media of the person's local servers (images, voice): a
-            // server that accepted the older offers never sends one.
+            // The large local chat streamed back (#5922), then the media of the person's local servers
+            { ...known, localMedia: true, localChatStream: true },
             { ...known, localMedia: true },
             ...(mac ? [known] : []),
             { ...registration.capabilities, localModels: true },
@@ -918,8 +918,8 @@ export function createDesktopBridge({
           const runJob = (job, slots) => runBridgeJob({
             job, slots, signal, call, env, activity, describe,
             fail: (operation, error) => (["computer_tools", "computer_call"].includes(operation.action) && (cua?.close(), cua = null), bridgeOperationError(error)),
-            execute: (operation, jobSignal, progress, hold) => executeBridgeOperation(operation, {
-              home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, terminal: openTerminal,
+            execute: (operation, jobSignal, progress, hold, localModelChunk) => executeBridgeOperation(operation, {
+              home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, localModelChunk, terminal: openTerminal,
               localModelBase: (endpoint) => localCatalog.get(endpoint) ?? null,
               localModelAnthropic: (endpoint) => localAnthropic.has(endpoint),
               // The key for the served endpoint, by its loopback base, from

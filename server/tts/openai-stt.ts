@@ -12,7 +12,8 @@
 import { WebSocket as WsWebSocket } from "ws";
 
 import type { HeaderWebSocket, TranscriptionHandlers, TranscriptionStream } from "./grok.ts";
-import { openAiRefusal, openAiVoiceApi } from "./openai-voice.ts";
+import { openAiRefusal, openAiResponseError, openAiVoiceApi } from "./openai-voice.ts";
+import { catalogVoiceWord } from "./catalog-voice-words.ts";
 
 export const OPENAI_STT_RATE = 24_000;
 const PAGE_RATE = 16_000;
@@ -63,6 +64,7 @@ export interface OpenAiSttOptions {
   api?: string;
   streamModel?: string;
   fileModel?: string;
+  catalog?: boolean;
   fetch?: typeof fetch;
   Socket?: HeaderWebSocket;
 }
@@ -77,29 +79,33 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
     /** One recorded turn (WAV or WebM; OpenAI takes no Ogg, which then
      * goes to another provider). `keyterms` go in the prompt. */
     async transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = []): Promise<{ text: string }> {
-      if (mime !== "audio/wav" && mime !== "audio/webm") throw new Error("OpenAI speech to text failed (HTTP 415). Try again later.");
+      if (mime !== "audio/wav" && mime !== "audio/webm" && !(options.catalog && mime === "audio/ogg")) throw new Error("OpenAI speech to text failed (HTTP 415). Try again later.");
       const form = new FormData();
       form.append("model", fileModel());
-      if (language) form.append("languages[]", language);
+      if (language) form.append(options.catalog ? "language" : "languages[]", language);
       if (keyterms.length) form.append("prompt", `Names and terms: ${keyterms.slice(0, 50).join(", ")}`);
       form.append("response_format", "json");
-      form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), mime === "audio/wav" ? "turn.wav" : "turn.webm");
+      form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `turn.${mime.slice("audio/".length)}`);
       let response: Response;
       try {
         response = await doFetch(`${api()}/audio/transcriptions`, {
           method: "POST",
-          headers: { authorization: `Bearer ${key}`, accept: "application/json" },
+          headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), accept: options.catalog ? "application/json, text/plain" : "application/json" },
           body: form,
           redirect: "error",
           signal: AbortSignal.timeout(60_000),
         });
       } catch (error) {
-        if (error instanceof Error && error.name === "TimeoutError") throw new Error("OpenAI voice timed out. Try again.");
-        throw new Error("Could not reach OpenAI voice. Check your connection.");
+        if (error instanceof Error && error.name === "TimeoutError") throw new Error(options.catalog ? catalogVoiceWord("timedOut") : "OpenAI voice timed out. Try again.");
+        throw new Error(options.catalog ? catalogVoiceWord("unreachable") : "Could not reach OpenAI voice. Check your connection.");
       }
-      if (!response.ok) throw new Error(openAiRefusal(response.status, await response.text().catch(() => "")));
+      if (!response.ok) throw await openAiResponseError(response, options.catalog);
+      if (options.catalog && response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "text/plain") {
+        return { text: await response.text() };
+      }
+      // Both JSON and verbose JSON carry the complete transcript in text.
       const body = (await response.json().catch(() => null)) as { text?: unknown } | null;
-      if (!body || typeof body.text !== "string") throw new Error("OpenAI returned an invalid transcript. Try again later.");
+      if (!body || typeof body.text !== "string") throw new Error(options.catalog ? catalogVoiceWord("invalidTranscript") : "OpenAI returned an invalid transcript. Try again later.");
       return { text: body.text };
     },
 

@@ -7,11 +7,11 @@
 // for the same engine. The organization's shared keys stay engines.manage.
 // The voice engine itself stays the installation's choice.
 
-export const PERSONAL_VOICE_KEY_PROVIDERS = ["elevenlabs", "fish", "xai", "openai"] as const;
-export type PersonalVoiceKeyProvider = (typeof PERSONAL_VOICE_KEY_PROVIDERS)[number];
+import { vendorsForKeyUse, type VendorForKeyUse } from "./provider-catalog.ts";
 
+export type PersonalVoiceKeyProvider = VendorForKeyUse<"speech">;
 export function isPersonalVoiceKeyProvider(value: unknown): value is PersonalVoiceKeyProvider {
-  return typeof value === "string" && (PERSONAL_VOICE_KEY_PROVIDERS as readonly string[]).includes(value);
+  return typeof value === "string" && (vendorsForKeyUse("speech") as readonly string[]).includes(value);
 }
 
 /** One row of what GET /api/me/voice-keys answers: never the key. */
@@ -22,10 +22,3 @@ export interface PersonalVoiceKeyView {
 }
 
 export type PersonalVoiceKeysView = Record<PersonalVoiceKeyProvider, PersonalVoiceKeyView>;
-
-export const PERSONAL_VOICE_KEY_LABELS: Record<PersonalVoiceKeyProvider, string> = {
-  elevenlabs: "ElevenLabs",
-  fish: "Fish Audio",
-  xai: "xAI (Grok voice)",
-  openai: "OpenAI",
-};

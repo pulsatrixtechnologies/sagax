@@ -30,7 +30,7 @@ async function call(body: unknown, deps: Partial<ImageInternalDeps> = {}) {
   const fetchCalls: string[] = [];
   const handler = mod.createImageInternalRoutes({
     owner: () => "solo",
-    credentials: async () => one({ provider: "xai", key: "k", baseUrl: "https://api.x.ai/v1", model: "m" }),
+    credentials: async () => one({ provider: "xai", key: "k", baseUrl: "https://api.x.ai/v1", model: "m", edits: true }),
     refusals: new VoiceKeyRefusals(),
     refusalText: (cause) => `refused: ${cause}`,
     image: async () => ({ bytes: Buffer.from(PNG_B64, "base64"), mime: "image/png" }),
@@ -58,6 +58,86 @@ describe("POST /api/internal/image (#2954)", () => {
     const out = await call({ prompt: "a cat", use_attached_image: false });
     expect(out.payload).toMatchObject({ mode: "generate" });
     expect(out.fetchCalls).toEqual(["https://api.x.ai/v1/images/generations"]);
+  });
+
+  it("uses the computer without a key, skips it for edits, and resumes after an offline bridge", async () => {
+    const local = imageKeyCandidate({ provider: "computer", label: "This computer", baseUrl: "http://computer.example.test/v1", model: "demo-canvas" }, "computer");
+    const vendor = imageKeyCandidate(xaiKeyImage("demo"), "perspicax-key");
+    const credentials = vi.fn(async () => [local, vendor]);
+    const fresh = await call({ prompt: "An owl", use_attached_image: false, principalId: "someone-else" }, {
+      credentials: async (scope, owner) => { expect(owner).toBe("solo"); expect(scope).toEqual(capability); return [local]; },
+    });
+    expect(fresh.payload).toMatchObject({ mode: "generate", provider: "computer" });
+    expect(fresh.appended).toHaveLength(1);
+    const edit = await call({ prompt: "A green owl" }, { credentials });
+    expect(edit.fetchCalls).toEqual(["https://api.x.ai/v1/images/edits"]);
+    const tried: string[] = [];
+    const log = vi.fn();
+    const notice = vi.fn();
+    const fallback = await call({ prompt: "An owl", use_attached_image: false }, {
+      credentials, log, notice, language: () => "en",
+      fetch: async (url) => {
+        tried.push(String(url));
+        return String(url).startsWith(local.credential.baseUrl)
+          ? new Response("offline", { status: 503, headers: { "x-sagax-computer-unavailable": "1" } })
+          : new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }] }));
+      },
+    });
+    expect(tried).toEqual([`${local.credential.baseUrl}/images/generations`, "https://api.x.ai/v1/images/generations"]);
+    // the fallback is said once, by the Events line: the bot is not asked to say it again
+    expect(fallback.payload).toMatchObject({ provider: "xai" });
+    expect(fallback.payload.text).not.toMatch(/unavailable|Tell the person/);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(notice.mock.calls).toEqual([[capability.threadId, vendor.credential, "en"]]);
+  });
+
+  it("sends a retouch to a provider that says it edits, whatever its name, and reads the answer's format from the answer", async () => {
+    const plain = imageKeyCandidate({ provider: "server:demo-paint", label: "Demo paint", baseUrl: "https://paint.example.test/v1", model: "canvas" }, "perspicax-key");
+    const editor = imageKeyCandidate({ provider: "server:demo-retouch", label: "Demo retouch", baseUrl: "https://retouch.example.test/v1", model: "canvas", edits: true }, "perspicax-key");
+    // the provider that declares nothing is passed over for a retouch, and alone it serves none
+    const edit = await call({ prompt: "A green owl" }, { credentials: async () => [plain, editor] });
+    expect(edit.fetchCalls).toEqual(["https://retouch.example.test/v1/images/edits"]);
+    expect(edit.payload).toMatchObject({ mode: "edit", provider: "server:demo-retouch" });
+    const none = await call({ prompt: "A green owl" }, { credentials: async () => [plain] });
+    expect([none.status, none.payload.code, none.fetchCalls]).toEqual([409, "no_provider", []]);
+    // an answer that is an image is read as its bytes, a JSON answer as JSON, for any provider
+    const bytes = Buffer.from(PNG_B64, "base64");
+    for (const credential of [plain, imageKeyCandidate(xaiKeyImage("demo"), "perspicax-key")]) {
+      const binary = await call({ prompt: "An owl", use_attached_image: false }, {
+        credentials: async () => [credential],
+        fetch: (async () => new Response(new Uint8Array(bytes), { headers: { "content-type": "image/png" } })) as unknown as typeof fetch,
+      });
+      expect([binary.status, binary.appended]).toEqual([200, [expect.objectContaining({ mime: "image/png" })]]);
+    }
+  });
+
+  it("returns a computer approval denial without sending the image to another provider", async () => {
+    const computer = imageKeyCandidate({ provider: "computer", baseUrl: "http://computer.example.test/v1", model: "canvas" }, "computer");
+    const fetch = vi.fn(async () => new Response(null, { status: 403, headers: { "x-sagax-computer-denied": "1" } }));
+    const out = await call({ prompt: "An owl", use_attached_image: false }, {
+      credentials: async () => [computer, imageKeyCandidate(xaiKeyImage("demo"), "perspicax-key")], fetch,
+    });
+    expect(out.status).toBe(403);
+    expect(out.payload.code).toBe("denied");
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([404, 405, 501, 503])("falls back on a computer image endpoint's HTTP %i, while the same hosted response keeps its original outcome", async (status) => {
+    const local = imageKeyCandidate({ provider: "computer", label: "This computer", baseUrl: "http://computer.example.test/v1", model: "canvas" }, "computer");
+    const hosted = imageKeyCandidate(xaiKeyImage("demo"), "perspicax-key");
+    const backup = imageKeyCandidate({ provider: "openai", baseUrl: "https://next.example.test/v1", model: "canvas" }, "perspicax-key");
+    const body = { prompt: "An owl", use_attached_image: false };
+    for (const first of [local, hosted]) {
+      const fetch = vi.fn(async (url: Parameters<typeof globalThis.fetch>[0]) => String(url).startsWith(first.credential.baseUrl)
+        ? new Response("cannot serve", { status })
+        : new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }] })));
+      const notice = vi.fn();
+      const out = await call(body, { credentials: async () => [first, backup], fetch, notice });
+      const computer = first === local;
+      expect(out.status).toBe(computer ? 200 : 502);
+      expect(fetch).toHaveBeenCalledTimes(computer ? 2 : 1);
+      expect(notice).toHaveBeenCalledTimes(computer ? 1 : 0);
+    }
   });
 
   it("answers in one line with the action when no provider is connected", async () => {
@@ -96,7 +176,7 @@ describe("POST /api/internal/image (#2954)", () => {
   it("says a refusal in the person's language, with the same code (#5223)", async () => {
     const french = { language: () => "fr" as const };
     const none = await call({ prompt: "x" }, { ...french, credentials: async () => [] });
-    expect(none.payload).toEqual({ code: "no_provider", error: "Aucun fournisseur d'images n'est connecté. Connecte ton compte Grok, ou une clé xAI (Grok Imagine) ou OpenAI dans Réglages > Fournisseurs, puis redemande." });
+    expect(none.payload).toEqual({ code: "no_provider", error: "Dans Réglages > Fournisseurs, connecte un ordinateur ou un serveur de modèles qui génère des images, ton compte Grok ou une clé xAI ou OpenAI, puis redemande." });
     const account = { provider: "xai", auth: "account", key: "acct", baseUrl: "https://cli-chat-proxy.grok.com/v1", model: "m" };
     const dry = await call({ prompt: "an owl", use_attached_image: false }, {
       ...french, credentials: async () => one(account as never),
@@ -109,9 +189,9 @@ describe("POST /api/internal/image (#2954)", () => {
   });
 
   it("the server gives the route and the avatar the language of the person each is for (#5223)", () => {
-    const index = readFileSync(fileURLToPath(new URL("../index.ts", import.meta.url)), "utf8");
-    expect(index).toMatch(/language: \(capability\) => personLanguageCode\(languageOfPerson\(turnMediaPrincipal\(capability\.threadId\)\)\),/);
-    expect(index).toMatch(/language: personLanguageCode\(languageOfPerson\(principalId\)\),/);
+    const index = readFileSync(fileURLToPath(new URL("../index-leaves/imageProviders.ts", import.meta.url)), "utf8");
+    expect(index).toMatch(/language: \(capability\) => personLanguageCode\(host\.languageOfPerson\(host\.turnMediaPrincipal\(capability\.threadId\)\)\),/);
+    expect(index).toMatch(/language: personLanguageCode\(host\.languageOfPerson\(principalId\)\),/);
   });
 
   // D-20261123-053: a Grok account out of credits goes on to the person's API

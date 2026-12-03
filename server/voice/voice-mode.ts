@@ -97,10 +97,8 @@ import {
   cleanProviderVoices,
   effectiveVoiceChoice,
   isProviderVoiceId,
-  providerOrder,
-  VOICE_PROVIDER_LABELS,
-  VOICE_STT_PROVIDERS,
-  VOICE_TTS_PROVIDERS,
+  voiceProviderLabel,
+  isCatalogVoiceProvider,
   type EffectiveVoiceChoice,
   type ProviderVoices,
   type VoiceProviderId,
@@ -108,6 +106,10 @@ import {
   type VoiceSttProvider,
   type VoiceTtsProvider,
 } from "../../shared/voice-providers.ts";
+import { issuedKey, type MediaProviderSource } from "../media/provider-sources.ts";
+import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
+import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
+import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
   candidateProvider,
@@ -190,7 +192,7 @@ export type VoiceKey =
   | { ok: true; key: string; via: VoiceModeVia; payerPrincipalId?: string }
   | { ok: false; cause: VoiceModeRefusalCause };
 
-export type VoiceUsageModel = "grok-realtime" | "grok-tts" | "grok-stt" | "openai-tts" | "openai-stt" | "elevenlabs-tts" | "fish-tts" | "system-tts" | "chatterbox-tts";
+export type VoiceUsageModel = "grok-realtime" | "grok-tts" | "grok-stt" | "openai-tts" | "openai-stt" | "elevenlabs-tts" | "fish-tts" | "system-tts" | "chatterbox-tts" | "computer-tts" | "computer-stt" | "server-tts" | "server-stt";
 
 export interface VoiceUsage {
   target: VoiceTarget;
@@ -209,6 +211,7 @@ export interface VoiceUsage {
 
 /** The ledger's model for one provider's speech or hearing. */
 export function usageModel(provider: VoiceProviderId, role: "tts" | "stt"): VoiceUsageModel {
+  if (isCatalogVoiceProvider(provider)) return `${provider === "computer" ? "computer" : "server"}-${role}`;
   if (provider === "openai") return role === "tts" ? "openai-tts" : "openai-stt";
   if (provider === "elevenlabs") return "elevenlabs-tts";
   if (provider === "fish" || provider === "system" || provider === "chatterbox") return `${provider}-tts`;
@@ -295,6 +298,8 @@ export interface VoiceModeDeps {
    * server's), each with its `provider`. Never a key to anyone but the
    * caller of the provider. */
   providerKeys?(provider: Exclude<VoiceTtsProvider, "xai">, speaker: VoiceSpeaker): Promise<VoiceKeyCandidate[]> | VoiceKeyCandidate[];
+  /** The authenticated catalog transports for the speaker and the advertised model for each use. */
+  mediaSourcesFor?(principalId: string | null, use: "speech" | "transcription", context?: DeviceAskContext, options?: { list?: boolean }): Promise<MediaProviderSource[]>;
   /** The installed TTS choice for clients still using /api/tts/*. */
   legacyChoice?(speaker: VoiceSpeaker): { provider: VoiceTtsProvider; voice?: string };
   /** #5180: Act as, personal keys, and a paid-key confirmation for this person.
@@ -519,10 +524,9 @@ export async function resolveVoiceKey(deps: KeyDeps, speaker: VoiceSpeaker): Pro
 
 /** Refusal for meeting notes when no speech to text key serves: names the
  * provider the person chose (or both under Auto). */
-function meetingSttRefusal(cause: VoiceModeRefusalCause, stt: VoiceSttChoice): string {
-  if (cause !== "no_credentials") {
-    return `Speech to text is not available for you right now (${cause}).`;
-  }
+function meetingSttRefusal(cause: VoiceModeRefusalCause, stt: VoiceSttChoice, language: NoCallLanguage = "en"): string {
+  if (cause !== "no_credentials") return `Speech to text is not available for you right now (${cause}).`;
+  if (isCatalogVoiceProvider(stt)) return catalogVoiceIn(stt === "computer" ? "computerUnavailable" : "serverUnavailable", language);
   const named = stt === "openai" ? "an OpenAI key" : stt === "xai" ? "an xAI key" : "an xAI or OpenAI key";
   return `Meeting notes need speech to text: add ${named} in Settings > Providers.`;
 }
@@ -534,40 +538,42 @@ function meetingSttRefusal(cause: VoiceModeRefusalCause, stt: VoiceSttChoice): s
  * provider. */
 export async function resolveMeetingTranscriber(
   deps: VoiceModeDeps,
-  args: { speaker: VoiceSpeaker; target: VoiceTarget },
+  args: { speaker: VoiceSpeaker; target: VoiceTarget; preference?: unknown; language?: NoCallLanguage },
 ): Promise<{ transcribe(audio: Uint8Array, mime: string): Promise<string> } | { error: string }> {
-  try { deps.assertWithinBudget?.(); } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
-  }
   const { speaker, target } = args;
-  const preference = deps.preference?.(speaker);
+  const preference = args.preference ?? deps.preference?.(speaker);
   const choice = effectiveVoiceChoice(
     preference === undefined || preference === null ? {} : cleanVoiceModeSettings(preference),
     target.botId || undefined,
   );
-  const adapterOf = (provider: VoiceProviderId): VoiceProviderAdapter | undefined =>
-    provider === "xai" ? deps.xai : deps[provider];
-  const { resolved, sttKeys } = await voiceKeysFor({ adapterOf, deps }, speaker, { tts: "auto", stt: choice.stt }, target.threadId || undefined);
-  const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidateProvider(candidate))?.transcribe));
-  if (!hearing.length) {
-    return { error: meetingSttRefusal(resolved.ok ? "no_credentials" : resolved.cause, choice.stt) };
-  }
+  const adapterOf = (candidate: VoiceCandidate) => voiceAdapter(deps, candidate);
+  const device = { botId: target.botId, threadId: target.threadId, answers: new Map<string, Promise<boolean>>() }; // one card per computer for the meeting, never per clip (D-20261202-014)
+  const resolveHearing = () => voiceKeysFor(deps, speaker, { tts: "auto", stt: choice.stt }, { device });
+  const { resolved, sttKeys } = await resolveHearing();
+  const recorded = (keys: VoiceCandidate[]) => keys.filter((candidate) => Boolean(adapterOf(candidate)?.transcribe));
+  const initial = recorded(sttKeys);
+  if (!initial.length) return { error: meetingSttRefusal(resolved.ok ? "no_credentials" : resolved.cause, choice.stt, args.language) };
+  try { withinVoiceBudget(deps, initial); } catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
   const who = speaker.principalId || "operator";
   const now = deps.now ?? Date.now;
   const refusals = new VoiceKeyRefusals({ now });
-  const scrubAll = (message: string): string => hearing.reduce((out, candidate) => scrub(out, candidate.key), message);
   return {
     transcribe: async (audio, mime) => {
+      // Refresh the catalog grant and availability for each meeting clip.
+      const keys = isCatalogVoiceProvider(choice.stt) ? recorded((await resolveHearing()).sttKeys) : initial;
+      const hearing = withinVoiceBudget(deps, keys);
+      if (!hearing.length) throw new Error(meetingSttRefusal("no_credentials", choice.stt, args.language));
+      const scrubAll = (message: string) => hearing.reduce((out, candidate) => scrub(out, issuedKey(candidate)), message);
       const { value: heard, used, fellBack } = await withVoiceKeys<{ text: string }>(
         who,
         hearing,
         refusals,
-        (candidate) => onThisKey(candidate, () => adapterOf(candidateProvider(candidate))!.transcribe!(new Uint8Array(audio), mime, candidate.key)),
+        (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key)),
         { log: deps.log ?? console.warn, what: "meeting-transcribe", scrub: scrubAll },
       );
       if (fellBack.length && target.threadId) {
-        const named = fellBack.map((entry) => ({ provider: VOICE_PROVIDER_LABELS[candidateProvider(entry)], failure: entry.failure }));
-        deps.notice?.(target.threadId, providerFallbackNotice("speech to text", named, VOICE_PROVIDER_LABELS[candidateProvider(used)]));
+        const named = fellBack.map((entry) => ({ provider: voiceProviderLabel(candidateProvider(entry), entry.providerLabel), failure: entry.failure }));
+        deps.notice?.(target.threadId, providerFallbackNotice("speech to text", named, voiceProviderLabel(candidateProvider(used), used.providerLabel)));
       }
       const provider = candidateProvider(used);
       deps.recordUsage({
@@ -694,7 +700,7 @@ function createSpeechAction(env: any) {
 return async function speech(req: IncomingMessage, res: import("node:http").ServerResponse, url: URL, json: Json, keys: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, who: string, usageFor: UsageFor, voiceFor: (provider: VoiceProviderId) => string | undefined, threadId: string, botVoice: { speed?: number; language?: string } = {}): Promise<void> {
   const upgrade = deps.upgrade?.(req);
   const speaks = (candidate: VoiceKeyCandidate) => {
-    const adapter = adapterOf(candidateProvider(candidate));
+    const adapter = adapterOf(candidate);
     return Boolean(adapter?.openSpeech || adapter?.synthesizeStream);
   };
   const usable = keys.filter(speaks);
@@ -718,7 +724,7 @@ return async function speech(req: IncomingMessage, res: import("node:http").Serv
   for (let i = 0; i >= 0 && i < ordered.length;) {
     const candidate = ordered[i]!;
     const provider = candidateProvider(candidate);
-    const adapter = adapterOf(provider)!;
+    const adapter = adapterOf(candidate)!;
     const asked = voiceFor(provider);
     // a name this credential said lately it does not know goes to its default (#5179, M-20261126-145)
     const voice = onDefault || (asked && refusals.voiceUnknown(who, voiceKeyRef(candidate), asked)) ? undefined : asked;
@@ -774,11 +780,11 @@ return async function speech(req: IncomingMessage, res: import("node:http").Serv
         const refusal = { ...voiceKeyRef(candidate), failure };
         if (candidateProvider(ordered[next]!) === provider) tried.push(refusal);
         else fellBack.push(refusal);
-        (deps.log ?? console.warn)(`[voice-mode] ${VOICE_PROVIDER_LABELS[provider]} speech refused the ${describeVoiceKey(candidate)} (${failure}): trying the ${describeVoiceKey(ordered[next]!)}`);
+        (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(provider)} speech refused the ${describeVoiceKey(candidate)} (${failure}): trying the ${describeVoiceKey(ordered[next]!)}`);
         i = next;
         continue;
       }
-      json(res, 502, socketRefusal("speech", session.lastError ? message : undefined, `${VOICE_PROVIDER_LABELS[provider]} streaming speech is not reachable.`, candidate, [...fellBack, ...tried], voiceSentenceLanguage(url.searchParams.get("locale") ?? acceptLanguage(req), language), usable));
+      json(res, 502, socketRefusal("speech", session.lastError ? message : undefined, `${voiceProviderLabel(provider)} streaming speech is not reachable.`, candidate, [...fellBack, ...tried], voiceSentenceLanguage(url.searchParams.get("locale") ?? acceptLanguage(req), language), usable));
       return;
     }
     refusals.forget(who, voiceKeyRef(candidate));
@@ -951,7 +957,12 @@ function createListenAction(env: any) {
   const { adapterOf, deps, sayFallback, now, socketRefusal } = env;
 return async function listen(req: IncomingMessage, res: import("node:http").ServerResponse, url: URL, json: Json, keys: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, who: string, usageFor: UsageFor, keyterms: readonly string[], threadId: string): Promise<void> {
   const upgrade = deps.upgrade?.(req);
-  const usable = keys.filter((candidate) => Boolean(adapterOf(candidateProvider(candidate))?.openTranscription));
+  const first = refusals.order(who, keys)[0]?.candidate;
+  if (first && !adapterOf(first)?.openTranscription) {
+    json(res, 426, { error: "This provider accepts recorded audio over HTTP." });
+    return;
+  }
+  const usable = keys.filter((candidate) => Boolean(adapterOf(candidate)?.openTranscription));
   if (!upgrade || !usable.length) { json(res, 426, { error: "WebSocket upgrade required" }); return; }
   const shake = handshake(req);
   if ("status" in shake) { json(res, shake.status, { error: shake.error }); return; }
@@ -972,7 +983,7 @@ return async function listen(req: IncomingMessage, res: import("node:http").Serv
   for (let i = 0; i >= 0 && i < ordered.length;) {
     const candidate = ordered[i]!;
     const provider = candidateProvider(candidate);
-    const adapter = adapterOf(provider)!;
+    const adapter = adapterOf(candidate)!;
     const openTranscription = adapter.openTranscription!;
     const key = candidate.key;
     const usage = usageFor(candidate);
@@ -1005,7 +1016,7 @@ return async function listen(req: IncomingMessage, res: import("node:http").Serv
         if (frame.type === "transcript" && frame.speechFinal && finalizedAt !== null) {
           const waited = now() - finalizedAt;
           finalizedAt = null;
-          deps.notice?.(threadId, streamedTranscriptNotice(waited, VOICE_PROVIDER_LABELS[provider]));
+          deps.notice?.(threadId, streamedTranscriptNotice(waited, voiceProviderLabel(provider)));
         }
         session?.sendText(JSON.stringify(frame));
       },
@@ -1018,7 +1029,7 @@ return async function listen(req: IncomingMessage, res: import("node:http").Serv
         if (code === 1011) {
           const { failure, next } = giveWay(ears.lastError ?? "not reachable");
           if (next >= 0) {
-            (deps.log ?? console.warn)(`[voice-mode] ${VOICE_PROVIDER_LABELS[provider]} listen socket stopped serving the ${describeVoiceKey(candidate)} (${failure}): the next socket starts with the ${describeVoiceKey(ordered[next]!)}`);
+            (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(provider)} listen socket stopped serving the ${describeVoiceKey(candidate)} (${failure}): the next socket starts with the ${describeVoiceKey(ordered[next]!)}`);
             if (candidateProvider(ordered[next]!) !== provider) sayFallback(threadId, "speech to text", [{ ...voiceKeyRef(candidate), failure }], ordered[next]!);
           }
         }
@@ -1041,11 +1052,11 @@ return async function listen(req: IncomingMessage, res: import("node:http").Serv
         const refusal = { ...voiceKeyRef(candidate), failure };
         if (candidateProvider(ordered[next]!) === provider) tried.push(refusal);
         else fellBack.push(refusal);
-        (deps.log ?? console.warn)(`[voice-mode] ${VOICE_PROVIDER_LABELS[provider]} listen socket refused the ${describeVoiceKey(candidate)} (${failure}): trying the ${describeVoiceKey(ordered[next]!)}`);
+        (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(provider)} listen socket refused the ${describeVoiceKey(candidate)} (${failure}): trying the ${describeVoiceKey(ordered[next]!)}`);
         i = next;
         continue;
       }
-      json(res, 502, socketRefusal("listen", ears.lastError, `${VOICE_PROVIDER_LABELS[provider]} speech to text is not reachable. Try again.`, candidate, [...fellBack, ...tried], voiceSentenceLanguage(url.searchParams.get("locale") ?? acceptLanguage(req), language), usable));
+      json(res, 502, socketRefusal("listen", ears.lastError, `${voiceProviderLabel(provider)} speech to text is not reachable. Try again.`, candidate, [...fellBack, ...tried], voiceSentenceLanguage(url.searchParams.get("locale") ?? acceptLanguage(req), language), usable));
       return;
     }
     refusals.forget(who, voiceKeyRef(candidate));
@@ -1093,35 +1104,14 @@ return async function listen(req: IncomingMessage, res: import("node:http").Serv
 }
 }
 
-/** Every provider's keys for this person (xAI's in the order of
- * resolveVoiceKeys, then OpenAI's, ElevenLabs' and the others, 2026-10-29;
- * none for a person turned off), and each role's keys in the order `choice`
- * asks for: the chosen provider first, then every other serving one. */
-async function voiceKeysFor(env: any, speaker: VoiceSpeaker, choice: { tts: "auto" | VoiceTtsProvider; stt: "auto" | VoiceSttProvider }, threadId?: string): Promise<{ resolved: VoiceKeys; byProvider: Map<VoiceProviderId, VoiceKeyCandidate[]>; ttsKeys: VoiceKeyCandidate[]; sttKeys: VoiceKeyCandidate[] }> {
-  const { adapterOf, deps } = env;
-  const resolved = await resolveVoiceKeys(deps, speaker, threadId);
-  const byProvider = new Map<VoiceProviderId, VoiceKeyCandidate[]>();
-  if (resolved.ok) byProvider.set("xai", resolved.keys);
-  if (resolved.ok || resolved.cause !== "payer_disabled") {
-    for (const provider of VOICE_TTS_PROVIDERS.filter((id): id is Exclude<VoiceTtsProvider, "xai"> => id !== "xai")) {
-      if (!adapterOf(provider) || !deps.providerKeys) continue;
-      let found: VoiceKeyCandidate[] = [];
-      try { found = await deps.providerKeys(provider, speaker); } catch { found = []; }
-      const tagged = found.filter((candidate) => candidate.key).map((candidate) => ({ ...candidate, provider }));
-      if (tagged.length) byProvider.set(provider, tagged);
-    }
-  }
-  /** a role's keys, the chosen provider first, then the other providers */
-  const roleKeys = <P extends VoiceProviderId>(role: "tts" | "stt", picked: "auto" | P, all: readonly P[]): VoiceKeyCandidate[] => {
-    const serving = all.filter((provider) => {
-      const adapter = adapterOf(provider);
-      return (byProvider.get(provider)?.length ?? 0) > 0 && Boolean(role === "tts" ? adapter?.synthesize || adapter?.synthesizeStream : adapter?.transcribe || adapter?.openTranscription);
-    });
-    return providerOrder(picked, serving, all).flatMap((provider) => byProvider.get(provider) ?? []);
-  };
-  const ttsKeys = roleKeys("tts", choice.tts, VOICE_TTS_PROVIDERS);
-  const sttKeys = roleKeys("stt", choice.stt, VOICE_STT_PROVIDERS);
-  return { resolved, byProvider, ttsKeys, sttKeys };
+async function voiceKeysFor(
+  deps: VoiceModeDeps,
+  speaker: VoiceSpeaker,
+  choice: Pick<EffectiveVoiceChoice, "tts" | "stt">,
+  options: { threadId?: string; list?: boolean; device?: DeviceAskContext } = {},
+) {
+  const resolved = await resolveVoiceKeys(deps, speaker, options.device?.threadId || options.threadId);
+  return voiceProviderRoutes(deps, speaker, choice, resolved, options);
 }
 
 /** Why voice mode cannot run for this person with these keys, or null. */
@@ -1138,7 +1128,7 @@ function refusedCauseOf(resolved: VoiceKeys, ttsKeys: VoiceKeyCandidate[], sttKe
 function speakingProvider(refusals: VoiceKeyRefusals, who: string, ttsKeys: VoiceKeyCandidate[], available: boolean): VoiceTtsProvider | undefined {
   if (!ttsKeys.length) return undefined;
   if (available) return candidateProvider(refusals.order(who, ttsKeys)[0]!.candidate) as VoiceTtsProvider;
-  return VOICE_TTS_PROVIDERS.find((provider) => ttsKeys.some((candidate) => candidateProvider(candidate) === provider));
+  return candidateProvider(ttsKeys[0]!);
 }
 
 async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]): Promise<typeof PASS | void> {
@@ -1215,7 +1205,10 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const admin = deps.isAdmin?.(auth) === true;
   const who = speaker.principalId || "operator";
   const choice = requestedChoice(action, url, body as Record<string, unknown> | null, preference, target.botId);
-  const { resolved, byProvider, ttsKeys, sttKeys } = await voiceKeysFor(env, speaker, choice, target.threadId || undefined);
+  if (action === "voices") choice.tts = cleanTtsChoice(url.searchParams.get("provider")) ?? choice.tts;
+  const routes = await voiceKeysFor(deps, speaker, action === "realtime" ? { tts: "auto", stt: "auto" } : choice, { threadId: target.threadId || undefined, list: action === "status" });
+  const { resolved, byProvider } = routes;
+  let { ttsKeys, sttKeys } = routes;
   const voiceFor = (provider: VoiceProviderId): string | undefined => choice.voices[provider as VoiceTtsProvider] || undefined;
   const refusedCause = refusedCauseOf(resolved, ttsKeys, sttKeys);
   const voiceExtra = resolved.ok ? undefined : { error: resolved.error, ...(resolved.confirm ? { confirm: resolved.confirm } : {}) };
@@ -1226,31 +1219,26 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       const ordered = refusals.order(who, ttsKeys);
       const first = ordered[0]!.candidate;
       const keys: VoiceKeyState[] = ordered.map((entry: { candidate: VoiceKeyCandidate; refused: GrokVoiceFailure | null }) => ({ ...voiceKeyRef(entry.candidate), ...(entry.refused ? { refused: entry.refused } : {}) }));
-      // a provider is offered while one of its keys is not refused for itself
-      const offered = <P extends VoiceProviderId>(list: VoiceKeyCandidate[]): P[] => [...new Set(list
-        .filter((candidate) => refusals.failure(who, voiceKeyRef(candidate)) !== "key")
-        .map((candidate) => candidateProvider(candidate) as P))];
       const firstStt = refusals.order(who, sttKeys)[0]!.candidate;
       status = {
         provider: "xai", available: true, ...org, via: first.via, key: voiceKeyRef(first), keys,
-        // a call is a realtime voice session (xAI's Voice Agent API)
-        ...(deps.realtime && (byProvider.get("xai")?.length ?? 0) > 0 ? { realtime: true } : {}),
-        providers: {
-          tts: VOICE_TTS_PROVIDERS.filter((provider) => offered<VoiceTtsProvider>(ttsKeys).includes(provider)),
-          stt: VOICE_STT_PROVIDERS.filter((provider) => offered<VoiceSttProvider>(sttKeys).includes(provider)),
-        },
+        // Older native clients treat an absent flag on an available status as a live call.
+        realtime: Boolean(deps.realtime && byProvider.get("xai")?.length),
         tts: speakingProvider(refusals, who, ttsKeys, true)!,
         stt: candidateProvider(firstStt) as VoiceSttProvider,
       };
     } else {
       status = { provider: "xai", available: false, ...org, refusal: { cause: refusedCause, ...(admin ? { admin: true } : {}), ...(keysUrl ? { keysUrl } : {}), ...(voiceExtra?.error ? { error: voiceExtra.error } : {}), ...(voiceExtra?.confirm ? { confirm: voiceExtra.confirm } : {}) } };
-      // what the person could still pick (a voice without ears, say)
-      if (ttsKeys.length || sttKeys.length) {
-        status.providers = {
-          tts: VOICE_TTS_PROVIDERS.filter((provider) => ttsKeys.some((candidate) => candidateProvider(candidate) === provider)),
-          stt: VOICE_STT_PROVIDERS.filter((provider) => sttKeys.some((candidate) => candidateProvider(candidate) === provider)),
-        };
-      }
+    }
+    const offered = <P extends VoiceProviderId>(serving: Map<P, VoiceCandidate[]>) => [...serving]
+      .filter(([, candidates]) => candidates.some((candidate) => refusals.failure(who, voiceKeyRef(candidate)) !== "key"))
+      .map(([provider]) => provider);
+    const tts = offered(routes.speech.serving);
+    const stt = offered(routes.hearing.serving);
+    const labels = Object.fromEntries([...routes.speech.serving, ...routes.hearing.serving]
+      .filter(([id]) => isCatalogVoiceProvider(id)).map(([id, candidates]) => [id, voiceProviderLabel(id, candidates[0]!.providerLabel)]));
+    if (tts.length || stt.length || status.available) {
+      status.providers = { tts, stt, ...(Object.keys(labels).length ? { labels } : {}) };
     }
     return json(res, 200, status);
   }
@@ -1270,12 +1258,12 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     return json(res, 200, { ready: keys.length > 0 && !speaker.disabled, utterances: deps.utterances(String((body as Record<string, unknown>).text ?? "")) });
   }
   // a voice alone (read aloud, the voice test) needs no ears
-  if (!keys.length || (refusedCause && (action === "listen" || action === "transcribe" || !ttsKeys.length))) {
+  if (!keys.length) {
     return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
   }
   /** a provider error without any of this person's keys */
-  const allKeys = [...byProvider.values()].flat();
-  const scrubAll = (message: string): string => allKeys.reduce((out, candidate) => scrub(out, candidate.key), message);
+  const allKeys = [...ttsKeys, ...sttKeys];
+  const scrubAll = (message: string): string => allKeys.reduce((out, candidate) => scrub(out, issuedKey(candidate)), message);
   const bodyRecord = body && typeof body === "object" ? body as Record<string, unknown> : null;
   const words: NoCallLanguage = voiceSentenceLanguage(
     url.searchParams.get("locale") ?? (typeof bodyRecord?.locale === "string" ? bodyRecord.locale : null) ?? acceptLanguage(req),
@@ -1286,12 +1274,12 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
    * reason, its kind and the key it is about. */
   const failed = (what: string, error: unknown) => {
     if (error instanceof VoiceKeyFailure) {
-      (deps.log ?? console.warn)(`[voice-mode] ${VOICE_PROVIDER_LABELS[candidateProvider(error.used)]} ${what} failed (${error.used.via}, ${describeVoiceKey(error.used)}): ${error.message}`);
+      (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(candidateProvider(error.used), error.used.providerLabel)} ${what} failed (${error.used.via}, ${describeVoiceKey(error.used)}): ${error.message}`);
       return withConfirm(chainFailureBody(error.message, error.used, error.tried, words));
     }
     const message = scrubAll(error instanceof Error ? error.message : String(error));
-    (deps.log ?? console.warn)(`[voice-mode] ${VOICE_PROVIDER_LABELS[candidateProvider(keys[0]!)]} ${what} failed (${keys[0]!.via}): ${message}`);
-    return withConfirm(providerFailureBody(message, { key: voiceKeyRef(keys[0]!) }));
+    (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(candidateProvider(keys[0]!), keys[0]!.providerLabel)} ${what} failed (${keys[0]!.via}): ${message}`);
+    return withConfirm(providerFailureBody(message, { key: voiceKeyRef(keys[0]!) }, catalogVoiceSentence(message, words)));
   };
   // credits anywhere in the chain, not only in the cause it leads with
   const withConfirm = <T extends { out_of_credits?: true; tried?: VoiceKeyRefusal[] }>(body: T): T & { confirm?: NonNullable<Extract<VoiceKeys, { ok: true }>["confirm"]> } => (
@@ -1316,9 +1304,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     return json(res, 200, { ready: true, utterances: deps.utterances(text) });
   }
   if (limited(who)) return json(res, 429, { error: "Too many voice requests. Wait a moment." });
-  // Voice costs money like a turn does: a reached spend limit stops it too.
   try {
-    deps.assertWithinBudget?.();
+    if (roleOf === "tts") ttsKeys = withinVoiceBudget(deps, ttsKeys);
+    else sttKeys = withinVoiceBudget(deps, sttKeys);
   } catch (error) {
     return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap" });
   }
@@ -1327,11 +1315,10 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     // one provider's voices: the one asked, else the one the voice starts with
     const asked = url.searchParams.get("provider");
     const provider = (cleanTtsChoice(asked) && asked !== "auto" ? asked : candidateProvider(refusals.order(who, ttsKeys)[0]!.candidate)) as VoiceTtsProvider;
-    const listing = adapterOf(provider)?.listVoices;
-    const own = ttsKeys.filter((candidate) => candidateProvider(candidate) === provider);
-    if (!listing || !own.length) return json(res, 404, { voices: [], provider, error: `No ${VOICE_PROVIDER_LABELS[provider]} key serves you.` });
+    const own = ttsKeys.filter((candidate) => candidateProvider(candidate) === provider && adapterOf(candidate)?.listVoices);
+    if (!own.length) return json(res, 404, { voices: [], provider, error: `No ${voiceProviderLabel(provider)} key serves you.` });
     try {
-      const { value, used, skipped } = await withVoiceKeys(who, own, refusals, (candidate) => onThisKey(candidate, () => listing(candidate.key)), { log: deps.log ?? console.warn, what: "voices", scrub: scrubAll });
+      const { value, used, skipped } = await withVoiceKeys(who, own, refusals, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.listVoices!(candidate.key)), { log: deps.log ?? console.warn, what: "voices", scrub: scrubAll });
       for (const [name, value_] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value_);
       return json(res, 200, { voices: value, provider, key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
     } catch (error) {
@@ -1380,7 +1367,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (action === "stream") {
       // nothing to say once made speakable (a code block, a link): silence
       if (!text) { res.writeHead(204, { "cache-control": "no-store" }); res.end(); return; }
-      const streaming = ttsKeys.filter((candidate) => Boolean(adapterOf(candidateProvider(candidate))?.synthesizeStream));
+      const streaming = ttsKeys.filter((candidate) => Boolean(adapterOf(candidate)?.synthesizeStream));
       if (!streaming.length) return json(res, 404, { error: "streaming speech is not available" });
       const controller = new AbortController();
       res.once("close", () => controller.abort());
@@ -1391,7 +1378,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       try {
         ({ value: audio, used, skipped } = await tryKeys<{ body: ReadableStream<Uint8Array>; sampleRate: number }>(action, streaming, (candidate) => {
           const provider = candidateProvider(candidate);
-          return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(provider)!.synthesizeStream!(text, voice, candidate.key, options, controller.signal)), deps.log ?? console.warn);
+          return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesizeStream!(text, voice, candidate.key, options, controller.signal)), deps.log ?? console.warn);
         }));
       } catch (error) {
         if (controller.signal.aborted) { if (!res.destroyed) res.end(); return; }
@@ -1410,7 +1397,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
             first = false;
             // xAI's own timing stays with the call turn's line; another
             // provider's first audio is said, so a slow one shows
-            if (provider !== "xai") deps.notice?.(target.threadId, firstAudioNotice(now() - askedAt, VOICE_PROVIDER_LABELS[provider]));
+            if (provider !== "xai") deps.notice?.(target.threadId, firstAudioNotice(now() - askedAt, voiceProviderLabel(provider)));
           }
           res.write(Buffer.from(chunk));
         }
@@ -1422,11 +1409,11 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       }
       return;
     }
-    const speaking = ttsKeys.filter((candidate) => Boolean(adapterOf(candidateProvider(candidate))?.synthesize));
+    const speaking = ttsKeys.filter((candidate) => Boolean(adapterOf(candidate)?.synthesize));
     try {
       const { value: audio, used, skipped } = await tryKeys<Audio>(action, speaking, (candidate) => {
         const provider = candidateProvider(candidate);
-        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(provider)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn);
+        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn);
       });
       usageFor(used)(usageModel(candidateProvider(used), "tts"), text.length);
       res.writeHead(200, { "content-type": audio.mime, "content-length": String(audio.bytes.byteLength), "cache-control": "no-store", ...keyHeaders(used, skipped) });
@@ -1445,15 +1432,15 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   if (!audio.byteLength) return json(res, 400, { error: "audio required" });
   const mime = audioMime(audio, String(req.headers["content-type"] ?? ""));
   if (!mime) return json(res, 415, { error: "send WAV, Ogg or WebM audio" });
-  const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidateProvider(candidate))?.transcribe));
+  const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidate)?.transcribe));
   if (!hearing.length) return json(res, 403, refusalBody("no_credentials", keysUrl, target, speaker, admin));
   try {
     const stt = sttRequest(language, url.searchParams.get("locale") ?? undefined);
     const terms = keyterms();
     const askedAt = now();
-    const { value: heard, used, skipped } = await tryKeys<{ text: string }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidateProvider(candidate))!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
+    const { value: heard, used, skipped } = await tryKeys<{ text: string }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
     const provider = candidateProvider(used);
-    deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: VOICE_PROVIDER_LABELS[provider] }));
+    deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
     // the provider keeps fillers (filler_words); whoever reads this text does not need them
@@ -1502,8 +1489,7 @@ export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
   }
 
   /** The adapter of one provider, when this server has it. */
-  const adapterOf = (provider: VoiceProviderId): VoiceProviderAdapter | undefined =>
-    deps[provider];
+  const adapterOf = (candidate: VoiceCandidate) => voiceAdapter(deps, candidate);
 
   /** Fallen back to another provider: a line in the thread's Events lens,
    * at most once a minute per thread and switch (each sentence of a call
@@ -1516,8 +1502,8 @@ export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
     if (at - (fallbackSaid.get(id) ?? -Infinity) < 60_000) return;
     if (fallbackSaid.size >= 10_000) fallbackSaid.clear();
     fallbackSaid.set(id, at);
-    const named = from.map((entry) => ({ provider: VOICE_PROVIDER_LABELS[candidateProvider(entry)], failure: entry.failure }));
-    deps.notice?.(threadId, providerFallbackNotice(role, named, VOICE_PROVIDER_LABELS[candidateProvider(to)]));
+    const named = from.map((entry) => ({ provider: voiceProviderLabel(candidateProvider(entry), entry.providerLabel), failure: entry.failure }));
+    deps.notice?.(threadId, providerFallbackNotice(role, named, voiceProviderLabel(candidateProvider(to), to.providerLabel)));
   };
 
   /** A failed socket open as the page and the log get it. */
@@ -1526,7 +1512,7 @@ export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
     // every credential refused on the way, the other providers' too, in the
     // person's own order (M-20261126-145)
     const triedAll = inPersonOrder([...tried, { ...voiceKeyRef(used), failure: grokVoiceFailure(message) }], keys.map(voiceKeyRef));
-    (deps.log ?? console.warn)(`[voice-mode] ${VOICE_PROVIDER_LABELS[candidateProvider(used)]} ${what} socket failed (${describeVoiceKey(used)}): ${message}`);
+    (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(candidateProvider(used), used.providerLabel)} ${what} socket failed (${describeVoiceKey(used)}): ${message}`);
     return chainFailureBody(message, used, triedAll, words);
   }
 
@@ -1558,7 +1544,7 @@ export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
   const handler: RouteHandler = (ctx) => handleVoiceModeRequest(env, ctx);
   return Object.assign(handler, {
     async autoSpeakingProvider(speaker: VoiceSpeaker): Promise<VoiceTtsProvider | undefined> {
-      const { resolved, ttsKeys, sttKeys } = await voiceKeysFor(env, speaker, { tts: "auto", stt: "auto" });
+      const { resolved, ttsKeys, sttKeys } = await voiceKeysFor(deps, speaker, { tts: "auto", stt: "auto" });
       return speakingProvider(refusals, speaker.principalId || "operator", ttsKeys, !refusedCauseOf(resolved, ttsKeys, sttKeys));
     },
     servesVoice,

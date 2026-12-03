@@ -4,6 +4,7 @@
 import { resolveClaudeSubagentModel } from "../../shared/claude-subagent-model.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
+import { beginDeviceAskTurn } from "../desktop/desktop-model-grant.ts";
 import { claudeUserSkillsDir, claudeUserSkillsEnabled, forgetClaudeUserSkillsDir, mcpFromUserConfigForSpeaker } from "../turn-settings.ts";
 import { deferConnectorsPatch } from "./defer-connectors-patch.ts";
 import { keepHubRows } from "./turn-connectors.ts";
@@ -166,7 +167,8 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       turnInstanceId: state.instance.instanceId,
     });
     // #1137: when the owner pays, the owner's computer serves its model.
-    const deskPerson = desktopModelPersonFor(state.bot, state.instance, state.speaker, state.turnPlace.principal);
+    const payingOwner = desktopModelPersonFor(state.bot, state.instance, state.speaker, null);
+    const deskPerson = payingOwner ?? state.turnPlace.principal;
     state.dispatch = await guardTurnDispatch(withDesktopModelPerson(deskPerson, () => runAsBotEngine(state.bot.id, () => {
       if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(deskPerson, state.model, state.instance.driverKind);
       const replayRequest = state.personLine && !state.opts?.unattended && !state.guestConfined
@@ -266,7 +268,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     // wait above (workspace, engine slot, a replay that fell back), not the
     // time the person's message arrived (server/turns/turn-clock.ts).
     }, (input: any) => state.instance.adapter.sendTurn(clockAtHandoff(input, new Date())));
-    })), () => !directTurnClaimExists(state.bot.id, state.dispatchClaimId, state.threadId), async () => {
+    }), undefined, beginDeviceAskTurn(state.bot.id, state.threadId, payingOwner)), () => !directTurnClaimExists(state.bot.id, state.dispatchClaimId, state.threadId), async () => {
       // #3703: a warm runs no turn of its own. Its claim is gone because the
       // person's message took the thread over (or the warm was cancelled):
       // the turn running there now is that message's, never the warm's to

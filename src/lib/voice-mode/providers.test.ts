@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { VOICE_MODE_STORAGE_KEY, cleanVoiceModeSettings } from "../../../shared/voice-mode";
 import { providerOrder } from "../../../shared/voice-providers";
-import { fetchVoiceProviders, speakVoiceMode, transcribeVoiceMode, voiceModeListenUrl, voiceModeSpeechUrl } from "./api";
+import { fetchVoiceProviders, speakVoiceMode, transcribeVoiceMode, voiceModeListenUrl, voiceModeRealtimeUrl, voiceModeSpeechUrl } from "./api";
 import { migrateInstalledVoiceSettings, readVoiceModeSettings, voiceSettingsForBot, writeBotVoiceChoice, writeVoiceForBot, writeVoiceProviders } from "./settings";
 
 function memory(initial?: unknown) {
@@ -132,4 +132,10 @@ describe("what a request says about the voice", () => {
     await speakVoiceMode("b-1", "Hi", view);
     expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toMatchObject({ voice: "verse", tts: "openai" });
   });
+});
+
+it("keeps a catalog voice chosen for read aloud out of the existing realtime call", () => {
+  const settings = cleanVoiceModeSettings({ voice: "eve", tts: "computer", voices: { computer: "reader:fr" } });
+  const url = new URL(voiceModeRealtimeUrl("demo", settings, undefined, "https://fixture.test"));
+  expect(url.searchParams.get("voice")).toBe("eve");
 });

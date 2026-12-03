@@ -43,6 +43,7 @@ export async function connectFakeDesktop(options: {
   /** Where the tunnel connects for a host:port; null refuses (outside-lan). */
   resolve?: (host: string, port: number) => { host: string; port: number } | null;
   tunnel?: boolean;
+  localMedia?: boolean;
 }): Promise<FakeDesktop> {
   const id = randomUUID();
   const secret = randomBytes(32).toString("hex");
@@ -55,7 +56,7 @@ export async function connectFakeDesktop(options: {
   };
   await post("/api/desktop-bridge/connect", {
     id, name: options.name ?? "Fake desktop", platform: options.platform ?? "linux", attachmentsDir: options.attachmentsDir ?? "/tmp/sagax-fake/attachments",
-    capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: true },
+    capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: true, ...(options.localMedia ? { localModels: true, localMedia: true } : {}) },
   });
   const operations: Operation[] = [];
   const staged = new Map<string, Buffer>();

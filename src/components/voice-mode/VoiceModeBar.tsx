@@ -24,7 +24,7 @@ import { useVoiceModeSettings, voiceSettingsForBot, writeVoiceForBot, writeVoice
 import { providerCallOptions } from "@/lib/voice-mode/provider-options";
 import { forgetVoiceprint } from "@/lib/voice-mode/speaker-id";
 import { mascotHex } from "@/lib/mascot";
-import { VOICE_PROVIDER_LABELS } from "../../../shared/voice-providers";
+import { isCatalogVoiceProvider, voiceProviderLabel } from "../../../shared/voice-providers";
 import { BotAvatar } from "../Avatar";
 import { REVEAL_MOTION_MS, REVEAL_SHELL_CLASS, reducedMotion, useReveal } from "../MenuMotion";
 import type { LiveCallMetrics as CallMetrics } from "@/lib/voice-mode/live-call-store";
@@ -178,8 +178,8 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
   const voiceStatus = useVoiceModeStatus(bot.id);
   const keyProvider = voiceStatus?.key?.provider;
   const keyLine = voiceStatus?.key
-    ? keyProvider && keyProvider !== "xai"
-      ? t("voiceMode.keyLineProvider", { provider: VOICE_PROVIDER_LABELS[keyProvider], key: voiceKeyLabel(voiceStatus.key, t) })
+    ? isCatalogVoiceProvider(keyProvider) ? voiceKeyLabel(voiceStatus.key, t) : keyProvider && keyProvider !== "xai"
+      ? t("voiceMode.keyLineProvider", { provider: voiceProviderLabel(keyProvider), key: voiceKeyLabel(voiceStatus.key, t) })
       : t("voiceMode.keyLine", { key: voiceKeyLabel(voiceStatus.key, t) })
     : null;
   const [panel, setPanel] = useState<Panel>(defaultPanel ?? null);

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { VOICE_PROVIDER_LABELS, type VoiceProviderId } from "../../shared/voice-providers.ts";
+import { voiceProviderLabel, type VoiceProviderId } from "../../shared/voice-providers.ts";
 import { grokAccessFrom } from "../cloud-agents/subscription-access.ts";
 
 /** The solo server's own Grok sign-in (`GROK_HOME` or `~/.grok`), or
@@ -299,18 +299,21 @@ export function realtimeKeyRefusedCallReason(tried: readonly { source: string; f
 
 /** A row of a chain: the credential's source, its provider (xAI when absent)
  * and what it was refused for. */
-interface ChainRow { source: string; failure: string; provider?: string }
+interface ChainRow { source: string; failure: string; provider?: string; providerLabel?: string }
 
-function providerLabel(row: { provider?: string }): string {
-  return VOICE_PROVIDER_LABELS[(row.provider ?? "xai") as VoiceProviderId] ?? "xAI";
+function providerLabel(row: { provider?: string; providerLabel?: string }): string {
+  return voiceProviderLabel((row.provider ?? "xai") as VoiceProviderId, row.providerLabel) ?? "xAI";
 }
 
-/** An account is "il" in French, a key "elle". */
-const isAccount = (source: string): boolean => source === "grok-account" || source === "org-account";
+/** An account and a computer are "il" in French, a key "elle". */
+const isAccount = (source: string): boolean => source === "grok-account" || source === "org-account" || source === "computer";
 
 /** One credential named as the settings name it, its provider in place of
  * "xAI" when it is another one's key. */
 function chainName(row: ChainRow, language: NoCallLanguage): string {
+  // the computer may be the person's own or one a colleague shares with them
+  if (row.source === "computer") return language === "fr" ? "l'ordinateur choisi" : "the selected computer";
+  if (row.providerLabel) return row.providerLabel;
   const base = (OWN_KEY_NAME[row.source] ?? GIVEN_KEY_NAME[row.source])?.[language] ?? (language === "fr" ? "ta clé xAI" : "your xAI key");
   return row.provider && row.provider !== "xai" ? base.replace("xAI", providerLabel(row)) : base;
 }

@@ -2,7 +2,8 @@
 // helper the console's bot page and get_agent (#4236) answer `speech` with.
 import { describe, expect, it } from "vitest";
 
-import { BOT_SPEECH_PERSONA_MAX, botSpeech } from "./voice-mode.ts";
+import { decodeProviderVoices, effectiveVoiceChoice, encodeProviderVoices, providerOrder, voiceRoleAvailable } from "./voice-providers.ts";
+import { BOT_SPEECH_PERSONA_MAX, botSpeech, cleanVoiceModeSettings } from "./voice-mode.ts";
 
 describe("botSpeech", () => {
   const preference = { voice: "ara", speed: 1.2, language: "en", bots: { bot_a: { tts: "xai", voices: { xai: "rex" } } } };
@@ -37,5 +38,28 @@ describe("botSpeech", () => {
 
   it("#4231: a persona cut at 4000 characters never keeps half a character pair", () => {
     expect(botSpeech(preference, "bot_a", undefined, { persona: `${"x".repeat(BOT_SPEECH_PERSONA_MAX - 1)}\u{1F600}tail` }).persona).toBe("x".repeat(BOT_SPEECH_PERSONA_MAX - 1));
+  });
+});
+
+describe("catalog speech preferences", () => {
+  it("keeps server and voice identifiers with delimiters, per person and per bot", () => {
+    const server = "server:studio:west";
+    const voices = { [server]: "reader:one, FR%20", system: "Voice (fr)", xai: "ara" };
+    const preference = cleanVoiceModeSettings({ tts: server, stt: "computer", voices, bots: { demo: { tts: "computer", stt: server, voices: { computer: "custom" } } } });
+    expect(effectiveVoiceChoice(preference, "demo")).toMatchObject({ tts: "computer", stt: server, voices: { ...voices, computer: "custom" } });
+    expect(effectiveVoiceChoice(preference)).toMatchObject({ tts: server, stt: "computer", voices });
+    expect(decodeProviderVoices(encodeProviderVoices(voices))).toEqual(voices);
+    expect(decodeProviderVoices("server:studio:west:warm")).toEqual({ [server]: "warm" });
+    expect(decodeProviderVoices("xai:eve,system:Voice (fr),bad%:ignored")).toEqual({ xai: "eve", system: "Voice (fr)" });
+  });
+
+  it("only puts a catalog transport in the chain when selected and eligible", () => {
+    const available = ["computer", "server:studio", "xai", "openai"];
+    const defaults = ["xai", "openai"];
+    expect(providerOrder("auto", available, defaults)).toEqual(defaults);
+    expect(providerOrder("computer", available, defaults)).toEqual(["computer", ...defaults]);
+    expect(providerOrder("server:gone", available, defaults)).toEqual(defaults);
+    expect(voiceRoleAvailable(["computer"], "auto", false)).toBe(false);
+    expect(voiceRoleAvailable(["computer"], "computer", false)).toBe(true);
   });
 });

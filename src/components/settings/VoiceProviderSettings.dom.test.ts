@@ -81,3 +81,30 @@ it.each([false, true])("switches OpenAI to Auto's resolved xAI voice without wai
   if (forBot) expect(saved.bots["b-1"]).toEqual({ voices: { xai: "eve", openai: "cedar" } });
   else expect(saved).toMatchObject({ voice: "eve", voices: { openai: "cedar" } });
 });
+
+it.each([false, true])("can select each catalog use and keep a disconnected choice (bot=%s)", async (forBot) => {
+  let online = true;
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname.endsWith("/status")) return Response.json({
+      provider: "xai", available: false, providers: { tts: online ? ["computer"] : [], stt: ["server:studio"], labels: { "server:studio": "Studio" } },
+    });
+    return Response.json({ voices: [{ id: "reader:fr", label: "Reader" }] });
+  }));
+  const props = forBot ? { bot: { id: "b-1", name: "Demo" } } : {};
+  act(() => root.render(createElement(VoiceProviderSettings, props)));
+  await flush();
+  expect(select("voiceProviders.voice").disabled).toBe(true);
+  expect(select("voiceProviders.tts").textContent).toContain("This computer");
+  expect(select("voiceProviders.stt").textContent).toContain("Studio");
+  choose("voiceProviders.tts", "computer");
+  await flush();
+  choose("voiceProviders.voice", "reader:fr");
+  online = false;
+  choose("voiceProviders.stt", "server:studio");
+  await flush();
+  expect(select("voiceProviders.tts").selectedOptions[0]?.textContent).toContain("Unavailable");
+  const saved = readVoiceModeSettings();
+  expect(voiceSettingsForBot(saved, props.bot?.id)).toMatchObject({ tts: "computer", stt: "server:studio", voices: { computer: "reader:fr" } });
+  if (forBot) expect(saved.tts).toBeUndefined();
+});

@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
  * Headless screenshots of who speaks and who listens (2026-10-29):
- * src/gallery/voice-providers.html, light and dark, before (Edit bot >
- * Voice without the new group) and after (the bot's group and Settings >
- * Voice's). The script answers /api itself: xAI, OpenAI and ElevenLabs
- * keys are served, no provider is reached. Headless Chromium only.
+ * src/gallery/voice-providers.html, light and dark, before and after a
+ * person and their bot select catalog voices. All provider replies are fixtures.
  * Usage: node scripts/capture/voice-providers.mjs [--out DIR] [--port N]
  */
 import { spawn } from "node:child_process";
@@ -34,24 +32,28 @@ let log = "";
 vite.stdout?.on("data", (chunk) => { log += chunk; });
 vite.stderr?.on("data", (chunk) => { log += chunk; });
 
-const status = { provider: "xai", available: true, organization: true, via: "speaker-key", key: { source: "voice-key", last4: "8Qq1", provider: "elevenlabs" }, keys: [], providers: { tts: ["xai", "openai", "elevenlabs"], stt: ["xai", "openai"] }, tts: "elevenlabs", stt: "xai" };
+const providers = { tts: ["xai", "openai", "elevenlabs", "computer"], stt: ["xai", "openai", "computer", "server:studio"], labels: { "server:studio": "Studio" } };
 const voices = {
   xai: [{ id: "eve", label: "Eve" }, { id: "ara", label: "Ara" }],
   openai: [{ id: "marin", label: "Marin" }, { id: "cedar", label: "Cedar" }],
-  elevenlabs: [{ id: "myClonedVoice01", label: "Ma voix", own: true }, { id: "premadeVoice001", label: "Rachel", description: "american" }],
+  elevenlabs: [{ id: "myClonedVoice01", label: "Ma voix", own: true }],
+  computer: [{ id: "warm", label: "Voix douce" }, { id: "clear", label: "Voix claire" }],
 };
 
+let browser;
 try {
   const base = `http://127.0.0.1:${port}/src/gallery/voice-providers.html`;
   await waitForServer(base);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
-  const browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : {}) });
+  browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : {}) });
   const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 2 });
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     const reply = (body, code = 200) => route.fulfill({ status: code, contentType: "application/json", body: JSON.stringify(body) });
-    if (url.pathname.endsWith("/voice/status")) return reply(status);
+    if (url.pathname.endsWith("/voice/status")) return reply({
+      provider: "xai", available: true, providers, tts: url.searchParams.get("tts") ?? "xai", stt: url.searchParams.get("stt") ?? "xai",
+    });
     if (url.pathname.endsWith("/voice/voices")) return reply({ voices: voices[url.searchParams.get("provider") ?? "xai"] ?? [] });
     return reply({ error: "not in this gallery" }, 404);
   });
@@ -59,18 +61,19 @@ try {
     for (const when of ["before", "after"]) {
       await page.goto(`${base}?skin=${id}&lang=fr${when === "before" ? "&before=1" : ""}`, { waitUntil: "load" });
       await page.waitForSelector("[data-voice-settings]");
-      if (when === "after") await page.waitForSelector("[data-voice-provider-voice='elevenlabs']");
+      await page.waitForSelector(when === "before" ? "[data-voice-provider-voice='elevenlabs']" : "[data-voice-providers='bot'] [data-voice-provider-voice='computer']");
+      if (when === "after") await page.waitForSelector("[data-voice-providers='person'] [data-voice-provider-voice='computer']");
       await page.waitForTimeout(400);
       const file = join(outDir, `edit-bot-voice-${when}-${label}.png`);
       await page.screenshot({ path: file, fullPage: true });
       console.log(file);
     }
   }
-  await browser.close();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   console.error(log.slice(-2000));
   process.exitCode = 1;
 } finally {
+  await browser?.close();
   try { process.kill(-vite.pid, "SIGTERM"); } catch { /* already gone */ }
 }

@@ -6,23 +6,13 @@ import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
 import { personSignInState } from "../routes/me-engines.ts";
 export type Host = Record<string, any>;
 
-export function createInstancesForViewer(getHost: () => Host): any {
-async function instancesForViewer(person: string | null) {
-  const host = getHost();
-
-  const owner = host.providerAccountOwner(person);
-  // #3519: logged by step and kind of provider, once per cause (never the
-  // generic background line at every list)
-  if (owner !== null) await host.syncPersonalProvidersInBackground(owner);
-  // #1450: a model the paying account turned off is not offered again for a while
+/** The same personal accounts and named servers are visible to the picker
+ * and to the media adapters, including legacy servers with a saved owner. */
+export function visibleProviderInstances<T extends { instanceId: string }>(host: Host, person: string | null, described: readonly T[]) {
   const compatViewer = host.IDENTITY.kind === "perspicax"
     ? { principalId: person, admin: false }
     : undefined;
-  // #4416: an engine that reads a key's own list shows a person the models
-  // their own key's account offers, before refusals and filters apply
-  // the rows in the viewer's language (#5699 review 2, point 4)
-  const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances(person)) : await host.describeInstances(person);
-  const instances = withoutRefusedModels(described, (instanceId) => host.refusedModelsFor(person, instanceId))
+  return described
     .filter((instance) => host.personalProviderInstances.visible(instance.instanceId, host.IDENTITY.kind === "perspicax" ? person ?? "" : "solo"))
     // #4415: an account the person took off their own list
     .filter((instance) => !(host.IDENTITY.kind === "perspicax" && host.accountNames?.removed?.(person, instance.instanceId)))
@@ -34,8 +24,27 @@ async function instancesForViewer(person: string | null) {
     })
     .map((instance) => {
       const account = host.personalProviderInstances.get(instance.instanceId);
-      return account ? { ...instance, access: "api" as const, providerAccount: { provider: account.provider, serverId: account.serverId } } : instance;
+      if (account) return { ...instance, access: "api" as const, providerAccount: { provider: account.provider, serverId: account.serverId } };
+      if (person && compatViewer && isCompatServerId(instance.instanceId) && host.compatServerOwner(host.cfg.openaiCompatServers, instance.instanceId) === person) {
+        return { ...instance, ownAddress: true };
+      }
+      return instance;
     });
+}
+
+export function createInstancesForViewer(getHost: () => Host): any {
+async function instancesForViewer(person: string | null) {
+  const host = getHost();
+
+  const owner = host.providerAccountOwner(person);
+  // #3519: logged by step and kind of provider, once per cause (never the
+  // generic background line at every list)
+  if (owner !== null) await host.syncPersonalProvidersInBackground(owner);
+  // #4416: an engine that reads a key's own list shows a person the models
+  // their own key's account offers, before refusals and filters apply
+  // the rows in the viewer's language (#5699 review 2, point 4)
+  const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances(person)) : await host.describeInstances(person);
+  const instances = visibleProviderInstances(host, person, withoutRefusedModels(described, (instanceId) => host.refusedModelsFor(person, instanceId)));
   // #2983: solo, pi lists the server's own model servers
   if (host.IDENTITY.kind !== "perspicax") return host.overlayModelServers(instances, await host.piModelServersForViewer(null).catch(() => []));
   // #2024: pi lists the viewer's Perspicax model servers with their thinking levels

@@ -141,6 +141,8 @@ Rules only. How the code works (files, routes, tests, history) lives in
 
 ## Voice
 
+- A computer or compatible server serves speech or dictation when the person selects it for that role, for themselves or their bot. Auto keeps the existing vendor and installed-voice order (D-20261119-027).
+- At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
 - A call is a realtime voice session: never text to speech on a call, and never the dictation plus speech fallback (2026-11-02).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #6008).
@@ -180,6 +182,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - Never wake a computer only to show its state (2026-10-26).
 - The workspace is always Auto: the bot chooses where it works; Auto remembers no place (2026-10-16, 2026-10-18).
 - A computer the person names is that machine: when they have several, the turn works on the one their words name and never on another of theirs (2026-11-29, M-20261129-036).
+- Sharing a computer or paying for people who write to the owner's bot is the owner's agreement. Ask every time shows no card to those colleagues. The owner's own turns still get at most one card per computer per turn, and one per meeting. Never allow refuses everyone (D-20261202-014, D-20261203-022).
 
 ## Security and privacy
 

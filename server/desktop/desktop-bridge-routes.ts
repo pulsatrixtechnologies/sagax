@@ -142,7 +142,7 @@ export function createDesktopBridgeRoutes(deps: {
   localModels?: {
     read(person: string): unknown;
     update(person: string, body: unknown): { ok: true; value: unknown } | { ok: false; error: string };
-    publish(person: string, body: unknown): { ok: true } | { ok: false; error: string };
+    publish(person: string, body: unknown, desktopId?: string): { ok: true } | { ok: false; error: string };
   };
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
@@ -245,7 +245,7 @@ export function createDesktopBridgeRoutes(deps: {
       if (publishMatch) {
         if (!deps.localModels) return json(res, 404, { error: `no route: ${method} ${path}` });
         if (!deps.bridges.owns(publishMatch[1]!, auth.session.id, secret)) return json(res, 403, { error: "This desktop is not connected as you." });
-        const published = deps.localModels.publish(person, body);
+        const published = deps.localModels.publish(person, body, publishMatch[1]);
         if (!published.ok) return json(res, 400, { error: published.error });
         return json(res, 200, { ok: true });
       }
@@ -270,6 +270,9 @@ export function createDesktopBridgeRoutes(deps: {
         return json(res, 200, { job });
       }
       if (action === "lease") return json(res, 200, { active: deps.bridges.liveJob(id!, auth.session.id, secret, String(body?.jobId)) });
+      if (action === "progress" && body?.localModelChunk !== undefined) {
+        return json(res, 200, { ok: await deps.bridges.localModelChunk(id!, auth.session.id, secret, String(body.jobId), body.localModelChunk) });
+      }
       if (action === "progress") return json(res, 200, { ok: deps.bridges.progress(id!, auth.session.id, secret, String(body?.jobId), body?.message) });
       if (action === "result") {
         // The size was granted to the job the header named: the body answers that job.

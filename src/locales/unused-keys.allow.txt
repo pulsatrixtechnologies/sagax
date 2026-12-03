@@ -320,7 +320,6 @@ orgComputer.state.off
 orgComputer.state.paused
 orgComputer.state.running
 orgComputer.state.starting
-orgComputer.state.unavailable
 orgComputer.where
 orgComputer.whereHelp
 orgComputer.why.cloud

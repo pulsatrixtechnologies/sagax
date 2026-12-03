@@ -9,7 +9,34 @@ import path from "node:path";
 import { createDesktopBridge, validBridgeOperation } from "./desktop-bridge.mjs";
 import { executeLocalModel, modelDetailsFromPayload, modelIdsFromPayload, normalizeLoopbackBase, probeAnthropicMessages, probeLoopbackCatalog, probeLoopbackModels, resetAnthropicProbeCache, SEED_ENDPOINTS } from "./local-models.mjs";
 // The media paths of D-20261129-059 (#5742 lot 2).
-import { LOCAL_MEDIA_PATHS, LOCAL_MODEL_PATHS } from "./local-models.mjs";
+import { LOCAL_CHAT_JSON_BYTES, LOCAL_MEDIA_PATHS, LOCAL_MODEL_PATHS } from "./local-models.mjs";
+
+test("only a chat POST can carry a large UTF-8 conversation to a local model", async () => {
+  const text = JSON.stringify({ messages: [{ role: "user", content: "é".repeat(500_000) }] });
+  const operation = { action: "local_model", endpoint: "deskdemo", http_method: "POST", json: text };
+  const loopback = () => "http://127.0.0.1:4100/v1";
+  let calls = 0;
+  const transport = async (_url, init) => {
+    assert.equal(init.body, text);
+    calls++;
+    return new Response("{}");
+  };
+  for (const http_path of ["/chat/completions", "/messages"]) {
+    const chat = { ...operation, http_path };
+    assert.equal(validBridgeOperation(chat), true);
+    await executeLocalModel(chat, loopback, transport, undefined, () => true);
+    assert.equal(validBridgeOperation({ ...chat, http_method: "GET" }), false);
+  }
+  for (const http_path of ["/models", "/images/generations", "/audio/speech"]) {
+    const other = { ...operation, http_path };
+    assert.equal(validBridgeOperation(other), false);
+    await assert.rejects(() => executeLocalModel(other, loopback, transport), /refused/);
+  }
+  const tooLarge = { ...operation, http_path: "/chat/completions", json: "é".repeat(LOCAL_CHAT_JSON_BYTES / 2 + 1) };
+  assert.equal(validBridgeOperation(tooLarge), false);
+  await assert.rejects(() => executeLocalModel(tooLarge, loopback, transport), /refused/);
+  assert.equal(calls, 2);
+});
 
 test("a non-allowlisted path and a non-loopback base are refused before any fetch", async () => {
   assert.equal(normalizeLoopbackBase("http://10.0.0.8:8002/v1"), null);
@@ -29,7 +56,7 @@ test("a non-allowlisted path and a non-loopback base are refused before any fetc
   await assert.rejects(() => executeLocalModel(messages, () => "http://10.0.0.8:8002/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel({ ...messages, http_method: "GET" }, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel({ ...messages, endpoint: "not-a-desk" }, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel({ ...messages, json: "x".repeat(1_000_001) }, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel({ ...messages, json: "x".repeat(LOCAL_CHAT_JSON_BYTES + 1) }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel(chat, () => "http://10.0.0.8:8002/v1", fetchImpl));
   await assert.rejects(() => executeLocalModel({ ...chat, url: "http://10.0.0.8/v1" }, () => "http://127.0.0.1:8002/v1", fetchImpl));
   await assert.rejects(() => executeLocalModel({ ...chat, http_method: "GET", http_path: "/models" }, () => null, fetchImpl));
@@ -372,6 +399,15 @@ test("each media path keeps its caps: 3 MB of audio out; 12 MB of image, 8 MB of
   assert.equal(Buffer.from(speech.localModel.bodyBase64, "base64").length, 8_000_000);
   await assert.rejects(() => executeLocalModel(media("/audio/speech", { json: "{}" }), loopback, sized(8_000_001, "application/octet-stream")), /too large/);
   await assert.rejects(() => executeLocalModel(media("/voices"), loopback, sized(1_000_001, "application/json")), /too large/);
+  // A media answer that names no type is read from its bytes: an image stays
+  // the bytes it is, a JSON answer stays text.
+  const bare = (bytes) => async () => new Response(bytes, { status: 200 });
+  const raster = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xd8, 0x00, 0xfe]);
+  const picture = await executeLocalModel(media("/images/generations", { json: "{}" }), loopback, bare(raster));
+  assert.equal(picture.localModel.contentType, "application/octet-stream");
+  assert.ok(Buffer.from(picture.localModel.bodyBase64, "base64").equals(raster), "the untyped image came back byte for byte");
+  const listed = await executeLocalModel(media("/images/generations", { json: "{}" }), loopback, bare(Buffer.from('{"data":[]}')));
+  assert.deepEqual(listed.localModel, { status: 200, contentType: "application/json", body: '{"data":[]}' });
   // The chat paths keep theirs, and never answer in base64.
   const chat = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}" };
   const binary = await executeLocalModel(chat, loopback, sized(10, "application/octet-stream"));
@@ -635,4 +671,56 @@ test("the catalog probe reports whether the server speaks the Anthropic protocol
   resetAnthropicProbeCache();
   assert.equal((await probeLoopbackCatalog("http://127.0.0.1:8002/v1", server(404))).anthropic, false);
   resetAnthropicProbeCache();
+});
+
+test("the first chat SSE bytes cross the desktop link before the model finishes", async () => {
+  const first = Buffer.from("data: first\n\n");
+  const last = Buffer.from("data: [DONE]\n\n");
+  let upstream;
+  const body = new ReadableStream({ start(controller) { upstream = controller; controller.enqueue(first); } });
+  const seen = [];
+  const operation = { action: "local_model", endpoint: "deskchat", http_method: "POST", http_path: "/chat/completions",
+    json: '{"stream":true}', arguments: { streamResponse: true } };
+  const answer = executeLocalModel(operation, () => "http://localhost:12345/v1",
+    async () => new Response(body, { headers: { "content-type": "text/event-stream" } }), undefined, undefined, undefined,
+    async (chunk) => { seen.push(chunk); });
+  await new Promise((resolve) => setImmediate(resolve));
+  const beforeEnd = seen.map((chunk) => Buffer.from(chunk.data, "base64"));
+  upstream.enqueue(last);
+  upstream.close();
+  const result = await answer;
+  assert.deepEqual(beforeEnd, [first]);
+  assert.deepEqual(seen.map((chunk) => chunk.offset), [0, first.length]);
+  assert.equal(result.localModel.streamBytes, first.length + last.length);
+  assert.equal(result.localModel.body, undefined);
+});
+
+test("a slow desktop link groups available bytes and keeps each POST bounded", async () => {
+  const first = Buffer.from("a");
+  const part = Buffer.alloc(4096, 42);
+  const total = 12;
+  let upstream;
+  const body = new ReadableStream({ start(controller) { upstream = controller; controller.enqueue(first); } });
+  const sent = [];
+  let acknowledge;
+  const stopped = new Promise((resolve) => { acknowledge = resolve; });
+  const firstPosted = Promise.withResolvers();
+  const operation = { action: "local_model", endpoint: "deskfixture", http_method: "POST", http_path: "/messages",
+    json: "{}", arguments: { streamResponse: true } };
+  const answer = executeLocalModel(operation, () => "http://localhost:12345/v1",
+    async () => new Response(body, { headers: { "content-type": "text/event-stream; charset=utf-8" } }),
+    undefined, () => true, undefined, async (chunk) => {
+      sent.push(Buffer.from(chunk.data, "base64"));
+      if (sent.length === 1) { firstPosted.resolve(); await stopped; }
+    });
+  await firstPosted.promise;
+  for (let i = 0; i < total; i++) upstream.enqueue(part);
+  upstream.close();
+  await new Promise((resolve) => setImmediate(resolve));
+  acknowledge();
+  const result = await answer;
+  assert.ok(sent.length < total);
+  assert.ok(sent.every((bytes) => bytes.length <= 32_768));
+  assert.deepEqual(Buffer.concat(sent), Buffer.concat([first, ...Array(total).fill(part)]));
+  assert.equal(result.localModel.streamBytes, first.length + total * part.length);
 });

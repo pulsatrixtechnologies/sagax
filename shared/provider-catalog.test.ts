@@ -188,14 +188,18 @@ describe("what each provider does (uses)", () => {
   const all = ["chat", "images", "speech", "transcription", "call"];
 
   it("matches the server's voice and image adapters, way by way (a sign-in, a key)", async () => {
-    const { VOICE_TTS_PROVIDERS, VOICE_STT_PROVIDERS } = await import("./voice-providers.ts");
-    const { IMAGE_PROVIDERS } = await import("../server/media/chat-image.ts");
+    const { autoSpeechProviders, isVoiceSttProvider } = await import("./voice-providers.ts");
+    const { chatImageCredentials } = await import("../server/media/chat-image.ts");
     const doing = (way: "account" | "key", use: ProviderUse) => Object.keys(PROVIDER_USES).filter((vendor) => PROVIDER_USES[vendor]![way]?.includes(use)).sort();
     // the servers (Chatterbox, the custom image API) and the system's voices are no vendor's key
     const vendors = (list: readonly string[]) => list.filter((id) => !["chatterbox", "custom", "system"].includes(id)).sort();
-    expect(doing("key", "images")).toEqual(vendors(IMAGE_PROVIDERS));
-    expect(doing("key", "speech")).toEqual(vendors(VOICE_TTS_PROVIDERS));
-    expect(doing("key", "transcription")).toEqual(vendors(VOICE_STT_PROVIDERS));
+    const imageKeys = await chatImageCredentials({
+      organization: false, solo: async (vendor) => vendor, personal: async () => ({ ok: false, error: "no_key" }),
+      organizationXaiAllowed: () => false, organizationXaiKey: () => undefined,
+    });
+    expect(doing("key", "images")).toEqual(Array.isArray(imageKeys) && imageKeys.map((entry) => entry.credential.provider).sort());
+    expect(doing("key", "speech")).toEqual(vendors(autoSpeechProviders));
+    expect(doing("key", "transcription")).toEqual(vendors(autoSpeechProviders.filter(isVoiceSttProvider)));
     // a sign-in: the Grok account makes images, speaks and hears (chat-image xaiAccountImage, voice grokAccount)
     for (const use of ["images", "speech", "transcription"] as const) expect(doing("account", use)).toEqual(["xai"]);
     // calls: xAI alone, by its sign-in and its key, until the calls lot

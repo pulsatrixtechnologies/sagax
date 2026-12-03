@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { desktopModelApiKey, withDesktopModelPerson } from "./desktop-model-grant.ts";
 import { DESKTOP_MODEL_NO_ANTHROPIC, DESKTOP_MODEL_REFUSED, DESKTOP_MODEL_TIMED_OUT, DESKTOP_MODEL_TOO_LARGE, DESKTOP_MODEL_UNAVAILABLE, DESKTOP_MODEL_WRONG_ENGINE, DesktopLocalModels, injectHostId } from "./desktop-local-models.ts";
-import type { DesktopBridgeOperation } from "./desktop-bridge.ts";
+import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
+import { DesktopBridges, type DesktopBridgeOperation } from "./desktop-bridge.ts";
 import {
   applyClaudeInject,
   applyOpenAIInject,
@@ -45,7 +47,7 @@ async function start() {
     calls,
     online,
     connected(person: string | null) { return Boolean(person && online.has(person)); },
-    current(person: string | null) { return person && online.has(person) ? { name: "Mac" } : null; },
+    current(person: string | null) { return person && online.has(person) ? { name: "Mac", capabilities: { localModels: true, localMedia: true } } : null; },
     async request(person: string | null, operation: DesktopBridgeOperation) {
       calls.push({ person, operation });
       return { localModel: { status: 200, contentType: "application/json", body: "{\"ok\":true}" } };
@@ -272,20 +274,24 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     const other = "pr_other";
     bridge.online.add(owner);
-    service.publish(owner, { endpoints: [
-      { id: "desk8002", label: "DwarfStar", models: ["qwen3"], anthropic: true },
-      { id: "desk9337", label: "llama-server", models: ["gguf"] },
+    service.update(owner, { endpoints: [
+      { id: "deskdemoa", label: "Demo chat", baseUrl: "http://127.0.0.1:4100/v1" },
+      { id: "deskdemob", label: "Demo plain", baseUrl: "http://127.0.0.1:4101/v1" },
     ] });
-    const hostId = injectHostId(owner, "desk8002");
+    service.publish(owner, { endpoints: [
+      { id: "deskdemoa", label: "Demo chat", models: ["demo-chat"], anthropic: true, details: [{ id: "demo-chat", contextLength: 4096 }] },
+      { id: "deskdemob", label: "Demo plain", models: ["demo-plain"] },
+    ] });
+    const hostId = injectHostId(owner, "deskdemoa");
     const ok = await post(service.portNumber(), hostId, grant(owner), "/messages");
     expect(ok.status).toBe(200);
     expect(bridge.calls[0]?.person).toBe(owner);
-    expect(bridge.calls[0]?.operation).toMatchObject({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/messages", timeout_seconds: 600 });
+    expect(bridge.calls[0]?.operation).toMatchObject({ action: "local_model", endpoint: "deskdemoa", http_method: "POST", http_path: "/messages", timeout_seconds: 600 });
     expect(bridge.calls[0]?.operation.url).toBeUndefined();
-    expect(JSON.stringify(bridge.calls[0]?.operation)).not.toContain("8002/v1");
+    expect(JSON.stringify(bridge.calls[0]?.operation)).not.toContain("4100/v1");
     // A probed-no endpoint on the same computer is refused without reaching the desktop.
     bridge.calls.length = 0;
-    const no = await post(service.portNumber(), injectHostId(owner, "desk9337"), grant(owner), "/messages");
+    const no = await post(service.portNumber(), injectHostId(owner, "deskdemob"), grant(owner), "/messages");
     expect(no.status).toBe(404);
     // GET is not a way in.
     const get = await fetch(`http://127.0.0.1:${service.portNumber()}/d/${hostId}/v1/messages`, { headers: { authorization: `Bearer ${grant(owner)}` } });
@@ -294,21 +300,19 @@ describe("desktop local models", () => {
     const denied = await post(service.portNumber(), hostId, grant(other), "/messages");
     expect(denied.status).toBe(403);
     expect(bridge.calls).toHaveLength(0);
-    // The body cap still applies.
+    // Even with multibyte text, the advertised window determines the cap.
     const big = await fetch(`http://127.0.0.1:${service.portNumber()}/d/${hostId}/v1/messages`, {
       method: "POST",
       headers: { authorization: `Bearer ${grant(owner)}`, "content-type": "application/json" },
-      body: "x".repeat(1_000_001),
-    }).catch(() => null);
-    if (big) {
-      expect(big.status).toBe(413);
-      expect(await big.text()).toBe(DESKTOP_MODEL_TOO_LARGE);
-    }
+      body: JSON.stringify({ model: "demo-chat", messages: [{ role: "user", content: "é".repeat(500_000) }] }),
+    });
+    expect(big.status).toBe(413);
+    expect(await big.text()).toBe(DESKTOP_MODEL_TOO_LARGE);
     expect(bridge.calls).toHaveLength(0);
     // A re-publish that no longer reports the protocol closes the path again.
-    service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"], anthropic: false }] });
+    service.publish(owner, { endpoints: [{ id: "deskdemoa", label: "Demo chat", models: ["demo-chat"], anthropic: false }] });
     expect((await post(service.portNumber(), hostId, grant(owner), "/messages")).status).toBe(404);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"], anthropic: "yes" }] }).ok).toBe(false);
+    expect(service.publish(owner, { endpoints: [{ id: "deskdemoa", label: "Demo chat", models: ["demo-chat"], anthropic: "yes" }] }).ok).toBe(false);
   });
 
   it("grafts the computer's models only on the engines that can run them (2026-10-30)", async () => {
@@ -435,6 +439,69 @@ describe("desktop local models", () => {
     bridge.online.delete(owner);
     expect(service.read(owner).published[0]?.details?.["demo-image"]).toBeDefined();
     expect(service.announced(owner)).toBeNull();
+  });
+
+  it("serves ready image-only models to their owner and recipients while the share is live", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    const member = "pr_teammate";
+    bridge.online.add(owner);
+    const id = service.read(owner).endpoints[0]!.id;
+    const publish = (ready: boolean) => service.publish(owner, { endpoints: [{ id, models: ["canvas"], details: [{ id: "canvas", capabilities: ["images.generations"], ready }] }] });
+    expect(publish(false).ok).toBe(true);
+    expect(service.announced(owner)).toBeNull();
+    expect(publish(true).ok).toBe(true);
+    expect(service.modelsFor(owner)).toEqual([]);
+    expect(service.announced(owner)).toEqual({ images: ["canvas"] });
+    expect(service.announced(member)).toBeNull();
+    service.update(owner, { shareWith: { teams: ["team_support"] } });
+    expect(service.announced(member)).toEqual({ images: ["canvas"] });
+    const base = service.mediaEndpoints(member)[0]!.baseUrl;
+    const headers = { authorization: `Bearer ${grant(member)}`, "content-type": "application/json" };
+    const image = () => fetch(`${base}/images/generations`, { method: "POST", headers, body: '{"model":"canvas"}' });
+    expect((await image()).status).toBe(200);
+    expect(bridge.calls.at(-1)).toMatchObject({ person: owner, operation: { http_path: "/images/generations", json: '{"model":"canvas"}' } });
+    service.update(owner, { shareWith: {} });
+    expect(service.announced(member)).toBeNull();
+    expect((await image()).status).toBe(403);
+    service.update(owner, { shareWith: { people: [member] } });
+    bridge.online.delete(owner);
+    expect(service.announced(member)).toBeNull();
+    expect((await image()).status).toBe(503);
+    expect(bridge.calls).toHaveLength(1);
+  });
+
+  it("carries voice multipart and binary media, with the desktop's methods and limits", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const id = service.read(owner).endpoints[0]!.id;
+    const uses = ["images.generations", "audio.speech", "audio.transcriptions"];
+    service.publish(owner, { endpoints: [{ id, models: ["demo"], details: [{ id: "demo", capabilities: uses }] }] });
+    const base = service.mediaEndpoints(owner)[0]!.baseUrl;
+    const headers = { authorization: `Bearer ${grant(owner)}` };
+    const audio = new Uint8Array([0, 255, 128]);
+    const form = new FormData();
+    form.set("model", "demo");
+    form.set("file", new Blob([audio], { type: "audio/wav" }), "clip.wav");
+    const dictation = new Request(`${base}/audio/transcriptions`, { method: "POST", headers, body: form });
+    const body = Buffer.from(await dictation.clone().arrayBuffer());
+    expect((await fetch(dictation)).ok).toBe(true);
+    expect(bridge.calls.at(-1)?.operation).toMatchObject({ http_path: "/audio/transcriptions", body_base64: body.toString("base64"), content_type: dictation.headers.get("content-type") });
+    expect((await fetch(`${base}/audio/transcriptions`, { method: "POST", headers, body: "{}" })).status).toBe(415);
+    expect((await fetch(`${base}/voices`, { headers })).ok).toBe(true);
+    expect((await fetch(`${base}/voices`, { headers, method: "POST" })).status).toBe(405);
+    expect((await fetch(`${base}/images/edits`, { headers, method: "POST" })).status).toBe(404);
+    let encoded = Buffer.from(audio).toString("base64");
+    Object.assign(bridge, { request: async () => ({ localModel: { status: 200, contentType: "audio/wav", bodyBase64: encoded } }) });
+    const speak = () => fetch(`${base}/audio/speech`, { headers, method: "POST", body: '{"model":"demo"}' });
+    const spoken = await speak();
+    expect(spoken.headers.get("content-type")).toBe("audio/wav");
+    expect(new Uint8Array(await spoken.arrayBuffer())).toEqual(audio);
+    encoded = "!";
+    expect((await speak()).status).toBe(502);
+    encoded = Buffer.alloc(8_000_001).toString("base64");
+    expect((await speak()).status).toBe(502);
   });
 
   it("holds the desktop's capability list equal to the shared one", async () => {
@@ -652,4 +719,51 @@ describe("desktop local models", () => {
     expect(service.reach("claude-sonnet-5")).toBe("unknown");
     expect(service.reach("omlx::qwen3")).toBe("unknown");
   });
+});
+
+it.each([
+  { path: "/chat/completions", truncated: false }, { path: "/messages", truncated: false },
+  { path: "/chat/completions", truncated: true },
+])("delivers the first SSE bytes before the linked desktop completes $path, truncated=$truncated", async ({ path, truncated }) => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-stream-"));
+  dirs.push(dir);
+  const person = "pr_owner";
+  const session = "fixture-session";
+  const secret = "a".repeat(64);
+  const id = randomUUID();
+  const bridge = new DesktopBridges((key) => key === session ? person : null);
+  bridge.register({ id, name: "Test desktop", platform: "linux", attachmentsDir: "/tmp",
+    capabilities: { shell: false, browser: false, files: false, fetch: false, computer: false, localVm: false, localModels: true } }, session, secret);
+  const service = new DesktopLocalModels(dir, bridge);
+  services.push(service);
+  await service.listen();
+  const endpoint = SEED_ENDPOINTS[0]!.id;
+  service.publish(person, { endpoints: [{ id: endpoint, label: "Test model", models: ["fixture"], anthropic: true }] });
+  const response = post(service.portNumber(), injectHostId(person, endpoint), grant(person), path);
+  try {
+    const job = await bridge.poll(id, session, secret, 2000);
+    expect(job?.operation.arguments?.streamResponse).toBe(true);
+    const jobId = job!.id;
+    const data = Buffer.from("data: first\n\n");
+    const chunk = { offset: 0, status: 200, data: data.toString("base64") };
+    await expect(bridge.localModelChunk(id, "other-session", secret, jobId, chunk)).rejects.toThrow();
+    expect(await bridge.localModelChunk(id, session, secret, "other-job", chunk)).toBe(false);
+    expect(await bridge.localModelChunk(id, session, secret, jobId, { ...chunk, data: "not-base64" })).toBe(false);
+    expect(await bridge.localModelChunk(id, session, secret, jobId, { ...chunk, data: Buffer.alloc(32_769).toString("base64") })).toBe(false);
+    expect(await bridge.localModelChunk(id, session, secret, jobId, chunk)).toBe(true);
+    expect(await bridge.localModelChunk(id, session, secret, jobId, chunk)).toBe(false);
+    const body = (await response).body!.getReader();
+    expect(Buffer.from((await body.read()).value!)).toEqual(data);
+    if (truncated) {
+      bridge.complete(id, session, secret, jobId, { localModel: { streamBytes: data.length + 1 } });
+      await expect(body.read()).rejects.toThrow();
+      return;
+    }
+    const last = Buffer.from("data: [DONE]\n\n");
+    expect(await bridge.localModelChunk(id, session, secret, jobId, { ...chunk, offset: data.length, data: last.toString("base64") })).toBe(true);
+    bridge.complete(id, session, secret, jobId, { localModel: { streamBytes: data.length + last.length } });
+    expect(Buffer.from((await body.read()).value!)).toEqual(last);
+    expect((await body.read()).done).toBe(true);
+    expect(await bridge.localModelChunk(id, session, secret, jobId, chunk)).toBe(false);
+  } finally { bridge.close(); await response.catch(() => {}); }
 });

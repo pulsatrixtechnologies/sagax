@@ -1,9 +1,5 @@
-/** Isolated gallery for headless screenshots of who speaks and who listens
- * (2026-10-29): Edit bot > Voice, its new provider group above the bot's
- * voice, read aloud and voice notes, and the person's own group of
- * Settings > Voice. `?before=1` draws the page without the new group.
- * The capture script (scripts/capture/voice-providers.mjs) answers /api
- * itself. Not shipped. ?skin=<id>&lang=<code>&before=1 */
+/** Headless comparison of person and bot voice choices. The capture script
+ * serves fixture status and voices. ?before=1 shows the previous choices. */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -21,7 +17,14 @@ applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? ski
 await loadLocale(params.get("lang") ?? "fr");
 const before = params.get("before") === "1";
 try {
-  localStorage.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify({ voice: "eve", speed: 1, language: "auto", tts: "openai", voices: { openai: "cedar" }, bots: { cryptic: { tts: "elevenlabs", voices: { elevenlabs: "myClonedVoice01" } } } }));
+  const settings = before ? {
+    tts: "openai", voices: { openai: "cedar" },
+    bots: { cryptic: { tts: "elevenlabs", voices: { elevenlabs: "myClonedVoice01" } } },
+  } : {
+    tts: "computer", stt: "computer", voices: { computer: "clear" },
+    bots: { cryptic: { tts: "computer", stt: "server:studio", voices: { computer: "warm" } } },
+  };
+  localStorage.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify(settings));
 } catch { /* the gallery draws the defaults */ }
 
 const bot = { id: "cryptic", threadId: "t1", name: "Cryptic", title: "Cryptic", description: "", notifications: true, speakReplies: true, color: "green", unread: false, messages: [] } as unknown as Bot;
@@ -40,15 +43,12 @@ createRoot(document.getElementById("root")!).render(
         <aside data-gallery-panel="bot" className="w-[420px] rounded-2xl border border-hairline/40 bg-panel px-4 pb-6 pt-4">
           <h2 className="mb-3 text-[15px] font-semibold">{t("botPanel.voice.voice")}</h2>
           <div className="flex flex-col gap-5">
-            {!before && <VoiceProviderSettings bot={bot} />}
             <VoiceSettings bot={bot} onPatch={() => {}} />
           </div>
         </aside>
-        {!before && (
-          <section data-gallery-panel="person" className="w-[560px] rounded-2xl border border-hairline/40 bg-panel p-4">
-            <VoiceProviderSettings />
-          </section>
-        )}
+        <section data-gallery-panel="person" className="w-[560px] rounded-2xl border border-hairline/40 bg-panel p-4">
+          <VoiceProviderSettings />
+        </section>
       </div>
     </Ready></StoreProvider>
   </StrictMode>,

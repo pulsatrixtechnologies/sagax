@@ -7,13 +7,14 @@
  * credits, or refused, gives way to the next one by the voice's own chain
  * (server/voice/voice-keys.ts, D-20261123-053). Never a provider URL from
  * the model. */
-import type { ReadableStreamReadResult } from "node:stream/web";
 import { z } from "zod";
+import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../../shared/image-generation.ts";
 import { providerOrder } from "../../shared/voice-providers.ts";
-import { imageWord, type ImageLanguage } from "./image-words.ts";
+import { computerRefusedWord, imageProviderLabel, imageWord, type ImageLanguage } from "./image-words.ts";
 import type { ProviderKeyResult } from "../perspicax/perspicax-link.ts";
-import { decodeGeneratedImage } from "./generated-image.ts";
+import { decodeGeneratedImage, readGeneratedImageBody, generatedRaster, isBinaryImageResponse } from "./generated-image.ts";
+import { carryKey, type MediaProviderSource } from "./provider-sources.ts";
 import type { VoiceKeySource, VoiceModeRefusalCause } from "../../shared/voice-mode.ts";
 import { voiceOutOfCredits, type GrokVoiceFailure } from "../tts/grok.ts";
 import {
@@ -36,21 +37,34 @@ export const XAI_ACCOUNT_HEADER_VALUE = "xai-grok-cli";
 /** English, the catalog's source; a person reads `imageWord(language, "noProvider")`. */
 export const NO_IMAGE_PROVIDER = imageWord("en", "noProvider");
 
+/** A computer can lose an advertised model or operation between the catalog
+ * and the call. Hosted providers keep their own error and fallback rules. */
+export function computerImageRefusal(provider: string, response: Response): "network" | "denied" | undefined {
+  if (provider !== "computer" || response.ok) return undefined;
+  if (response.headers.has("x-sagax-computer-denied")) return "denied";
+  if (response.headers.has("x-sagax-computer-unavailable") || [404, 405, 501, 503].includes(response.status)) return "network";
+  return undefined;
+}
+
 /** Why an image generation could not happen, computed server-side from what
  * the provider answered. Never a hard-coded "configure a key": a connected
  * account out of credits is credits, not a missing key nor the network
  * (#5223, expected 4 and 5). */
-export type ChatImageCause = "credits" | "key" | "network" | "error";
+export type ChatImageCause = "credits" | "key" | "network" | "error" | "denied";
 
-export type ChatImageProvider = "xai" | "openai" | "custom";
+export type ChatImageProvider = string;
 export interface ChatImageCredential {
   provider: ChatImageProvider;
+  label?: string;
   /** A secret, never shown. An API key on console.x.ai, or an account token on the CLI host. */
   key?: string;
   /** `account`: a connected Grok account (CLI host, token-auth header). Absent or `key`: an API key. */
   auth?: "key" | "account";
   baseUrl: string;
   model: string;
+  /** The provider says it retouches an image (`/images/edits`). A provider
+   * that does not say so is never sent an edit. */
+  edits?: boolean;
 }
 export interface ChatImageInput {
   prompt: string;
@@ -76,9 +90,9 @@ export const chatImageRequestSchema = z.object({
   aspect_ratio: z.enum(["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"]).optional(),
 });
 
-export const xaiKeyImage = (key: string): ChatImageCredential => ({ provider: "xai", auth: "key", key, baseUrl: "https://api.x.ai/v1", model: XAI_IMAGE_MODEL });
-export const xaiAccountImage = (token: string): ChatImageCredential => ({ provider: "xai", auth: "account", key: token, baseUrl: XAI_ACCOUNT_IMAGE_BASE, model: XAI_IMAGE_MODEL });
-export const openaiKeyImage = (key: string): ChatImageCredential => ({ provider: "openai", auth: "key", key, baseUrl: "https://api.openai.com/v1", model: OPENAI_IMAGE_MODEL });
+export const xaiKeyImage = (key: string): ChatImageCredential => ({ provider: "xai", auth: "key", key, baseUrl: "https://api.x.ai/v1", model: XAI_IMAGE_MODEL, edits: true });
+export const xaiAccountImage = (token: string): ChatImageCredential => ({ provider: "xai", auth: "account", key: token, baseUrl: XAI_ACCOUNT_IMAGE_BASE, model: XAI_IMAGE_MODEL, edits: true });
+export const openaiKeyImage = (key: string): ChatImageCredential => ({ provider: "openai", auth: "key", key, baseUrl: "https://api.openai.com/v1", model: OPENAI_IMAGE_MODEL, edits: true });
 
 /** One credential of an image chain, in the shape the voice chain runs
  * (server/voice/voice-keys.ts): whose it is (`source`) and its last four
@@ -88,16 +102,14 @@ export interface ImageKeyCandidate extends VoiceKeyCandidate {
 }
 
 export function imageKeyCandidate(credential: ChatImageCredential, source: VoiceKeySource): ImageKeyCandidate {
-  const key = credential.key ?? "";
   return {
-    key, source, last4: keyLast4(key), credential,
+    // read when the credential is tried: a computer's key is issued then
+    get key() { return credential.key ?? ""; },
+    source, last4: source === "computer" ? null : keyLast4(credential.key ?? ""), credential,
     via: source === "org-key" || source === "server" ? source : "speaker-key",
     ...(credential.provider === "openai" ? { provider: "openai" as const } : {}),
   };
 }
-
-/** The providers an image can be made on, in the order of the chain's default. */
-export const IMAGE_PROVIDERS = ["xai", "openai", "custom"] as const satisfies readonly ChatImageProvider[];
 
 /** The order of one person's image credentials. ONE rule for the chat
  * (make_image) and the avatar (#5223 review, #5231), in the decided order
@@ -114,8 +126,8 @@ export const IMAGE_PROVIDERS = ["xai", "openai", "custom"] as const satisfies re
 export function imageChainWithAccount(keys: readonly ImageKeyCandidate[], account: ImageKeyCandidate | null, imageGen?: ImageGenerationConfig): ImageKeyCandidate[] {
   const all = account ? [account, ...keys] : [...keys];
   const choice = imageGen?.provider ?? "auto";
-  const serving = IMAGE_PROVIDERS.filter((provider) => all.some((entry) => entry.credential.provider === provider));
-  if (choice === "auto" || providerOrder(choice, serving, IMAGE_PROVIDERS)[0] !== choice) return all;
+  const serving = [...new Set(all.map((entry) => entry.credential.provider))];
+  if (choice === "auto" || providerOrder(choice, serving, serving)[0] !== choice) return all;
   return [...all.filter((entry) => entry.credential.provider === choice), ...all.filter((entry) => entry.credential.provider !== choice)];
 }
 
@@ -140,6 +152,8 @@ export async function chatImageCredentials(input: {
   orgAccount?(): Promise<string | undefined>;
   imageGen?: ImageGenerationConfig;
   organizationXaiAllowed(): boolean;
+  organizationMediaAllowed?(): boolean;
+  mediaSources?(): Promise<MediaProviderSource[]>;
   organizationXaiKey(): string | undefined;
   /** The person is turned off in their organization. */
   disabled?: boolean;
@@ -161,13 +175,26 @@ export async function chatImageCredentials(input: {
     }
   }
   const gen = input.imageGen;
-  if ((gen?.provider ?? "openai") === "openai" && gen?.key?.trim()) orgKeys.push(imageKeyCandidate(openaiKeyImage(gen.key.trim()), shared));
-  if (gen?.provider === "custom" && gen.customUrl?.trim() && gen.customModel?.trim()) {
+  const mediaGiven = !input.organization || input.organizationMediaAllowed?.() === true;
+  const sources = [...(await input.mediaSources?.() ?? [])];
+  // Until saved image settings are migrated, their address uses the same
+  // compatible-server transport and keeps its original selection id.
+  if (mediaGiven && gen?.provider === "custom" && gen.customUrl?.trim() && gen.customModel?.trim()) {
     try {
-      orgKeys.push(imageKeyCandidate({ provider: "custom", baseUrl: normalizeImageGenerationUrl(gen.customUrl), model: gen.customModel.trim(), ...(gen.customApiKey?.trim() ? { key: gen.customApiKey.trim() } : {}) }, shared));
-    } catch { /* an invalid URL never becomes an outbound request */ }
+      sources.push({ id: "custom", label: "", baseUrl: normalizeImageGenerationUrl(gen.customUrl), model: gen.customModel.trim(),
+        key: gen.customApiKey?.trim() || undefined, payer: input.organization ? "org" : "me", edits: true });
+    } catch { /* an invalid saved address cannot serve */ }
   }
-  const orgGiven = !input.organization || input.organizationXaiAllowed();
+  const computers: ImageKeyCandidate[] = [];
+  for (const from of sources) {
+    const { id, label, model, baseUrl, payer } = from;
+    if (payer === "org" && !mediaGiven) continue;
+    const source = payer === "computer" ? "computer" : payer === "org" ? "org-key" : input.organization ? "perspicax-key" : "server";
+    const candidate = imageKeyCandidate(carryKey({ provider: id, label, baseUrl, model, ...(from.edits ? { edits: true } : {}) }, from), source);
+    (payer === "computer" ? computers : payer === "org" ? orgKeys : personalKeys).push(candidate);
+  }
+  if (mediaGiven && (gen?.provider ?? "openai") === "openai" && gen?.key?.trim()) orgKeys.push(imageKeyCandidate(openaiKeyImage(gen.key.trim()), shared));
+  const orgGiven = !input.organization || (mediaGiven && input.organizationXaiAllowed());
   if (orgGiven) {
     const key = input.organizationXaiKey()?.trim();
     if (key) orgKeys.push(imageKeyCandidate(xaiKeyImage(key), shared));
@@ -182,7 +209,14 @@ export async function chatImageCredentials(input: {
     ...orgKeys,
   ];
   const account = (await (input.account?.() ?? Promise.resolve(undefined)).catch(() => undefined))?.trim();
-  return imageChainWithAccount(mid, account ? imageKeyCandidate(xaiAccountImage(account), "grok-account") : null, gen);
+  const hosted = imageChainWithAccount(mid, account ? imageKeyCandidate(xaiAccountImage(account), "grok-account") : null, gen);
+  // On a solo installation a chosen provider is the person's explicit choice.
+  // On an organization server the installation's choice comes after their computer.
+  if (!input.organization && gen?.provider && computers.length) {
+    return [...hosted.filter((entry) => entry.credential.provider === gen.provider), ...computers,
+      ...hosted.filter((entry) => entry.credential.provider !== gen.provider)];
+  }
+  return [...computers, ...hosted];
 }
 
 /** Where one person's image credentials are read on this server: the same
@@ -203,13 +237,15 @@ export interface ImagePeople {
   /** The organization's Grok account token for this person (#5200), or undefined. */
   orgAccount?(principalId: string | null): Promise<string | undefined>;
   imageGen(): ImageGenerationConfig | undefined;
+  mediaSources?(person: string | null, context?: DeviceAskContext): Promise<MediaProviderSource[]>;
+  organizationMediaAllowed?(): boolean;
   /** The organization gave its xAI key to this person for images. */
   organizationXaiGiven(principalId: string | null): boolean;
   organizationXaiKey(): string | undefined;
 }
 
 /** One person's image chain, for the chat's image and for the avatar. */
-export function personImageCredentials(people: ImagePeople, principalId: string | null): Promise<ImageCredentials> {
+export function personImageCredentials(people: ImagePeople, principalId: string | null, context?: DeviceAskContext): Promise<ImageCredentials> {
   const person = people.person(principalId);
   return chatImageCredentials({
     ...(person.disabled ? { disabled: true } : {}),
@@ -219,6 +255,8 @@ export function personImageCredentials(people: ImagePeople, principalId: string 
     account: () => people.account(person),
     orgAccount: () => people.orgAccount?.(principalId) ?? Promise.resolve(undefined),
     imageGen: people.imageGen(),
+    mediaSources: () => people.mediaSources?.(principalId, context) ?? Promise.resolve([]),
+    organizationMediaAllowed: () => people.organizationMediaAllowed?.() === true,
     organizationXaiAllowed: () => people.organizationXaiGiven(principalId),
     organizationXaiKey: () => people.organizationXaiKey(),
   });
@@ -233,6 +271,7 @@ export interface ImageChain {
   who: string;
   refusals: VoiceKeyRefusals;
   log?(line: string): void;
+  notice?(provider: ChatImageCredential): void;
 }
 
 /** A credential that gave way before the one that served. */
@@ -265,14 +304,19 @@ export async function withImageCredentials<T>(
     const done = await withVoiceKeys<T, ImageKeyCandidate>(chain.who, candidates, chain.refusals, async (candidate) => {
       try { return await attempt(candidate.credential); }
       catch (error) { failed.push({ candidate, error }); throw error; }
-    }, { next: nextKeyIndex, failure: imageFailure });
+    }, {
+      failure: imageFailure,
+      next: (ordered, i, failure) => ordered[i]?.source === "computer" && failure === "down" && i + 1 < ordered.length
+        ? i + 1 : nextKeyIndex(ordered, i, failure),
+    });
+    if (failed.some(({ candidate, error }) => candidate.source === "computer" && imageFailure(error) === "down")) chain.notice?.(done.used.credential);
     for (const entry of failed) {
-      chain.log?.(`[image] ${NAMES[entry.candidate.credential.provider]} refused the ${describeVoiceKey(voiceKeyRef(entry.candidate))} (${imageFailure(entry.error)}): the image went on to the ${describeVoiceKey(voiceKeyRef(done.used))}`);
+      chain.log?.(`[image] ${imageProviderLabel(entry.candidate.credential)} refused the ${describeVoiceKey(voiceKeyRef(entry.candidate))} (${imageFailure(entry.error)}): the image went on to the ${describeVoiceKey(voiceKeyRef(done.used))}`);
     }
     return {
       value: done.value,
       used: done.used.credential,
-      skipped: failed.map((entry) => ({ credential: entry.candidate.credential, cause: imageFailure(entry.error) === "quota" ? "credits" : "key" })),
+      skipped: failed.map((entry) => ({ credential: entry.candidate.credential, cause: imageFailure(entry.error) === "quota" ? "credits" : imageFailure(entry.error) === "down" ? "network" : "key" })),
     };
   } catch (error) {
     if (!(error instanceof VoiceKeyFailure) || !failed.length) throw error;
@@ -281,7 +325,6 @@ export async function withImageCredentials<T>(
   }
 }
 
-const NAMES: Record<ChatImageProvider, string> = { xai: "xAI", openai: "OpenAI", custom: "Custom" };
 const responseSchema = z.object({
   // OpenAI-compatible gateways send unused fields such as url as null (upstream #4802).
   data: z.array(z.object({ b64_json: z.string().min(1).nullish(), url: z.string().nullish() })).min(1),
@@ -296,7 +339,7 @@ export async function renderChatImage(
   /** The language of the person the image is for: every sentence below is theirs to read (#5223). */
   language?: ImageLanguage,
 ): Promise<ChatImageResult> {
-  const name = NAMES[credential.provider];
+  const name = imageProviderLabel(credential, language);
   const edit = Boolean(input.image);
   const say = (word: Parameters<typeof imageWord>[1], status?: number) => imageWord(language, word, { provider: name, ...(status === undefined ? {} : { status }) });
   const url = `${credential.baseUrl}/images/${edit ? "edits" : "generations"}`;
@@ -339,17 +382,29 @@ export async function renderChatImage(
     const timedOut = signal.aborted || (error instanceof Error && error.name === "TimeoutError");
     throw new ChatImageError(say(timedOut ? (edit ? "editTimeout" : "genTimeout") : (edit ? "editUnreachable" : "genUnreachable")), 502, "network");
   }
-  let text: string;
-  try { text = await boundedText(response, language); }
+  let raw: Buffer;
+  try {
+    raw = await readGeneratedImageBody(response, MAX_UPSTREAM_RESPONSE_BYTES * 1.4,
+      () => new ChatImageError(say("tooLarge")), () => new ChatImageError(say("unreadable")));
+  }
   catch (error) {
     if (signal.aborted) throw new ChatImageError(say(edit ? "editTimeout" : "genTimeout"), 502, "network");
     throw error;
   }
+  // The answer says its own format: bytes when its type is an image's, JSON otherwise.
+  if (response.ok && isBinaryImageResponse(response)) {
+    try { return generatedRaster(raw, MAX_UPSTREAM_RESPONSE_BYTES); }
+    catch { throw new ChatImageError(say("invalidData")); }
+  }
+  const text = raw.toString("utf8");
   // Provider error bodies can echo headers or signed URLs: the body is read
   // only to sort the cause, never sent back. The cause says what the person
   // can act on (credits, a refused credential, the network), never a generic
   // "configure a key" when an account served (#5223, expected 4 and 5).
   if (!response.ok) {
+    const local = computerImageRefusal(credential.provider, response);
+    if (local === "network") throw new ChatImageError(say("genUnreachable"), 502, local);
+    if (local === "denied") throw new ChatImageError(computerRefusedWord(language), 403, local);
     const cause = imageRefusalCause(response.status, text);
     const message = cause === "credits"
       ? say("credits")
@@ -394,33 +449,4 @@ function openAiSize(aspect?: string): string {
   if (aspect === "16:9" || aspect === "3:2" || aspect === "4:3") return "1536x1024";
   if (aspect === "9:16" || aspect === "2:3" || aspect === "3:4") return "1024x1536";
   return "1024x1024";
-}
-
-async function boundedText(response: Response, language?: ImageLanguage): Promise<string> {
-  const advertised = Number(response.headers.get("content-length"));
-  if (Number.isFinite(advertised) && advertised > MAX_UPSTREAM_RESPONSE_BYTES * 1.4) {
-    await response.body?.cancel().catch(() => {});
-    throw new ChatImageError(imageWord(language, "tooLarge"));
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  const chunks: string[] = [];
-  let received = 0;
-  try {
-    for (;;) {
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      try { chunk = await reader.read(); }
-      catch { throw new ChatImageError(imageWord(language, "unreadable")); }
-      if (chunk.done) break;
-      received += chunk.value.byteLength;
-      if (received > MAX_UPSTREAM_RESPONSE_BYTES * 1.4) {
-        await reader.cancel().catch(() => {});
-        throw new ChatImageError(imageWord(language, "tooLarge"));
-      }
-      chunks.push(decoder.decode(chunk.value, { stream: true }));
-    }
-    chunks.push(decoder.decode());
-    return chunks.join("");
-  } finally { reader.releaseLock(); }
 }

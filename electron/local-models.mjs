@@ -3,6 +3,7 @@
 // The server names an endpoint id. This process resolves that id to a
 // loopback base it published and fetches only the allowlisted path.
 // The request body is never logged.
+import { isUtf8 } from "node:buffer";
 
 export const SEED_ENDPOINTS = [
   { id: "desk8002", label: "DwarfStar", baseUrl: "http://127.0.0.1:8002/v1" },
@@ -20,7 +21,18 @@ const PATHS = new Set(["/models", "/chat/completions", "/messages"]);
 const METHODS = new Set(["GET", "POST"]);
 const MODEL_ID = /^[\w][\w./:+-]*$/;
 const RESPONSE_CAP = 1_500_000;
-const REQUEST_CAP = 1_000_000;
+export const LOCAL_MODEL_JSON_BYTES = 1_000_000;
+export const LOCAL_CHAT_JSON_BYTES = 32 * 1024 * 1024;
+
+/** Only a chat on the published model carries a conversation and inline photos. */
+export function isLocalModelChat(operation) {
+  return operation.action === "local_model" && operation.http_method === "POST"
+    && (operation.http_path === "/chat/completions" || operation.http_path === "/messages");
+}
+
+export function localModelJsonLimit(operation) {
+  return isLocalModelChat(operation) ? LOCAL_CHAT_JSON_BYTES : LOCAL_MODEL_JSON_BYTES;
+}
 
 // The bearer this process sends to a loopback server. A per-endpoint API key
 // the person set on this computer (desktop-side only) when there is one, else
@@ -284,16 +296,20 @@ function requestBody(operation, media) {
     return { body: bytes, contentType: type };
   }
   const json = typeof operation.json === "string" ? operation.json : "{}";
-  if (json.length > REQUEST_CAP) throw refused();
+  if (Buffer.byteLength(json) > localModelJsonLimit(operation)) throw refused();
   return { body: json, contentType: "application/json" };
 }
 
 /**
  * Fetch one allowlisted path on a published loopback base.
- * The bridge returns one result, so the body is buffered up to the cap.
- * There is no second channel.
+ * A chat the server asked to stream (`arguments.streamResponse`, #5922) that
+ * answers `text/event-stream` is relayed as it comes: blocks of at most
+ * 32 KB through `postChunk` (the bridge's progress route), each acknowledged
+ * before the next leaves, and the result names the bytes sent. Anything else
+ * (media, a buffered chat, an older server) is buffered up to the cap and
+ * returned as one result.
  */
-export async function executeLocalModel(operation, resolveBase, fetchImpl = globalThis.fetch, signal, allowMessages, resolveKey) {
+export async function executeLocalModel(operation, resolveBase, fetchImpl = globalThis.fetch, signal, allowMessages, resolveKey, postChunk) {
   if (!operation || typeof operation !== "object") throw refused();
   if (operation.url !== undefined) throw refused();
   const media = typeof operation.http_path === "string" && Object.hasOwn(LOCAL_MEDIA_PATHS, operation.http_path) ? LOCAL_MEDIA_PATHS[operation.http_path] : null;
@@ -333,6 +349,13 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
     ...(request ? { body: request.body } : {}),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
+  const declared = response.headers.get("content-type");
+  const contentType = declared ?? "application/json";
+  if (response.body && postChunk && operation.arguments?.streamResponse === true && response.ok
+    && operation.http_method === "POST" && ["/messages", "/chat/completions"].includes(operation.http_path)
+    && /^text\/event-stream(?:\s*;|$)/i.test(contentType)) {
+    return relayChatBody(response, cap, postChunk);
+  }
   const reader = response.body?.getReader?.();
   const chunks = [];
   let bytes = 0;
@@ -352,13 +375,63 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
     if (raw.length > cap) throw new Error("The local model response is too large.");
     chunks.push(raw);
   }
-  const contentType = response.headers.get("content-type") ?? "application/json";
   const raw = Buffer.concat(chunks);
+  // A media answer that names no type is read from its bytes: an image or a
+  // spoken answer is not text, and goes back as the bytes it is.
+  const binary = Boolean(media) && (declared ? BINARY_TYPE.test(declared) : !isUtf8(raw));
   return {
     localModel: {
       status: response.status,
-      contentType,
-      ...(media && BINARY_TYPE.test(contentType) ? { bodyBase64: raw.toString("base64") } : { body: raw.toString("utf8") }),
+      contentType: binary && !declared ? "application/octet-stream" : contentType,
+      ...(binary ? { bodyBase64: raw.toString("base64") } : { body: raw.toString("utf8") }),
     },
   };
+}
+
+/** Post the first bytes immediately, then combine bytes arriving during each
+ * round trip. At most one packet is in flight and one is being filled. */
+async function relayChatBody(response, cap, postChunk) {
+  const reader = response.body.getReader();
+  const pending = Buffer.allocUnsafe(32_768);
+  let used = 0, offset = 0;
+  let flight, failure;
+  function flush() {
+    if (!used || flight || failure) return;
+    const chunk = { offset, status: response.status, data: pending.subarray(0, used).toString("base64") };
+    offset += used;
+    used = 0;
+    flight = Promise.resolve().then(() => postChunk(chunk)).then(() => {
+      flight = undefined;
+      flush();
+    }, (error) => {
+      failure = error;
+      flight = undefined;
+      void reader.cancel().catch(() => {});
+    });
+  }
+  try {
+    while (!failure) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (offset + used + value.byteLength > cap) throw new Error("The local model response is too large.");
+      for (let from = 0; from < value.byteLength;) {
+        if (used === pending.length) await flight;
+        if (failure) throw failure;
+        const size = Math.min(pending.length - used, value.byteLength - from);
+        pending.set(value.subarray(from, from + size), used);
+        from += size;
+        used += size;
+        flush();
+      }
+    }
+    while (flight) await flight;
+    if (failure) throw failure;
+    return { localModel: offset ? { streamBytes: offset } : { status: response.status, contentType: "text/event-stream", body: "" } };
+  } catch (error) {
+    failure = error;
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
 }

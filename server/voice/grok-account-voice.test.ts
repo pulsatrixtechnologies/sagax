@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -378,19 +377,19 @@ describe("one person's connected Grok account, for the voice and the image alike
     expect(asked).toEqual([]);
   });
 
-  // the wiring itself: server/index.ts gives the voice and the image this one
-  // function, and keeps no second copy of the rule (#5607 added a third
-  // personImageCredentials call for What serves what; still one shared chain)
+  // The voice, image routes and What serves what share the person's account.
   it("the server wires the voice and the image on this one function", () => {
-    const index = readFileSync(fileURLToPath(new URL("../index.ts", import.meta.url)), "utf8");
+    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    const images = readFileSync(new URL("../index-leaves/imageProviders.ts", import.meta.url), "utf8");
+    const sources = [index, images].join("\n");
     expect(index).toMatch(/grokAccount: grokAccountTokenOf,/);
-    // the image reads the account of the person the voice sees (imagePersonOf),
-    // once, for the chat's image and for the avatar (#5231)
-    expect(index).toMatch(/person: imagePersonOf,/);
-    expect(index).toMatch(/account: \(person\) => grokAccountTokenOf\(person\),/);
-    expect(index.match(/personImageCredentials\(\s*imagePeople,/g)).toHaveLength(3);
-    expect(index.match(/chatImageCredentials\(/g)).toBeNull();
-    expect(index.match(/grokAccountTokenOf\(/g)).toHaveLength(2);
-    expect(index.match(/grokLiveAccessOf\(speaker\.principalId\)|imageAccountTokenFor/g)).toBeNull();
+    expect(index).toMatch(/get grokAccountTokenOf\(\) \{ return grokAccountTokenOf; \}/);
+    expect(index).toContain("createImageProviders(getLeafHost)");
+    expect(images).toMatch(/person: imagePersonOf,/);
+    expect(images).toMatch(/host\.voiceSpeakerOf\(principalId\)/);
+    expect(images).toMatch(/account: \(person\) => host\.grokAccountTokenOf\(person\),/);
+    expect(sources.match(/personImageCredentials\(\s*imagePeople,/g)).toHaveLength(3);
+    expect(sources).not.toMatch(/chatImageCredentials\(|grokLiveAccessOf\(speaker\.principalId\)|imageAccountTokenFor/);
+    expect(sources.match(/function grokAccountTokenOf\(/g)).toHaveLength(1);
   });
 });

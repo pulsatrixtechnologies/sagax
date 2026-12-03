@@ -5,11 +5,12 @@ import type { AddressInfo } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { pcmWav } from "../../shared/pcm-wav.ts";
 import { grokVoiceFailure } from "./grok.ts";
 import { createElevenLabsVoice, elevenLabsLanguage, elevenLabsRefusal, elevenLabsSpeed } from "./elevenlabs-voice.ts";
 import { createOpenAiVoice, openAiRefusal } from "./openai-voice.ts";
 import { createFishVoice } from "./fish-voice.ts";
-import { wavPcm24 } from "./installed-voice.ts";
+import { wavPcm24, wavPcmStream24 } from "./installed-voice.ts";
 
 const KEY = "sk-FAKEtest1Zx2Cv3Bn4Mm8Qq";
 
@@ -43,6 +44,130 @@ async function readAll(body: ReadableStream<Uint8Array>): Promise<number[]> {
 }
 
 describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
+  it("lists advertised voices and speaks on a keyless compatible server with its own model and default", async () => {
+    const { api, seen } = await fake((req, res) => {
+      if (req.url === "/v1/voices") {
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ voices: ["warm", { id: "reader:fr", name: "Reader" }] }));
+      } else {
+        res.setHeader("content-type", "audio/wav");
+        res.end(Buffer.from([82, 73]));
+      }
+    });
+    const voice = createOpenAiVoice({ api, ttsModel: "studio-speech", catalog: true });
+    expect(await voice.listVoices("")).toEqual([{ id: "warm", label: "warm" }, { id: "reader:fr", label: "Reader" }]);
+    const audio = await voice.synthesize("Bonjour", undefined, "");
+    expect(audio.mime).toBe("audio/wav");
+    expect(seen.map((row) => row.url)).toEqual(["/v1/voices", "/v1/audio/speech"]);
+    expect(seen.every((row) => !row.headers.authorization)).toBe(true);
+    expect(JSON.parse(seen[1]!.body)).toEqual({ model: "studio-speech", input: "Bonjour", response_format: "wav" });
+  });
+
+  it("normalizes a compatible server's WAV to mono 24 kHz and refuses MP3 on the PCM route", async () => {
+    const wav = Buffer.alloc(48);
+    wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(4, 40);
+    wav.writeInt16LE(1000, 44); wav.writeInt16LE(4000, 46);
+    let response = wav;
+    const { api, seen } = await fake((_req, res) => { res.setHeader("content-type", "application/octet-stream"); res.end(response); });
+    const voice = createOpenAiVoice({ api, ttsModel: "studio-speech", catalog: true });
+    const audio = await voice.synthesizeStream("Bonjour", undefined, "");
+    const pcm = Buffer.from(await readAll(audio.body));
+    expect(audio.sampleRate).toBe(24_000);
+    expect(pcm.length).toBe(12);
+    expect(Array.from({ length: 6 }, (_, i) => pcm.readInt16LE(i * 2))).toEqual([1000, 2000, 3000, 4000, 4000, 4000]);
+    expect(JSON.parse(seen[0]!.body).response_format).toBe("pcm");
+    response = Buffer.from("ID3audio");
+    await expect(voice.synthesizeStream("Bonjour", undefined, "")).rejects.toThrow("WAV");
+  });
+
+  it("plays catalog PCM as WAV on read aloud and passes its 24 kHz samples to the PCM player", async () => {
+    const samples = Buffer.from([255, 255, 254, 255, 3, 0]);
+    let mime = "audio/pcm; rate=24000; channels=1";
+    const { api } = await fake((_req, res) => { res.setHeader("content-type", mime); res.end(samples); });
+    const voice = createOpenAiVoice({ api, catalog: true });
+    const spoken = await voice.synthesize("Hi", undefined, "");
+    expect(spoken.mime).toBe("audio/wav");
+    expect(Buffer.from(spoken.bytes).toString("ascii", 8, 12)).toBe("WAVE");
+    expect(Buffer.from(spoken.bytes).readUInt32LE(24)).toBe(24_000);
+    expect(Buffer.from(spoken.bytes).subarray(44)).toEqual(samples);
+    mime = "application/octet-stream";
+    expect((await voice.synthesize("Hi", undefined, "")).bytes).toEqual(spoken.bytes);
+    const streamed = await voice.synthesizeStream("Hi", undefined, "");
+    expect(streamed.sampleRate).toBe(24_000);
+    expect(await readAll(streamed.body)).toEqual([...samples]);
+  });
+
+  it.each(["audio/pcm;rate=24000;channels=1", "application/octet-stream"])("streams catalog PCM before the HTTP response ends (%s)", async (mime) => {
+    // The first little-endian sample, -3841, also looks like an AAC sync word.
+    const first = Buffer.from([0xff, 0xf0, 0x08, 0x00]);
+    const last = Buffer.from([0x03, 0x00]);
+    let finish: (() => void) | undefined;
+    const { api } = await fake((_req, res, { body }) => {
+      res.setHeader("content-type", mime);
+      if (JSON.parse(body).response_format === "wav") return res.end(Buffer.concat([first, last]));
+      res.write(first);
+      finish = () => { if (!res.writableEnded) res.end(last); };
+    });
+    const voice = createOpenAiVoice({ api, catalog: true });
+    const spoken = await voice.synthesize("Hi", undefined, "");
+    expect(spoken.mime).toBe("audio/wav");
+    expect(Buffer.from(spoken.bytes).subarray(44)).toEqual(Buffer.concat([first, last]));
+    try {
+      const { body, sampleRate } = await voice.synthesizeStream("Hi", undefined, "", {}, AbortSignal.timeout(3000));
+      const reader = body.getReader();
+      expect(sampleRate).toBe(24_000);
+      expect((await reader.read()).value).toEqual(new Uint8Array(first));
+      finish!();
+      expect((await reader.read()).value).toEqual(new Uint8Array(last));
+      expect((await reader.read()).done).toBe(true);
+    } finally {
+      finish?.();
+    }
+  });
+
+  it.each([
+    ["audio/ogg", Buffer.from("OggS\x00\x02OpusHead", "latin1")],
+    ["audio/flac", Buffer.from("fLaC\x00\x00\x00\x22", "latin1")],
+    ["audio/webm", Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81])],
+    ["audio/mp4", Buffer.from("\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00isommp42", "latin1")],
+    ["audio/mpeg", Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1")],
+  ] as const)("recognizes %s in opaque split chunks without forwarding it as PCM", async (mime, bytes) => {
+    const voice = createOpenAiVoice({ catalog: true, fetch: async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    }), { headers: { "content-type": "application/octet-stream" } }) });
+    const spoken = await voice.synthesize("Hi", undefined, "");
+    expect(spoken.mime).toBe(mime);
+    expect(Buffer.from(spoken.bytes)).toEqual(bytes);
+    await expect(voice.synthesizeStream("Hi", undefined, "")).rejects.toThrow("PCM or WAV");
+  });
+
+  it("delivers complete PCM samples across HTTP chunks and checks the final boundary", async () => {
+    let chunks = [[255], [240, 8], [0]];
+    const voice = createOpenAiVoice({ catalog: true, fetch: async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(Uint8Array.from(chunk));
+        controller.close();
+      },
+    }), { headers: { "content-type": "audio/s16le;rate=24000" } }) });
+    const opened = () => voice.synthesizeStream("Hi", undefined, "");
+    const reader = (await opened()).body.getReader();
+    expect((await reader.read()).value).toEqual(Uint8Array.of(255, 240));
+    expect((await reader.read()).value).toEqual(Uint8Array.of(8, 0));
+    expect((await reader.read()).done).toBe(true);
+    chunks = [];
+    await expect(readAll((await opened()).body)).rejects.toThrow("empty audio");
+    chunks = [[255, 240, 8]];
+    const truncated = (await opened()).body.getReader();
+    expect((await truncated.read()).value).toEqual(Uint8Array.of(255, 240));
+    await expect(truncated.read()).rejects.toThrow("incomplete PCM sample");
+  });
+
   it("streams raw PCM with the voice, model and speed asked, the key only in the header", async () => {
     const { api, seen } = await fake((_req, res) => {
       res.writeHead(200, { "content-type": "application/octet-stream" });
@@ -188,5 +313,17 @@ describe("installed voice audio in live calls", () => {
     const pcm = Buffer.from(wavPcm24(wav));
     expect([pcm.readInt16LE(0), pcm.readInt16LE(2)]).toEqual([2000, -3000]);
     expect(() => wavPcm24(new Uint8Array([1, 2]))).toThrow("WAV");
+  });
+
+  it("resamples a longer WAV on demand and preserves samples across chunk boundaries", async () => {
+    const source = Int16Array.from({ length: 3200 }, (_, i) => i * 3);
+    const reader = wavPcmStream24(pcmWav(source, 8000)).body.getReader();
+    const chunks: Uint8Array[] = [];
+    for (let result = await reader.read(); !result.done; result = await reader.read()) chunks.push(result.value);
+    const samples = Buffer.concat(chunks);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(samples.length).toBe(9600 * 2);
+    expect(Array.from({ length: 9600 }, (_, i) => samples.readInt16LE(i * 2)))
+      .toEqual(Array.from({ length: 9600 }, (_, i) => Math.min(i, 9597)));
   });
 });

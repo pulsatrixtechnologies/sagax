@@ -22,13 +22,12 @@ import type { MyEngine } from "@/lib/perspicax-org";
 import type { LocalModelSettings } from "@/lib/desktop-local-models";
 import type { KeyRowId } from "@/components/settings/ProviderKeys";
 import type { PersonalVoiceKeyProvider, PersonalVoiceKeysView } from "../../shared/person-voice-keys";
-import { PERSONAL_VOICE_KEY_PROVIDERS } from "../../shared/person-voice-keys";
 import { PERSONAL_PROVIDER_NAMES, type ProviderAccountsView, type PersonalProviderServer } from "../../shared/provider-accounts";
 import { myTurnsReady, turnsPayer } from "../../shared/org-engine-readiness";
 import { keyProvidersOfDriver } from "../../shared/harness-matrix";
 import { isToolName } from "../../shared/model-accounts";
 import { compareProviders, COMPUTER_PROVIDER_ID, COMPUTER_PROVIDER_LABEL, providerOfInstance, vendorLabel, vendorOfEngineName } from "../../shared/model-provider";
-import { PROVIDER_USES, type CatalogConnectionKind, type ConnectionPayer, type ProviderCatalog, type ProviderUse } from "../../shared/provider-catalog";
+import { vendorsForKeyUse, PROVIDER_USES, type CatalogConnectionKind, type ConnectionPayer, type ProviderCatalog, type ProviderUse } from "../../shared/provider-catalog";
 
 /** Where its key lives, always said. */
 export type ProviderKeyWhere = "perspicax" | "server" | "session" | "none";
@@ -104,9 +103,7 @@ export interface ProviderInput {
 }
 
 /** The two keys only images read (imageGen.key, the custom image API), until
- * #5742 lot 8 makes them providers of the list. They say Images even on the
- * organization's line with the admin's grant off: the images lot that checks
- * the grant (D-20261130-023) takes them out in the same change. */
+ * #5742 lot 8 makes them providers of the list. */
 const IMAGE_KEY_ROWS: ReadonlySet<KeyRowId> = new Set(["openaiImage", "customImage"]);
 const VOICE_KEY_NAMES: Record<PersonalVoiceKeyProvider, KeyRowId> = { elevenlabs: "elevenlabs", fish: "fishAudio", xai: "xai", openai: "openai" };
 
@@ -126,6 +123,9 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
   };
   const compat = new Map(input.compatServers.map((server) => [server.instanceId, server]));
   const ownPayer: ConnectionPayer = input.organization ? "org" : "me";
+  const addresses = new Map(input.catalog?.providers.flatMap((provider) => provider.connections
+    .filter((connection) => connection.kind === "address")
+    .map((connection) => [connection.instanceId, connection.payer] as const)));
 
   // The organization's (or the server's) saved keys first, so an engine on
   // that key joins its row. On an organization server everyone reads them
@@ -134,7 +134,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
   if (input.manageKeys || input.organization) {
     for (const id of input.savedKeys) {
       const row = keyRow(ownPayer, "server", id, input.manageKeys);
-      if (IMAGE_KEY_ROWS.has(id)) row.brings.push("images");
+      if (IMAGE_KEY_ROWS.has(id) && (!input.organization || input.catalog?.organizationMediaAllowed)) row.brings.push("images");
     }
   }
 
@@ -143,7 +143,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     const server = compat.get(instance.instanceId);
     if (server) {
       rows.push({
-        id: `server:${instance.instanceId}`, kind: "server", name: server.name, payer: ownPayer, keyWhere: server.configured ? "server" : "none",
+        id: `server:${instance.instanceId}`, kind: "server", name: server.name, payer: addresses.get(instance.instanceId) ?? ownPayer, keyWhere: server.configured ? "server" : "none",
         state: instance.snapshot.state === "available" ? "connected" : "offline", instanceIds: [instance.instanceId],
         brings: [{ models: instance.models.options.filter((option) => !option.local).length }], compatServerId: instance.instanceId, manage: input.manageKeys,
       });
@@ -212,7 +212,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
 
   // The person's own voice keys (voice-keys.enc), on an organization server.
   if (input.voiceKeys) {
-    for (const provider of PERSONAL_VOICE_KEY_PROVIDERS) {
+    for (const provider of vendorsForKeyUse("speech")) {
       if (!input.voiceKeys[provider]?.configured) continue;
       const rowId = `voice:${provider}`;
       keyRows.set(rowId, {

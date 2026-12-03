@@ -1,8 +1,8 @@
 import type { PersonalProviderServer } from "../../shared/provider-accounts.ts";
-import { PERSONAL_VOICE_KEY_PROVIDERS, isPersonalVoiceKeyProvider } from "../../shared/person-voice-keys.ts";
+import { isPersonalVoiceKeyProvider } from "../../shared/person-voice-keys.ts";
 import { ProviderAccountsError, type ProviderAccountOwner, type ProviderAccounts } from "../engines/provider-accounts.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { providerCatalog, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog.ts";
+import { providerCatalog, vendorsForKeyUse, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog.ts";
 import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { azureOpenAIEndpoint } from "../../shared/azure-openai.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -43,7 +43,7 @@ export function createProviderAccountsRoutes(deps: {
           if (value !== null && typeof value !== "string") return json(res, 400, { error: "Send { key }." });
           view = await changed(deps.accounts.setKey(owner, provider, value === null ? null : value.trim()));
         } else return PASS;
-        return json(res, 200, Object.fromEntries(PERSONAL_VOICE_KEY_PROVIDERS.map((name) => {
+        return json(res, 200, Object.fromEntries(vendorsForKeyUse("speech").map((name) => {
           const key = view.keys.find((entry) => entry.provider === name);
           return [name, { configured: Boolean(key), last4: key?.last4 ?? null }];
         })));

@@ -23,9 +23,8 @@ import {
 } from "@/lib/voice-mode/settings";
 import type { VoiceModeStatus } from "../../../shared/voice-mode";
 import {
-  VOICE_PROVIDER_LABELS,
-  VOICE_STT_PROVIDERS,
-  VOICE_TTS_PROVIDERS,
+  isCatalogVoiceProvider,
+  voiceProviderLabel,
   type VoiceSttChoice,
   type VoiceSttProvider,
   type VoiceTtsChoice,
@@ -36,21 +35,24 @@ import { readableError } from "@/lib/plain-error";
 
 type Pick<P extends string> = "inherit" | "auto" | P;
 
-function label(provider: string): string {
+function label(provider: VoiceTtsProvider, labels?: VoiceModeStatus["providers"]): string {
+  if (provider === "computer") return t("providers.payer.computer");
+  if (isCatalogVoiceProvider(provider)) return labels?.labels?.[provider] ?? t("providers.page.server");
   if (provider === "system") return t("voice.engine.system");
   if (provider === "chatterbox") return t("voice.engine.chatterbox");
-  return VOICE_PROVIDER_LABELS[provider as VoiceTtsProvider] ?? provider;
+  return voiceProviderLabel(provider);
 }
 
 /** The options of one role: the providers offered, the one picked kept
  * even when its key went away (named so). */
-export function providerOptions<P extends string>(offered: readonly P[], all: readonly P[], picked: Pick<P>, inherit: string | null): Array<PillOption<Pick<P>>> {
-  const options: Array<PillOption<Pick<P>>> = [];
-  if (inherit !== null) options.push({ value: "inherit", label: inherit });
-  else options.push({ value: "auto", label: t("voiceProviders.auto") });
-  for (const provider of all) {
-    if (offered.includes(provider)) options.push({ value: provider, label: label(provider) });
-    else if (picked === provider) options.push({ value: provider, label: t("voiceProviders.noKey", { provider: label(provider) }) });
+export function providerOptions<P extends VoiceTtsProvider>(offered: readonly P[], picked: Pick<P>, inherit: string | null, providers?: VoiceModeStatus["providers"]): Array<PillOption<Pick<P>>> {
+  const options: Array<PillOption<Pick<P>>> = [inherit !== null
+    ? { value: "inherit", label: inherit } : { value: "auto", label: t("voiceProviders.auto") }];
+  for (const provider of offered) options.push({ value: provider, label: label(provider, providers) });
+  if (picked !== "inherit" && picked !== "auto" && !offered.includes(picked)) {
+    const name = label(picked, providers);
+    options.push({ value: picked, label: isCatalogVoiceProvider(picked)
+      ? `${name} (${t("orgComputer.state.unavailable")})` : t("voiceProviders.noKey", { provider: name }) });
   }
   return options;
 }
@@ -84,15 +86,16 @@ export function useVoicePicker(botId?: string) {
   const offeredTts = status?.providers?.tts ?? [];
   const offeredStt = status?.providers?.stt ?? [];
   // the provider whose voice is picked: the one chosen, else the one the server starts with
-  const speaking: VoiceTtsProvider | undefined = view.tts !== "auto" ? view.tts : currentResolution ? status?.tts ?? offeredTts[0] : undefined;
+  const speaking: VoiceTtsProvider | undefined = view.tts !== "auto" ? view.tts : currentResolution ? status?.tts ?? offeredTts.find((id) => !isCatalogVoiceProvider(id)) : undefined;
 
   useEffect(() => {
     if (!speaking || !offeredTts.includes(speaking)) { setVoices(null); return; }
     const controller = new AbortController();
     const cacheKey = `${speaking}:${botId ?? ""}`;
-    setVoices(voiceListCache.get(cacheKey) ?? null);
+    setVoices(isCatalogVoiceProvider(speaking) ? null : voiceListCache.get(cacheKey) ?? null);
     fetchProviderVoices(speaking, botId, controller.signal).then((next) => {
-      voiceListCache.set(cacheKey, next);
+      if (controller.signal.aborted) return;
+      if (!isCatalogVoiceProvider(speaking)) voiceListCache.set(cacheKey, next);
       setVoices(next);
     }, () => { if (!controller.signal.aborted) setVoices([]); });
     return () => controller.abort();
@@ -125,7 +128,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
   const own = botId ? settings.bots?.[botId] : undefined;
   const personTts = settings.tts ?? "auto";
   const personStt = settings.stt ?? "auto";
-  const inheritLabel = (picked: string) => t("voiceProviders.inherit", { provider: picked === "auto" ? t("voiceProviders.auto") : label(picked) });
+  const inheritLabel = (picked: VoiceTtsChoice) => t("voiceProviders.inherit", { provider: picked === "auto" ? t("voiceProviders.auto") : label(picked, status?.providers) });
   const ttsValue: Pick<VoiceTtsProvider> = botId ? (own?.tts ?? "inherit") : personTts;
   const sttValue: Pick<VoiceSttProvider> = botId ? (own?.stt ?? "inherit") : personStt;
 
@@ -159,11 +162,11 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
   // #2080 (L1): Auto says what it picked, in grey ("Auto picks xAI").
   const autoTts = ttsValue === "auto" || (ttsValue === "inherit" && personTts === "auto");
   const autoStt = sttValue === "auto" || (sttValue === "inherit" && personStt === "auto");
-  const effective = (on: boolean, provider: string | undefined) => on && currentResolution && provider
-    ? <span data-voice-effective={provider}>{t("voice.auto.effective", { provider: label(provider) })}</span>
+  const effective = (on: boolean, provider: VoiceTtsProvider | undefined) => on && currentResolution && provider
+    ? <span data-voice-effective={provider}>{t("voice.auto.effective", { provider: label(provider, status?.providers) })}</span>
     : undefined;
 
-  const none = status !== null && !offeredTts.length && !offeredStt.length;
+  const none = status !== null && !offeredTts.length && !offeredStt.length && view.tts === "auto" && view.stt === "auto";
   const body = (
     <>
       {failed && (!status || !currentResolution) && <DescribedRow label={t("voiceProviders.tts")} description={failed} />}
@@ -174,7 +177,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             <PillSelect<Pick<VoiceTtsProvider>>
               value={ttsValue}
               ariaLabel={t("voiceProviders.tts")}
-              options={providerOptions(offeredTts, VOICE_TTS_PROVIDERS, ttsValue, botId ? inheritLabel(personTts) : null)}
+              options={providerOptions(offeredTts, ttsValue, botId ? inheritLabel(personTts) : null, status.providers)}
               onChange={chooseTts}
             />
           </DescribedRow>
@@ -182,7 +185,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             <span data-voice-provider-voice={speaking ?? ""} className="inline-flex min-w-0">
               <PillSelect
                 value={selectedVoice}
-                ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? label(speaking) : "" })}
+                ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? label(speaking, status.providers) : "" })}
                 disabled={!speaking}
                 options={voiceOptions}
                 onChange={(voice) => { setNote(null); writeVoiceForBot(botId, voice, undefined, speaking); }}
@@ -203,7 +206,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             <PillSelect<Pick<VoiceSttProvider>>
               value={sttValue}
               ariaLabel={t("voiceProviders.stt")}
-              options={providerOptions(offeredStt, VOICE_STT_PROVIDERS, sttValue, botId ? inheritLabel(personStt) : null)}
+              options={providerOptions(offeredStt, sttValue, botId ? inheritLabel(personStt) : null, status.providers)}
               onChange={chooseStt}
             />
           </DescribedRow>

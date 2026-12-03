@@ -206,3 +206,23 @@ describe("group chat bubbles", () => {
     expect(markup).not.toContain(">pong<");
   });
 });
+
+it("removes a room's access row after its requester gets an answer on the same engine", () => {
+  const ask = person("ask", { id: Owner, name: "Ada" }, "Summarize the notes.", t0);
+  const access: Message = {
+    ...bot("access", "maya", "", t0 + min),
+    kind: "access",
+    requestMessageId: ask.id,
+    access: { reason: "no_access", engine: "Claude", instanceId: "claude", botId: "maya", ownerPrincipalId: Owner, speakerPrincipalId: Owner, payerPrincipalId: Owner },
+  };
+  const answer: Message = {
+    ...bot("answer", "maya", "Here is the summary.", t0 + 2 * min),
+    requestMessageId: ask.id,
+    turnRun: { instanceId: "claude", model: "default" },
+  };
+  expect(render([ask, access], memberConfig)).toContain('data-access-notice="open"');
+  const settled = render([ask, access, answer], memberConfig);
+  expect(settled).not.toContain('data-mid="access"');
+  expect(settled).not.toContain("data-access-card");
+  expect(settled).toContain(answer.text);
+});

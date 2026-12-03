@@ -28,7 +28,6 @@
   "access.serverOutOfCredit.meanwhile": "Le compte {engine} du serveur n'a plus de crédit : {backup} répond à sa place en attendant. Ajoute du crédit chez le fournisseur pour l'organisation afin de revenir à {engine}.",
   "access.notice.failedMessage": "À propos de ton message de {time}",
   "access.notice.failedMessages": "À propos de tes {count} messages depuis {time}",
-  "access.notice.resolved": "Réglé : l'accès {engine} est revenu.",
   "achievements.card.view": "Voir les succès",
   "achievements.categories": "Catégories",
   "achievements.category.all": "Tous",

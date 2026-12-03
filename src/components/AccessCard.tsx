@@ -18,12 +18,10 @@
 // for that bot). When the owner pays, a turn on the owner's computer's
 // model that is offline says so by name; a refusal of the owner's own
 // access tells the person who wrote that the owner pays.
-import { CheckCircle2, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 
 import { activeLocale, t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
-import { accessNoticePlace } from "@/lib/access-notice";
-import { useMyEngines } from "@/lib/perspicax-org";
+import type { AccessNoticePlace } from "@/lib/access-notice";
 import { formatTime, type Message } from "@/state/store";
 import { SettingsText } from "./SettingsLink";
 import type { WireAccessCard } from "../../shared/wire";
@@ -146,18 +144,17 @@ export function accessCardLines(access: WireAccessCard, viewer: AccessViewer): A
 }
 
 /** The card's words, hint, actions and detail: one body for the passing
- * banner (AccessCard) and the conversation's row (AccessNoticeRow). A
- * resolved card keeps its words and detail, without its actions. */
-function AccessCardBody({ access, lines, onSignIn, resolved }: { access: WireAccessCard; lines: AccessCardLines; onSignIn?: () => void; resolved?: boolean }) {
+ * banner (AccessCard) and the conversation's row (AccessNoticeRow). */
+function AccessCardBody({ access, lines, onSignIn }: { access: WireAccessCard; lines: AccessCardLines; onSignIn?: () => void }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="break-words">{lines.text}</span>
-      {!resolved && lines.hint && (
+      {lines.hint && (
         lines.hint.includes("{settings}")
           ? <SettingsText text={lines.hint} links={{ settings: { section: "providers" } }} className="break-words text-[12px] text-ink-secondary" />
           : <span className="break-words text-[12px] text-ink-secondary">{lines.hint}</span>
       )}
-      {!resolved && ((lines.signIn && onSignIn) || lines.link || lines.chooseModel) ? (
+      {(lines.signIn && onSignIn) || lines.link || lines.chooseModel ? (
         <div className="flex flex-wrap items-center gap-2">
           {lines.chooseModel && (
             <button type="button" className="ui-button min-h-[44px] w-fit md:min-h-0" onClick={() => openModelWindow(access.botId)} data-access-choose-model>
@@ -194,31 +191,25 @@ export function AccessCard({ access, viewer, onSignIn }: { access: WireAccessCar
   );
 }
 
-/** #3656: the card as a row of the conversation (a 1:1 chat and a room
- * alike): drawn as the bot's message, under it the person's message that got
- * no answer with its time, and marked resolved once the access works again
- * (src/lib/access-notice.ts). Never a status docked to the composer. */
-export function AccessNoticeRow({ message, transcript, viewer, onSignIn, room }: { message: Message; transcript: readonly Message[]; viewer: AccessViewer; onSignIn?: () => void; room?: boolean }) {
-  const engines = useMyEngines();
+/** An open access card in the transcript, with the time of the failed request. */
+export function AccessNoticeRow({ message, place, viewer, onSignIn }: { message: Message; place: AccessNoticePlace; viewer: AccessViewer; onSignIn?: () => void }) {
+  if (place.resolved) return null;
   const access = message.access;
   const lines = access ? accessCardLines(access, viewer) : null;
   if (!access || !lines) return null;
   if (lines.plain) {
     return <p role="status" data-access-card={access.reason} className="break-words text-[12px] text-ink-secondary">{lines.text}</p>;
   }
-  const { failed: place, laterAsks, mine, resolved } = accessNoticePlace(message, transcript, engines, viewer.principalId, room);
-  // someone else's message is never "your": the card then shows its own time
-  const failed = mine ? place : undefined;
+  // Use the card's own time when the failed request belongs to someone else.
+  const failed = place.mine ? place.failed : undefined;
+  const { laterAsks } = place;
   return (
-    <div className="flex justify-start" data-access-notice={resolved ? "resolved" : "open"}>
+    <div className="flex justify-start" data-access-notice="open">
       <div className="flex w-fit max-w-[min(42rem,78%)] flex-col items-start">
-        <div role="status" data-access-card={access.reason} className={cn("flex items-start gap-2 rounded-[18px] bg-bubble-bot px-3 py-[7px] text-[13px] leading-5", resolved ? "text-ink-secondary" : "text-ink")}>
-          {resolved
-            ? <CheckCircle2 size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-success" />
-            : <KeyRound size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-warning" />}
+        <div role="status" data-access-card={access.reason} className="flex items-start gap-2 rounded-[18px] bg-bubble-bot px-3 py-[7px] text-[13px] leading-5 text-ink">
+          <KeyRound size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-warning" />
           <div className="flex min-w-0 flex-col gap-1">
-            {resolved && <span className="break-words font-medium text-ink">{t("access.notice.resolved", { engine: access.engine })}</span>}
-            <AccessCardBody access={access} lines={lines} onSignIn={onSignIn} resolved={resolved} />
+            <AccessCardBody access={access} lines={lines} onSignIn={onSignIn} />
           </div>
         </div>
         <span className="mt-1 px-1 text-[11px] text-ink-tertiary" title={new Date((failed ?? message).at).toLocaleString(activeLocale())}>

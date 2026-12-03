@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { PerspicaxMcp, boardListRead, type PerspicaxRoleEvent } from "./perspicax-mcp.ts";
+import { boardListRead } from "./mcp-role-policy.ts";
+import { PerspicaxMcp, type PerspicaxRoleEvent } from "./perspicax-mcp.ts";
 
 // Fake Perspicax for the visible-roles relay: no sockets, credentials or live
 // data. "service-desk" is refused (403) on time entries, read and write;

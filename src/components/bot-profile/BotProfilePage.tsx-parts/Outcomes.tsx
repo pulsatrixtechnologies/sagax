@@ -27,7 +27,7 @@ import { RoutinesAskHint } from "../../bot-settings/RoutinesSection";
 import { PanelRow, PanelRows, onOff } from "../../routines/PanelRows";
 import { PILL as ACTION_PILL, PLAIN_FIELD } from "../../SettingsPrimitives";
 import { runActivityStatus } from "../../routines/RoutineRunDetail";
-import { ProfileCard } from "./cards";
+import { ProfileCard } from "../../profile-card";
 
 /** Outcomes, then runs, shown before the fold (the reference: five). */
 export const OUTCOMES_SHOWN = 5;

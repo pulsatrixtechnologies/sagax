@@ -12,10 +12,9 @@ import { FileText, KeyRound, Monitor, ShieldOff, Square } from "lucide-react";
 
 import { formatEndLabel, type RemoteSessionView } from "../../../shared/remote-session";
 import type { RemoteSessionAdminRow } from "../../../shared/remote-session-admin";
-import { PageMenuItem } from "@/components/content-page";
+import { PageMenuItem, RowMenu } from "@/components/content-page";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { RowMenu } from "./ComputerTableRow";
 import { durationLabel, startedLabel } from "./remote-session-format";
 import { remoteControllable } from "./RemoteScreenCard";
 

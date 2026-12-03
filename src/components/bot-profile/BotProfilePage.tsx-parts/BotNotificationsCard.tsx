@@ -11,7 +11,7 @@ import { NotifyMeRow } from "../../bot-settings/VoiceSection";
 import { BackgroundBriefCard } from "../../bot-settings/BackgroundBriefCard";
 import { BotReviewRows } from "../../bot-settings/BotBriefReviewsRows";
 import type { useBotSettingsDerived } from "../../bot-settings/useBotSettingsDerived";
-import { ProfileCard } from "./cards";
+import { ProfileCard } from "../../profile-card";
 
 export function BotNotificationsCard({ bot, derived, notifyShown }: {
   bot: Bot;

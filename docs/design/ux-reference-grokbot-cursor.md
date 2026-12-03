@@ -3925,3 +3925,52 @@ panel beside the real chat header, light and dark, fr and en). Tests:
 `src/components/BrowserPanel.compact.test.ts`,
 `src/components/ScreenPanel.dom.test.ts`,
 `src/components/artifacts/ArtifactSidePanel.dom.test.ts`.
+
+### 8.15 My profile: the shared page blocks (owner's mock-up version 12, D-20261202-016, #6131)
+
+Every view of My profile draws from the same blocks, so the views stay sisters
+and the native apps can match them pixel for pixel (D-20261129-061). The sizes
+are the approved mock-up's; the colours are the skin's tokens. The look is
+provided by `ProfileFrame` (`PageLookProvider` "profile"); a Tools page drawn
+outside it keeps today's look until the switch turns on.
+
+- Frame (`src/components/my-profile/ProfileFrame.tsx`): a main-column page like
+  the bot page, one scroller, a centred 920px column with 32px gutters (16px
+  on a phone). Its top bar is the chat's (`ChatHeaderBar`): a round back at
+  the left (`CIRCLE_BUTTON`, 36px), the person's pill in the middle (the chat
+  pill, `CHAT_PILL_CLASS`, 40px, a 24px face), the round close at the right
+  (`WindowCloseButton`). The pill shows the photo and the name only, never the
+  view's title (M-20261201-011, M-20261201-012), and opens the profile. Back
+  goes up one view, close back to the chat; Escape and Cmd+[ follow
+  `pageKeyAction`, an open "⋯" closing first. The profile itself draws its
+  banner (`ProfileBanner`, shared with the bot page) in place of the bar.
+- Title row (`PageHeader` in the frame): the title at 24px medium (22px under
+  560px of column), a 14px grey subtitle, ONE primary action on the right,
+  filled (`PAGE_PRIMARY_BUTTON`: the app's `ui-button-primary`, 34px, 14px
+  medium; `PAGE_PRIMARY_SMALL_BUTTON`, 28px, in an empty state), M-20261201-013.
+  No icon and no count; 24px under the bar.
+- Toolbar, 18px under the title row, 12px above the content, 8px gaps: the
+  segment (`PageSegment`) on a soft track (6% of the ink, 3px around), 14px
+  words 14px inside, the chosen one on the page's ground with a hairline
+  ring, its count and red badge kept; the search (`PageSearch`), 36px, at most
+  260px, the whole row under 560px; the round "⋯" (`PageMenu`) at the right
+  end. Its fields are `PageMenuField` (`PAGE_FIELD_LABEL`, `PAGE_SELECT`),
+  its rows `PageMenuItem`, `PageMenuSeparator` and `PageMenuSwitch`. Every
+  menu of a title row or toolbar is `PAGE_MENU_IN_PAGE`, never wider than the
+  column, so it stays inside the page at 390px.
+- A row's "⋯" (`RowMenu`): the round control; its menu is anchored
+  (`AnchoredMenu`), drawn over the page, 8px inside the window.
+- Section and card (`src/components/profile-card.tsx`): a 15px grey label 4px
+  in, its "N · Open ›" pill on the right (`ProfileCardLink`), 8px over a card
+  with a hairline and a hairline between rows; a row is a 32px icon tile, the
+  name in medium, its state in grey, the row's figures (`meta`) then its "⋯";
+  under 560px the figures move under the name. A row with `onOpen` opens what
+  it shows. `PageSection` draws the same label; sections sit 24px apart.
+- Empty state (`PageEmpty`): the dashed card, 18px corners, 22px inside, the
+  words (`title` in the ink) and the action on one line.
+
+Captures: `node scripts/capture/my-profile.mjs --out DIR` (the gallery
+`src/gallery/my-profile-blocks.html` at 1280, 700 and 390 px, dark and light,
+fr and en, with a check that no menu leaves the page). Tests:
+`src/components/content-page.test.ts`, `src/lib/topbar-parity.test.ts`,
+`src/components/my-profile/ProfileFrame.dom.test.ts`.

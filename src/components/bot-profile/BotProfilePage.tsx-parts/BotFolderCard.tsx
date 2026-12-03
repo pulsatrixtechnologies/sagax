@@ -22,7 +22,8 @@ import type { WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection
 import { FolderMenu } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
 import { MemoryFolderOptions } from "../../bot-settings/MemoryFolderOptions";
 import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
-import { Note, ProfileCard } from "./cards";
+import { Note } from "./cards";
+import { ProfileCard } from "../../profile-card";
 import { ReviewCard, type ReviewEntry } from "./ReviewCard";
 import { InstructionsPage, instructionsPillForSection, type InstructionsPill } from "./InstructionsPage";
 

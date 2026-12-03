@@ -178,7 +178,7 @@ function writeOkStamp(sha, notes = []) {
 export function changedFiles(base, root = ROOT) {
   let since;
   try { since = git(["merge-base", "HEAD", base], root); } catch { return []; }
-  return [...new Set(lines(git(["diff", "--name-only", since, "HEAD"], root)))].sort();
+  return [...new Set(lines(git(["diff", "--name-only", "--no-renames", since, "HEAD"], root)))].sort();
 }
 
 const IMPORT_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
@@ -439,6 +439,10 @@ export function swiftTestInputs(root = ROOT) {
     const computed = literals.some((literal) => literal.cut && !literal.value.includes("/") && (literal.pathArgument || FILE_NAME.test(literal.tail)));
     const bare = literals.filter((literal) => !literal.cut && literal.value && !literal.value.includes("/") && !notRepoPath(literal.value));
     const inputs = new Set();
+    // Folders whose bare file names narrowed the inputs: a file that is
+    // deleted or renamed away from one of them no longer resolves on this
+    // tree, yet the suite still reads that folder.
+    const folders = new Set();
     const unresolved = new Set();
     for (const literal of literals) {
       const paths = literalPaths(literal, kind);
@@ -447,12 +451,13 @@ export function swiftTestInputs(root = ROOT) {
         const under = path.endsWith("/") && !literal.cut && !literal.value.includes("/") && !computed
           ? bare.filter((other) => kind(path + other.value) === "file").map((other) => path + other.value)
           : [];
+        if (under.length) folders.add(path);
         for (const input of under.length ? under : [path]) inputs.add(input);
       }
     }
     const suites = new Set();
     collectSuites(root, CORE_TESTS + name, suites);
-    out.push({ file: CORE_TESTS + name, suites: [...suites].sort(), inputs: [...inputs].sort(), unresolved: [...unresolved].sort() });
+    out.push({ file: CORE_TESTS + name, suites: [...suites].sort(), inputs: [...inputs].sort(), folders: [...folders].sort(), unresolved: [...unresolved].sort() });
   }
   return out.sort((a, b) => a.file.localeCompare(b.file));
 }
@@ -463,9 +468,14 @@ export function paritySuites(changed, root = ROOT) {
   const desktop = changed.filter((file) => !file.startsWith("ios/"));
   if (!desktop.length) return [];
   const out = new Set();
-  for (const { suites, inputs } of swiftTestInputs(root)) {
+  for (const { suites, inputs, folders } of swiftTestInputs(root)) {
     const reads = inputs.filter((input) => !input.startsWith("ios/"));
-    if (desktop.some((file) => reads.some((input) => (input.endsWith("/") ? file.startsWith(input) : file === input)))) {
+    const readFolders = folders.filter((folder) => !folder.startsWith("ios/"));
+    // A file gone from the tree (deleted, or the old name of a rename) is an
+    // input of the suite that reads its folder, even when it is not a bare
+    // name the suite still resolves.
+    const gone = (file) => !existsSync(join(root, file)) && readFolders.some((folder) => file.startsWith(folder));
+    if (desktop.some((file) => gone(file) || reads.some((input) => (input.endsWith("/") ? file.startsWith(input) : file === input)))) {
       for (const suite of suites) out.add(suite);
     }
   }

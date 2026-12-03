@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
-import { LimitFailoverStore, limitBackupAllowed, limitServingPool, MAX_RESENDS, pickLimitBackup, ROUTINE_RESUME_COOLDOWN_MS, type LimitCandidate } from "./limit-failover.ts";
+import { LimitFailoverStore, limitBackupAllowed, limitServingPool, MAX_RESENDS, modelsRefusedOnMessage, pickLimitBackup, ROUTINE_RESUME_COOLDOWN_MS, type LimitCandidate, type LimitFailover } from "./limit-failover.ts";
 
 const claude = { instanceId: "claude", driverKind: "claudeAgent" };
 const codex = { instanceId: "codex", driverKind: "codex" };
@@ -142,6 +142,59 @@ describe("pickLimitBackup", () => {
       candidates: [engine("claude", "claudeAgent", ["opus"], "opus"), engine("codex", "codex", ["gpt"], "gpt")],
       blocked: () => false, config: () => undefined, modelScope: { refusedModel: "opus" },
     })).toBeNull();
+  });
+
+  // #6015: two of the person's own accounts of one provider. A model this
+  // message already met is skipped there too, so no resend goes onto it again.
+  it("for modelScope skips a refused model on the person's other account as well", () => {
+    const own = (instanceId: string, models: string[], defaultModel: string): LimitCandidate =>
+      ({ ...engine(instanceId, "claudeAgent", models, defaultModel), via: "subscription" as const });
+    const orgCodex = { ...engine("codex", "codex", ["gpt"], "gpt"), via: "org-key" as const };
+    const candidates = [
+      own("claude", ["opus", "sonnet"], "opus"),
+      own("claude-work", ["opus", "sonnet", "haiku"], "opus"),
+      orgCodex,
+    ];
+    // Both models of the account that refused are out: the person's other
+    // Claude account takes its own un-refused model, never opus, its default.
+    expect(pickLimitBackup({
+      from: claude, preferred: [{ instanceId: "claude-work", model: "opus" }], candidates, blocked: () => false,
+      config: () => undefined, modelScope: { refusedModel: "sonnet", alsoSkip: ["opus"] },
+    })).toEqual({ instanceId: "claude-work", model: "haiku" });
+    // Nothing un-refused left on either own account: the credit line, never a
+    // third try on a model that already refused.
+    expect(pickLimitBackup({
+      from: claude, preferred: [],
+      candidates: [own("claude", ["opus", "sonnet"], "opus"), own("claude-work", ["opus", "sonnet"], "opus"), orgCodex],
+      blocked: () => false, config: () => undefined, modelScope: { refusedModel: "haiku", alsoSkip: ["opus", "sonnet"] },
+    })).toBeNull();
+    // The skip belongs to this refusal kind alone: an ordinary limit still
+    // takes that account's default model.
+    expect(pickLimitBackup({
+      from: claude, preferred: [], candidates, blocked: () => false, config: () => undefined,
+    })).toEqual({ instanceId: "claude-work", model: "opus" });
+  });
+});
+
+// #6015: the list the move carries, read from the thread's failover row.
+describe("modelsRefusedOnMessage", () => {
+  const moved = (model: string): LimitFailover => ({
+    botId: "bot", threadId: "thread", at: 0, resetsAt: 0,
+    from: { instanceId: "claude", model: "opus" }, to: { instanceId: "claude-work", model },
+  });
+  const running = (model: string) => ({ instanceId: "claude-work", model });
+
+  it("names the model the message moved off, never the one it runs on", () => {
+    expect(modelsRefusedOnMessage(moved("sonnet"), running("sonnet"))).toEqual(["opus"]);
+  });
+
+  it("keeps every model refused along the way, on either account, once each", () => {
+    expect(modelsRefusedOnMessage({ ...moved("haiku"), skippedModels: ["sonnet", "opus"] }, running("haiku")))
+      .toEqual(["sonnet", "opus"]);
+  });
+
+  it("has nothing before the first move", () => {
+    expect(modelsRefusedOnMessage(null, running("opus"))).toEqual([]);
   });
 });
 

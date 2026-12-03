@@ -1547,6 +1547,17 @@ the rule: no card, the turn continues at once.
   same-provider pool (more headroom first), then the bot's own backups, then
   the default model of new bots, then the catalog. Engines blocked for this
   payer are skipped: no ping-pong, at most 3 takeovers per message.
+- A refusal bound to one model and to extra-usage credits (Claude's
+  `limitScope` "model") moves quietly: another model of the same account in
+  catalog order, else the person's own accounts of that provider, never the
+  organization's means, no card and no notification (`pickLimitBackup` with
+  `modelScope`). Every model this message already met is skipped on every
+  account it moves to (`LimitFailover.skippedModels`, 2026-12-03, #6015): a
+  model refused once is never tried again on the next account, so each model
+  is tried once and the credit line comes when they are all used up. Nothing
+  says which models a plan includes: the person's plan report names the
+  windows it tracks per model (`PlanModelUsage`), never a list of the plan's
+  models nor an order of them, so the catalog order stands.
 - Only the thread moves (`switchTaskModel`, `rewound`), never the bot. The
   failover is kept in `DATA_DIR/limit-failovers.json`; the first turn after
   the reset plus `AFTER_RESET_MS` goes back to the engine the thread started

@@ -14,8 +14,12 @@ import { parseClaudeUsage, spentPlanUntil } from "./plan-usage.ts";
 const A: ModelSelection = { instanceId: "claude", model: "opus" };
 const B: ModelSelection = { instanceId: "codex", model: "gpt" };
 const C: ModelSelection = { instanceId: "grok", model: "grok-4.5" };
-const DRIVERS: Record<string, string> = { claude: "claudeAgent", codex: "codex", grok: "grokAgent", "grok-work": "grokAgent", forbidden: "geminiAgent" };
-const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok", "grok-work": "Grok (work)", forbidden: "Gemini" };
+const DRIVERS: Record<string, string> = {
+  claude: "claudeAgent", "claude-2": "claudeAgent", codex: "codex", grok: "grokAgent", "grok-work": "grokAgent", forbidden: "geminiAgent",
+};
+const NAMES: Record<string, string> = {
+  claude: "Claude", "claude-2": "Claude (work)", codex: "Codex", grok: "Grok", "grok-work": "Grok (work)", forbidden: "Gemini",
+};
 const LIMIT = "You've hit your usage limit. Try again in 2 hours.";
 
 /** A small world: one bot, one thread, the engines this speaker may use. */
@@ -1677,6 +1681,49 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
     expect(w.state.lines.at(-1)).toEqual({
       threadId: "thread", replaced: "turn-3",
       line: { kind: "exhausted", tried: ["Claude"], cause: "credits" },
+    });
+  });
+
+  // #6015: two Claude accounts of the same person. The models this message
+  // already met stay skipped on the second account, so no resend goes onto one
+  // of them again and an untried model always gets its turn.
+  it("with two of the person's Claude accounts, never tries a refused model on the second", async () => {
+    const sonnet: ModelSelection = { instanceId: "claude", model: "sonnet" };
+    const workHaiku: ModelSelection = { instanceId: "claude-2", model: "haiku" };
+    const w = world({
+      allowed: ["claude", "claude-2", "codex"],
+      models: { claude: ["opus", "sonnet"], "claude-2": ["opus", "sonnet", "haiku"], codex: ["gpt"] },
+      via: { claude: "subscription", "claude-2": "subscription", codex: "org-key" },
+      preferred: [{ instanceId: "codex", model: "gpt" }],
+    });
+    // opus refused on the first account: its own sonnet answers first.
+    w.dispatch(A);
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: sonnet }]);
+    // sonnet refused there too: nothing is left on that account, and the
+    // person's second Claude account answers on haiku, never on opus.
+    w.dispatch(sonnet);
+    w.state.request = { messageId: "m1", turnId: "turn-2", origin: { kind: "user" } };
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.switches).toEqual([sonnet, workHaiku]);
+    // haiku refused as well: every model of both own accounts was tried once,
+    // so the one credit line says so, with no third try on a refused model.
+    w.dispatch(workHaiku);
+    w.state.request = { messageId: "m1", turnId: "turn-3", origin: { kind: "user" } };
+    w.host.noteError("thread", EXTRA_USAGE, undefined, "model");
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-3", cause: undefined, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+    expect(w.state.switches).toEqual([sonnet, workHaiku]);
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: sonnet }, { messageId: "m1", on: workHaiku }]);
+    expect(w.state.creditFallbacks).toEqual([]);
+    expect(w.state.selection).toEqual(workHaiku);
+    expect(w.state.lines.at(-1)).toEqual({
+      threadId: "thread", replaced: "turn-3",
+      line: { kind: "exhausted", tried: ["Claude (work)"], cause: "credits" },
     });
   });
 

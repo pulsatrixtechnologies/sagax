@@ -5,7 +5,7 @@
 // routine runs), now go a slice at a time; a stop in the middle is finished
 // at the next start.
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -211,6 +211,113 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(0);
     expect(mdb.readThreadReads(bot.threadId)).toEqual({});
     expect(mdb.countThreadMessagesUpTo(other.threadId, size)).toBe(1);
+  });
+
+  it("removes a rollback bot synchronously and yields between ranges of its transcript", async () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Rollback" }, { seedMessages: false });
+    const size = 5_000;
+    mdb.importThread(bot.threadId, Array.from({ length: size }, (_, n) => ({
+      id: `row-${n}`, kind: "text", role: "user", text: "line", at: n + 1,
+    })) as never, null);
+    const events: StoreChange[] = [];
+    const done = new Promise<void>((resolve) => store.onChange((change) => {
+      events.push(change);
+      if (change.type === "bot.erased") resolve();
+    }));
+    const counts: number[] = [];
+    const range = mdb.deleteThreadMessageRange;
+    const sliced = vi.spyOn(mdb, "deleteThreadMessageRange").mockImplementation((id, limit) => {
+      counts.push(mdb.countThreadMessagesUpTo(id, size));
+      range(id, limit);
+    });
+    try {
+      expect(store.deleteBot(bot.id)).toBe(true);
+      expect(store.bot(bot.id)).toBeNull();
+      expect(events).toEqual([{ type: "bot.deleted", botId: bot.id }]);
+      expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(size);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(2_952);
+      await done;
+      expect(counts).toEqual([5_000, 2_952]);
+      expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(0);
+    } finally {
+      sliced.mockRestore();
+    }
+  });
+
+  it("resumes a disk mark without announcing removal and forwards the recorded audience", async () => {
+    const audience = { principals: ["ada"], visibility: "everyone" } as const;
+    notePendingBotDeletion("gone", ["history"], undefined, { ...audience, principals: [...audience.principals] });
+    const restarted = new Store(selection);
+    const events: StoreChange[] = [];
+    restarted.onChange((change) => events.push(change));
+    expect(await restarted.resumeBotDeletions()).toBe(1);
+    expect(events.filter(({ type }) => type.startsWith("bot."))).toEqual([{ type: "bot.erased", botId: "gone", audience }]);
+  });
+
+  it("sweeps old unmarked orphans in ranges and keeps recent or referenced transcripts", async () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Keeper" }, { seedMessages: false });
+    const room = store.createGroup("Room", [bot.id]);
+    const another = store.createTask(bot.id, "Other", false)!;
+    const now = Date.UTC(2026, 11, 3);
+    const retention = 30 * 24 * 60 * 60_000;
+    const old = now - retention;
+    const seed = (id: string, at: number, size = 1) => {
+      mdb.importThread(id, Array.from({ length: size }, (_, n) => ({
+        id: `row-${n}`, kind: "text", role: "user", text: "line", at,
+      })) as never, null);
+    };
+    const roomTask = store.createGroupTask(room.id, "Other room topic", false)!;
+    const held = [bot.threadId, another.threadId, room.threadId, roomTask.threadId, "marked"];
+    for (const id of held) seed(id, old - 1);
+    notePendingBotDeletion("pending-bot", ["marked"]);
+    seed("orphan", old, 5_000);
+    seed("recent", old + 1);
+    const legacy = join(DATA_DIR, "messages-legacy.json");
+    writeFileSync(legacy, "[]");
+    utimesSync(legacy, (old - 1000) / 1000, (old - 1000) / 1000);
+    const report = vi.spyOn(console, "log").mockImplementation(() => {});
+    const range = vi.spyOn(mdb, "deleteThreadMessageRange");
+    try {
+      await store.sweepOrphanTranscripts(now - 1);
+      expect(mdb.countThreadMessagesUpTo("orphan", 5_000)).toBe(5_000);
+      expect(range).not.toHaveBeenCalled();
+      expect(existsSync(legacy)).toBe(false);
+      await store.sweepOrphanTranscripts(now);
+      expect(range.mock.calls).toEqual([["orphan", 2048], ["orphan", 2048]]);
+      expect(mdb.countThreadMessagesUpTo("orphan", 1)).toBe(0);
+      for (const id of [...held, "recent"]) expect(mdb.countThreadMessagesUpTo(id, 1), id).toBe(1);
+      await store.sweepOrphanTranscripts(now);
+      expect(report.mock.calls.flat().filter((line) => String(line).includes("erased orphan transcript"))).toEqual([
+        "[bots] erased orphan transcript legacy after 30 days",
+        "[bots] erased orphan transcript orphan after 30 days",
+      ]);
+    } finally {
+      range.mockRestore();
+      report.mockRestore();
+    }
+  });
+
+  it("leaves the remaining ranges alone if a deletion mark appears during the sweep", async () => {
+    const store = new Store(selection);
+    const id = "orphan";
+    mdb.importThread(id, Array.from({ length: 5_000 }, (_, n) => ({
+      id: `row-${n}`, kind: "text", role: "user", text: "line", at: 1,
+    })) as never, null);
+    const range = mdb.deleteThreadMessageRange;
+    const sliced = vi.spyOn(mdb, "deleteThreadMessageRange").mockImplementation((threadId, limit) => {
+      range(threadId, limit);
+      notePendingBotDeletion("pending-bot", [threadId]);
+    });
+    try {
+      await store.sweepOrphanTranscripts(Date.UTC(2026, 11, 3));
+      expect(sliced).toHaveBeenCalledTimes(1);
+      expect(mdb.countThreadMessagesUpTo(id, 5_000)).toBe(2_952);
+    } finally {
+      sliced.mockRestore();
+    }
   });
 
   it("does not fall to one conversation a slice when every slice has a fixed cost (50,000 send receipts)", async () => {

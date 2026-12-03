@@ -43,8 +43,7 @@ export function MemoryProfileHeader({ memory, search, filters, badge, onClearFil
   const folderTarget = [defaultTarget().target, ...targets].find((target) => target?.freeFolder);
   const menu = (
     <PageMenu name="memory" menuRef={menuRef} label={t("memoryManager.more")} badge={badge || undefined}>
-      {/* the filters scroll; the page's actions stay in sight under them */}
-      {filters && <div className="flex max-h-[min(40vh,360px)] min-w-0 flex-col gap-0.5 overflow-y-auto" data-memory-menu-filters="">{filters}</div>}
+      {filters}
       {onClearFilters && <PageMenuItem icon={FilterX} onClick={onClearFilters} data-memory-filter-clear="">{t("memoryManager.filter.clear")}</PageMenuItem>}
       {filters && <PageMenuSeparator />}
       <PageMenuItem icon={CircleCheck} onClick={() => { close(); goPlace({ kind: "review" }, true); }} trailing={counts.review > 0 ? <span className={PAGE_MENU_COUNT}>{counts.review}</span> : undefined} data-memory-menu-proposals="">

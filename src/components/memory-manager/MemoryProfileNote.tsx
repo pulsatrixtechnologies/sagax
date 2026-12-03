@@ -6,7 +6,7 @@
 // card beside the Properties, the Links and the Backlinks (under the text below 700px of column). Edit keeps the
 // page: the title, the tags and the Markdown editor in the text's place, with Save as the primary and Cancel.
 // Everything the side preview offered is here.
-import { useRef, type KeyboardEvent } from "react";
+import { useImperativeHandle, useRef, type KeyboardEvent, type Ref } from "react";
 import { Check, FileText, FolderInput, Network, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -15,7 +15,7 @@ import type { MemoryNoteDetail } from "@/lib/memory-manager";
 import { canDecideRow, type PageLink, type PageRow } from "@/lib/memory-page";
 import { PAGE_PRIMARY_BUTTON, PageBody, PageHeader, PageMenu, PageMenuItem, PageMenuSeparator, PageSection, useDismissMenus } from "../content-page";
 import { MarkdownEditor } from "../markdown/MarkdownEditor";
-import { PROFILE_CARD_SURFACE } from "../profile-card";
+import { PROFILE_CARD_ROWS } from "../profile-card";
 import { ReadBody } from "./MemoryNoteView";
 import { CollectionItems, MEMORY_QUIET_BUTTON } from "./MemoryProfileRow";
 import { teamPublishable } from "./memory-manager-helpers";
@@ -25,11 +25,12 @@ import type { MemoryManagerState } from "./useMemoryManagerState";
 
 const FIELD_LABEL = "mb-1.5 block text-[12px] font-medium text-ink-secondary";
 
-export function MemoryProfileNote({ memory, entry, detail, startEditing }: {
+export function MemoryProfileNote({ memory, entry, detail, startEditing, backFromEdit }: {
   memory: MemoryManagerState;
   entry: PageRow;
   detail: MemoryNoteDetail;
   startEditing?: boolean;
+  backFromEdit: Ref<() => boolean>;
 }) {
   const {
     noteTier: tier, noteLinks, factsByBot, pins, busy, collections, pxTiers, tierByKey, rowByKey, error, notice, setNotice,
@@ -47,14 +48,19 @@ export function MemoryProfileNote({ memory, entry, detail, startEditing }: {
   const editable = isPx && entry.row.scope && !entry.row.reviewId ? collections.filter((item) => item.may_edit) : [];
   const linkColor = (key: string) => tierByKey.get(rowByKey.get(key)?.tier ?? "")?.color;
   const links = (list: PageLink[], data: `data-${string}`) => (
-    <div className={cn(PROFILE_CARD_SURFACE, "px-4 py-3")}><NoteLinkList links={list} data={data} onOpenLink={(key) => openKey(key)} linkColor={linkColor} /></div>
+    <div className={cn(PROFILE_CARD_ROWS, "px-4 py-3")}><NoteLinkList links={list} data={data} onOpenLink={(key) => openKey(key)} linkColor={linkColor} /></div>
   );
-  // Escape in a field of the editor stays in the editor (as today); elsewhere it leaves Edit before the frame goes back
+  useImperativeHandle(backFromEdit, () => () => {
+    if (!editing) return false;
+    cancel();
+    return true;
+  }, [editing, cancel]);
+
+  // Let the frame handle back unless Escape belongs to an editor field.
   const onEditorKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    event.preventDefault();
     const target = event.target as HTMLElement;
-    if (!target.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) cancel();
+    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) event.preventDefault();
   };
 
   const primary = editing ? (
@@ -113,7 +119,7 @@ export function MemoryProfileNote({ memory, entry, detail, startEditing }: {
       />
       <PageBody>
         <div className="grid min-w-0 items-start gap-3.5 @min-[700px]/profile:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" data-memory-note-columns="">
-          <div className={cn(PROFILE_CARD_SURFACE, "min-w-0 px-[18px] py-4")} data-memory-note-body="">
+          <div className={cn(PROFILE_CARD_ROWS, "min-w-0 px-[18px] py-4")} data-memory-note-body="">
             {editing ? (
               <div className="flex min-w-0 flex-col gap-3">
                 <label className="block">
@@ -133,7 +139,7 @@ export function MemoryProfileNote({ memory, entry, detail, startEditing }: {
               : <ReadBody body={detail.body} bodyKind={detail.bodyKind} />}
           </div>
           <div className="flex min-w-0 flex-col gap-3" data-memory-note-side="">
-            <dl className={cn(PROFILE_CARD_SURFACE, "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 px-4 py-3.5 text-[13.5px] leading-5 [&>*+*]:border-t-0")} aria-label={t("memoryManager.note.properties")} data-memory-note-props="">
+            <dl className={cn(PROFILE_CARD_ROWS, "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 px-4 py-3.5 text-[13.5px] leading-5 [&>*+*]:border-t-0")} aria-label={t("memoryManager.note.properties")} data-memory-note-props="">
               {props.map(([label, value]) => (
                 <div key={label} className="contents">
                   <dt className="text-ink-secondary">{label}</dt>

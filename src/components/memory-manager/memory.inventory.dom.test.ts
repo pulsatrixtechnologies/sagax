@@ -112,11 +112,8 @@ vi.mock("@/state/store", async () => {
 });
 
 import { setLocale } from "@/lib/i18n";
-import { isProfileViewName } from "@/lib/profile-views";
 import { BotEditorStore, initialState, reducer, type AppState } from "@/state/store";
-import { currentProfileView } from "@/state/store/reduce-profile";
-import { ProfileFrame } from "../my-profile/ProfileFrame";
-import { MemoryProfilePage } from "./MemoryProfilePage";
+import { MyProfileHost } from "../my-profile/MyProfileHost";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -137,11 +134,11 @@ function Harness() {
   }));
   state = current;
   send = dispatch;
-  const view = currentProfileView(current) ?? "profile";
   const value = { state: current, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-  const page = isProfileViewName(view) && view.startsWith("memory") ? createElement(MemoryProfilePage) : createElement("div", { "data-elsewhere": view });
-  const frame = createElement(ProfileFrame, { view, label: "Memory", backToProfile: view !== "memory-note", onBack: () => dispatch({ type: "profileBack" }), onProfile: () => dispatch({ type: "showProfile" }), onClose: () => dispatch({ type: "showChat" }), children: page });
-  return createElement(BotEditorStore, { value: value as never, children: frame });
+  return createElement(BotEditorStore, {
+    value: value as never,
+    children: createElement(MyProfileHost, { organization: true, onRoutinesBack: () => {}, onOpenRoom: () => {} }),
+  });
 }
 
 describe("Memory in My profile: the inventory", () => {
@@ -158,9 +155,10 @@ describe("Memory in My profile: the inventory", () => {
     document.body.append(host);
     root = createRoot(host);
     await act(async () => { root.render(createElement(Harness)); });
-    await settle();
-    await wait();
-    await settle();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(host.querySelector('[data-memory-row-key="perspicax|me/n1"]')).not.toBeNull();
+    });
   });
 
   afterEach(() => {
@@ -199,6 +197,12 @@ describe("Memory in My profile: the inventory", () => {
     await settle();
   };
   const place = async (selector: string) => click(`[data-memory-notes] [data-memory-sources-menu] ${selector}`);
+  const backKey = async (target: Element, key = "Escape") => {
+    await act(async () => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, metaKey: key === "[", ctrlKey: key === "[" }));
+    });
+    await settle();
+  };
   const sent = (method: string, part: string) => calls.filter((call) => call.method === method && call.path.includes(part));
 
   it("draws the page in the profile's frame with the shared title row: the title, the count and one primary action", () => {
@@ -251,7 +255,7 @@ describe("Memory in My profile: the inventory", () => {
     await click(Array.from(host.querySelectorAll<HTMLButtonElement>("[data-memory-tags-view] button")).find((button) => button.textContent?.includes("work")));
     expect(state.profileView.view).toBe("memory");
     expect(notes().querySelector<HTMLInputElement>("[data-memory-search]")!.value).toBe("tag:work");
-    expect(titles().sort()).toEqual(["Brief● notes · Keep every claim with its source.", "Runbook● runbooks · Restore one VM each month."].map((title) => title.replace("● ", "")).sort());
+    expect(titles().sort()).toEqual(["BriefMy memory / notes · Keep every claim with its source.", "RunbookOps / runbooks · Restore one VM each month."]);
   });
 
   it("the sources rail's lists, tiers, bot folders, teams and organization, each with its count: the All notes chip", async () => {
@@ -326,6 +330,10 @@ describe("Memory in My profile: the inventory", () => {
     expect(Array.from(menu().querySelectorAll("[data-memory-filter-age] option")).length).toBe(4);
     expect(Array.from(menu().querySelectorAll("[data-memory-list-sort] option")).map((option) => option.textContent)).toEqual(["Changed", "Title", "Manual"]);
     expect(menu().querySelector("[data-memory-menu-proposals]")!.textContent).toBe("Proposals to review2");
+
+    for (const control of ["[data-memory-list-view]", "[data-memory-filter-age]", "[data-memory-list-sort]", "[data-memory-filter-authors] legend"]) {
+      expect(menu().contains(menu().querySelector(control)!.closest('[class*="overflow-y-auto"]'))).toBe(false);
+    }
 
     // a filter narrows the list, counts on the button, and Clear the filters shows only then
     expect(menu().querySelector("[data-memory-filter-clear]")).toBeNull();
@@ -428,6 +436,7 @@ describe("Memory in My profile: the inventory", () => {
   });
 
   it("a row's open, edit, pin, move, add to collection, show on the map, delete: the row's ⋯; Restore on an archived row", async () => {
+    expect(find(row("perspicax|me/n1"))!.textContent).toContain("My memory / notes");
     const more = async () => click(`${row("perspicax|me/n1")} [data-memory-row-more]`);
     const item = (name: string) => find(`[data-anchored-menu] [data-memory-row-menu="${name}"]`);
     await more();
@@ -471,9 +480,68 @@ describe("Memory in My profile: the inventory", () => {
     expect(sent("POST", "/api/me/memory/bulk").at(-1)!.body).toContain('"action":"restore"');
   });
 
+  it("Escape dismisses the row menu and keeps the Memory view", async () => {
+    const trigger = find(`${row("perspicax|me/n1")} [data-memory-row-more]`)!;
+    await click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await backKey(trigger);
+    expect(state.profileView.view).toBe("memory");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(find("[data-anchored-menu]")).toBeNull();
+  });
+
+  it("Escape closes the switcher and Cmd+[ leaves either form in Notes", async () => {
+    await click("[data-memory-switcher-open]");
+    await backKey(find("[data-memory-switcher-hit]")!);
+    expect(state.profileView.view).toBe("memory");
+    expect(find("[data-memory-switcher]")).toBeNull();
+
+    await click(notes().querySelector("[data-memory-new-note]"));
+    const field = find("[data-memory-create-form] input")!;
+    await backKey(field);
+    expect(find("[data-memory-create-form]")).not.toBeNull();
+    await backKey(find("[data-memory-create-form] button")!, "[");
+    expect(notes().hidden).toBe(false);
+
+    await click(`${row("perspicax|me/n1")} [data-memory-row-more]`);
+    await click('[data-anchored-menu] [data-memory-row-menu="move"]');
+    await backKey(find("[data-memory-move] button")!);
+    expect(notes().hidden).toBe(false);
+    expect(state.profileView.view).toBe("memory");
+  });
+
+  it("Cmd+[ cancels Edit before leaving the note", async () => {
+    await click(`${row("perspicax|me/n1")} [data-memory-row-open]`);
+    await click("[data-memory-note-edit]");
+    const title = find<HTMLInputElement>("[data-memory-rename]")!;
+    await type(title, "Draft title");
+    await backKey(title);
+    expect(find("[data-memory-rename]")).not.toBeNull();
+    await backKey(title, "[");
+    expect(state.profileView.view).toBe("memory-note");
+    expect(find("[data-memory-note] h1")!.textContent).toBe("Brief");
+    expect(find("[data-memory-rename]")).toBeNull();
+    await backKey(find("[data-profile-frame]")!, "[");
+    expect(state.profileView.view).toBe("memory");
+  });
+
+  it("back from Map, then from a note, keeps the Notes search", async () => {
+    const search = notes().querySelector<HTMLInputElement>("[data-memory-search]")!;
+    await type(search, "Brief");
+    await click("[data-memory-views] button:nth-of-type(2)");
+    expect(state.profileView.view).toBe("memory-map");
+    await click("[data-memory-views]:not([hidden] *) button:first-of-type");
+    expect(notes().querySelector<HTMLInputElement>("[data-memory-search]")!.value).toBe("Brief");
+    await click(`${row("perspicax|me/n1")} [data-memory-row-open]`);
+    await backKey(find("[data-profile-frame]")!, "[");
+    expect(state.profileView.view).toBe("memory");
+    expect(notes().querySelector<HTMLInputElement>("[data-memory-search]")!.value).toBe("Brief");
+  });
+
   it("one click on a note opens its page; there is no side preview; back finds the list as it was", async () => {
     const search = notes().querySelector<HTMLInputElement>("[data-memory-search]")!;
     await type(search, "Brief");
+    expect(notes().querySelector("[data-memory-list-hint]")!.textContent).toMatch(/^1 note · click to open/);
     await click(`${row("perspicax|me/n1")} [data-memory-row-open]`);
     expect(state.profileView).toMatchObject({ view: "memory-note", noteId: "perspicax|me/n1" });
     expect(host.querySelector('[data-profile-frame]')!.getAttribute("data-profile-view")).toBe("memory-note");
@@ -561,7 +629,7 @@ describe("Memory in My profile: the inventory", () => {
 
   it("Empty the trash and Restore, the collections and the import steps: from ⋯ and from Collections in the chip, the screens as today", async () => {
     await place('[data-memory-nav="trash"]');
-    expect(notes().querySelector("[data-memory-list-hint]")!.textContent).toContain("tick them to restore");
+    expect(notes().querySelector("[data-memory-list-hint]")!.textContent).toBe("1 note · tick it to restore");
     await click(notes().querySelector("[data-memory-menu] [data-memory-trash-empty]"));
     expect(confirmAsync).toHaveBeenCalledTimes(1);
     expect(sent("POST", "/api/me/memory/trash/empty").length).toBe(1);
@@ -589,7 +657,7 @@ describe("Memory in My profile: the inventory", () => {
   it("a note the profile names (a link from the profile page) opens once its row is known", async () => {
     await act(async () => { send({ type: "showProfile", view: "profile" }); });
     await settle();
-    expect(host.querySelector("[data-elsewhere]")).not.toBeNull();
+    expect(host.querySelector("[data-my-profile-view=profile]")).not.toBeNull();
     await act(async () => { send({ type: "showProfile", view: "memory-note", noteId: "perspicax|me/n1" }); });
     await settle();
     await wait();

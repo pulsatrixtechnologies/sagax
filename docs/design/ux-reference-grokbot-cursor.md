@@ -1476,8 +1476,9 @@ droite ; c'est une page comme Automations et la carte d'équipe).
     renommer, supprimer, à quoi il est lié). La recherche garde ses opérateurs (en
     infobulle). Le « ⋯ » porte la vue nommée, Palier, Étiquettes, Auteur, Modifiée, Ordre,
     Effacer les filtres, puis Propositions à réviser, Importer, Actualiser et Corbeille.
+    Vue, Modifiée et Ordre restent visibles. Chaque liste de choix défile sous son libellé.
   - **Liste.** Une carte de rangées : case à cocher, titre (une punaise si épinglée), une
-    ligne grise (pastille du palier, dossier, extrait), puis étiquettes, liens, auteur et
+    ligne grise (pastille et nom du palier, dossier, extrait), puis étiquettes, liens, auteur et
     date, et le « ⋯ » de la rangée. Sous 560 px de colonne, le groupe de droite passe sous
     le titre. La barre d'actions groupées apparaît à la première case cochée. Une
     proposition montre « À réviser », Refuser et Approuver ; une note archivée ou supprimée
@@ -1489,7 +1490,8 @@ droite ; c'est une page comme Automations et la carte d'équipe).
     Déplacer, Voisinage sur la carte, Ajouter à une collection, Refuser, Supprimer). Le
     texte dans une carte, à côté des Propriétés, des Liens et des Rétroliens (sous le texte
     en dessous de 700 px de colonne). Modifier garde la page ; Enregistrer devient l'action
-    principale.
+    principale. Échap et Cmd+[ ferment d’abord ce qui est ouvert dans la vue (sélecteur
+    de notes, formulaire ou édition).
   - **Carte, Étiquettes, Qualité.** Les vues d'aujourd'hui, sous la même rangée de titre et
     la même barre d'outils, jusqu'à leur propre lot.
   - Code : `src/components/memory-manager/MemoryProfilePage.tsx` et ses parties

@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { PageBody, PageEmpty } from "../content-page";
+import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
 import { fetchCollections, MemoryCollections } from "./MemoryCollections";
 import { MemoryCreateForm, MemoryMoveForm } from "./MemoryForms";
 import { MemoryImportDialog } from "./MemoryImportDialog";
@@ -37,11 +38,23 @@ export function MemoryProfilePage() {
     scopeRows, scopeTiers, bodies, scopeReview, mapFocus, startCreate, stats, vocabulary, setListQuery, quality, active, writes, scopeJournal, botSources,
     createTarget, setCreateTarget, createFolder, setCreateFolder, createTitle, setCreateTitle, newFolder, createTargetRow, createNote,
     moveScope, setMoveScope, moveTopic, setMoveTopic, pxTiers, runMove, importOpen, setImportOpen, importDestinations, importWriters, meTier, setNotice, refresh,
-    openCollection, setOpenCollection, setCollections, setCollectionItems,
+    openCollection, setOpenCollection, setCollections, setCollectionItems, switcherOpen, setSwitcherOpen,
   } = memory;
   const { onNote, noteKey } = nav;
   const root = useRef<HTMLDivElement>(null);
   const [collectionDraft, setCollectionDraft] = useState(0);
+  const backFromEdit = useRef<(() => boolean) | null>(null);
+  useProfileInnerBack(() => {
+    if (switcherOpen) {
+      setSwitcherOpen(false);
+      return true;
+    }
+    if (screen.kind === "create" || screen.kind === "move") {
+      setScreen({ kind: "list" });
+      return true;
+    }
+    return backFromEdit.current?.() ?? false;
+  });
 
   // A note named by the profile (a link from the profile page, an address) and not open yet: open it once its row
   // is known. A row pressed here is already being opened (its entry is set before the view changes).
@@ -78,17 +91,14 @@ export function MemoryProfilePage() {
 
   return (
     <div ref={root} className="flex min-w-0 flex-col" data-memory-manager-page="" data-memory-profile={onNote ? "note" : view} onKeyDown={onKeyDown} onClickCapture={rememberScroll}>
-      {view === "notes" && (
-        // The list stays mounted under a form and while a note is read, so Cancel and back find its search, its
-        // filters and its ticks as they were.
-        <div hidden={onNote || screen.kind !== "list" || place.kind === "collections"} data-memory-notes="">
-          <MemoryProfileNotes key={JSON.stringify(place)} memory={memory} onNewCollection={newCollection} />
-        </div>
-      )}
+      {/* Keep the Notes state while a tab, form or note is open. */}
+      <div hidden={!listShown || onNote || place.kind === "collections"} data-memory-notes="">
+        <MemoryProfileNotes key={JSON.stringify(place)} memory={memory} onNewCollection={newCollection} />
+      </div>
       {view === "notes" && onNote && (
         <>
           {note && noteEntry && noteEntry.key === noteKey ? (
-            <MemoryProfileNote key={`${noteEntry.key}:${screen.kind === "note" && screen.edit ? "edit" : "read"}`} memory={memory} entry={noteEntry} detail={note} startEditing={screen.kind === "note" && screen.edit} />
+            <MemoryProfileNote key={`${noteEntry.key}:${screen.kind === "note" && screen.edit ? "edit" : "read"}`} memory={memory} entry={noteEntry} detail={note} startEditing={screen.kind === "note" && screen.edit} backFromEdit={backFromEdit} />
           ) : gone ? (
             <div className="pt-6" data-memory-note-gone="">
               <PageEmpty title={t("memoryManager.noteMissing")} action={<button type="button" className={MEMORY_QUIET_BUTTON} onClick={toList} data-memory-note-back="">{t("memoryManager.profile.backToNotes")}</button>}>{null}</PageEmpty>

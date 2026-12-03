@@ -12,10 +12,11 @@ import { t } from "@/lib/i18n";
 import { canDecideRow, LIST_VIEWS, NO_FILTERS, type ListSort, type ListView, type PageRow } from "@/lib/memory-page";
 import { PAGE_PRIMARY_SMALL_BUTTON, PAGE_SELECT, PageBody, PageEmpty, PageMenuField, PageMenuItem, PageSearch } from "../content-page";
 import { PROFILE_CARD_ROWS } from "../profile-card";
-import { listViewLabels, MemoryListFilters } from "./MemoryListFilters";
+import { listViewLabels, MemoryChangedSelect, MemoryListFacets } from "./MemoryListFilters";
 import { MemoryProfileHeader } from "./MemoryProfileHeader";
 import { CollectionPicker, MEMORY_QUIET_BUTTON, MemoryProfileRow } from "./MemoryProfileRow";
 import { teamPublishable } from "./memory-manager-helpers";
+import { noteLocation } from "./memory-note-parts";
 import type { MemoryManagerState } from "./useMemoryManagerState";
 import { useMemoryList, type MemoryListState } from "./useMemoryList";
 
@@ -35,14 +36,19 @@ function ListFilters({ list, fixedView, archived }: { list: MemoryListState; fix
           </select>
         </PageMenuField>
       )}
-      <MemoryListFilters list={list} block="px-2 py-1.5" clear={false} />
-      <PageMenuField label={t("memoryManager.sort")}>
-        <select value={list.sort} onChange={(event) => list.setSort(event.target.value as ListSort)} className={PAGE_SELECT} data-memory-list-sort="">
-          <option value="updated">{t("memoryManager.sort.updated")}</option>
-          <option value="title">{t("memoryManager.sort.title")}</option>
-          <option value="manual">{t("memoryManager.sort.manual")}</option>
-        </select>
-      </PageMenuField>
+      <div className="grid grid-cols-2">
+        <PageMenuField label={t("memoryManager.filter.changed")}>
+          <MemoryChangedSelect list={list} className={PAGE_SELECT} />
+        </PageMenuField>
+        <PageMenuField label={t("memoryManager.sort")}>
+          <select value={list.sort} onChange={(event) => list.setSort(event.target.value as ListSort)} className={PAGE_SELECT} data-memory-list-sort="">
+            <option value="updated">{t("memoryManager.sort.updated")}</option>
+            <option value="title">{t("memoryManager.sort.title")}</option>
+            <option value="manual">{t("memoryManager.sort.manual")}</option>
+          </select>
+        </PageMenuField>
+      </div>
+      <MemoryListFacets list={list} compact />
     </>
   );
 }
@@ -111,6 +117,9 @@ export function MemoryProfileNotes({ memory, onNewCollection }: { memory: Memory
   });
   const { shown, inView, query, setQuery, active, picked, selected, tierName, tierColor, now, canReorder } = list;
   const editable = collections.filter((entry) => entry.may_edit);
+  const listHint = shown.length === 1
+    ? t(restorable ? "memoryManager.profile.listHintFixedOne" : "memoryManager.profile.listHintOne")
+    : t(restorable ? "memoryManager.listHintFixed" : "memoryManager.profile.listHint", { n: shown.length });
   const filtered = Boolean(query.trim()) || active > 0;
   const emptyText = place.kind === "trash" ? t("memoryManager.trashEmpty") : place.kind === "pinned" ? t("memoryManager.pinnedEmpty") : t("memoryManager.emptyView");
   const canEmptyTrash = place.kind === "trash" && pxTrashRows.some((entry) => entry.row.status !== "locked");
@@ -172,7 +181,7 @@ export function MemoryProfileNotes({ memory, onNewCollection }: { memory: Memory
                 <MemoryProfileRow
                   key={entry.key}
                   entry={entry}
-                  place={entry.folderPath || tierName.get(entry.tier) || ""}
+                  place={noteLocation(tierName.get(entry.tier), entry.folderPath)}
                   color={tierColor.get(entry.tier) ?? "var(--color-ink-tertiary)"}
                   pinned={pins.includes(entry.key)}
                   picked={picked.has(entry.key)}
@@ -209,7 +218,7 @@ export function MemoryProfileNotes({ memory, onNewCollection }: { memory: Memory
         ))}
         {shown.length > 0 && (
           <p className="mx-1 flex flex-wrap items-center gap-x-2 text-[12px] leading-4 text-ink-tertiary" data-memory-list-hint="">
-            <span>{restorable ? t("memoryManager.listHintFixed", { n: shown.length }) : t("memoryManager.profile.listHint", { n: shown.length })}</span>
+            <span>{listHint}</span>
             {shown.length !== inView.length && <span className="tabular-nums" data-memory-list-count="">{t("memoryManager.countOf", { n: shown.length, total: inView.length })}</span>}
             {canReorder && <span data-memory-reorder-hint="">{t("memoryManager.reorderHint")}</span>}
             {query.trim() && <button type="button" className="text-ink-secondary hover:text-ink hover:underline" onClick={() => setQuery("")}>{t("memoryManager.clearSearch")}</button>}

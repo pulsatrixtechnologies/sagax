@@ -36,6 +36,10 @@ export function useNoteDraft(detail: MemoryNoteDetail, onSave: (next: NoteSave) 
   return { editing, setEditing, draft, setDraft, draftTitle, setDraftTitle, draftTags, setDraftTags, save, cancel };
 }
 
+export function noteLocation(tierName: string | undefined, folderPath: PageRow["folderPath"]): string {
+  return [tierName, folderPath].filter(Boolean).join(" / ");
+}
+
 /** The line under the title and the Properties rows. `modeInLine` (My profile): how an edit is kept ("an edit is
  * saved at once") ends the line; otherwise it follows the tier's name in Properties. */
 export function noteFacts({ entry, detail, tier, facts, modeInLine = false }: {
@@ -51,7 +55,7 @@ export function noteFacts({ entry, detail, tier, facts, modeInLine = false }: {
   const updatedAt = detail.updatedAt ?? entry.row.updatedAt;
   const createdAt = detail.createdAt ?? entry.row.createdAt ?? facts?.createdAt;
   const changed = relLabel(updatedAt);
-  const where = [tier?.name, entry.folderPath].filter(Boolean).join(" / ");
+  const where = noteLocation(tier?.name, entry.folderPath);
   const versions = detail.versions ?? (facts ? facts.versions : null);
   const mode = !detail.mayEdit
     ? t("memoryManager.note.modeRead")

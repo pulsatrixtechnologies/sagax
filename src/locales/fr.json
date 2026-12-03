@@ -14627,6 +14627,8 @@
   "memoryManager.profile.proposalsHint": "Tes bots suggèrent des notes ; rien n'est gardé avant que tu approuves.",
   "memoryManager.profile.selectAll": "Tout cocher",
   "memoryManager.profile.listHint": "{n} notes · clique pour ouvrir · coche pour agir sur plusieurs",
+  "memoryManager.profile.listHintOne": "1 note · clique pour ouvrir",
+  "memoryManager.profile.listHintFixedOne": "1 note · coche-la pour la restaurer",
   "memoryManager.profile.open": "Ouvrir",
   "memoryManager.profile.showOnMap": "Montrer sur la carte",
   "memoryManager.profile.neighbourhood": "Voisinage sur la carte",

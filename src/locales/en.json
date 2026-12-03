@@ -14663,6 +14663,8 @@
   "memoryManager.profile.proposalsHint": "Your bots suggest notes; nothing is kept before you approve.",
   "memoryManager.profile.selectAll": "Select all",
   "memoryManager.profile.listHint": "{n} notes · click to open · tick to act on several",
+  "memoryManager.profile.listHintOne": "1 note · click to open",
+  "memoryManager.profile.listHintFixedOne": "1 note · tick it to restore",
   "memoryManager.profile.open": "Open",
   "memoryManager.profile.showOnMap": "Show on the map",
   "memoryManager.profile.neighbourhood": "Neighbourhood on the map",

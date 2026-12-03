@@ -524,6 +524,13 @@ function ProfileShell() {
       // let the bodies arrive (excerpts, links)
       await pause(700);
       if (cancelled) return;
+      if (view === "create") click("[data-memory-notes]:not([hidden]) [data-memory-new-note]");
+      if (view === "move") {
+        click(`${row("perspicax|me/n1")} [data-memory-row-more]`);
+        const move = '[data-anchored-menu] [data-memory-row-menu="move"]';
+        if (await waitFor(move)) click(move);
+      }
+      if (view === "switcher") click("[data-memory-notes]:not([hidden]) [data-memory-switcher-open]");
       if (view === "bulk") click(`${row("perspicax|me/n1")} [data-memory-row-pick]`);
       if (view === "sources") open("[data-memory-notes]:not([hidden]) [data-memory-sources-menu]");
       if (view === "more") open("[data-memory-notes]:not([hidden]) [data-memory-menu]");

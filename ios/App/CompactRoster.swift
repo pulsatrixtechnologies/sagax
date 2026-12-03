@@ -102,7 +102,7 @@ struct CompactBotEntry: View {
             Button(action: openRow) {
                 HStack(spacing: 0) {
                     UnreadDot(visible: row.showsUnreadDot, color: bot.color)
-                    BotMascotView(
+                    SidebarBotMascot(
                         bot: bot, size: face,
                         state: MausState.forChat(.bot(bot), in: session),
                         animated: false,
@@ -146,6 +146,7 @@ struct CompactBotEntry: View {
             // the desktop's bot menu, the same in every density
             .contextMenu { BotRowMenu(bot: bot) }
             .sidebarBotPinSwipe(bot, session: session)
+            .accessibilityValue(Text(verbatim: sidebarPrefs.showsAvatarFailure(.bot(bot), in: session) ? String(localized: "Step failed") : ""))
             .accessibilityIdentifier("chat-row.\(bot.id)")
 
             if showsThreads && row.showsThreadControl {

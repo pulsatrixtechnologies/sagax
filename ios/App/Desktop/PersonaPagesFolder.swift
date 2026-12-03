@@ -1473,7 +1473,7 @@ struct PersonaAccessPage: View {
     }
 
     private var webhooksSection: some View {
-        FolderPaneSection(title: L("Webhooks"), help: L("A routine’s webhook is managed in that routine; a webhook of its own, in Automations."),
+        FolderPaneSection(title: L("Webhooks"), help: L("A routine’s webhook is managed in that routine; a webhook of its own, in Routines."),
                           identifier: "persona-access.webhooks") {
             if let webhooks, !webhooks.isEmpty {
                 VStack(spacing: 0) {
@@ -1491,7 +1491,7 @@ struct PersonaAccessPage: View {
                             Text(verbatim: LF("%@ deliveries", "\(webhook.deliveryCount)")).font(theme.font(11.5)).foregroundStyle(theme.inkSecondary)
                             Button { Task { await openWebhook(webhook) } } label: {
                                 HStack(spacing: 4) {
-                                    Text(verbatim: webhook.routineId != nil ? L("Open the routine") : L("Open in Automations"))
+                                    Text(verbatim: webhook.routineId != nil ? L("Open the routine") : L("Open in Routines"))
                                     FolderIconView(paths: FolderIcon.externalLink, size: 12)
                                 }
                                 .font(theme.font(11.5, .medium))

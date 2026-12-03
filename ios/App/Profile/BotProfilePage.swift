@@ -7,7 +7,7 @@
 // greyed). Pill tabs General / Knowledge / Analytics with a search beside
 // them. The tabs follow the desktop's page (#3398 to #3403): General's
 // Settings, Channels and Access cards with their controls in place
-// (Appearance is a row of Settings opening its sub-page, #4162),
+// (Appearance in Settings opens the mascot picker),
 // Knowledge's To review and Skills cards, and Analytics opening on the
 // block of the reference.
 import CompanionCore
@@ -33,23 +33,19 @@ enum BotProfileTab: String, CaseIterable, Hashable, Identifiable {
     }
 }
 
-/// The desktop's Appearance pane on the phone, the sub-page General >
-/// Settings > Appearance pushes (#4162): its own shell model, the way the
-/// bot wizard hosts the engines sheet.
+/// The mascot anchor for existing Appearance links in the profile editor.
 struct BotAppearancePane: View {
-    @Environment(\.themePalette) var themePalette
-    @StateObject private var shell = DesktopShellModel()
+    @State private var editing = true
     let bot: Bot
 
     var body: some View {
-        PersonaAppearancePane(bot: bot)
-            .environmentObject(shell)
-            // the page's palette, light or dark, as the hero above it (#4041):
-            // the desktop's default theme drew dark cards on a light page
-            .environment(\.desktopTheme, DesktopTheme.of(themePalette))
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("bot-profile.appearance")
+        Button { editing.toggle() } label: {
+            BotMascotView(bot: bot, size: 92, animated: true)
+                .frame(width: 92, height: 99)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Edit avatar"))
+        .mascotAppearancePopover(bot: bot, isPresented: $editing)
     }
 }
 

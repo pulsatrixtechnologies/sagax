@@ -309,6 +309,19 @@ public func isHiddenReceipt(_ message: Message) -> Bool {
         .trimmingCharacters(in: .whitespaces) == "turn stopped"
 }
 
+/// The latest visible step in the bot's active transcript, like the desktop mascot.
+public func lastVisibleStepFailed(_ messages: [Message]) -> Bool {
+    let last = messages.last { message in
+        switch message.kind {
+        case .digest, .compaction: return false
+        case .screen, .video: return message.requested == true
+        case .activity: return !isHiddenStatusNotice(message) && !isHiddenReceipt(message)
+        default: return true
+        }
+    }
+    return last?.kind == .activity && last?.tool?.ok == false
+}
+
 /// A tool step, running, done or failed, such as
 /// `mcp_sagax-environment__run_command`. It never shows as a chip of its
 /// own: a turn's steps fold into one step line (`StepRun`, desktop #488 and

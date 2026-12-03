@@ -67,7 +67,7 @@ struct PersonaIdentityPage: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
             Button {
-                model.personaPage = .appearance
+                model.showAppearance(for: current)
             } label: {
                 BotMascotView(bot: current, size: 144, state: .idle, animated: true)
                     .frame(width: 144, height: 144)

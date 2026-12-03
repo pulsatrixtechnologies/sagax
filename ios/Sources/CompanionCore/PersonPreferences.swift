@@ -39,7 +39,9 @@ public enum PersonPrefKey {
     /// (src/lib/bot-panel-head-align.ts).
     public static let botPanelHeadAlign = BotPanelHeadAlign.key
 
-    public static let all = [language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, botPanelHeadAlign]
+    public static let keepAvatarOnFailure = "sagax.keepAvatarOnFailure.v1"
+
+    public static let all = [language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, keepAvatarOnFailure, botPanelHeadAlign]
 }
 
 public extension SidebarPrefKey {
@@ -100,6 +102,12 @@ public extension SidebarPrefs {
 
     mutating func setBotPanelHeadAlign(_ align: BotPanelHeadAlign) {
         values[PersonPrefKey.botPanelHeadAlign] = align.rawValue
+    }
+
+    var keepAvatarOnFailure: Bool { values[PersonPrefKey.keepAvatarOnFailure] == "on" }
+
+    mutating func setKeepAvatarOnFailure(_ on: Bool) {
+        values[PersonPrefKey.keepAvatarOnFailure] = on ? "on" : "off"
     }
 
     /// The Suggestions card: shown unless "0".

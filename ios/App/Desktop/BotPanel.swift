@@ -356,6 +356,7 @@ private struct BotPanelIdentity: View {
 
     @StateObject private var owlHandle = OwlMascotHandle()
     @State private var open: Field?
+    @State private var appearanceOpen = false
 
     private enum Field { case name, label }
 
@@ -366,18 +367,28 @@ private struct BotPanelIdentity: View {
         VStack(alignment: align.horizontal, spacing: 0) {
             ZStack(alignment: .topTrailing) {
                 Button {
-                    // the desktop's avatar click: Edit bot on Appearance
-                    model.showAppearance()
+                    appearanceOpen.toggle()
                 } label: {
                     // the desktop panel's Edit avatar: a 92 pt mascot in a
                     // 92x99 button at y 76 (1376x1032 reference, 2026-11-06)
-                    BotMascotView(bot: bot, size: 92, state: MausState.forChat(.bot(bot), in: session), animated: true, owlHandle: owlHandle)
-                        .frame(width: 92, height: 99, alignment: .top)
+                    Color.clear
+                        .frame(width: 92, height: 99)
+                        .overlay(alignment: .top) {
+                            BotMascotView(bot: bot, size: 92, state: MausState.forChat(.bot(bot), in: session), animated: true, owlHandle: owlHandle)
+                                .allowsHitTesting(false)
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Edit avatar"))
                 .accessibilityIdentifier("desktop-panel-avatar")
+                .mascotAppearancePopover(bot: bot, isPresented: $appearanceOpen)
+                .task(id: model.appearanceRequest) {
+                    if model.appearanceRequest == bot.id {
+                        model.appearanceRequest = nil
+                        appearanceOpen = true
+                    }
+                }
                 // 2026-11-03: no pencil on the mascot (the desktop's Edit bot
                 // is in the panel's ⋯ menu); kept only for VoiceOver
                 if DesktopPersonaEditor.offered(gate: session.surfaceGate, bot: bot) {

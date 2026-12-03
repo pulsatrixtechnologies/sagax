@@ -99,7 +99,9 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard opens with the sheet")
         XCTAssertTrue((field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false, "the caret is in the field")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-row.' AND value CONTAINS 'Bot'")).firstMatch.waitForExistence(timeout: 5))
+        let bot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-row.' AND label == 'Ara'")).firstMatch
+        XCTAssertTrue(bot.waitForExistence(timeout: 5))
+        XCTAssertEqual(bot.value as? String, "Bot, Admin", "the result reads the bot's role once without repeating its name")
         save("search-empty")
         app.buttons["search-close"].tap()
         XCTAssertTrue(waitForDisappearance(app.otherElements["search-sheet"]))
@@ -167,18 +169,45 @@ final class HomeUITests: XCTestCase {
         app.buttons["home-search"].tap()
         let field = app.textFields["search-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        // Empty: every bot and group chat.
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-row.' AND label CONTAINS 'Peer Managers'")).firstMatch.waitForExistence(timeout: 5))
+        let bots = app.staticTexts["search-section.bots"]
+        XCTAssertTrue(bots.waitForExistence(timeout: 5))
+        XCTAssertEqual(bots.label, "Bots")
+
+        let groups = app.staticTexts["search-section.groups"]
+        let group = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-row.' AND label CONTAINS 'Peer Managers'")).firstMatch
+        let results = app.otherElements["search-sheet"].scrollViews.firstMatch
+        // Start above the keyboard, which overlaps the bottom of the scroll view.
+        let start = results.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let end = results.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.10))
+        for _ in 0..<3 where !groups.exists || !group.exists {
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(groups.exists, "an empty query lists the group section")
+        XCTAssertTrue(group.waitForExistence(timeout: 5), "an empty query lists the group chat")
+
+        field.tap()
+        field.typeText("Peer Managers")
+        XCTAssertTrue(groups.waitForExistence(timeout: 5))
+        XCTAssertEqual(groups.label, "Group chats")
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        XCTAssertFalse(bots.exists)
+        save("search-group-section")
+
+        app.buttons["search-clear"].tap()
+        field.tap()
         field.typeText("gabarit")
         // A message hit from /api/search.
         let hit = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-hit.'")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 10))
-        // Messages off in the filter: the hit goes.
+        let messageSection = app.staticTexts["search-section.messages"]
+        XCTAssertTrue(messageSection.exists)
+        // Messages off in the filter: the hit and its heading go.
         app.buttons["search-filter"].tap()
         let messages = app.buttons["Messages"]
         XCTAssertTrue(messages.waitForExistence(timeout: 5))
         messages.tap()
         XCTAssertTrue(waitForDisappearance(hit))
+        XCTAssertFalse(messageSection.exists)
         // Names filter too.
         field.tap()
         field.typeText(XCUIKeyboardKey.delete.rawValue.repeated(7) + "Hel")

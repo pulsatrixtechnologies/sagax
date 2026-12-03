@@ -1,12 +1,3 @@
-// #4162 (follow-up of #4147 on the desktop and the web): the phone and
-// tablet bot page still had an Appearance tab beside General, Knowledge and
-// Analytics, and a request to open Appearance landed on that tab. Now
-// Appearance is a row of General's Settings card right after Personality
-// and Model (glyph, name, grey line, the mascot's name as its value,
-// chevron) that pushes the Appearance pane as a sub-page, and every way
-// that opened the tab (the avatar, a deep link, `openAppearance`) opens
-// that sub-page. The views live in the app target, so these checks read
-// its sources, as PhoneLayoutTests does.
 import Foundation
 import XCTest
 
@@ -53,7 +44,6 @@ final class BotProfileAppearanceRowTests: XCTestCase {
         XCTAssertTrue(row.contains("title: \"Appearance\""))
         XCTAssertTrue(row.contains("symbol: \"paintpalette\""))
         XCTAssertTrue(row.contains("PersonaWardrobe.lookName(current)"))
-        // it pushes the sub-page, like Personality and Model
         XCTAssertTrue(row.contains("openAppearance()"))
         // the grey line of the desktop's row
         XCTAssertTrue(page.contains("\"bot-profile-settings.appearance\": \"Mascot, shape, color, skin\""))
@@ -70,26 +60,17 @@ final class BotProfileAppearanceRowTests: XCTestCase {
         XCTAssertTrue(value.contains("characterName(look.character)"))
     }
 
-    func testThePhonePushesTheAppearancePane() throws {
-        let panel = try source("App/Profile/BotPanelPhone.swift")
-        XCTAssertTrue(panel.contains("openAppearance: { path.append(PanelOverviewPage.appearance) }"))
-        let pages = try member(panel, from: "private func overviewPage(")
-        XCTAssertTrue(pages.contains("case .appearance: AnyView(BotAppearancePane(bot: current).phonePanelColumn())"))
-        XCTAssertTrue(panel.contains("case .appearance: \"Appearance\""))
-    }
+    func testTheRightPanelMascotsAnchorTheSamePopover() throws {
+        let phone = try source("App/Profile/BotPanelPhone.swift")
+        XCTAssertTrue(phone.contains(".mascotAppearancePopover(bot: current, isPresented: $editingAvatar)"))
+        XCTAssertTrue(phone.contains("openAppearance: { showAppearance() }"))
+        XCTAssertFalse(phone.contains("PhoneBotAvatarSheet"))
 
-    func testTheTabletOpensAppearanceAsASubPage() throws {
-        let host = try source("App/Desktop/DesktopBotProfileHost.swift")
-        // Appearance is a sub-page of the profile (back to Profile), no longer unfolded in the page
-        XCTAssertFalse(host.contains("model.personaPage == .appearance && model.panelSection == nil"))
-        XCTAssertFalse(host.contains("openAppearance: model.personaPage"))
-        XCTAssertTrue(host.contains("openAppearance: { showAppearance() }"))
-        XCTAssertTrue(host.contains("editAvatar: { showAppearance() }"))
-        let page = try source("App/Profile/BotProfilePage.swift")
-        XCTAssertFalse(page.contains("var openAppearance = false"))
-        XCTAssertFalse(page.contains("onAppearanceOpened"))
-        let actions = try source("App/Profile/BotEditPhone.swift")
-        XCTAssertTrue(actions.contains("var openAppearance: (() -> Void)? = nil"))
+        let tablet = try source("App/Desktop/BotPanel.swift")
+        XCTAssertTrue(tablet.contains(".mascotAppearancePopover(bot: bot, isPresented: $appearanceOpen)"))
+        let pane = try source("App/Desktop/PersonaAppearancePane.swift")
+        XCTAssertTrue(pane.contains("attachmentAnchor: .rect(.bounds), arrowEdge: .top"))
+        XCTAssertTrue(pane.contains(".desktopPopoverOnCompact()"))
     }
 
     func testTheRowIsTranslated() throws {

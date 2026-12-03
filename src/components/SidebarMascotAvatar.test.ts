@@ -26,6 +26,17 @@ describe("SidebarMascotAvatar", () => {
     expect(html).toContain('data-sidebar-alive="1"');
   });
 
+  it("draws a labelled step failure badge alongside the avatar", () => {
+    const html = renderToStaticMarkup(createElement(SidebarMascotAvatar, {
+      botId: "b1",
+      bot: { name: "Scout", color: "green" },
+      stepFailed: true,
+    }));
+    expect(html).toContain("data-mock-avatar");
+    expect(html).toContain("data-sidebar-step-failed");
+    expect(html).toContain("Step failed");
+  });
+
   it("does not enable sidebar gaze while the row is fully animated", () => {
     const html = renderToStaticMarkup(
       createElement(SidebarMascotAvatar, {

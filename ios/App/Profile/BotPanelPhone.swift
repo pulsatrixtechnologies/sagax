@@ -66,7 +66,6 @@ private struct PhoneBotPanelContent: View {
     /// "Share as Template": a public template link of this bot.
     @State private var sharingTemplate = false
     @StateObject private var owlHandle = OwlMascotHandle()
-    @State private var draft: CharacterDraft
 
     // Activity
     @StateObject private var activity: BotActivityModel
@@ -103,7 +102,6 @@ private struct PhoneBotPanelContent: View {
             start.append(startSection)
         }
         _path = State(initialValue: start)
-        _draft = State(initialValue: CharacterDraft(bot: bot))
         _activity = StateObject(wrappedValue: BotActivityModel(botId: bot.id))
     }
 
@@ -138,7 +136,6 @@ private struct PhoneBotPanelContent: View {
         .tint(Theme.accentText)
         // desktop ModelLockLine's "Open {bot}'s chat": back to the chat
         .environment(\.botPanelOpenChat, { dismiss() })
-        .sheet(isPresented: $editingAvatar) { PhoneBotAvatarSheet(bot: current, draft: $draft) }
         .sheet(item: $activityRoute) { route in
             BotActivitySheet(botId: bot.id, route: route, model: activity) { _, threadId in
                 activityRoute = nil
@@ -208,9 +205,6 @@ private struct PhoneBotPanelContent: View {
             Text("Past run receipts remain available.")
         }
         .routineFolderPrompts(folderController, session: session, folders: { _ in folderOrder }) { await loadRoutines() }
-        .onValueChange(of: current.color) { _ in syncDraft() }
-        .onValueChange(of: current.mascotLook) { _ in syncDraft() }
-        .onValueChange(of: current.mascotSkin) { _ in syncDraft() }
         .onValueChange(of: BotActivityRules.signature(current.tasks)) { _ in Task { await activity.refresh() } }
         .onDisappear { activity.stop() }
         .task {
@@ -416,26 +410,37 @@ private struct PhoneBotPanelContent: View {
     /// Centred mascot, the name on one line, the Edit pill.
     private var identity: some View {
         VStack(spacing: 0) {
-            BotMascotView(bot: current, size: Theme.PhonePanel.mascot, state: MausState.forChat(.bot(current), in: session),
-                          animated: true, owlHandle: owlHandle)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    Haptics.selection()
+            Button {
+                Haptics.selection()
+                editingAvatar.toggle()
+            } label: {
+                Color.clear
+                    .frame(width: Theme.PhonePanel.mascot, height: Theme.PhonePanel.mascot)
+                    .overlay {
+                        BotMascotView(bot: current, size: Theme.PhonePanel.mascot, state: MausState.forChat(.bot(current), in: session),
+                                      animated: true, owlHandle: owlHandle)
+                            .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                CharacterMovesMenu(
+                    look: current.resolvedMascotLook,
+                    onMove: { owlHandle.flourish($0) },
+                    onShapeMove: { owlHandle.shape($0) }
+                )
+                Button("Open bot profile", systemImage: "person.crop.circle") {
                     openProfile(tab: .general)
                 }
-                .contextMenu {
-                    CharacterMovesMenu(
-                        look: draft.complete,
-                        onMove: { owlHandle.flourish($0) },
-                        onShapeMove: { owlHandle.shape($0) }
-                    )
-                    Button("Edit avatar", systemImage: "pencil") {
-                        editingAvatar = true
-                    }
+                Button("Edit avatar", systemImage: "pencil") {
+                    editingAvatar = true
                 }
-                .accessibilityLabel(Text("Open bot profile"))
-                .accessibilityIdentifier("profile-mascot")
-                .accessibilityAddTraits(.isButton)
+            }
+            .accessibilityLabel(Text("Edit avatar"))
+            .accessibilityIdentifier("profile-mascot")
+            .mascotAppearancePopover(bot: current, isPresented: $editingAvatar)
+            .environment(\.desktopTheme, DesktopTheme.of(themePalette))
             PhoneInlineText(value: current.name, placeholder: nil, label: "Edit name", font: Theme.PhonePanel.name,
                             required: true, limit: 100, id: "profile-name") { save(name: $0) }
                 .padding(.top, Theme.PhonePanel.nameTop - 8)
@@ -605,7 +610,6 @@ private struct PhoneBotPanelContent: View {
                 case .activity: AnyView(activityPage.phonePanelColumn())
                 case .routines: AnyView(routinesPage.phonePanelColumn())
                 case .voiceChat: AnyView(BotPanelVoiceChatCard(bot: current, titled: false).phonePanelColumn())
-                case .appearance: AnyView(BotAppearancePane(bot: current).phonePanelColumn())
                 case .email:
                     if let mailRow { AnyView(emailCard(mailRow).phonePanelColumn()) }
                 case let .library(start):
@@ -817,7 +821,7 @@ private struct PhoneBotPanelContent: View {
             openPage: { path.append($0) },
             openSection: { path.append($0) },
             openRoutines: { path.append(PanelOverviewPage.routines) },
-            editAvatar: { editingAvatar = true },
+            editAvatar: { showAppearance() },
             archive: { confirmingArchive = true },
             delete: { confirmingDelete = true },
             close: { if !path.isEmpty { path.removeLast() } },
@@ -826,7 +830,7 @@ private struct PhoneBotPanelContent: View {
                 path.append(PanelOverviewPage.library(.files(.all)))
             },
             openPermissions: { path.append($0) },
-            openAppearance: { path.append(PanelOverviewPage.appearance) }
+            openAppearance: { showAppearance() }
         )
     }
 
@@ -860,9 +864,9 @@ private struct PhoneBotPanelContent: View {
         }
     }
 
-    private func syncDraft() {
-        let server = CharacterDraft(bot: current)
-        if server != draft { draft = server }
+    private func showAppearance() {
+        path.removeLast(path.count)
+        editingAvatar = true
     }
 
     private func show(_ message: String) {
@@ -992,7 +996,7 @@ private struct PhoneBotPanelContent: View {
             path.append(PanelProfileRoute(tab: .settings))
             if route == "appearance" {
                 // General > Settings > Appearance (#4162)
-                path.append(PanelOverviewPage.appearance)
+                showAppearance()
             } else if let page = BotEditPageID(rawValue: route) {
                 if page != .root { path.append(page) }
             } else if let section = DesktopPanelSection(rawValue: route) {
@@ -1023,8 +1027,6 @@ private struct PanelRulesRoute: Hashable {}
 /// A page pushed from a row of the panel (Computer has its own route).
 private enum PanelOverviewPage: Hashable {
     case activity, routines, voiceChat, email
-    /// General > Settings > Appearance on the bot page (#4162).
-    case appearance
     /// The Library, open on a chip.
     case library(BotLibraryChip)
 
@@ -1035,7 +1037,6 @@ private enum PanelOverviewPage: Hashable {
         case .library: "Library"
         case .voiceChat: "Voice chat"
         case .email: "Email address"
-        case .appearance: "Appearance"
         }
     }
 }

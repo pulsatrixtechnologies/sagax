@@ -3,12 +3,12 @@ import GameController
 import SwiftUI
 
 // Settings > Workspace > Threads & Routines: the routines and their run logs
-// (matrix AU5-AU10), the phone's view of the desktop's Automations page
+// (matrix AU5-AU10), the phone's view of the desktop's Routines page
 // (src/components/RoutineCalendarPage.tsx RoutinesPage, routines/RoutineList.tsx,
 // routines/RoutineLogs.tsx). Toolbar: the unseen-failure badge, then a menu
 // with the bot filter and Mark all as read.
 //
-// The same screen is the Automations page (matrix AU1-AU4, reached from a
+// The same screen is the Routines page (matrix AU1-AU4, reached from a
 // long press on the home "+"): Schedule / Run logs, the schedule as a List
 // or a day Calendar (Features/Automations), and New > Scheduled task.
 struct TasksRoutinesView: View {
@@ -355,7 +355,7 @@ struct TasksRoutinesView: View {
             } label: {
                 DesktopPageMenuLabel(badge: pausedRoutines.count)
             }
-            .accessibilityLabel(Text("Automation menu"))
+            .accessibilityLabel(Text("Routines menu"))
             .accessibilityIdentifier("automations-menu")
             Menu {
                 Button {
@@ -372,7 +372,7 @@ struct TasksRoutinesView: View {
                     Text("New")
                 }
             }
-            .accessibilityLabel(Text("Create an automation"))
+            .accessibilityLabel(Text("Create a routine"))
             .accessibilityIdentifier("automations-new")
     }
 
@@ -707,7 +707,7 @@ struct TasksRoutinesView: View {
                         .accessibilityIdentifier("routines-mark-all-seen")
                     }
                 } label: {
-                    Label("Automation menu", systemImage: botFilter.botId == nil && !scopeQuery.hasFilters ? "ellipsis.circle" : "line.3.horizontal.decrease.circle.fill")
+                    Label("Routines menu", systemImage: botFilter.botId == nil && !scopeQuery.hasFilters ? "ellipsis.circle" : "line.3.horizontal.decrease.circle.fill")
                 }
                 .accessibilityIdentifier("routines-menu")
             }
@@ -724,7 +724,7 @@ struct TasksRoutinesView: View {
                         }
                         .accessibilityIdentifier("automations-new-task")
                     } label: {
-                        Label("Create an automation", systemImage: "plus")
+                        Label("Create a routine", systemImage: "plus")
                     }
                     .accessibilityIdentifier("automations-new")
                 } else {

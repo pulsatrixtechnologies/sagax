@@ -25,6 +25,8 @@ struct BotMascotView: View {
     /// `BotAvatar fillBox` (the sidebar's rows and tiles): a shape fills its
     /// box, scaled by `SHAPE_FILL_SCALE` about `SHAPE_FILL_ORIGIN` (Avatar.tsx).
     var fillBox = false
+    /// A small full-body character in the Heavy pile.
+    var compactFullBody = false
 
     static let shapeFillScale: CGFloat = 1.6
     static let shapeFillAnchor = UnitPoint(x: 0.5, y: 0.38)
@@ -45,7 +47,8 @@ struct BotMascotView: View {
             case .flatImage: picture
             case .gradientMascot:
                 MascotComets(size: size, active: comets) {
-                    MascotCharacterView(bot: bot, size: size, state: state, animated: animated, owlHandle: owlHandle)
+                    MascotCharacterView(bot: bot, size: characterSize, state: state, animated: animated, owlHandle: owlHandle)
+                        .scaleEffect(characterScale)
                         .scaleEffect(fillsShape ? Self.shapeFillScale : 1, anchor: Self.shapeFillAnchor)
                 }
             }
@@ -81,6 +84,17 @@ struct BotMascotView: View {
             guard !Task.isCancelled else { return }
             image = decoded
         }
+    }
+
+    // Use the existing full body above the small-avatar crop. Fit its visible
+    // silhouette inside the 16-point pitch of the 22-point Heavy slots.
+    private var characterSize: CGFloat {
+        compactFullBody && bot.resolvedMascotLook.character != .shape ? max(size, 50) : size
+    }
+
+    private var characterScale: CGFloat {
+        guard compactFullBody, bot.resolvedMascotLook.character != .shape else { return 1 }
+        return size * 0.70 / characterSize
     }
 
     /// `avatarFillScale`: only a shape drawn as the character (no picture).
@@ -164,6 +178,41 @@ private struct AnimatedAttachmentView: UIViewRepresentable {
     }
 }
 
+/// The roster overlays the alert on its existing avatar so its unread,
+/// working and sharing badges keep their own positions.
+struct SidebarBotMascot: View {
+    @Environment(\.themePalette) private var themePalette
+    @EnvironmentObject private var session: Session
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+    let bot: Bot
+    let size: CGFloat
+    let state: MausState
+    var animated = false
+    var sidebarTapReact = false
+    var fillBox = false
+
+    var body: some View {
+        let failed = prefs.showsAvatarFailure(.bot(bot), in: session)
+        BotMascotView(
+            bot: bot, size: size,
+            state: failed && state == .alerting ? MausState.forBot(bot, last: nil, showStepFailure: false) : state,
+            animated: animated, sidebarTapReact: sidebarTapReact, fillBox: fillBox
+        )
+        .overlay(alignment: .topTrailing) {
+            if failed {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.warning)
+                    .frame(width: 14, height: 14)
+                    .background(Theme.card, in: Circle())
+                    .offset(x: 2, y: -2)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel(Text("Step failed"))
+            }
+        }
+    }
+}
+
 /// A chat's avatar: a bot's own, or a room's members as a group.
 struct ChatAvatarView: View {
     @Environment(\.themePalette) var themePalette
@@ -176,13 +225,19 @@ struct ChatAvatarView: View {
     var background: Color = Theme.parity(Color(uiColor: .systemBackground), Theme.bg)
     /// The sidebar's `fillBox` (BotMascotView).
     var fillBox = false
+    var compactFullBody = false
+    var sidebar = false
 
     @EnvironmentObject private var session: Session
 
     var body: some View {
         switch chat {
         case let .bot(bot):
-            BotMascotView(bot: bot, size: size, state: state, animated: animated, comets: comets, fillBox: fillBox)
+            if sidebar {
+                SidebarBotMascot(bot: bot, size: size, state: state, animated: animated, fillBox: fillBox)
+            } else {
+                BotMascotView(bot: bot, size: size, state: state, animated: animated, comets: comets, fillBox: fillBox, compactFullBody: compactFullBody)
+            }
         case let .room(room):
             MascotComets(size: size, active: comets) {
                 // WP15 (RM22): a conversation with a person shows them

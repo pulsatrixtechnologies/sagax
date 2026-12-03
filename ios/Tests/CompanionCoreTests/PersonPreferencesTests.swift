@@ -88,6 +88,20 @@ final class PersonPreferencesTests: XCTestCase {
         XCTAssertTrue(SidebarPrefKey.synced.contains("sagax.streamReplies.v1"))
     }
 
+    func testKeepAvatarOnFailureIsOffByDefaultAndSyncsBothChoices() {
+        let initial = SidebarPrefs()
+        XCTAssertFalse(initial.keepAvatarOnFailure)
+        var prefs = initial
+        prefs.setKeepAvatarOnFailure(true)
+        let key = "sagax.keepAvatarOnFailure.v1"
+        XCTAssertEqual(prefs.changedKeys(from: initial), [key])
+        XCTAssertEqual(prefs.values[key], "on")
+        XCTAssertTrue(initial.receiving(prefs.values, pending: []).keepAvatarOnFailure)
+        prefs.setKeepAvatarOnFailure(false)
+        XCTAssertEqual(prefs.values[key], "off")
+        XCTAssertFalse(prefs.keepAvatarOnFailure)
+    }
+
     // MARK: Suggestions (R7)
 
     func testSuggestionsHideWithZero() {

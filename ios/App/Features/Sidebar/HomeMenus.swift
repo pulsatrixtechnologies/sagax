@@ -375,7 +375,7 @@ struct HomeAccountMenuItems: View {
         case .archivedBots: String(localized: "Archived bots")
         case .settings: String(localized: "Settings")
         case .teamMap: String(localized: "Team map")
-        case .automations: String(localized: "Automations")
+        case .automations: String(localized: "Routines")
         case .memory: String(localized: "Memory")
         case .achievements: String(localized: "Achievements")
         case .releaseNotes: String(localized: "Release notes")

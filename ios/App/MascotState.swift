@@ -20,10 +20,10 @@ extension MausState {
         return MausState(rawValue: value) ?? legacy[value]
     }
 
-    static func forBot(_ bot: Bot, last: Message?) -> MausState {
-        if let pinned = normalize(bot.mascotExpression) { return pinned }
+    static func forBot(_ bot: Bot, last: Message?, showStepFailure: Bool = true) -> MausState {
+        if let pinned = normalize(bot.mascotExpression), showStepFailure || pinned != .alerting { return pinned }
 
-        if last?.kind == .activity, last?.tool?.ok == false { return .alerting }
+        if showStepFailure, last?.kind == .activity, last?.tool?.ok == false { return .alerting }
         if bot.busy == true { return .working }
         if bot.unread { return .notifying }
         if last?.kind == .options { return .curious }

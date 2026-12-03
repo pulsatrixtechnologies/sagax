@@ -25,6 +25,8 @@ vi.mock("react", async (original) => {
       else actual.useEffect(effect, dependencies);
     },
     useMemo: <T,>(factory: () => T, dependencies: unknown[]) => fixture.capturing ? factory() : actual.useMemo(factory, dependencies),
+    useSyncExternalStore: <T,>(subscribe: (listener: () => void) => () => void, snapshot: () => T, serverSnapshot?: () => T) =>
+      fixture.capturing ? snapshot() : actual.useSyncExternalStore(subscribe, snapshot, serverSnapshot),
   };
 });
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(),

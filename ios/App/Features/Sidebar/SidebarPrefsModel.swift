@@ -370,6 +370,11 @@ final class SidebarPrefsModel: ObservableObject {
     var botBubble: Bool { prefs.botBubble }
     func setBotBubble(_ session: Session, _ on: Bool) { update(session) { $0.setBotBubble(on) } }
 
+    func showsAvatarFailure(_ chat: Chat, in session: Session) -> Bool {
+        guard prefs.keepAvatarOnFailure, case let .bot(bot) = chat else { return false }
+        return lastVisibleStepFailed(session.visibleTranscript(forThread: bot.threadId))
+    }
+
     var botReplyBubbles: Bool { prefs.botReplyBubbles }
     func setBotReplyBubbles(_ session: Session, _ on: Bool) { update(session) { $0.setBotReplyBubbles(on) } }
     var streamReplies: Bool { prefs.streamReplies }

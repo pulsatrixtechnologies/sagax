@@ -1,10 +1,11 @@
 import type { MouseEvent } from "react";
 import type { SidebarState } from "./types";
-import { api, type Bot } from "@/state/store";
+import { api, visibleMessages, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { readableError } from "@/lib/plain-error";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
-import type { SidebarDensity } from "@/lib/sidebar-preferences";
+import { keepAvatarOnFailure, type SidebarDensity } from "@/lib/sidebar-preferences";
+import { agentStateForBot, lastVisibleStepFailed } from "@/lib/mascot";
 import { openBotConversationActions } from "../thread-home";
 import { SidebarMascotAvatar } from "../SidebarMascotAvatar";
 import { PINNED_TILE_SEAT } from "../shape-alive";
@@ -47,6 +48,7 @@ export function SidebarPinnedGrid({
   renameBotId?: string | null;
   onRenameStarted?: () => void;
 }) {
+  const keepAvatar = keepAvatarOnFailure.use() === "on";
   if (pinnedBots.length === 0) return null;
   return (
     // The reference window's tiles: 95px wide (112px tall with a role,
@@ -68,6 +70,21 @@ export function SidebarPinnedGrid({
           density === "icons"
             ? selected ? "bg-sidebar-selected" : "hover:bg-sidebar-hover"
             : selected ? "bg-sidebar-card" : "hover:bg-sidebar-hover/60",
+        );
+        const visible = keepAvatar ? visibleMessages(bot) : undefined;
+        const avatar = (
+          <SidebarMascotAvatar
+            botId={bot.id}
+            bot={bot}
+            primary={isViewersPrimaryBot(bot, viewerId)}
+            primaryRingClassName={selected && density !== "icons" ? "ring-sidebar-card" : "ring-sidebar"}
+            state="idle"
+            agentState={visible ? agentStateForBot({ ...bot, messages: visible }, false) : undefined}
+            size={density === "icons" ? 36 : 60}
+            animated={false}
+            seat={PINNED_TILE_SEAT}
+            stepFailed={lastVisibleStepFailed(visible)}
+          />
         );
         const labels = (density !== "icons" || renaming) && (
           <span data-sidebar-tile-labels="" className="flex w-full min-w-0 flex-col items-center gap-1">
@@ -99,7 +116,7 @@ export function SidebarPinnedGrid({
         if (renaming) {
           return (
             <div key={bot.id} onContextMenu={onContextMenu} className={tileClass}>
-              <SidebarMascotAvatar botId={bot.id} bot={bot} primary={isViewersPrimaryBot(bot, viewerId)} primaryRingClassName={selected && density !== "icons" ? "ring-sidebar-card" : "ring-sidebar"} state="idle" size={density === "icons" ? 36 : 60} animated={false} seat={PINNED_TILE_SEAT} />
+              {avatar}
               {labels}
             </div>
           );
@@ -114,7 +131,7 @@ export function SidebarPinnedGrid({
             title={density === "icons" && share ? [bot.name, botShareLabel(share)].join("\n") : undefined}
             className={tileClass}
           >
-            <SidebarMascotAvatar botId={bot.id} bot={bot} primary={isViewersPrimaryBot(bot, viewerId)} primaryRingClassName={selected && density !== "icons" ? "ring-sidebar-card" : "ring-sidebar"} state="idle" size={density === "icons" ? 36 : 60} animated={false} seat={PINNED_TILE_SEAT} />
+            {avatar}
             {labels}
           </button>
         );

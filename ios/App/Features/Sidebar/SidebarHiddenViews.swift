@@ -48,6 +48,15 @@ struct SidebarAppearanceSettings: View {
         }
         SettingsCard {
             SettingsRow(
+                title: "Keep the avatar when a step fails",
+                accessory: .toggle(Binding(
+                    get: { prefs.prefs.keepAvatarOnFailure },
+                    set: { on in prefs.update(session) { $0.setKeepAvatarOnFailure(on) } }
+                )),
+                identifier: "settings.keepAvatarOnFailure"
+            )
+            CardHairline(leadingInset: SettingsMetrics.rowInset)
+            SettingsRow(
                 title: "Show Bot threads",
                 accessory: .toggle(Binding(
                     get: { prefs.prefs.showBotThreads },

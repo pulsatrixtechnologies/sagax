@@ -1,20 +1,6 @@
-// Search (the reference design iOS reference search-ref.png, 2026-10-18; parity 19): a
-// full-height sheet 62 pt from the top with rounded top corners, an X, a
-// "Search" glass capsule with the caret already in it and a filter circle.
-// The keyboard opens at once with a blue Search return key. Empty, it lists
-// the bots (then group chats and, on an organization server, the members),
-// pinned first then the most recent; typed, it filters them live and adds
-// the bots' threads and the message hits of `GET /api/search`, grouped by
-// type in that order, the match in bold, the type on the right.
-//
-// The home's "+" opens the same sheet as New chat: Create new Bot, Create
-// group chat, then the bots and the members one may write to (the desktop's
-// "To:" picker, ComposeToPicker.tsx). A member opens the direct
-// conversation with them (`POST /api/people-dms`).
-//
-// Every length is the reference's on its 402 pt screen times the sheet's
-// width over 402 (`SearchSheetMetrics`), so a narrower or wider phone keeps
-// the proportions; the text follows Dynamic Type instead.
+// The native home search keeps its full-height sheet, focused field and
+// scope filter. Its field, section headings and result rows follow the quick
+// search palette. The home's "+" uses the same sheet in New chat mode.
 import SwiftUI
 import UIKit
 import CompanionCore
@@ -27,38 +13,46 @@ enum SearchDestination {
     case exact(Chat)
 }
 
-/// The reference's lengths on its 402 pt screen, scaled to the sheet.
+/// The phone layouts scale around a 402 pt sheet.
 struct SearchSheetMetrics {
     static let referenceWidth: CGFloat = 402
     /// Clamped so an iPad's large sheet does not blow the rows up past
     /// what a hand reads comfortably (deliberate: the reference is a
     /// phone; 1.25 keeps an 80 pt row at 100 pt at most).
     let scale: CGFloat
+    let quickSearch: Bool
 
-    init(width: CGFloat) {
+    init(width: CGFloat, mode: SearchSheetMode) {
+        quickSearch = mode == .search
         scale = width > 0 ? min(max(width / Self.referenceWidth, 0.85), 1.25) : 1
     }
 
     func pt(_ value: CGFloat) -> CGFloat { (value * scale).rounded(toPlaces: 2) }
 
     var edge: CGFloat { pt(Theme.Metric.screenEdge) }
-    var control: CGFloat { pt(Theme.Metric.glassLarge) }
+    var control: CGFloat {
+        let size = pt(Theme.Metric.glassLarge)
+        return quickSearch ? max(Theme.Metric.glassLarge, size) : size
+    }
+    var fieldHeight: CGFloat { quickSearch ? max(control, pt(52)) : control }
     var headerGap: CGFloat { pt(7.7) }
     /// The header's top inside the sheet (y 80 on screen).
     var headerTop: CGFloat { pt(80 - SearchSheet.top) }
-    /// The first row's top under the header (y 155.67 on screen).
-    var listTop: CGFloat { pt(155.67 - 124) }
-    var rowHeight: CGFloat { pt(HomeMetrics.rowHeight) }
-    var slot: CGFloat { pt(HomeMetrics.rowMascot) }
-    /// Drawn as the home draws it (56 in the 42 slot): our shapes fill
-    /// about 0.83 of their frame, the reference's ~46.5 pt.
-    var drawn: CGFloat { pt(HomeMetrics.rowMascotDrawn) }
-    var rowLeading: CGFloat { pt(HomeMetrics.rowLeading) }
-    var textGap: CGFloat { pt(HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot) }
-    var rowTrailing: CGFloat { pt(HomeMetrics.rowTrailing) }
-    var lineGap: CGFloat { pt(5.03) }
-    var searchIconLeading: CGFloat { pt(15.3) }
-    var searchIconGap: CGFloat { pt(8.3) }
+    /// Space between the header and the first results.
+    var listTop: CGFloat { pt(quickSearch ? 8 : 155.67 - 124) }
+    var listEdge: CGFloat { quickSearch ? pt(8) : 0 }
+    var rowHeight: CGFloat { quickSearch ? max(44, pt(56)) : pt(HomeMetrics.rowHeight) }
+    var rowRadius: CGFloat { min(Theme.Metric.cardRadius, 12) }
+    var slot: CGFloat { quickSearch ? 28 : pt(HomeMetrics.rowMascot) }
+    /// New chat draws the mascots as the home roster does.
+    var drawn: CGFloat { quickSearch ? slot : pt(HomeMetrics.rowMascotDrawn) }
+    var rowLeading: CGFloat { pt(quickSearch ? 12 : HomeMetrics.rowLeading) }
+    var textGap: CGFloat { pt(quickSearch ? 12 : HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot) }
+    var rowTrailing: CGFloat { pt(quickSearch ? 12 : HomeMetrics.rowTrailing) }
+    var lineGap: CGFloat { pt(quickSearch ? 2 : 5.03) }
+    var searchIcon: CGFloat { pt(quickSearch ? 20 : 15.3) }
+    var searchIconLeading: CGFloat { pt(quickSearch ? 12 : 15.3) }
+    var searchIconGap: CGFloat { pt(quickSearch ? 12 : 8.3) }
 }
 
 private extension CGFloat {
@@ -69,17 +63,7 @@ private extension CGFloat {
 }
 
 extension SearchScope {
-    var title: LocalizedStringKey {
-        switch self {
-        case .bots: "Bots"
-        case .groups: "Group Chats"
-        case .people: "Members"
-        case .threads: "Threads"
-        case .messages: "Messages"
-        }
-    }
-
-    /// The small grey word on the right of a result.
+    /// The result type read by VoiceOver and shown in New chat.
     var typeLabel: String {
         switch self {
         case .bots: String(localized: "Bot")
@@ -132,7 +116,7 @@ struct SearchSheet: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let metrics = SearchSheetMetrics(width: proxy.size.width)
+            let metrics = SearchSheetMetrics(width: proxy.size.width, mode: mode)
             ZStack(alignment: .top) {
                 if !embedded {
                     Theme.dim
@@ -142,10 +126,15 @@ struct SearchSheet: View {
                 }
                 VStack(spacing: 0) {
                     header(metrics)
+                    if metrics.quickSearch {
+                        Divider().overlay(Theme.hairline)
+                            .padding(.top, metrics.pt(8))
+                            .accessibilityHidden(true)
+                    }
                     results(metrics)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
+                .background(metrics.quickSearch ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
                 .clipShape(SheetTopShape(radius: embedded ? 0 : Self.radius))
                 .padding(.top, embedded ? 0 : Self.top)
                 .ignoresSafeArea(edges: embedded ? [] : [.top, .bottom])
@@ -198,27 +187,29 @@ struct SearchSheet: View {
         .padding(.top, m.headerTop)
     }
 
+    @ViewBuilder
     private func searchField(_ m: SearchSheetMetrics) -> some View {
-        HStack(spacing: 0) {
+        let placeholderColor = m.quickSearch ? Theme.textSecondary : Theme.placeholder
+        let field = HStack(spacing: 0) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15 * m.scale, weight: .regular))
-                .foregroundStyle(Theme.placeholder)
-                .frame(width: 15.3 * m.scale)
+                .font(.system(size: m.searchIcon, weight: .regular))
+                .foregroundStyle(placeholderColor)
+                .frame(width: m.searchIcon)
                 .padding(.leading, m.searchIconLeading)
                 .padding(.trailing, m.searchIconGap)
                 .accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 if query.isEmpty {
                     Text(placeholder)
-                        .font(.system(size: 14.75 * typeScale))
-                        .foregroundStyle(Theme.placeholder)
+                        .font(.system(size: (m.quickSearch ? 16 : 14.75) * typeScale))
+                        .foregroundStyle(placeholderColor)
                         .lineLimit(1)
                         .padding(.leading, 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
                 TextField("", text: $query)
-                    .font(.system(size: 14.75 * typeScale))
+                    .font(.system(size: (m.quickSearch ? 16 : 14.75) * typeScale))
                     .foregroundStyle(Theme.textPrimary)
                     .tint(Theme.caret)
                     .withoutKeyboardSuggestions()
@@ -231,8 +222,8 @@ struct SearchSheet: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Theme.placeholder)
-                        .frame(width: 32, height: 32)
+                        .foregroundStyle(placeholderColor)
+                        .frame(width: m.quickSearch ? 44 : 32, height: m.quickSearch ? 44 : 32)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -242,8 +233,8 @@ struct SearchSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: m.control)
-        .themeGlass(Capsule())
+        .frame(minHeight: m.fieldHeight)
+        if m.quickSearch { field } else { field.themeGlass(Capsule()) }
     }
 
     private var placeholder: LocalizedStringKey {
@@ -278,9 +269,13 @@ struct SearchSheet: View {
                     toggle(scope)
                 } label: {
                     if active.contains(scope) {
-                        Label(scope.title, systemImage: "checkmark")
+                        Label {
+                            Text(scope.titleResource)
+                        } icon: {
+                            Image(systemName: "checkmark")
+                        }
                     } else {
-                        Text(scope.title)
+                        Text(scope.titleResource)
                     }
                 }
             }
@@ -336,23 +331,35 @@ struct SearchSheet: View {
 
     private func results(_ m: SearchSheetMetrics) -> some View {
         let list = entries
-        let found = list.contains { $0.scope != nil }
+        let scopedEntries = Dictionary(grouping: list, by: \.scope)
+        let sections = available.filter { scopedEntries[$0] != nil }
+        let found = !sections.isEmpty
         return ScrollViewReader { reader in ScrollView {
           VStack(spacing: 0) {
             // above the list's top padding, so scrolling here keeps it
             Color.clear.frame(height: 0).id(Self.listTopID)
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(list) { entry in
-                    Button { activate(entry) } label: {
-                        SearchResultRow(entry: entry, query: trimmed, metrics: m, typeScale: typeScale, large: dynamicTypeSize.isAccessibilitySize, busy: opening == entry.id)
+                if m.quickSearch {
+                    ForEach(sections, id: \.self) { scope in
+                        let first = scope == sections.first
+                        if !first {
+                            Rectangle().fill(Theme.hairline.opacity(0.3))
+                                .frame(height: 1)
+                                .padding(.top, m.pt(4))
+                                .accessibilityHidden(true)
+                        }
+                        Text(scope.titleResource)
+                            .font(Theme.font(12 * typeScale, .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.horizontal, m.rowLeading)
+                            .padding(.top, m.pt(first ? 6 : 10))
+                            .padding(.bottom, m.pt(4))
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("search-section.\(scope.id)")
+                        ForEach(scopedEntries[scope, default: []]) { resultButton($0, metrics: m) }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(opening != nil)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: SearchResultRow.title(entry, session: session)))
-                    .accessibilityValue(Text(verbatim: SearchResultRow.accessibilityValue(entry, session: session)))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityIdentifier(identifier(entry))
+                } else {
+                    ForEach(list) { resultButton($0, metrics: m) }
                 }
                 if searching && hits.isEmpty && trimmed.count >= SearchCatalog.minimumMessageQuery {
                     ProgressView()
@@ -385,10 +392,12 @@ struct SearchSheet: View {
                         .accessibilityIdentifier("new-chat-solo-note")
                 }
             }
+            .padding(.horizontal, m.listEdge)
             .padding(.top, m.listTop)
             .padding(.bottom, 24 + keyboardHeight)
           }
         }
+        .environment(\.desktopTheme, DesktopTheme.of(themePalette))
         .scrollDismissesKeyboard(.interactively)
         // a new query reads from its first result, never from where the
         // last one was scrolled
@@ -399,6 +408,30 @@ struct SearchSheet: View {
             try? await Task.sleep(nanoseconds: 600_000_000)
             reader.scrollTo(Self.listTopID, anchor: .top)
         }
+        }
+    }
+
+    private func resultButton(_ entry: SearchEntry, metrics m: SearchSheetMetrics) -> some View {
+        let busy = opening == entry.id
+        let button = Button { activate(entry) } label: {
+            SearchResultRow(
+                entry: entry, query: trimmed, metrics: m, typeScale: typeScale,
+                large: dynamicTypeSize.isAccessibilitySize, busy: busy
+            )
+        }
+        .disabled(opening != nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: SearchResultRow.title(entry)))
+        .accessibilityValue(Text(verbatim: SearchResultRow.accessibilityValue(entry, session: session, quickSearch: m.quickSearch)))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier(entry))
+
+        return Group {
+            if m.quickSearch {
+                button.buttonStyle(DesktopHoverFill(radius: m.rowRadius, fill: \.raisedHover))
+            } else {
+                button.buttonStyle(.plain)
+            }
         }
     }
 
@@ -514,7 +547,7 @@ private extension SearchScope {
     var titleResource: LocalizedStringResource {
         switch self {
         case .bots: "Bots"
-        case .groups: "Group Chats"
+        case .groups: "Group chats"
         case .people: "Members"
         case .threads: "Threads"
         case .messages: "Messages"
@@ -522,11 +555,10 @@ private extension SearchScope {
     }
 }
 
-/// One result: the home's 80 pt row, the mascot drawn as the home draws it,
-/// the name in white with the match in bold, one grey line under it and the
-/// type on the right.
+/// A result with the item's avatar and matching text.
 struct SearchResultRow: View {
     @Environment(\.themePalette) var themePalette
+    @Environment(\.desktopTheme) private var theme
     let entry: SearchEntry
     let query: String
     let metrics: SearchSheetMetrics
@@ -548,14 +580,20 @@ struct SearchResultRow: View {
 
             VStack(alignment: .leading, spacing: m.lineGap) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Self.highlighted(Self.title(entry, session: session), range: titleRange, bold: true))
-                        .font(Theme.font(14 * typeScale, .medium))
+                    Text(Self.highlighted(Self.title(entry), range: titleRange, bold: true))
+                        .font(Theme.font(titleSize * typeScale, titleWeight))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(large ? 2 : 1)
+                    if m.quickSearch, case let .message(hit) = entry {
+                        Text(verbatim: RelativeStamp.list(hit.at))
+                            .font(Theme.font(12 * typeScale))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 8)
                     if busy {
                         ProgressView().controlSize(.mini)
-                    } else if let label = Self.typeLabel(entry) {
+                    } else if !m.quickSearch, let label = Self.typeLabel(entry) {
                         Text(verbatim: label)
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.parity(Color(hex: 0x575759), Theme.placeholder))
@@ -563,19 +601,38 @@ struct SearchResultRow: View {
                             .fixedSize()
                     }
                 }
-                if let subtitle = Self.subtitle(entry, session: session), !subtitle.isEmpty {
-                    Text(Self.highlighted(subtitle, range: subtitleRange(subtitle), bold: false))
-                        .font(Theme.font(12.5 * typeScale))
-                        .foregroundStyle(Theme.textSecondaryHome)
-                        .lineLimit(large ? 2 : 1)
+                ForEach(Self.details(entry, session: session, quickSearch: m.quickSearch), id: \.self) { text in
+                    detail(text)
                 }
             }
             .padding(.leading, m.textGap)
             .padding(.trailing, m.rowTrailing)
-            .padding(.vertical, large ? 10 : 0)
+            .padding(.vertical, large || m.quickSearch ? 8 : 0)
         }
         .frame(maxWidth: .infinity, minHeight: m.rowHeight, alignment: .leading)
+        .background(
+            m.quickSearch && busy ? theme.raisedHover : .clear,
+            in: RoundedRectangle(cornerRadius: m.rowRadius)
+        )
         .contentShape(Rectangle())
+    }
+
+    private var titleSize: CGFloat {
+        if metrics.quickSearch, case .message = entry { return 13 }
+        return 14
+    }
+
+    private var titleWeight: Font.Weight {
+        if !metrics.quickSearch { return .medium }
+        if case .message = entry { return .medium }
+        return .regular
+    }
+
+    private func detail(_ text: String) -> some View {
+        Text(Self.highlighted(text, range: subtitleRange(text), bold: false))
+            .font(Theme.font((metrics.quickSearch ? 12 : 12.5) * typeScale))
+            .foregroundStyle(metrics.quickSearch ? Theme.textSecondary : Theme.textSecondaryHome)
+            .lineLimit(large ? 2 : 1)
     }
 
     @ViewBuilder
@@ -588,14 +645,16 @@ struct SearchResultRow: View {
         case let .bot(bot), let .thread(bot, _):
             BotMascotView(bot: bot, size: metrics.drawn)
         case let .room(room):
-            GroupMascotView(members: room.memberIds.compactMap { session.state.bot($0) }, size: metrics.drawn, background: Theme.bg)
+            roomAvatar(room)
         case let .person(person):
             PersonAvatar(initials: People.initials(People.displayName(person)), size: metrics.slot, presenceId: person.principalId)
         case let .message(hit):
             if let botId = hit.botId, let bot = session.state.bot(botId) {
                 BotMascotView(bot: bot, size: metrics.drawn)
             } else if let groupId = hit.groupId, let room = session.state.rooms.first(where: { $0.id == groupId }) {
-                GroupMascotView(members: room.memberIds.compactMap { session.state.bot($0) }, size: metrics.drawn, background: Theme.bg)
+                roomAvatar(room)
+            } else if metrics.quickSearch {
+                actionGlyph("text.bubble")
             } else {
                 Image(systemName: "text.bubble")
                     .font(.system(size: 18 * metrics.scale))
@@ -604,17 +663,27 @@ struct SearchResultRow: View {
         }
     }
 
+    @ViewBuilder
+    private func roomAvatar(_ room: Room) -> some View {
+        if metrics.quickSearch {
+            DesktopPaletteRoomAvatar(room: room, size: metrics.slot)
+        } else {
+            let members = room.memberIds.compactMap { session.state.bot($0) }
+            GroupMascotView(members: members, size: metrics.drawn, background: Theme.bg)
+        }
+    }
+
     private func actionGlyph(_ name: String) -> some View {
         Image(systemName: name)
             .font(.system(size: 17 * metrics.scale, weight: .medium))
             .foregroundStyle(Theme.textPrimary)
             .frame(width: metrics.slot, height: metrics.slot)
-            .background(Theme.inset, in: Circle())
+            .background(metrics.quickSearch ? theme.raisedHover : Theme.inset, in: Circle())
     }
 
     private var titleRange: Range<String.Index>? {
         guard case .message = entry else {
-            return SearchCatalog.highlightRange(in: Self.title(entry, session: session), query: query)
+            return SearchCatalog.highlightRange(in: Self.title(entry), query: query)
         }
         return nil
     }
@@ -639,7 +708,7 @@ struct SearchResultRow: View {
 
     // MARK: Words
 
-    static func title(_ entry: SearchEntry, session: Session) -> String {
+    static func title(_ entry: SearchEntry) -> String {
         switch entry {
         case .createBot: String(localized: "Create new Bot")
         case .createGroup: String(localized: "Create group chat")
@@ -649,6 +718,12 @@ struct SearchResultRow: View {
         case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : task.title
         case let .message(hit): hit.task.map { "\(hit.name) · \($0)" } ?? hit.name
         }
+    }
+
+    static func role(_ entry: SearchEntry, quickSearch: Bool) -> String? {
+        guard quickSearch, case let .bot(bot) = entry,
+              !bot.title.isEmpty, bot.title.caseInsensitiveCompare(bot.name) != .orderedSame else { return nil }
+        return bot.title
     }
 
     static func subtitle(_ entry: SearchEntry, session: Session) -> String? {
@@ -679,8 +754,22 @@ struct SearchResultRow: View {
         return entry.scope?.typeLabel
     }
 
-    static func accessibilityValue(_ entry: SearchEntry, session: Session) -> String {
-        [typeLabel(entry), subtitle(entry, session: session)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    static func accessibilityValue(_ entry: SearchEntry, session: Session, quickSearch: Bool) -> String {
+        ([typeLabel(entry)].compactMap { $0 } + details(entry, session: session, quickSearch: quickSearch))
+            .joined(separator: ", ")
+    }
+
+    private static func details(_ entry: SearchEntry, session: Session, quickSearch: Bool) -> [String] {
+        let role = role(entry, quickSearch: quickSearch)
+        var lines = [role].compactMap { $0 }
+        if let subtitle = subtitle(entry, session: session), !subtitle.isEmpty, subtitle != role {
+            if quickSearch, case let .bot(bot) = entry,
+               subtitle.caseInsensitiveCompare(bot.name) == .orderedSame {
+                return lines
+            }
+            lines.append(subtitle)
+        }
+        return lines
     }
 }
 

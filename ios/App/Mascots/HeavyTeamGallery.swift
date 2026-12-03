@@ -20,6 +20,8 @@
 // 1` puts the refused seat's sentence on it (`refusal=1`), `-heavyAuto risky`
 // (`auto=`), and `-heavyFixedClock 1` stops a live run's clock at 14s however
 // long the capture takes, as the desktop gallery's fixed `Date.now` does.
+// `-heavyMaterial glass` and `-heavyMaterial fluffy` set the bot's finish.
+// `-heavyDivisionTime <seconds>` holds a frame from the team's arrival.
 import SwiftUI
 #if DEBUG
 import CompanionCore
@@ -201,9 +203,10 @@ struct HeavyTeamGallery: View {
     /// every expert is that bot, not an owl in blue/green/orange (M-20261127-178). With `character`, an orange Shiba
     /// (`character=shiba&color=orange`): a round in its colour divides, and its pile is the Shiba again (D-20261126-037).
     private static func bot(busy: Bool, character: Bool = false) -> Bot {
+        let material = argument("-heavyMaterial").flatMap { ["fluffy", "glass"].contains($0) ? $0 : nil }
         let look = character
             ? #"{"character":"shiba"}"#
-            : #"{"character":"shape","shape":"cat","skins":{"shape":"glossy"}}"#
+            : #"{"character":"shape","shape":"cat","skins":{"shape":"glossy"},"material":"\#(material ?? "flat")"}"#
         let json = """
         {"id":"wren","threadId":"wren","name":"Wren","title":"","description":"","notifications":true,
          "color":"\(character ? "orange" : "brown")","unread":false,"busy":\(busy),"modelSelection":{"instanceId":"e","model":"m"},"createdAt":0,

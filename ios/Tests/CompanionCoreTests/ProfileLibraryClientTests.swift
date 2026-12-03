@@ -102,6 +102,67 @@ final class ProfileLibraryClientTests: XCTestCase {
         XCTAssertEqual(bot.name, "Ara")
     }
 
+    func testAppearanceResetRestoresOpeningLookSkinColorAndCrop() throws {
+        struct Reply: Decodable { var bot: Bot }
+        var bot = try JSONDecoder().decode(Reply.self, from: Data(Self.botJSON.utf8)).bot
+        bot.color = "plum"
+        bot.mascotLook = MascotLook(character: .shape, shape: .cloud, engine: .init(material: "glass", mood: "happy"))
+        bot.mascotSkin = .frost
+        bot.avatarCrop = .rounded
+        bot.avatarUrl = "/api/attachments/opening.png"
+        bot.avatarZoom = 2
+        let opened = BotAppearanceSnapshot(bot: bot)
+        XCTAssertTrue(opened.restoration(from: bot).isEmpty)
+
+        bot.color = "teal"
+        bot.mascotLook = .owl
+        bot.mascotSkin = MascotSkin.none
+        bot.avatarCrop = .mascot
+        bot.avatarZoom = 1
+        let reset = opened.restoration(from: bot)
+        XCTAssertEqual(reset.color, "plum")
+        XCTAssertEqual(reset.mascotLook?.shape, .cloud)
+        XCTAssertEqual(reset.mascotLook?.engine?.material, "glass")
+        XCTAssertEqual(reset.mascotLook?.engine?.mood, "happy")
+        XCTAssertEqual(reset.mascotSkin, .frost)
+        XCTAssertEqual(reset.avatarCrop, .rounded)
+        XCTAssertEqual(reset.avatarZoom, 2)
+        XCTAssertNil(reset.avatarUrl)
+
+        bot.avatarUrl = "/api/attachments/replacement.png"
+        XCTAssertEqual(opened.restoration(from: bot).avatarUrl, .set("/api/attachments/opening.png"))
+    }
+
+    func testAppearanceResetHandlesBotsWithNoStoredLookOrPicture() throws {
+        struct Reply: Decodable { var bot: Bot }
+        var bot = try JSONDecoder().decode(Reply.self, from: Data(Self.botJSON.utf8)).bot
+        bot.mascotLook = nil
+        bot.mascotSkin = nil
+        bot.avatarCrop = nil
+        bot.avatarUrl = nil
+        let opened = BotAppearanceSnapshot(bot: bot)
+        bot.mascotLook = MascotLook(character: .shape)
+        bot.mascotSkin = .frost
+        bot.avatarCrop = .circle
+        bot.avatarUrl = "/api/attachments/replacement.png"
+        let reset = opened.restoration(from: bot)
+        XCTAssertEqual(reset.mascotLook, .owl)
+        XCTAssertEqual(reset.mascotSkin, MascotSkin.none)
+        XCTAssertEqual(reset.avatarCrop, .mascot)
+        XCTAssertEqual(reset.avatarUrl, .clear)
+    }
+
+    func testShapeAvatarGenerateAcceptsTheEngineDefinition() async throws {
+        respond(#"""
+            {"def":{"version":1,"id":"demo-cloud","name":"Demo cloud",
+              "body":{"path":"M20 20 H80 V80 H20 Z"},"eyes":{"x":50,"y":50,"spacing":20,"scale":1}}}
+            """#)
+        let def = try await client.generateShapeAvatar(botId: "bot-1", direction: "cloud")
+        XCTAssertEqual(def.engine?.id, "demo-cloud")
+        XCTAssertEqual(captured.url?.path, "/api/bots/bot-1/shape-avatar/generate")
+        XCTAssertEqual(try capturedJSON()["direction"] as? String, "cloud")
+    }
+
     func testResetLookIsTheDesktopsDefaultAndClearsThePicture() throws {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(BotProfileEdit.resetLook)) as? [String: Any])
         XCTAssertEqual(object["color"] as? String, "green")

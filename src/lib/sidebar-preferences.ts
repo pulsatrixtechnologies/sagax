@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import { localChoice } from "./local-choice";
+
+export const keepAvatarOnFailure = localChoice("sagax.keepAvatarOnFailure.v1", ["on", "off"] as const, "off");
 
 export type SidebarDensity = "comfortable" | "compact" | "icons";
 

@@ -1,16 +1,13 @@
-// Shape avatar generate route (v2.1): POST /api/bots/:id/shape-avatar/generate.
-// Soft: older servers may not mount it; callers fall back to local keyword match.
 import Foundation
 
-public struct ShapeAvatarGenerateReply: Decodable, Sendable {
-    public var def: ShapeAvatarDef?
-    public var source: String?
-    public var error: String?
+private struct ShapeAvatarGenerateReply: Decodable {
+    var def: MascotAvatarDef?
+    var error: String?
 }
 
 extension CompanionClient {
-    /// `POST /api/bots/:id/shape-avatar/generate` `{ direction }` → validated def, or nil on miss.
-    public func generateShapeAvatar(botId: String, direction: String) async throws -> ShapeAvatarDef {
+    /// Generate a definition on the same route as the desktop picker.
+    public func generateShapeAvatar(botId: String, direction: String) async throws -> MascotAvatarDef {
         struct Body: Encodable { var direction: String }
         let bounded = String(direction.trimmingCharacters(in: .whitespacesAndNewlines).prefix(ShapeAvatarGenerate.directionMax))
         let reply: ShapeAvatarGenerateReply = try await send(
@@ -23,11 +20,6 @@ extension CompanionClient {
         guard let def = reply.def else {
             throw APIError.transport("Shape avatar generate returned no definition.")
         }
-        switch ShapeAvatarValidator.check(def) {
-        case let .ok(valid):
-            return valid
-        case let .error(message):
-            throw APIError.transport(message)
-        }
+        return def
     }
 }

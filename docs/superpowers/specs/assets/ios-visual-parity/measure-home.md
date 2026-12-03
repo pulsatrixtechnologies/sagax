@@ -72,6 +72,9 @@ Scripts: `scratchpad/home/*.py` (mh, eyes, iou, shp).
 - The search button stays visible, blurred, under the glass. The popover replaces the + button (a morph).
 
 ## 3. Search sheet (19-search.png)
+
+For the current search layout, see [section 8.16 of the design reference](../../../../design/ux-reference-grokbot-cursor.md#815-recherche-sur-iphone-6012). The measurements below record the original capture.
+
 - **Sheet**: full width (x 0-402), top **62 pt**, fill `#141414` over a `#0A0A0A` backdrop. Corner radius ≈ **38 pt** by circle fit; with `.continuous` style use about 34. It runs under the keyboard.
 - **Header row**: y 80-124 (44 pt, centre 101.8).
   - Close: 44 pt glass circle at x 18-62 with a white X glyph of 14x14.

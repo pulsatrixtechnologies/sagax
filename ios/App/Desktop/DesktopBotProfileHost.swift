@@ -22,9 +22,7 @@ struct DesktopBotProfileHost: View {
     private var gate: SurfaceGate { session.surfaceGate }
 
     /// Gear / Edit bot (overview, no panel section) show the profile root.
-    /// Avatar / deep links open that Edit bot page in the main column;
-    /// Appearance is General > Settings > Appearance, a sub-page back to
-    /// the profile like Personality and Model (#4162, the desktop's #4147).
+    /// The other profile sections open in the main column.
     private var sectionPage: DesktopPersonaPage? {
         if model.personaPage == .overview && model.panelSection == nil { return nil }
         return model.personaPage
@@ -283,13 +281,8 @@ struct DesktopBotProfileHost: View {
         return section.flatMap { session.sectionLock(current, $0) }
     }
 
-    /// The Appearance sub-page: the Settings row, the avatar, a deep link.
     private func showAppearance() {
-        withAnimation(.easeOut(duration: 0.15)) {
-            model.permissionsPart = .all
-            model.panelSection = nil
-            model.personaPage = .appearance
-        }
+        model.showAppearance(for: current)
     }
 
     private func openPersona(_ page: DesktopPersonaPage) {
@@ -330,14 +323,9 @@ struct DesktopPersonaPageHost: View {
                         .padding(.vertical, 16)
                 }
             case .appearance:
-                // Bound width: an unbounded ScrollView can propose infinity and
-                // PersonaGrid used to trap on NaN/Inf (#1939).
-                ScrollView {
-                    PersonaAppearancePane(bot: current)
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
+                BotAppearancePane(bot: current)
+                    .padding(.top, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             case .soul:
                 // Personality = "What it does" then the soul (desktop
                 // `personality: ["summary", "soul"]`, #3030).

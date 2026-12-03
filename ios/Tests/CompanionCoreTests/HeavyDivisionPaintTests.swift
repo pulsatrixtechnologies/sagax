@@ -25,9 +25,11 @@ final class HeavyDivisionPaintTests: XCTestCase {
     }
 
     private func paint(x: Double = 11, r: Double = 11, face: Double = 1, tint: Double = 1, failed: Bool = false,
-                       shaded: Bool = false, alive: Bool = false, seconds: Double = 0, phase: Double = 0) -> DivisionCellPaint {
+                       shaded: Bool = false, alive: Bool = false, seconds: Double = 0, phase: Double = 0,
+                       hasMaterial: Bool = false, isExpert: Bool = false, melt: Double = 0) -> DivisionCellPaint {
         HeavyDivisionPaint.cell(x: x, r: r, face: face, tint: tint, phase: phase, failed: failed, shaded: shaded,
-                                alive: alive, seconds: seconds, size: size, body: body)
+                                alive: alive, seconds: seconds, size: size, body: body,
+                                hasMaterial: hasMaterial, isExpert: isExpert, melt: melt)
     }
 
     // MARK: - (1) the eyes stay in their cell
@@ -118,6 +120,29 @@ final class HeavyDivisionPaintTests: XCTestCase {
         XCTAssertEqual(paint(face: 0, tint: 0.6, shaded: true).shade, 0.6, accuracy: 0.0001)
     }
 
+    func testMaterialStillYieldsToTheMembraneAsTheBotDivides() {
+        let start = paint(tint: 0, shaded: true, hasMaterial: true)
+        XCTAssertEqual(start.ownMaterial, 1)
+        XCTAssertEqual(start.membrane, 0)
+        XCTAssertEqual(start.shade, 0)
+        XCTAssertEqual(start.eyesOpacity, 0)
+
+        let merge = paint(tint: 0, shaded: true, hasMaterial: true, melt: 0.75)
+        XCTAssertEqual(merge.ownMaterial, 0.25)
+        XCTAssertEqual(merge.membrane, 0.75)
+        XCTAssertFalse(merge.expertMaterial)
+    }
+
+    func testExpertMaterialFollowsTheRingTintAndKeepsFailureOpacity() {
+        let expert = paint(tint: 0.75, failed: true, shaded: true, hasMaterial: true, isExpert: true)
+        XCTAssertTrue(expert.expertMaterial)
+        XCTAssertEqual(expert.ownMaterial, 0)
+        XCTAssertEqual(expert.membrane, 0.25)
+        XCTAssertEqual(expert.solid, 0.75)
+        XCTAssertEqual(expert.fill, 0.45)
+        XCTAssertEqual(expert.eyesOpacity, 0.25 * 0.45)
+    }
+
     // MARK: - (3) the ring is the transcript's ground
 
     func testTheRingIsCutInTheTranscriptsGroundNotTheSystemBlack() throws {
@@ -138,7 +163,8 @@ final class HeavyDivisionPaintTests: XCTestCase {
         let view = try repoFile("ios/App/Features/Chat/HeavyDivisionView.swift")
         XCTAssertTrue(view.contains("HeavyDivisionPaint.cell("), "the view reads each cell's paint")
         XCTAssertTrue(view.contains("eyes.transform = paint.eyes"), "the eyes are placed by the paint")
-        XCTAssertFalse(view.contains("at.concatenating("), "no eye transform composed in the row's points")
+        XCTAssertTrue(view.contains("paint.eyes = paint.eyes.concatenating(origin)"),
+                      "the padded Canvas translates the existing eye transform as a whole")
         XCTAssertTrue(view.contains("solid.opacity = paint.solid"), "the ring and the body come in at the tint, as one group")
         XCTAssertTrue(view.contains("paint.membrane"), "the membrane leaves at 1 - tint")
         XCTAssertTrue(view.contains(#"shaded: material != "flat","#), "only a material shades the cells, as on the desktop")
@@ -157,9 +183,10 @@ final class HeavyDivisionPaintTests: XCTestCase {
         XCTAssertEqual(HeavyDivisionPaint.ring, 2)
         XCTAssertTrue(desktop.contains("const GOO = 0.21;"))
         XCTAssertEqual(HeavyDivisionPaint.goo, 0.21)
-        // the goo filter's alpha line, which the phone's threshold cuts at its middle
+        // Both surfaces preserve fractional alpha across the merge edge.
         XCTAssertTrue(desktop.contains("0 0 0 24 -10"))
-        XCTAssertEqual(24 * HeavyDivisionPaint.threshold - 10, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(HeavyDivisionPaint.membraneAlphaScale, 24)
+        XCTAssertEqual(HeavyDivisionPaint.membraneAlphaBias, -10)
         // the solid group at the tint, the membrane at 1 - tint, the eyes inside the cell
         XCTAssertTrue(desktop.contains(#"made.solid.setAttribute("opacity", f2(cell.tint));"#))
         XCTAssertTrue(desktop.contains("(1 - cell.tint) * (1 - own)"))

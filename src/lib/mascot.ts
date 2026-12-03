@@ -216,6 +216,14 @@ export type MascotBotProfile = {
 /** The live fields of a bot the mascots read. */
 export type MascotLiveBot = Pick<MascotBotProfile, "busy" | "activity" | "unread" | "tasks" | "messages"> & Partial<Pick<MascotBotProfile, "name" | "title" | "description" | "mascotExpression">>;
 
+function isFailedStep(message: MascotMessage | undefined): boolean {
+  return message?.kind === "activity" && message.tool?.ok === false;
+}
+
+export function lastVisibleStepFailed(messages: MascotLiveBot["messages"]): boolean {
+  return isFailedStep(lastNonReceipt(messages));
+}
+
 function liveSignals(bot: MascotLiveBot) {
   // the harness's receipts (digest, compaction) follow every turn; the mood
   // reads the last row a person reads, not the record about it
@@ -223,7 +231,7 @@ function liveSignals(bot: MascotLiveBot) {
   return {
     last,
     waiting: bot.activity === "waiting-on-you" || Boolean(bot.tasks?.some((task) => task.activity === "waiting-on-you")),
-    failed: last?.kind === "activity" && last.tool?.ok === false,
+    failed: isFailedStep(last),
     busy: Boolean(bot.busy),
     unread: botShowsUnread(bot),
     question: last?.kind === "options",
@@ -242,10 +250,10 @@ export type AgentState = (typeof AGENT_STATES)[number];
  * finished turn is unread, and rests otherwise. A pinned face and the bot's
  * profile never set it: nobody chooses a fixed state.
  */
-export function agentStateForBot(bot: MascotLiveBot): AgentState {
+export function agentStateForBot(bot: MascotLiveBot, showStepFailure = true): AgentState {
   const live = liveSignals(bot);
   if (live.waiting) return "waiting";
-  if (live.failed) return "blocked";
+  if (showStepFailure && live.failed) return "blocked";
   if (live.busy || bot.activity === "working") return live.last?.kind === "activity" ? "working" : "thinking";
   if (live.unread) return "done";
   if (live.question) return "waiting";
@@ -257,12 +265,12 @@ export function agentStateForBot(bot: MascotLiveBot): AgentState {
  * The keyword groups deliberately overlap as little as possible so a bot's
  * visual identity stays stable while its title and description are edited.
  */
-export function stateForBot(bot: MascotBotProfile): MausState {
+export function stateForBot(bot: MascotBotProfile, showStepFailure = true): MausState {
   const pinned = normalizeState(bot.mascotExpression);
-  if (pinned) return pinned;
+  if (pinned && (showStepFailure || pinned !== "alerting")) return pinned;
 
   const live = liveSignals(bot);
-  if (live.failed) return "alerting";
+  if (showStepFailure && live.failed) return "alerting";
   if (live.busy) return "working";
   if (live.unread) return "notifying";
   if (live.question) return "curious";

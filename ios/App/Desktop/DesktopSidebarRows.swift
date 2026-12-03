@@ -140,7 +140,7 @@ struct DesktopPinnedTile: View {
         let menu = DesktopSidebarMenus(session: session, model: model, prefs: prefs).entries(for: menuKind).0
         Button { model.open(session.returning(to: chat)) } label: {
             VStack(spacing: rail ? 6 : 3) {
-                ChatAvatarView(chat: chat, size: rail ? 36 : 64, state: .idle, background: theme.sidebar, fillBox: true)
+                ChatAvatarView(chat: chat, size: rail ? 36 : 64, state: .idle, background: theme.sidebar, fillBox: true, sidebar: true)
                     .frame(width: rail ? 36 : 64, height: rail ? 36 : 64)
                 if !rail {
                     DesktopLineText(text: PeopleDirectory.shared.name(chat, session: session), size: 12,
@@ -171,6 +171,7 @@ struct DesktopPinnedTile: View {
         .onDrag { NSItemProvider(object: "bot:\(chat.id)" as NSString) }
         .sidebarBotPinSwipe(chat, session: session)
         .accessibilityLabel(Text(verbatim: PeopleDirectory.shared.name(chat, session: session)))
+        .accessibilityValue(Text(verbatim: prefs.showsAvatarFailure(chat, in: session) ? String(localized: "Step failed") : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("desktop-pinned.\(chat.id)")
     }
@@ -446,6 +447,7 @@ struct DesktopSidebarRow: View {
             name += ", " + PresenceDot.words(presence)
         }
         if chat.unread { name += ", " + String(localized: "Unread") }
+        if prefs.showsAvatarFailure(chat, in: session) { name += ", " + String(localized: "Step failed") }
         return name
     }
 
@@ -456,7 +458,7 @@ struct DesktopSidebarRow: View {
             if case let .room(room) = chat, PeopleDirectory.shared.peer(room, session: session) == nil {
                 DesktopStackedMauses(members: room.memberIds.compactMap { session.state.bot($0) }, density: density)
             } else {
-                ChatAvatarView(chat: chat, size: size, state: MausState.forChat(chat, in: session), background: theme.sidebar, fillBox: true)
+                ChatAvatarView(chat: chat, size: size, state: MausState.forChat(chat, in: session), background: theme.sidebar, fillBox: true, sidebar: true)
                     .frame(width: size, height: size)
             }
         }
@@ -693,6 +695,39 @@ struct DesktopGroupAvatarStack: View {
         }
         .frame(width: size, height: size, alignment: .topLeading)
         .accessibilityHidden(true)
+    }
+}
+
+struct DesktopPaletteIconChip: View {
+    @Environment(\.desktopTheme) private var theme
+    let icon: DesktopIcon
+    let size: CGFloat
+
+    var body: some View {
+        DesktopIconView(icon: icon, size: size / 2)
+            .foregroundStyle(theme.inkSecondary)
+            .frame(width: size, height: size)
+            .background(theme.raisedHover, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+struct DesktopPaletteRoomAvatar: View {
+    @EnvironmentObject private var session: Session
+    let room: Room
+    let size: CGFloat
+
+    var body: some View {
+        if let peer = PeopleDirectory.shared.peer(room, session: session) {
+            PersonAvatar(initials: peer.initials, size: size, presenceId: peer.id)
+        } else {
+            let members = room.memberIds.compactMap { session.state.bot($0) }
+            if members.isEmpty {
+                DesktopPaletteIconChip(icon: .users, size: size)
+            } else {
+                DesktopGroupAvatarStack(members: members, size: size)
+            }
+        }
     }
 }
 

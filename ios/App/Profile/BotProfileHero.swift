@@ -199,7 +199,7 @@ enum BotProfileHeroImage {
     /// PNG, JPEG, GIF and WebP go up as they are; any other picture (HEIC,
     /// TIFF, a screenshot) is redrawn as PNG, or JPEG when the PNG is too big.
     static func prepared(_ data: Data) -> (Data, String)? {
-        if let mime = PhoneBotAvatarSheet.imageMIME(data) { return (data, mime) }
+        if let mime = avatarImageMIME(data) { return (data, mime) }
         guard let image = UIImage(data: data) else { return nil }
         if let png = image.pngData(), png.count <= maxBytes { return (png, "image/png") }
         if let jpeg = image.jpegData(compressionQuality: 0.85) { return (jpeg, "image/jpeg") }

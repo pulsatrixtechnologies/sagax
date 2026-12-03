@@ -34,6 +34,7 @@ struct ShapeMascotView: View {
     var animated = false
     /// Plays the Shapes moves asked for (`OwlMascotHandle.shape(_:)`).
     var handle: OwlMascotHandle?
+    var settings: MascotLook.EngineSettings?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -49,8 +50,11 @@ struct ShapeMascotView: View {
     /// Bumped when a person's own shape was baked off the main thread: draw it now.
     @State private var baked = 0
 
+    private var material: String { settings?.material ?? "flat" }
+    private var paintSkin: ShapeSkin { material == "flat" ? skin : .plain }
+    private var flat: Bool { paintSkin == .outline }
+
     var body: some View {
-        let flat = skin == .outline
         if let def = avatarDef, ShapeEngineStill.bakedShape(shape, avatarDef: def) == nil,
            !ShapeEngineBake.isReady(shape, avatarDef: def, flat: flat) {
             // a person's own shape: the engine infers it once, off the main thread
@@ -74,9 +78,10 @@ struct ShapeMascotView: View {
     }
 
     private func engineBody(_ still: ShapeEngineStill) -> some View {
-        let live = animated && !reduceMotion && scenePhase == .active && size >= Self.liveMinSize
+        let reduced = settings?.motion == "reduced" || (settings?.motion != "full" && reduceMotion)
+        let live = animated && !reduced && scenePhase == .active && size >= Self.liveMinSize
         let hex = ShapeArt.hex(color)
-        let flat = skin == .outline
+        let restingMood: ShapeEngineMood = mood == .idle && settings?.mood == "happy" ? .happy : mood.engine
         // the skin's larger look (its aura, particles) from 44 pt up when animated (`fxDetail`)
         let full = animated && size >= Self.liveMinSize
         return TimelineView(.animation(paused: !moving)) { timeline in
@@ -84,7 +89,8 @@ struct ShapeMascotView: View {
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 let move = moving ? player.frame(now) : nil
                 let drawn = move?.morph.flatMap { ShapeEngineStill.of($0, flat: flat) } ?? still
-                ShapeEngineRenderer.draw(in: &context, canvas: canvas, box: size, still: drawn, mood: mood.engine, skin: skin, hex: hex, full: full, move: move)
+                ShapeEngineRenderer.draw(in: &context, canvas: canvas, box: size, still: drawn, mood: restingMood, skin: paintSkin, hex: hex, full: full, move: move,
+                                         material: material, eyeColor: settings?.eyeColor)
             }
             .frame(width: size * Self.overflow, height: size * Self.overflow)
         }
@@ -173,11 +179,12 @@ enum ShapeEngineRenderer {
     static let defaultInk = "#151515"
 
     static func draw(in context: inout GraphicsContext, canvas: CGSize, box: CGFloat, still: ShapeEngineStill, mood: ShapeEngineMood,
-                     skin: ShapeSkin, hex: String, full: Bool = false, move: ShapeMoveFrame? = nil) {
+                     skin: ShapeSkin, hex: String, full: Bool = false, move: ShapeMoveFrame? = nil,
+                     material: String = "flat", eyeColor: String? = nil) {
         let paint = ShapeArt.paint(skin, hex: hex)
         let layers = ShapeSkinLayers.of(skin, hex: hex, full: full)
         let body = isHex(paint.fill) ? paint.fill : hex
-        let ink = isHex(paint.eyes) ? paint.eyes : defaultInk
+        let ink = eyeColor ?? (isHex(paint.eyes) ? paint.eyes : defaultInk)
         let frame = still.frame(mood)
         let side = box * drawn
         var ctx = context
@@ -190,7 +197,7 @@ enum ShapeEngineRenderer {
         if let move { ShapeRenderer.drawRings(move.frame, front: false, in: ctx) }
         // a skin that draws over the flat body paints its face (`skinIsFlat`)
         let skinned = layers.paints || paint.stroke != nil || paint.shine
-        let face = skinned ? still.face(of: frame) : nil
+        let face = skinned || material != "flat" ? still.face(of: frame) : nil
         var onFace = ctx
         if let face { onFace.concatenate(face.transform) }
         let facePath = face.map { Path(SVGPath.cached($0.outline.d)) }
@@ -208,16 +215,22 @@ enum ShapeEngineRenderer {
                 let outline = still.outlines[index]
                 var c = root
                 c.concatenate(matrix)
-                c.fill(Path(SVGPath.cached(outline.d)), with: .color(Color(hex: body)), style: FillStyle(eoFill: outline.evenOdd))
+                if material != "glass" {
+                    c.fill(Path(SVGPath.cached(outline.d)), with: .color(Color(hex: body)), style: FillStyle(eoFill: outline.evenOdd))
+                }
             case let .eye(mark, matrix):
                 let amount = eyeIndex == leftmost ? open.0 : open.1
                 eyeIndex += 1
-                eye(mark.opened(amount), matrix: matrix, ink: ink, in: root)
+                if material != "glass" { eye(mark.opened(amount), matrix: matrix, ink: ink, in: root) }
             }
         }
         // the skin paints the face (fill, edge, shine, its layers), the eyes over it, its particles over all
         if let facePath {
-            ShapeSkinPainter.face(layers, paint: paint, face: facePath, rule: faceRule, in: onFace)
+            if material == "flat" {
+                ShapeSkinPainter.face(layers, paint: paint, face: facePath, rule: faceRule, in: onFace)
+            } else {
+                paintMaterial(material, body: body, face: facePath, rule: faceRule, in: onFace)
+            }
             eyeIndex = 0
             for part in frame.parts {
                 guard case let .eye(mark, matrix) = part else { continue }
@@ -228,6 +241,32 @@ enum ShapeEngineRenderer {
             ShapeSkinPainter.around(layers, face: facePath, rule: faceRule, in: onFace)
         }
         if let move { ShapeRenderer.drawMoveFront(move.frame, fill: body, in: ctx) }
+    }
+
+    private static func paintMaterial(_ material: String, body: String, face: Path, rule: FillStyle, in ctx: GraphicsContext) {
+        let bounds = face.boundingRect
+        let top = CGPoint(x: bounds.midX, y: bounds.minY)
+        let bottom = CGPoint(x: bounds.midX, y: bounds.maxY)
+        let tint = Color(hex: body)
+        if material == "glass" {
+            ctx.fill(face, with: .linearGradient(
+                Gradient(colors: [.white.opacity(0.75), tint.opacity(0.16), tint.opacity(0.75)]),
+                startPoint: top, endPoint: bottom
+            ), style: rule)
+            ctx.stroke(face, with: .linearGradient(
+                Gradient(colors: [.white.opacity(0.9), tint, tint.opacity(0.35)]),
+                startPoint: top, endPoint: bottom
+            ), lineWidth: 1.6)
+        } else {
+            let highlight = Color(hex: ShapeMath.mixHex(body, "#ffffff", 0.45))
+            let shade = Color(hex: ShapeMath.mixHex(body, "#000000", 0.23))
+            ctx.fill(face, with: .linearGradient(
+                Gradient(colors: [highlight, tint, shade]), startPoint: top, endPoint: bottom
+            ), style: rule)
+            ctx.stroke(face, with: .color(tint), style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [0.2, 2.5]))
+            ctx.stroke(face, with: .color(highlight.opacity(0.6)),
+                       style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [0.2, 3.5], dashPhase: 1))
+        }
     }
 
     /// One eye in its plane: the engine's pill, or its happy arc.

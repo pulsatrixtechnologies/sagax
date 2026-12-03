@@ -4,6 +4,7 @@ import type { BotActivityStep } from "../../shared/bot-activity";
 import { groupActivitySteps, type ActivityStepPhase } from "./activity-step-groups";
 import { routineRunLabel, routineRunPreview } from "./routine-display";
 import type { RoutineRun } from "./routines";
+import { ROUTINE_WAITING_ON_TEAMMATES } from "../../shared/routines";
 
 const messages = {
   "Could not create a room task for this goal": "runHistory.roomTask",
@@ -19,7 +20,7 @@ const messages = {
   "Sagax restarted while this routine was running": "runHistory.restarted",
   "Starts again after the restart, in this task": "runHistory.restartTask",
   "The bot said it showed you a card, but no card was shown: nothing is waiting for your choice and nothing was written. Run the routine again.": "runHistory.noCard",
-  "Waiting for delegated work to finish": "runHistory.teammates",
+  [ROUTINE_WAITING_ON_TEAMMATES]: "runHistory.teammates",
   "Waits for this bot's other proactive wake to finish": "runHistory.wake",
   "Perspicax is rate limiting this server; this run is skipped": "runHistory.limited",
   "Perspicax is unreachable for now; this run is retried in a moment": "runHistory.unreachable",

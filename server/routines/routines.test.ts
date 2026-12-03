@@ -643,6 +643,20 @@ describe("a run left waiting for the person", () => {
   });
 });
 
+it("rejects unrepresentable one-time dates when creating or editing a routine", () => {
+  const h = harness(Date.parse("2026-10-01T21:26:00Z"));
+  const at = 8_640_000_000_000_000;
+  const input = { name: "Morning brief", prompt: "Summarize", botId: "atlas" };
+  const original = h.manager.create({ ...input, schedule: { type: "once", at } });
+  expect(original.schedule).toEqual({ type: "once", at });
+  for (const invalid of [at + 1, -at - 1]) {
+    const schedule = { type: "once", at: invalid } as const;
+    expect(() => h.manager.create({ ...input, schedule })).toThrow("Choose a valid date and time");
+    expect(() => h.manager.update(original.id, { schedule })).toThrow("Choose a valid date and time");
+  }
+  expect(h.manager.listRoutines()).toMatchObject([{ id: original.id, schedule: { type: "once", at } }]);
+});
+
 it("names a new routine thread with the local dispatch date and time", async () => {
   vi.stubEnv("TZ", "UTC");
   const at = Date.parse("2026-10-01T21:26:00Z");

@@ -70,7 +70,7 @@ function RunLine({ line, run, onOpen }: { line: OutcomeRunLine; run: RoutineRun 
       className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left text-[13px] leading-[18px] hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
       {line.word === "nothing"
         ? <Minus size={14} strokeWidth={1.9} aria-hidden="true" data-activity-icon="nothing" className="shrink-0 text-ink-tertiary" />
-        : <ActivityStatusIcon status={runActivityStatus({ status: line.status })} size={14} />}
+        : <ActivityStatusIcon status={runActivityStatus(run ?? line)} size={14} />}
       <span className="min-w-0 flex-1 truncate text-ink">{line.name}</span>
       <span className="shrink-0 text-ink-secondary">{word}</span>
       <span className="shrink-0 tabular-nums text-ink-tertiary">{routineRunAgo(line.at)}</span>

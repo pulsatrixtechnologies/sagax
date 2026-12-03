@@ -22,7 +22,7 @@ export function routineRunBrief(run: Pick<RoutineRunCardData, "brief" | "summary
 }
 
 export { routineRunTime } from "../../shared/routines";
-import { routineRunTime } from "../../shared/routines";
+import { routineRunTime, waitsOnTeammates } from "../../shared/routines";
 
 export function latestRoutineRun(routineId: string, runs: readonly RoutineRun[]): RoutineRun | undefined {
   return runs.filter((run) => run.routineId === routineId)
@@ -71,14 +71,15 @@ export function routineRunError(error: string | undefined): string | undefined {
 
 /** A run's state colour, the one rule for every surface that tells it (the
  * routine log, the panel's clock, the chat's problem row #4161). */
-export function routineRunTone(run: Pick<RoutineRun, "status" | "goalStatus" | "problems" | "quiet"> | Pick<RoutineRunCardData, "status" | "goalStatus" | "problems">): string {
-  if (run.status === "waiting" || ["needs-input", "limit-reached", "paused"].includes(run.goalStatus ?? "")) return "text-warning";
+export function routineRunTone(run: Pick<RoutineRun, "status" | "goalStatus" | "problems" | "quiet" | "waitingOn" | "attention">): string {
+  if (run.status === "waiting") return waitsOnTeammates(run) ? "text-accent" : "text-warning";
+  if (["needs-input", "limit-reached", "paused"].includes(run.goalStatus ?? "")) return "text-warning";
   if (["failed", "missed"].includes(run.status) || ["failed", "blocked"].includes(run.goalStatus ?? "")) return "text-danger";
   // 2026-11-03: blocked waits on something; never the success green.
   if (run.status === "blocked") return "text-warning";
   if (run.status === "running") return "text-accent";
   if (run.status === "completed" && run.problems) return "text-warning";
-  if (run.status === "completed" && "quiet" in run && run.quiet) return "text-ink-secondary";
+  if (run.status === "completed" && run.quiet) return "text-ink-secondary";
   if (run.status === "completed" && (!run.goalStatus || run.goalStatus === "completed")) return "text-success";
   return "text-ink-secondary";
 }
@@ -252,16 +253,17 @@ export function routineRunBlockedLine(run: { error?: string; attention?: string;
 /** What a run has to say, the same for its row, its bubble and its card:
  * its problems, that it was quiet, why it is blocked, what it waits on, its
  * error, or its report in plain sentences. */
-export function routineRunSummary(run: Pick<RoutineRun, "status" | "quiet" | "attention" | "error" | "output" | "problems" | "handedTo" | "readiness">): { text: string; details?: string } {
+export function routineRunSummary(run: Pick<RoutineRun, "status" | "quiet" | "attention" | "waitingOn" | "error" | "output" | "problems" | "handedTo" | "readiness">): { text: string; details?: string } {
   if (run.status === "completed" && run.problems) return { text: routineRunProblems(run) };
   if (run.status === "completed" && run.quiet) return { text: t("routineRun.quiet") };
   if (run.status === "blocked") return { text: routineRunBlockedLine(run) };
+  if (run.status === "waiting" && waitsOnTeammates(run)) return { text: t("runHistory.teammates") };
   const { text, details } = routineResultText(run.attention || routineRunError(run.error) || run.output || "");
   return details ? { text, details } : { text };
 }
 
 /** The first line of what a run has to say (routineRunSummary). */
-export function routineRunPreview(run: Pick<RoutineRun, "status" | "quiet" | "attention" | "error" | "output" | "problems" | "handedTo" | "readiness">): string {
+export function routineRunPreview(run: Pick<RoutineRun, "status" | "quiet" | "attention" | "waitingOn" | "error" | "output" | "problems" | "handedTo" | "readiness">): string {
   const text = routineRunSummary(run).text;
   const line = text.split("\n").map((part) => part.trim()).find((part) => part && !/^\|?\s*:?-{2,}/.test(part)) ?? "";
   const plain = line.startsWith("|") ? line.split("|").map((cell) => cell.trim()).filter(Boolean).join(" · ") : line;

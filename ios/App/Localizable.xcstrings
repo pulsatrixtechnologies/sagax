@@ -97276,6 +97276,22 @@
         }
       }
     },
+    "Waiting for delegated work to finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for delegated work to finish"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente du travail des coéquipiers."
+          }
+        }
+      }
+    },
     "Waiting for test": {
       "localizations": {
         "en": {

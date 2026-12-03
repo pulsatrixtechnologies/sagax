@@ -16,7 +16,7 @@
 import { ROUTINE_GOAL_STALL_RUNS, type RoutineGoal } from "./routine-goal.ts";
 import { routineProblemToldAt } from "./routine-repeat.ts";
 import { failureDetail, reportBrief } from "./routine-result.ts";
-import { isRoutineProblemRun, type Routine, type RoutineNeedsPerson, type RoutineRun } from "./routines.ts";
+import { isRoutineProblemRun, waitsOnTeammates, type Routine, type RoutineNeedsPerson, type RoutineRun } from "./routines.ts";
 
 /** What needs the person, once, with the run it comes from: the wire's
  * `Routine.needsPerson` (one type). The server's (null: nothing) is taken
@@ -119,7 +119,7 @@ export interface RoutineNeedFacts<R extends OutcomeRun = OutcomeRun> {
 export function routineNeed<R extends OutcomeRun>(routine: OutcomeRoutine, runs: readonly R[], now = Date.now(), facts: RoutineNeedFacts<R> = {}): OutcomeNeed | undefined {
   if (routine.needsPerson !== undefined) return routine.needsPerson ?? undefined;
   const own = runs.filter((run) => run.routineId === routine.id).sort((a, b) => runAt(b) - runAt(a));
-  const waiting = own.find((run) => run.status === "waiting" && run.waitingOn !== "teammates" && (facts.cardOpen?.(run) ?? true));
+  const waiting = own.find((run) => run.status === "waiting" && !waitsOnTeammates(run) && (facts.cardOpen?.(run) ?? true));
   if (waiting) return { kind: "question", text: waiting.attention?.trim() ?? "", runId: waiting.id, since: waiting.startedAt ?? runAt(waiting) };
   if (facts.openItems) {
     for (const run of own) {

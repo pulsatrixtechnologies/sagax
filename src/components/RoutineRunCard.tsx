@@ -1,3 +1,4 @@
+import { waitsOnTeammates } from "../../shared/routines";
 import { ChevronRight, CircleAlert, CircleSlash, Clock, Play, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -297,7 +298,8 @@ export function RoutineRunCard({
   const pendingItems = Boolean(message.attention?.items.length && !message.attention.handledAt);
   // #4161: a finished result whose items wait on the person is not "Done":
   // its glyph is named for what it waits for
-  const statusLabel = t(copy === DONE && pendingItems ? "routines.goal.needs-input" : copy.label);
+  const teamWait = run.status === "waiting" && waitsOnTeammates({ attention: run.summary });
+  const statusLabel = t(teamWait ? "runHistory.teammates" : copy === DONE && pendingItems ? "routines.goal.needs-input" : copy.label);
   const name = run.routineName?.trim() ?? "";
   // 2026-11-06: the run sits where it posted, so its time is when it posted;
   // the trigger's time (a late schedule, a queued webhook) is in the tooltip.
@@ -349,7 +351,7 @@ export function RoutineRunCard({
   // problems and for what waits on the person
   const tone = routineRunTone(run) === "text-danger" ? "text-danger" : "text-warning";
   // #4234, the reference's routine glyph (a clock), its state when it has one
-  const glyph = run.status === "waiting"
+  const glyph = run.status === "waiting" && !teamWait
     ? <TriangleAlert size={12} className="text-warning" />
     : live
       ? <DottedSpinner size={12} />
@@ -369,6 +371,7 @@ export function RoutineRunCard({
       const why = compactDetail(routineResultText(routineRunError(run.error) ?? run.summary).text);
       return why ? t("routineRun.stateLine", { status: statusLabel, reason: why }) : statusLabel;
     }
+    if (teamWait) return statusLabel;
     if (run.status === "queued" || run.status === "waiting") {
       const why = compactDetail(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text);
       return why ? t("routineRun.stateLine", { status: statusLabel, reason: why }) : statusLabel;

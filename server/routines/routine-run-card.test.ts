@@ -15,6 +15,14 @@ function run(overrides: Partial<RoutineRun> = {}): RoutineRun {
 }
 
 describe("routineRunCard", () => {
+  it("uses a single waiting-on-team line in the card and its text fallback", () => {
+    const card = routineRunCard(run({ status: "waiting", waitingOn: "teammates" }));
+    expect(card.summary).toBe("Waiting for delegated work to finish");
+    const fallback = routineRunFallbackText(card, "en");
+    expect(fallback.match(/Waiting for delegated work to finish/g)).toHaveLength(1);
+    expect(fallback).not.toContain("needs your attention");
+  });
+
   // 2026-10-29: the conversation gets the whole report (read from the run's
   // task), not the 2 000 characters the run's record keeps, so nobody opens
   // the run's own task to read the rest.

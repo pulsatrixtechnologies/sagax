@@ -252,6 +252,10 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         goalStatus == nil && (knownStatus == .queued || knownStatus == .running)
     }
 
+    public var waitsOnTeammates: Bool {
+        knownStatus == .waiting && summary == routineTeamWaitReason
+    }
+
     public var isDeferred: Bool { knownStatus == .queued && deferredAt != nil }
 
     /// The computer's own wording (routineRunFallbackText), so the card, the
@@ -267,7 +271,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         default: break
         }
         switch knownStatus {
-        case .waiting: return "needs your attention"
+        case .waiting: return waitsOnTeammates ? "waiting for delegated work to finish" : "needs your attention"
         case .completed: return "completed"
         case .failed: return "failed"
         case .blocked: return "was blocked"
@@ -331,7 +335,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         if hasProblems, knownStatus == .completed || status == "completed" { return .attention }
         switch knownStatus {
         case .running: return .active
-        case .waiting: return .attention
+        case .waiting: return waitsOnTeammates ? .active : .attention
         case .queued: return deferredAt != nil ? .attention : .neutral
         case .failed, .missed, .blocked: return .danger
         case .completed, .cancelled, .nothingToReport, nil: return .neutral
@@ -348,7 +352,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
     /// One line for a roster row, Updates, or Walkie: the headline, then the
     /// first thing the run actually said — which is why anyone set it up.
     public var previewLine: String {
-        guard let first = summary?
+        guard !waitsOnTeammates, let first = summary?
             .split(whereSeparator: \.isNewline)
             .lazy
             .map({ $0.trimmingCharacters(in: .whitespaces) })

@@ -161,8 +161,11 @@ describe("central routine logs", () => {
     expect(markup).toContain("Show all routines");
   });
 
-  it("does not confuse delegated waiting with an approval request", () => {
-    const markup = logs({ runs: [{ ...run, status: "waiting", attention: "Waiting for delegated work to finish" }] });
+  it.each([
+    { waitingOn: "teammates" as const },
+    { attention: "Waiting for delegated work to finish" },
+  ])("distinguishes delegated waiting in the logs (%j)", (fields) => {
+    const markup = logs({ runs: [{ ...run, status: "waiting", ...fields }] });
     expect(markup).toContain("Open Morning brief run: Waiting");
     expect(markup).toContain("Waiting for delegated work to finish");
     expect(markup).not.toContain("Needs your input");

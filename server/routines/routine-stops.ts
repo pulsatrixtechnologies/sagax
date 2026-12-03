@@ -1,11 +1,6 @@
 /** Pausing or deleting a routine ends its runs that have not started, and those waiting on the person, whose turns end too. */
-import { ROUTINE_WAITING_ON_TEAMMATES } from "./routine-execution.ts";
+import { waitsOnTeammates } from "../../shared/routines.ts";
 import type { RoutineManagerOptions, RoutineRun } from "./routines.ts";
-
-/** Whether a waiting run waits on its teammates' delegated work rather than on the person: that work ends on its own terms, its result settling the run. A run saved before `waitingOn` existed says so in its attention line. */
-export function waitsOnTeammates(run: Pick<RoutineRun, "waitingOn" | "attention">): boolean {
-  return run.waitingOn === "teammates" || run.attention === ROUTINE_WAITING_ON_TEAMMATES;
-}
 
 /** Cancels this routine's queued runs and those waiting on the person; returns them all, and the waiting ones apart.
  * A run that handed work to its teammates is left standing: that work is still going, and it settles the run. */

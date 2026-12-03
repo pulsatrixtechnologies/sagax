@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ROUTINE_WAITING_ON_TEAMMATES } from "./routine-execution.ts";
+import { ROUTINE_WAITING_ON_TEAMMATES } from "../../shared/routines.ts";
 import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts";
 import type { RoutineRun } from "./routines.ts";
 

@@ -6,6 +6,7 @@ import { clipMarkdownPreservingFences, unclosedFenceOffset } from "../../src/lib
 import { clipReadable, reportBrief } from "../../shared/routine-result.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { RoutineRun } from "./routines.ts";
+import { ROUTINE_WAITING_ON_TEAMMATES, waitsOnTeammates } from "../../shared/routines.ts";
 import { personWord, readerLanguage } from "../people/person-words.ts";
 
 /** The longest report a run's message carries in the conversation
@@ -73,7 +74,10 @@ export function routineRunCard(run: RoutineRun, cardThreadId?: string, fullRepor
   // (2026-10-19, production). A wait or a failure keeps its line.
   const joined = Boolean(cardThreadId && run.threadId === cardThreadId);
   const report = fullReport?.trim() || run.output;
-  const visibleSummary = run.status === "waiting" ? run.attention : joined || run.quiet ? undefined : report;
+  const teamWait = run.status === "waiting" && waitsOnTeammates(run);
+  const visibleSummary = teamWait ? ROUTINE_WAITING_ON_TEAMMATES
+    : run.status === "waiting" ? run.attention
+    : joined || run.quiet ? undefined : report;
   // 2026-11-06 (#2186): never cut inside a fenced block. A mid-widget slice
   // drew as raw code ("Widget-imperfect · N lines") in the chat card.
   const summary = visibleSummary
@@ -183,6 +187,9 @@ export function routineRunFallbackText(card: RoutineRunCardData, language?: stri
   const lang = readerLanguage(language);
   const say = (key: string, vars?: Record<string, string | number>) => personWord(lang, key, vars);
   const routine = say("routineRun.text.name", { name: card.routineName });
+  if (card.status === "waiting" && waitsOnTeammates({ attention: card.summary })) {
+    return `${routine} · ${say("runHistory.teammates")}`;
+  }
   const goalState = card.goalStatus && card.goalStatus !== "completed" && card.goalStatus in STATE_KEYS ? card.goalStatus : undefined;
   const stateOf = goalState ?? (card.status === "queued" && card.deferredAt != null ? "deferred" : card.status);
   const state = STATE_KEYS[stateOf] ? say(STATE_KEYS[stateOf]!) : card.status;

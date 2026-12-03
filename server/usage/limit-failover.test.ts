@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
@@ -173,6 +174,65 @@ describe("pickLimitBackup", () => {
     expect(pickLimitBackup({
       from: claude, preferred: [], candidates, blocked: () => false, config: () => undefined,
     })).toEqual({ instanceId: "claude-work", model: "opus" });
+  });
+});
+
+describe("model-scope refusals across accounts", () => {
+  it("tries the first unrefused model on the current account, then on an eligible personal backup", () => {
+    const modelIds = fc.uniqueArray(fc.nat({ max: 999 }), { minLength: 4, maxLength: 8 })
+      .map(ids => ids.map(id => "nimbus-" + id));
+    const setup = modelIds.chain(models => fc.record({
+      refused: fc.constant(models.slice(0, 2)),
+      catalogs: fc.tuple(
+        fc.shuffledSubarray(models),
+        fc.shuffledSubarray(models),
+        fc.shuffledSubarray(models),
+      ),
+      blocked: fc.tuple(fc.boolean(), fc.boolean(), fc.boolean()),
+      decoyModel: fc.constant(models[2]!),
+    }));
+    fc.assert(fc.property(setup, ({ refused, catalogs, blocked, decoyModel }) => {
+      const provider = "nimbus";
+      const accounts = catalogs.map((models, index): LimitCandidate => ({
+        ...engine("account-" + index, provider, models, models[0]),
+        via: "subscription",
+      }));
+      const from = accounts[0]!;
+      const foreign = { ...engine("foreign-account", "cirrus", [decoyModel]), via: "subscription" as const };
+      const organization = { ...engine("org-account", provider, [decoyModel]), via: "org-key" as const };
+      const preferred = [foreign, organization, ...accounts.slice(1)]
+        .map(({ instanceId }) => ({ instanceId, model: refused[0] }));
+      const unavailable = new Set(accounts.filter((_account, index) => blocked[index]).map(account => account.instanceId));
+      const expected = accounts.flatMap(({ instanceId, models }) =>
+        unavailable.has(instanceId) ? [] : models.filter(model => !refused.includes(model)).map(model => ({ instanceId, model })),
+      ).at(0) ?? null;
+
+      expect(pickLimitBackup({
+        from,
+        preferred,
+        candidates: [foreign, organization, ...accounts],
+        blocked: id => unavailable.has(id),
+        config: () => undefined,
+        modelScope: { refusedModel: refused[0]!, alsoSkip: refused.slice(1) },
+      })).toEqual(expected);
+    }), { seed: 6153, numRuns: 85 });
+  });
+
+  it("remembers every refused model through a generated sequence of account moves", () => {
+    const modelIds = fc.uniqueArray(fc.nat({ max: 999 }), { minLength: 2, maxLength: 8 });
+    fc.assert(fc.property(modelIds, ids => {
+      const models = ids.map(id => "nimbus-" + id);
+      const selections = models.map((model, index) => ({ instanceId: "account-" + (index % 3), model }));
+      const store = new LimitFailoverStore({ file: null, now: () => 0 });
+      const botId = "fixture-bot";
+      const threadId = "fixture-thread";
+      for (let index = 1; index < selections.length; index += 1) {
+        const from = selections[index - 1]!;
+        const to = selections[index]!;
+        store.record({ botId, threadId, from, to, at: index, resetsAt: index + 100, modelOnly: true });
+        expect(modelsRefusedOnMessage(store.failover(botId, threadId), to)).toEqual(models.slice(0, index));
+      }
+    }), { seed: 6153, numRuns: 60 });
   });
 });
 

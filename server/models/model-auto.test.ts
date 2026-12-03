@@ -310,30 +310,47 @@ describe("pickWorkerModel", () => {
   });
 });
 
-// D-20261119-027: a model server on this network marks its rows local. Auto
-// never picks them, even when the catalogue knows the id the row carries.
+// D-20261119-027: a server on this network marks its rows with its own mark
+// (`localNetwork`, never `local`: these models run on their server at its own
+// address). Auto never picks them, even when the catalogue knows the id the
+// row carries, and even when the engine drops the custom mark it also carries.
 describe("a server on this network under Auto", () => {
-  const loopback: AutoEngine = {
+  const rows = [
+    { id: "claude-opus-5-5", label: "Demo Large" },
+    { id: "claude-haiku-4-5", label: "Demo Fast" },
+  ];
+  const onNetwork = (mark: Record<string, boolean>): AutoEngine => ({
     instanceId: "compat-demo",
     driverKind: "openai-compat",
     displayName: "Demo server",
     models: {
       default: "claude-opus-5-5",
-      options: [
-        { id: "claude-opus-5-5", label: "Demo Large", local: true, custom: true },
-        { id: "claude-haiku-4-5", label: "Demo Fast", local: true, custom: true },
-      ],
+      options: rows.map((row) => ({ ...row, ...mark })),
     },
-  };
+  });
+  const loopback = onNetwork({ localNetwork: true, custom: true });
   const request = { base: claudeBase, engines: [claude, loopback], catalog };
 
-  it("takes a cloud engine and never one of the local rows", () => {
+  it("takes a cloud engine and never one of the server's own rows", () => {
     expect(modelForTier(loopback, "top", catalog)).toBeNull();
+    expect(modelForTier(loopback, "fast", catalog)).toBeNull();
     expect(pickOrchestrationModel(request, { text: "hello there" }).selection.instanceId).toBe("claude");
     expect(pickOrchestrationModel(request).selection.instanceId).toBe("claude");
     const worker = pickWorkerModel({ ...request, task: { text: "Sync the tickets from the service desk, export them, then upload the backup to the shared drive." } });
     expect(worker.selection.instanceId).toBe("claude");
     expect(pickEquivalentModel(request, "top")!.chain.every((entry) => entry.instanceId !== "compat-demo")).toBe(true);
+  });
+
+  // The rows keep the protection on their own mark: an engine that stopped
+  // writing `custom` (a provider's own cloud catalogue, an organization
+  // deployment typed by hand) still never hands them to Auto.
+  it("skips the rows on the network mark alone, without the custom mark", () => {
+    const networkOnly = onNetwork({ localNetwork: true });
+    expect(modelForTier(networkOnly, "top", catalog)).toBeNull();
+    expect(modelForTier(networkOnly, "fast", catalog)).toBeNull();
+    const networkRequest = { base: claudeBase, engines: [claude, networkOnly], catalog };
+    expect(pickOrchestrationModel(networkRequest).selection.instanceId).toBe("claude");
+    expect(pickWorkerModel({ ...networkRequest, task: { text: "Sync the tickets from the service desk, export them, then upload the backup to the shared drive." } }).selection.instanceId).toBe("claude");
   });
 });
 

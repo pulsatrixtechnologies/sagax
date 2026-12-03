@@ -122,6 +122,22 @@ describe("the chat bar menu by provider (#4329)", () => {
     expect(computer.rows[0]!.tags ?? []).not.toContain("Local");
   });
 
+  // D-20261119-027: the models of a server on this network carry their own
+  // mark (custom, on this network), never the one for a model of this
+  // computer: they stay that server's rows, listed so a person can pick one
+  // by hand.
+  it("keeps a server on this network's own models under that server, for a hand pick", () => {
+    const nearby = engine("srv-2", "openai-compat", "Demo server", [
+      { id: "demo-large", label: "Demo Large", custom: true, localNetwork: true },
+      { id: "demo-fast", label: "Demo Fast", custom: true, localNetwork: true },
+    ], { access: "custom", providerAccount: { provider: "openai", serverId: "demo" } });
+    const { menuSections } = buildModelPickerSections(input([nearby], { instanceId: "srv-2", model: "demo-large" }));
+    expect(keys(menuSections)).toEqual(["top", "server:demo"]);
+    const rows = section(menuSections, "server:demo").rows;
+    expect(rows.map((row) => row.modelId)).toEqual(["demo-large", "demo-fast"]);
+    expect(rows.every((row) => !row.unavailable)).toBe(true);
+  });
+
   it("keeps a favorite starred on an engine now pooled under another row", () => {
     const { menuSections } = buildModelPickerSections(input([claudeA, claudeApi], { instanceId: "claude-a", model: "claude-opus-5" }, ["claudeApi\u0000claude-sonnet-5"]));
     expect(section(menuSections, "favorites").rows.map((row) => [row.instanceId, row.modelId])).toEqual([["claudeApi", "claude-sonnet-5"]]);

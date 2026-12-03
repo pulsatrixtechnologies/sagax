@@ -44,16 +44,18 @@ export function readyToRun(instance: SelectableInstance, context: DefaultSelecti
   return instance.enabled !== false && instance.snapshot.state === "available" && context.refusal?.(instance) === undefined && !signedOut(instance);
 }
 
-const defaultModel = (instance: SelectableInstance) => instance.models.default.trim()
-  ? instance.models.default
-  : instance.models.options.find((model) => model.id.trim())?.id ?? "";
+const isLocalModel = (model: ModelCatalog["options"][number]) => model.local === true || model.localNetwork === true;
 
-/** An engine whose listed models are all local (a server on this network).
- * D-20261119-027: never the automatic default; a hand pick still runs. Cloud
- * engines that also list inject rows keep a non-local default and stay. */
+function defaultModel(instance: SelectableInstance): string {
+  const { default: preferred, options } = instance.models;
+  if (preferred.trim() && !options.some((model) => model.id === preferred && isLocalModel(model))) return preferred;
+  return options.find((model) => model.id.trim() && !isLocalModel(model))?.id ?? "";
+}
+
+/** D-20261119-027: an engine with only local rows is eligible for a hand pick. */
 export function localOnlyEngine(instance: SelectableInstance): boolean {
   const options = instance.models.options.filter((model) => model.id.trim());
-  return options.length > 0 && options.every((model) => model.local === true);
+  return options.length > 0 && options.every(isLocalModel);
 }
 
 /** The engine a new bot gets, and the one a bot moved off a removed engine

@@ -242,20 +242,21 @@ describe("modes with only local models (D-20261119-027)", () => {
   });
 
   // A loopback Another-server list whose ids match the catalogue (the red
-  // before the local flag): modes still skip every local row.
-  it("never picks a local Another-server row even when the catalogue knows its id", () => {
-    const loopback: AutoEngine = {
+  // before the mark on its rows): modes still skip every row of that server,
+  // which carries the mark of a server on this network, not the one for a
+  // model of this computer.
+  it("never picks an Another-server row on its network mark, even when the catalogue knows its id", () => {
+    const rows = [
+      { id: "claude-opus-5-5", label: "Demo Large" },
+      { id: "claude-haiku-4-5", label: "Demo Fast" },
+    ];
+    const onNetwork = (mark: Record<string, boolean>): AutoEngine => ({
       instanceId: "compat-demo",
       driverKind: "openai-compat",
       displayName: "Demo server",
-      models: {
-        default: "demo-large",
-        options: [
-          { id: "claude-opus-5-5", label: "Demo Large", local: true, custom: true },
-          { id: "claude-haiku-4-5", label: "Demo Fast", local: true, custom: true },
-        ],
-      },
-    };
+      models: { default: "demo-large", options: rows.map((row) => ({ ...row, ...mark })) },
+    });
+    const loopback = onNetwork({ localNetwork: true, custom: true });
     expect(pickModeModel(request([loopback]), "expert")).toBeNull();
     expect(pickModeModel(request([loopback]), "fast")).toBeNull();
     expect(pickModeModel(request([loopback]), "heavy")).toBeNull();
@@ -264,6 +265,30 @@ describe("modes with only local models (D-20261119-027)", () => {
     expect(pickModeModel(mixed, "fast")!.selection.model).toBe("claude-haiku-4-5");
     expect(models(pickModeModel(mixed, "heavy")!.team).length).toBeGreaterThan(0);
     expect(pickModeModel(mixed, "heavy")!.team!.every((seat) => seat.instanceId !== "compat-demo")).toBe(true);
+  });
+
+  // The network mark decides on its own: an engine that lists these rows
+  // without the custom mark (a provider's own cloud catalogue, an organization
+  // deployment typed by hand) still never hands them to a mode.
+  it("skips a server on this network on the network mark alone, without the custom mark", () => {
+    const networkOnly: AutoEngine = {
+      instanceId: "compat-lan",
+      driverKind: "openai-compat",
+      displayName: "Lab server",
+      models: {
+        default: "claude-opus-5-5",
+        options: [
+          { id: "claude-opus-5-5", label: "Demo Large", localNetwork: true },
+          { id: "claude-haiku-4-5", label: "Demo Fast", localNetwork: true },
+        ],
+      },
+    };
+    expect(pickModeModel(request([networkOnly]), "expert")).toBeNull();
+    expect(pickModeModel(request([networkOnly]), "fast")).toBeNull();
+    expect(pickModeModel(request([networkOnly]), "heavy")).toBeNull();
+    const mixed = request([claudeOpus(), networkOnly]);
+    expect(pickModeModel(mixed, "expert")!.selection.instanceId).toBe("claude");
+    expect(pickModeModel(mixed, "heavy")!.team!.every((seat) => seat.instanceId !== "compat-lan")).toBe(true);
   });
 
   it("a mode with nothing usable returns null so Auto reads the request as before", () => {

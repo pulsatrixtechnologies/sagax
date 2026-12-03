@@ -4,6 +4,9 @@
 // certificate's name (the string its built-in signer passes), and adds the
 // code-only ignore. No keychain, certificate or notarization setting is read
 // here except the find-identity text a caller supplies.
+const path = require("node:path");
+const { existsSync } = require("node:fs");
+const { dockTilePath } = require("./mac-dock-tile.cjs");
 const { isNonCode } = require("./mac-sign-ignore.cjs");
 
 function codeOnlyIgnore(existing) {
@@ -11,7 +14,27 @@ function codeOnlyIgnore(existing) {
 }
 
 function codeOnlySignOptions(opts, identity) {
-  return { ...opts, identity, ignore: codeOnlyIgnore(opts.ignore) };
+  const plugin = opts.app && dockTilePath(opts.app);
+  const ignore = codeOnlyIgnore(opts.ignore);
+  if (!plugin || !existsSync(plugin)) return { ...opts, identity, ignore };
+
+  // electron-builder excludes Contents/PlugIns from its walk, and
+  // osx-sign does not queue .docktileplugin directories on its own.
+  return {
+    ...opts,
+    identity,
+    binaries: [...(opts.binaries ?? []), plugin],
+    optionsForFile: async (file) => {
+      const options = await opts.optionsForFile?.(file);
+      if (file !== plugin) return options;
+      return {
+        ...options,
+        entitlements: path.join(__dirname, "..", "build", "dock-tile", "Entitlements.plist"),
+      };
+    },
+    ignore: (file) => file !== plugin && ignore.some((rule) =>
+      typeof rule === "function" ? rule(file) : file.match(rule)),
+  };
 }
 
 // `security find-identity -v` lines: `  1) <40 hex> "<certificate name>"`.

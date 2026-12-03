@@ -2,7 +2,7 @@
 // file isbinaryfile calls binary, and that includes data files such as each
 // Electron locale .pak: one Apple timestamp round trip per file made a mac
 // build take over an hour. Only code is signed: Mach-O files (by magic, never
-// by extension), plus the .app and .framework bundles themselves.
+// by extension), and nested code bundles.
 const fs = require("node:fs");
 
 // MH_MAGIC, MH_MAGIC_64, FAT_MAGIC, FAT_MAGIC_64 and their byte-swapped forms.

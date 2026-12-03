@@ -98,7 +98,7 @@ const LINES: Record<string, number> = {
   "src/components/SettingsPrimitives.tsx": 1144,
   "src/lib/composer-attachments.ts": 1250,
   "shared/widget.ts": 1246,
-  "server/attachments/attachments.ts": 1179,
+  "server/attachments/attachments.ts": 1178,
   "server/routes/internal-environments-handlers.ts": 1191,
   "electron/updater-coordinator.node-test.mjs": 1222,
   "server/usage/plan-usage.ts": 1221,

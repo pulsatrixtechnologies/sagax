@@ -659,7 +659,7 @@ describe("ChatMarkdown attachments", () => {
     expect(html).not.toContain("C:/Users/Maus/report.md");
   });
 
-  it("links a plain path in a reply, and leaves it prose where no message can open it (#3795)", () => {
+  it("links a plain path in a reply, and leaves it prose where no message can open it", () => {
     const text = "I saved it to /Users/me/reports/q3.md, take a look.";
     const bubble = renderToStaticMarkup(createElement(ChatMarkdown, {
       text, message: { threadId: "thread-1", messageId: "message-1" },

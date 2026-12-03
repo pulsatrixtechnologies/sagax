@@ -424,11 +424,10 @@ async function withUploadLock<T>(uploadId: string | undefined, operation: () => 
 const GENERIC_FILE_EXTENSION = ".bin";
 
 /** The type and extension an attached file is stored under: its own when
- * the app knows it, else the generic download. */
-/** The type a stored file gets for a declared mime. `extra` is a caller's own
- * mime to extension table: a bot's plain-download archives
- * (BOT_ARCHIVE_DOWNLOAD_MIMES). An upload never passes one, so a type the app
- * does not know stays the inert `.bin` download (upload-content-check.ts #5800). */
+ * the app knows it, else the generic download. `extra` is a caller's own mime
+ * to extension table: a bot's plain-download archives (BOT_ARCHIVE_DOWNLOAD_MIMES).
+ * An upload never passes one, so a type the app does not know stays the inert
+ * `.bin` download (GENERIC_FILE_MIME). */
 export function storedFileType(
   mime: string | undefined,
   extra?: Readonly<Record<string, string>>,

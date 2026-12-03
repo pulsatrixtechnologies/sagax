@@ -3,7 +3,9 @@
 // Configuration) then its actions: Run again, Continue in the conversation,
 // Routine and Check routine; Resume on a run that paused its routine. The
 // blocks are the run's own (RoutineRunBlocks.tsx, RoutineConfiguration); the
-// steps and the conversation come from the run's activity entry.
+// steps and the conversation come from the run's activity entry, and the
+// Result is the run's whole report, loaded as the run's window loads it
+// (useWholeReport): the list's record keeps only its first 2,000 characters.
 // Continue in the conversation opens the bot's one conversation in the main
 // chat area, never a panel beside the page (continueRoutineRunInConversation);
 // a team goal opens its group chat.
@@ -22,8 +24,10 @@ import { RunAttention, RunResult, RunSteps, runThreadId, runWaitingItems } from 
 import { ConnectedRunActivity, type RunView } from "./RoutineRunDetail";
 import { RUN_LOG_PILL } from "./RunLogsProfile";
 import { canRunRoutineNow, routineRunInFlight, RunNowButton } from "./RunNowButton";
+import { useWholeReport } from "./useWholeReport";
 
-export function RunLogDetail({ run, runs, routine, bots, groups, config, viewerPrincipalId, onOpenRoutine, onOpenRoom }: {
+export function RunLogDetail({ run: listed, runs, routine, bots, groups, config, viewerPrincipalId, onOpenRoutine, onOpenRoom }: {
+  /** The run as the list holds it: its report may be a clip of the whole one. */
   run: RoutineRun;
   /** Every run the viewer sees: a queued run shows its place in its bot's queue. */
   runs: readonly RoutineRun[];
@@ -38,6 +42,7 @@ export function RunLogDetail({ run, runs, routine, bots, groups, config, viewerP
 }) {
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
+  const run = useWholeReport(listed, undefined, false);
   const [chosen, setChosen] = useState<RunView>("result");
   const readiness = useRoutineReadiness(routine?.id ?? "");
   const bot = bots.find((candidate) => candidate.id === run.botId);

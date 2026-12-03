@@ -91,17 +91,19 @@ export function RunAttention({ run, runs, bots, detail, waitingItems, working = 
 }
 
 /** The run's report as Markdown (tables included), or what stands for it (nothing to report, working, not started,
- * read only). Nothing for a failed, missed, cancelled or waiting run without a report: its state already says it. */
+ * read only). Nothing for a failed, missed, cancelled or waiting run without a report: its state already says it.
+ * The whole report when the run carries it (`report`, useWholeReport), else what its record keeps (`output`). */
 export function RunResult({ run }: { run: RoutineRun }) {
   const quiet = run.status === "completed" && run.quiet;
-  const reported = Boolean(run.output?.trim()) && !run.redacted;
-  const readable = reported ? routineResultText(run.output) : null;
+  const text = run.report ?? run.output;
+  const reported = Boolean(text?.trim()) && !run.redacted;
+  const readable = reported ? routineResultText(text) : null;
   const showResult = reported || quiet || run.redacted || !["failed", "missed", "cancelled", "waiting"].includes(run.status);
   if (!showResult) return null;
   return (
     <section data-run-result aria-label={t("routineRun.result")} className="rounded-xl border border-hairline/40 bg-card px-4 py-3">
       {run.redacted ? <p className="text-[12.5px] text-ink-secondary">{t("routines.scope.redacted")}</p>
-        : reported ? <div className="chat-markdown max-w-[72ch] text-[13.5px] leading-relaxed text-ink"><ChatMarkdown text={readable?.structured ? readable.text : run.output!} />{readable?.details && <RunResultDetails details={readable.details} />}</div>
+        : reported ? <div className="chat-markdown max-w-[72ch] text-[13.5px] leading-relaxed text-ink"><ChatMarkdown text={readable?.structured ? readable.text : text!} />{readable?.details && <RunResultDetails details={readable.details} />}</div>
         : quiet ? <p className="text-[12.5px] text-ink-secondary">{t("routineRun.quiet")}</p>
         : run.status === "running" || run.status === "queued" ? <p className="flex items-center gap-2 text-[12.5px] text-ink-secondary"><Loader2 size={13} className="animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />{t(run.status === "running" ? "routineRun.resultPending" : "routineRun.resultQueued")}</p>
         : <p className="text-[12.5px] text-ink-secondary">{t("routines.noOutput")}</p>}

@@ -6,7 +6,8 @@
  * Every shot is also checked: no horizontal scroll of the page, and an open menu stays inside the window (8px from
  * its edges) and inside the frame's column; the findings go to checks.json beside the images, and the script exits
  * non-zero when one fails. Headless Chrome only (Playwright, channel chrome): no window opens.
- * A shot's `click` presses that control first (a row's "⋯"), as a person would; `wait` is what it must show.
+ * A shot's `click` presses that control first (a row's "⋯"), as a person would; `wait` is what it must show (a shot
+ * that never shows it is a finding); `height` is the window's height for that one shot.
  * Usage: node scripts/capture/my-profile.mjs [--out DIR] [--port N] [--prefix after] [--gallery blocks] [--shot NAME]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chromium> to use an installed browser instead of Chrome)
  */
@@ -54,6 +55,8 @@ const GALLERIES = {
       { name: "routines-group-folder", query: "view=routines&group=folder" },
       { name: "routines-empty", query: "view=routines&empty=1" },
       { name: "routines-logs", query: "view=routines-logs&run=x-backup", wait: "[data-run-log-detail]" },
+      // a long report opened in place: whole, down to the table that ends it (the record keeps 2,000 characters)
+      { name: "routines-logs-report", query: "view=routines-logs&run=x-brief", wait: "[data-run-log-detail] [data-run-result] table", height: 2400 },
       { name: "routines-logs-menu-toolbar", query: "view=routines-logs&menu=more&org=1", menu: "[data-logs-menu] > [role=menu]" },
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
@@ -115,11 +118,14 @@ try {
           for (const shot of gallery.shots) {
             if (onlyShot && onlyShot !== shot.name) continue;
             const name = `${prefix}-${shot.name}-${viewport.width}-${skin.label}-${lang}`;
+            // a shot of one long view asks for its own height
+            await page.setViewportSize({ width: viewport.width, height: shot.height ?? gallery.height ?? viewport.height });
             await page.goto(`http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`, { waitUntil: "load" });
             await page.waitForSelector(gallery.ready, { timeout: 60_000 });
             if (shot.click) await page.locator(shot.click).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
-            if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => {});
+            // a shot that never reached its state is a finding, never a picture saved as if it were right
+            if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
             await page.waitForTimeout(400);
             await page.screenshot({ path: join(outDir, `${name}.png`) });
             for (const problem of await page.evaluate(CHECK, shot.menu ?? null)) findings.push({ shot: name, problem });

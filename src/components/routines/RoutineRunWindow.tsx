@@ -27,6 +27,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { ExchangeSheet } from "../BotExchangeChip";
 import { PRIMARY_PILL } from "../SettingsPrimitives";
 import { RunActivityState } from "./RunActivityState";
+import { useWholeReport } from "./useWholeReport";
 import { WaitingOnYou } from "../task/WaitingOnYou";
 import type { WaitingItem } from "@/lib/use-waiting-cards";
 
@@ -34,49 +35,8 @@ import type { WaitingItem } from "@/lib/use-waiting-cards";
  * the window's fallback when the run's record is gone or holds less. */
 export type RoutineRunWindowTarget = { runId: string; routineId?: string; botId?: string; report?: RoutineRunCardReport };
 
-/** What a run's record keeps of its output (server/routines/routines.ts
- * clips it with clipReadable, which may end it a little earlier with "…"). */
-const RECORD_OUTPUT_MAX = 2_000;
-
-/** The record's output may be a clip of a longer report. */
-function recordMayBeClipped(output: string | undefined): boolean {
-  const length = output?.length ?? 0;
-  return length >= RECORD_OUTPUT_MAX || (length > RECORD_OUTPUT_MAX / 2 && output!.trimEnd().endsWith("…"));
-}
-
 function fallbackBot(botId: string, routine: Routine | null): Bot {
   return { id: botId, name: routine?.bot?.name ?? t("routines.unavailableBot"), color: "blue" } as Bot;
-}
-
-/** #3581: a finished run's whole report, so the window is whole from every
- * entry (the chat's card, the panel, Automations). The app's runs keep the
- * record's 2,000 characters; the single-run read gives the rest as `report`,
- * asked once and only when the record may be a clip (`asked`: the window
- * already loaded this run by id, with its report when the server had one).
- * The card's own report (`cardReport`) wins whenever it holds more: the
- * run's task thread may be gone while the chat still holds the whole text. */
-function useWholeReport(run: RoutineRun, cardReport: string | undefined, asked: boolean): RoutineRun {
-  const [report, setReport] = useState<string | undefined>(undefined);
-  const card = cardReport?.trim() ?? "";
-  const known = run.report ?? run.output ?? "";
-  const wanted = !asked && !run.report && !run.redacted && run.status === "completed"
-    && recordMayBeClipped(run.output) && card.length <= known.length;
-  useEffect(() => {
-    if (!wanted) return;
-    let live = true;
-    api<{ runs?: RoutineRun[] }>(`/api/routines?run=${encodeURIComponent(run.id)}`)
-      .then(({ runs }) => {
-        const whole = runs?.find((candidate) => candidate.id === run.id)?.report;
-        if (live && whole) setReport(whole);
-      })
-      .catch(() => { /* the record's text stays */ });
-    return () => { live = false; };
-  }, [wanted, run.id]);
-  return useMemo(() => {
-    if (run.redacted) return run;
-    const longest = [run.report, report, card].reduce<string>((best, text) => (text && text.length > best.length ? text : best), run.output ?? "");
-    return longest && longest !== (run.output ?? "") && longest !== run.report ? { ...run, report: longest } : run;
-  }, [run, report, card]);
 }
 
 function RoutineRunWindowSheet({ run: listed, cardReport, asked, routine, bot, bots, detail, detailError, reload, waiting, onClose, onStop }: {

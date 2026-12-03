@@ -3,7 +3,8 @@
  * mock-up (version 12). Fictional bots, routines and runs; a mocked fetch answers the page's reads so nothing
  * connects. Not shipped in the app. Captured by scripts/capture/my-profile.mjs.
  * ?view=routines|routines-logs &empty=1 (no routine, no run) &group=next|bot|folder|none &menu=more|new (opens that
- * menu) &run=<id> (that run open in place, with the gallery's steps) &org=1 (an organization: whose routines, owner,
+ * menu) &run=<id> (that run open in place, with the gallery's steps; x-brief has a long report, whole only through
+ * the single-run read, as in the app) &org=1 (an organization: whose routines, owner,
  * team) &wake=1 (the desktop's keep-awake switch) &limit=1 (an engine near its limit: Move to after reset)
  * &skin=<id> &lang=<code> */
 import { StrictMode, useCallback, useEffect, useMemo, useReducer } from "react";
@@ -54,6 +55,24 @@ const W = fr
       failed: "Le dossier de sauvegarde n'a pas pu être lu : permission refusée sur le partage. Rien n'a été publié.", done: "Briefing publié : 3 points à retenir.", away: "tu étais absent", read: "Lecture du dossier de sauvegarde", list: "Liste des fichiers du partage" }
   : { brief: "Morning brief", midday: "Midday check", backup: "Weekly backup report", digest: "Research digest", triage: "[Dev] Triage new issues", standup: "Team stand-up", reports: "Reports", clients: "Clients",
       failed: "The backup folder could not be read: permission denied on the share. Nothing was posted.", done: "Brief posted: 3 things to keep in mind.", away: "you were away", read: "Read the backup folder", list: "List the files of the share" };
+// A long report: the run's record keeps its first 2,000 characters, as the server does, and the single-run read
+// answers the whole of it, which ends on a table.
+const REPORT_LINES = fr ? [
+  "## À retenir", "- La revue du contrat Acme est due jeudi : il manque encore l'annexe sur les délais de livraison et la signature du service juridique.", "- Deux billets marqués urgents attendent une réponse depuis hier soir ; le premier bloque la mise en production prévue mercredi matin.", "- La sauvegarde hebdomadaire a échoué une fois cette semaine ; la reprise de la nuit dernière s'est terminée sans erreur.",
+  "## Agenda du jour", "- 9 h 30 : point d'équipe, quinze minutes. À l'ordre du jour : le calendrier de la version, la démo de vendredi et la relève de la fin de semaine.", "- 11 h : appel avec le fournisseur d'hébergement au sujet de la facture de novembre, plus élevée que prévu d'environ douze pour cent.", "- 14 h : atelier sur le nouveau tableau de bord ; prévoir les captures de l'ancien pour comparer les deux côte à côte.", "- 16 h : fenêtre libre gardée pour la relecture de la proposition, à remettre avant la fin de la journée.",
+  "## Courriels", "- Sept nouveaux messages depuis hier 17 h, dont trois demandent une réponse : la question sur le renouvellement, la demande d'accès au dépôt et le rappel de la formation.", "- Le fil sur la migration de la base de données compte douze réponses ; la décision retenue est de reporter d'une semaine pour finir les essais de charge.", "- Une invitation à la conférence de février attend une réponse avant vendredi ; le tarif réduit prend fin le même jour.",
+  "## Billets", "- Quatre billets ouverts cette nuit, tous triés. Un seul demande une action aujourd'hui : l'export en CSV qui coupe les accents dans les noms de colonnes.", "- Le correctif du délai d'attente des webhooks est fusionné ; il part dans la prochaine version, avec sa note.", "- Trois billets fermés hier après vérification avec leurs auteurs, sans suivi à faire.",
+  "## Suivi", "- Relancer le service juridique avant midi pour l'annexe du contrat.", "- Confirmer la démo de vendredi avec les deux personnes qui présentent.", "- Vérifier demain matin que la sauvegarde de cette nuit s'est bien terminée.",
+  "## En chiffres", "| Sujet | Hier | Aujourd'hui |", "| --- | --- | --- |", "| Courriels à traiter | 5 | 3 |", "| Billets ouverts | 9 | 6 |", "| Réunions | 2 | 3 |",
+] : [
+  "## Keep in mind", "- The Acme contract review is due Thursday: the appendix on delivery times and the sign-off of the legal team are still missing from the file.", "- Two tickets marked urgent have waited for an answer since last night; the first one blocks the release planned for Wednesday morning.", "- The weekly backup failed once this week; last night's retry finished with no error and the report is in the shared folder.",
+  "## Today's agenda", "- 9:30 AM: team stand-up, fifteen minutes. On the list: the release calendar, Friday's demo and who covers the weekend rotation.", "- 11:00 AM: call with the hosting provider about the November invoice, which came in about twelve percent higher than planned.", "- 2:00 PM: workshop on the new dashboard; bring the captures of the old one so the two can be compared side by side.", "- 4:00 PM: a free slot kept for proofreading the proposal, which has to be handed in before the end of the day.",
+  "## Mail", "- Seven new messages since 5 PM yesterday, three of which ask for an answer: the renewal question, the request for access to the repository and the training reminder.", "- The thread about the database migration now has twelve replies; the decision is to push it back one week so the load tests can finish first.", "- An invitation to the February conference is waiting for an answer before Friday; the early price ends on the same day.",
+  "## Tickets", "- Four tickets opened overnight, all triaged. Only one needs something today: the CSV export that drops the accents in the column names.", "- The fix for the webhook timeout is merged; it ships in the next version, with its release note already written.", "- Three tickets were closed yesterday after checking with the people who opened them, and none of them needs a follow-up.",
+  "## Follow-ups", "- Nudge the legal team before noon about the appendix of the contract.", "- Confirm Friday's demo with the two people who are presenting it.", "- Check tomorrow morning that tonight's backup finished as it should.",
+  "## In numbers", "| Topic | Yesterday | Today |", "| --- | --- | --- |", "| Mail to answer | 5 | 3 |", "| Open tickets | 9 | 6 |", "| Meetings | 2 | 3 |",
+];
+const REPORT = REPORT_LINES.map((line, index) => (line.startsWith("## ") && index > 0 ? `\n${line}\n` : line)).join("\n");
 const routines = (empty ? [] : [
   { ...base, id: "r1", botId: "ada", name: W.brief, folder: W.reports, enabled: true, schedule: daily("08:00"), nextRunAt: at(8, 0, 1) },
   { ...base, id: "r2", botId: "ada", name: W.midday, enabled: true, schedule: daily("12:00"), nextRunAt: at(12, 0, 1) },
@@ -71,7 +90,7 @@ const days = (routineId: string, hour: number, results: RoutineRun["status"][], 
 const runs: RoutineRun[] = empty ? [] : [
   run("x-backup", "r3", "failed", at(9, 2), { cost: 0.04, threadId: "run-thread" }),
   run("x-midday", "r2", "running", NOW - 4 * 60_000, { finishedAt: undefined, output: undefined, cost: undefined }),
-  run("x-brief", "r1", "completed", at(8)),
+  run("x-brief", "r1", "completed", at(8), { output: REPORT.slice(0, 2_000) }),
   ...days("r1", 8, ["completed", "completed", "completed", "failed", "completed", "completed"]),
   ...days("r2", 12, ["completed", "completed", "completed", "completed", "completed", "completed"]),
   ...days("r3", 9, ["completed", "completed"], 7),
@@ -109,6 +128,9 @@ window.fetch = async (input, init) => {
     return json({ item: { id: "run:x-backup", kind: "routine", botId: "nimbus", title: W.backup, status: "failed", startedAt: at(9, 2), updatedAt: at(9, 4), endedAt: at(9, 4), stepsTruncated: false, files: ["backups/weekly.log"], children: [],
       steps: [{ id: "s1", name: "Bash", input: JSON.stringify({ command: "ls /srv/share/backups", description: W.list }), ok: true, at: at(9, 2) + 8_000 }, { id: "s2", name: "Read", input: JSON.stringify({ file_path: "/srv/share/backups/weekly.log", description: W.read }), ok: false, at: at(9, 3) }] } });
   }
+  // The single-run read: the run with its whole report.
+  const oneRun = /\/api\/routines\?run=([^&]+)/.exec(url)?.[1];
+  if (oneRun) return json({ runs: runs.filter((entry) => entry.id === oneRun).map((entry) => (entry.id === "x-brief" ? { ...entry, report: REPORT } : entry)) });
   if (url.includes("/api/routines/folders")) return json({ folders: [W.reports], routines: [] });
   if (url.includes("/api/routines")) {
     return json({

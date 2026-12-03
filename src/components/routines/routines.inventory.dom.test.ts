@@ -81,6 +81,10 @@ let root: Root;
 let state: AppState;
 /** What the server answers for the scope: the same routines and runs the store holds. */
 let served: { routines: Routine[]; runs: RoutineRun[] } = { routines, runs };
+/** What the single-run read answers as a run's whole report, by run id. */
+let wholeReports: Record<string, string> = {};
+/** The runs the page read one by one, for their whole report. */
+const readOneByOne: string[] = [];
 let mounts = 0;
 const sent: Action[] = [];
 const closed = vi.fn();
@@ -137,7 +141,10 @@ beforeEach(() => {
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(typeof input === "string" || input instanceof URL ? input : input.url);
-    const body = url.includes("/api/calendar-calls") ? { calls }
+    const oneRun = /\/api\/routines\?run=([^&]+)/.exec(url)?.[1];
+    if (oneRun) readOneByOne.push(oneRun);
+    const body = oneRun ? { runs: served.runs.filter((entry) => entry.id === oneRun).map((entry) => ({ ...entry, ...(wholeReports[oneRun] ? { report: wholeReports[oneRun] } : {}) })) }
+      : url.includes("/api/calendar-calls") ? { calls }
       : url.includes("/activity/item") ? { item: { id: "run:x", kind: "routine", botId: "ada", title: "Run", status: "finished", startedAt: NOW, updatedAt: NOW, steps: [], stepsTruncated: false, files: [], children: [], threadId: "run-thread" } }
       : url.includes("/api/routines") ? { ...served, folders: { ada: ["Reports", "Clients"] }, scope: "mine", allowed: { mine: true, team: true, all: true }, facets: { teams: [{ id: "t1", name: "Research" }], owners: [{ id: "pr_other", name: "Lee Park" }], botChoices: bots.map((bot) => ({ id: bot.id, name: bot.name })) } }
       : {};
@@ -149,6 +156,8 @@ beforeEach(() => {
   root = createRoot(host);
   sent.length = 0;
   rooms.length = 0;
+  wholeReports = {};
+  readOneByOne.length = 0;
   closed.mockReset();
 });
 afterEach(() => {
@@ -425,6 +434,23 @@ describe("Routines in My profile: the Run logs", () => {
     await click(`${detail} [data-run-continue]`);
     expect(state.activeView).toBe("chat");
     expect(state.selectedId).toBe("ada");
+  });
+
+  it("a run opened in place shows its whole report, where its record keeps only the first 2,000 characters", async () => {
+    const kept = "One line of the morning report. ".repeat(80).slice(0, 2_000);
+    const whole = `${kept}\n\nThe rest of the report, past what the record keeps.\n\nLast line: nothing else to flag.`;
+    wholeReports = { long: whole };
+    await mount("routines-logs", { routineRuns: [run("long", "r1", "completed", 1, { output: kept })] });
+    await click('[data-run-log-row="long"] [data-card-row-open]');
+    await settle();
+    const result = find('[data-run-log-detail="long"] [data-run-result]')?.textContent ?? "";
+    expect(result).toContain("One line of the morning report.");
+    expect(result).toContain("Last line: nothing else to flag.");
+    // asked once, and never for a short report, which is whole already
+    await mount("routines-logs");
+    await click('[data-run-log-row="x1"] [data-card-row-open]');
+    await settle();
+    expect(readOneByOne).toEqual(["long"]);
   });
 
   it("a failed run that paused its routine offers Resume; a team goal opens its group chat; opening marks a failure read", async () => {

@@ -27,7 +27,9 @@
 //      the tests that depend on it, found only by the run after the merge.
 //      The summary says how many the ceiling cut; they run after the merge.
 //   4. Compile the changed Swift package, app or watch target. Select the
-//      changed test suites and the package suites beside changed sources.
+//      changed test suites and the package suites beside changed sources,
+//      and the package suites that read a changed desktop file (the parity
+//      tests: swiftTestInputs derives what each one reads from its code).
 //      Xcode runs only the selected app or UI suites. Full tests run after merge.
 //      Explicit --ios runs the full suite and the generic simulator build.
 //      A missing Swift binary is reported. Every other probe failure or
@@ -61,7 +63,7 @@
 import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pruneTestTemps } from "../../testing/test-temp.mjs";
 import { catalogPlan, existingGuardTests } from "./guard-tests.mjs";
@@ -295,6 +297,181 @@ function collectSuites(root, file, into, prefix = "") {
   }
 }
 
+/** A literal passed to a path API: `.appendingPathComponent("shared")`,
+ * `.appending(path: "App")`, `.appending(component: "x")`. */
+const SWIFT_PATH_ARGUMENT = /(?:appendingPathComponent\(|appending\(\s*(?:path|component)\s*:)\s*$/;
+
+/** The plain string literals of a Swift source, comments, raw strings
+ * (#"..."#) and multi-line strings left out. An interpolated literal
+ * ("src/locales/\(name).json") keeps the text before its first
+ * interpolation, with `cut` set and `tail` the text after its last one;
+ * `pathArgument` says the literal is passed to a path API. */
+export function swiftStringLiterals(text) {
+  const out = [];
+  const n = text.length;
+  let i = 0;
+  while (i < n) {
+    const c = text[i];
+    if (c === "/" && text[i + 1] === "/") { const end = text.indexOf("\n", i); i = end < 0 ? n : end; continue; }
+    if (c === "/" && text[i + 1] === "*") { const end = text.indexOf("*/", i + 2); i = end < 0 ? n : end + 2; continue; }
+    if (c !== "#" && c !== "\"") { i += 1; continue; }
+    let hashes = 0;
+    while (text[i + hashes] === "#") hashes += 1;
+    if (text[i + hashes] !== "\"") { i += hashes; continue; }
+    const multi = text.startsWith("\"\"\"", i + hashes);
+    const open = i + hashes + (multi ? 3 : 1);
+    if (hashes || multi) {
+      const close = (multi ? "\"\"\"" : "\"") + "#".repeat(hashes);
+      const end = text.indexOf(close, open);
+      i = end < 0 ? n : end + close.length;
+      continue;
+    }
+    let value = "";
+    let tail = "";
+    let cut = false;
+    let j = open;
+    while (j < n && text[j] !== "\"" && text[j] !== "\n") {
+      if (text[j] === "\\" && text[j + 1] === "(") {
+        cut = true;
+        tail = "";
+        let depth = 1;
+        j += 2;
+        while (j < n && depth) { if (text[j] === "(") depth += 1; else if (text[j] === ")") depth -= 1; j += 1; }
+        continue;
+      }
+      const step = text[j] === "\\" ? 2 : 1;
+      if (cut) tail += text.slice(j, j + step);
+      else value += text.slice(j, j + step);
+      j += step;
+    }
+    out.push({ value, cut, tail, pathArgument: SWIFT_PATH_ARGUMENT.test(text.slice(Math.max(0, i - 64), i)) });
+    i = j + 1;
+  }
+  return out;
+}
+
+/** A Swift test that opens a file of the repository: it climbs from its own
+ * path (#filePath) or starts from the working folder (`swift test` runs in ios/). */
+const SWIFT_READS_REPO = /URL\(\s*(?:fileURLWithPath|filePath)\s*:\s*#file(?:Path)?\b|currentDirectoryPath/;
+
+/** "file", "dir" or null for a repository path, with its exact case (a
+ * case-insensitive disk would otherwise find "ios/shared" for "ios/Shared"). */
+function repoPathKind(root) {
+  const listings = new Map();
+  const list = (dir) => {
+    if (!listings.has(dir)) {
+      let entries;
+      try { entries = new Map(readdirSync(join(root, dir), { withFileTypes: true }).map((entry) => [entry.name, entry.isDirectory()])); } catch { entries = new Map(); }
+      listings.set(dir, entries);
+    }
+    return listings.get(dir);
+  };
+  return (path) => {
+    const parts = path.split("/").filter(Boolean);
+    let dir = "";
+    for (let k = 0; k < parts.length; k += 1) {
+      const entries = list(dir);
+      if (!entries.has(parts[k])) return null;
+      if (k === parts.length - 1) return entries.get(parts[k]) ? "dir" : "file";
+      if (!entries.get(parts[k])) return null;
+      dir = dir ? `${dir}/${parts[k]}` : parts[k];
+    }
+    return null;
+  };
+}
+
+const FILE_NAME = /\.[A-Za-z][A-Za-z0-9]*$/;
+
+/** Text that is never a repository path: spaces, a URL, an absolute path, a
+ * "." or ".." step after one leading "../" (the traversal strings of the
+ * security tests: "../../etc/passwd", "a/../b"). */
+const notRepoPath = (value) => /\s|:\/\/|^\//.test(value) || /(^|\/)\.\.?(\/|$)/.test(value.replace(/^\.\.\//, ""));
+
+/** A literal written as a repository path: a "/" in it and a file name at
+ * its end ("App/Foo.swift", "src/locales/\(name).json"), or a path API's
+ * argument. Data such as "acme/app", "America/Toronto" or "HTTP/1.1" is not. */
+function pathLike({ value, cut, tail, pathArgument }) {
+  return value.includes("/") && !notRepoPath(value) && (pathArgument || FILE_NAME.test(cut ? tail : value));
+}
+
+/** The repository paths a literal names, from the repository root or from
+ * ios/ (where the tests climb to): a file, or a folder ending with "/" (an
+ * interpolated literal names the folder before its interpolation). A word
+ * without "/" names a path only as a path API's argument ("shared" in
+ * `.appendingPathComponent("shared")`), never as data ("server", "apps"). */
+function literalPaths(literal, kind) {
+  const { value, cut, pathArgument } = literal;
+  if (!value || notRepoPath(value)) return [];
+  if (!value.includes("/") && !pathArgument) return [];
+  const text = cut ? value.slice(0, value.lastIndexOf("/") + 1) : value;
+  if (!text) return [];
+  const found = [];
+  for (const base of ["", "ios/"]) {
+    const path = posix.normalize(base + text).replace(/\/$/, "");
+    if (!path || path === "." || path === ".." || path.startsWith("../")) continue;
+    const type = kind(path);
+    if (type === "dir") found.push(`${path}/`);
+    else if (type === "file" && !cut) found.push(path);
+  }
+  return found;
+}
+
+/** What each package test file reads in the repository, derived from its
+ * own code (no table to keep): for a test that opens repository files, the
+ * paths its string literals name. A folder named alone ("shared", then
+ * shared(name) with "permissions.ts") is the base of the bare names beside
+ * it when they name its files, and stays the input otherwise (or when a
+ * computed name such as "\(name).json" may sit under it).
+ * `unresolved`: the literals written as paths that name nothing from the
+ * root or from ios/ (a read from another base the gate cannot see); the
+ * guard test keeps it empty. */
+export function swiftTestInputs(root = ROOT) {
+  const testDir = join(root, CORE_TESTS);
+  if (!existsSync(testDir)) return [];
+  const kind = repoPathKind(root);
+  const out = [];
+  for (const entry of readdirSync(testDir, { recursive: true })) {
+    const name = String(entry).split("\\").join("/");
+    if (!name.endsWith(".swift") || name.startsWith("Fixtures/")) continue;
+    const text = readFileSync(join(testDir, name), "utf8");
+    if (!SWIFT_READS_REPO.test(text)) continue;
+    const literals = swiftStringLiterals(text);
+    const computed = literals.some((literal) => literal.cut && !literal.value.includes("/") && (literal.pathArgument || FILE_NAME.test(literal.tail)));
+    const bare = literals.filter((literal) => !literal.cut && literal.value && !literal.value.includes("/") && !notRepoPath(literal.value));
+    const inputs = new Set();
+    const unresolved = new Set();
+    for (const literal of literals) {
+      const paths = literalPaths(literal, kind);
+      if (!paths.length && pathLike(literal)) unresolved.add(literal.cut ? `${literal.value}\\(...)${literal.tail}` : literal.value);
+      for (const path of paths) {
+        const under = path.endsWith("/") && !literal.cut && !literal.value.includes("/") && !computed
+          ? bare.filter((other) => kind(path + other.value) === "file").map((other) => path + other.value)
+          : [];
+        for (const input of under.length ? under : [path]) inputs.add(input);
+      }
+    }
+    const suites = new Set();
+    collectSuites(root, CORE_TESTS + name, suites);
+    out.push({ file: CORE_TESTS + name, suites: [...suites].sort(), inputs: [...inputs].sort(), unresolved: [...unresolved].sort() });
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** [D-20261202-005] The package suites that read a changed desktop file
+ * (outside ios/): the desktop, iPhone and iPad parity tests. Only those. */
+export function paritySuites(changed, root = ROOT) {
+  const desktop = changed.filter((file) => !file.startsWith("ios/"));
+  if (!desktop.length) return [];
+  const out = new Set();
+  for (const { suites, inputs } of swiftTestInputs(root)) {
+    const reads = inputs.filter((input) => !input.startsWith("ios/"));
+    if (desktop.some((file) => reads.some((input) => (input.endsWith("/") ? file.startsWith(input) : file === input)))) {
+      for (const suite of suites) out.add(suite);
+    }
+  }
+  return [...out].sort();
+}
+
 export function iosPlan(changed, full, root = ROOT) {
   if (full) return { full: true };
   const suites = new Set();
@@ -338,8 +515,12 @@ export function iosPlan(changed, full, root = ROOT) {
     }
     for (const name of missingNames) if (declared.has(name)) suites.add(name);
   }
-  if (!core && !app && !watch) return null;
-  return { full: false, core, suites: [...suites].sort(), scheme: app ? "Sagax" : watch ? "SagaxWatch" : null, nativeSuites: [...nativeSuites].sort() };
+  // [D-20261202-005] the parity suites that read a changed desktop file;
+  // `swift test` builds what they need, so no package build stage of its own
+  const parity = paritySuites(changed, root);
+  for (const suite of parity) suites.add(suite);
+  if (!core && !app && !watch && !suites.size) return null;
+  return { full: false, core, suites: [...suites].sort(), parity, scheme: app ? "Sagax" : watch ? "SagaxWatch" : null, nativeSuites: [...nativeSuites].sort() };
 }
 
 /** Pick a type and runtime for a new simulator. Older simctl versions list
@@ -440,7 +621,7 @@ export function runIosStage({ iosDir, selection, stop, run: runStage = run, spaw
     if (selection.core) stop(runStage("swift build (CompanionCore)", ["swift", "build"], { cwd: iosDir }));
     if (selection.suites.length) {
       const filter = `^CompanionCoreTests\\.(${selection.suites.join("|")})/`;
-      stop(runStage("swift test (changed suites)", ["swift", "test", "--filter", filter], { cwd: iosDir }));
+      stop(runStage("swift test (selected suites)", ["swift", "test", "--filter", filter], { cwd: iosDir }));
     }
     if (selection.scheme) {
       stop(runStage("xcodegen generate", ["xcodegen", "generate"], { cwd: iosDir }));
@@ -531,7 +712,8 @@ function main() {
   if (!ios) console.log("  iOS: skipped (no iOS build inputs changed)");
   else if (ios.full) console.log("  iOS: full Swift suite and simulator build (--ios)");
   else {
-    if (ios.core) console.log(`  iOS: swift build, selected Swift suites: ${ios.suites.join(", ") || "none"}`);
+    if (ios.core || ios.suites.length) console.log(`  iOS: ${ios.core ? "swift build, " : ""}selected Swift suites: ${ios.suites.join(", ") || "none"}`);
+    if (ios.parity.length) console.log(`  iOS parity: these suites read a changed desktop file: ${ios.parity.join(", ")}`);
     if (ios.scheme) console.log(`  Xcode: ${ios.scheme}, ${ios.nativeSuites.length ? ios.nativeSuites.join(", ") : "build"}`);
   }
   const refusal = driftMessage(commitDrift(ROOT, [...changed, ...tests, ...electronTests]));

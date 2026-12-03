@@ -29,6 +29,7 @@ import {
   takeQueued,
   workersForSession,
   createWorkerRoutes,
+  MODEL_LIST_STALE_READS,
   WORKER_NOT_REGISTERED,
   type DeviceQueuedTurn,
   type Worker,
@@ -61,14 +62,33 @@ describe("workers", () => {
     expect(calls).toEqual(["fleet"]);
   });
 
-  it("replaces the worker with the same deviceId", () => {
+  it("replaces the worker with the same deviceId for the same person", () => {
     const first = registerWorker([], { deviceId: "laptop", userId: "morgan@example.test", online: true });
-    const replaced = registerWorker(first, { deviceId: "laptop", userId: "owner@example.test", online: false });
-    expect(replaced).toEqual([{ deviceId: "laptop", userId: "owner@example.test", online: false }]);
+    const replaced = registerWorker(first, { deviceId: "laptop", userId: "morgan@example.test", online: false });
+    expect(replaced).toEqual([{ deviceId: "laptop", userId: "morgan@example.test", online: false }]);
     expect(first).toEqual([{ deviceId: "laptop", userId: "morgan@example.test", online: true }]);
-    expect(registerWorker(replaced, { deviceId: "studio", userId: "owner@example.test", online: true })).toEqual([
-      { deviceId: "laptop", userId: "owner@example.test", online: false },
-      { deviceId: "studio", userId: "owner@example.test", online: true },
+    expect(registerWorker(replaced, { deviceId: "studio", userId: "morgan@example.test", online: true })).toEqual([
+      { deviceId: "laptop", userId: "morgan@example.test", online: false },
+      { deviceId: "studio", userId: "morgan@example.test", online: true },
+    ]);
+  });
+
+  it("keeps another person's computer that carries the same deviceId", () => {
+    const morgan = registerWorker([], { deviceId: "laptop", userId: "morgan@example.test", online: true, name: "Morgan" });
+    // Ada read Morgan's device id somewhere and registers under it: her entry
+    // lands next to his, it does not take his place (#5994).
+    const both = registerWorker(morgan, { deviceId: "laptop", userId: "ada@example.test", online: true, name: "Ada" });
+    expect(both).toEqual([
+      { deviceId: "laptop", userId: "morgan@example.test", online: true, name: "Morgan" },
+      { deviceId: "laptop", userId: "ada@example.test", online: true, name: "Ada" },
+    ]);
+    expect(workersForSession(both, "ada@example.test")).toEqual([
+      { deviceId: "laptop", name: "Ada", online: true, engines: [] },
+    ]);
+    // Ada's next check-in replaces Ada's entry, and never touches Morgan's.
+    expect(registerWorker(both, { deviceId: "laptop", userId: "ada@example.test", online: false, name: "Ada" })).toEqual([
+      { deviceId: "laptop", userId: "morgan@example.test", online: true, name: "Morgan" },
+      { deviceId: "laptop", userId: "ada@example.test", online: false, name: "Ada" },
     ]);
   });
 
@@ -190,31 +210,31 @@ describe("workers", () => {
     })).toEqual({ status: 200, ids: ["m1"], queued: [] });
   });
 
-  it("does not give a later registrant ids held for the previous owner", () => {
+  it("gives a later registrant nothing of the ids held for another person's computer", () => {
     const queued = [{ messageId: "m1", deviceId: "laptop", userId: "morgan@example.test", authorId: "p_morgan", started: false }];
-    const stolen = registerWorker([{ deviceId: "laptop", userId: "morgan@example.test", online: true }], {
+    const coTenants = registerWorker([{ deviceId: "laptop", userId: "morgan@example.test", online: true }], {
       deviceId: "laptop",
       userId: "ada@example.test",
       online: true,
     });
-    const ada = pullQueuedForSession({
-      deviceId: "laptop",
-      userId: "ada@example.test",
-      workers: stolen,
-      queued,
-    });
-    expect(ada).toEqual({ status: 200, ids: [], queued });
+    // Ada took the id, not Morgan's computer: she is registered under it and
+    // takes none of his queue, and his registration is still there (#5994).
     expect(pullQueuedForSession({
       deviceId: "laptop",
-      userId: "morgan@example.test",
-      workers: stolen,
+      userId: "ada@example.test",
+      workers: coTenants,
+      queued,
+    })).toEqual({ status: 200, ids: [], queued });
+    expect(pullQueuedForSession({
+      deviceId: "laptop",
+      userId: "nimbus@example.test",
+      workers: coTenants,
       queued,
     })).toEqual({ status: 409, error: WORKER_NOT_REGISTERED });
-    const restored = registerWorker(stolen, { deviceId: "laptop", userId: "morgan@example.test", online: true });
     const pulled = pullQueuedForSession({
       deviceId: "laptop",
       userId: "morgan@example.test",
-      workers: restored,
+      workers: coTenants,
       queued,
     });
     expect(pulled).toEqual({ status: 200, ids: ["m1"], queued: [] });
@@ -222,7 +242,7 @@ describe("workers", () => {
     expect(pullQueuedForSession({
       deviceId: "laptop",
       userId: "morgan@example.test",
-      workers: restored,
+      workers: coTenants,
       queued: pulled.queued,
     })).toEqual({ status: 200, ids: [], queued: [] });
   });
@@ -520,7 +540,10 @@ describe("workers", () => {
     expect(fleetCalls).toEqual([]);
   });
 
-  it("registers the session user for the posted deviceId and replaces that device", () => {
+  it("registers the session user for the posted deviceId, never for another person", () => {
+    // The body's own userId is ignored: a registration is the session's
+    // person, and it replaces only that person's entry for the id. Another
+    // member's computer with the same id stays registered (#5994).
     expect(registerWorkerBody({
       workers: [{ deviceId: "laptop", userId: "old@example.test", online: false }],
       userId: "morgan@example.test",
@@ -528,7 +551,10 @@ describe("workers", () => {
     })).toEqual({
       status: 200,
       worker: { deviceId: "laptop", userId: "morgan@example.test", online: true },
-      workers: [{ deviceId: "laptop", userId: "morgan@example.test", online: true }],
+      workers: [
+        { deviceId: "laptop", userId: "old@example.test", online: false },
+        { deviceId: "laptop", userId: "morgan@example.test", online: true },
+      ],
     });
   });
 
@@ -748,6 +774,45 @@ describe("workers", () => {
       // another person registering the same id inherits nothing
       const other = registerWorkerBody({ workers: first.workers, userId: "ada@example.test", body: { deviceId: "demo-computer" } });
       expect(other.status === 200 && other.worker.engines).toBeUndefined();
+    });
+
+    /** A registration this server accepted, or the reason it refused one. */
+    function accepted(input: Parameters<typeof registerWorkerBody>[0]) {
+      const result = registerWorkerBody(input);
+      if (result.status !== 200) throw new Error(`registration refused: ${result.error}`);
+      return result;
+    }
+
+    it("drops the kept model list once the computer stopped confirming it", () => {
+      let checkIn = accepted({ workers: [], userId: "morgan@example.test", body: { deviceId: "demo-computer", engines: demoEngines } });
+      // A check-in that names no list keeps the last one: a local model server
+      // restarting for a moment is not a computer with no models.
+      for (let unread = 1; unread < MODEL_LIST_STALE_READS; unread++) {
+        checkIn = accepted({ workers: checkIn.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer" } });
+        expect(checkIn.worker.engines, `check-in ${unread} still shows the kept models`).toEqual(demoEngines);
+      }
+      // Past that many check-ins in a row the kept list is too old to show:
+      // the computer no longer advertises a model it may not serve (#5994).
+      const stale = accepted({ workers: checkIn.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer" } });
+      expect(stale.worker.engines).toBeUndefined();
+      expect(workersForSession(stale.workers, "morgan@example.test")[0]!.engines).toEqual([]);
+      // It never comes back by itself, and a list the computer names does it at once.
+      expect(accepted({ workers: stale.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer" } }).worker.engines).toBeUndefined();
+      const readable = accepted({ workers: stale.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer", engines: demoEngines } });
+      expect(readable.worker.engines).toEqual(demoEngines);
+      expect(accepted({ workers: readable.workers, userId: "morgan@example.test", body: { deviceId: "demo-computer" } }).worker.engines).toEqual(demoEngines);
+    });
+
+    it("ages only the person whose check-ins name no models", () => {
+      const morgan = accepted({ workers: [], userId: "morgan@example.test", body: { deviceId: "demo-computer", engines: demoEngines } });
+      // Ada registers her own computer under Morgan's device id and cannot read
+      // her models: only her entry ages, his kept list stays (#5994).
+      let workers = morgan.workers;
+      for (let unread = 1; unread <= MODEL_LIST_STALE_READS; unread++) {
+        workers = accepted({ workers, userId: "ada@example.test", body: { deviceId: "demo-computer" } }).workers;
+      }
+      expect(workersForSession(workers, "morgan@example.test")[0]!.engines).toEqual(demoEngines);
+      expect(workersForSession(workers, "ada@example.test")[0]!.engines).toEqual([]);
     });
   });
 });

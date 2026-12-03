@@ -4,6 +4,11 @@ Status: approved design (all decisions in section 8 resolved as listed). Deliver
 experimental server switch `features.netTools`, off by default (section 7). File references were checked against
 `main` at `2df9edace`.
 
+License: the IT tools are a business feature (D-20261203-056). Since #6259 they live in `business/`
+(`business/server/net-tools/`, `business/shared/net-tools/`) under `business/LICENSE` and its additional
+permission (see `LICENSING.md`). The `server/` and `shared/` paths below are the original plan's: new parts
+go under `business/` too, and the core reaches them only through an extension point, never an import.
+
 Audience: technicians at managed service providers who use Sagax in solo or organization mode.
 
 ## 0. Goal and scope

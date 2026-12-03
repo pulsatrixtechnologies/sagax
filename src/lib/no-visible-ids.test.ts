@@ -32,9 +32,6 @@ const { ResourceUsageBody } = await import("@/components/resource-usage/Resource
 const { ConnectorSetupBody } = await import("@/components/connector-setup/ConnectorSetupCard");
 const { resolveConnectorSetupTarget } = await import("../../shared/connector-setup");
 const { OutboundCard } = await import("@/components/OutboundCard");
-const { WidgetBody } = await import("@/components/widget/WidgetBody");
-const { netCheckWidget } = await import("../../shared/net-tools/widget");
-const { NET_FIXTURES } = await import("../../shared/net-tools/fixtures");
 const { RoutineChangeLine } = await import("@/components/RoutineToggleLine");
 const { BotEmailAddressCard } = await import("@/components/bot-settings/BotEmailAddress");
 const { BotMailAddressLine } = await import("@/components/TypedTriggers");
@@ -210,17 +207,6 @@ describe("no UUID on screen", () => {
     expect(recipientLabel(`bot:${BOT_ID}`, bots)).toEqual({ text: "Quasar", title: BOT_ID });
     expectNoUuid(recipientLabel(`bot:${THREAD_ID}`, bots).text);
     expect(recipientLabel("email:ana@example.com", bots).text).toBe("ana@example.com");
-  });
-
-  it("an IT tools card names the check and the target, never an id", () => {
-    for (const result of Object.values(NET_FIXTURES)) {
-      const root = netCheckWidget(result, "en");
-      const text = visibleText(createElement(WidgetBody, { root, headed: false }));
-      expectNoUuid(text);
-      expect(text).toContain("Explain");
-      expectNoUuid(String(root.title));
-      expectNoUuid(String(root.caption));
-    }
   });
 
   it("the bot email address row and the trigger's address line show the address, never the bot's id (B21)", () => {

@@ -29,8 +29,10 @@
     "../shared/profil-fiche.test.ts",
     "../shared/bot-analytics.ts",
     "../shared/bot-analytics.test.ts",
-    // pure IT tools model: typechecked under the server's no-DOM lib so it stays usable on both sides
-    "../shared/net-tools"
+    // business features (business/LICENSE): their server modules and their
+    // pure models, typechecked under the server's no-DOM lib
+    "../business/server",
+    "../business/shared"
   ],
   "exclude": [
     "drivers/pi-mcp-extension.ts"

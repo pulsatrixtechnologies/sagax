@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const VIRTUAL = new Set(["server/testing/group-local-vm-mock.mjs"]);
 
 it("every literal relative new URL(..., import.meta.url) of server/ and shared/ resolves", () => {
-  const files = execFileSync("git", ["ls-files", "-z", "--", "server", "shared"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+  const files = execFileSync("git", ["ls-files", "-z", "--", "server", "shared", "business"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
     .split("\0").filter((file) => /\.(?:m?[jt]sx?)$/.test(file));
   const missing: string[] = [];
   for (const file of files) {

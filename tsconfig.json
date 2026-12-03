@@ -19,6 +19,6 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "vite.config.ts"],
+  "include": ["src", "business/src", "vite.config.ts"],
   "exclude": ["src/gallery"]
 }

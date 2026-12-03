@@ -162,9 +162,12 @@ it("switching the workspace endpoint moves discovery and existing chats without 
     const { instances } = await api("POST", "/api/instances/openaiCompat/refresh-models");
     expect(received.filter((request) => request.provider === "first").map((request) => request.key))
       .not.toContain("Bearer fixture-second-key");
+    // Both fixture endpoints sit on 127.0.0.1, so they are servers on this
+    // network: their rows are local as well as custom, for a hand pick only
+    // (D-20261119-027). The switch still moves discovery, key and chats.
     expect(instances.find((instance: { instanceId: string }) => instance.instanceId === "openaiCompat").models.options)
-      .toEqual([{ id: "fixture-shared-model", label: "fixture-shared-model", custom: true },
-        { id: "fixture-second-model", label: "fixture-second-model", custom: true }]);
+      .toEqual([{ id: "fixture-shared-model", label: "fixture-shared-model", custom: true, local: true },
+        { id: "fixture-second-model", label: "fixture-second-model", custom: true, local: true }]);
     await send(bot, "second provider reply");
     expect(received).toContainEqual({ provider: "second", path: "/v1/chat/completions", key: "Bearer fixture-second-key" });
 

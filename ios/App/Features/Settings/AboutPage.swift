@@ -10,15 +10,19 @@ import UIKit
 enum AboutLinks {
     static let repository = URL(string: "https://github.com/pulsatrixtechnologies/sagax")!
     static let docs = URL(string: "https://github.com/pulsatrixtechnologies/sagax/tree/main/docs")!
-    static let license = URL(string: "https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSE")!
+    /// LICENSING.md: which part is under which license, with both texts.
+    static let license = URL(string: "https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md")!
 }
 
-/// About footer license line. Single constant so the UI follows LICENSE on
-/// the tree (desktop `APP_LICENSE_ID` / `about.copyright`). LICENSE is the
-/// Apache License 2.0 (#1900); a license change updates only this constant.
+/// About footer license line, the desktop's `about.copyright` word for word
+/// (`APP_LICENSE_FOOTER_EN`, LICENSING.md, #6262): the core is under the
+/// Apache License 2.0, the business features and this app (ios/LICENSE)
+/// under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix
+/// Additional Permission. Localized like the iPad's About.
 enum AboutLicense {
-    static let id = "Apache License 2.0"
-    static let footer = "© 2026 Pulsatrix Technologies inc. Open source under the \(id)."
+    static var footer: String {
+        String(localized: "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0.")
+    }
     /// Upstream OpenMausBot release this fork is based on (package.json baseVersion).
     static let basedOnVersion = "0.1.107"
     static var basedOn: String { String(localized: "Based on OpenMausBot \(basedOnVersion)") }

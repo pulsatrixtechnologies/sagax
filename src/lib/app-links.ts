@@ -5,7 +5,7 @@ export const APP_NAME = "Sagax";
 /** The full brand, sibling of Pulsatrix Perspicax: the About dialog. */
 export const APP_FULL_NAME = "Pulsatrix Sagax";
 export const APP_REPOSITORY = "https://github.com/pulsatrixtechnologies/sagax";
-/** Help, docs, and the license all open this fork. */
+/** Help, docs, and the licenses all open this repository. */
 export const DOCS_URL = `${APP_REPOSITORY}/tree/main/docs`;
 export const HELP_CENTER_URL = DOCS_URL;
 export const APPROVAL_LEVELS_URL = `${APP_REPOSITORY}/blob/main/docs/approval-levels.md`;
@@ -13,18 +13,22 @@ export const APPROVAL_LEVELS_URL = `${APP_REPOSITORY}/blob/main/docs/approval-le
 export const PRO_URL = "";
 /** No upstream plans page either. */
 export const PRICING_URL = "";
-export const LICENSE_URL = `${APP_REPOSITORY}/blob/main/LICENSE`;
+/** LICENSING.md: the map of which part is under which license, linking both texts. */
+export const LICENSE_URL = `${APP_REPOSITORY}/blob/main/LICENSING.md`;
 
 /**
- * About footer license line. Single constant so the UI follows LICENSE on
- * this tree (and origin/main). LICENSE is the Apache License 2.0 (#1900);
- * a license change updates only this constant (and the matching locale
- * strings that quote it).
+ * About footer license line. Single constants so the UI follows the license
+ * files on this tree (LICENSING.md, #6262): the core is under the Apache
+ * License 2.0 (LICENSE), the business features (business/) and the Apple
+ * apps (ios/) under the PolyForm Noncommercial License 1.0.0 with the
+ * Pulsatrix Additional Permission. A license change updates only these
+ * constants (and the locale strings and the iOS About that quote them).
  */
 export const APP_LICENSE_ID = "Apache License 2.0" as const;
-/** English About copyright line; locales may translate around this id. */
+export const APP_BUSINESS_LICENSE_ID = "PolyForm Noncommercial License 1.0.0" as const;
+/** English About copyright line; locales may translate around these ids. */
 export const APP_LICENSE_FOOTER_EN =
-  `© 2026 Pulsatrix Technologies inc. Open source under the ${APP_LICENSE_ID}.`;
+  `© 2026 Pulsatrix Technologies inc. Core open source under the ${APP_LICENSE_ID}; business features and Apple apps under the ${APP_BUSINESS_LICENSE_ID}.`;
 
 /** Fork version Vite inlined from package.json forkVersion. "dev" outside the bundler. */
 export function appVersion(): string {

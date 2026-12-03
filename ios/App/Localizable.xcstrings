@@ -118886,6 +118886,22 @@
         }
       }
     },
+    "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "© 2026 Pulsatrix Technologies inc. Cœur en code source ouvert sous licence Apache 2.0 ; fonctions d'affaires et apps Apple sous licence PolyForm Noncommercial 1.0.0."
+          }
+        }
+      }
+    },
     "© 2026 Pulsatrix Technologies inc. Open source under the Apache License 2.0.": {
       "localizations": {
         "en": {

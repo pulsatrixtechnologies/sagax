@@ -9641,7 +9641,7 @@
   "about.version": "Version {version}",
   "about.docs": "Documentation",
   "about.license": "Licence",
-  "about.copyright": "© 2026 Pulsatrix Technologies inc. Open source sous licence Apache 2.0.",
+  "about.copyright": "© 2026 Pulsatrix Technologies inc. Cœur en code source ouvert sous licence Apache 2.0 ; fonctions d'affaires et apps Apple sous licence PolyForm Noncommercial 1.0.0.",
   "about.basedOn": "Basé sur OpenMausBot {version}",
   "about.built": "Build du {date}",
   "about.copyInfo": "Copier les infos de version",

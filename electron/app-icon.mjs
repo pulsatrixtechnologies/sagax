@@ -11,7 +11,9 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 /** Sizes the page may send: the macOS master, Linux's, and the .ico set. */
 export const APP_ICON_SIZES = Object.freeze([16, 20, 24, 32, 40, 48, 64, 256, 512, 1024]);
 const MAX_PNG_BYTES = 4 * 1024 * 1024;
-const ID = /^[a-z0-9][a-z0-9:._-]{0,63}$/;
+export const APP_ICON_DIRECTORY = "app-icon";
+export const APP_ICON_MANIFEST = "app-icon.json";
+export const APP_ICON_ID = /^[a-z0-9][a-z0-9:._-]{0,63}$/;
 
 /** The pixel size of a PNG buffer, or null when it is not a square PNG. */
 export function pngSize(buffer) {
@@ -25,7 +27,7 @@ export function pngSize(buffer) {
 /** Turn the page's request into checked buffers, or throw. */
 export function parseAppIconRequest(value) {
   if (!value || typeof value !== "object") throw new Error("app icon: expected an object");
-  const id = typeof value.id === "string" && ID.test(value.id) ? value.id : null;
+  const id = typeof value.id === "string" && APP_ICON_ID.test(value.id) ? value.id : null;
   if (!id) throw new Error("app icon: invalid id");
   if (!Array.isArray(value.images) || value.images.length === 0 || value.images.length > APP_ICON_SIZES.length) throw new Error("app icon: invalid images");
   const images = new Map();
@@ -69,13 +71,13 @@ export function buildIco(images) {
 
 /** Where the icon lives: `<userData>/app-icon/`. */
 export function createAppIconStore(userData, { fsImpl = fs, now = () => Date.now() } = {}) {
-  const dir = path.join(userData, "app-icon");
-  const manifest = path.join(dir, "app-icon.json");
+  const dir = path.join(userData, APP_ICON_DIRECTORY);
+  const manifest = path.join(dir, APP_ICON_MANIFEST);
   const file = (name) => path.join(dir, name);
   const read = () => {
     try {
       const value = JSON.parse(fsImpl.readFileSync(manifest, "utf8"));
-      if (!value || typeof value.id !== "string" || !ID.test(value.id) || !Array.isArray(value.files)) return null;
+      if (!value || typeof value.id !== "string" || !APP_ICON_ID.test(value.id) || !Array.isArray(value.files)) return null;
       const files = value.files.filter((name) => typeof name === "string" && /^icon-\d+\.(png|ico)$/.test(name) && fsImpl.existsSync(file(name)));
       if (!files.length) return null;
       return { id: value.id, updatedAt: Number(value.updatedAt) || 0, files };

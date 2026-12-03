@@ -6579,7 +6579,7 @@
   "settings.appIcon.glyph.cube": "Cube",
   "settings.appIcon.glyph.spark": "Spark",
   "settings.appIcon.hintLinux": "Changes the icon of the Sagax windows. Your launcher keeps the original icon.",
-  "settings.appIcon.hintMac": "Changes the Dock icon while Sagax runs. Finder and Launchpad keep the original icon: macOS reads it from the signed app, which Sagax never modifies. The default icon keeps the system's Liquid Glass look.",
+  "settings.appIcon.hintMac": "Changes the Dock icon. Keep Sagax in the Dock to see your choice after quitting. Finder and Launchpad keep the original icon. The default icon keeps the system's Liquid Glass look.",
   "settings.appIcon.hintWindows": "Changes the icon of the Sagax windows, their taskbar button and the Sagax shortcuts on the desktop, in the Start menu and pinned to the taskbar. Windows may take a moment, or a restart of Explorer, to redraw a cached icon.",
   "settings.appIcon.reset": "Reset",
   "settings.appIcon.title": "App icon",

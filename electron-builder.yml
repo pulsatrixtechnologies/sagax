@@ -142,7 +142,7 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  # Sign Mach-O, .app and .framework only. Locale .pak, .lproj contents and
+  # Sign Mach-O and nested code bundles. Locale .pak, .lproj contents and
   # other data files stay unsigned (one Apple timestamp per signed file).
   # The hook keeps the certificate name electron-builder already resolved.
   # A SHA-1 hash still uses scripts/mac-sign-by-hash.cjs (package-fork.mjs).

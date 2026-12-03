@@ -11,6 +11,7 @@ import { verifyBrowserBundle } from "./prepare-browser.mjs";
 import { verifyWindowsNatives } from "./verify/release/verify-win-natives.mjs";
 import { isVendorExecutable, signFile, signingConfig } from "./win-trusted-signing.mjs";
 import { pinnedDuckdbVersion, pinnedResvgVersion, verifyDuckdbTree } from "./prepare-duckdb.mjs";
+import dockTile from "./mac-dock-tile.cjs";
 import { LIPO_ARCH, isMachO, writeThinMachO } from "./mac-thin.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -202,7 +203,10 @@ export default async function afterPack(context) {
   // that package may ship without the Data engine; every other one must not.
   const duckdbStaged = !(context.electronPlatformName === "win32" && arch === "arm64");
   await validateDuckdb(resources, context.electronPlatformName, arch, Boolean(context.packager) && duckdbStaged);
-  if (context.electronPlatformName === "darwin") await thinMacPlatformTools(resources, arch);
+  if (context.electronPlatformName === "darwin") {
+    await thinMacPlatformTools(resources, arch);
+    if (context.packager) await dockTile.buildMacDockTile(path.dirname(path.dirname(resources)));
+  }
 
   if (context.electronPlatformName !== "linux") return;
 

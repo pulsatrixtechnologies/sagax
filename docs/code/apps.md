@@ -6,6 +6,17 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## Desktop app icon on macOS
+
+`electron/app-icon.mjs` saves the choice in the desktop profile's
+`app-icon/app-icon.json` and PNGs, and Electron applies it while running.
+For a pinned tile, the bundled `NSDockTilePlugIn` reads those same files at
+load and after the app quits. When there is no saved choice, macOS draws the
+bundle's default icon. The macOS afterPack hook compiles and registers the
+universal plugin. The macOS sign hooks sign that bundle before sealing the
+app. `scripts/mac-dock-tile.test.mjs` verifies the bundle and exercises the
+reader without a running Dock.
+
 ## Desktop store subscriptions
 
 Shell selects routing and chrome; BotSurface and GroupSurface subscribe to

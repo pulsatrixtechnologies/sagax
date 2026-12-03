@@ -6243,7 +6243,7 @@
   "settings.section.people": "Personnes",
   "settings.section.workspaces": "Installations",
   "settings.shareBotFiles.title": "Fichiers de mes bots",
-  "settings.shareBotFiles.description": "Autorisé : les autres personnes qui lisent une conversation peuvent télécharger les fichiers que tes bots y citent. Refusé : seuls tes propres appareils peuvent les ouvrir, les autres voient le chemin en texte simple.",
+  "settings.shareBotFiles.description": "Autorisé : les autres personnes qui lisent une conversation peuvent télécharger les fichiers que tes bots y citent. Refusé : tu les ouvres, la personne à qui appartient la conversation aussi, et les autres voient le chemin en texte simple.",
   "settings.shareBotFiles.aria": "Autoriser les autres personnes à télécharger les fichiers cités par mes bots",
   "settings.shareBotFiles.error": "Impossible d'enregistrer le réglage des fichiers de tes bots.",
   "settings.section.decisionModel": "Décisions rapides",

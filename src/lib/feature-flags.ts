@@ -83,12 +83,12 @@ export function showToolCallsEnabled(config: FeatureFlagConfig | null | undefine
 }
 
 /** Whether the other readers of a conversation may download the files this
- * person's bots cite there (D-20261130-003). Off until the person says
- * otherwise: the folders behind those paths are one person's own. The server
- * checks it again on every download (server/index.ts botFileGrant); this value
- * only mirrors the choice the person made, so nothing here decides access. */
+ * person's bots cite there (D-20261130-003). On until the person turns it off
+ * (D-20261202-010). The server checks it again on every download
+ * (server/index-leaves/botFileGrant.ts); this value only mirrors the choice the
+ * person made, so nothing here decides access. */
 export function shareBotFilesEnabled(config: FeatureFlagConfig | null | undefined): boolean {
-  return config?.features?.shareBotFiles === true;
+  return config?.features?.shareBotFiles !== false;
 }
 
 /** Routine turns are written into the conversation that receives the run card.

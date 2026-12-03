@@ -176,12 +176,13 @@ export class PersonSettingsStore {
   /** D-20261130-003: a path a bot writes in its reply, or a file its tool wrote,
    * leads into the folders of the person that bot works for. In a shared room every
    * reader sees the path; whether they may also download the file is that person's
-   * own choice (their Settings, no admin, off until they say otherwise). Their own
-   * clients are never affected. A solo server has one person, so every file is
-   * theirs. On an organization server, a missing owner cannot share a citation. */
+   * own choice (their Settings, no admin). D-20261202-010: on until they turn it off,
+   * so nothing changes for anyone at the update. Their own clients are never
+   * affected. A missing owner cannot share a citation (server/index-leaves/botFileGrant.ts
+   * decides a bot that is gone and the person a conversation belongs to). */
   canReadBotCitation(ownerId: string | null | undefined, readerId: string | null): boolean {
     const owner = personSettingsPrincipal(ownerId);
-    return Boolean(owner && (owner === personSettingsPrincipal(readerId) || this.get(owner).features.shareBotFiles === true));
+    return Boolean(owner && (owner === personSettingsPrincipal(readerId) || this.get(owner).features.shareBotFiles !== false));
   }
 
   private save(principalId: string, next: PersonSettings): PersonSettings {

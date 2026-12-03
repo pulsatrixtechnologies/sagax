@@ -112,13 +112,14 @@ export interface ThreadsHttpRouteDeps {
   threadFileRefsFor(threadId: string): ThreadFileRef[];
   threadFileRoots(threadId: string, ref: unknown): string[];
   threadFileRefForId(threadId: string, id: string): { id: string; path: string; source?: string; name?: string; botId?: string } | null | undefined;
-  /** D-20261130-003: may this session's person download a file one of these bots
-   * cited (a path in its reply, a file its tool wrote)? The person that bot works
-   * for always may; another reader of the conversation only when that person
-   * turned their own "share my bots' files" switch on (off by default). A file the
-   * bot attached, or a person's own upload, is not a citation: its message is the
-   * grant. Solo: one person, so every file is theirs. */
-  botFileGrant(botId: string | undefined, auth: RequestAuth): boolean;
+  /** D-20261130-003, D-20261202-010: may this request's person download a file
+   * one of these bots cited in this conversation (a path in its reply, a file its
+   * tool wrote)? The person that bot works for and the person the conversation
+   * belongs to always may; another reader follows that bot's person's own "my
+   * bots' files" switch, on until they turn it off (server/index-leaves/botFileGrant.ts).
+   * A file the bot attached, or a person's own upload, is not a citation: its
+   * message is the grant. Solo: one person, so every file is theirs. */
+  botFileGrant(botId: string | undefined, auth: RequestAuth, threadId?: string): boolean;
   threadFilePins: { ids(threadId: string): ReadonlySet<string> | Set<string> };
   streamOpenedHttpFile(req: IncomingMessage, res: ServerResponse, file: unknown, headers: Record<string, string>): void;
   projectMessages(threadId: string, messages: readonly Message[], viewer: ApprovalViewer): Message[];
@@ -331,7 +332,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
         }
       }
       if (direct) authors.add(direct.id);
-      const granted = new Set([...authors].filter((id) => deps.botFileGrant(id, auth)));
+      const granted = new Set([...authors].filter((id) => deps.botFileGrant(id, auth, threadId)));
       const citationAccess = { default: solo || Boolean(direct && granted.has(direct.id)), bots: [...granted] };
       res.setHeader("cache-control", "private, no-store");
       // A file another person's bot merely cited is theirs to open only if that
@@ -360,7 +361,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       if (!ref) return json(res, 404, { error: "no such file in this conversation" });
       // The listing entry is the grant, so the bot's person's switch (D-20261130-003)
       // is asked here too: an opaque id still opens the bytes on its own.
-      if (isBotCitation(ref) && !deps.botFileGrant(ref.botId, auth)) {
+      if (isBotCitation(ref) && !deps.botFileGrant(ref.botId, auth, threadId)) {
         return json(res, 403, { error: "that bot's files are not shared with you" });
       }
       const preview = url.searchParams.get("preview") === "1";
@@ -720,7 +721,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       }
       const senderId = directBot?.id ?? message.from?.botId;
       if (!senderId) return json(res, 403, { error: "the file's bot author could not be verified" });
-      if (deps.botFileGrant(senderId, auth)) {
+      if (deps.botFileGrant(senderId, auth, threadId)) {
         roots = messageFileRootsForThread(senderId, threadId);
       } else {
         // Only the explicitly delivered copy is shared when the citation itself is private.

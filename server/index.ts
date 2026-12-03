@@ -2351,6 +2351,7 @@ import { createApprovalBot } from "./index-leaves/approvalBot.ts";
 import { createAgentTurnState } from "./index-leaves/agentTurnState.ts";
 import { createAgentScopesFor } from "./index-leaves/agentScopesFor.ts";
 import { createActorPrincipalId } from "./index-leaves/actorPrincipalId.ts";
+import { createBotFileGrant } from "./index-leaves/botFileGrant.ts";
 import { createPrimaryTurnGate } from "./index-leaves/primaryTurnGate.ts";
 import { createInboxTestRule } from "./index-leaves/inboxTestRule.ts";
 import { createEmailDraftBot } from "./index-leaves/emailDraftBot.ts";
@@ -12430,11 +12431,7 @@ const personSettings = new PersonSettingsStore(DATA_DIR);
 function personSettingsOwner(principalId: string | null | undefined): string | null {
   return IDENTITY.kind === "perspicax" ? personSettingsPrincipal(principalId) : null;
 }
-function botFileGrant(botId: string | undefined, auth: RequestAuth): boolean {
-  if (IDENTITY.kind !== "perspicax") return true;
-  const bot = botId ? store.bot(botId) : null;
-  return personSettings.canReadBotCitation(bot && effectiveBotOwner(bot), sessionPrincipal(auth));
-}
+const botFileGrant = createBotFileGrant(getLeafHost);
 // #3424: About me per person (server/profiles/person-about-me.ts). The
 // operator's is the server's profile; on an organization server anyone else
 // has their own, read by their own bots and written by them and by what
@@ -23407,7 +23404,7 @@ function threadFileRefsFor(threadId: string): ThreadFileRef[] {
 }
 
 function libraryThreadFiles(threadId: string, auth: RequestAuth) {
-  const files = visibleThreadFileRefs(threadFileRefsFor(threadId), (botId) => botFileGrant(botId, auth));
+  const files = visibleThreadFileRefs(threadFileRefsFor(threadId), (botId) => botFileGrant(botId, auth, threadId));
   return listThreadFiles(files, (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)));
 }
 
@@ -31368,17 +31365,17 @@ ROUTES.push(createUsageMeterRoutes({
   scope: (auth) => usageMeterScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
 // A person's own Experimental switches and browser profiles (#1098,
-// server/routes/person-settings.ts): theirs, on an organization server.
+// server/routes/person-settings.ts): theirs, on an organization server, the operator at its own computer included.
 ROUTES.push(createCredentialConfirmRoutes({ rememberPaidKey: confirmPaidKey }));
 ROUTES.push(createPersonSettingsRoutes({
   store: personSettings,
-  principal: (auth) => personSettingsOwner(sessionPrincipal(auth)),
+  principal: (auth) => personSettingsOwner(actorPrincipalId(auth)),
   removalRefusal: (principalId, removed) => {
     const busy = store.bots.find((bot) => bot.busy && recordedBotOwner(bot) === principalId && removed.includes(bot.browserProfile ?? ""));
     return busy ? `stop ${busy.name}'s turn before removing its browser profile` : null;
   },
   saved: (principalId, before, after) => {
-    if (before.features.shareBotFiles !== after.features.shareBotFiles) broadcast({ kind: "config", ...configStatus() });
+    if ((before.features.shareBotFiles !== false) !== (after.features.shareBotFiles !== false)) broadcast({ kind: "config", ...configStatus() });
     const kept = new Set(after.browserProfiles.map((profile) => profile.id));
     const removed = before.browserProfiles.map((profile) => profile.id).filter((id) => !kept.has(id));
     if (!removed.length) return;

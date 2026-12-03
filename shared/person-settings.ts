@@ -13,9 +13,10 @@
  * each person (it was the installation's, behind the right to edit it). */
 /** 2026-11-30 (D-20261130-003): `shareBotFiles` says whether the files this
  * person's bots cite (a path in a reply, a file a tool wrote) may be downloaded
- * by the other readers of a conversation. Off until they say otherwise: in a
- * shared room a path is text everyone can paste into a download, and the folders
- * behind it are one person's own. Their own clients are never affected. */
+ * by the other readers of a conversation. On until they turn it off
+ * (D-20261202-010): absent means on, so nobody loses a file at the update; a
+ * person who wants their bots' folders kept to themselves turns it off. Their
+ * own clients, and the person a conversation belongs to, are never affected. */
 export const PERSONAL_FEATURE_KEYS = ["skillAuthoring", "dataWindow", "llmThreadTitles", "showToolCalls", "shareBotFiles"] as const;
 export type PersonalFeature = (typeof PERSONAL_FEATURE_KEYS)[number];
 

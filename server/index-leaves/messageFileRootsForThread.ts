@@ -4,6 +4,9 @@ import { messageFileRoots } from "../messages/message-file.ts";
 export type Host = Record<string, any>;
 
 export function createMessageFileRootsForThread(getHost: () => Host): any {
+/** The host folders a bot's own files may be read from in one conversation:
+ * the conversation's pinned or configured working folder, the bot's own
+ * workspace, and the private attachment store. */
 function messageFileRootsForThread(senderId: string, threadId: string) {
   const host = getHost();
   const { ATTACHMENTS_DIR, workspaceDir } = host;

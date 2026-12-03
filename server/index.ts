@@ -193,7 +193,7 @@ import { AttachmentUploaders } from "./attachments/attachment-uploaders.ts";
 import { ATTACHMENTS_DIR, attachmentExists, cleanupStaleAttachmentPartials, cleanupResumableUploads, deleteAttachment, isArchiveAttachment, readAttachment, setAttachmentStillShown, saveAgentAttachment, saveAudio, saveFile } from "./attachments/attachments.ts";
 import { messageAttachmentTags, statMessageFile } from "./messages/message-file.ts";
 import { createThreadFilePins } from "./threads/thread-file-pins.ts";
-import { activePath, listThreadFiles, threadFileId, threadFileRefs, type ThreadFileRef } from "./threads/thread-files.ts";
+import { activePath, listThreadFiles, threadFileId, threadFileRefs, visibleThreadFileRefs, type ThreadFileRef } from "./threads/thread-files.ts";
 import { avatarImageStatus, type AvatarImageConfig } from "./media/avatar-image.ts";
 import { parseBotProfilePatch } from "./bots/bot-profile.ts";
 import { groupTurnCwd } from "./rooms/room-cwd.ts";
@@ -12430,6 +12430,11 @@ const personSettings = new PersonSettingsStore(DATA_DIR);
 function personSettingsOwner(principalId: string | null | undefined): string | null {
   return IDENTITY.kind === "perspicax" ? personSettingsPrincipal(principalId) : null;
 }
+function botFileGrant(botId: string | undefined, auth: RequestAuth): boolean {
+  if (IDENTITY.kind !== "perspicax") return true;
+  const bot = botId ? store.bot(botId) : null;
+  return personSettings.canReadBotCitation(bot && effectiveBotOwner(bot), sessionPrincipal(auth));
+}
 // #3424: About me per person (server/profiles/person-about-me.ts). The
 // operator's is the server's profile; on an organization server anyone else
 // has their own, read by their own bots and written by them and by what
@@ -23395,23 +23400,16 @@ function deliverCalendarCall(...args: any[]) {
 }
 
 
-/** The host folders a bot's own files may be read from in one conversation:
- * the conversation's pinned or configured working folder, the bot's own
- * workspace, and the private attachment store. */
-
 /** The file references of a thread's visible branch (thread-files.ts). */
 function threadFileRefsFor(threadId: string): ThreadFileRef[] {
   const directBot = store.botByThread(threadId);
   return threadFileRefs(activePath(store.messagesFor(threadId), store.activeLeaf(threadId)), directBot?.id);
 }
 
-/** Resolve an opaque file outside the 500-row Files listing without making
- * the listing itself unbounded. This slow path keeps older visible messages
- * downloadable one message at a time. */
-
-/** Find the visible reference that can mint an opaque GET. An exact message
- * stays exact; a delivered attach_file copy may live earlier in the same
- * visible turn and is found by its private stored path. */
+function libraryThreadFiles(threadId: string, auth: RequestAuth) {
+  const files = visibleThreadFileRefs(threadFileRefsFor(threadId), (botId) => botFileGrant(botId, auth));
+  return listThreadFiles(files, (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)));
+}
 
 /** The roots one listed file may be read from: the private attachment store
  * for uploads and attach_file output, the author's conversation roots for
@@ -26797,7 +26795,7 @@ ROUTES.push(createBotLibraryRoutes<BotRecord>({
     return libraryThreadsOfSharedBot(store.tasks(bot.id), mayUse, bot.threadId);
   },
   messages: (threadId) => activePath(store.messagesFor(threadId), store.activeLeaf(threadId)),
-  files: (threadId) => listThreadFiles(threadFileRefsFor(threadId), (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref))),
+  files: libraryThreadFiles,
   mayExport: ownerOrAdminOf,
   exportBot: (bot) => {
     const skills = collectTeamSkills([bot], "all");
@@ -28832,8 +28830,8 @@ ROUTES.push(createPersonLibraryRoutes<GroupRecord>({
   groups: () => store.groups,
   visible: (group, viewerId) => groupVisible(group, viewerId),
   threadsOf: (group) => [group.threadId, ...store.groupTasks(group.id).map((task) => task.threadId)],
-  files: async (threadId) => {
-    const files = await listThreadFiles(threadFileRefsFor(threadId), (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)));
+  files: async (threadId, auth) => {
+    const files = await libraryThreadFiles(threadId, auth);
     const pinned = threadFilePins.ids(threadId);
     return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
   }
@@ -31380,6 +31378,7 @@ ROUTES.push(createPersonSettingsRoutes({
     return busy ? `stop ${busy.name}'s turn before removing its browser profile` : null;
   },
   saved: (principalId, before, after) => {
+    if (before.features.shareBotFiles !== after.features.shareBotFiles) broadcast({ kind: "config", ...configStatus() });
     const kept = new Set(after.browserProfiles.map((profile) => profile.id));
     const removed = before.browserProfiles.map((profile) => profile.id).filter((id) => !kept.has(id));
     if (!removed.length) return;
@@ -36922,6 +36921,7 @@ ROUTES.push(createThreadsHttpRoutes({
   threadFileRoots,
   threadFileRefForId,
   threadFilePins,
+  botFileGrant,
   streamOpenedHttpFile,
   projectMessages,
   reactionPersonFor,

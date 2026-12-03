@@ -17,7 +17,7 @@ import {
   messageFileDownloadName,
   messageFolderEntryName,
   messageImageTargetAt,
-  messageReferencesFile,
+  messageFileTarget,
   openMessageFile,
   openMessageFolderEntry,
   referencedFileName,
@@ -34,6 +34,7 @@ import type { BotRecord, GroupRecord, Message } from "../store.ts";
 import { flushNativeLog } from "../drivers/native.ts";
 import { readThreadEvents } from "../threads/thread-events.ts";
 import {
+  isBotCitation,
   listThreadFiles,
   writtenFilesForMessage,
   type ThreadFileRef,
@@ -110,7 +111,14 @@ export interface ThreadsHttpRouteDeps {
   threadFileRefForPath(threadId: string, path: string, messageId?: string): { id: string } | null | undefined;
   threadFileRefsFor(threadId: string): ThreadFileRef[];
   threadFileRoots(threadId: string, ref: unknown): string[];
-  threadFileRefForId(threadId: string, id: string): { id: string; path: string; source?: string; name?: string } | null | undefined;
+  threadFileRefForId(threadId: string, id: string): { id: string; path: string; source?: string; name?: string; botId?: string } | null | undefined;
+  /** D-20261130-003: may this session's person download a file one of these bots
+   * cited (a path in its reply, a file its tool wrote)? The person that bot works
+   * for always may; another reader of the conversation only when that person
+   * turned their own "share my bots' files" switch on (off by default). A file the
+   * bot attached, or a person's own upload, is not a citation: its message is the
+   * grant. Solo: one person, so every file is theirs. */
+  botFileGrant(botId: string | undefined, auth: RequestAuth): boolean;
   threadFilePins: { ids(threadId: string): ReadonlySet<string> | Set<string> };
   streamOpenedHttpFile(req: IncomingMessage, res: ServerResponse, file: unknown, headers: Record<string, string>): void;
   projectMessages(threadId: string, messages: readonly Message[], viewer: ApprovalViewer): Message[];
@@ -310,15 +318,32 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
     m = path.match(/^\/api\/threads\/([\w-]+)\/files$/);
     if (m && method === "GET") {
       const threadId = m[1]!;
-      if (!store.botByThread(threadId) && !store.groupByThread(threadId)) {
-        return json(res, 404, { error: "no such conversation" });
+      const direct = store.botByThread(threadId);
+      const group = direct ? null : store.groupByThread(threadId);
+      if (!direct && !group) return json(res, 404, { error: "no such conversation" });
+      // The bot's grant also applies to older citations beyond the recent file list.
+      const solo = identityKind !== "perspicax";
+      const authors = new Set<string>(group?.memberIds ?? []);
+      if (!solo && group) {
+        const messages = deps.projectMessages(threadId, store.activePath(threadId), deps.viewerForApproval(auth));
+        for (const message of messages) {
+          if (message.role === "bot" && message.from?.botId) authors.add(message.from.botId);
+        }
       }
+      if (direct) authors.add(direct.id);
+      const granted = new Set([...authors].filter((id) => deps.botFileGrant(id, auth)));
+      const citationAccess = { default: solo || Boolean(direct && granted.has(direct.id)), bots: [...granted] };
+      res.setHeader("cache-control", "private, no-store");
+      // A file another person's bot merely cited is theirs to open only if that
+      // person shared it (D-20261130-003): it is not listed, so the chat draws the
+      // path as plain text rather than a link that would answer 403.
+      const listed = threadFileRefsFor(threadId).filter((ref) => !isBotCitation(ref) || solo || Boolean(ref.botId && granted.has(ref.botId)));
       const files = await listThreadFiles(
-        threadFileRefsFor(threadId),
+        listed,
         (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)),
       );
       const pinned = threadFilePins.ids(threadId);
-      return json(res, 200, { files: files.map((file: any) => pinned.has(file.id) ? { ...file, pinned: true } : file) });
+      return json(res, 200, { citationAccess, files: files.map((file: any) => pinned.has(file.id) ? { ...file, pinned: true } : file) });
     }
 
     // One of those files by its opaque id. Downloads and opt-in image/audio/
@@ -333,6 +358,11 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       }
       const ref = threadFileRefForId(threadId, m![2]!);
       if (!ref) return json(res, 404, { error: "no such file in this conversation" });
+      // The listing entry is the grant, so the bot's person's switch (D-20261130-003)
+      // is asked here too: an opaque id still opens the bytes on its own.
+      if (isBotCitation(ref) && !deps.botFileGrant(ref.botId, auth)) {
+        return json(res, 403, { error: "that bot's files are not shared with you" });
+      }
       const preview = url.searchParams.get("preview") === "1";
       const thumb = url.searchParams.get("thumb") === "1";
       const file = await openMessageFile(ref.path, threadFileRoots(threadId, ref));
@@ -610,7 +640,6 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
   return;
 }
 
-/** GET/POST /api/threads/:id/messages/:messageId/file, including image preview. */
 async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
   const {
     store,
@@ -618,7 +647,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     messageFileRootsForThread,
     threadFileRefForPath,
   } = deps;
-  const { req, res, url, path, method, json, readBody } = ctx;
+  const { req, res, url, path, method, auth, json, readBody } = ctx;
   // Download one local file only when this exact stored message grants it:
   // a bot must render a Markdown link or carry a generated-image attachment,
   // while a user message must carry the standalone composer tag. The bot
@@ -659,6 +688,12 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     if (!href) return json(res, 400, { error: "path is required" });
 
     let roots: string[];
+    let indexedHref = href;
+    let servedHref = href;
+    const deliveredForReply = () => {
+      const name = referencedFileName(href);
+      return name ? deliveredCopy(store.messagesFor(threadId), message, name) : null;
+    };
     let downloadName: string | undefined;
     // A file the bot attached with attach_file lives in the private
     // attachment store; the message itself is the grant, exactly as a
@@ -677,22 +712,24 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       // mobile clients can fetch an attached image through this route too.
       downloadName = botAttachment.kind === "file" ? botAttachment.name : undefined;
       roots = [ATTACHMENTS_DIR];
-    } else if (writtenGrant) {
+    } else {
+      if (!writtenGrant) {
+        const target = messageFileTarget(messageText, href);
+        if (!target) return json(res, 403, { error: "that bot message does not link to this file" });
+        indexedHref = target;
+      }
       const senderId = directBot?.id ?? message.from?.botId;
       if (!senderId) return json(res, 403, { error: "the file's bot author could not be verified" });
-      roots = messageFileRootsForThread(senderId, threadId);
-    } else {
-      if (!messageReferencesFile(messageText, href)) {
-        return json(res, 403, { error: "that bot message does not link to this file" });
+      if (deps.botFileGrant(senderId, auth)) {
+        roots = messageFileRootsForThread(senderId, threadId);
+      } else {
+        // Only the explicitly delivered copy is shared when the citation itself is private.
+        const copy = !writtenGrant && body?.entry === undefined ? deliveredForReply() : null;
+        if (!copy) return json(res, 403, { error: "that bot's files are not shared with you" });
+        servedHref = copy.path;
+        downloadName = copy.name;
+        roots = [ATTACHMENTS_DIR];
       }
-      const senderId = directBot?.id ?? message.from?.botId;
-      // The persisted bot-role message is the author record. Membership is
-      // intentionally not consulted: removing a bot must not break files it
-      // already shared in channel history.
-      if (!senderId) {
-        return json(res, 403, { error: "the file's bot author could not be verified" });
-      }
-      roots = messageFileRootsForThread(senderId, threadId);
     }
 
     // A link to a folder answers with its files; each one is then fetched
@@ -705,12 +742,11 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     if (wantsLocation && folderEntry !== undefined) {
       return json(res, 400, { error: "a folder entry has no streaming URL" });
     }
-    let servedHref = href;
     let file: Awaited<ReturnType<typeof openMessageFile>>;
     try {
       file = folderEntry
         ? await openMessageFolderEntry(href, folderEntry, roots)
-        : await openMessageFile(href, roots);
+        : await openMessageFile(servedHref, roots);
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
       const status = (error as { status?: unknown } | null)?.status;
@@ -720,10 +756,8 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       // A reply's file outside the conversation's folders, or gone, that
       // its bot delivered with attach_file this turn: the stored copy is
       // what the reply shows and saves, as a chat link's would be.
-      const name = message.role === "bot" && !botAttachment && !folderEntry && (code === "outside_workspace" || status === 404)
-        ? referencedFileName(href)
-        : null;
-      const copy = name ? deliveredCopy(store.messagesFor(threadId), message, name) : null;
+      const copy = servedHref === href && message.role === "bot" && !botAttachment && !folderEntry && (code === "outside_workspace" || status === 404)
+        ? deliveredForReply() : null;
       if (copy) {
         file = await openMessageFile(copy.path, [ATTACHMENTS_DIR]);
         downloadName = copy.name;
@@ -745,7 +779,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       // HTML media and the browser download manager need a GET URL. Return
       // only the opaque file-list capability, never the host path from the
       // POST body. The GET rechecks current thread and person visibility.
-      const ref = threadFileRefForPath(threadId, servedHref, servedHref === href ? message.id : undefined);
+      const ref = threadFileRefForPath(threadId, servedHref === href ? indexedHref : servedHref, servedHref === href ? message.id : undefined);
       if (!ref) {
         await file.handle.close();
         return json(res, 404, { error: "this file is not on the visible conversation branch" });

@@ -15,6 +15,7 @@ import {
   shellWrittenFiles,
   threadFileId,
   threadFileRefs,
+  visibleThreadFileRefs,
   writtenFilesForMessage,
   writtenFilesFromPreview,
   writtenFilesFromToolInput,
@@ -96,6 +97,28 @@ describe("a conversation's file references", () => {
     expect(new Set(refs.map((ref) => ref.id)).size).toBe(refs.length);
     expect(refs[0]!.id).toBe(threadFileId("b1", "charts/c.png"));
     expect(refs[0]!.id).toMatch(/^[a-f0-9]{24}$/);
+  });
+
+  it.each([
+    ["/work/reports/quarterly.pdf", "/work/reports/quarterly.pdf"],
+    ["`/work/reports/quarterly report.pdf`", "/work/reports/quarterly report.pdf"],
+    ["[report](/work/reports/quarterly.pdf)", "/work/reports/quarterly.pdf"],
+  ])("indexes the same citation as the message download: %s", (text, path) => {
+    const refs = threadFileRefs([msg({ id: "reply", role: "bot", kind: "text", text })], "author");
+    expect(refs).toMatchObject([{ id: threadFileId("reply", path), path, source: "link", botId: "author" }]);
+    expect(threadFileRefs([msg({ id: "reply", role: "bot", kind: "text", text: "Inspect `/service/tickets/123`." })], "author")).toEqual([]);
+  });
+
+  it("checks each author's citations once and keeps explicit copies and uploads", () => {
+    const refs = threadFileRefs(messages, "private");
+    const shared = threadFileRefs([msg({ id: "shared", role: "bot", kind: "text", text: "/public/result.md" })], "shared");
+    const checked: Array<string | undefined> = [];
+    const visible = visibleThreadFileRefs([...refs, ...shared], (author) => {
+      checked.push(author);
+      return author === "shared";
+    });
+    expect(visible.map((ref) => ref.name)).toEqual(["Budget.xlsx", "brief.pdf", "shot.png", "result.md"]);
+    expect(checked).toEqual(["private", "shared"]);
   });
 
   it("names a channel message's author as the bot whose roots hold its files", () => {

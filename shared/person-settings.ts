@@ -11,7 +11,12 @@
  * decider settings: those stay `server.experimental`'s. Since 2026-10-28
  * (#1098) also Settings > Appearance > Show tool calls, a display choice of
  * each person (it was the installation's, behind the right to edit it). */
-export const PERSONAL_FEATURE_KEYS = ["skillAuthoring", "dataWindow", "llmThreadTitles", "showToolCalls"] as const;
+/** 2026-11-30 (D-20261130-003): `shareBotFiles` says whether the files this
+ * person's bots cite (a path in a reply, a file a tool wrote) may be downloaded
+ * by the other readers of a conversation. Off until they say otherwise: in a
+ * shared room a path is text everyone can paste into a download, and the folders
+ * behind it are one person's own. Their own clients are never affected. */
+export const PERSONAL_FEATURE_KEYS = ["skillAuthoring", "dataWindow", "llmThreadTitles", "showToolCalls", "shareBotFiles"] as const;
 export type PersonalFeature = (typeof PERSONAL_FEATURE_KEYS)[number];
 
 const personalFeatureSet: ReadonlySet<string> = new Set(PERSONAL_FEATURE_KEYS);

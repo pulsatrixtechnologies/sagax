@@ -82,7 +82,7 @@ export function LiveReply({
         <div className="flex min-w-0 flex-col gap-2">
           {blocks.map((block, index) => (
             // a block's index is its identity: finished blocks never change
-            <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} />
+            <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} />
           ))}
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
@@ -61,6 +61,14 @@ describe("bot library routes", () => {
     expect(second).toMatchObject({ links: [{ url: "https://b.test/2" }], nextCursor: null });
     expect((await fetch(`${base}/api/bots/scout/links?cursor=x`)).status).toBe(400);
     expect((await fetch(`${base}/api/bots/nobody/links`)).status).toBe(404);
+  });
+
+  it("passes the signed-in reader to each thread's file listing", async () => {
+    const viewer = member("reader");
+    const files = vi.fn(async () => []);
+    const base = await serve(viewer, { files });
+    await fetch(base + "/api/bots/scout/files");
+    expect(files.mock.calls).toEqual([["t1", viewer], ["t2", viewer]]);
   });
 
   it("merges files and filters media", async () => {

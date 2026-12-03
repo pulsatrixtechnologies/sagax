@@ -91,6 +91,35 @@ describe("LiveReply", () => {
     expect(bubble()!.textContent).toContain("const y = 2;");
   });
 
+  it("keeps local citations as text in a streaming room and keeps web links usable", () => {
+    const path = "/work/reports/weekly.pdf";
+    const picture = "/work/reports/weekly.png";
+    const reveal = vi.fn(async () => "shown");
+    vi.stubGlobal("ogb", { platform: "darwin", revealInFolder: reveal });
+    try {
+      streaming = { [THREAD]: "Read " + path + ", `" + path + "`, [report](file://" + path + "), "
+        + "![chart](" + picture + ") and [website](https://example.test/report)." };
+      draw({ room: true });
+      const room = bubble()!;
+      expect(room.textContent).toContain(path);
+      expect(room.textContent).toContain("report");
+      expect(room.textContent).toContain("chart");
+      expect(room.querySelector("a[href='https://example.test/report']")).toBeTruthy();
+      expect(room.querySelector("button, img")).toBeNull();
+
+      // The legacy direct-chat reveal remains available, even for a memoized block.
+      draw({ room: false });
+      const button = bubble()!.querySelector<HTMLButtonElement>('button[title="' + path + '"]');
+      expect(button).toBeTruthy();
+      act(() => button!.click());
+      expect(reveal).toHaveBeenCalledWith(path);
+      draw({ room: true });
+      expect(bubble()!.querySelector("button, img")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps an open code fence readable as code", () => {
     streaming = { [THREAD]: "Le code :\n\n```python\ndef f():\n    return" };
     draw();

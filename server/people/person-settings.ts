@@ -173,6 +173,17 @@ export class PersonSettingsStore {
     }
   }
 
+  /** D-20261130-003: a path a bot writes in its reply, or a file its tool wrote,
+   * leads into the folders of the person that bot works for. In a shared room every
+   * reader sees the path; whether they may also download the file is that person's
+   * own choice (their Settings, no admin, off until they say otherwise). Their own
+   * clients are never affected. A solo server has one person, so every file is
+   * theirs. On an organization server, a missing owner cannot share a citation. */
+  canReadBotCitation(ownerId: string | null | undefined, readerId: string | null): boolean {
+    const owner = personSettingsPrincipal(ownerId);
+    return Boolean(owner && (owner === personSettingsPrincipal(readerId) || this.get(owner).features.shareBotFiles === true));
+  }
+
   private save(principalId: string, next: PersonSettings): PersonSettings {
     const path = this.path(principalId);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

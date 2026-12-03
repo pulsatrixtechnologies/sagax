@@ -5,6 +5,7 @@
 // workspace or VM home afterwards.
 import { basename, join, posix } from "node:path";
 import {
+  BOT_ARCHIVE_DOWNLOAD_MIMES,
   extensionForFileMime,
   extensionForMime,
   imageMaxBytes,
@@ -19,7 +20,8 @@ export type BotAttachment = NonNullable<Message["attachments"]>[number];
 
 export const ATTACH_SUPPORTED_TYPES =
   "images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), " +
-  "pdf, Word/Excel/PowerPoint and OpenDocument files, and csv, tsv, txt, md, json, rtf";
+  "pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, " +
+  "and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz)";
 
 function statusError(status: number, message: string): Error & { status: number } {
   return Object.assign(new Error(message), { status });
@@ -127,7 +129,10 @@ async function storeBotAttachment(
     // The name lets the reply's inline picture of this file show the copy (deliveredCopy).
     return { attachment: { kind: "image", path: saved.path, mime: saved.mime, name }, bytes: saved.bytes };
   }
-  if (!extensionForFileMime(mime)) {
+  // A plain-download archive (rar, bz2, xz) is a type only this path knows: it is
+  // stored under its own extension, never listed or unpacked.
+  const plainArchive = Boolean(BOT_ARCHIVE_DOWNLOAD_MIMES[mime]);
+  if (!extensionForFileMime(mime) && !plainArchive) {
     throw statusError(415, `${file.name} is not a supported attachment type. Supported: ${ATTACH_SUPPORTED_TYPES}.`);
   }
   // Same per-kind ceilings as an upload: 1 GiB videos, 250 MiB otherwise.
@@ -135,6 +140,7 @@ async function storeBotAttachment(
   if (file.bytes > maximum) throw statusError(413, `file exceeds ${maximum} bytes`);
   const saved = await saveFile(file.stream(), name || basename(file.name), mime, {
     expectedBytes: file.bytes,
+    ...(plainArchive ? { extraMimes: BOT_ARCHIVE_DOWNLOAD_MIMES } : {}),
   });
   return { attachment: { kind: "file", path: saved.path, mime: saved.mime, name: saved.name }, bytes: saved.bytes };
 }

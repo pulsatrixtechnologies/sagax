@@ -42,12 +42,14 @@ import { ArchiveContents, useArchiveManifest } from "./ArchiveContents";
 import { useConversationGallery } from "./conversation-gallery-context";
 import { isInlineRasterDataUrl } from "@/lib/rich-blocks";
 import { TableFileButton } from "./TableFilePreview";
+import { CopyImageButton } from "./CopyImageButton";
 import { ImageLoading } from "./ImageLoading";
 import { revealLabel } from "@/lib/chat-files";
 import { useOnScreen } from "@/lib/on-screen";
 
 import {
   canonicalDownloadFilename,
+  messageImagePreviewUrl,
   saveFailureText,
   useLocalFileSave,
   type MessageAttachmentContext,
@@ -56,6 +58,7 @@ import {
 export {
   contentDispositionFilename,
   canonicalDownloadFilename,
+  messageImagePreviewUrl,
   requestMessageFile,
   requestMessageFileLocation,
   safeDownloadFilename,
@@ -117,16 +120,6 @@ export function imageGalleryLayout(count: number): string {
 
 
 export { isExternalImageSource };
-
-/** A message-scoped image URL is safe for an <img>: the server still proves
- * that this exact message rendered an image at this Markdown source offset
- * before streaming it. The host path never enters the browser URL. */
-export function messageImagePreviewUrl(
-  message: MessageAttachmentContext,
-  sourceOffset: number,
-): string {
-  return `/api/threads/${encodeURIComponent(message.threadId)}/messages/${encodeURIComponent(message.messageId)}/file?preview=1&ref=${sourceOffset}`;
-}
 
 /** An <img> learns only that it failed. A message image outside the
  * conversation's folders is refused on every try, so the route is asked once
@@ -409,6 +402,7 @@ export function AttachmentPreviewDialog({
                 <ZoomIn size={17} />
               </button>
             </>}
+            {!current.media && <CopyImageButton key={current.src} src={current.src} name={current.name} />}
             {current.downloadUrl && (
               <a
                 href={current.downloadUrl}

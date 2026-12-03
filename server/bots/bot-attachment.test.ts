@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { assertContentMatches } from "../attachments/upload-content-check.ts";
 
 // attachments.ts reads DATA_DIR at import time.
 const DATA_ROOT = mkdtempSync(join(tmpdir(), "omb-bot-attachment-"));
 process.env.SAGAX_DATA_DIR = join(DATA_ROOT, "data");
 const { attachForTurn, deliveredCopy, guestWorkspaceToHost, saveBotAttachment } = await import("./bot-attachment.ts");
-const { ATTACHMENTS_DIR } = await import("../attachments/attachments.ts");
+const { ATTACHMENTS_DIR, FILE_MAX_BYTES } = await import("../attachments/attachments.ts");
 
 const WORK = join(DATA_ROOT, "work");
 const VM_HOME = join(DATA_ROOT, "vm-home");
@@ -97,7 +98,7 @@ describe("saveBotAttachment", () => {
   });
 
   it("names what is supported when the type is not", async () => {
-    for (const name of ["page.html", "logo.svg", "run.exe", "bundle.zip", "noextension"]) {
+    for (const name of ["page.html", "logo.svg", "run.exe", "noextension"]) {
       writeFileSync(join(WORK, name), "x");
       await expect(saveBotAttachment({ path: name, roots: [WORK] }), name).rejects.toMatchObject({
         status: 415,
@@ -110,6 +111,70 @@ describe("saveBotAttachment", () => {
     await expect(saveBotAttachment({ path: "nope.pdf", roots: [WORK] })).rejects.toMatchObject({ status: 404 });
     await expect(saveBotAttachment({ path: "  ", roots: [WORK] })).rejects.toMatchObject({ status: 400 });
     expect(existsSync(ATTACHMENTS_DIR)).toBe(true);
+  });
+});
+
+describe("saveBotAttachment for an archive", () => {
+  // Every format with the bytes it claims: the stored file must pass the same
+  // magic-byte check an upload goes through, in its strictest mode. The runner
+  // turns SAGAX_UPLOAD_SNIFF off for uploads (placeholder fixtures elsewhere),
+  // so the check is asked here instead of trusted to the mode.
+  const MAGIC: Record<string, Buffer> = {
+    zip: Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+    rar: Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]),
+    "7z": Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]),
+    // a tar header names itself with "ustar" at byte 257
+    tar: Buffer.concat([Buffer.alloc(257), Buffer.from("ustar\0"), Buffer.alloc(255)]),
+    gzip: Buffer.from([0x1f, 0x8b]),
+    bzip2: Buffer.from("BZh9"),
+    xz: Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]),
+  };
+  // Typed by the name's last extension: build.tar.gz is a .gz (stored as .tgz, Sagax convention).
+  const archives: Array<[string, string, string, keyof typeof MAGIC]> = [
+    ["project.zip", "application/zip", ".zip", "zip"],
+    ["photos.rar", "application/vnd.rar", ".rar", "rar"],
+    ["dump.7z", "application/x-7z-compressed", ".7z", "7z"],
+    ["site.tar", "application/x-tar", ".tar", "tar"],
+    ["log.gz", "application/gzip", ".tgz", "gzip"],
+    ["src.tgz", "application/x-compressed-tar", ".tgz", "gzip"],
+    ["data.bz2", "application/x-bzip2", ".bz2", "bzip2"],
+    ["db.xz", "application/x-xz", ".xz", "xz"],
+    ["build.tar.gz", "application/gzip", ".tgz", "gzip"],
+    ["BUNDLE.ZIP", "application/zip", ".zip", "zip"],
+    ["Release.TAR.GZ", "application/gzip", ".tgz", "gzip"],
+  ];
+
+  it.each(archives)("attaches %s as a plain file, stored as sent", async (name, mime, extension, kind) => {
+    const bytes = Buffer.concat([MAGIC[kind], Buffer.from(`not unpacked: ${name}`)]);
+    writeFileSync(join(WORK, name), bytes);
+    const saved = await saveBotAttachment({ path: name, roots: [WORK] });
+    expect(saved.attachment).toMatchObject({ kind: "file", mime });
+    // Sagax stores a lone .gz as .tgz (person-upload convention); .tar.gz keeps its double extension.
+    const expectedName = /\.gz$/i.test(name) && !/\.tar\.gz$/i.test(name)
+      ? name.replace(/\.gz$/i, ".tgz").toLowerCase()
+      : name.toLowerCase();
+    if (saved.attachment.kind === "file") expect(saved.attachment.name.toLowerCase()).toBe(expectedName);
+    expect(saved.attachment.path.startsWith(ATTACHMENTS_DIR)).toBe(true);
+    expect(saved.attachment.path.endsWith(extension)).toBe(true);
+    expect(readFileSync(saved.attachment.path)).toEqual(bytes);
+    expect(saved.bytes).toBe(bytes.byteLength);
+    // The bytes on disk really are that archive under the mime it carries.
+    const stored = readFileSync(saved.attachment.path);
+    expect(assertContentMatches(mime, stored.subarray(0, 4100), "enforce")).toBe(kind);
+    // A binary that is not this archive fails the same check: the type is proved,
+    // not granted by name (rar, bz2 and xz have no manifest to fall back on).
+    expect(() => assertContentMatches(mime, Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01]), "enforce")).toThrow(/does not match|executable/);
+  });
+
+  it("keeps the file size limit and the folder rules", async () => {
+    const big = join(WORK, "huge.zip");
+    writeFileSync(big, "PK");
+    truncateSync(big, FILE_MAX_BYTES + 1);
+    await expect(saveBotAttachment({ path: "huge.zip", roots: [WORK] })).rejects.toMatchObject({ status: 413 });
+    rmSync(big);
+    writeFileSync(join(DATA_ROOT, "outside.zip"), "PK");
+    await expect(saveBotAttachment({ path: join(DATA_ROOT, "outside.zip"), roots: [WORK] })).rejects.toMatchObject({ status: 403 });
+    await expect(saveBotAttachment({ path: "../outside.zip", roots: [WORK] })).rejects.toMatchObject({ status: 403 });
   });
 });
 
@@ -184,8 +249,8 @@ describe("saveBotAttachment for a file a turn saved outside its folders", () => 
     const since = Date.now();
     const turn = { roots: [WORK], savedThisTurn: { since, refuse } };
     await expect(saveBotAttachment({ path: DESIGNS, ...turn })).rejects.toMatchObject({ status: 400 });
-    writeFileSync(join(DESIGNS, "bundle.zip"), "PK");
-    await expect(saveBotAttachment({ path: join(DESIGNS, "bundle.zip"), ...turn })).rejects.toMatchObject({ status: 415 });
+    writeFileSync(join(DESIGNS, "page.html"), "<html>");
+    await expect(saveBotAttachment({ path: join(DESIGNS, "page.html"), ...turn })).rejects.toMatchObject({ status: 415 });
     // Sparse files: the per-kind transport ceilings, not the old 25 MB one.
     const big = join(DESIGNS, "big.mp4");
     writeFileSync(big, "x");

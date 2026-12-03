@@ -13,6 +13,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 
 import { atRestStream, describeHandle, plainSizeFor, readAllFromHandle } from "../encryption/content-at-rest.ts";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths.ts";
+import { linkPlainPaths } from "../../shared/markdown-plain-paths.ts";
 import { isSharedHost } from "../host-kind.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "../secret-folder.ts";
 
@@ -194,13 +195,16 @@ function walkMarkdown(node: MarkdownNode, visit: (node: MarkdownNode) => void): 
   }
 }
 
-/** Every link and image destination a message renders, definitions resolved. */
-export function renderedMarkdownTargets(markdown: string): string[] {
+/** Every link and image destination a message renders, definitions resolved.
+ * `plainPaths`: also the paths written as plain text, which the app renders as links too. */
+export function renderedMarkdownTargets(markdown: string, plainPaths = false): string[] {
   const definitions = new Map<string, string>();
   const links: string[] = [];
   const references: string[] = [];
 
-  walkMarkdown(fromMarkdown(markdown, { mdastExtensions: [windowsPathDestinations] }), (node) => {
+  const tree = fromMarkdown(markdown, { mdastExtensions: [windowsPathDestinations] });
+  if (plainPaths) linkPlainPaths(tree, markdown);
+  walkMarkdown(tree, (node) => {
     if (node.type === "definition" && node.identifier && node.url) {
       if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
     } else if ((node.type === "link" || node.type === "image") && node.url) {
@@ -244,25 +248,31 @@ export function messageImageTargetAt(text: string, sourceOffset: number): string
  * Confirm that the requested path is carried by this message, tolerating the
  * one representation change native URL APIs make for us: a file href with
  * percent-encoded spaces arrives from iOS as a decoded filesystem path.
- * Normalisation is applied only to rendered Markdown link targets, never to
- * arbitrary prose in the message.
+ * Only what the app renders as a file counts: a Markdown link or image target,
+ * and, since the plain-path scanner (shared/markdown-plain-paths.ts), an
+ * absolute path it draws as a link. Ordinary prose, a bare word with an
+ * extension and a path the scanner rejects stay prose and grant nothing.
  */
-export function messageReferencesFile(text: string, requested: string): boolean {
+export function messageFileTarget(text: string, requested: string): string | null {
   let wanted: string;
   try {
     wanted = referencedPathIdentity(requested);
   } catch {
-    return false;
+    return null;
   }
 
-  for (const target of renderedMarkdownTargets(text)) {
+  for (const target of renderedMarkdownTargets(text, true)) {
     try {
-      if (referencedPathIdentity(target, false) === wanted) return true;
+      if (referencedPathIdentity(target, false) === wanted) return target;
     } catch {
       // A malformed candidate is not the link the client asked to open.
     }
   }
-  return false;
+  return null;
+}
+
+export function messageReferencesFile(text: string, requested: string): boolean {
+  return messageFileTarget(text, requested) !== null;
 }
 
 /** Decode exactly the entity spellings the composer writes into an
@@ -427,6 +437,15 @@ export function mimeFor(path: string): string {
     case ".odt": return "application/vnd.oasis.opendocument.text";
     case ".ods": return "application/vnd.oasis.opendocument.spreadsheet";
     case ".odp": return "application/vnd.oasis.opendocument.presentation";
+    // Archives are typed by name only and stay downloads: never previewed, never unpacked. foo.tar.gz is a .gz.
+    case ".zip": return "application/zip";
+    case ".rar": return "application/vnd.rar";
+    case ".7z": return "application/x-7z-compressed";
+    case ".tar": return "application/x-tar";
+    case ".gz": return "application/gzip";
+    case ".tgz": return "application/x-compressed-tar";
+    case ".bz2": return "application/x-bzip2";
+    case ".xz": return "application/x-xz";
     default: return "application/octet-stream";
   }
 }

@@ -10,7 +10,7 @@ import { connect, type Socket } from "node:net";
 export const SNIFF_BYTES = 4100;
 
 export type SniffedKind =
-  | "png" | "jpeg" | "gif" | "webp" | "pdf" | "zip" | "gzip" | "7z" | "tar" | "rtf"
+  | "png" | "jpeg" | "gif" | "webp" | "pdf" | "zip" | "gzip" | "7z" | "tar" | "rar" | "bzip2" | "xz" | "rtf"
   | "evtx" | "ole" | "ogg" | "flac" | "wav" | "webm" | "mp4" | "mp3" | "aac"
   | "elf" | "pe" | "macho" | "wasm" | "shebang" | "text" | "unknown";
 
@@ -37,6 +37,9 @@ export function sniff(head: Buffer): SniffedKind {
   if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) return "zip";
   if (startsWith(head, [0x1f, 0x8b])) return "gzip";
   if (startsWith(head, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return "7z";
+  if (ascii(head, "Rar!") || startsWith(head, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) return "rar";
+  if (ascii(head, "BZh")) return "bzip2";
+  if (startsWith(head, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00])) return "xz";
   if (ascii(head, "ustar", 257)) return "tar";
   if (ascii(head, "{\\rtf")) return "rtf";
   if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return "ole";
@@ -66,6 +69,11 @@ const ALLOWED: Readonly<Record<string, readonly SniffedKind[]>> = {
   "application/x-tar": ["tar"],
   "application/gzip": ["gzip"], "application/x-gzip": ["gzip"], "application/x-gtar": ["gzip"], "application/x-compressed-tar": ["gzip"],
   "application/x-7z-compressed": ["7z"],
+  // Proved by their magic bytes, like every other type: "unknown" here would let
+  // any binary claim to be one of them.
+  "application/vnd.rar": ["rar"], "application/x-rar-compressed": ["rar"],
+  "application/x-bzip2": ["bzip2"],
+  "application/x-xz": ["xz"],
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ["zip"],
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["zip"],
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["zip"],
@@ -85,7 +93,10 @@ const ALLOWED: Readonly<Record<string, readonly SniffedKind[]>> = {
   "audio/mpeg": ["mp3"], "audio/aac": ["aac", "mp4"],
   // port of OpenMausBot #5800: any other type, kept as an inert download; an
   // executable is still refused above, in every mode (#4963)
-  [GENERIC_FILE_MIME]: ["png", "jpeg", "gif", "webp", "pdf", "zip", "gzip", "7z", "tar", "rtf", "evtx", "ole", "ogg", "flac", "wav", "webm", "mp4", "mp3", "aac", "shebang", "text", "unknown"],
+  // Every kind the sniffer can name is fine as an inert download, the three
+  // archives the app types only for a bot (rar, bzip2, xz) included: an upload of
+  // one stays `.bin`, and it must not be refused for what its bytes are.
+  [GENERIC_FILE_MIME]: ["png", "jpeg", "gif", "webp", "pdf", "zip", "gzip", "7z", "tar", "rar", "bzip2", "xz", "rtf", "evtx", "ole", "ogg", "flac", "wav", "webm", "mp4", "mp3", "aac", "shebang", "text", "unknown"],
 };
 
 export class UploadContentError extends Error {

@@ -8,6 +8,16 @@ import { t } from "@/lib/i18n";
 
 export interface MessageAttachmentContext { threadId: string; messageId: string }
 
+/** A message-scoped image URL is safe for an <img>: the server still proves
+ * that this exact message rendered an image at this Markdown source offset
+ * before streaming it. The host path never enters the browser URL. */
+export function messageImagePreviewUrl(
+  message: MessageAttachmentContext,
+  sourceOffset: number,
+): string {
+  return `/api/threads/${encodeURIComponent(message.threadId)}/messages/${encodeURIComponent(message.messageId)}/file?preview=1&ref=${sourceOffset}`;
+}
+
 const IMAGE_EXTENSION_BY_MIME: Readonly<Record<string, string>> = {
   "image/avif": "avif",
   "image/bmp": "bmp",

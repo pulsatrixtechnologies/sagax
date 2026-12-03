@@ -35,7 +35,7 @@ export interface PersonLibraryRouteDeps<G extends PersonLibraryRoom> {
   /** Every conversation of the room, its default one first. */
   threadsOf(group: G): readonly string[];
   /** One conversation's files, pins applied. */
-  files(threadId: string): Promise<ThreadFile[]>;
+  files(threadId: string, auth: RequestAuth): Promise<ThreadFile[]>;
 }
 
 const key = (id: string | undefined) => (id ?? "").trim().toLowerCase();
@@ -64,7 +64,7 @@ export function createPersonLibraryRoutes<G extends PersonLibraryRoom>(deps: Per
     for (const room of rooms) {
       const threads = [...new Set([room.threadId, ...deps.threadsOf(room)])].filter(Boolean);
       for (const threadId of threads) {
-        const files = await deps.files(threadId).catch(() => [] as ThreadFile[]);
+        const files = await deps.files(threadId, auth).catch(() => [] as ThreadFile[]);
         for (const file of files) {
           const id = `${threadId}:${file.id}`;
           if (seen.has(id)) continue;

@@ -9,6 +9,9 @@ const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0]);
 const elf = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
 const pe = Buffer.from("MZ\x90\x00", "latin1");
+const rar = Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]);
+const bzip2 = Buffer.from("BZh91AY");
+const xz = Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]);
 
 describe("upload content check", () => {
   it("sniffs common kinds", () => {
@@ -18,6 +21,24 @@ describe("upload content check", () => {
     expect(sniff(pe)).toBe("pe");
     expect(sniff(Buffer.from("%PDF-1.7"))).toBe("pdf");
     expect(sniff(Buffer.from("hello, world\n"))).toBe("text");
+  });
+
+  it("names the archives a bot may hand over, and proves each one by its bytes", () => {
+    expect(sniff(rar)).toBe("rar");
+    expect(sniff(bzip2)).toBe("bzip2");
+    expect(sniff(xz)).toBe("xz");
+    expect(assertContentMatches("application/vnd.rar", rar, "enforce")).toBe("rar");
+    expect(assertContentMatches("application/x-bzip2", bzip2, "enforce")).toBe("bzip2");
+    expect(assertContentMatches("application/x-xz", xz, "enforce")).toBe("xz");
+    // "unknown" in the allow-list would store any binary as .rar, .bz2 or .xz.
+    expect(() => assertContentMatches("application/vnd.rar", Buffer.from([0x00, 0x01, 0x02]), "enforce")).toThrow(/does not match/);
+    expect(() => assertContentMatches("application/x-xz", zip, "enforce")).toThrow(/does not match/);
+    // A person's upload of the same bytes declares no type at all: the inert .bin
+    // download accepts every kind the sniffer names, these three included, or a
+    // real .rar would answer 415 once the sniffer knew what it was.
+    expect(assertContentMatches(GENERIC_FILE_MIME, rar, "enforce")).toBe("rar");
+    expect(assertContentMatches(GENERIC_FILE_MIME, bzip2, "enforce")).toBe("bzip2");
+    expect(assertContentMatches(GENERIC_FILE_MIME, xz, "enforce")).toBe("xz");
   });
 
   it("recognizes the event log header when file checks are enforced", () => {

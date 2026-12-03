@@ -12,7 +12,7 @@ import { ChevronDown } from "lucide-react";
 import { FLOATING_LIVELINESS, floatingBotPrefs, HOTKEY_CHOICES, hotkeyLabel, setFloatingBarkSound, setFloatingFlyAway, setFloatingHotkey, setFloatingLiveliness, subscribeFloatingBots, type FloatingLiveliness, type HotkeyChoice } from "@/lib/floating-bots";
 import { useCallSettings, writeCallSettings } from "@/lib/voice-mode/call-settings";
 import { api, useStore, type ConfigStatus } from "@/state/store";
-import { showToolCallsEnabled } from "@/lib/feature-flags";
+import { shareBotFilesEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { canEditConfig } from "@/lib/viewer";
@@ -387,6 +387,57 @@ export function ToolCallsRow() {
       <Switch
         checked={enabled}
         aria-label={t("settings.toolCalls.aria")}
+        disabled={saving || missing}
+        onClick={() => void toggle()}
+        className="disabled:cursor-wait disabled:opacity-50"
+      />
+    </DescribedRow>
+  );
+}
+
+/** Share my bots' files (D-20261130-003): whether the other readers of a
+ * conversation may download the files this person's bots cite there. Each
+ * person's own choice, with no right to edit the installation, so it only
+ * exists where a person has their own settings (an organization server).
+ * A solo installation has no other reader, so there is nothing to offer.
+ * The switch is only the mirror of the choice: the server re-checks it on
+ * every download, never trusting what the interface drew. */
+export function ShareBotFilesRow() {
+  const { state, dispatch } = useStore();
+  const shared = shareBotFilesEnabled(state.config);
+  // An older server refuses a member's own choice (shared/server-features.ts):
+  // the switch shows the server's state, locked, with the neutral line.
+  const personalServed = useServerFeature("memberPersonSettings") !== "no";
+  const personal = state.config?.personalSettings === true;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const missing = personal && !personalServed;
+  const toggle = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api("/api/me/experimental", { method: "PATCH", body: JSON.stringify({ features: { shareBotFiles: !shared } }) });
+      dispatch({ type: "configStatus", config: await api<ConfigStatus>("/api/config") });
+    } catch (cause) {
+      if (featureMissingOnServer("memberPersonSettings", cause)) return;
+      setError(cause instanceof Error ? cause.message : t("settings.shareBotFiles.error"));
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (!personal) return null;
+  return (
+    <DescribedRow
+      label={t("settings.shareBotFiles.title")}
+      description={t("settings.shareBotFiles.description")}
+      rowId="shareBotFiles"
+      below={error ? <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>
+        : missing ? <p role="note" data-needs-server-update="" className="mt-1 text-[12px] text-ink-secondary">{t("serverRoute.needsUpdate")}</p> : null}
+    >
+      <Switch
+        checked={shared}
+        aria-label={t("settings.shareBotFiles.aria")}
         disabled={saving || missing}
         onClick={() => void toggle()}
         className="disabled:cursor-wait disabled:opacity-50"

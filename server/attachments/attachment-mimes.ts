@@ -25,6 +25,19 @@ export const ARCHIVE_MIMES: Readonly<Record<string, string>> = {
   "application/x-7z-compressed": ".7z",
 };
 
+/** Archives a bot can attach as a download. Sagax never lists or unpacks
+ * their contents, so they stay out of
+ * ARCHIVE_MIMES on purpose. An upload of one is still the inert `.bin`
+ * download it always was (storedFileType), which no decision asked to
+ * change; only the bot's own copy is typed by its name.
+ * (server/bots/bot-attachment.ts passes this table to saveFile.) */
+export const BOT_ARCHIVE_DOWNLOAD_MIMES: Readonly<Record<string, string>> = {
+  "application/vnd.rar": ".rar",
+  "application/x-rar-compressed": ".rar",
+  "application/x-bzip2": ".bz2",
+  "application/x-xz": ".xz",
+};
+
 export const ARCHIVE_EXTENSIONS = new Set(Object.values(ARCHIVE_MIMES));
 
 /** Useful document, audio and archive formats accepted by the upload
@@ -78,3 +91,18 @@ export const FILE_MIMES: Readonly<Record<string, string>> = {
   "application/vnd.oasis.opendocument.presentation": ".odp",
   ...ARCHIVE_MIMES,
 };
+
+export function extensionForMime(mime: string | undefined): string | null {
+  if (!mime) return null;
+  return IMAGE_MIMES[mime.split(";")[0]!.trim().toLowerCase()] ?? null;
+}
+
+export function normalizedMime(mime: string | undefined): string | null {
+  const value = mime?.split(";")[0]?.trim().toLowerCase();
+  return value || null;
+}
+
+export function extensionForFileMime(mime: string | undefined): string | null {
+  const value = normalizedMime(mime);
+  return value ? FILE_MIMES[value] ?? null : null;
+}

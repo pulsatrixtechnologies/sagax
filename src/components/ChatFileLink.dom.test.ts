@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { publishLiveFrame, publishMissedFrames } from "@/lib/live-events";
 import { matchThreadFile, looksLikeAbsoluteLocalPath, looksLikeFileName, resetAbsoluteLocalPaths, resetThreadFileLinks } from "@/lib/thread-file-links";
 import type { ThreadFile } from "@/lib/chat-files";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -21,6 +22,7 @@ const written = (over: Partial<ThreadFile> = {}): ThreadFile => ({
 });
 
 let files: ThreadFile[];
+let citationAccess: { default: boolean; bots: string[] };
 let root: Root | null = null;
 let openLocalFile: ReturnType<typeof vi.fn>;
 let revealInFolder: ReturnType<typeof vi.fn>;
@@ -30,9 +32,10 @@ beforeEach(() => {
   resetThreadFileLinks();
   resetAbsoluteLocalPaths();
   files = [written()];
+  citationAccess = { default: true, bots: [] };
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     if (String(input).startsWith(`/api/threads/${THREAD}/files`)) {
-      return new Response(JSON.stringify({ files }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ files, citationAccess }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
   }));
@@ -63,11 +66,11 @@ async function flush() {
   for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
 }
 
-async function render(text: string) {
+async function render(text: string, botId?: string) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(createElement(ChatMarkdown, { text, message: { threadId: THREAD, messageId: "m-text" } })));
+  await act(async () => root!.render(createElement(ChatMarkdown, { text, botId, message: { threadId: THREAD, messageId: "m-text" } })));
   await flush();
   return host;
 }
@@ -156,6 +159,72 @@ describe("matching a name to the thread's files", () => {
     expect(looksLikeAbsoluteLocalPath("/api/bots")).toBe(false);
     expect(looksLikeAbsoluteLocalPath("/tmp/report.pdf")).toBe(true);
     expect(looksLikeAbsoluteLocalPath("~/Desktop/note.md")).toBe(true);
+  });
+});
+
+describe("cited files in a shared conversation", () => {
+  const path = "/work/reports/quarterly.pdf";
+  const text = "Saved " + path + ", also `" + path + "` and [report](" + path + ").";
+
+  it("keeps prose, inline code and a Markdown link plain for a reader without the author's grant", async () => {
+    citationAccess = { default: false, bots: ["another-bot"] };
+    const host = await render(text, "author");
+    expect(host.textContent).toContain(path);
+    expect(host.textContent).toContain("report");
+    expect(host.querySelector("a, button")).toBeNull();
+    expect(openLocalFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps a private local image as text and displays an explicitly attached image", async () => {
+    const local = "/work/reports/chart.png";
+    const attached = "/attachments/saved.png";
+    citationAccess = { default: false, bots: [] };
+    files = [written({ source: "attachment", messageId: "m-text", path: attached, available: true })];
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const host = await render("![private chart](" + local + ") and ![shared image](" + attached + ")", "author");
+    expect(host.textContent).toContain("private chart");
+    expect(host.querySelectorAll("img")).toHaveLength(1);
+    const image = host.querySelector("img")!;
+    expect(image.getAttribute("src")).toContain("/messages/m-text/file?preview=1&ref=");
+    expect(image.alt).toBe("shared image");
+  });
+
+  it("still offers a copy explicitly attached to this message when workspace sharing is closed", async () => {
+    delete window.ogb;
+    citationAccess = { default: false, bots: [] };
+    files = [written({ source: "attachment", messageId: "m-text", path, available: true })];
+    const host = await render("[report](" + path + ")", "author");
+    expect(host.querySelector('button[title="Enregistrer une copie"]')).toBeTruthy();
+  });
+
+  it("discards a late file list from before a grant change", async () => {
+    let finishOld!: (result: Response) => void;
+    const old = new Promise<Response>((done) => { finishOld = done; });
+    const denied = { files: [], citationAccess: { default: false, bots: [] } };
+    vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(old).mockImplementation(async () => Response.json(denied)));
+    const host = await render(text, "author");
+    await act(async () => publishMissedFrames());
+    await flush();
+    finishOld(Response.json({ files: [], citationAccess: { default: true, bots: ["author"] } }));
+    await flush();
+    expect(host.querySelector("a, button")).toBeNull();
+  });
+
+  it("updates an open conversation when the author shares and revokes access", async () => {
+    delete window.ogb;
+    setLocale("en");
+    citationAccess = { default: false, bots: [] };
+    const host = await render(text, "author");
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+    citationAccess = { default: false, bots: ["author"] };
+    await act(async () => publishLiveFrame({ kind: "config" } as Parameters<typeof publishLiveFrame>[0]));
+    await flush();
+    expect(host.querySelectorAll('button[title="Save a copy"]')).toHaveLength(3);
+    expect(host.querySelector("button button")).toBeNull();
+    citationAccess = { default: false, bots: [] };
+    await act(async () => publishMissedFrames());
+    await flush();
+    expect(host.querySelector("a, button")).toBeNull();
   });
 });
 

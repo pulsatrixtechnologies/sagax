@@ -179,6 +179,8 @@ describe("file previews", () => {
     expect(filePreviewKind("a.TSV")).toBe("table");
     expect(filePreviewKind("Budget.xlsx")).toBe("xlsx");
     expect(filePreviewKind("Contrat.PDF")).toBe("pdf");
+    expect(filePreviewKind("notes.md")).toBe("markdown");
+    expect(filePreviewKind("guide.markdown")).toBe("markdown");
     expect(filePreviewKind("notes.txt")).toBeNull();
     expect(filePreviewKind("download", "/w/report.pdf")).toBe("pdf");
   });

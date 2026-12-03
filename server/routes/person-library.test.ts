@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
@@ -43,13 +43,13 @@ const member = (who: string): RequestAuth => ({
   session: { id: who, label: who, scopes: ["client"], createdAt: 0, expiresAt: 0, lastUsedAt: 0, principalId: who } as never,
 });
 
-async function serve(auth: RequestAuth): Promise<string> {
+async function serve(auth: RequestAuth, files: (id: string, caller: RequestAuth) => Promise<ThreadFile[]> = async (id) => FILES[id] ?? []): Promise<string> {
   const routes = [createPersonLibraryRoutes<PersonLibraryRoom>({
     viewerId: (caller) => (caller.kind === "session" ? (caller.session as { principalId?: string }).principalId : undefined),
     groups: () => ROOMS,
     visible: (group) => group.id !== "hidden",
     threadsOf: (group) => (group.id === "ops" ? ["t-ops", "t-ops-2"] : [group.threadId]),
-    files: async (threadId) => FILES[threadId] ?? [],
+    files,
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -63,6 +63,14 @@ async function serve(auth: RequestAuth): Promise<string> {
 }
 
 describe("person library route", () => {
+  it("passes the actual reader to the files of each shared room", async () => {
+    const viewer = member("pr_me");
+    const files = vi.fn(async () => []);
+    const base = await serve(viewer, files);
+    await fetch(base + "/api/people/pr_ada/library");
+    expect(files).toHaveBeenCalledWith("t-ops", viewer);
+  });
+
   it("is member scope", () => {
     expect(requiredScope("GET", "/api/people/pr_ada/library")).toBe("client");
   });

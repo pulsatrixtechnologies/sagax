@@ -5,9 +5,8 @@ The `ios/` directory is under the PolyForm Noncommercial License 1.0.0
 ([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)), from the first
 Sagax release after 0.8.187. Two exceptions:
 
-- **The iOS widgets (`ios/Widgets/`) and the share extension
-  (`ios/ShareExtension/`)** stay under the Apache License 2.0, each with its
-  own `LICENSE`.
+- **The [iOS widgets](Widgets/LICENSE) and the [share extension](ShareExtension/LICENSE)**
+  stay under the Apache License 2.0, each with its own license file.
 - **Lines that come from the original project** named in the repository's
   [NOTICE](../NOTICE) stay under the Apache License 2.0, wherever they are.
   The files below still carry such lines. In each of them, the lines
@@ -17,9 +16,9 @@ Sagax release after 0.8.187. Two exceptions:
   modifications and the app as a whole under other terms while the original
   code keeps its license.
 
-Every copy of these files published before the first release after 0.8.187
-keeps the Apache License 2.0 it was published under (see
-[LICENSING.md](../LICENSING.md)).
+Every copy previously published under Apache 2.0 keeps that license,
+including the copies in Sagax releases through 0.8.187. See
+[LICENSING.md](../LICENSING.md) for the repository-wide cutover.
 
 ## How this list is made
 
@@ -28,7 +27,9 @@ taken on 2026-12-03: a line counts when the commit that wrote it belongs to
 the original project's history. A file leaves the list when its last such
 line is rewritten; a fix later ported from the original project into
 `ios/` adds its file here. `scripts/testing/ios-license-scope.guard.test.ts`
-checks that every file listed here exists.
+checks that every file listed here exists, the PolyForm license matches
+the canonical text, and the additional permission matches the one in
+`business/`.
 
 204 files, 37,670 lines from the original project (line counts at the date above).
 

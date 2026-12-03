@@ -20,15 +20,17 @@ disagree, the license file wins. Attribution notices are in
 
 ## Which part is under which license
 
-A directory that has its own `LICENSE` file is under that license, with
-everything inside it. Everything else follows the root [LICENSE](LICENSE).
+The closest enclosing `LICENSE` file governs each directory. The root
+[LICENSE](LICENSE) covers the core and other paths without a more specific
+license. The original-project code and third-party components keep the
+licenses shown below.
 
 | Part | Where | License |
 |---|---|---|
 | The core | everything not listed below | Apache License 2.0 ([LICENSE](LICENSE)) |
 | Business features (tools for managed service providers and organizations) | [`business/`](business/) | PolyForm Noncommercial 1.0.0 ([business/LICENSE](business/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([business/ADDITIONAL-PERMISSION.md](business/ADDITIONAL-PERMISSION.md)) |
 | Apple apps: iPhone and iPad, Apple Watch, CarPlay and Siri, the notification extension | [`ios/`](ios/) | PolyForm Noncommercial 1.0.0 ([ios/LICENSE](ios/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([ios/ADDITIONAL-PERMISSION.md](ios/ADDITIONAL-PERMISSION.md)) |
-| iOS widgets and the share extension | [`ios/Widgets/`](ios/Widgets/), [`ios/ShareExtension/`](ios/ShareExtension/) | Apache License 2.0 (their own `LICENSE`) |
+| iOS widgets and the share extension | [`ios/Widgets/`](ios/Widgets/), [`ios/ShareExtension/`](ios/ShareExtension/) | Apache License 2.0 ([Widgets license](ios/Widgets/LICENSE), [Share Extension license](ios/ShareExtension/LICENSE)) |
 | Parts of `ios/` files that come from the original project | the files listed in [ios/LICENSE-SCOPE.md](ios/LICENSE-SCOPE.md) | Apache License 2.0 for those parts |
 | Android app | [`android/`](android/) | Apache License 2.0 |
 | Third-party code | [`third_party/`](third_party/) and [NOTICE](NOTICE) | each component's own license |
@@ -86,9 +88,8 @@ source".
   published before the `business/` and `ios/` license files, is entirely
   under the Apache License 2.0 and stays so: the Apache License grants are
   perpetual and irrevocable.
-- The new license covers the `business/` and `ios/` directories from the
-  first release after 0.8.187. Earlier copies of these files keep the Apache
-  License 2.0 they were published under.
+- The split in the table applies from the first release after 0.8.187.
+  Earlier copies keep the Apache License 2.0 they were published under.
 - Sagax releases 0.4.0 to 0.8.27 were first published with the PolyForm
   Noncommercial License 1.0.0 on the changes made by Pulsatrix Technologies
   inc. Pulsatrix Technologies inc. also makes those releases available under
@@ -98,9 +99,9 @@ source".
 
 There is one official build of each app. The desktop app, the server image
 and the npm package are built from the core and `business/`; the iPhone and
-iPad app is built from `ios/`. Each part keeps its own license, and each build ships
-both license texts, the additional permission, this map and
-[NOTICE](NOTICE).
+iPad app is built from `ios/`. Each part keeps its own license. Each
+official build under the split must ship both license texts, the additional
+permission, this map and [NOTICE](NOTICE).
 
 ## Perspicax is a separate product
 

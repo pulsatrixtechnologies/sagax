@@ -30,4 +30,6 @@ Requires Sagax running on a Mac, Windows, or Linux computer. Tailscale is option
 
 LICENSE
 
-Free for personal use, nonprofits and public bodies, and small organizations (under 100,000 US dollars of yearly revenue and fewer than 10 people). Other commercial use needs a commercial license from Pulsatrix Technologies inc. Terms: https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md
+From the first Sagax release after 0.8.187, the native app is under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional Permission 1.0. The core, iOS widgets, and share extension stay under Apache 2.0.
+
+The app is free for personal use, nonprofits and public bodies, small organizations (under 100,000 US dollars of yearly revenue and fewer than 10 people), one person for their own work, internal test labs, and 90-day proofs of concept. Other commercial use requires a commercial license. See the license map for full terms: https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md

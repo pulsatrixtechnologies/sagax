@@ -4,6 +4,7 @@
 // D-20261203-057) and the lines from the original project in the files that
 // ios/LICENSE-SCOPE.md lists. The list must name real files: a file renamed
 // or removed updates it in the same change.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,11 +14,24 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 describe("the ios/ licensing boundary", () => {
-  it("ios/ carries the PolyForm Noncommercial license and the additional permission", () => {
-    const license = read("ios/LICENSE");
-    expect(license.startsWith("Required Notice: Copyright 2026 Pulsatrix Technologies inc.")).toBe(true);
-    expect(license).toContain("# PolyForm Noncommercial License 1.0.0");
-    expect(read("ios/ADDITIONAL-PERMISSION.md")).toContain("# Pulsatrix Additional Permission 1.0");
+  it("uses the canonical PolyForm Noncommercial body in both directories", () => {
+    // SHA-256 of the published 1.0.0 Markdown with whitespace collapsed.
+    // https://raw.githubusercontent.com/polyformproject/polyform-licenses/1.0.0/PolyForm-Noncommercial-1.0.0.md
+    for (const folder of ["business", "ios"]) {
+      const license = read(`${folder}/LICENSE`).replace(/\r\n/g, "\n");
+      const [notice, ...paragraphs] = license.split("\n\n");
+      expect(notice, folder).toMatch(/^Required Notice: Copyright 2026 Pulsatrix Technologies inc\./);
+      const body = paragraphs.join(" ").trim().replace(/\s+/g, " ");
+      expect(createHash("sha256").update(body).digest("hex"), folder).toBe(
+        "5a8c01b594ed382352228ff35852cfd03575600027949beceff63c6c10dd3677",
+      );
+    }
+  });
+
+  it("uses the same additional permission in business/ and ios/", () => {
+    const permission = read("business/ADDITIONAL-PERMISSION.md");
+    expect(permission).toContain("# Pulsatrix Additional Permission 1.0");
+    expect(read("ios/ADDITIONAL-PERMISSION.md")).toBe(permission);
   });
 
   it("the iOS widgets and the share extension keep the Apache License 2.0", () => {

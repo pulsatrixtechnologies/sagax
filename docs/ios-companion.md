@@ -1,6 +1,10 @@
 # iOS companion architecture
 
-License: the iOS app is under `ios/LICENSE` (PolyForm Noncommercial 1.0.0) with `ios/ADDITIONAL-PERMISSION.md`; see [LICENSING.md](../LICENSING.md).
+From the first Sagax release after 0.8.187, the iOS app is under the
+[PolyForm Noncommercial License 1.0.0](../ios/LICENSE) with the
+[Pulsatrix Additional Permission 1.0](../ios/ADDITIONAL-PERMISSION.md).
+The widgets and share extension stay under Apache 2.0. See the
+[repository license map](../LICENSING.md) for details.
 
 The iOS app is a thin, native client for the Sagax instance running on
 your Mac. The Mac remains the only machine that persists agent processes,
@@ -781,7 +785,6 @@ swift test
 xcodegen generate
 xcodebuild -project Sagax.xcodeproj \
   -scheme Sagax \
-  -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO build
 ```

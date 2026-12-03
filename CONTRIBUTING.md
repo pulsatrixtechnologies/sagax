@@ -301,7 +301,8 @@ issue. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Sagax is owned by Pulsatrix Technologies inc. Its core is licensed under the
   [Apache License 2.0](LICENSE). The business features (`business/`) and the Apple apps (`ios/`)
   are licensed under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
-  Permission 1.0. See [LICENSING.md](LICENSING.md).
+  Permission 1.0. The iOS widgets, share extension and original-project code stay under
+  Apache 2.0. See [LICENSING.md](LICENSING.md).
 - **Your contribution is accepted under the license of the directory it changes**: the Apache
   License 2.0 (section 5) for the core, and the contributor agreement for `business/` and `ios/`.
   Submit only code you wrote or have the right to contribute.

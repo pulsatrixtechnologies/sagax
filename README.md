@@ -318,17 +318,21 @@ Sagax has two parts. Details in [LICENSING.md](LICENSING.md).
   the license and the notices in [NOTICE](NOTICE) go with it.
 - **The business features ([`business/`](business/)) and the Apple apps
   ([`ios/`](ios/)) are source available** under the
-  [PolyForm Noncommercial License 1.0.0](business/LICENSE) with the
-  [Pulsatrix Additional Permission 1.0](business/ADDITIONAL-PERMISSION.md).
+  PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
+  Permission 1.0 ([business license](business/LICENSE) and
+  [permission](business/ADDITIONAL-PERMISSION.md), [Apple apps license](ios/LICENSE)
+  and [permission](ios/ADDITIONAL-PERMISSION.md)).
   They are free for personal use, nonprofits and public bodies,
   organizations under 100,000 US dollars of yearly revenue and fewer than
   10 people, one person for their own work, a test lab and a 90-day proof
   of concept.
   Other commercial use comes with a Perspicax plan; resale needs a partner
-  agreement. The iOS widgets and share extension stay under the Apache
+  agreement. The [iOS widgets](ios/Widgets/LICENSE), the
+  [share extension](ios/ShareExtension/LICENSE) and the original-project code
+  listed in [the iOS license scope](ios/LICENSE-SCOPE.md) stay under the Apache
   License 2.0.
-- Every release up to and including 0.8.187 is entirely under the Apache
-  License 2.0, and stays so.
+- The split applies from the first release after 0.8.187. Every release up
+  to and including 0.8.187 stays under the Apache License 2.0.
 
 Sagax builds on an earlier open-source project, also under the Apache License
 2.0. Its copyright and attribution notices, and the notice about its

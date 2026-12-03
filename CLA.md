@@ -2,9 +2,9 @@
 
 Sagax is owned by Pulsatrix Technologies inc. Its core is licensed under
 the Apache License 2.0 (see [LICENSE](LICENSE)); the `business/` and `ios/`
-directories are licensed under the PolyForm Noncommercial License 1.0.0
-with the Pulsatrix Additional Permission 1.0 (see
-[LICENSING.md](LICENSING.md)).
+directories use the PolyForm Noncommercial License 1.0.0 with the Pulsatrix
+Additional Permission 1.0. The iOS widgets, share extension and existing
+original-project code stay under Apache 2.0 (see [LICENSING.md](LICENSING.md)).
 
 Every contribution from someone outside Pulsatrix Technologies inc. needs a
 signed contributor agreement before it is merged.

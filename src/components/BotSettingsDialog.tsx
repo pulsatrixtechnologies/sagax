@@ -276,7 +276,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         className={cn(entrance && "animate-panel-in", "app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!")}
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
-        {(macInset || browser) && <div className="content-topbar-strip" />}
+        {(macInset || browser) && <div className={cn("content-topbar-strip", showCompact && "relative z-10 bg-[var(--bot-panel-bg)]")} />}
         {/* Sticky controls over the colour banner (M-20261130-140): gear
             (M-20261119-082), share and close sit together at the top right
             (#5985); the mascot opens the appearance picker [D-20261130-046]. */}
@@ -285,7 +285,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
           className={cn(
             "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end px-3 pointer-events-none",
             padClass,
-            showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent",
+            showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent!",
           )}
         >
           {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{renderPanelTabs(panelTabs, tab, chooseTab, true)}</div>}
@@ -335,11 +335,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             panelScroll.set(`${bot.id}:${tab}`, event.currentTarget.scrollTop);
             onBodyScroll();
           }}
-          className="content-card-body relative -mt-12 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [&>*]:shrink-0"
+          className="content-card-body absolute inset-0 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [&>*]:shrink-0"
         >
-          {viewerBotsReadOnly(state.config) && (
-            <p role="note" data-bots-read-only className="mx-4 mb-2 rounded-lg bg-raised/60 px-3 py-2 text-center text-[12.5px] leading-snug text-ink-secondary">{botsReadOnlyText(state.config)}</p>
-          )}
           <>
               {/* Colour banner with the avatar overlapping its lower edge
                   (M-20261130-140); name wraps, title is the one-line
@@ -384,6 +381,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   </span>
                 )}
               </div>
+              {viewerBotsReadOnly(state.config) && (
+                <p role="note" data-bots-read-only className="mx-4 mb-2 rounded-lg bg-raised/60 px-3 py-2 text-center text-[12.5px] leading-snug text-ink-secondary">{botsReadOnlyText(state.config)}</p>
+              )}
               {/* The tabs; once scrolled to the top they move into the top bar.
                   16px under the name and 10px over the content, as the
                   reference's panel (#4151), aligned as the head above

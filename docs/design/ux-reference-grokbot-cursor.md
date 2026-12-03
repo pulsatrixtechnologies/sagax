@@ -1394,9 +1394,9 @@ Helpers purs : `shared/phone-call-live.ts`, `shared/phone-call-consent.ts`. Serv
 - La pastille verte de la rangée du bot indique la durée de l'appel. La puce dans
   l'en-tête d'un autre chat affiche la mascotte du bot en appel et sa durée, et ramène
   à l'appel.
-- Quatre points blancs font une vague continue sur les deux pastilles. L'amplitude
-  suit les niveaux du micro et du bot quand le mode voix les fournit. Le mouvement
-  réduit du système ou de l'app laisse les quatre points allumés et immobiles.
+- Sur la pastille de la rangée, quatre points blancs font une vague continue.
+  L'amplitude suit les niveaux du micro et du bot quand le mode voix les fournit.
+  Le mouvement réduit du système ou de l'app laisse les points allumés et immobiles.
 - Galerie : `src/gallery/call-ui.html`.
 
 ### 2.20 Boutons de carte qui mènent quelque part, et fin de tour

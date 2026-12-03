@@ -155,20 +155,14 @@ describe("LiveCallPill, listening variant (#4100)", () => {
 });
 
 describe("live call dots", () => {
-  it("uses the staggered wave in both call marks", () => {
+  it("uses the staggered wave in the sidebar row pill", () => {
     callAtlas();
-    const marks = [
-      createElement(LiveCallRowPill, { botId: "atlas" }),
-      createElement(LiveCallChip, { currentBotId: "juniper", onOpen: vi.fn() }),
-    ];
-    for (const mark of marks) {
-      const markup = renderToStaticMarkup(mark);
-      expect(markup.match(/class="live-call-dot /g)).toHaveLength(4);
-      expect(markup.match(/animation-delay:[^"]+/g)).toEqual([
-        "animation-delay:-360ms", "animation-delay:-240ms", "animation-delay:-120ms", "animation-delay:0ms",
-      ]);
-      expect(markup).not.toContain("animate-status-pulse");
-    }
+    const markup = renderToStaticMarkup(createElement(LiveCallRowPill, { botId: "atlas" }));
+    expect(markup.match(/class="live-call-dot /g)).toHaveLength(4);
+    expect(markup.match(/animation-delay:[^"]+/g)).toEqual([
+      "animation-delay:-360ms", "animation-delay:-240ms", "animation-delay:-120ms", "animation-delay:0ms",
+    ]);
+    expect(markup).not.toContain("animate-status-pulse");
   });
 
   it("only applies movement and voice stretch when both motion settings allow it", async () => {
@@ -185,6 +179,7 @@ describe("LiveCallChip", () => {
     const markup = renderToStaticMarkup(createElement(LiveCallChip, { currentBotId: "juniper", onOpen: vi.fn() }));
     expect(markup).toContain('data-live-chip="call"');
     expect(markup).toContain("data-live-chip-time");
+    expect(markup).not.toContain("live-call-dots");
     expect(markup).toContain("On a Live call with Atlas");
     expect(markup).toContain('title="Back to the call"');
     expect(markup).not.toContain("md:hidden");

@@ -1,8 +1,8 @@
 // A Live call, or a listening (#4100), seen from elsewhere in the app: the
 // green activity pill on the bot's sidebar row (#5982), a pill at the bottom of the
 // sidebar while this window's call (or listening) runs in a chat that is not
-// on screen, and the same as a chip in the chat header when another bot is
-// on the line. The call bar itself (LiveCallBar / VoiceModeBar) and the
+// on screen, and an avatar-and-timer chip in the chat header when another
+// bot is on the line. The call bar itself (LiveCallBar / VoiceModeBar) and the
 // listening card (ListeningCard) live in their own chat. The listening
 // variant is the same pill in the recording red, with Stop for its buttons.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -76,7 +76,7 @@ const TONE: Record<LivePillVariant, { border: string; text: string; dot: string 
   listening: { border: "border-danger/40", text: "text-danger", dot: "bg-danger" },
 };
 
-/** Four white activity dots for the live-call marks (#5982). */
+/** Four white activity dots for the sidebar row pill (#5982). */
 function LiveActivityDots({ botId }: { botId: string }) {
   const dots = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -274,8 +274,8 @@ export function callChipTintStyle(color: string | undefined): CSSProperties {
   };
 }
 
-/** Floating pill next to the conversation header while a call runs with
- * another bot: that bot's avatar and the elapsed time, tinted with its colour. */
+/** Return to another bot's call from the chat header. The tinted chip pairs
+ * the calling bot's avatar with the elapsed time. */
 export function LiveCallChip({ currentBotId, onOpen, variant = "call", forceStartedAt }: {
   currentBotId: string;
   onOpen: (botId: string, threadId: string) => void;
@@ -312,7 +312,6 @@ export function LiveCallChip({ currentBotId, onOpen, variant = "call", forceStar
       className="flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[12.5px] font-medium tabular-nums shadow-sm hover:brightness-110"
     >
       <BotAvatar bot={bot} size={20} animated={false} forward={false} trackPointer={false} />
-      <LiveActivityDots botId={bot.id} />
       <span data-live-chip-time="">{time}</span>
     </button>
   );

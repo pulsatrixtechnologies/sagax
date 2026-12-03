@@ -168,6 +168,7 @@ export interface AcpSession {
   /** authenticate answered on this process; a turn that skips subscription
    *  auth neither checks nor marks it */
   authenticated: boolean;
+  mcpHttp?: Awaited<ReturnType<typeof import("./session-mcp-http.ts").mountBuiltinMcpHttp>>;
   idleTimer: ReturnType<typeof setTimeout> | null;
   closing: boolean;
   /** the child exited — the record is dropped and the next turn respawns */
@@ -339,6 +340,7 @@ export interface AcpSupport {
   acceptsLoadedSession?(ctx: { turn: SendTurnInput; currentModelId?: string }): boolean;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
   restartOnMcpChange?: boolean;
+  builtinMcpHttp?: boolean;
   /** sendTurn honours warmOnly (voice accept or composer prewarm): the pooled
    * process is started and pays initialize, authenticate, session/load|new
    * and configureSession (model pin, MCP settle) with no prompt and no turn

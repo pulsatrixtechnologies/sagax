@@ -215,6 +215,9 @@ export async function createAcpInstance(
   // provider-native diagnostic log in either direction.
   const nativeLogMessage = (msg: any): unknown => {
     let redacted = msg;
+    if (support.builtinMcpHttp && Array.isArray(msg?.params?.mcpServers)) {
+      redacted = { ...msg, params: { ...msg.params, mcpServers: msg.params.mcpServers.map(({ name, type }: { name: string; type?: string }) => ({ name, type })) } };
+    }
     const prompt = msg?.method === "session/prompt" ? msg?.params?.prompt : null;
     if (Array.isArray(prompt)) {
       redacted = {

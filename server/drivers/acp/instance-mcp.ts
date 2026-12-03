@@ -17,6 +17,8 @@ import type { GateAnswer, GateAsk } from "../../approvals/mcp-gate-approval.ts";
 import { relayedToEnvironment } from "../../user-sandbox-proxy.ts";
 import type { AcpAskFinish, AcpSession, AcpSupport } from "./types.ts";
 
+export type AcpStdioMount = { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> };
+
 export type AcpMcpDeps = {
   support: AcpSupport;
   DENY_TIMEOUT_NOTE: string;
@@ -154,7 +156,7 @@ export function createAcpMcp(deps: AcpMcpDeps) {
     // elicitation.form.schemaValidation, the field a Voluum
     // server named before every tool came back "Tool not found"). The
     // catalog passes through whole: the agent searches tools itself.
-    type AcpMcpServer = { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> };
+    type AcpMcpServer = AcpStdioMount;
     const acpMcpServers = (turn: SendTurnInput, approvalGated = false) => {
       const schemaProfile = toolSchemaProfileFor({ engine: support.driverKind })?.id;
       const servers: AcpMcpServer[] = [];

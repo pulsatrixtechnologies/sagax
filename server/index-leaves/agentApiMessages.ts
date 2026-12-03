@@ -31,7 +31,8 @@ export function agentApiMessages(rows: readonly Message[]): StoredMessage[] {
       ? { question: { answered: Boolean(message.card.answered && message.card.answered !== "unavailable"), late: String(message.card.requestId).startsWith("ask-choice-") } }
       : {}),
     sender: message.from?.name ?? message.peerAsk?.name ?? message.sender?.name ?? null,
-    tool: message.tool ? { name: message.tool.name, ok: message.tool.ok } : null,
+    tool: message.tool ? { name: message.tool.name, ok: message.tool.ok, limitFailover: message.tool.limitFailover } : null,
+    turnSucceeded: message.turnSucceeded,
     attachments: [
       ...(message.attachments ?? []).map((file) => ({
         name: file.kind === "file" ? file.name : undefined, path: file.path,

@@ -234,8 +234,11 @@ Results: `await_turn` and a `blocking` send answer `{finished, reply,
 status}`. An empty `reply` with `finished: true` means the turn ended without
 text. A turn that ended on a failure (its engine stopped before replying, a
 provider refused) answers `status: "failed"` with `finished: true` and a plain
-`error` (#3008), never `finished` with an empty reply. A turn a server restart
-cut carries `interrupted: true` (#3217): `status: "interrupted"` with
+`error` (#3008), never `finished` with an empty reply. A refused sign-in
+ends the wait with `failed`, `reason: "signed_out"` and the sign-in cause
+only when no eligible account can answer (#6089, D-20261203-015). If another
+of the person's accounts takes over, the same handle still waits for the
+reply. A turn a server restart cut carries `interrupted: true` (#3217): `status: "interrupted"` with
 `finished: false` means it is being resumed, so keep waiting; `status:
 "finished"` with `resumed: true` is the resumed answer; `finished: true` with
 `resumed: false` (`status: "interrupted"`, `error` in the person's language)

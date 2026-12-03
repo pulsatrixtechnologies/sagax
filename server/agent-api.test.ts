@@ -2209,6 +2209,38 @@ describe("await_turn and a turn that failed (#3008)", () => {
     expect((await read(first.body.handle)).body).toMatchObject({ status: "failed", reply: "", error: cause });
   });
 
+  it("keeps waiting through the idle gap when another account takes over", async () => {
+    const w = world({ reply: () => "" });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const threadId = String(sent.body.thread_id);
+    await w.settle();
+    w.deps.turnTakeoverPending = (id, _promptAt, answeredAt) => id === threadId && answeredAt === null;
+    w.add(threadId, { role: "bot", text: "partial before takeover", turnSucceeded: false });
+    const args = { agent_id: "bot-a", timeout_ms: 0 };
+    const read = () => w.api.call(c, "await_turn", { ...args, handle: sent.body.handle });
+    expect((await read()).body).toMatchObject({ finished: false, status: "still_working" });
+    expect((await w.api.call(c, "await_turn", args)).body).toMatchObject({ finished: false, status: "still_working" });
+    w.add(threadId, { role: "bot", text: "reply from another account", turnSucceeded: true });
+    expect((await read()).body).toMatchObject({ finished: true, status: "finished", reply: expect.stringContaining("reply from another account") });
+  });
+
+  it("reports the terminal reconnect line with and without a handle", async () => {
+    const cause = "Reconnect your account to continue.";
+    const w = world({ replyAfterPolls: 1, replyRows: () => [
+      { role: "bot", kind: "activity", tool: {
+        ...failedTurnTool(cause), limitFailover: { kind: "exhausted", tried: [], cause: "signed_out" },
+      }, turnSucceeded: false },
+      { role: "bot", kind: "text", text: cause, turnSucceeded: false },
+    ] });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const args = { agent_id: "bot-a", timeout_ms: 5_000 };
+    const expected = { finished: true, status: "failed", reason: "signed_out", reply: "", error: cause };
+    expect((await w.api.call(c, "await_turn", { ...args, handle: sent.body.handle })).body).toMatchObject(expected);
+    expect((await w.api.call(c, "await_turn", args)).body).toMatchObject(expected);
+  });
+
   it("waits again on the same handle when the same prompt resumes", async () => {
     const w = world({ reply: () => "" });
     const c = person("p1");

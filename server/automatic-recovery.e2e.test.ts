@@ -367,7 +367,7 @@ it("rejects missing or unavailable backup settings through the API without chang
   });
 }, 90_000);
 
-it("stops after one failed backup instead of looping between engines", async () => {
+it("reports a terminal sign-in refusal when no other account can answer a startup failure", async () => {
   await withRecoveryFixture({ backupFails: true }, async ({ awaitFailedTurn, api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "One backup attempt");
     const threadId = bot.activeTaskId;
@@ -434,7 +434,7 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
   });
 }, 90_000);
 
-it("preserves the sign-in error when automatic recovery is disabled", async () => {
+it("reports a terminal sign-in refusal when no eligible account can answer", async () => {
   await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ awaitFailedTurn, api, control }) => {
     await codexModelsListed(api);
     await api("PUT", "/api/config", { automaticRecovery: { enabled: false, backup: { instanceId: "codex", model: "gpt-fake-default" } } });

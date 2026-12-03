@@ -69,7 +69,7 @@ const LINES: Record<string, number> = {
   "electron/mac-apps.mjs": 1977,
   "server/vault/credential-vault.ts": 1906,
   "server/browser/browser-runtime.ts": 1897,
-  "server/workspace-backup.ts": 1826,
+  "server/workspace-backup.ts": 1821,
   "shared/settings-actions.ts": 1816,
   "server/perspicax/perspicax-link.ts": 1767,
   "server/triggers/webhooks.ts": 1742,

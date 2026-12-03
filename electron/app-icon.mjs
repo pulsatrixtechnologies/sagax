@@ -7,6 +7,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
+export function devBundleHasSystemIcon() {
+  try {
+    const plist = fs.readFileSync(path.join(path.dirname(process.execPath), "../Info.plist"), "utf8");
+    return /<key>CFBundleIconName<\/key>\s*<string>PulsaBotIcon<\/string>/.test(plist);
+  } catch {
+    return false;
+  }
+}
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** Sizes the page may send: the macOS master, Linux's, and the .ico set. */
 export const APP_ICON_SIZES = Object.freeze([16, 20, 24, 32, 40, 48, 64, 256, 512, 1024]);

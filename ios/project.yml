@@ -34,10 +34,12 @@ schemes:
       targets:
         Sagax: all
         SagaxUITests: [test]
+        SagaxAppTests: [test]
     test:
       config: Debug
       targets:
         - SagaxUITests
+        - SagaxAppTests
 
   SagaxWatch:
     build:
@@ -342,6 +344,20 @@ targets:
             ts.net:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
+
+  SagaxAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AppTests
+    dependencies:
+      - target: Sagax
+      - package: CompanionCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.apptests
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES
 
   # Native navigation coverage uses bundled synthetic data and no pairing.
   SagaxUITests:

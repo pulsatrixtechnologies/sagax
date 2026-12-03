@@ -178,6 +178,41 @@ final class RealtimeCallTests: XCTestCase {
         call.hangUp()
     }
 
+    func testSocketFailureReportsTheReasonBeforeTheEndedState() async {
+        var events: [String] = []
+        let call = RealtimeVoiceCall(openSocket: { nil })
+        call.setCallbacks(RealtimeCallCallbacks(
+            onState: { events.append($0.phase.rawValue) },
+            onNote: { text, key in
+                XCTAssertFalse(text.isEmpty)
+                events.append(key ?? "")
+            }
+        ))
+        let opened = await call.connect()
+        XCTAssertFalse(opened)
+        XCTAssertEqual(events, ["dropped_server", "ended"])
+    }
+
+    func testSocketThatOpensAfterHangupClosesWithoutStartingTheCall() async throws {
+        let socket = FakeRealtimeSocket()
+        let opening = expectation(description: "opening socket")
+        var resume: CheckedContinuation<Void, Never>?
+        let call = RealtimeVoiceCall(openSocket: {
+            await withCheckedContinuation { continuation in
+                resume = continuation
+                opening.fulfill()
+            }
+            return (socket, socket.events)
+        })
+        let connecting = Task { await call.connect() }
+        await fulfillment(of: [opening], timeout: 2)
+        call.hangUp()
+        try XCTUnwrap(resume).resume()
+        let connected = await connecting.value
+        XCTAssertFalse(connected)
+        XCTAssertEqual(socket.closedCode, 1000)
+    }
+
     func testVoiceModeRealtimeRequestQuery() throws {
         let client = CompanionClient(
             connection: Connection(name: "Mac", host: "127.0.0.1", port: 8810),

@@ -33,14 +33,33 @@ final class WatchSession: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     #if DEBUG
-    static func preview(client: CompanionClient) -> WatchSession { WatchSession(preview: client) }
+    private var previewEvents: AsyncThrowingStream<StreamFrame, Error>.Continuation?
+    static func preview(server: DemoServer) -> WatchSession { WatchSession(preview: server) }
 
-    private init(preview: CompanionClient) {
+    private init(preview: DemoServer) {
         connectivity = nil
         super.init()
-        client = preview
+        client = preview.makeClient()
+        preview.onFrame = { [weak self] frame in
+            Task { @MainActor in
+                _ = self?.previewEvents?.yield(StreamFrame(frame: frame, seq: nil))
+            }
+        }
     }
     #endif
+
+    func chatEvents(using client: CompanionClient) throws -> AsyncThrowingStream<StreamFrame, Error> {
+        #if DEBUG
+        if client.connection.id == DemoServer.connectionID, connectivity == nil {
+            let (stream, continuation) = AsyncThrowingStream<StreamFrame, Error>.makeStream()
+            previewEvents?.finish()
+            previewEvents = continuation
+            continuation.yield(StreamFrame(frame: .hello(cursor: "demo", resumed: false), seq: nil))
+            return stream
+        }
+        #endif
+        return try client.events(since: nil)
+    }
 
     private func restore() {
         guard let stored = WatchPairingStore.record, stored.revision >= revision else { return }

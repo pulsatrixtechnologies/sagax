@@ -35,6 +35,7 @@ final class CallAudioIO: @unchecked Sendable {
     private var offlineClock: Timer?
     private let rampQueue = DispatchQueue(label: "call.voice.ramp", qos: .userInteractive)
     private var rampTimer: DispatchSourceTimer?
+    @MainActor private var pendingVoiceStop: DispatchWorkItem?
     /// Bumped by every ramp: a step of an older one never writes after it.
     private var rampGeneration = 0
 
@@ -83,7 +84,7 @@ final class CallAudioIO: @unchecked Sendable {
     /// clock (manual rendering) instead of through the audio hardware, so a
     /// test never waits on the audio server; the voice node, its schedule,
     /// its completions and its clock work exactly as on a call.
-    func start(capture: Bool, offline: Bool = false) throws {
+    @MainActor func start(capture: Bool, offline: Bool = false) throws {
         guard !running else { return }
         if offline {
             try engine.enableManualRenderingMode(.offline, format: playFormat, maximumFrameCount: 4_096)
@@ -129,19 +130,17 @@ final class CallAudioIO: @unchecked Sendable {
         running = true
     }
 
-    func stop() {
+    @MainActor func stop() {
         guard running else { return }
         running = false
         offlineClock?.invalidate()
         offlineClock = nil
+        stopVoice()
+        tones.stop()
         if engine.isInManualRenderingMode {
-            voice.stop()
-            tones.stop()
             engine.stop()
             return
         }
-        voice.stop()
-        tones.stop()
         engine.mainMixerNode.removeTap(onBus: 0)
         if capturing {
             engine.inputNode.removeTap(onBus: 0)
@@ -154,7 +153,7 @@ final class CallAudioIO: @unchecked Sendable {
     /// Restart after a route or configuration change (AirPods in or out).
     /// After the media services were reset: a new engine and new nodes (the
     /// old ones are invalid), started again like at the call's start.
-    func rebuild(capture: Bool) throws {
+    @MainActor func rebuild(capture: Bool) throws {
         guard !engine.isInManualRenderingMode else { return }
         stop()
         engine = AVAudioEngine()
@@ -165,7 +164,7 @@ final class CallAudioIO: @unchecked Sendable {
         try start(capture: capture)
     }
 
-    func restart() {
+    @MainActor func restart() {
         guard running, !engine.isInManualRenderingMode else { return }
         let capture = capturing
         stop()
@@ -217,6 +216,37 @@ final class CallAudioIO: @unchecked Sendable {
 
     // MARK: - Playback helpers
 
+    /// A barge-in fades the old buffers before flushing them. The graph owns
+    /// the pending stop so a route restart or teardown cancels it synchronously.
+    @MainActor func fadeOutVoice(ms: Double) {
+        guard running else {
+            rampVoice(to: 1, ms: 0)
+            return
+        }
+        pendingVoiceStop?.cancel()
+        rampVoice(to: 0, ms: ms)
+        let stop = DispatchWorkItem { [weak self] in self?.stopVoice() }
+        pendingVoiceStop = stop
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(ms) + 3), execute: stop)
+    }
+
+    @MainActor private func stopVoice() {
+        pendingVoiceStop?.cancel()
+        pendingVoiceStop = nil
+        if voice.engine === engine { voice.stop() }
+        rampVoice(to: 1, ms: 0)
+    }
+
+    /// The engine can stop itself before its configuration notification arrives.
+    /// Only new audio starts a stopped player, on its current connected graph.
+    @MainActor func voiceForSpeechBuffer() -> AVAudioPlayerNode? {
+        guard running, engine.isRunning, voice.engine === engine,
+              !engine.outputConnectionPoints(for: voice, outputBus: 0).isEmpty else { return nil }
+        if pendingVoiceStop != nil { stopVoice() }
+        if !voice.isPlaying { voice.play() }
+        return voice
+    }
+
     /// A buffer in the player's format (any rate, mono or the first channel).
     func converted(_ buffer: AVAudioPCMBuffer, using converter: inout AVAudioConverter?) -> AVAudioPCMBuffer? {
         if buffer.format == playFormat { return buffer }
@@ -258,6 +288,7 @@ final class CallAudioIO: @unchecked Sendable {
     /// Move the voice's volume to `target` over `ms`, in 1 ms steps (0: at
     /// once). A new ramp replaces the one running.
     func rampVoice(to target: Float, ms: Double) {
+        let node = voice
         let steps = Int(ms.rounded())
         let timer: DispatchSourceTimer? = steps > 0 ? DispatchSource.makeTimerSource(queue: rampQueue) : nil
         let (previous, generation) = lock.withLock { () -> (DispatchSourceTimer?, Int) in
@@ -274,24 +305,24 @@ final class CallAudioIO: @unchecked Sendable {
         guard let timer else {
             // on the ramp's queue, after any step of an older ramp already
             // running there, so none of them writes after this one
-            rampQueue.async { [weak self] in
-                guard let self, current() else { return }
-                self.voice.volume = target
+            rampQueue.async {
+                guard current() else { return }
+                node.volume = target
             }
             return
         }
-        let from = voice.volume
+        let from = node.volume
         let progress = RampProgress()
         timer.schedule(deadline: .now(), repeating: .milliseconds(1), leeway: .microseconds(250))
-        timer.setEventHandler { [weak self, weak timer] in
-            guard let self, let timer else { return }
+        timer.setEventHandler { [weak timer] in
+            guard let timer else { return }
             guard current() else {
                 timer.cancel()
                 return
             }
             progress.step += 1
             let share = Float(min(progress.step, steps)) / Float(steps)
-            self.voice.volume = from + (target - from) * share
+            node.volume = from + (target - from) * share
             if progress.step >= steps { timer.cancel() }
         }
         timer.resume()

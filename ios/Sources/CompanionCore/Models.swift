@@ -1035,6 +1035,7 @@ public struct BotWaitingApproval: Codable, Hashable, Sendable {
 }
 
 public struct BotTask: Codable, Hashable, Sendable {
+    public var turnTiming: ServerTurnTiming? = nil
     public var threadId: String
     /// A room thread's own turn limit, minutes (#216); nil follows the
     /// server's default.
@@ -1666,6 +1667,7 @@ public struct GroupResponder: Codable, Hashable, Sendable {
 }
 
 public struct Room: Codable, Hashable, Identifiable, Sendable {
+    public var turnTiming: ServerTurnTiming? = nil
     public var id: String
     public var threadId: String
     public var name: String

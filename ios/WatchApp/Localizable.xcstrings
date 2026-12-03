@@ -193,6 +193,22 @@
         }
       }
     },
+    "Choose a bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a bot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un bot"
+          }
+        }
+      }
+    },
     "Closed": {
       "localizations": {
         "en": {

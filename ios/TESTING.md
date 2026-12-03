@@ -71,6 +71,14 @@ before suspecting the model: re-capture with
 `node scripts/capture/companion-fixtures.mjs` from the repo root and read the
 diff.
 
+### Native chat latency (#6102)
+
+Launch the app with `-measure-chat-latency` and filter the local unified log to category `chat-latency`. Capture one send at a time. Each `send` starts a sample. Times on the client are monotonic milliseconds since entry to Send. The first acknowledgement is a display refresh with the busy composer or the outgoing bubble in view. First received is the first assistant text containing a non-whitespace character. First visible is the first display refresh at which the live or settled answer view intersects the window and its clipping ancestors. This is a view-level measurement. A missing milestone means it was not observed.
+
+Use the same provider, model, bot, initial transcript and prompt on iPhone, iPad and Desktop. Restore the initial conversation before each comparison. Record separate samples for a new topic, the next turn, and a long history. Keep loaded row counts and pagination comparable. Collect both explicit `engine=cold` and `engine=warm` from the server's existing turn timing. Missing engine state stays unknown. Server queue, engine startup, first response, first word and total times keep their server origins.
+
+Repeat with streaming replies on and off, then across a resumed connection and a forced hydration. The first received source identifies live SSE, replay through the hello cursor, a fleet snapshot, or a history fetch. The native chat does not periodically poll. A buffered reply can arrive whole from live SSE. Keep these samples separate when comparing #5922 and #6033. Only the diagnostic category contains the measurement records. It emits stage names, counts, fixed labels and milliseconds.
+
 **The main thread's stack when a chat opens (#3108, #4767, #5159, #5169).** 0.8.71,
 0.8.153 and 0.8.167 crashed the instant a chat opened: "Thread stack size
 exceeded due to excessive recursion" on the main thread, whose stack is 1 MB

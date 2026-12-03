@@ -362,6 +362,7 @@ struct ChatView: View {
         // whole chain as one opaque type made the optimizer abort ("Possible
         // non-terminating type substitution") when archiving Release.
         AnyView(screen)
+        .environment(\.chatLatency, session.chatLatency)
         // "Use bot color as accent": this bot's colour while its chat is open
         .modifier(OpenBotAccent(color: current.isBot ? current.color : nil, name: current.isBot ? current.name : nil))
         // The iPad desktop shell: the exchange is a page over the chat
@@ -1195,6 +1196,11 @@ struct ChatView: View {
                 ConfidentialBannerView(edge: .bottom)
             }
             composerSlot
+                .background {
+                    if sendingMessage, let sample = session.chatLatency, sample.matches(.busy, thread: threadId) {
+                        ChatLatencyProbe(trace: sample, render: .busy, thread: threadId)
+                    }
+                }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .background { openPageLayer }
@@ -1446,6 +1452,7 @@ struct NewMessagesLine: View {
 /// its reasoning before any answer exists, or the typing dots. The only part
 /// of the chat that re-renders per streamed frame (`StreamingStore`).
 struct ChatLiveTail: View {
+    @Environment(\.chatLatency) private var latency
     @ObservedObject var store: StreamingStore
     let threadId: String
     /// On a call the words are spoken, not typed out.
@@ -1486,6 +1493,11 @@ struct ChatLiveTail: View {
         ) {
         case let .bubble(live):
             StreamingBubble(text: live, reasoning: nil, color: color)
+                .background {
+                    if let latency, latency.matches(.live, thread: threadId) {
+                        ChatLatencyProbe(trace: latency, render: .live, thread: threadId)
+                    }
+                }
                 .padding(.top, ChatView.rowGap)
                 .id(ChatView.liveBubbleId)
         case let .reasoning(thinking):

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 
 import type { AccountPick } from "../../shared/account-switch.ts";
@@ -1741,5 +1741,51 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
     // Normal failover to another engine the person has, not a quiet same-account model hop.
     expect(w.state.switches).toEqual([B]);
     expect(w.state.resent).toEqual([{ messageId: "m1", on: B }]);
+  });
+});
+
+describe("pre-work peer usage failover", () => {
+  it.each(["none", "tool", "reply", "stopped"] as const)("resends only a pristine active request (%s)", async (work) => {
+    const { host, state, clock } = world({ preferred: [{ instanceId: B.instanceId, model: B.model }] });
+    state.request = { turnId: "peer-turn", stopped: work === "stopped", origin: { kind: "outside" } };
+    const selections: ModelSelection[] = [];
+    const dispatch = { botId: "ada", peer: true as const, selection: A, engine: { instanceId: A.instanceId, driverKind: "claudeAgent" }, payer: "server", at: clock.now };
+    host.noteDispatch("chat", { ...dispatch, peerRetry: async (selection) => { selections.push(selection); return true; } });
+    const event = { eventId: "fixture", provider: "claudeAgent" as const, threadId: "chat", turnId: "peer-turn", createdAt: new Date(clock.now).toISOString() };
+    host.observePeer({ ...event, type: "turn.started" });
+    if (work === "tool") host.observePeer({ ...event, type: "item.started", itemType: "tool" });
+    if (work === "reply") host.observePeer({ ...event, type: "content.delta", streamKind: "assistant_text", delta: "Already working" });
+    expect(host.turnFailed({ threadId: "chat", turnId: "peer-turn", cause: LIMIT })).toBe(work === "none");
+    if (work === "none") await expect(host.peerResendOf("chat", "peer-turn")).resolves.toBe(true);
+    await host.idle();
+    expect(selections).toEqual(work === "none" ? [B] : []);
+    expect(state.selection).toEqual(A);
+    expect(state.lines).toEqual([]);
+    expect(state.resent).toEqual([]);
+    if (work === "none") {
+      host.noteDispatch("chat", { ...dispatch, selection: B, engine: { instanceId: B.instanceId, driverKind: "codex" } });
+      expect(host.turnFailed({ threadId: "chat", turnId: "backup-turn", cause: LIMIT })).toBe(false);
+    }
+  });
+
+  it.each(["no backup", "organization account only"] as const)("reports a failed handoff with %s", async (scenario) => {
+    const organizationOnly = scenario === "organization account only";
+    const { host, state, clock } = world({
+      allowed: organizationOnly ? [A.instanceId, "claude-2"] : [A.instanceId],
+      models: { claude: ["opus"], "claude-2": ["sonnet"] },
+      via: { claude: "subscription", "claude-2": "org-key" },
+    });
+    const peerRetry = vi.fn(async () => true);
+    host.noteDispatch("chat", {
+      botId: "ada", selection: A, engine: { instanceId: A.instanceId, driverKind: "claudeAgent" },
+      payer: "server", at: clock.now, peer: true, peerRetry,
+    });
+    if (organizationOnly) host.noteError("chat", EXTRA_USAGE, undefined, "model");
+    expect(host.turnFailed({ threadId: "chat", turnId: "peer-turn", cause: organizationOnly ? EXTRA_USAGE : LIMIT })).toBe(true);
+    await expect(host.peerResendOf("chat", "peer-turn")).resolves.toBe(false);
+    await host.idle();
+    expect(peerRetry).not.toHaveBeenCalled();
+    expect(state.selection).toEqual(A);
+    expect(state.lines).toEqual([]);
   });
 });

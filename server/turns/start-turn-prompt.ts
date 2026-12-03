@@ -11,6 +11,7 @@ import { memoryExcerptBytes } from "../workspace/workspace.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
+import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -353,7 +354,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // ("Another server"): neither has a usage limit, so its 429 is a busy
       // queue and the failover must never put the person's message off (#5933).
       ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
-      ...(state.fastDetour ? { detour: true as const } : {})
+      ...(state.fastDetour ? { detour: true as const } : {}),
+      ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
     });
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,

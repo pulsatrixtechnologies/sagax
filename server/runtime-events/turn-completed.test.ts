@@ -164,6 +164,7 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
       addTaskUsage: () => undefined,
       patchTask: () => undefined,
       bot: () => undefined,
+      botByThread: () => bot,
       appendMessage: (threadId: string, message: any) => { appended.push({ threadId, message }); return message; },
     };
     const overrides: Record<string, unknown> = {
@@ -190,6 +191,38 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
       role: "bot", kind: "activity", turnId: "turn-1", tool: expect.objectContaining({ name: "error: claude process exited before replying", ok: false }),
     }) }]);
   });
+
+  it.each(["handed on", "declined", "already worked", "already replied"] as const)(
+    "reports a peer usage refusal only if it was not handed on (%s)", async (outcome) => {
+      const incidents: unknown[] = [];
+      const pending = outcome === "handed on" || outcome === "declined";
+      const rows = [person, ...(outcome === "already worked"
+        ? [{ role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read_file", ok: true } }]
+        : outcome === "already replied"
+          ? [{ role: "bot", kind: "text", turnId: "turn-1", text: "I started the work." }]
+          : [])];
+      const appended = settle({ ok: false, stopReason: "quota" }, rows, {
+        limitFailover: {
+          dispatchOf: () => ({ peer: true }),
+          turnFailed: () => pending,
+          peerResendOf: () => pending ? Promise.resolve(outcome === "handed on") : undefined,
+        },
+        reportIncident: (incident: unknown) => incidents.push(incident),
+      });
+      await Promise.resolve();
+
+      if (outcome === "handed on") {
+        expect(incidents).toEqual([]);
+        expect(appended).toEqual([]);
+      } else {
+        expect(incidents).toEqual([expect.objectContaining({ kind: "failed", detail: "quota" })]);
+        expect(appended).toEqual([{ threadId: "t-silent", message: expect.objectContaining({
+          role: "bot", kind: "activity", turnId: "turn-1",
+          tool: expect.objectContaining({ name: expect.stringMatching(/^error:/), ok: false }),
+        }) }]);
+      }
+    },
+  );
 
   it("an ok turn that left nothing at all says its engine answered nothing", () => {
     const appended = settle({ ok: true }, [person]);

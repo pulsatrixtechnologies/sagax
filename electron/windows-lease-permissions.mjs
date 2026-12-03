@@ -29,12 +29,32 @@ $acl.SetSecurityDescriptorBinaryForm($binary, $sections::Access)
 [IO.Directory]::SetAccessControl($dir.FullName, $acl)
 `;
 
+// The desktop app registers its own language flow (recoveryLanguage in main),
+// so the message follows the app's language, not the system locale alone.
+// The standalone server reads the language the desktop hands it in the
+// environment. Only when neither says anything does the system locale decide.
+let languageProvider = () => process.env.SAGAX_DESKTOP_LANGUAGE;
+
+export function setWindowsLeaseLanguageProvider(provider) {
+  languageProvider = typeof provider === "function" ? provider : () => undefined;
+}
+
+function leaseMessageLocale() {
+  try {
+    const language = languageProvider();
+    if (typeof language === "string" && language) return language;
+  } catch {
+    // The data folder or the language file cannot be read: use the system locale.
+  }
+  return Intl.DateTimeFormat().resolvedOptions().locale;
+}
+
 /** The same diagnostic reaches the desktop startup dialog and the standalone server. */
-export function windowsLeaseReadMessage(path, dataDir, locale = Intl.DateTimeFormat().resolvedOptions().locale) {
+export function windowsLeaseReadMessage(path, dataDir, locale = leaseMessageLocale()) {
   const file = JSON.stringify(path);
   const command = `icacls ${JSON.stringify(`${dataDir}\\*`)} /reset /T /C /Q`;
   return /^fr\b/i.test(locale)
-    ? `Windows refuse l’accès au fichier de bail de Sagax ${file}. Sagax n’a pas pu rétablir les autorisations privées de votre dossier de données. Dans une invite de commandes ouverte en tant qu’administrateur, exécutez cette commande, puis rouvrez Sagax : ${command}`
+    ? `Windows refuse l’accès au fichier de bail de Sagax ${file}. Sagax n’a pas pu rétablir les autorisations privées de ton dossier de données. Dans une invite de commandes ouverte en tant qu’administrateur, lance cette commande, puis rouvre Sagax : ${command}`
     : `Windows denied access to the Sagax lease at ${file}. Sagax could not restore private access to your data folder. In a command prompt opened as administrator, run this command, then reopen Sagax: ${command}`;
 }
 

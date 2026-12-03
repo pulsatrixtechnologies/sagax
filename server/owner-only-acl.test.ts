@@ -120,7 +120,7 @@ describe("ensureOwnerOnlyAcl (#5258)", () => {
 
 describe("isOwnerOnlyProtected / writeFileAtomic (#5258)", () => {
   it.skipIf(process.platform === "win32")("reads POSIX mode bits off Windows", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-acl-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-acl-"));
     dirs.push(dir);
     const path = join(dir, "secret.json");
     writeFileSync(path, "x", { mode: 0o600 });
@@ -157,7 +157,7 @@ describe("isOwnerOnlyProtected / writeFileAtomic (#5258)", () => {
         return "Successfully processed 1 files; Failed processing 0 files\n";
       },
     });
-    const dir = mkdtempSync(join(tmpdir(), "omb-acl-dirs-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-acl-dirs-"));
     dirs.push(dir);
     const { ensureOwnerOnlyAcl: lock } = await import("./owner-only-acl.ts");
     for (const name of ["root", "events", "native"]) {
@@ -170,7 +170,7 @@ describe("isOwnerOnlyProtected / writeFileAtomic (#5258)", () => {
   });
 
   it("writeFileAtomic with mode 0o600 applies the Windows ACL after the rename", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-acl-write-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-acl-write-"));
     dirs.push(dir);
     const path = join(dir, "secret.json");
     const calls: string[][] = [];

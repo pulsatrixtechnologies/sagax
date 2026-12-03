@@ -6,14 +6,30 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
-import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
+import { setWindowsLeaseLanguageProvider, windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 test("a denied read names the entry and gives the elevated command, in French and English", () => {
   for (const [locale, expected] of [["en", "opened as administrator"], ["fr-CA", "en tant qu’administrateur"]]) {
     const message = windowsLeaseReadMessage("fixture.lease", "C:\\data", locale);
     assert.ok(message.includes("fixture.lease") && message.includes(expected));
     assert.ok(message.includes('icacls "C:\\\\data\\\\*" /reset /T /C /Q'));
-    assert.ok(!/\b(tu|ton|ta|tes)\b/i.test(message));
+    if (locale.startsWith("fr")) {
+      assert.ok(/\bton dossier\b/.test(message) && /\blance\b/.test(message) && /\brouvre\b/.test(message));
+      assert.ok(!/\b(votre|vos|exécutez|rouvrez)\b/i.test(message));
+    }
+  }
+});
+
+test("the denied-read message follows the app language, then the system locale", () => {
+  try {
+    setWindowsLeaseLanguageProvider(() => "fr");
+    assert.ok(windowsLeaseReadMessage("a.lease", "C:\\data").includes("ton dossier"));
+    setWindowsLeaseLanguageProvider(() => "en");
+    assert.ok(windowsLeaseReadMessage("a.lease", "C:\\data").includes("your data folder"));
+    setWindowsLeaseLanguageProvider(() => { throw new Error("unreadable"); });
+    assert.ok(windowsLeaseReadMessage("a.lease", "C:\\data").includes("data folder"));
+  } finally {
+    setWindowsLeaseLanguageProvider(() => process.env.SAGAX_DESKTOP_LANGUAGE);
   }
 });
 

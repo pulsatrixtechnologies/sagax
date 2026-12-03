@@ -226,6 +226,30 @@ describe("cited files in a shared conversation", () => {
     await flush();
     expect(host.querySelector("a, button")).toBeNull();
   });
+
+  // Only a refusal the server sent hides a link: the server rechecks every download.
+  it("keeps cited files linked on a server that sends no access answer", async () => {
+    delete window.ogb;
+    setLocale("en");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ files: [] })));
+    const host = await render(text, "author");
+    expect(host.querySelectorAll('button[title="Save a copy"]')).toHaveLength(3);
+  });
+
+  it("keeps the links it had when a later read of the list fails", async () => {
+    delete window.ogb;
+    setLocale("en");
+    citationAccess = { default: false, bots: ["author"] };
+    const host = await render(text, "author");
+    expect(host.querySelectorAll('button[title="Save a copy"]')).toHaveLength(3);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "unavailable" }, { status: 503 })));
+    await act(async () => publishLiveFrame({ kind: "config" } as Parameters<typeof publishLiveFrame>[0]));
+    await flush();
+    expect(host.querySelectorAll('button[title="Save a copy"]')).toHaveLength(3);
+    await act(async () => publishMissedFrames());
+    await flush();
+    expect(host.querySelectorAll('button[title="Save a copy"]')).toHaveLength(3);
+  });
 });
 
 describe("absolute local paths in inline code (#5393)", () => {

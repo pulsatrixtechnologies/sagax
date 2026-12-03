@@ -52,6 +52,20 @@ export function resetThreadFileLinks() {
   for (const threadId of listeners.keys()) emit(threadId);
 }
 
+/** Read a conversation's list again (a grant may have changed) while what is
+ * known stays shown: a failed read leaves it as it was. A read still in flight
+ * from before is dropped, since its entry is replaced. */
+function refresh(threadId: string) {
+  const entry = entries.get(threadId);
+  if (!entry) return;
+  entries.set(threadId, { ...entry, loading: false });
+  void load(threadId);
+}
+
+function refreshAll() {
+  for (const threadId of entries.keys()) refresh(threadId);
+}
+
 /** The path spelling the rules below read (shared/local-path.ts). */
 const normalize = normalizeLocalPath;
 
@@ -107,14 +121,15 @@ async function load(threadId: string) {
   if (current.loading) return;
   const pending = { ...current, loading: true, fetchedAt: Date.now() };
   set(threadId, pending);
-  let files: ThreadFile[] = [];
-  let citationAccess: Entry["citationAccess"];
+  // A failed read keeps the list and the access already known, as before.
+  let files: ThreadFile[] = current.files;
+  let citationAccess = current.citationAccess;
   try {
     const response = await api<Pick<Entry, "files" | "citationAccess">>(`/api/threads/${encodeURIComponent(threadId)}/files`);
     files = response.files ?? [];
     citationAccess = response.citationAccess;
   } catch {
-    // Offline or an older server: names stay plain code.
+    // Offline: names stay what they were.
   }
   if (entries.get(threadId) !== pending) return;
   const local = new Map(current.local);
@@ -140,16 +155,13 @@ function subscribe(threadId: string, listener: () => void) {
   stopWatching ??= listenLiveFrames({
     onFrame: (frame) => {
       if (frame.kind === "config") {
-        resetThreadFileLinks();
+        refreshAll();
       } else if (frame.kind === "message" && frame.message.role === "bot" && frame.message.from?.botId) {
         const access = entries.get(frame.threadId)?.citationAccess;
-        if (access && !access.default && !access.bots.includes(frame.message.from.botId)) {
-          entries.delete(frame.threadId);
-          emit(frame.threadId);
-        }
+        if (access && !access.default && !access.bots.includes(frame.message.from.botId)) refresh(frame.threadId);
       }
     },
-    onMissedFrames: resetThreadFileLinks,
+    onMissedFrames: refreshAll,
   });
   return () => {
     set!.delete(listener);
@@ -197,13 +209,17 @@ function useThreadFilesEntry(threadId: string | undefined) {
   return useSyncExternalStore(subscribeThread, () => threadId ? entries.get(threadId) ?? EMPTY : EMPTY, () => EMPTY);
 }
 
-/** A room citation follows the author's choice for this reader, even on desktop. */
+/** A room citation follows the author's choice for this reader, even on desktop.
+ * Only a refusal the server sent hides a link: no answer (an older server that
+ * never sends citationAccess, a list not read yet) leaves it, since the server
+ * rechecks every download. */
 export function useThreadCitationAccess(threadId: string, botId: string | undefined, messageId: string, filePath: string): boolean {
   const entry = useThreadFilesEntry(threadId);
   useEffect(() => {
     if (!entry.fetchedAt && !entry.loading) void load(threadId);
   }, [threadId, entry]);
-  return entry.citationAccess?.default === true || Boolean(botId && entry.citationAccess?.bots.includes(botId))
+  const access = entry.citationAccess;
+  return !access || access.default || Boolean(botId && access.bots.includes(botId))
     || entry.files.some((file) => file.source === "attachment" && file.messageId === messageId && file.path === filePath);
 }
 

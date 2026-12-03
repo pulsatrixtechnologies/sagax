@@ -5,18 +5,59 @@
 // whole run on one row of the conversation, hands the leader the team's
 // notes, and ends with the leader's ordinary reply. Every expert's engine
 // is launched without a write tool, under a restricted MCP configuration.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-omb.ts";
+import { waitForExit } from "./testing/cleanup.ts";
 
-async function fixture(prepareDataDir?: (dataDir: string) => void) {
-  const server = prepareDataDir
+/** The verification server started again on its own data with the
+ * fixture-hosts prelude (server/testing/fixture-hosts.mjs), which the
+ * launcher does not add: these reserved `.test` names resolve to this
+ * machine inside it, so a provider served from a port here reads as a
+ * remote one. */
+async function withFixtureHosts(server: Awaited<ReturnType<typeof launchVerificationServer>>, hosts: readonly string[]): Promise<ChildProcess> {
+  await waitForExit(server.child, { signal: "SIGTERM" });
+  const env = { ...verificationServerEnvironment(process.env, server.info.dataDir, Number(new URL(server.info.url).port)), SAGAX_TEST_FIXTURE_HOSTS: hosts.join(",") };
+  const [stripTypes, ...rest] = verificationServerArgs(env);
+  const prelude = pathToFileURL(fileURLToPath(new URL("./testing/fixture-hosts.mjs", import.meta.url))).href;
+  const log = openSync(server.info.logPath, "a", 0o600);
+  const child = spawn(process.execPath, [stripTypes!, "--import", prelude, ...rest],
+    { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
+  closeSync(log);
+  try {
+    await expect.poll(async () => {
+      try { return (await fetch(`${server.info.url}/api/health`, { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
+    }, { timeout: 30_000 }).toBe(true);
+  } catch (error) {
+    await waitForExit(child, { signal: "SIGTERM" });
+    throw error;
+  }
+  return child;
+}
+
+async function fixture(prepareDataDir?: (dataDir: string) => void, fixtureHosts: readonly string[] = []) {
+  const verification = prepareDataDir
     ? await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, { prepareDataDir })
     : await launchVerificationServer();
+  let relaunched: ChildProcess | undefined;
+  try {
+    if (fixtureHosts.length) relaunched = await withFixtureHosts(verification, fixtureHosts);
+  } catch (error) {
+    await verification.close();
+    throw error;
+  }
+  const server = {
+    info: verification.info,
+    async close() {
+      if (relaunched) await waitForExit(relaunched, { signal: "SIGTERM" });
+      await verification.close();
+    },
+  };
   const { url, dataDir } = server.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(`${url}${path}`, {
@@ -152,16 +193,21 @@ it("a seat whose provider refuses (HTTP 403) is replaced, and the person reads t
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
+  // The account is a cloud aggregator's: served from this port under a remote
+  // host name (server/testing/fixture-hosts.mjs). On a loopback address the
+  // server would read it as a model server on this network, whose models no
+  // mode picks (D-20261119-027) and whose failures are worded as that server's.
+  const host = "aggregator.fixture.test";
   const t = await fixture((dataDir) => {
     const configPath = join(dataDir, "config.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     config.openrouter = { key: "synthetic-fixture-key" };
     config.instances = {
       ...config.instances,
-      openrouter: { driver: "openai-compat", displayName: "OpenRouter", access: "api", config: { url: `http://127.0.0.1:${address.port}/v1`, key: "synthetic-fixture-key", managedModels: MODELS } },
+      openrouter: { driver: "openai-compat", displayName: "OpenRouter", access: "api", config: { url: `http://${host}:${address.port}/v1`, key: "synthetic-fixture-key", managedModels: MODELS } },
     };
     writeFileSync(configPath, JSON.stringify(config));
-  });
+  }, [host]);
   try {
     await t.api("PATCH", `/api/bots/${t.bot.id}`, { modelSelection: { instanceId: "openrouter", model: MODELS[0], auto: true, mode: "heavy" } });
     // the seats Heavy offers this person: the account's strongest model leads, its second sits beside it

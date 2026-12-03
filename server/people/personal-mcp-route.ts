@@ -18,7 +18,9 @@
 // person (`ROUTE_KEY_HEADER`), a secret each conversation of theirs is handed
 // and that travels in the mounted server's headers, never in a url. A key is
 // bound to its person: it opens the paths that person holds, whichever of
-// their conversations mounted them, and nobody else's.
+// their conversations mounted them, and nobody else's. A path answers only
+// while the server it stands for is still saved as it was: removed, turned off
+// or given another address, it answers 404 from the next call on.
 //
 // No answer of their server can stop or hold this process: every error of
 // their socket and of the parser that reads their answer ends that one call
@@ -52,6 +54,11 @@ export interface TailnetRouteWiring {
   /** How long their server may take to start its answer, and how long a plain
    * answer may stay silent (`PERSONAL_MCP_RESPONSE_MS`). Only a test replaces it. */
   responseTimeoutMs?: number;
+  /** Whether that address is still one of that person's own saved servers, on
+   * and under that name. Asked at every call: a server they removed, turned off
+   * or moved to another address stops answering at once, even for an engine
+   * kept warm with its path. */
+  saved?: (principalId: string, server: string, url: string) => boolean;
 }
 
 interface TailnetMount {
@@ -64,6 +71,10 @@ interface TailnetMount {
    * stands beside the path an engine holds for that server's name, never in
    * place of it (`tokenFor` leaves these alone). */
   advertised?: boolean;
+  /** The server they saved that this path stands for (its name and address),
+   * checked at every call (`TailnetRouteWiring.saved`). Absent for a sign-in's
+   * own fetch, which reads a server before it is saved. */
+  saved?: { server: string; url: string };
 }
 
 /** A mount nobody has called in a day: the engine that held it is long gone,
@@ -211,7 +222,7 @@ function presentsKey(req: IncomingMessage, mount: TailnetMount, now: number): bo
 
 /** The token of one person's own server, kept while nothing about it changed so
  * an engine that stays warm between turns keeps the address it already has. */
-function tokenFor(input: { principalId: string; server: string; url: string }, now: number): string {
+function tokenFor(input: { principalId: string; server: string; url: string; saved?: TailnetMount["saved"] }, now: number): string {
   for (const [token, mount] of mounts) {
     // A path issued for an address one of their answers named stands beside
     // this one: it never takes the place of the path an engine holds for a
@@ -226,7 +237,7 @@ function tokenFor(input: { principalId: string; server: string; url: string }, n
 /** A path of this route for one address, and the token that names it. Every new
  * path sweeps first, so the map stays in its bounds whoever asks for one: a
  * turn's mount, a sign-in's fetch, or an address one of their answers named. */
-function issueMount(input: { principalId: string; server: string; url: string; advertised?: boolean }, now: number): string {
+function issueMount(input: { principalId: string; server: string; url: string; advertised?: boolean; saved?: TailnetMount["saved"] }, now: number): string {
   sweep(now, input.principalId);
   const token = randomBytes(16).toString("hex");
   mounts.set(token, { ...input, lastSeen: now });
@@ -239,7 +250,7 @@ function issueMount(input: { principalId: string; server: string; url: string; a
  * most `MAX_ADVERTISED_PER_SERVER` of these, and a new one past that drops that
  * server's own oldest, so a server naming a new address in every answer can
  * neither grow the map nor push out the paths other people hold. */
-function advertisedToken(input: { principalId: string; server: string; url: string }, now: number): string {
+function advertisedToken(input: { principalId: string; server: string; url: string; saved?: TailnetMount["saved"] }, now: number): string {
   const own: Array<[string, TailnetMount]> = [];
   for (const [token, mount] of mounts) {
     if (!mount.advertised || mount.principalId !== input.principalId || mount.server !== input.server) continue;
@@ -261,7 +272,13 @@ function advertisedToken(input: { principalId: string; server: string; url: stri
  * headers that carry its person's route key for this conversation (merged into
  * the server's own headers). Null when this launch has no path to their
  * network: the address then stays out of the turn. */
-export async function mountTailnetUrl(input: { principalId: string; server: string; url: string; conversation: string }): Promise<{ url: string; headers: Record<string, string> } | null> {
+export function mountTailnetUrl(input: { principalId: string; server: string; url: string; conversation: string }): Promise<{ url: string; headers: Record<string, string> } | null> {
+  return routeFor(input, { server: input.server, url: input.url });
+}
+
+/** The path of one address, for a server they saved (`saved`, checked at every
+ * call) or for a sign-in's own fetch (none). */
+async function routeFor(input: { principalId: string; server: string; url: string; conversation: string }, saved?: TailnetMount["saved"]): Promise<{ url: string; headers: Record<string, string> } | null> {
   if (!wiring) return null;
   let target: URL;
   try {
@@ -271,7 +288,7 @@ export async function mountTailnetUrl(input: { principalId: string; server: stri
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") return null;
   const now = Date.now();
-  const token = tokenFor({ principalId: input.principalId, server: input.server, url: input.url }, now);
+  const token = tokenFor({ principalId: input.principalId, server: input.server, url: input.url, ...(saved ? { saved } : {}) }, now);
   const key = keyFor(input.principalId, input.conversation, now);
   const port = await listenOnce();
   // Only the token is on the path: the address, its port and its path stay in
@@ -292,7 +309,7 @@ export async function mountTailnetUrl(input: { principalId: string; server: stri
  * disturb the path an engine already holds for that server. */
 export function throughTailnetRoute(principalId: string): NonNullable<PersonalMcpFetchPerson["throughTheirNode"]> {
   return async (target, resource, init) => {
-    const routed = await mountTailnetUrl({ principalId, server: `sign-in ${target.host}`, url: target.href, conversation: "sign-in" });
+    const routed = await routeFor({ principalId, server: `sign-in ${target.host}`, url: target.href, conversation: "sign-in" });
     if (!routed) return null;
     const headers = new Headers(resource instanceof Request ? resource.headers : undefined);
     new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
@@ -396,7 +413,7 @@ async function advertisedPath(value: string, mount: TailnetMount, token: string,
     // the token stands for the address (scheme, machine, port); the path their
     // answer named rides after it, so a stream that names a new session in every
     // answer keeps one path per machine
-    return { path: mountPathFor(path, advertisedToken({ principalId: mount.principalId, server: mount.server, url: `${next.protocol}//${next.host}/` }, Date.now())) };
+    return { path: mountPathFor(path, advertisedToken({ principalId: mount.principalId, server: mount.server, url: `${next.protocol}//${next.host}/`, ...(mount.saved ? { saved: mount.saved } : {}) }, Date.now())) };
   }
   const refusal = await personalMcpHostRefusal(next.href, { allowPrivate: personalMcpPrivateAllowed() });
   return refusal ? { refused: `your MCP server named an address outside your network that this server may not reach: ${refusal}` } : { keep: true };
@@ -518,8 +535,21 @@ async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring, signa
   }
 }
 
-/** One call of one mount: the engine's request, spoken again where their node
- * can answer it. */
+/** Whether the server a path stands for is still theirs as they saved it. A
+ * sign-in's own path stands for none and is not asked. */
+function stillSaved(attach: TailnetRouteWiring, mount: TailnetMount): boolean {
+  return !mount.saved || !attach.saved || attach.saved(mount.principalId, mount.saved.server, mount.saved.url);
+}
+
+/** Every path that stands for that one server of that one person. */
+function forgetSaved(mount: TailnetMount): void {
+  const saved = mount.saved;
+  if (!saved) return;
+  for (const [token, held] of mounts) {
+    if (held.principalId === mount.principalId && held.saved?.server === saved.server && held.saved.url === saved.url) mounts.delete(token);
+  }
+}
+
 /** The token a request names, and what it asked past it, raw: the rest of its
  * path (trailing slash and empty segments included) and its query. */
 function splitRequest(url: string): { token: string; rest: string; search: string } | null {
@@ -530,6 +560,8 @@ function splitRequest(url: string): { token: string; rest: string; search: strin
   return { token: named[1], rest: query < 0 ? after : after.slice(0, query), search: query < 0 ? "" : after.slice(query) };
 }
 
+/** One call of one mount: the engine's request, spoken again where their node
+ * can answer it. */
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const attach = wiring;
   const asked = splitRequest(req.url ?? "/");
@@ -539,6 +571,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (!attach || !asked || !mount || !presentsKey(req, mount, now)) {
     // A path nobody issued, or one asked without its person's route key, is no
     // one's business, and says nothing back.
+    refuse(res, 404, "not found");
+    return;
+  }
+  if (!stillSaved(attach, mount)) {
+    // They removed that server, turned it off or gave it another address: its
+    // paths are forgotten, and a warm engine holding one reaches nothing.
+    forgetSaved(mount);
     refuse(res, 404, "not found");
     return;
   }

@@ -26,6 +26,21 @@ export function personalTailnetRouteReady(host: Host): boolean {
       organization: host.IDENTITY?.kind === "perspicax",
       principalId,
     }),
+    // asked at every call: a server they removed, turned off or moved answers
+    // nothing more, whatever engine still holds its path
+    saved: (principalId, server, url) => personalServerStillSaved(host, principalId, server, url),
   });
   return true;
+}
+
+/** Whether one person's own list still holds that server, on, at that address.
+ * Their list is read as their mount reads it; an unreadable list holds none. */
+export function personalServerStillSaved(host: Host, principalId: string, server: string, url: string): boolean {
+  try {
+    const servers = host.personConnections.servers(principalId);
+    const held = Object.hasOwn(servers, server) ? servers[server] : undefined;
+    return Boolean(held && held.kind === "remote" && held.enabled && held.url === url);
+  } catch {
+    return false;
+  }
 }

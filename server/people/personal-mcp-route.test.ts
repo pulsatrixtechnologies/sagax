@@ -644,6 +644,45 @@ describe("the tailnet route", () => {
     await proxy.close();
   });
 
+  // A warm engine keeps the path it was handed. What the person does with their
+  // own list reaches it at the next call: a server removed, turned off or given
+  // another address answers nothing more, and its paths are forgotten. Another
+  // person's server is never asked about.
+  it("stops answering a path once its server is removed, turned off or moved", async () => {
+    const proxy = await fakeProxy();
+    const dialed: string[] = [];
+    const saved = new Map<string, string>([["pr_ada lab", ADA], ["pr_nimbus lab", NIMBUS]]);
+    const asked: string[] = [];
+    attachTailnetRoute({
+      dial: connectTo(proxy, dialed),
+      tls: async (socket) => socket,
+      saved: (principalId, server, url) => { asked.push(`${principalId} ${server}`); return saved.get(`${principalId} ${server}`) === url; },
+    });
+    const ada = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "c1" });
+    const nimbus = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS, conversation: "c7" });
+    const post = (mounted: typeof ada) => fetch(mounted?.url as string, { method: "POST", body: "{}", headers: mounted?.headers });
+    expect((await post(ada)).status).toBe(200);
+    expect(asked).toEqual(["pr_ada lab"]);
+    // moved to another address: the old path answers 404 and dials nothing
+    saved.set("pr_ada lab", "http://workstation.example.ts.net:9002/mcp");
+    const before = dialed.length;
+    expect((await post(ada)).status).toBe(404);
+    expect(dialed.length).toBe(before);
+    // its path is forgotten, even once the address is back
+    saved.set("pr_ada lab", ADA);
+    expect((await post(ada)).status).toBe(404);
+    // removed
+    const again = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "c1" });
+    expect((await post(again)).status).toBe(200);
+    saved.delete("pr_ada lab");
+    expect((await post(again)).status).toBe(404);
+    // the other person's path still answers, asked about their own server only
+    asked.length = 0;
+    expect((await post(nimbus)).status).toBe(200);
+    expect(asked).toEqual(["pr_nimbus lab"]);
+    await proxy.close();
+  });
+
   // A key lives as long as the engine that holds it may still use it. An engine
   // kept warm holds the key of its first turn for its whole life, so every turn
   // of its conversation must be handed that same key, and the key must still

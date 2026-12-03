@@ -790,8 +790,12 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   engine in the mounted server's headers and dropped before the call goes on; a
   call without it, or with another person's, answers 404 and dials nothing. A
   key is bound to its person, not to the conversation it was handed to: it opens
-  any path that person holds, and no path of anyone else. A
-  key lives as long as the engine that holds it may still use it, not for one
+  any path that person holds, and no path of anyone else. A path answers only
+  while the server it stands for is still in its person's list as it was
+  (`TailnetRouteWiring.saved`, asked at every call): removed, turned off or given
+  another address, it answers 404 from the next call on, and its paths are
+  forgotten, whatever engine still holds them. A key lives as long as the engine
+  that holds it may still use it, not for one
   turn: every turn of a conversation is handed the same key, so an engine kept
   warm across any number of turns still reaches its server, and the key leaves
   only after a day with no turn and no call (`MOUNT_IDLE_MS`) or at the person's
@@ -805,8 +809,7 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   another origin, for every server, so its posts and their headers never leave
   the origin a server was mounted for (`server/mcp/mcp-http.ts`), and a redirect
   that leaves that origin goes without the key (`server/public-fetch.ts`). Each
-  person holds
-  at most `MAX_MOUNTS_PER_PERSON` paths, a new one past that dropping that
+  person holds at most `MAX_MOUNTS_PER_PERSON` paths, a new one past that dropping that
   person's own oldest, never a path another person holds. What follows the
   token in a request is their server's path, byte for byte (a trailing slash
   and an empty segment included). What their answer

@@ -67,6 +67,7 @@ const companion: CompanionBridge = {
   pairing: async () => companionState,
   cloudDesktop: async () => companionState,
   browserControl: async () => companionState,
+  setRoute: async () => companionState,
   revoke: async () => companionState,
 };
 (globalThis as unknown as { ogb: { companion: CompanionBridge } }).ogb = { companion };

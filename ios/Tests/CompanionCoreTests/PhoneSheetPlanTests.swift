@@ -2,7 +2,7 @@ import XCTest
 @testable import CompanionCore
 
 /// The phone's sheets as the reference draws them (#4103): the Connect apps
-/// pills and chips, a plugin sheet's sections, and the measures the sheets
+/// pills, a plugin sheet's sections, and the measures the sheets
 /// share with the bot panel (#4101).
 final class PhoneSheetPlanTests: XCTestCase {
     private func item(_ key: String, kind: ConnectAppKind = .mcp, category: ConnectAppCategory = .other,
@@ -23,20 +23,6 @@ final class PhoneSheetPlanTests: XCTestCase {
         XCTAssertEqual(ConnectAppPill.of(item("d", status: .connected, action: nil)), .status(.connected))
         XCTAssertTrue(ConnectAppPill.authorize.acts)
         XCTAssertFalse(ConnectAppPill.status(.connected).acts, "Connected is shown, not pressed")
-    }
-
-    func testTheChipsStartWithAllAndListOnlyCategoriesWithApps() {
-        let items = [item("x", category: .productivity, status: .available, action: .connect),
-                     item("y", category: .code, status: .available, action: .connect)]
-        let chips = ConnectAppsChip.chips(items: items, marketplaces: ["team"], bots: true, sources: false)
-        XCTAssertEqual(chips.first, .all)
-        XCTAssertEqual(Array(chips[1...2]), [.category(.productivity), .category(.code)])
-        XCTAssertFalse(chips.contains(.category(.design)), "no chip for an empty category")
-        XCTAssertTrue(chips.contains(.type(.source("team"))))
-        XCTAssertTrue(chips.contains(.bots))
-        XCTAssertTrue(chips.contains(.pages), "published pages keep a place in Connect apps")
-        XCTAssertFalse(chips.contains(.sources))
-        XCTAssertEqual(ConnectAppsChip.category(.code).key, "category.code", "the id does not follow the language")
     }
 
     /// The desktop's #4154 on the phone: no "No sign-in needed" account and

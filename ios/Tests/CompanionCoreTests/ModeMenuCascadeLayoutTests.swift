@@ -110,27 +110,46 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(String(catalog[shared.lowerBound...].prefix(460)).contains("\"value\": \"Sur mesure\""),
                       "the bot wizard's Custom keeps its own French word")
     }
-    /// #5609: iPhone ChatComposer puts the mode chip under the glass capsule
-    /// and opens ModelMenuSheet; Build stays out of ComposerModes.
-    func testIPhoneComposerModeChipUnderCapsuleOpensModelMenuSheet() throws {
+    /// D-20261202-012: the iPhone has no mode chip under (or in) the
+    /// capsule; the + sheet's Model row holds it, as the desktop's + menu
+    /// does at phone width (ComposerControls.tsx `ComposerModelRow`), and
+    /// opens the mode sheet. Build stays out of ComposerModes.
+    func testIPhonePlusSheetModelRowOpensTheModeSheetAndNoChipSitsUnderTheCapsule() throws {
         let composer = try source("App/Features/Chat/ChatComposer.swift")
-        let chip = try member(composer, from: "var composerModeChip: some View {")
-        XCTAssertTrue(chip.contains("showingModelMenu = true"), "chip opens the phone model menu")
-        XCTAssertTrue(chip.contains("composer-model-chip"), "stable accessibility id")
-        XCTAssertFalse(chip.contains("Build"), "Build stays off the chip")
-        let body = try member(composer, from: "var composer: some View {")
-        let glass = try XCTUnwrap(body.range(of: "themeGlass("), "glass capsule")
-        let under = try XCTUnwrap(body.range(of: "composerModeChip"), "mode chip under the capsule")
-        XCTAssertLessThan(glass.lowerBound, under.lowerBound, "chip is after the glass capsule")
+        XCTAssertFalse(composer.contains("composerModeChip"), "no chip under the capsule")
+        XCTAssertFalse(composer.contains("composer-model-chip"), "no chip under the capsule")
+        let plus = try source("App/Features/Chat/PlusActions.swift")
+        let row = try member(plus, from: "var plusModelRow: some View {")
+        XCTAssertTrue(row.contains("showingModelMenu = true"), "the row opens the phone mode sheet")
+        XCTAssertTrue(row.contains("Text(\"Model\")"), "the desktop's composer.plus.model")
+        XCTAssertTrue(row.contains("Text(\"Model: \\(label)\")"), "the desktop's composer.plus.modelAria")
+        XCTAssertTrue(row.contains("\"plus-model\""), "stable accessibility id")
+        XCTAssertTrue(row.contains("chevron.right"), "it opens a menu beside it")
+        XCTAssertFalse(row.contains("Build"), "Build stays off the row")
+        let list = try member(plus, from: "var plusActionList: some View {")
+        let rows = try XCTUnwrap(list.range(of: "plusRows(actions)"))
+        let model = try XCTUnwrap(list.range(of: "plusModelRow"))
+        XCTAssertLessThan(rows.lowerBound, model.lowerBound, "the Model row sits at the foot")
         let chat = try source("App/ChatView.swift")
-        XCTAssertTrue(chat.contains("showingModelMenu"), "dedicated sheet state")
         XCTAssertTrue(chat.contains("ModelMenuSheet(bot: bot, close: { showingModelMenu = false })"))
         let modes = try source("Sources/CompanionCore/ComposerModes.swift")
-        XCTAssertTrue(modes.contains("func chipLabel(of selection: ModelSelection)"), "shared chip label")
-        XCTAssertTrue(composer.contains("pinnedChipLabel"), "iPhone resolves the pinned catalog label")
+        XCTAssertTrue(modes.contains("func chipLabel(of selection: ModelSelection)"), "shared label rule")
+        XCTAssertTrue(composer.contains("pinnedChipLabel"), "the row resolves the pinned catalog label")
         XCTAssertFalse(modes.contains("case build"), "Build is no mode")
         let desktop = try source("App/Desktop/DesktopComposer.swift")
-        XCTAssertTrue(desktop.contains("pinnedChipLabel"), "iPad uses the same label rule")
+        XCTAssertTrue(desktop.contains("pinnedChipLabel"), "the iPad chip keeps the same label rule")
         XCTAssertTrue(previewAsksToOpenChat(["-open-first"]))
+    }
+
+    /// M-20261130-015: the Effort row's value and the hand-back rule live
+    /// once in ComposerModes.Reasoning, read by both menus.
+    func testBothMenusReadTheOneEffortRule() throws {
+        for path in ["App/Features/Chat/ModelMenuSheet.swift", "App/Desktop/DesktopModelMenu.swift"] {
+            let menu = try source(path)
+            XCTAssertTrue(menu.contains("levelRow.trailing(automatic:"), path)
+            XCTAssertTrue(menu.contains("levelRow.picking("), path)
+            XCTAssertFalse(menu.contains("func effortTrailing"), path)
+            XCTAssertTrue(menu.contains("EffortImposedReason(active: levelRow.disabled)"), "\(path): a forced mode says why")
+        }
     }
 }

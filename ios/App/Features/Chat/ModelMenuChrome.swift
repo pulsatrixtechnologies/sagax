@@ -152,6 +152,22 @@ struct ModelMenuReasoning: View {
     }
 }
 
+/// Fast, Expert and Heavy set the effort themselves: the disabled Effort row
+/// says so (ModeMenu.tsx `model.mode.effort.imposed`), as a pointer's
+/// tooltip on iPad and to VoiceOver everywhere. One modifier type whatever
+/// the state (no branch around `content`, #5159): an empty reason shows
+/// nothing.
+struct EffortImposedReason: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        let reason = active ? Text("model.mode.effort.imposed") : Text(verbatim: "")
+        return content
+            .help(reason)
+            .accessibilityHint(reason)
+    }
+}
+
 /// Effort as a system nested menu (#5338, #5610): the mode menu stays on screen.
 struct ComposerCascadeReasoning<LabelContent: View>: View {
     let reasoning: ComposerModes.Reasoning
@@ -211,7 +227,7 @@ struct ComposerCascadeAllModels<LabelContent: View>: View {
             if let onManage {
                 Divider()
                 Button(action: onManage) {
-                    Label(String(localized: "Manage models"), systemImage: "gearshape")
+                    Label("model.manage", systemImage: "gearshape")
                 }
                 .accessibilityIdentifier("model-menu-providers")
             }

@@ -74,7 +74,8 @@ struct ModelMenuSheet: View {
     /// Edit N bots: the pick is handed back instead of saved (the menu
     /// stays the bot editor's own, so one bot keeps saving at once).
     var choose: ((ModelSelection) -> Void)? = nil
-    @State private var showingProviders = false
+    /// Custom > Manage models: the Models page, as the iPad opens it.
+    @State private var showingModels = false
     @Environment(\.dismiss) private var dismiss
 
     private enum Page: Hashable { case root, all }
@@ -181,9 +182,14 @@ struct ModelMenuSheet: View {
             }
             _ = await favorites.load(session)
             loaded = true
+            #if DEBUG
+            // `-parityModelsPage YES`: Custom > Manage models open, for the captures
+            if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityModelsPage") { showingModels = true }
+            #endif
         }
-        .sheet(isPresented: $showingProviders) {
-            ModelProvidersSheet(personal: session.surfaceGate.allows(.myEngines), close: { showingProviders = false })
+        .sheet(isPresented: $showingModels) {
+            PhoneModelsPage(close: { showingModels = false })
+                .environmentObject(session)
         }
         .accessibilityIdentifier("model-menu")
     }
@@ -212,7 +218,7 @@ struct ModelMenuSheet: View {
                     favoriteKeys: favorites.keys,
                     onPick: pick,
                     onStar: { favorites.toggle($0.key, session: session) },
-                    onManage: { showingProviders = true }
+                    onManage: { showingModels = true }
                 ) {
                     HStack(spacing: 8) {
                         DesktopIconView(icon: .slidersHorizontal, size: 16).foregroundStyle(Theme.textSecondary)
@@ -245,7 +251,7 @@ struct ModelMenuSheet: View {
                         Text("Effort")
                             .foregroundStyle(levelRow.disabled ? Theme.textTertiary : Theme.textPrimary)
                         Spacer()
-                        if let trailing = effortTrailing(mode) {
+                        if let trailing = levelRow.trailing(automatic: mode == .auto) {
                             Text(verbatim: trailing)
                                 .foregroundStyle(levelRow.disabled ? Theme.textTertiary : Theme.textSecondary)
                         }
@@ -258,20 +264,19 @@ struct ModelMenuSheet: View {
                     .contentShape(Rectangle())
                 }
                 .disabled(levelRow.disabled)
+                .modifier(EffortImposedReason(active: levelRow.disabled))
+            } footer: {
+                // ModeMenu.tsx: a forced mode says why its Effort is not open
+                // (the desktop's tooltip; a phone has no hover)
+                if levelRow.disabled {
+                    Text("model.mode.effort.imposed")
+                }
             }
         }
     }
 
-    /// D-20261126-017: under Auto with no level chosen, Effort shows no value.
-    private func effortTrailing(_ mode: ComposerMode?) -> String? {
-        if mode == .auto, levelRow.value == nil { return nil }
-        let text = levelRow.label(levelRow.value, automatic: mode == .auto)
-        return text.isEmpty ? nil : text
-    }
-
     private var pinnedLabel: String? {
-        guard pinned else { return nil }
-        return sections.flatMap(\.rows).first { $0.kind == .model && $0.current }?.label ?? selection.model
+        ComposerModes.customLabel(of: selection, rows: sections.flatMap(\.rows), instances: instances)
     }
 
     private func modeRow(_ mode: ComposerMode, on: Bool) -> some View {
@@ -601,14 +606,8 @@ struct ModelMenuSheet: View {
     }
 
     private func setEffort(_ level: String?) {
-        // Under Auto, clicking the checked level again hands it back (D-20261126-017).
-        let chosen: String?
-        if ComposerModes.mode(of: selection) == .auto, level != nil, level == levelRow.value {
-            chosen = nil
-        } else {
-            chosen = level
-        }
-        let next = levelRow.choosing(chosen, in: selection)
+        // D-20261126-017, one rule in ComposerModes.Reasoning (M-20261130-015)
+        let next = levelRow.picking(level, in: selection)
         apply(next, updateBotDefault: true, keepOpen: true)
     }
 
@@ -623,5 +622,50 @@ struct ModelMenuSheet: View {
             saving = false
             if !keepOpen { finish() }
         }
+    }
+}
+
+/// Custom > Manage models on iPhone: the Models page the iPad opens
+/// (Settings > Models, `DesktopBotModelsPage`: defaults for new bots, the
+/// bot models table, the decision model), drawn in the app's own theme
+/// (`DesktopTheme.of`), as the bot profile does.
+struct PhoneModelsPage: View {
+    @Environment(\.themePalette) var themePalette
+    @EnvironmentObject private var session: Session
+    @StateObject private var settings = DesktopSettingsModel()
+    @StateObject private var shell = DesktopShellModel()
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    // the settings page's intro (settings.intro.engines)
+                    DesktopText(Text("Which model each bot uses."), size: 13, line: 18, color: \.inkSecondary)
+                        .accessibilityIdentifier("models-page.intro")
+                    DesktopBotModelsPage()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(Text("Models"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: close) { Text("Done") }.accessibilityIdentifier("models-page.done")
+                }
+            }
+        }
+        .environmentObject(settings)
+        .environmentObject(shell)
+        .environment(\.desktopTheme, DesktopTheme.of(themePalette))
+        .environment(\.desktopSettingsQuery, "")
+        .task {
+            settings.attach(session)
+            await settings.load()
+        }
+        .accessibilityIdentifier("models-page")
     }
 }

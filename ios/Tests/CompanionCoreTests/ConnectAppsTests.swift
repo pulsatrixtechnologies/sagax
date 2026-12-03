@@ -12,6 +12,33 @@ final class ConnectAppsTests: XCTestCase {
         }
     }
 
+    /// The sort inside the search (ConnectAppsView.tsx `sortRows`): stable,
+    /// by name, or what is on first; Discover offers no "On first".
+    func testTheSortKeepsTheListOrderOrSortsByNameOrPutsWhatIsOnFirst() {
+        let rows = [("Notes", false), ("asana", true), ("Docs", false), ("Box", true)]
+        let names = { (rows: [(String, Bool)]) in rows.map(\.0) }
+        XCTAssertEqual(names(ConnectAppsSort.standard.sorted(rows, name: \.0, on: \.1)), ["Notes", "asana", "Docs", "Box"])
+        XCTAssertEqual(names(ConnectAppsSort.name.sorted(rows, name: \.0, on: \.1)), ["asana", "Box", "Docs", "Notes"])
+        XCTAssertEqual(names(ConnectAppsSort.on.sorted(rows, name: \.0, on: \.1)), ["asana", "Box", "Notes", "Docs"])
+        XCTAssertEqual(ConnectAppsSort.options(discover: true), [.standard, .name])
+        XCTAssertEqual(ConnectAppsSort.options(discover: false), [.standard, .name, .on])
+    }
+
+    /// #3047 (plugins-model.ts): a row Recommended for you shows is not
+    /// repeated in its category; the category's total still counts it.
+    func testARecommendedRowIsNotRepeatedFurtherDown() {
+        func app(_ id: String, _ category: ConnectAppCategory, recommended: Bool) -> ConnectAppItem {
+            ConnectAppItem(key: "featured:\(id)", kind: .featured, id: id, name: id, description: "", category: category,
+                           installed: false, status: .available, action: .connect, source: "catalog", recommended: recommended)
+        }
+        let items = [app("asana", .other, recommended: true), app("tracker", .other, recommended: false), app("solo", .design, recommended: true)]
+        let sections = ConnectApps.sections(items, query: "")
+        XCTAssertEqual(sections.map(\.id), [.recommended, .category(.other)], "a category left with nothing new is not drawn")
+        XCTAssertEqual(sections[0].items.map(\.id), ["asana", "solo"])
+        XCTAssertEqual(sections[1].items.map(\.id), ["tracker"])
+        XCTAssertEqual(sections[1].total, 2, "View all still opens the whole category")
+    }
+
     private var sources: ConnectAppSources {
         ConnectAppSources(
             servers: [ConnectAppServer(name: "docs", url: "https://mcp.example.com/mcp", auth: "required"),
@@ -54,9 +81,11 @@ final class ConnectAppsTests: XCTestCase {
 
     func testSectionsPerCategoryAndOneListForASearch() throws {
         let items = ConnectApps.items(sources)
+        // the code app is Recommended for you: its category does not repeat it (#3047)
         XCTAssertEqual(ConnectApps.sections(items, query: "").map(\.id), [
-            .recommended, .category(.code), .mcp, .skills,
+            .recommended, .mcp, .skills,
         ])
+        XCTAssertEqual(ConnectApps.sections(items, query: "", filter: .category(.code)).first?.items.count, 1, "View all still lists it")
         let search = ConnectApps.sections(items, query: "notes")
         XCTAssertEqual(search.count, 1)
         XCTAssertEqual(search[0].items.map(\.key).sorted(), ["mcp:notes", "skill:release-notes"])

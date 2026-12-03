@@ -169,7 +169,6 @@ extension ChatView {
 
     /// One glass capsule, as in the reference app (2026-11-01): the + at its leading
     /// end, the field, then dictation and the white voice / send capsule.
-    /// #5609: the mode chip sits under the capsule (iPhone), not inside it.
     var composer: some View {
         VStack(spacing: 6) {
             composerAccessories
@@ -272,9 +271,6 @@ extension ChatView {
             // corners as the draft grows, the way Messages does.
             .themeGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
             .chatGlassRim(RoundedRectangle(cornerRadius: 22, style: .continuous))
-
-            // #5609: mode chip under the glass capsule (left); opens ModelMenuSheet.
-            composerModeChip
         }
         // One margin on both sides, inside the safe area (the container
         // already keeps a landscape bar clear of the sensor housing, so
@@ -294,7 +290,8 @@ extension ChatView {
         .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
     }
 
-    /// Selection key for the under-pill mode chip (#5609).
+    /// What the + sheet's Model row reads, refreshed when the selection
+    /// changes (D-20261202-012: the phone has no chip, the row holds it).
     var composerModelTaskKey: String {
         guard case let .bot(bot) = current else { return "" }
         let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
@@ -302,39 +299,10 @@ extension ChatView {
         return [live.id, selection.instanceId, selection.model, selection.mode ?? "", selection.effort ?? "", selection.auto == true ? "1" : "0"].joined(separator: "|")
     }
 
-    /// #5609: compact mode chip under the iPhone pill (web/iPad after #5580).
-    @ViewBuilder
-    var composerModeChip: some View {
-        if let label = composerModelLabel {
-            HStack(spacing: 0) {
-                Button {
-                    dictation.stop()
-                    composerFocused = false
-                    showingModelMenu = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(verbatim: label)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Theme.textTertiary)
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(preparingAttachments || sendingMessage)
-                .accessibilityLabel(Text("Model: \(label)"))
-                .accessibilityIdentifier("composer-model-chip")
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    /// Same label rule as DesktopComposer (`ComposerModes.chipLabel`).
+    /// The + sheet's Model row says what the desktop's chip says
+    /// (`foldedModelRowLabel`, #5422): the mode and its effort, or the model
+    /// picked by hand; the iPad chip reads the same rule
+    /// (`ComposerModes.chipLabel`). nil: the person cannot change the model.
     func loadComposerModelLabel() async {
         guard case let .bot(bot) = current else { composerModelLabel = nil; return }
         let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot

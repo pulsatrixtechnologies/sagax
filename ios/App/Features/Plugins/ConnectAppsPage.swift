@@ -56,6 +56,8 @@ final class ConnectAppsModel: ObservableObject {
     /// workspace's (its Organization scope, or a bot's Access).
     @Published var personalScope = false
     @Published var kind: ConnectAppsKind = .connectors
+    /// The sort inside the search (ConnectAppsView.tsx `SortControl`).
+    @Published var sort: ConnectAppsSort = .standard
 
     var kindItems: [ConnectAppItem] { scopedItems.filter { kind.contains($0.kind) } }
 
@@ -68,6 +70,11 @@ final class ConnectAppsModel: ObservableObject {
     /// Discover: what can still be added (installed rows live in Installed).
     var sections: [ConnectApps.Section] {
         ConnectApps.sections(ConnectApps.discover(kindItems), query: query, filter: filter, type: type, extraSources: marketplaces.map(\.name))
+            .map { section in
+                var sorted = section
+                sorted.items = sort.sorted(section.items, name: \.name, on: \.installed)
+                return sorted
+            }
     }
 
     var summary: (count: Int, icons: [ConnectAppItem]) { ConnectApps.connected(scopedItems, extra: claudeConnectors) }
@@ -77,7 +84,14 @@ final class ConnectAppsModel: ObservableObject {
     /// Manage > Installed: one entry per thing (CompanionCore InstalledEntries).
     var entries: [InstalledEntry] {
         let installed = ConnectApps.installedEntries(scopedItems, catalog: Set(featured.map(\.url)))
-        return installed.filter { kind.contains($0.primary.kind) && ConnectApps.matches($0.primary, filter: filter) }
+        let shown = installed.filter { kind.contains($0.primary.kind) && ConnectApps.matches($0.primary, filter: filter) }
+        return sort.sorted(shown, name: \.name, on: { $0.status != .off })
+    }
+
+    /// Yours' private skills of the kind and category shown, in the sort.
+    var privateSkills: [ConnectAppItem] {
+        let shown = ConnectApps.privateSkills(kindItems).filter { ConnectApps.matches($0, filter: filter) }
+        return sort.sorted(shown, name: \.name, on: { $0.status != .off })
     }
 
     func load(_ session: Session) async {
@@ -276,6 +290,8 @@ struct ConnectAppsPage: View {
     var embedded = false
     /// The desktop window's Me scope: the person's own capabilities only.
     var personalScope = false
+    /// The iPad window's scope (Me, Organization), drawn under the title row.
+    var scopeControl: AnyView? = nil
     @Environment(\.desktopTheme) private var desktopTheme
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
@@ -297,7 +313,7 @@ struct ConnectAppsPage: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ConnectAppsMain(model: model, bots: bots, botsShown: botsShown, initialTab: initialTab, openBot: openBot, close: close, push: open)
+            ConnectAppsMain(model: model, bots: bots, botsShown: botsShown, initialTab: initialTab, scopeControl: scopeControl, openBot: openBot, close: close, push: open)
                 // the desktop window's body: the plugins frame is inset, not the stack's black
                 .background { if embedded { desktopTheme.inset.ignoresSafeArea() } }
                 .navigationTitle(String(localized: "Connect apps"))
@@ -663,17 +679,23 @@ struct ConnectAppsMain: View {
     /// The round X of the phone's bar.
     let close: () -> Void
     let push: (ConnectAppsRoute) -> Void
+    /// The iPad window's scope, under the title row.
+    var scopeControl: AnyView?
     /// The search's groups showing every hit.
     @State private var expandedResults: Set<ConnectAppsSearchGroup> = []
     @State private var tab: ConnectAppsTab
+    /// + Add > New skill (InstalledView.tsx `onNewSkill`): the person's own
+    /// skill, in their library (`POST /api/me/skills-library`).
+    @State private var creatingSkill = false
     @Environment(\.capabilitiesDesktop) private var desktop
     @Environment(\.desktopTheme) private var theme
 
-    init(model: ConnectAppsModel, bots: BrowseBotsModel, botsShown: Bool, initialTab: ConnectAppsTab? = nil, openBot: @escaping (Bot) -> Void,
-         close: @escaping () -> Void, push: @escaping (ConnectAppsRoute) -> Void) {
+    init(model: ConnectAppsModel, bots: BrowseBotsModel, botsShown: Bool, initialTab: ConnectAppsTab? = nil, scopeControl: AnyView? = nil,
+         openBot: @escaping (Bot) -> Void, close: @escaping () -> Void, push: @escaping (ConnectAppsRoute) -> Void) {
         _model = ObservedObject(wrappedValue: model)
         _bots = ObservedObject(wrappedValue: bots)
         self.botsShown = botsShown
+        self.scopeControl = scopeControl
         self.openBot = openBot
         self.close = close
         self.push = push
@@ -704,6 +726,10 @@ struct ConnectAppsMain: View {
             } else { phone }
         }
             .onValueChange(of: model.query) { _ in expandedResults = [] }
+            .sheet(isPresented: $creatingSkill) {
+                NewPersonalSkillSheet { await model.load(session) }
+                    .environmentObject(session)
+            }
             #if DEBUG
             .onAppear {
                 // `-parityConnectAppsQuery research`: the search, for the captures
@@ -714,6 +740,24 @@ struct ConnectAppsMain: View {
 
     private var list: some View {
         CapabilitiesList(desktop: desktop) {
+            if desktop, model.personalScope, model.marketplaces.isEmpty, current == .discover || current == .installed {
+                // PluginsPanelView.tsx `data-plugins-scope-empty`
+                // (`mt-2 rounded-lg bg-inset px-3 py-2 text-[12px]`), over the list
+                Section {
+                    Text("No marketplace yet. Add one in Connect Apps > Sources.")
+                        .font(theme.font(12))
+                        .foregroundStyle(theme.inkSecondary)
+                        .frame(minHeight: 18)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.top, 8)
+                        .accessibilityIdentifier("connect-apps-no-marketplace")
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
             if searching {
                 // the tab's own filters stay above the results and narrow
                 // its groups (Discover's are the phone's chips)
@@ -912,49 +956,21 @@ struct ConnectAppsMain: View {
         .background(Theme.bg.ignoresSafeArea())
     }
 
+    /// ConnectAppsView.tsx (#4453, #5988): the title row ("N connected",
+    /// "..."), the iPad's scope, then for Yours and Discover the search row
+    /// (the sort inside it, Bot templates, + Add), the category pills, and
+    /// the kinds beside Yours or Discover.
     private var catalogHeader: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if !desktop {
-                    GlassCircleButton(systemImage: "xmark", size: .large, accessibilityLabel: "Close", action: close)
-                        .accessibilityIdentifier("connect-apps-done")
-                }
-                Text("Connect apps").font(.headline).lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                Button { model.query = ""; tab = .installed } label: {
-                    HStack(spacing: 4) {
-                        if desktop {
-                            HStack(spacing: -5) {
-                                ForEach(model.summary.icons) { item in ConnectAppIcon(item: item, size: 20) }
-                            }
-                        }
-                        Text(String(localized: "\(model.summary.count) connected"))
-                        Image(systemName: "chevron.right")
-                    }.font(.footnote)
-                }.buttonStyle(.plain).accessibilityIdentifier("connect-apps-manage")
-                Menu {
-                    ForEach(shownTabs.filter { $0 != .discover && $0 != .installed }, id: \.self) { target in
-                        Button(target.title) { model.query = ""; tab = target }
-                            .accessibilityIdentifier("connect-apps-view.\(target)")
-                    }
-                    Button("Refresh") { Task { await model.load(session) } }
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 36, height: 36)
-                }.accessibilityLabel(Text("More options")).accessibilityIdentifier("connect-apps-more")
-            }
-            SettingsSearchField(prompt: "Search across apps and skills", text: $model.query, identifier: "connect-apps-search",
-                                height: CGFloat(PhoneSheetMetrics.searchHeight), textSize: CGFloat(PhoneSheetMetrics.searchTextSize))
+            titleRow
+            if desktop, let scopeControl { scopeControl }
             if current == .discover || current == .installed {
+                searchRow
                 categoryRow
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(ConnectAppsKind.allCases, id: \.self) { kind in
-                            let title: LocalizedStringKey = switch kind {
-                            case .connectors: "Connectors"
-                            case .plugins: "Plugins"
-                            case .skills: "Skills"
-                            }
-                            catalogChoice(title, selected: kind == model.kind, id: "connect-apps-kind.\(kind)") {
+                            catalogChoice(Self.kindTitle(kind), selected: kind == model.kind, id: "connect-apps-kind.\(kind)") {
                                 model.kind = kind
                                 model.type = .any
                                 model.filter = .all
@@ -962,15 +978,190 @@ struct ConnectAppsMain: View {
                         }
                         Divider().frame(height: 18)
                         catalogChoice("connectApps.view.yours", selected: current == .installed, id: "connect-apps-view.yours") { tab = .installed }
-                        catalogChoice("Discover", selected: current == .discover, id: "connect-apps-view.discover") { tab = .discover }
+                        catalogChoice("connectApps.manage.tab.discover", selected: current == .discover, id: "connect-apps-view.discover") { tab = .discover }
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("connectApps.kind.aria"))
             } else {
-                Button { tab = .discover } label: { Label("Discover", systemImage: "chevron.left") }
+                searchField
+                Button { tab = .discover } label: { Label("connectApps.manage.tab.discover", systemImage: "chevron.left") }
             }
         }
         .padding(.horizontal, desktop ? 32 : CGFloat(PhoneSheetMetrics.appsMargin))
         .padding(.vertical, 8)
+        // the window's pt-[22px] over its title row
+        .padding(.top, desktop ? 14 : 0)
+    }
+
+    /// The desktop's kind names (`connectApps.kind.*`).
+    static func kindTitle(_ kind: ConnectAppsKind) -> LocalizedStringKey {
+        switch kind {
+        case .connectors: "connectApps.kind.connectors"
+        case .plugins: "connectApps.kind.plugins"
+        case .skills: "connectApps.kind.skills"
+        }
+    }
+
+    private var titleRow: some View {
+        HStack(spacing: 8) {
+            if !desktop {
+                GlassCircleButton(systemImage: "xmark", size: .large, accessibilityLabel: "Close", action: close)
+                    .accessibilityIdentifier("connect-apps-done")
+            }
+            Text("Connect apps").font(.headline).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            Button { model.query = ""; tab = .installed } label: {
+                HStack(spacing: 4) {
+                    if desktop {
+                        HStack(spacing: -5) {
+                            ForEach(model.summary.icons) { item in ConnectAppIcon(item: item, size: 20) }
+                        }
+                    }
+                    Text(String(localized: "\(model.summary.count) connected"))
+                    Image(systemName: "chevron.right")
+                }.font(.footnote)
+            }.buttonStyle(.plain).accessibilityIdentifier("connect-apps-manage")
+            // MoreViewsMenu: Refresh, then Published pages and Sources
+            // (Bot templates has its pill by the search, not a row here)
+            Menu {
+                Button { Task { await model.load(session) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .accessibilityIdentifier("connect-apps-refresh")
+                if shownTabs.contains(.pages) {
+                    Button { model.query = ""; tab = .pages } label: { Label("Published pages", systemImage: "doc.text") }
+                        .accessibilityIdentifier("connect-apps-view.pages")
+                }
+                if shownTabs.contains(.sources) {
+                    Button { model.query = ""; tab = .sources } label: { Label("Sources", systemImage: "books.vertical") }
+                        .accessibilityIdentifier("connect-apps-view.sources")
+                }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 36, height: 36)
+            }.accessibilityLabel(Text("More options")).accessibilityIdentifier("connect-apps-more")
+        }
+        // the window's close button sits at the top right (`pr-9`)
+        .padding(.trailing, desktop ? 20 : 0)
+    }
+
+    /// The one search with the sort inside it, then Bot templates and
+    /// + Add; they go under the search when the row is too narrow.
+    private var searchRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                searchField.frame(minWidth: 192, maxWidth: .infinity)
+                searchRowActions
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                searchField
+                HStack(spacing: 8) { searchRowActions }
+            }
+        }
+    }
+
+    private var searchField: some View {
+        SettingsSearchField(prompt: "Search across apps and skills", text: $model.query, identifier: "connect-apps-search",
+                            height: CGFloat(PhoneSheetMetrics.searchHeight), textSize: CGFloat(PhoneSheetMetrics.searchTextSize),
+                            trailing: current == .discover || current == .installed ? AnyView(sortMenu) : nil)
+    }
+
+    /// `SortControl`: the list's own order, by name, or (Yours) what is on first.
+    private var sortMenu: some View {
+        Menu {
+            ForEach(ConnectAppsSort.options(discover: current == .discover), id: \.self) { option in
+                Button { model.sort = option } label: {
+                    if model.sort == option {
+                        Label(Self.sortTitle(option), systemImage: "checkmark")
+                    } else {
+                        Text(Self.sortTitle(option))
+                    }
+                }
+                .accessibilityIdentifier("connect-apps-sort.\(option.rawValue)")
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 14))
+                .foregroundStyle(model.sort == .standard ? Theme.placeholder : Theme.textPrimary)
+                .frame(width: 28, height: 28)
+                .overlay(alignment: .topTrailing) {
+                    if model.sort != .standard { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
+                }
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text("connectApps.sort.button"))
+        .accessibilityIdentifier("connect-apps-sort")
+    }
+
+    static func sortTitle(_ sort: ConnectAppsSort) -> LocalizedStringKey {
+        switch sort {
+        case .standard: "connectApps.sort.default"
+        case .name: "connectApps.sort.name"
+        case .on: "connectApps.sort.on"
+        }
+    }
+
+    @ViewBuilder
+    private var searchRowActions: some View {
+        if botsShown {
+            Button { model.query = ""; tab = .bots } label: {
+                Text("Bot templates")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(desktop ? theme.ink : Theme.textPrimary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(desktop ? theme.control : Theme.cardRaised, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityIdentifier("connect-apps-bot-templates")
+        }
+        let actions = addActions
+        if !actions.isEmpty {
+            Menu {
+                ForEach(actions, id: \.id) { action in
+                    Button(action: action.run) { Label(action.title, systemImage: action.icon) }
+                        .accessibilityIdentifier("connect-apps-add.\(action.id)")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
+                    Text("connectApps.add").font(.footnote.weight(.medium))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).opacity(0.7)
+                }
+                .foregroundStyle(desktop ? theme.accentInk : Theme.primaryInk)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(desktop ? theme.accent : Theme.primaryFill, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .fixedSize()
+            .accessibilityLabel(Text("connectApps.add"))
+            .accessibilityIdentifier("connect-apps-add")
+        }
+    }
+
+    private struct AddAction {
+        let id: String
+        let title: LocalizedStringKey
+        let icon: String
+        let run: () -> Void
+    }
+
+    /// The one "+ Add", by kind (PluginsPanelView.tsx `addByKind`): every
+    /// way this app has to add something of the kind shown.
+    private var addActions: [AddAction] {
+        switch model.kind {
+        case .skills:
+            return [AddAction(id: "skill", title: "New skill", icon: "book") { creatingSkill = true }]
+        case .connectors:
+            return [AddAction(id: "catalog", title: "connectApps.add.fromCatalog", icon: "safari") { model.query = ""; tab = .discover }]
+        case .plugins:
+            return [AddAction(id: "marketplace-plugin", title: "connectApps.add.fromMarketplace", icon: "safari") { model.query = ""; tab = .discover }]
+                + (shownTabs.contains(.sources)
+                    ? [AddAction(id: "marketplace", title: "connectApps.add.marketplace", icon: "storefront") { model.query = ""; tab = .sources }]
+                    : [])
+        }
     }
 
     private func catalogChoice(_ title: LocalizedStringKey, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
@@ -1154,10 +1345,6 @@ struct ConnectAppsManage: View {
     @State private var removing: InstalledEntry?
     @State private var service = ConnectAccountsService.all
     @State private var slackAvailable = false
-    /// Installed's New skill (InstalledView.tsx `onNewSkill`): the person's
-    /// own skill, in their library (`POST /api/me/skills-library`).
-    @State private var creatingSkill = false
-
     var body: some View {
         Group {
             switch tab {
@@ -1193,26 +1380,8 @@ struct ConnectAppsManage: View {
     @ViewBuilder
     private var desktopInstalled: some View {
         let entries = model.entries
-        let skills = ConnectApps.privateSkills(model.kindItems).filter { ConnectApps.matches($0, filter: model.filter) }
+        let skills = model.privateSkills
         Section {
-            if model.kind == .skills {
-                Button { creatingSkill = true } label: {
-                    HStack(spacing: 6) {
-                        DesktopIconView(icon: .plus, size: 14)
-                        Text("New skill").font(theme.font(12.5, .medium))
-                    }
-                    .foregroundStyle(theme.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(theme.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("connect-apps-new-skill")
-                .sheet(isPresented: $creatingSkill) {
-                    NewPersonalSkillSheet { await model.load(session) }
-                        .environmentObject(session)
-                }
-            }
             if entries.isEmpty && skills.isEmpty && !model.loading {
                 HStack(spacing: 12) {
                     Text("Nothing installed yet. Find apps, plugins and skills in Discover.")
@@ -1251,7 +1420,7 @@ struct ConnectAppsManage: View {
     @ViewBuilder
     private var installed: some View {
         let entries = model.entries
-        let skills = ConnectApps.privateSkills(model.kindItems).filter { ConnectApps.matches($0, filter: model.filter) }
+        let skills = model.privateSkills
         if entries.isEmpty && skills.isEmpty && !model.loading {
             Section {
                 Button(String(localized: "Nothing installed yet. Find apps, plugins and skills in Discover.")) { tab = .discover }
@@ -1270,7 +1439,7 @@ struct ConnectAppsManage: View {
     @ViewBuilder
     private var installedRows: some View {
         let entries = model.entries
-        let skills = ConnectApps.privateSkills(model.kindItems).filter { ConnectApps.matches($0, filter: model.filter) }
+        let skills = model.privateSkills
         if !entries.isEmpty {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 8) {

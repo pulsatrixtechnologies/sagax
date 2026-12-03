@@ -121,7 +121,16 @@ struct VaultSettingsView: View {
         .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
             VaultLoginEditor(target: target)
         }
-        .task { await load() }
+        .task {
+            await load()
+            #if DEBUG
+            // `-paritySettingsRoute vault -parityVaultNewLogin YES`: New login open, for the captures
+            if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultNewLogin") { loginEditor = .new }
+            // `-parityVaultEditLogin YES`: the first saved login open in the same form
+            if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultEditLogin"),
+               let login = items.first(where: { $0.kind == "login" }) { loginEditor = .edit(login) }
+            #endif
+        }
     }
 
     // MARK: Filter pills (#5988: main + More)

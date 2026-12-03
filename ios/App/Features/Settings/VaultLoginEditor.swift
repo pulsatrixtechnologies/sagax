@@ -34,24 +34,26 @@ struct VaultLoginEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 Text(target.item.map { String(format: String(localized: "vault.edit.title"), $0.name) } ?? String(localized: "vault.new.login"))
-                    .font(.headline).accessibilityAddTraits(.isHeader)
+                    .font(.headline).foregroundStyle(Theme.textPrimary).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                    Image(systemName: "xmark").foregroundStyle(Theme.textPrimary).frame(width: 44, height: 44)
                 }.accessibilityLabel(Text("Close"))
             }.padding(.horizontal, 20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     field("vault.field.website") {
                         ForEach(draft.sites.indices, id: \.self) { index in
+                            // the same stroked field as the others (VaultItemForm.tsx)
                             HStack {
                                 if index == 0 { Image(systemName: "key").foregroundStyle(.secondary) }
                                 TextField("vault.field.websitePlaceholder", text: $draft.sites[index])
                                     .keyboardType(.URL)
-                                    .accessibilityLabel(Text("vault.field.website"))
+                                    .accessibilityLabel(index == 0
+                                        ? Text("vault.field.website")
+                                        : Text(verbatim: String(format: String(localized: "vault.field.websiteMore"), String(index + 1))))
                             }
-                            .padding(10)
-                            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10))
+                            .modifier(VaultLoginInput())
                         }
                         Button { draft.sites.append("") } label: {
                             Label("vault.field.addWebsite", systemImage: "plus")
@@ -103,7 +105,6 @@ struct VaultLoginEditor: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .foregroundStyle(Theme.textPrimary)
         .background(Theme.bg)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
@@ -112,7 +113,7 @@ struct VaultLoginEditor: View {
     private func field<Content: View>(_ label: LocalizedStringKey, optional: Bool = false, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text(label)
+                Text(label).foregroundStyle(Theme.textPrimary)
                 if optional { Text("vault.field.optional").foregroundStyle(.secondary) }
             }.font(.subheadline)
             content()
@@ -140,6 +141,7 @@ private struct VaultLoginInput: ViewModifier {
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
+            .foregroundStyle(Theme.textPrimary)
             .padding(9)
             .background(Theme.inset, in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).stroke(Theme.hairline) }

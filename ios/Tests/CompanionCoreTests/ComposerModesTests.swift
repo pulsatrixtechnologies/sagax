@@ -54,6 +54,20 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertNil(ComposerModes.pinnedChipLabel(of: blank, modelLabel: "Default model"))
     }
 
+    /// The Custom row names the model picked by hand as the chip does, on
+    /// the iPhone sheet and the iPad menu alike (M-20261130-015).
+    func testTheCustomRowNamesTheModelLikeTheChip() {
+        let instance = engine("cloud", family: "claudeAgent", email: nil, models: [("sonnet", "Sonnet Five")])
+        let pinned = ModelSelection(instanceId: "cloud", model: "sonnet")
+        XCTAssertEqual(ComposerModes.customLabel(of: pinned, rows: [], instances: [instance]), "Sonnet Five", "the catalog's name, not the id")
+        let row = ModelMenuRow(key: "cloud.sonnet", kind: .model, instanceId: "cloud", modelId: "sonnet", label: "Sonnet (menu)", current: true)
+        XCTAssertEqual(ComposerModes.customLabel(of: pinned, rows: [row], instances: [instance]), "Sonnet (menu)", "the menu's current row first")
+        XCTAssertEqual(ComposerModes.customLabel(of: pinned, rows: [], instances: []), "sonnet", "the id until the catalog answers")
+        let engineDefault = ModelSelection(instanceId: "cloud", model: "")
+        XCTAssertEqual(ComposerModes.customLabel(of: engineDefault, rows: [], instances: [instance]), "Sonnet Five", "a blank model is the engine's default")
+        XCTAssertNil(ComposerModes.customLabel(of: ModelSelection(instanceId: "cloud", model: "sonnet", auto: true), rows: [], instances: [instance]))
+    }
+
     func testAModeKeepsTheBotsEngineAndAutoKeepsItsOptimize() {
         let pinned = ModelSelection(instanceId: "claude", model: "opus", effort: "high", variant: "thinking")
         let expert = ComposerModes.selection(pinned, for: .expert)
@@ -121,6 +135,38 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(build, automatic)
         selection.effort = "low"
         XCTAssertEqual(ComposerModes.reasoning(selection: selection, instances: [instance], preview: preview).value, "low")
+    }
+
+    /// D-20261126-017, one rule for the iPhone sheet and the iPad menu
+    /// (M-20261130-015): under Auto the Effort row shows no value until a
+    /// level is picked; any pick holds, the checked one picked again hands
+    /// the choice back to Auto.
+    func testTheEffortRowsValueAndPickFollowTheOneRuleOnEveryMenu() {
+        var instance = engine("coder", family: "coding", email: nil, models: [("code", "Code")])
+        instance.capabilities = InstanceCapabilities(effortLevels: ["low", "high"])
+        instance.models.options[0].defaultEffort = "high"
+        let pick = ComposerModes.Preview.Pick(instanceId: "coder", model: "code")
+        let preview = ComposerModes.Preview(modes: [:], pick: pick)
+        let auto = ModelSelection(instanceId: "coder", model: "code", auto: true)
+        let untouched = ComposerModes.reasoning(selection: auto, instances: [instance], preview: preview)
+        XCTAssertNil(untouched.trailing(automatic: true), "Auto, nothing picked: no value")
+        // the recommended level, picked under Auto, is sent and holds
+        XCTAssertEqual(untouched.picking("high", in: auto).effort, "high")
+        XCTAssertEqual(untouched.picking("low", in: auto).effort, "low")
+
+        var chosen = auto
+        chosen.effort = "low"
+        let held = ComposerModes.reasoning(selection: chosen, instances: [instance], preview: preview)
+        XCTAssertEqual(held.trailing(automatic: true), "Low")
+        // the checked level again: back to Auto
+        XCTAssertNil(held.picking("low", in: chosen).effort)
+        XCTAssertEqual(held.picking("high", in: chosen).effort, "high")
+
+        // a model picked by hand: its default shows, picking it again keeps it
+        let pinned = ModelSelection(instanceId: "coder", model: "code")
+        let manual = ComposerModes.reasoning(selection: pinned, instances: [instance], preview: nil)
+        XCTAssertEqual(manual.trailing(automatic: false), "High")
+        XCTAssertEqual(manual.picking("high", in: pinned).effort, "high")
     }
 
     func testLocalServersAndFollowRespectModelAvailability() {

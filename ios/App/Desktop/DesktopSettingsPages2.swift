@@ -341,9 +341,9 @@ struct DesktopVaultSettings: View {
                         DesktopSettingsTextRow(Text("Your vault is empty. Add a login here, or save one when a bot asks."))
                     }
                     ForEach(items) { item in
-                        Button {
-                            if item.kind == "login" { loginEditor = .edit(item) } else { managing = true }
-                        } label: {
+                        // CredentialsSettings.tsx: a row opens the item's page, where
+                        // its secret shows, it is removed, or (a login) edited
+                        Button { managing = true } label: {
                             DesktopDescribedRow(Text(verbatim: item.name), description: item.domains.isEmpty ? nil : Text(verbatim: item.domains.joined(separator: ", "))) {
                                 DesktopSettingsIconView(icon: .chevronRight, size: 14).foregroundStyle(theme.inkSecondary)
                             }
@@ -353,11 +353,17 @@ struct DesktopVaultSettings: View {
                     }
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
-                        Button("Import") { managing = true }.buttonStyle(DesktopPillButtonStyle())
-                        Button("Export") { managing = true }.buttonStyle(DesktopPillButtonStyle()).disabled(list.items.isEmpty)
+                        // CredentialsSettings.tsx "New item": the kinds this app
+                        // adds, then Import and Export after a separator
                         Menu {
-                            Button("vault.new.login") { loginEditor = .new }
-                            Button("Add an item") { managing = true }
+                            Button { loginEditor = .new } label: { Label("vault.kind.login", systemImage: "key") }
+                                .accessibilityIdentifier("desktop-settings.vault.new.login")
+                            Button { managing = true } label: { Label("vault.kind.card", systemImage: "creditcard") }
+                                .accessibilityIdentifier("desktop-settings.vault.new.card")
+                            Divider()
+                            Button { managing = true } label: { Label("vault.menu.import", systemImage: "square.and.arrow.down") }
+                            Button { managing = true } label: { Label("vault.menu.export", systemImage: "square.and.arrow.up") }
+                                .disabled(list.items.isEmpty)
                         } label: { Text("vault.new") }
                         .buttonStyle(DesktopPillButtonStyle(primary: true))
                             .accessibilityIdentifier("desktop-settings.vault.add")
@@ -399,6 +405,12 @@ struct DesktopVaultSettings: View {
                 .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
                     VaultLoginEditor(target: target)
                 }
+                #if DEBUG
+                // `-parityVaultNewLogin YES`: New item > Login open, for the captures
+                .task {
+                    if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultNewLogin") { loginEditor = .new }
+                }
+                #endif
                 .sheet(isPresented: $managing, onDismiss: { Task { await load() } }) {
                     NavigationStack { VaultSettingsView() }
                         .environmentObject(session)

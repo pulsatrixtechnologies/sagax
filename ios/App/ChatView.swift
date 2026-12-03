@@ -149,8 +149,10 @@ struct ChatView: View {
     @State var sendBlockTick = 0
     /// "Connect <engine>" on a phone: the settings sheet.
     @State var showingEngineSettings = false
-    /// The composer, Switch engine and the preview open the same mode menu.
+    /// The + sheet's Model row, Switch engine and the preview open the same
+    /// mode menu (D-20261202-012: as the desktop at phone width).
     @State var showingModelMenu = false
+    /// What the Model row says at its end (`loadComposerModelLabel`).
     @State var composerModelLabel: String?
     /// A Fix on the composer's advisory line (#2013) that did not hold.
     @State var sendBlockFixError: String?
@@ -690,8 +692,9 @@ struct ChatView: View {
             newDividerBefore = openedChat.unread ? NewMessagesDivider.anchor(rows) : nil
             if openedChat.unread { await session.markRead(openedChat) }
 #if DEBUG
-            // `-open-plus`: the + sheet up, for the screenshot harness
-            if ProcessInfo.processInfo.arguments.contains("-open-plus") { showingPlus = true }
+            // `-open-plus`: the + sheet up, for the screenshot harness (the
+            // iPad's chat draws the desktop composer's own + menu)
+            if ProcessInfo.processInfo.arguments.contains("-open-plus"), desktopChat == nil { showingPlus = true }
             // `-model-menu-open`: the mode sheet (Custom, Effort), iPhone only.
             // The iPad shell draws DesktopModelMenu. A sheet in the same turn
             // as the chat push is dropped, so wait until that push has settled.

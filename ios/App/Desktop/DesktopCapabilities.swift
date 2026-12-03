@@ -41,29 +41,27 @@ struct DesktopCapabilitiesModal: View {
         // (ConnectAppsPage sets capabilitiesDesktop inset on its body).
         DesktopModalFrame(width: 900, background: \.app, close: close) {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if scope == .bot {
+                // ConnectAppsView.tsx: the title row comes first; the scope
+                // sits under it and its note is for screen readers only
+                // (#2104: no subtitle under the title)
+                if scope == .bot {
+                    VStack(alignment: .leading, spacing: 8) {
                         DesktopText(Text("Connect apps"), size: 17, weight: .semibold, line: 24, tracking: -0.136)
+                            .accessibilityAddTraits(.isHeader)
+                        scopeControl
                     }
-                    scopeToggle
-                        .padding(.top, 8)
-                    DesktopText(scope == .bot ? Text("Plugins installed here go to \(bot?.name ?? "") only, with their agents, commands and skills. Hooks and the plugin's own MCP servers are left out.")
-                                              : scope == .organization ? Text("Plugins for members of the organization.")
-                                              : Text("These plugins serve all of your bots. You manage them here."),
-                                size: 12, line: 18, color: \.inkSecondary)
-                        .frame(minHeight: 36, alignment: .topLeading)
-                        .padding(.top, 8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 32)
-                .padding(.trailing, 48)
-                .padding(.top, 24)
-                .overlay(alignment: .topTrailing) {
-                    DesktopCloseButton(label: "Close", identifier: "desktop-plugins.close", action: close)
-                        .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 32)
+                    .padding(.trailing, 48)
+                    .padding(.top, 22)
+                    .padding(.bottom, 12)
                 }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .overlay(alignment: .topTrailing) {
+                DesktopCloseButton(label: "Close", identifier: "desktop-plugins.close", action: close)
+                    .padding(10)
             }
         }
         .onAppear { if model.selected != nil, scope == .me, Self.parityOpensOnBot { scope = .bot } }
@@ -73,6 +71,25 @@ struct DesktopCapabilitiesModal: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("desktop-capabilities")
+    }
+
+    /// What the scope does here: the desktop keeps it for screen readers
+    /// (`connectApps.scope.*Note`) and the scope's tooltip.
+    private var scopeNote: Text {
+        switch scope {
+        case .bot: Text("Plugins installed here go to \(bot?.name ?? "") only, with their agents, commands and skills. Hooks and the plugin's own MCP servers are left out.")
+        case .organization: Text("Plugins for members of the organization.")
+        case .me: Text("These plugins serve all of your bots. You manage them here.")
+        }
+    }
+
+    /// The scope toggle, its note read by VoiceOver and shown on hover.
+    private var scopeControl: some View {
+        scopeToggle
+            .help(scopeNote)
+            .accessibilityElement(children: .contain)
+            .accessibilityHint(scopeNote)
+            .accessibilityIdentifier("desktop-capabilities.scope")
     }
 
     /// `ScopeToggle`: SEGMENT_GROUP (rounded-full, a border, p-0.5), 28 pt options.
@@ -109,7 +126,7 @@ struct DesktopCapabilitiesModal: View {
             }
         case .me, .organization:
             // Organization lists the workspace's own (every app and server)
-            ConnectAppsPage(initialTab: Self.parityTab, embedded: true, personalScope: scope == .me)
+            ConnectAppsPage(initialTab: Self.parityTab, embedded: true, personalScope: scope == .me, scopeControl: AnyView(scopeControl))
                 .environmentObject(session)
         }
     }
@@ -135,9 +152,11 @@ struct DesktopCapabilitiesModal: View {
     #if DEBUG
     /// Capabilities and plugins-mcp open Installed, as the desktop references.
     static var parityTab: ConnectAppsTab? {
+        // `-parityConnectAppsTab discover`: that view instead (ConnectAppsTab.launch)
+        if UserDefaults.standard.string(forKey: "parityConnectAppsTab") != nil { return nil }
         switch ParityLaunch.current?.iPadScreen {
-        case .capabilities?, .pluginsMcp?: .installed
-        default: nil
+        case .capabilities?, .pluginsMcp?: return .installed
+        default: return nil
         }
     }
     #else

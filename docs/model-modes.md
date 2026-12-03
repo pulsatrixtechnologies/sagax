@@ -280,7 +280,13 @@ On iPhone and iPad, `ModelMenuSheet.swift` and `DesktopModelMenu.swift` use
 the same `ComposerModes` selection, reasoning and navigation rules: modes,
 then Custom (favorites, providers, Manage models) and Effort as nested menus
 (#5610 / #5580). The server preview is scoped to the open thread. Custom
-preserves the bot model and favorites above the runnable providers.
+preserves the bot model and favorites above the runnable providers; its
+Manage models opens the Models page (`DesktopBotModelsPage`) on both. The
+Effort row's value and its hand-back rule are `ComposerModes.Reasoning`'s
+`trailing` and `picking`, read by both menus; a forced mode's disabled
+Effort says why (`model.mode.effort.imposed`). The iPhone draws no chip: as
+the desktop at phone width, its + sheet ends with a Model row that names the
+mode or the model and opens the sheet (`PlusActions.swift`, D-20261202-012).
 `ComposerModesTests` covers a selection still on Build reading as Auto, mode
 availability and the cascade (#5245, #5398).
 The Heavy row (`HeavyTeamRowView.swift`, the state

@@ -50,6 +50,20 @@ public enum ComposerModes {
         return label.flatMap { $0.isEmpty ? nil : $0 } ?? id
     }
 
+    /// The Custom row's value on the iPhone sheet and the iPad menu: the
+    /// model picked by hand by its name (the menu's current row, else the
+    /// engine's catalog), its id until the catalog answers; nil under a mode.
+    public static func customLabel(of selection: ModelSelection, rows: [ModelMenuRow], instances: [Instance]) -> String? {
+        guard selection.auto != true else { return nil }
+        let instance = instances.first { $0.instanceId == selection.instanceId }
+        let typed = selection.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = typed.isEmpty ? (instance?.models.default ?? "") : selection.model
+        let label = rows.first { $0.kind == .model && $0.current }?.label
+            ?? instance?.models.options.first { $0.id == id }?.label
+        let named = label?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return named.flatMap { $0.isEmpty ? nil : $0 } ?? id
+    }
+
     /// The selection a mode writes: the bot's engine and fallback model stay,
     /// the Auto flag goes on, the mode is stored for Fast, Expert and Heavy;
     /// a variant goes; plain Auto keeps (or starts) its Optimize choice.
@@ -244,6 +258,23 @@ extension ComposerModes {
                 next.effort = nil
             } else { next.effort = level }
             return next
+        }
+
+        /// What the Effort row shows at its end, on the iPhone sheet and the
+        /// iPad menu alike (D-20261126-017): under Auto, nothing until the
+        /// person picks a level; otherwise the level's name.
+        public func trailing(automatic: Bool) -> String? {
+            if automatic, value == nil { return nil }
+            let text = label(value, automatic: automatic)
+            return text.isEmpty ? nil : text
+        }
+
+        /// The selection a picked level writes (D-20261126-017): under Auto,
+        /// picking the checked level again hands the choice back to Auto;
+        /// any other pick holds, the recommended level included.
+        public func picking(_ level: String?, in selection: ModelSelection) -> ModelSelection {
+            let handBack = ComposerModes.mode(of: selection) == .auto && level != nil && level == value
+            return choosing(handBack ? nil : level, in: selection)
         }
     }
 

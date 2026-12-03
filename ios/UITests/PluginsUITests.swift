@@ -108,13 +108,19 @@ final class PluginsUITests: XCTestCase {
 
     /// The main view: one row per app with Add or Connect, a section per
     /// category, and "N connected" to what is connected (#203, #218).
+    /// ConnectAppsView.tsx (#5988): Bot templates is a pill by the search,
+    /// not a row of the title bar's "..." (Refresh, Published pages, Sources).
     @MainActor
-    func testDiscoverOpensBotsFromMoreOptions() {
+    func testBotTemplatesIsAPillBesideTheSearch() {
         let app = launch(discover: true)
-        XCTAssertFalse(app.element("connect-apps-bot-templates").exists)
+        let templates = app.element("connect-apps-bot-templates")
+        XCTAssertTrue(templates.waitForExistence(timeout: 10), app.debugDescription)
         ParityShots.save("Connect apps Discover", app)
         app.element("connect-apps-more").tap()
-        app.buttons["Bots"].tap()
+        XCTAssertTrue(app.element("connect-apps-refresh").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Bots"].exists, "Bot templates is not in the more menu")
+        app.element("connect-apps-refresh").tap()
+        templates.tap()
         XCTAssertTrue(app.element("browse-bots.category.all").waitForExistence(timeout: 10))
         ParityShots.save("Connect apps Bots", app)
     }

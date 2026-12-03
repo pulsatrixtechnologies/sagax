@@ -610,6 +610,8 @@ struct SettingsSearchField: View {
     var identifier: String
     var height: CGFloat = 44
     var textSize: CGFloat = CGFloat(PhoneSheetMetrics.rowSize)
+    /// A control inside the field at its end (Connect apps' sort).
+    var trailing: AnyView? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -633,6 +635,7 @@ struct SettingsSearchField: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear")
             }
+            if let trailing { trailing }
         }
         .padding(.horizontal, 16)
         .frame(height: height)

@@ -122,7 +122,13 @@ struct DesktopComposerPill: View {
                 .onValueChange(of: proxy.size.width) { pillWidth = $0 }
         })
         .task(id: bot?.currentTaskModelSelection) { await loadModelLabel() }
-        .task { teachTask = await session.teachTaskOffered() }
+        .task {
+            teachTask = await session.teachTaskOffered()
+            #if DEBUG
+            // `-open-plus`: the + menu open, for the captures (the phone's argument)
+            if ProcessInfo.processInfo.arguments.contains("-open-plus"), bot != nil { menu = .plus }
+            #endif
+        }
         .onValueChange(of: hasText) { _ in menu = nil }
     }
 

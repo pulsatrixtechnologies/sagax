@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlOmb, verificationServerEnvironment 
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { mintInternalCapability } from "./testing/internal-capability.ts";
 import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 
 const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
@@ -66,18 +67,14 @@ async function withRecoveryFixture(
     evidence.push({ command: args, result });
     return result;
   };
-  const agentClient = async (botId: string, threadId: string) => {
-    const minted = await fetch(url + "/api/testing/internal-capability", {
-      method: "POST", headers: { "content-type": "application/json", "x-sagax-test-capability": fixtureCapabilityKey },
-      body: JSON.stringify({ botId, threadId, kind: "agents", depth: 0 }),
-    });
-    expect(minted.status).toBe(201);
-    const { token } = await minted.json();
-    return async (path: string, body: unknown) => {
+  // A bot's turn calling the internal API (agent-api/await_turn, threads).
+  const agentClient = async (botId: string, threadId: string): Promise<(path: string, body: unknown) => Promise<any>> => {
+    const token = await mintInternalCapability(url, fixtureCapabilityKey, { botId, threadId, kind: "agents", depth: 0 });
+    return async (path, body) => {
       const response = await fetch(url + "/api/internal/" + path, {
         method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
       });
-      const result = await response.json();
+      const result: any = await response.json();
       expect(response.ok, JSON.stringify(result)).toBe(true);
       return result;
     };
@@ -381,7 +378,8 @@ it("stops after one failed backup instead of looping between engines", async () 
     expect(calls().filter((call) => call.method === "initialize.error")).toHaveLength(1);
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
     expect(messages.filter((message: any) => message.role === "user" && message.text === "ONLY_ONE_BACKUP_4T")).toHaveLength(1);
-    // #2013 keeps the sign-in action in the composer; #5757 preserves the terminal cause for MCP.
+    // #2013: the message box says the refused sign-in with its Connect action
+    // and the chat stays quiet; #6089: await_turn still says why (M-20261129-059).
     expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
@@ -447,7 +445,8 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
     expect((await control("wait", "--bot", bot.id, "--timeout", "30")).status).toBe("failed");
     const { messages } = await control("messages", "--bot", bot.id, "--limit", "30");
     expect(messages.filter((message: any) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(0);
-    // #2013 keeps the sign-in action in the composer; #5757 preserves the terminal cause for MCP.
+    // #2013: the message box says the refused sign-in with its Connect action
+    // and the chat stays quiet; #6089: await_turn still says why (M-20261129-059).
     expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {

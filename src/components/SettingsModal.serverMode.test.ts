@@ -156,15 +156,14 @@ describe("Settings in server mode", () => {
   });
 
   // 2026-10-14: Pair devices is hidden (devices sign in with the
-  // organization): an old link to it opens General, in French as well.
-  it("opens General for an old Pair devices link, with no pairing card", () => {
+  // organization). #6086: an old link to it opens the Devices page on
+  // Computer, in French as well.
+  it("opens Devices on Computer for an old Pair devices link", () => {
     fixture.section = "companion";
     fixture.serverMode = { active: true, name: "Example", origin: "https://bot.example.test" };
     const html = render();
-    expect(html).toContain('<option value="general" selected="">General</option>');
+    expect(html).toContain('<option value="computer" selected="">Computer</option>');
     expect(html).not.toContain('<option value="companion"');
-    expect(html).not.toContain("SERVER_PAIRING_CARD_MARKER");
-    expect(html).not.toContain("LOCAL_COMPANION_MARKER");
   });
 
   it("reads in French", () => {
@@ -172,7 +171,7 @@ describe("Settings in server mode", () => {
     fixture.section = "companion";
     fixture.serverMode = { active: true, name: "Example", origin: "https://bot.example.test" };
     const html = render();
-    expect(html).toContain('<option value="general" selected="">Général</option>');
-    expect(html).not.toContain("Jumeler des appareils");
+    expect(html).toContain('<option value="computer" selected="">Ordinateur</option>');
+    expect(html).not.toContain('<option value="companion"');
   });
 });

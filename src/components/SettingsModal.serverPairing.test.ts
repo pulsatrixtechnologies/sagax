@@ -7,8 +7,9 @@ import { SettingsModal } from "./SettingsModal";
 // 2026-10-14 (owner): Settings > Pair devices is hidden. Every device signs in
 // with the organization (OAuth through Sagax Business), so the app offers no
 // pairing code and no phone flow any more. The server's pairing routes stay
-// (the iOS app or an older build may still use them); an old link or
-// "Connect your phone" request opens General.
+// (the iOS app or an older build may still use them). #6086: an old link or
+// "Connect your phone" request opens the Devices page, one page further on
+// Computer, which holds the pairing and remote access.
 const fixture = vi.hoisted(() => ({ section: "companion" as AppSettingsSection, config: undefined as { cloudHome?: boolean; signIn?: object } | undefined, phonePairing: 0 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
@@ -40,15 +41,14 @@ describe("Settings > Pair devices is hidden", () => {
   it.each([
     ["a browser", {}],
     ["the desktop app on its own server", { ogb: { companion: {} } }],
-  ])("is not in the menu and an old link opens General, in %s", (_where, win) => {
+  ])("is not in the menu and an old link opens Devices on Computer, in %s", (_where, win) => {
     vi.stubGlobal("window", win);
     fixture.phonePairing = 2;
     const html = render();
     expect(html).not.toContain('<option value="companion"');
     expect(html).not.toContain(">Pair devices<");
-    expect(html).toContain('<option value="general" selected="">General</option>');
-    expect(html).not.toContain("SERVER_PAIRING_CARD_MARKER");
-    expect(html).not.toContain("COMPANION_SECTION");
+    expect(html).toContain('<option value="computer" selected="">Computer</option>');
+    expect(html).not.toContain('<option value="general" selected');
   });
 
   it("lands a remote client on General (its Appearance card) instead", () => {

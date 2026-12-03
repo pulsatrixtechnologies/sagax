@@ -386,6 +386,19 @@ describe("a personal server on the person's own computer mounts only on their co
     expect(said).toEqual([["t1", "a", "b1", [3000, 4100, 80]], ["t1", "a", "b1", []], ["t1", "a", "b1", []]]);
   });
 
+  // A turn that returns before reading their servers (an engine that takes no
+  // custom servers, a list it cannot read) says the empty list all the same.
+  it("says an empty list of ports when the mount returns early", async () => {
+    const said: number[][] = [];
+    const egressProxy = { ownComputerPorts: (_thread: string, _person: string, _bot: string, ports: number[]) => { said.push([...ports]); } };
+    const base = host(people, onTheirComputer);
+    const unreadable = { ...base, egressProxy, personConnections: { servers: () => { throw new Error("unreadable"); } } };
+    const turn = { botId: "b1", threadId: "t1", generation: "g1", principal: "a", onComputer: true, ownComputerMcp: true };
+    await createMountPersonalMcp(() => ({ ...base, egressProxy }))({}, { ...turn, customMcp: false });
+    await createMountPersonalMcp(() => unreadable)({}, { ...turn, customMcp: true });
+    expect(said).toEqual([[], []]);
+  });
+
   it("names each state of their computer the address check answers", async () => {
     for (const reason of ["computer_off", "computer_network_off", "computer_outdated"]) {
       const { custom, leftOut } = await mount(people, "a", async () => ({ route: "computer", refused: true, reason }), true);

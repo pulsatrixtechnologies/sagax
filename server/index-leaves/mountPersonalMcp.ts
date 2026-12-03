@@ -27,10 +27,17 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // to carry it (turnNetworkProxy gives none without one).
   const onComputer = input.onComputer === true && Boolean(host.egressProxy);
 
-  if (host.IDENTITY.kind !== "perspicax" || !input.customMcp || !input.principal) return { githubWithheld, starting, leftOut };
+  if (host.IDENTITY.kind !== "perspicax" || !input.principal) return { githubWithheld, starting, leftOut };
   const principalId = input.principal.trim().toLowerCase();
+  // A turn that mounts none of their servers says so too: no port of their
+  // computer stays open from a turn before it.
+  const none = () => {
+    host.egressProxy?.ownComputerPorts?.(input.threadId, principalId, input.botId, []);
+    return { githubWithheld, starting, leftOut };
+  };
+  if (!input.customMcp) return none();
   let servers: Record<string, PersonalMcpServer>;
-  try { servers = host.personConnections.servers(principalId); } catch { return { githubWithheld, starting, leftOut }; }
+  try { servers = host.personConnections.servers(principalId); } catch { return none(); }
   const github = host.personGithub(principalId);
   // lot 4: a name the organization declares for this person is theirs
   // (organization > Me); mountPluginMcp mounts it next.
@@ -42,8 +49,8 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined } }> = [];
   // The ports of their own computer this turn mounts a server on: the only
   // ports of that computer's loopback the egress proxy will ask their desktop
-  // for, and only for this person, this thread and this bot
-  // (server/desktop/desktop-egress.ts `ownComputerPorts`).
+  // for, and only for this person in this thread (kept per bot, checked per
+  // thread and person: server/desktop/desktop-egress.ts `ownComputerPorts`).
   const computerPorts: number[] = [];
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a

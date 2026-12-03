@@ -23,6 +23,8 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
 
+import { MANAGED_COMPANION_ORIGIN_PORT } from "./companion-origin-gateway.mjs";
+
 export const TUNNEL = { OPEN: 1, OPENED: 2, FAILED: 3, DATA: 4, END: 5 };
 const MAX_STREAMS = 256;
 const PAUSE_ABOVE = 4 * 1024 * 1024;
@@ -85,12 +87,18 @@ export const OWN_MCP_HEADER = "x-sagax-tunnel-opens";
  *   opens it: this computer is as local as it gets.
  * - The address is this computer's loopback, written as `127.0.0.1`, and a
  *   port: nothing the server could write there names another machine.
- * - Never a port of this app itself (`appPorts`: its own local server), which
- *   trusts loopback as the person at the keyboard. */
+ * - Never a port of this app itself (`appPorts`: its own local server; and
+ *   `APP_FIXED_PORTS`, the ones it always listens on beside it), which trusts
+ *   loopback as the person at the keyboard. */
+/** The loopback ports this app listens on at a fixed number, beside its own
+ * server: the origin gateway of a managed companion
+ * (companion-origin-gateway.mjs). */
+const APP_FIXED_PORTS = [MANAGED_COMPANION_ORIGIN_PORT];
+
 export function ownMcpVerdict(host, port, network, appPorts = []) {
   if (network === "off") return { ok: false, code: "disabled", message: "Network routing through this computer is off" };
   if (host !== "127.0.0.1" || !Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, code: "bad", message: "Invalid destination" };
-  if (appPorts.includes(port)) return { ok: false, code: "blocked", message: "This port belongs to Sagax itself on this computer and is not reachable through it" };
+  if (appPorts.includes(port) || APP_FIXED_PORTS.includes(port)) return { ok: false, code: "blocked", message: "This port belongs to Sagax itself on this computer and is not reachable through it" };
   return { ok: true, address: "127.0.0.1" };
 }
 

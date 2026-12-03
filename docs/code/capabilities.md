@@ -905,6 +905,16 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   network leaves from that computer: its Workspace fixed there and this server's
   egress proxy attached (an Auto turn gets none, since it may leave that
   computer mid-turn); any other turn leaves it out as `computer_only`. It is
+  mounted only for an engine that gets that proxy (`ownComputerMcp` in its
+  capabilities): Claude Code and Codex carry it in their own environment, and
+  an ACP engine, Pi and Muse Code give it to the facade they start for that
+  one server (`facadeNetworkEnv`, `server/drivers/network-proxy.ts`), never to
+  the engine itself or to any other server of the turn. The chat engines (an
+  OpenAI-format provider, a local model) do not get it: their tools ride a
+  shared warm session mounted before a turn has its proxy. For them the turn
+  leaves the server out as `computer_engine`, no port of that computer is
+  opened for it, and the bot's capabilities row reads it as not served by this
+  engine with that reason. It is
   handed to the engine as `person-local.sagax.invalid.`, which that person's
   desktop tunnel answers by opening `127.0.0.1:<port>` on their machine
   (`server/desktop/desktop-egress.ts`): `127.0.0.1` and `localhost` sit in the
@@ -912,15 +922,26 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   never resolves anywhere, so the call stays on their computer or fails; the
   audit line carries the name, never an address. That name is not a way into
   their loopback. The mount tells the egress proxy which ports of their computer
-  this turn mounted (`ownComputerPorts`, per thread, person and bot, an empty
-  list included), and the proxy asks their desktop only for one of those, with
-  that person's own credential: another port, another thread, another person's
-  key or a turn that mounted none is refused before any desktop is asked. The
+  this turn mounted (`ownComputerPorts`, an empty list included, also when the
+  mount returns early), and the proxy asks their desktop only for one of those,
+  with that person's own credential: another port, another thread, another
+  person's key or a turn that mounted none is refused before any desktop is
+  asked. The list is kept per bot, but the proxy's credential is the thread's
+  and the person's, so the check is per thread and person: another bot of the
+  same conversation, working for the same person, reaches a port one of them
+  mounted. A person's servers are theirs whatever the bot, so nothing of
+  anyone else's is reached that way. The
   request then carries a mark (`own: "personal-mcp"`), and the desktop side
   (`electron/desktop-tunnel.mjs`, `ownMcpVerdict`) opens its own loopback for
   that marked request only, straight and never through the system proxy, on
   `127.0.0.1` then `::1`, and never on a port of the Sagax app itself
-  (`appPorts`); every other request for loopback is refused there as before.
+  (`appPorts`, its own server, and the ports it always listens on beside it,
+  such as a managed companion's origin gateway); every other request for
+  loopback is refused there as before. Before this, the desktop refused
+  loopback whatever the server asked; now it opens any other port of its own
+  loopback for a marked request. A Sagax server already runs commands on that
+  computer for a turn that works there (the desktop bridge), so it gains
+  nothing it did not have.
   The tunnel is one person's (their session and their desktop's secret), so
   the mark never reaches another person's computer. The network option is not
   walked around: "Route traffic through this computer" off refuses this
@@ -933,7 +954,14 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   stream read by `sse-endpoint-rewriter.ts`): an engine dials loopback on its
   own machine, and would otherwise follow it to the Sagax host. An engine that
   tunnels plain http through `CONNECT` reaches the same port under the same
-  rule, with the Host it wrote. https cannot work under that
+  rule, with the Host it wrote. Their answer travels through the same bounded
+  pipe as the tailnet route's (`pipePersonalMcpResponse`): one that has not
+  started within `PERSONAL_MCP_RESPONSE_MS` ends with a 504, a cut answer cuts
+  the caller, a plain one is bounded in size and in silence, and no error of
+  their server or of the caller can reach the process. A facade that sends
+  plain http through the proxy follows a redirect that stays on the origin of
+  its request (`plainHttpProxyFetch`), so the usual 307 from `/mcp` to `/mcp/`
+  answers. https cannot work under that
   name, so it is refused at add (`https_on_computer`), and an OAuth sign-in is
   probed from this host, so a server there uses a token or no sign-in
   (`oauth_on_computer`). The add and edit forms word a refusal from its `code` with

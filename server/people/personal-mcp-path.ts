@@ -127,8 +127,9 @@ export function personalMcpDialUrl(url: string): string {
 }
 
 /** Whether a proxy destination is that name: the egress proxy opens it on the
- * person's computer, whatever their network option says, because it is their
- * machine and not their network. */
+ * person's own computer, for a port their turn mounted, and their network
+ * option governs it like every connection through that computer (off: nothing
+ * is asked of their desktop). */
 export function isPersonLocalMcpHost(host: string): boolean {
   return host.trim().toLowerCase().replace(/\.$/, "") === PERSON_LOCAL_MCP_HOST;
 }

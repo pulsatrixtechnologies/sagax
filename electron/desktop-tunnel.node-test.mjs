@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import test from "node:test";
 
+import { MANAGED_COMPANION_ORIGIN_PORT } from "./companion-origin-gateway.mjs";
 import { openDesktopTunnel, ownMcpVerdict, OWN_MCP_HEADER, OWN_PERSONAL_MCP, TUNNEL, tunnelMessage } from "./desktop-tunnel.mjs";
 
 function echoServer(host = "127.0.0.1") {
@@ -87,6 +88,8 @@ test("a marked request follows the person's network option: off refuses, local n
   lan.tunnel.close(); echo.close();
   assert.deepEqual(ownMcpVerdict("127.0.0.1", port, "all"), { ok: true, address: "127.0.0.1" });
   assert.equal(ownMcpVerdict("127.0.0.1", port, "off").code, "disabled");
+  // the app's own listeners at a fixed port are never opened, listed or not
+  assert.equal(ownMcpVerdict("127.0.0.1", MANAGED_COMPANION_ORIGIN_PORT, "all").code, "blocked");
 });
 
 test("a marked request never opens a port of this app itself", async () => {

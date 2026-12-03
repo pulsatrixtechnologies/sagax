@@ -382,7 +382,10 @@ export interface EgressProxy {
   /** The ports of that person's own personal MCP servers on their computer
    * that this bot's turn in this thread mounted (mountPersonalMcp): the only
    * ports of their computer's loopback this proxy asks their desktop for, and
-   * only for that person's own credential. Each turn's mount replaces the list. */
+   * only for that person's own credential. Each turn's mount replaces its
+   * bot's list. The credential is the thread's and the person's, so the check
+   * is too: any bot of that thread working for that person reaches a port one
+   * of them mounted (their servers are theirs whatever the bot). */
   ownComputerPorts(threadId: string, person: string, botId: string, ports: readonly number[]): void;
   revoke(threadId: string): void;
   port(): number;

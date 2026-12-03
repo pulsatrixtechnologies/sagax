@@ -10,7 +10,7 @@
 // window directly (SandboxDesktopModal); every other link to the bot's
 // computer (the store's computerOpen) lands here and opens that same window
 // (#4208: the old computer side panel is gone).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BOT_PANEL_BOUNDS, DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
 import { Lock, Settings, X } from "lucide-react";
 
@@ -259,59 +259,6 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const avatarProfile = botAvatarProfile(bot);
   const wearsPicture = Boolean(avatarProfile.avatarUrl) && avatarProfile.avatarCrop !== "mascot";
   const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
-  const wrapPanelTab = (id: PanelTab, node: ReactNode): ReactNode => {
-    return (
-      <UiMovable
-        zoneId="botPage"
-        id={panelTabComponentId(id)}
-        label={t(`ui.customize.item.panel.${id}` as LocaleKey)}
-      >
-        {node}
-      </UiMovable>
-    );
-  };
-
-  const tabList = (inBar: boolean) => (
-    <div
-      role="tablist"
-      aria-label={t("botPanel.tabsAria")}
-      data-panel-tabs-compact={inBar ? "" : undefined}
-      onKeyDown={(event) => {
-        // Arrow keys move between tabs, as in any tab list.
-        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-        if (!step || panelTabs.length === 0) return;
-        event.preventDefault();
-        const next = panelTabs[(panelTabs.indexOf(tab) + step + panelTabs.length) % panelTabs.length]!;
-        chooseTab(next);
-        event.currentTarget.querySelector<HTMLElement>(`[data-panel-tab="${next}"]`)?.focus();
-      }}
-      className="flex max-w-full items-center gap-1"
-    >
-      <TabIndicatorGroup>
-      {panelTabs.map((id) => (
-        <span key={id} className="inline-flex">
-          {wrapPanelTab(id, (
-            <button
-              type="button"
-              role="tab"
-              data-panel-tab={id}
-              aria-selected={tab === id}
-              tabIndex={tab === id ? 0 : -1}
-              onClick={() => chooseTab(id)}
-              className={cn(
-                "relative rounded-full px-3 py-[3px] text-[14px] font-normal leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
-                tab === id ? "text-ink" : "text-ink-secondary hover:text-ink",
-              )}
-            >
-              {tab === id && <TabIndicator className="bg-raised" />}
-              <span className="relative">{t(`botPanel.tab.${id}`)}</span>
-            </button>
-          ))}
-        </span>
-      ))}
-      </TabIndicatorGroup>
-    </div>
-  );
   const showCompact = compact;
 
   return (
@@ -341,7 +288,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent",
           )}
         >
-          {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{tabList(true)}</div>}
+          {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{renderPanelTabs(panelTabs, tab, chooseTab, true)}</div>}
           <div className="pointer-events-auto flex items-center gap-2">
             <button
               type="button"
@@ -442,7 +389,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   reference's panel (#4151), aligned as the head above
                   (#5985 left, D-20261203-018 centred). Full width cards below. */}
               <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex px-3 pb-2.5 pt-4 max-lg:px-2", headAlign === "left" ? "justify-start" : "justify-center", showCompact && "invisible")}>
-                {tabList(false)}
+                {renderPanelTabs(panelTabs, tab, chooseTab, false)}
               </div>
 
               {tab === "activity" && (
@@ -505,5 +452,53 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
       </PanelPageHostProvider>
       {dialogs}
     </>
+  );
+}
+
+function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next: PanelTab) => void, inBar: boolean) {
+  return (
+    <div
+      role="tablist"
+      aria-label={t("botPanel.tabsAria")}
+      data-panel-tabs-compact={inBar ? "" : undefined}
+      onKeyDown={(event) => {
+        // Arrow keys move between tabs, as in any tab list.
+        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!step || panelTabs.length === 0) return;
+        event.preventDefault();
+        const next = panelTabs[(panelTabs.indexOf(tab) + step + panelTabs.length) % panelTabs.length]!;
+        chooseTab(next);
+        event.currentTarget.querySelector<HTMLElement>(`[data-panel-tab="${next}"]`)?.focus();
+      }}
+      className="flex max-w-full items-center gap-1"
+    >
+      <TabIndicatorGroup>
+        {panelTabs.map((id) => (
+          <span key={id} className="inline-flex">
+            <UiMovable
+              zoneId="botPage"
+              id={panelTabComponentId(id)}
+              label={t(`ui.customize.item.panel.${id}` as LocaleKey)}
+            >
+              <button
+                type="button"
+                role="tab"
+                data-panel-tab={id}
+                aria-selected={tab === id}
+                tabIndex={tab === id ? 0 : -1}
+                onClick={() => chooseTab(id)}
+                className={cn(
+                  "relative rounded-full px-3 py-[3px] text-[14px] font-normal leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                  tab === id ? "text-ink" : "text-ink-secondary hover:text-ink",
+                )}
+              >
+                {tab === id && <TabIndicator className="bg-raised" />}
+                <span className="relative">{t(`botPanel.tab.${id}`)}</span>
+              </button>
+            </UiMovable>
+          </span>
+        ))}
+      </TabIndicatorGroup>
+    </div>
   );
 }

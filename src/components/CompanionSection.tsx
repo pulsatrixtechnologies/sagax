@@ -137,6 +137,22 @@ const endpointHost = (url: string): string => {
   }
 };
 
+function companionLocalRoutes(state: CompanionState) {
+  return [
+    state.tailnetName ? { label: "Tailscale", value: `${state.tailnetName}:${state.port}` } : null,
+    state.lan ? { label: t("remote.connection.wifi"), value: `${state.lan}:${state.port}` } : null,
+    state.discovery?.name
+      ? { label: t("remote.connection.discovery"), value: `${state.discovery.name}:${state.port}` }
+      : null,
+    ...(state.addresses ?? [])
+      .filter((address) => address !== state.lan && address !== state.tailscale)
+      .map((address, index) => ({
+        label: t("remote.connection.localRoute", { index: index + 1 }),
+        value: `${address}:${state.port}`,
+      })),
+  ].filter((route): route is { label: string; value: string } => Boolean(route));
+}
+
 type AddMethod = "phone" | "code";
 
 /** `focusRequest` counts up when "Connect your phone" opened Settings here:
@@ -200,19 +216,7 @@ export function CompanionSection({ profileEmail = "", focusRequest = 0, codePair
   const pairingCopy = pairingSurfaceCopy(c);
   const tailscaleStatus = deriveTailscalePairingStatus(state, c.tailscaleAvailable);
   const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
-  const localRoutes = [
-    state.tailnetName ? { label: "Tailscale", value: `${state.tailnetName}:${state.port}` } : null,
-    state.lan ? { label: t("remote.connection.wifi"), value: `${state.lan}:${state.port}` } : null,
-    state.discovery?.name
-      ? { label: t("remote.connection.discovery"), value: `${state.discovery.name}:${state.port}` }
-      : null,
-    ...(state.addresses ?? [])
-      .filter((address) => address !== state.lan && address !== state.tailscale)
-      .map((address, index) => ({
-        label: t("remote.connection.localRoute", { index: index + 1 }),
-        value: `${address}:${state.port}`,
-      })),
-  ].filter((route): route is { label: string; value: string } => Boolean(route));
+  const localRoutes = companionLocalRoutes(state);
 
   return (
     <div className="flex flex-col gap-4">

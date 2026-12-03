@@ -575,7 +575,12 @@ export function bypassesProxy(target: URL, noProxy: string): boolean {
 
 /** A fetch that sends plain http:// requests through `env`'s HTTP proxy
  * (http_proxy, then HTTP_PROXY) unless NO_PROXY or loopback exempts them;
- * everything else goes to `fallback`. Undefined when no HTTP proxy is set. */
+ * everything else goes to `fallback`. Undefined when no HTTP proxy is set.
+ *
+ * A redirect that stays on the origin of its request (the usual 307 from
+ * `/mcp` to `/mcp/`) is followed, as `guardedFetch` follows one, at most
+ * `MAX_PROXY_REDIRECTS` times; one that leaves that origin comes back as it
+ * arrived, and the caller's headers never go anywhere else. */
 export function plainHttpProxyFetch(env: Record<string, string | undefined>, fallback: typeof fetch = fetch): typeof fetch | undefined {
   const configured = env.http_proxy || env.HTTP_PROXY;
   if (!configured) return undefined;
@@ -588,45 +593,74 @@ export function plainHttpProxyFetch(env: Record<string, string | undefined>, fal
   const authorization = proxy.username
     ? `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64")}`
     : undefined;
-  const proxied = (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+  const proxied = async (input: string | URL | Request, init: RequestInit = {}, hops = 0): Promise<Response> => {
     const target = new URL(input instanceof Request ? input.url : String(input));
     const body = init.body;
     if (input instanceof Request || target.protocol !== "http:" || bypassesProxy(target, noProxy) || (body != null && typeof body !== "string")) {
       return fallback(input, init);
     }
-    const headers: Record<string, string> = {};
-    new Headers(init.headers).forEach((value, name) => { headers[name] = value; });
-    headers.host = target.host;
-    if (authorization) headers["proxy-authorization"] = authorization;
-    if (typeof body === "string") headers["content-length"] = String(Buffer.byteLength(body));
-    return new Promise<Response>((resolve, reject) => {
-      const send = proxy.protocol === "https:" ? httpsRequest : httpRequest;
-      const request = send({
-        host: proxy.hostname.replace(/^\[|\]$/g, ""),
-        port: proxy.port || (proxy.protocol === "https:" ? 443 : 80),
-        method: init.method ?? "GET",
-        path: target.href,
-        headers,
-        ...(init.signal ? { signal: init.signal } : {}),
-      });
-      request.on("response", (response: IncomingMessage) => {
-        const status = response.statusCode ?? 502;
-        const received = new Headers();
-        for (const [name, value] of Object.entries(response.headers)) {
-          for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) received.append(name, entry);
-        }
-        const empty = status === 204 || status === 205 || status === 304;
-        if (empty) response.resume();
-        try {
-          resolve(new Response(empty ? null : Readable.toWeb(response) as ReadableStream<Uint8Array>, { status, statusText: response.statusMessage, headers: received }));
-        } catch (error) {
-          response.destroy();
-          reject(error instanceof Error ? error : new Error(String(error)));
-        }
-      });
-      request.on("error", reject);
-      request.end(body ?? undefined);
-    });
+    const response = await sendThroughProxy(proxy, authorization, target, init);
+    const next = sameOriginRedirect(response, target, init, hops);
+    if (!next) return response;
+    await response.body?.cancel().catch(() => undefined);
+    return proxied(next.url, next.init, hops + 1);
   };
   return proxied as typeof fetch;
+}
+
+const PROXY_REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** How many redirects inside one origin the proxy fetch follows. */
+export const MAX_PROXY_REDIRECTS = 3;
+
+/** The request a redirect asks for, when it stays on the origin of the one
+ * that was answered; null to hand the answer back as it is. A 307 or a 308
+ * asks again with the same method and body; the others, as fetch reads them,
+ * with a GET and no body. */
+function sameOriginRedirect(response: Response, target: URL, init: RequestInit, hops: number): { url: URL; init: RequestInit } | null {
+  if (!PROXY_REDIRECTS.has(response.status) || hops >= MAX_PROXY_REDIRECTS || init.redirect === "manual" || init.redirect === "error") return null;
+  const location = response.headers.get("location");
+  let next: URL;
+  try { next = new URL(location ?? "", target); } catch { return null; }
+  if (!location || next.origin !== target.origin) return null;
+  const keeps = response.status === 307 || response.status === 308 || (init.method ?? "GET").toUpperCase() === "HEAD";
+  return { url: next, init: keeps ? init : { ...init, method: "GET", body: null } };
+}
+
+/** One plain http:// request, in absolute form, to the proxy. */
+function sendThroughProxy(proxy: URL, authorization: string | undefined, target: URL, init: RequestInit): Promise<Response> {
+  const body = init.body as string | null | undefined;
+  const headers: Record<string, string> = {};
+  new Headers(init.headers).forEach((value, name) => { headers[name] = value; });
+  headers.host = target.host;
+  if (authorization) headers["proxy-authorization"] = authorization;
+  if (typeof body === "string") headers["content-length"] = String(Buffer.byteLength(body));
+  else delete headers["content-length"];
+  return new Promise<Response>((resolve, reject) => {
+    const send = proxy.protocol === "https:" ? httpsRequest : httpRequest;
+    const request = send({
+      host: proxy.hostname.replace(/^\[|\]$/g, ""),
+      port: proxy.port || (proxy.protocol === "https:" ? 443 : 80),
+      method: init.method ?? "GET",
+      path: target.href,
+      headers,
+      ...(init.signal ? { signal: init.signal } : {}),
+    });
+    request.on("response", (response: IncomingMessage) => {
+      const status = response.statusCode ?? 502;
+      const received = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) received.append(name, entry);
+      }
+      const empty = status === 204 || status === 205 || status === 304;
+      if (empty) response.resume();
+      try {
+        resolve(new Response(empty ? null : Readable.toWeb(response) as ReadableStream<Uint8Array>, { status, statusText: response.statusMessage, headers: received }));
+      } catch (error) {
+        response.destroy();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+    request.on("error", reject);
+    request.end(body ?? undefined);
+  });
 }

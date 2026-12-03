@@ -207,4 +207,43 @@ describe("which plain http requests go through HTTP_PROXY", () => {
     await viaProxy("http://127.0.0.1:4000/mcp");
     expect(seen).toEqual(["https://mcp.example.test/mcp", "http://mcp.corp.internal/mcp", "http://127.0.0.1:4000/mcp"]);
   });
+
+  // A server on the person's own computer answers the usual 307 from `/mcp` to
+  // `/mcp/` through the egress proxy, which says the Location again under the
+  // tunnel's name. The facade's fetch follows it inside that origin, with the
+  // same method and body, and never follows one that leaves it.
+  it("follows a redirect inside the origin of its request, and no other", async () => {
+    const { createServer } = await import("node:http");
+    const asked: string[] = [];
+    const answered = { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "lab", version: "1" } } };
+    const proxy = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        asked.push(`${req.method} ${req.url} ${req.headers["proxy-authorization"] ? "with-key" : "no-key"} ${body.length ? "body" : "no-body"}`);
+        if (req.url?.endsWith("/mcp")) { res.writeHead(307, { location: `${req.url}/` }).end(); return; }
+        if (req.url?.endsWith("/away")) { res.writeHead(307, { location: "http://elsewhere.example.test/mcp/" }).end(); return; }
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answered));
+      });
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const port = (proxy.address() as { port: number }).port;
+    try {
+      const viaProxy = plainHttpProxyFetch({ HTTP_PROXY: `http://sagax:key@127.0.0.1:${port}`, NO_PROXY: "localhost,127.0.0.1,::1" })!;
+      const client = new RemoteMcpClient({ type: "http", url: "http://person-local.sagax.invalid.:3000/mcp", headers: {} }, { fetch: viaProxy });
+      await client.initialize("probe", AbortSignal.timeout(4_000));
+      expect(asked.slice(0, 2)).toEqual([
+        "POST http://person-local.sagax.invalid.:3000/mcp with-key body",
+        "POST http://person-local.sagax.invalid.:3000/mcp/ with-key body",
+      ]);
+      await client.close().catch(() => undefined);
+      asked.length = 0;
+      const away = await viaProxy("http://person-local.sagax.invalid.:3000/away", { method: "POST", body: "{}" });
+      expect(away.status).toBe(307);
+      expect(asked).toEqual(["POST http://person-local.sagax.invalid.:3000/away with-key body"]);
+    } finally {
+      proxy.closeAllConnections();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
+  });
 });

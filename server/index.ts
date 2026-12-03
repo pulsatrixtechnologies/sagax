@@ -16691,9 +16691,9 @@ const limitFailover = createLimitFailoverHost({
   note: (threadId, line) => {
     store.appendMessage(threadId, { role: "bot", kind: "activity", tool: limitFailoverRow(threadId, line) });
   },
-  // #3552: one line per conversation for the limit (server/usage/limit-line.ts).
   replaceFailure: (threadId, turnId, line, since) => writeLimitLine(store, threadId, turnId, line, since, {
     row: (written) => limitFailoverRow(threadId, written),
+    request: directRequestOwners.get(threadId),
   }),
   // #4233: out of credit with a backup in its place: one fix card per person and engine
   onCreditFallback: (dispatch, threadId, backup) => {
@@ -35269,10 +35269,10 @@ const agentApi = createAgentApi({
     return ["inbox", "attachments", name].join("/");
   },
   turnState: agentTurnState,
+  turnTakeoverPending: limitTakeovers.pendingSince,
   threadOpener: (agentId, threadId) => store.taskByThread(agentId, threadId)?.openedBy,
-  // #3217: restart lines read through the agent API in the person's language
+  // #3217 and #3515: use the reader's language and time zone.
   language: (caller) => languageOfPerson(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
-  // #3515: the times a routine run's line says, in the person's zone
   timeZone: (caller) => readerTimeZone(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
   // #2922: the cards an awaited turn (since its handle's time) is blocked
   // on, its handed-off threads included, filtered for this caller
@@ -35636,7 +35636,6 @@ const orgMember = createOrgMemberRoutes({
   approvalWords: (person) => serverApprovalWords(languageOfPerson(person.principalId)).t,
   // #3515: the server's lines in a conversation, in the person's language
   language: (person) => languageOfPerson(person.principalId),
-  // #3515: the times a routine run's line says, in the person's zone
   timeZone: (person) => readerTimeZone(person.principalId),
   // #3512: the one source of what waits on the person
   waitingItems: memberWaitingItems,

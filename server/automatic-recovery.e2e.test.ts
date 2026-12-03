@@ -144,7 +144,7 @@ async function withRecoveryFixture(
         const latest = await wait();
         expect(latest.thread_id).toBe(threadId);
         const result = await wait(latest.handle);
-        const failure = { status: "failed", finished: true, reply: "", error: `${CLAUDE_SIGN_IN_EXPIRED} Claude said: Not logged in · Please run /login` };
+        const failure = { status: "failed", finished: true, reply: "", error: "Reconnect your account to continue.", reason: "signed_out" };
         expect(result).toMatchObject(failure);
         expect(latest).toMatchObject(failure);
       },

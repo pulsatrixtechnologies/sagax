@@ -671,8 +671,8 @@ export interface AgentApiDeps {
   /** #3203: copy a stored attached image into a bot caller's own workspace;
    * answers the workspace-relative path. */
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
-  /** The live state of one conversation. */
   turnState(agentId: string, threadId: string): TurnState;
+  turnTakeoverPending?(threadId: string, promptAt: number, answeredAt: number | null): boolean;
   /** #6089: the bot that opened the conversation, and its delegation. */
   threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string } | undefined;
   /** #2922: the cards the turn waits on (child threads included), filtered
@@ -1102,17 +1102,16 @@ function turnFailureWords(cause: string): string {
  * text, the words after the turn's last tool call. */
 type TurnRestart = "pending" | "resumed" | "not_resumed" | null;
 
-function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; promptId: string | null; laterPrompt: boolean; failed: string | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
+function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; promptId: string | null; laterPrompt: boolean; failed: string | null; signInFailure: boolean; answeredAt: number | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
   const start = turnAnchorIndex(messages, anchor);
-  if (start < 0) return { reply: "", promptId: null, laterPrompt: false, failed: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
-  // #3217: a server restart cut this turn: "pending" from the stop's note
-  // (or the resuming step) until the resumed turn's words ("resumed") or a
-  // row saying it did not resume ("not_resumed"). The words written before
-  // the cut are progress, never the reply.
+  if (start < 0) return { reply: "", promptId: null, laterPrompt: false, failed: null, signInFailure: false, answeredAt: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
+  // #3217: a restart leaves the turn pending until it answers or fails.
+  // Text before the cut belongs to progress.
   let restart: TurnRestart = null;
   let restartAt: number | null = null;
   let run: string[] = [];
   let lastRun: string[] = [];
+  let answeredAt: number | null = null;
   // #3008: the turn's last word is a failed-turn row (the engine died, a
   // provider refused): the turn failed, even with words before it.
   let failed: string | null = null;
@@ -1126,10 +1125,8 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   // #3056: the time of an ask_choice answer line with no bot row after it
   // yet: the answer's own turn may not have started.
   let answerNotStartedAt: number | null = null;
-  // #3530: the conversation's usage-limit line that left this turn
-  // unanswered (no engine could answer, or out of credit), until words of an
-  // answer come after it (the held message, sent again at the reset). Its
-  // plain words, when an engine's own failed text repeats them, are no reply.
+  // The line that leaves the turn unanswered, until a retry answers it.
+  // The line's own words, repeated by an engine as failed text, are no reply.
   let limit: { line: LimitFailoverLine; words: string } | null = null;
   let laterPrompt = false;
   for (const message of messages.slice(start + 1)) {
@@ -1195,6 +1192,7 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
     if (said && limit && message.turnSucceeded === false && said === limit.words.trim()) continue;
     if (said) limit = null;
     if (said) {
+      if (message.turnSucceeded) answeredAt = message.at;
       run.push(said);
       failed = null;
       stopped = false;
@@ -1205,21 +1203,23 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   const joined = followUp ? "" : (run.length ? run : lastRun).join("\n\n");
   // a row that only repeats the reply (flagged after it answered) is no failure
   if (failed !== null && joined && failedTurnRepeatsReply(failed, [joined])) failed = null;
-  // #6089: a sign-in refusal the composer reports writes no row (#2013); its
-  // cause is kept on the prompt, so the turn never ends silent here either
-  // (M-20261129-059).
-  failed = messages[start]!.requestSignInFailure ?? failed;
+  // #6089: read the terminal reconnect line after account rotation is exhausted
+  // (#6185), or the cause on the prompt when the composer reported the failure.
+  const reconnect = limit?.line.kind === "exhausted" && limit.line.cause === "signed_out" ? limit : null;
+  const signInFailure = reconnect?.words ?? messages[start]!.requestSignInFailure;
+  failed = signInFailure ?? failed;
   return {
     reply: clipEntry(joined, REPLY_MAX_CHARS),
     promptId: messages[start]!.id,
     laterPrompt,
     failed: failed === null ? null : turnFailureWords(serverLineIn(language, failed)),
+    signInFailure: signInFailure !== undefined, answeredAt,
     stopped: stopped && !joined,
     followUp,
     answerNotStartedAt: followUp === "text" ? answerNotStartedAt : null,
     restart,
     restartAt,
-    limit: limit?.line ?? null,
+    limit: reconnect ? null : limit?.line ?? null,
   };
 }
 
@@ -1856,11 +1856,10 @@ function createAgentApiHandlers(env: {
       if (!threadId) return ok({ agent_id: agentId, finished: true, status: "idle", reply: "", note: "You have no conversation with this agent yet." });
       const body: HandleBody = { a: agentId, t: threadId, m: lastUser?.id ?? null, i: lastUser?.at ?? now(), c: callerKey(caller) };
       const handle = signHandle(deps.secret, body);
-      // #3217: a turn a restart cut is read through the wait, never as idle;
-      // #6089: so is a turn that failed, so its cause is said
+      // Read a restart, a failure or a pending takeover through the wait.
       const read = turnReply(deps.messages(threadId), { id: body.m, at: body.i }, deps.language?.(caller));
-      const reconnect = read.limit?.kind === "exhausted" && read.limit.cause === "signed_out";
-      if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && !reconnect && read.failed === null) {
+      if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && read.failed === null &&
+          !deps.turnTakeoverPending?.(threadId, body.i, read.answeredAt)) {
         const last = [...entries].reverse().find((entry) => entry.thread_id === threadId && entry.role === "agent" && entry.kind === "text");
         return ok({ handle, ...handleLifetime(body.i), agent_id: agentId, thread_id: threadId, finished: true, status: "idle", reply: last?.text ?? "" });
       }
@@ -2381,7 +2380,9 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       // card is someone else's (a teammate's thread another person answers,
       // or any card down the handoff for a bot caller), or one an earlier
       // turn left. The turn runs on for this caller, or is done.
-      const promptState = read.laterPrompt ? "idle" : !read.promptId && raw === "waiting" ? "queued" : raw;
+      const takeover = raw === "idle" && read.promptId && read.failed === null && !read.limit && !read.stopped &&
+        deps.turnTakeoverPending?.(body.t, body.i, read.answeredAt);
+      const promptState = read.laterPrompt ? "idle" : takeover ? "running" : !read.promptId && raw === "waiting" ? "queued" : raw;
       const state: TurnState = pending && promptState === "waiting" && !pending.approvals.length
         ? (pending.blockedElsewhere || pending.engineBusy ? "running" : "idle")
         : promptState;
@@ -2440,11 +2441,8 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
             return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "restart", reply: "",
               error: read.failed ?? turnFailureWords(serverLineIn(language, TURN_NOT_RESUMED)) };
           }
-          // #3008: a turn that ended on a failed-turn row says so, never
-          // "finished" with an empty reply.
-          if (read.failed !== null) {
-            return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "failed", reply: read.reply, error: read.failed };
-          }
+          if (read.failed !== null) return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "failed",
+            reply: read.reply, error: read.failed, ...(read.signInFailure ? { reason: "signed_out" as const } : {}) };
           // M-20261129-059: a turn a Stop ended before it answered says so
           if (read.stopped) {
             return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "stopped", reply: "",

@@ -1,7 +1,8 @@
 // @ts-nocheck
 /** addPersonalMcpServer (#1388). Pure move from server/index.ts. */
 import { sharedPersonalNameRefusal } from "../mcp/mcp-personal-shared-guard.ts";
-import { parsePersonalMcpInput, personalMcpHostRefusal, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { parsePersonalMcpInput, personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { personalTailnetConnected } from "../people/personal-tailnet.ts";
 export type Host = Record<string, any>;
 
 export function createAddPersonalMcpServer(getHost: () => Host): any {
@@ -11,8 +12,26 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
 
   const { name, server } = parsePersonalMcpInput(body, Date.now(), personalMcpPrivateAllowed());
   if (server.kind === "remote") {
-    const hostRefusal = await personalMcpHostRefusal(server.url, { allowPrivate: personalMcpPrivateAllowed() });
-    if (hostRefusal) throw new PersonConnectionsError(hostRefusal, "private_address");
+    // A tailnet address belongs to one person: their bots reach it through
+    // their own node, so their node has to exist here and be on that network.
+    // The lab flag (a test or a lab install) skips the whole private rule,
+    // tailnet included. The route is the one the mount will take, from the
+    // one function both read (personalMcpRoute).
+    const lab = personalMcpPrivateAllowed();
+    const tailnet = !lab && personalMcpOnTailnet(server.url) && personalTailnetConnected({
+      dataDir: host.DATA_DIR,
+      organization: host.IDENTITY?.kind === "perspicax",
+      principalId,
+    });
+    const answer = await personalMcpAddressAnswer(server.url, { allowPrivate: lab, tailnet, personal: true });
+    // their network, reached or not: a server with no environment can never
+    // reach it, so the person hears that instead of "connect Tailscale"
+    const theirNetwork = answer.route === "tailnet" || answer.refusal?.reason === "tailnet_off";
+    if (theirNetwork && !host.userSandbox) {
+      throw new PersonConnectionsError("A server on your Tailscale network is reached through your own server environment, and this server has none. Add an https address instead.", "no_environment", 409);
+    }
+    // the code is what a screen words in its own language (src/lib/my-connections.ts)
+    if (answer.refusal) throw new PersonConnectionsError(answer.refusal.message, answer.refusal.reason ?? "unresolved");
   }
   // one rule for every server (shared/mcp-reserved-names.ts)
   if (host.reservedMcpName(name)) throw new PersonConnectionsError("That name is reserved by Sagax. Choose another one.", "invalid_name");

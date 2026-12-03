@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotCapabilityStore } from "../bots/bot-capability-store.ts";
+import { personalMcpRoute } from "./personal-mcp-path.ts";
 import { migrateCapabilitiesStores } from "../capabilities/capabilities-store-migration.ts";
 import { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
 import { GithubConnect } from "../github/github-connect.ts";
-import { parsePersonalMcpInput, personalAuthHeaders, personalMcpInputFromAgent, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
+import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -225,6 +226,172 @@ describe("personalMcpHostRefusal", () => {
     expect(await personalMcpHostRefusal("https://internal.example/mcp", { lookup: async () => [{ address: "10.0.0.5", family: 4 }] })).toBeTruthy();
     expect(await personalMcpHostRefusal("https://api.githubcopilot.com/mcp/", { lookup: async () => [{ address: "140.82.112.21", family: 4 }] })).toBeNull();
     expect(await personalMcpHostRefusal("http://127.0.0.1:9/mcp", { allowPrivate: true })).toBeNull();
+  });
+
+  // An address inside one person's Tailscale network is the one private address
+  // their own bots may reach, and only while their own node is on it. Example
+  // names and addresses only, never a real host.
+  const noDns = async (): Promise<never> => { throw new Error("no such name"); };
+  it("takes a tailnet address for the person whose network it is, and nobody else's", async () => {
+    const tailnet = "http://workstation.example.ts.net:9001/mcp";
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: true, personal: true })).toBeNull();
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+    expect(await personalMcpHostRefusal(tailnet, { personal: true })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+    // MagicDNS names are their node's to resolve: a lookup that fails on the
+    // host is no evidence against them.
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: true, lookup: noDns })).toBeNull();
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: false, lookup: noDns })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+    expect(await personalMcpHostRefusal("http://100.64.9.9:9001/mcp", { tailnet: true })).toBeNull();
+    expect(await personalMcpHostRefusal("http://100.64.9.9:9001/mcp")).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+  });
+
+  // Saving the address and mounting it are two answers: a mount also needs a
+  // path into that network, and a launch without one keeps the server out of
+  // the turn instead of handing it to an engine that cannot dial it.
+  it("refuses to mount a tailnet address for a launch that cannot dial it", async () => {
+    const tailnet = "http://workstation.example.ts.net:9001/mcp";
+    // the person may save it: their network is connected, dialable is not asked
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: true })).toBeNull();
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: true, dialable: true })).toBeNull();
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: true, dialable: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL);
+    expect(await personalMcpHostRefusal("http://100.64.9.9:9001/mcp", { tailnet: true, dialable: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL);
+    // their network is the first question: no path is not the reason when they
+    // have no node on it at all
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: false, dialable: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
+    // and the mount of a public address never asks the path
+    const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
+    expect(await personalMcpHostRefusal("https://api.githubcopilot.com/mcp/", { dialable: false, lookup: publicName })).toBeNull();
+  });
+
+  // Each refusal carries which fact it is: their network off, no path into it
+  // yet, an address private to this server. A screen words the reason, so it
+  // never sends the person to fix the wrong thing. Example addresses only.
+  it("carries the reason of each refusal", async () => {
+    const tailnet = "http://workstation.example.ts.net:9001/mcp";
+    expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: false, personal: true }))?.reason).toBe("route_not_ready");
+    expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: false, personal: true }))?.reason).toBe("tailnet_off");
+    // no node on that network is the reason before any path is asked
+    expect((await personalMcpHostRefusalDetail("http://100.64.9.9:9001/mcp", { dialable: false }))?.reason).toBe("tailnet_off");
+    expect((await personalMcpHostRefusalDetail("https://127.0.0.1:9001/mcp"))?.reason).toBe("private_address");
+    expect(await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: true })).toBeNull();
+    // a name this server cannot resolve is none of the three
+    expect((await personalMcpHostRefusalDetail("https://nowhere.example/mcp", { lookup: noDns }))?.reason).toBeNull();
+  });
+
+  // The exception for their network is granted by the TEXT of the address only.
+  // An ordinary name is dialled by the Sagax host, so a DNS answer in a tailnet
+  // range is the host's own neighbourhood (its own tailnet, a cloud's
+  // carrier-grade NAT), never theirs: refused as private, node or no node, and
+  // the route says the host would have dialled it.
+  it("refuses an ordinary name whose DNS answers in a tailnet range, node or no node", async () => {
+    const four = async () => [{ address: "100.64.9.9", family: 4 as const }];
+    const six = async () => [{ address: "fd7a:115c:a1e0::9", family: 6 as const }];
+    const mixed = async () => [{ address: "140.82.112.21", family: 4 as const }, { address: "100.64.9.9", family: 4 as const }];
+    const mapped = async () => [{ address: "::ffff:100.64.9.9", family: 6 as const }];
+    for (const [url, lookup] of [
+      ["http://mcp.example.com:9001/mcp", four],
+      ["https://mcp.example.com/mcp", six],
+      ["https://mcp.example.com/mcp", mixed],
+      ["https://mcp.example.com/mcp", mapped],
+    ] as const) {
+      for (const tailnet of [true, false]) {
+        const answer = await personalMcpAddressAnswer(url, { tailnet, dialable: true, personal: true, lookup });
+        expect(answer, `${url} ${tailnet}`).toMatchObject({ route: "host", refusal: { reason: "private_address" } });
+      }
+    }
+    // a mapped address of another private range stays a private one too
+    const mappedLan = async () => [{ address: "::ffff:10.0.0.5", family: 6 as const }];
+    expect(await personalMcpHostRefusalDetail("https://internal.example/mcp", { tailnet: true, lookup: mappedLan })).toMatchObject({ reason: "private_address" });
+  });
+
+  // The check and the mount read one route: an address written as theirs goes
+  // through their node, and nothing the host's DNS says can move it there.
+  it("names the route the mount takes from the text of the address", async () => {
+    expect(personalMcpRoute("http://workstation.example.ts.net:9001/mcp", { tailnet: true })).toBe("tailnet");
+    expect(personalMcpRoute("http://100.64.9.9:9001/mcp", { tailnet: false })).toBe("tailnet");
+    expect(personalMcpRoute("http://[fd7a:115c:a1e0::9]:9001/mcp", { tailnet: true })).toBe("tailnet");
+    expect(personalMcpRoute("https://mcp.example.com/mcp", { tailnet: true })).toBe("host");
+    expect(personalMcpRoute("https://box.example.ts.net/mcp", { tailnet: false })).toBe("host");
+    expect((await personalMcpAddressAnswer("http://workstation.example.ts.net:9001/mcp", { tailnet: true, dialable: true })).route).toBe("tailnet");
+  });
+
+  // A public address under ts.net (a Tailscale Funnel) saved by someone with no
+  // node of their own keeps working exactly as before this rule: a public
+  // address, checked by the host's DNS and dialled by the host. Only a private
+  // answer, or `http://`, sends them to connect their network.
+  it("keeps a public ts.net address with no node of theirs a public address, as before", async () => {
+    const funnel = "https://box.example.ts.net/mcp";
+    const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
+    expect(await personalMcpAddressAnswer(funnel, { tailnet: false, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
+    expect(await personalMcpAddressAnswer(funnel, { personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
+    // a plugin's own server and a public fetch ask the same question the same way
+    expect(await personalMcpHostRefusal(funnel, { lookup: publicName })).toBeNull();
+    // a name that does not resolve publicly, or resolves privately, is their network
+    const tailnetName = async () => [{ address: "100.64.9.9", family: 4 as const }];
+    expect((await personalMcpAddressAnswer(funnel, { personal: true, lookup: noDns })).refusal?.reason).toBe("tailnet_off");
+    expect((await personalMcpAddressAnswer(funnel, { personal: true, lookup: tailnetName })).refusal?.reason).toBe("tailnet_off");
+    // and http never goes from the host in the clear
+    expect((await personalMcpAddressAnswer("http://box.example.ts.net/mcp", { personal: true, lookup: publicName })).refusal?.reason).toBe("tailnet_off");
+    // once their node is connected, the same address goes through it
+    expect(await personalMcpAddressAnswer(funnel, { tailnet: true, dialable: true, personal: true, lookup: publicName })).toEqual({ route: "tailnet", refusal: null });
+  });
+
+  // The same public address for a person whose node IS connected, on a launch
+  // with no path into their network (this rule without the route, or an install
+  // with no server environments): it stays on the host's route and mounts as it
+  // did before this rule. A launch that cannot reach their network must never
+  // take away a public address they already used. Only what the host may not
+  // dial is left out, and the reason is the missing path, not their network.
+  it("keeps a public ts.net address on the host's route while no path into their network exists", async () => {
+    const funnel = "https://box.example.ts.net/mcp";
+    const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
+    const tailnetName = async () => [{ address: "100.64.9.9", family: 4 as const }];
+    expect(personalMcpRoute(funnel, { tailnet: true, dialable: false })).toBe("host");
+    expect(await personalMcpAddressAnswer(funnel, { tailnet: true, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
+    // a machine of their network (no public answer, or http): the host never
+    // dials it, and the row says the path is what is missing
+    for (const [url, lookup] of [[funnel, noDns], [funnel, tailnetName], ["http://box.example.ts.net/mcp", publicName]] as const) {
+      expect(await personalMcpAddressAnswer(url, { tailnet: true, dialable: false, personal: true, lookup }), url).toMatchObject({ route: "host", refusal: { reason: "route_not_ready" } });
+    }
+    // an address in a tailnet range is never public: their node's or nobody's
+    expect(personalMcpRoute("http://100.64.9.9:9001/mcp", { tailnet: true, dialable: false })).toBe("tailnet");
+    // a person who saves it is not asked about the path (`dialable` left out)
+    expect(personalMcpRoute(funnel, { tailnet: true })).toBe("tailnet");
+  });
+
+  it("keeps every other private address refused, node or no node", async () => {
+    for (const url of ["https://127.0.0.1/mcp", "https://[::1]/mcp", "https://169.254.169.254/mcp", "https://10.0.0.5/mcp", "https://192.168.1.10/mcp", "http://localhost:9001/mcp", "https://172.16.0.1/mcp"]) {
+      expect(await personalMcpHostRefusal(url, { tailnet: true, lookup: async () => [{ address: "127.0.0.1", family: 4 as const }] }), url).toBeTruthy();
+    }
+    const lan = async () => [{ address: "10.0.0.5", family: 4 as const }];
+    expect(await personalMcpHostRefusal("https://internal.example/mcp", { tailnet: true, lookup: lan })).toBeTruthy();
+    // and the public rule is untouched
+    const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
+    expect(await personalMcpHostRefusal("https://api.githubcopilot.com/mcp/", { tailnet: true, lookup: publicName })).toBeNull();
+  });
+});
+
+describe("a personal server saved on the person's tailnet", () => {
+  const tailnetUrl = "http://workstation.example.ts.net:9001/mcp";
+
+  it("saves http there, and still refuses http anywhere else", () => {
+    expect(parsePersonalMcpInput({ name: "lab", url: tailnetUrl }, 1).server).toMatchObject({ kind: "remote", type: "http", url: tailnetUrl });
+    expect(parsePersonalMcpInput({ name: "lab", url: "http://100.64.9.9:9001/mcp" }, 1).server).toMatchObject({ kind: "remote" });
+    expect(parsePersonalMcpInput({ name: "lab", url: "https://workstation.example.ts.net/mcp" }, 1).server).toMatchObject({ kind: "remote" });
+    for (const bad of [{ name: "a", url: "http://example.com/mcp" }, { name: "a", url: "http://10.0.0.5:9001/mcp" }, { name: "a", url: "http://localhost:9001/mcp" }]) {
+      expect(() => parsePersonalMcpInput(bad, 1), bad.url).toThrow(PersonConnectionsError);
+    }
+    // the scheme rule has its own code, which a screen words in its own language
+    let refused: unknown;
+    try { parsePersonalMcpInput({ name: "a", url: "http://example.com/mcp" }, 1); } catch (error) { refused = error; }
+    expect(refused).toMatchObject({ code: "https_required" });
+  });
+
+  it("names the path the saved server takes, for the person's own list", () => {
+    expect(listingOf("lab", parsePersonalMcpInput({ name: "lab", url: tailnetUrl }, 1).server))
+      .toMatchObject({ tailnet: true, domain: "workstation.example.ts.net" });
+    expect(listingOf("docs", parsePersonalMcpInput({ name: "docs", url: "https://docs.example.com/mcp" }, 1).server))
+      .toMatchObject({ tailnet: false });
   });
 });
 

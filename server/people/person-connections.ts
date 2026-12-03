@@ -21,6 +21,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { capabilityPluginStateSchema, capabilityPluginValuesSchema, type CapabilityPluginState, type CapabilityPluginValues } from "../capabilities/capability-plugin-state.ts";
 import { isPublicDomainAddress } from "../custom-domain.ts";
 import { isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
+import { isTailnetHostname, personalMcpRoute, urlHost, urlOnTailnet, type PersonalMcpRoute } from "./personal-mcp-path.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 
 export const MAX_PERSONAL_MCP_SERVERS = 20;
@@ -107,9 +108,11 @@ export type GithubConnection = z.infer<typeof githubSchema>;
 export type PersonCapabilitiesDocument = z.infer<typeof documentSchema>;
 const emptyDocument = (): PersonCapabilitiesDocument => ({ version: 2, mcpServers: {}, plugins: { version: 2, plugins: {} }, pluginValues: {}, assignedSkills: [] });
 
-/** What the person's own screen sees: names of secrets, never values. */
+/** What the person's own screen sees: names of secrets, never values. A remote
+ * listing carries `tailnet: true` when the address lives on a Tailscale
+ * network: theirs, reached through their own node and nobody else's. */
 export type PersonalMcpListing =
-  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
+  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number };
 
 export class PersonConnectionsError extends Error {
@@ -147,40 +150,147 @@ export function personalMcpPrivateAllowed(env: NodeJS.ProcessEnv = process.env):
   return env.SAGAX_PERSONAL_MCP_ALLOW_PRIVATE === "1";
 }
 
-/** Why the engine must not connect to this address from the Sagax host
- * (a private, loopback, link-local or reserved destination), or null. */
-export async function personalMcpHostRefusal(
-  url: string,
-  options: { allowPrivate?: boolean; lookup?: (hostname: string) => Promise<LookupAddress[]> } = {},
-): Promise<string | null> {
-  if (options.allowPrivate) return null;
-  let hostname: string;
-  try { hostname = new URL(url).hostname.replace(/^\[|\]$/g, ""); } catch { return "That address is not valid."; }
+const PRIVATE_ADDRESS_REFUSAL = "A personal MCP server must be on the public internet: this address is private to the server's network.";
+/** Said the same way wherever a tailnet address meets a person who has no node
+ * of their own on that network yet. */
+export const PERSONAL_MCP_TAILNET_REFUSAL = "That address is on a Tailscale network: your bots reach it only through your own network, so connect Tailscale first (Connect apps > Tailscale).";
+/** Said when the network is theirs and connected, but this launch has no path
+ * to it yet: the address is saved, and it stays out of the turns until the
+ * path is open (the plan's route lot, docs/plans/2026-12-01-personal-mcp-tailnet.md). */
+export const PERSONAL_MCP_TAILNET_ROUTE_REFUSAL = "That address is on your Tailscale network, and this server cannot open a path to it yet: your server keeps it saved and does not mount it for now.";
+
+/** Which refusal this is, as a code a screen words in its own language: the
+ * capabilities row and the My connections row say *why* an address is out, so
+ * an address on their network that is off, or with no path yet, is never
+ * labelled as an address private to this server (three different facts, three
+ * different things for the person to do). */
+export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "route_not_ready";
+
+export interface PersonalMcpRefusal {
+  /** the sentence for the person who saved or mounted the address */
+  message: string;
+  /** the same fact as a code, for a row that has its own words; null when
+   * none of the three fits (an address that does not resolve at all) */
+  reason: PersonalMcpRefusalReason | null;
+}
+
+function refusal(message: string, reason: PersonalMcpRefusalReason | null): PersonalMcpRefusal {
+  return { message, reason };
+}
+
+/** The answer for a destination that belongs to that person's own network:
+ * theirs when their node is on it, and mounted only when this launch can dial
+ * it for them. `dialable` is asked by a mount and left out when a person saves
+ * an address, so saving is never held back by a path that is not up yet. */
+function tailnetAnswer(tailnet: boolean | undefined, dialable: boolean | undefined): PersonalMcpRefusal | null {
+  if (!tailnet) return refusal(PERSONAL_MCP_TAILNET_REFUSAL, "tailnet_off");
+  return dialable === false ? refusal(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, "route_not_ready") : null;
+}
+
+/** What one address check answers: the path a turn takes to the address
+ * (`personalMcpRoute`), and why the engine must not connect to it, or null. */
+export interface PersonalMcpAddressAnswer {
+  route: PersonalMcpRoute;
+  refusal: PersonalMcpRefusal | null;
+}
+
+export interface PersonalMcpAddressOptions {
+  /** a lab or a test: no private rule at all, every address dialled as written */
+  allowPrivate?: boolean;
+  /** this person's own Tailscale network is up (server/people/personal-tailnet.ts) */
+  tailnet?: boolean;
+  /** this launch can dial their network for them right now (asked by a mount) */
+  dialable?: boolean;
+  /** the address is a person's own saved server: `http://` goes only through
+   * their node, never from the host in the clear */
+  personal?: boolean;
+  lookup?: (hostname: string) => Promise<LookupAddress[]>;
+}
+
+/** The one address check of a person's own MCP server, and of every caller that
+ * asks whether the Sagax host may connect to an address (a plugin's own server,
+ * a public fetch): the route it takes, and the refusal, with the reason that
+ * fact carries.
+ *
+ * The route is `personalMcpRoute`, read from the TEXT of the address: the
+ * exception for a person's own network is granted only to an address written
+ * as theirs (a tailnet range, or a MagicDNS name while their node is up), and
+ * then their node dials it, never the host. Without their node such an address
+ * is refused, which is what keeps one person's network out of another
+ * person's turns; the reason says it was their network that was not up, not an
+ * address private to this server. `dialable` is the second half of a mount's
+ * answer: whether this launch can reach that network for them right now
+ * (server/index-leaves/personalHostRefusalCached.ts).
+ *
+ * Every other address is dialled by the host, so whatever its DNS answers must
+ * be public: an ordinary name whose DNS answers with a tailnet address, a
+ * loopback, a LAN, a link-local or a reserved one is refused as a private
+ * address, node or no node. A MagicDNS name with no node of theirs, or on a
+ * launch with no path into their network, is such an address, as before this
+ * rule (a Tailscale Funnel is public); when it does not pass, the reason says
+ * what is missing: their network, or the path into it. */
+export async function personalMcpAddressAnswer(url: string, options: PersonalMcpAddressOptions = {}): Promise<PersonalMcpAddressAnswer> {
+  if (options.allowPrivate) return { route: "host", refusal: null };
+  const route = personalMcpRoute(url, { tailnet: options.tailnet === true, dialable: options.dialable });
+  const hostname = urlHost(url);
+  if (!hostname) return { route, refusal: refusal("That address is not valid.", null) };
+  if (route === "tailnet") return { route, refusal: tailnetAnswer(options.tailnet, options.dialable) };
+  // From here the Sagax host dials it itself.
+  const named = isTailnetHostname(hostname);
+  // Their node is up and this launch has no path into their network: the name
+  // is judged as the public address it may be (a Funnel), and when it is not
+  // one, what is missing is the path, not their network.
+  const notTheirs = !named ? null : options.tailnet ? refusal(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, "route_not_ready") : refusal(PERSONAL_MCP_TAILNET_REFUSAL, "tailnet_off");
+  // a saved `http://` address goes only through their node (urlError)
+  if (named && options.personal && new URL(url).protocol !== "https:") return { route, refusal: notTheirs };
   let addresses: string[];
   if (isIP(hostname)) addresses = [hostname];
   else {
     try {
       addresses = (await (options.lookup ?? ((name) => dnsLookup(name, { all: true, verbatim: true })))(hostname)).map((entry) => entry.address);
     } catch {
-      return `The name ${hostname} could not be resolved from the server.`;
+      return { route, refusal: notTheirs ?? refusal(`The name ${hostname} could not be resolved from the server.`, null) };
     }
   }
-  if (!addresses.length || addresses.some((address) => !isPublicDomainAddress(address))) {
-    return "A personal MCP server must be on the public internet: this address is private to the server's network.";
-  }
-  return null;
+  if (addresses.length && addresses.every((address) => isPublicDomainAddress(address))) return { route, refusal: null };
+  return { route, refusal: notTheirs ?? refusal(PRIVATE_ADDRESS_REFUSAL, "private_address") };
 }
 
-function urlError(value: string, allowPrivate = false): string | null {
+/** The refusal of `personalMcpAddressAnswer`, without the route. */
+export async function personalMcpHostRefusalDetail(url: string, options: PersonalMcpAddressOptions = {}): Promise<PersonalMcpRefusal | null> {
+  return (await personalMcpAddressAnswer(url, options)).refusal;
+}
+
+/** The sentence to say, without the code: for a caller who only shows or
+ * throws what the rule already words (the add path, a plugin's own server). */
+export async function personalMcpHostRefusal(url: string, options: PersonalMcpAddressOptions = {}): Promise<string | null> {
+  return (await personalMcpHostRefusalDetail(url, options))?.message ?? null;
+}
+
+/** What is wrong with a saved address's text, with the code a screen words in
+ * its own language (`https_required` for the scheme rule), or null. */
+function urlError(value: string, allowPrivate = false): { message: string; code: string } | null {
   let parsed: URL;
   try {
     parsed = new URL(value);
   } catch {
-    return "Use a full address, like https://example.com/mcp.";
+    return { message: "Use a full address, like https://example.com/mcp.", code: "invalid_url" };
   }
-  if (parsed.protocol !== "https:" && !(allowPrivate && parsed.protocol === "http:")) return "A personal MCP server must use https://.";
-  if (parsed.username || parsed.password) return "Put credentials in the token, not in the address.";
+  // A tailnet address already travels inside WireGuard, so `http://` is fine
+  // there. Everywhere else a personal server goes over https.
+  const httpAllowed = allowPrivate || urlOnTailnet(value);
+  if (parsed.protocol !== "https:" && !(httpAllowed && parsed.protocol === "http:")) {
+    return { message: "A personal MCP server must use https://, or http:// on your own Tailscale network.", code: "https_required" };
+  }
+  if (parsed.username || parsed.password) return { message: "Put credentials in the token, not in the address.", code: "invalid_url" };
   return null;
+}
+
+/** Whether this saved address lives on a tailnet: shown to the person as the
+ * path their server takes, and read by the add form and the mount to ask the
+ * right question about it. */
+export function personalMcpOnTailnet(url: string): boolean {
+  return urlOnTailnet(url);
 }
 
 /** A new personal server from the person's form. */
@@ -249,7 +359,7 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
   if (nameError) throw new PersonConnectionsError(nameError, "invalid_name");
   if ("url" in value) {
     const bad = urlError(value.url, allowPrivate);
-    if (bad) throw new PersonConnectionsError(bad, "invalid_url");
+    if (bad) throw new PersonConnectionsError(bad.message, bad.code);
     const auth = value.auth ?? (value.token ? "token" : "none");
     const headerName = value.headerName || undefined;
     if (headerName && !HEADER_NAME.test(headerName)) throw new PersonConnectionsError(`Header “${headerName}” is not a valid header name.`, "invalid_header");
@@ -279,7 +389,8 @@ export function listingOf(name: string, server: PersonalMcpServer): PersonalMcpL
     return { name, kind: "stdio", command: server.command, args: server.args, envKeys: Object.keys(server.env).sort(), runsIn: "environment", enabled: server.enabled, addedAt: server.addedAt };
   }
   return {
-    name, kind: "remote", type: server.type, url: server.url, domain: new URL(server.url).hostname, auth: server.auth,
+    name, kind: "remote", type: server.type, url: server.url, domain: new URL(server.url).hostname,
+    tailnet: urlOnTailnet(server.url), auth: server.auth,
     ...(server.headerName ? { headerName: server.headerName } : {}),
     tokenConfigured: Boolean(server.token), enabled: server.enabled, addedAt: server.addedAt,
   };

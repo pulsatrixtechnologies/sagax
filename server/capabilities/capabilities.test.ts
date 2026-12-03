@@ -76,7 +76,8 @@ function inputs(engine: Engine): CapabilityInputs {
         paused: personal({ kind: "remote", url: "https://paused.example.com/mcp", enabled: false }),
       },
       hasEnvironment: true,
-      hostRefused: (url) => url.includes("intranet"),
+      // the address check answers with its reason, not a yes or no
+      hostRefused: (url) => (url.includes("intranet") ? "private_address" : undefined),
       signedIn: () => false,
     },
     skills: [
@@ -515,6 +516,30 @@ describe("resolveBotCapabilities", () => {
     expect(byKey(list, "mcp:me:sso")).toMatchObject({ state: "to_connect", reason: "needs_sign_in", connect: { reason: "sign_in" } });
     expect(byKey(list, "mcp:me:private")).toMatchObject({ state: "off", reason: "private_address" });
     expect(byKey(list, "mcp:me:paused")).toMatchObject({ state: "off", reason: "disabled", enabled: false });
+  });
+
+  // A server on the person's own Tailscale network is out of the turns for one
+  // of two reasons, and each is said as itself: "its address is private" would
+  // send them to the wrong thing to fix, and contradicts their own row, which
+  // says the server is on their network. Example address only.
+  it("a tailnet server left out says why, never as a private address", () => {
+    const input = inputs(ENGINES[0]!);
+    const person = input.personal!;
+    const checked = person.hostRefused;
+    person.servers.lab = personal({ kind: "remote", url: "http://workstation.example.ts.net:9001/mcp" });
+    person.servers.laptop = personal({ kind: "remote", url: "http://100.64.9.10:9002/mcp" });
+    person.hostRefused = (url) => url.includes("workstation.example.ts.net")
+      ? "route_not_ready"
+      : url.includes("100.64.9.10") ? "tailnet_off" : checked(url);
+    const list = resolveBotCapabilities(input, { principalId: "p1", mayChange: true });
+    expect(byKey(list, "mcp:me:lab")).toMatchObject({ state: "off", reason: "route_not_ready" });
+    expect(byKey(list, "mcp:me:laptop")).toMatchObject({ state: "off", reason: "tailnet_off" });
+    for (const key of ["mcp:me:lab", "mcp:me:laptop"]) {
+      expect(byKey(list, key)?.reason, key).not.toBe("private_address");
+      expect(byKey(list, key)?.mounts, key).toBeUndefined();
+    }
+    // a turn mounts neither, and the list says exactly what a turn mounts
+    expect(listedMounts(list)).toEqual(turnMcp(input));
   });
 
   it("Roles: held is on, not held says so (C-5)", () => {

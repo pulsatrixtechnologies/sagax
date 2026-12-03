@@ -8404,24 +8404,112 @@
         }
       }
     },
-    "A remote server (an https address) or a command that runs in your server environment, never on the Sagax server.": {
+    "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote server (an https address) or a command that runs in your server environment, never on the Sagax server."
+            "value": "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un serveur distant (adresse https) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
+            "value": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Um servidor remoto (um endereço https) ou um comando que roda no seu ambiente de servidor, nunca no servidor do Sagax."
+          }
+        }
+      }
+    },
+    "on your Tailscale network": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on your Tailscale network"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sur ton réseau Tailscale"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "na sua rede Tailscale"
+          }
+        }
+      }
+    },
+    "Its address is private: this server cannot reach it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its address is private: this server cannot reach it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son adresse est privée : ce serveur ne peut pas la joindre."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço dele é privado: este servidor não consegue alcançá-lo."
+          }
+        }
+      }
+    },
+    "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son adresse est sur ton réseau Tailscale, qui n'est pas connecté : tes bots n'y accèdent que par ton propre nœud."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço dele está na sua rede Tailscale, que não está conectada: seus bots só chegam a ele pelo seu próprio nó."
+          }
+        }
+      }
+    },
+    "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son adresse est sur ton réseau Tailscale et ce serveur n'a pas encore de chemin vers elle : elle reste enregistrée et hors de tes tours."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço dele está na sua rede Tailscale, e este servidor ainda não tem caminho até ela: ele fica salvo e fora dos seus turnos."
           }
         }
       }

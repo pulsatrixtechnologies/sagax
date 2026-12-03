@@ -13,7 +13,7 @@
 import type { BuiltinPlugin } from "../../shared/builtin-plugins.ts";
 import { basename } from "node:path";
 import type { McpServerSpec } from "../contracts.ts";
-import type { GithubConnection, PersonalMcpServer } from "../people/person-connections.ts";
+import type { GithubConnection, PersonalMcpRefusalReason, PersonalMcpServer } from "../people/person-connections.ts";
 import type { PluginContents } from "../bots/bot-plugins.ts";
 import { engineServerMcp, withoutHostCommands, personalMcpPrecheck, pluginMcpAsPerson, serverMcpAsPerson, turnPluginPromptDirs } from "../turns/turn-mounts.ts";
 import { pluginMcpPrecheck, selectPluginScopes } from "./capability-plugin-mounts.ts";
@@ -192,8 +192,11 @@ export interface CapabilityInputs<S extends Record<string, McpServerSpec> = Reco
     servers: Record<string, PersonalMcpServer>;
     github?: GithubConnection;
     hasEnvironment: boolean;
-    /** the address check a turn makes (cached; undefined: not checked yet, passes) */
-    hostRefused: (url: string) => boolean | undefined;
+    /** the address check a turn makes, as its reason (cached; undefined: not
+     * checked yet or allowed, so nothing to say). A reason, not a yes or no: an
+     * address on their own network that is off, or that this launch cannot dial
+     * yet, is not an address private to this server (#5802) */
+    hostRefused: (url: string) => PersonalMcpRefusalReason | undefined;
     /** an OAuth server signed in and usable */
     signedIn: (name: string, server: PersonalMcpServer) => boolean;
   };
@@ -499,7 +502,10 @@ export function resolveBotCapabilities(inputs: CapabilityInputs, viewer: Capabil
           case "needs_token": state = "to_connect"; reason = "needs_token"; connect = { reason: "token" }; break;
         }
       } else if (server.kind === "remote") {
-        if (personal.hostRefused(server.url)) { state = "off"; reason = "private_address"; }
+        // the check's own reason: an address on their network that is off, or
+        // that this launch cannot dial yet, says that, not "a private address"
+        const refusal = personal.hostRefused(server.url);
+        if (refusal) { state = "off"; reason = refusal; }
         else if (server.auth === "oauth" && !personal.signedIn(name, server)) { state = "to_connect"; reason = "needs_sign_in"; connect = { reason: "sign_in" }; }
       }
       if (state === "on" && !engine.customMcp) state = "not_served";

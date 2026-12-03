@@ -442,6 +442,20 @@ export class BotTailscaleService {
     }
   }
 
+  /** Whether this person's node is on their tailnet, read from their own
+   * sealed state and from nobody else's: no exec, so no computer is woken to
+   * answer. `connected` is the answer their Connect apps page already shows
+   * (a live join, a device no admin is waiting on, no error). A store this
+   * launch cannot open throws, and the caller reads it as not connected: their
+   * own servers stay unmounted instead of reaching another place. */
+  tailnetState(scope: BotTailscaleScope): { connected: boolean; name: string | null } {
+    const state = this.read(scope);
+    const join = state.join;
+    const device = join?.device ?? null;
+    const connected = Boolean(join && device && !device.pendingApproval && !join.error);
+    return { connected, name: connected ? device?.name ?? null : null };
+  }
+
   private viewSync(scope: BotTailscaleScope, state: StoredState, computers?: BotTailscaleComputerOption[]): BotTailscaleView {
     const list = computers ?? [];
     if (!state.credentials) return emptyBotTailscaleView(list);

@@ -325,6 +325,17 @@ describe("shared sentences", () => {
       .toContain('The MCP server "broken" is off for you because it doesn\'t start for you (closed)');
   });
 
+  // The person's own servers the address check left out of a turn are said once,
+  // here, each with its reason: the bot never calls one missing in silence.
+  it("customMcpPrompt names each server a turn left out, with its reason", () => {
+    const text = customMcpPrompt(["notes"], [], [{ name: "lab", reason: "tailnet_off" }, { name: "lan", reason: "private_address" }, { name: "box", reason: "route_not_ready" }]);
+    expect(text).toContain('The MCP server "lab" the user added is not available on this turn: it is on their Tailscale network, which is not connected');
+    expect(text).toContain('"lan" the user added is not available on this turn: its address is private');
+    expect(text).toContain('"box" the user added is not available on this turn: it is on their Tailscale network, and this Sagax server has no path');
+    expect(text.match(/is not available on this turn/g)).toHaveLength(3);
+    expect(customMcpPrompt([], [], [])).toBe("");
+  });
+
   it("customMcpPrompt says REA is Sagax's own built-in, not a server the user added", () => {
     const text = customMcpPrompt(["notes", "rea"]);
     expect(text).toContain('The user also added an MCP server for you: "notes".');

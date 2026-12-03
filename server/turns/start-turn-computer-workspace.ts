@@ -136,6 +136,8 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     });
     if (personalMcp?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...personalMcp.githubWithheld];
     if (personalMcp?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...personalMcp.starting];
+    // the person's own servers the address check left out, each with its reason
+    if (personalMcp?.leftOut?.length) state.mcpLeftOut = [...(state.mcpLeftOut ?? []), ...personalMcp.leftOut];
     const plugins = await mountPluginMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
       customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,

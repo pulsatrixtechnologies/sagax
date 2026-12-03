@@ -1,19 +1,99 @@
 // @ts-nocheck
 /** personalHostRefusalCached (#1388). Pure move from server/index.ts. */
-import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
+import { personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { personalTailnetConnected } from "../people/personal-tailnet.ts";
+import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
+import type { PersonalMcpRoute } from "../people/personal-mcp-path.ts";
 export type Host = Record<string, any>;
 
-export function createPersonalHostRefusalCached(getHost: () => Host): any {
-async function personalHostRefusalCached(url: string) {
+/** One cached answer of the address check, for one person and one address: the
+ * route a turn takes to it and, when refused, the reason (a screen words it;
+ * null for a refusal none of the reasons covers, a name that does not resolve). */
+export interface PersonalHostAnswer {
+  route: PersonalMcpRoute;
+  refused: boolean;
+  reason: PersonalMcpRefusalReason | null;
+}
+
+/** One entry of the host's cache of those answers: when it was asked, and
+ * whether this launch had a path into their network then (`dialable`), the one
+ * fact here that changes while the server runs. */
+export interface PersonalHostCheck extends PersonalHostAnswer {
+  at: number;
+  dialable?: boolean;
+}
+
+/** The reason of an answer already in this host's cache, for a screen that has
+ * its own words (`server/capabilities/capabilities.ts`, My connections):
+ * undefined when the address is allowed or nothing was checked for this person
+ * and address yet, which a screen reads the same way (nothing to say). */
+export function personalHostRefusalReasonCached(host: Host, principalId: string | null | undefined, url: string): PersonalMcpRefusalReason | undefined {
+  const seen = host.personalHostChecks.get(personalHostCheckKey(principalId, url));
+  if (!seen?.refused) return undefined;
+  // a refusal none of the three reasons covers (a name this server cannot
+  // resolve) keeps the word it had: an address this server cannot reach
+  return seen.reason ?? "private_address";
+}
+
+/** The address check of a turn's mount, answered per person and cached per
+ * person, with the route the mount then takes: both come from one evaluation of
+ * `personalMcpAddressAnswer`, so the mount never dials an address down a path
+ * the check did not judge. */
+export function createPersonalHostAnswerCached(getHost: () => Host): (url: string, principalId?: string | null) => Promise<PersonalHostAnswer> {
+async function personalHostAnswerCached(url: string, principalId?: string | null): Promise<PersonalHostAnswer> {
   const host = getHost();
 
-  const seen = host.personalHostChecks.get(url);
-  if (seen && Date.now() - seen.at < 5 * 60_000) return seen.refused;
-  const refused = Boolean(await personalMcpHostRefusal(url, { allowPrivate: personalMcpPrivateAllowed() }));
+  // Answered per person, and cached per person: their Tailscale network is
+  // theirs, so the same address is reachable in one person's turn and refused
+  // in another's (server/people/personal-tailnet.ts).
+  const key = personalHostCheckKey(principalId, url);
+  // Whether this launch can dial a tailnet address for this person: the route
+  // lot attaches that path (a call that starts on the host and ends inside
+  // their own environment, docs/plans/2026-12-01-personal-mcp-tailnet.md), and
+  // only then does a launcher set this. Without it a tailnet address is saved
+  // and stays out of the turns, so a turn is never handed a server whose calls
+  // cannot be answered.
+  // It is asked before the cache is read, because it is the one fact here that
+  // changes while the server runs: a boot that checked an address before the
+  // path arrived would otherwise keep that answer for five minutes, and leave a
+  // connected person unmounted or a name of their network on the host's route.
+  // Their own node is not such a fact, so the five minutes stand for it.
+  const dialable = host.tailnetRouteReady === true;
+  const seen = host.personalHostChecks.get(key);
+  const staleWithoutPath = seen !== undefined && seen.dialable !== dialable && personalMcpOnTailnet(url);
+  if (seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null };
+  // their node is asked only for an address written as one of their network's
+  const tailnet = personalMcpOnTailnet(url) && personalTailnetConnected({
+    dataDir: host.DATA_DIR,
+    organization: host.IDENTITY?.kind === "perspicax",
+    principalId,
+  });
+  // The reason travels with the answer: an address on their network that is
+  // off, or that has no path on this launch yet, is not "an address private to
+  // this server", and the capabilities row and their own row say which it is.
+  // A person's own server is `personal` (http only through their node); a
+  // plugin's own server (no person) keeps the rule it always had.
+  const answer = await personalMcpAddressAnswer(url, {
+    allowPrivate: personalMcpPrivateAllowed(),
+    tailnet,
+    dialable,
+    personal: Boolean(principalId),
+  });
+  const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null };
   if (host.personalHostChecks.size > 500) host.personalHostChecks.clear();
-  host.personalHostChecks.set(url, { at: Date.now(), refused });
-  return refused;
+  host.personalHostChecks.set(key, { at: Date.now(), dialable, ...result });
+  return result;
 
 }
-  return personalHostRefusalCached;
+  return personalHostAnswerCached;
+}
+
+/** The yes or no of the same check, for a caller that only skips a refused
+ * address (a plugin's own server, the listing). */
+export function createPersonalHostRefusalCached(getHost: () => Host): any {
+  const answer = createPersonalHostAnswerCached(getHost);
+  return async function personalHostRefusalCached(url: string, principalId?: string | null) {
+    return (await answer(url, principalId)).refused;
+  };
 }

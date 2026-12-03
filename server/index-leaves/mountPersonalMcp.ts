@@ -2,6 +2,7 @@
 /** mountPersonalMcp (#1388). Pure move from server/index.ts. */
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
+import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
 
 export function createMountPersonalMcp(getHost: () => Host): any {
@@ -13,11 +14,16 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // #5976: servers still warming when this turn's wait ended; the turn's
   // note tells the bot they are starting.
   const starting: string[] = [];
+  // Servers the address check left out of this turn, each with its reason (their
+  // network is off, this launch has no path into it yet, a private address):
+  // the one list the turn's MCP section says (customMcpPrompt), so a turn never
+  // ends silent about a server it left out.
+  const leftOut: Array<{ name: string; reason: PersonalMcpRefusalReason }> = [];
 
-  if (host.IDENTITY.kind !== "perspicax" || !input.customMcp || !input.principal) return { githubWithheld, starting };
+  if (host.IDENTITY.kind !== "perspicax" || !input.customMcp || !input.principal) return { githubWithheld, starting, leftOut };
   const principalId = input.principal.trim().toLowerCase();
   let servers: Record<string, PersonalMcpServer>;
-  try { servers = host.personConnections.servers(principalId); } catch { return { githubWithheld, starting }; }
+  try { servers = host.personConnections.servers(principalId); } catch { return { githubWithheld, starting, leftOut }; }
   const github = host.personGithub(principalId);
   // lot 4: a name the organization declares for this person is theirs
   // (organization > Me); mountPluginMcp mounts it next.
@@ -52,9 +58,21 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     if (server.kind !== "remote") continue;
     let headers = check.headers;
-    // Checked again at each mount (cached): a name that now resolves to a
-    // private address is not handed to the engine on this host.
-    if (await host.personalHostRefusalCached(server.url)) continue;
+    // Checked again at each mount (cached, and per person): a name that now
+    // resolves to a private address is not handed to the engine on this host,
+    // and a tailnet address is handed over only for the person it belongs to.
+    // The route this mount takes comes from the same answer (`answer.route`).
+    const answer = await host.personalHostAnswerCached(server.url, principalId);
+    if (answer.refused) {
+      leftOut.push({ name, reason: answer.reason ?? "private_address" });
+      continue;
+    }
+    // Only the host's own route is dialled here: an address their node must
+    // dial waits for the path into their network, and the host never dials it.
+    if (answer.route !== "host") {
+      leftOut.push({ name, reason: "route_not_ready" });
+      continue;
+    }
     if (server.auth === "oauth") {
       const manager = host.personOAuth(principalId);
       const spec = { [name]: host.personalRemoteSpec(server) };
@@ -81,7 +99,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       }
     }
   }
-  return { githubWithheld, starting };
+  return { githubWithheld, starting, leftOut };
 }
   return mountPersonalMcp;
 }

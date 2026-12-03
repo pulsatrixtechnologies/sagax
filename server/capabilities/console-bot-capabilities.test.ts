@@ -47,7 +47,7 @@ function inputsFor(principal: string): CapabilityInputs {
     filterPolicy: (servers) => servers,
     githubToken: undefined,
     serverAuth: () => undefined,
-    personal: { servers: person.servers, hasEnvironment: true, hostRefused: () => false, signedIn: () => false },
+    personal: { servers: person.servers, hasEnvironment: true, hostRefused: () => undefined, signedIn: () => false },
     skills: [],
     librarySkills: [],
     skillsLibrary: false,

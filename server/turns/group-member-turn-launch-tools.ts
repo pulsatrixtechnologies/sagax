@@ -172,6 +172,7 @@ export function createPrepareRoomMemberTools(host: GroupMemberTurnHost) {
     ctx.selectedSkills = selectedSkills;
     ctx.roomGithubWithheld = roomGithubWithheld;
     ctx.roomMcpStarting = [];
+    ctx.roomMcpLeftOut = [];
   }
 
   function mountCustomMcp(ctx: GroupMemberTurnCtx) {

@@ -114,6 +114,8 @@ const REASON_KEY: Record<CapabilityReason, LocaleKey> = {
   needs_sign_in: "capabilities.reason.needsSignIn",
   no_environment: "capabilities.reason.noEnvironment",
   private_address: "capabilities.reason.privateAddress",
+  tailnet_off: "capabilities.reason.tailnetOff",
+  route_not_ready: "capabilities.reason.routeNotReady",
   library_off: "capabilities.reason.libraryOff",
   not_assigned: "capabilities.reason.notAssigned",
   guard_off: "capabilities.reason.guardOff",

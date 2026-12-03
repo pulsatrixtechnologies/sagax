@@ -96,6 +96,8 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
       });
       if (personalMcp?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...personalMcp.githubWithheld];
       if (personalMcp?.starting?.length) ctx.roomMcpStarting = [...(ctx.roomMcpStarting ?? []), ...personalMcp.starting];
+      // the person's own servers the address check left out, each with its reason
+      if (personalMcp?.leftOut?.length) ctx.roomMcpLeftOut = [...(ctx.roomMcpLeftOut ?? []), ...personalMcp.leftOut];
       const plugins = await host.mountPluginMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,

@@ -111,7 +111,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     const {
       bot, threadId, userName, readyGroup, integrations, orchestration, hop, latestUser, resolvedLatestImages,
       cardContinuation, skillAuthoring, roomContext, roomTeamComputer, roomComputerKind, roomVmTarget, roomPlan,
-      roomSpeakerId, groupId, roomPrincipal, roomToolScope, selectedSkills, roomGithubWithheld, roomMcpStarting, roomPerspicaxPrompt,
+      roomSpeakerId, groupId, roomPrincipal, roomToolScope, selectedSkills, roomGithubWithheld, roomMcpStarting, roomMcpLeftOut, roomPerspicaxPrompt,
       readyBot, instance, internalGeneration, usesNativeImageInput, roomTurnSelection,
     } = ctx;
   const roster = readyGroup.memberIds
@@ -277,7 +277,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "files", label: "File locations", text: workspace ? workspaceLocationsPrompt(bot.id, cwd, readyBot.cwd, { attachFile: Boolean(integrations.agents) && !HOSTED_WORKSPACE, ...(roomStable ? { cwdElsewhere: true } : {}), serverFiles: roomServerFiles, environmentFolder: roomEnvironmentFolder }) : "" },
     { id: "files-cwd", label: "Current working folder", text: roomStable && workspace && roomServerFiles ? workspaceCwdPrompt(cwd) : "" },
     { id: "shell", label: "Long-running commands", text: workspace ? longCommandsPrompt(roomComputerPromptKind) : "" },
-    { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersOff(bot)) + githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) },
+    { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersOff(bot), roomMcpLeftOut ?? []) + githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) },
     { id: "perspicax", label: "Perspicax", text: roomPerspicaxPrompt },
     // #3351: the one connector list, the same text as the person's direct turn
     { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" }, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },

@@ -4,6 +4,9 @@
 // (server/routes/bot-plugins.ts). Nothing here ever holds a token the
 // server sent: the server never sends one.
 import { api } from "@/state/store";
+import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
+import { readableError } from "./plain-error";
 import type { MarketplaceCredentialView } from "../../shared/github-credentials";
 
 export type GithubStatus =
@@ -23,8 +26,39 @@ export function githubUnreadable(status: GithubStatus): boolean {
 
 export type PersonalAuthState = "connected" | "ready" | "needs_sign_in" | "needs_github" | "needs_token" | "expired" | "error" | "no_environment";
 
+// Why a saved address is out of the turns right now, as the server's own
+// address check says it: their Tailscale network is not connected, this launch
+// has no path into it yet, or the address is private to this server. The same
+// codes the capabilities list words (shared/capabilities.ts).
+export type PersonalMcpPathState = "private_address" | "tailnet_off" | "route_not_ready";
+
+// `tailnet`: the server's address is on a Tailscale network, so the person's
+// bots reach it through their own node and nobody else's (the server answers
+// this, per person; the row says which path the server takes). `pathState`:
+// that address is out of the turns, with the reason; absent: nothing to say,
+// the row shows its sign-in state.
+/** The refusals of a personal server's address, worded here from the code the
+ * server sends (server/people/person-connections.ts): the same sentences as
+ * the capabilities rows, so French and English say it; the server's English
+ * text is only the fallback for a code this build does not know. */
+const ADDRESS_REFUSAL_KEY: Readonly<Record<string, LocaleKey>> = {
+  private_address: "capabilities.reason.privateAddress",
+  tailnet_off: "capabilities.reason.tailnetOff",
+  route_not_ready: "capabilities.reason.routeNotReady",
+  no_environment: "capabilities.reason.noEnvironment",
+  https_required: "capabilities.reason.httpsRequired",
+  unresolved: "capabilities.reason.unresolved",
+};
+
+/** What the add and edit forms of a personal server show for a failure. */
+export function personalServerError(failure: unknown): string {
+  const code = (failure as { body?: { code?: unknown } } | null)?.body?.code;
+  const key = typeof code === "string" && Object.hasOwn(ADDRESS_REFUSAL_KEY, code) ? ADDRESS_REFUSAL_KEY[code] : undefined;
+  return key ? t(key) : readableError(failure);
+}
+
 export type PersonalServer =
-  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
+  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState };
 
 export interface MyConnections {

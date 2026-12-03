@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { parseArgsLine, parseEnvLines, suggestServerName, type MyConnections } from "@/lib/my-connections";
+import { parseArgsLine, parseEnvLines, personalServerError, suggestServerName, type MyConnections } from "@/lib/my-connections";
 import { SECTIONS, organizationHidesSection } from "../SettingsModal";
 import { usePersonalMcp } from "../plugins/PersonalServers";
 import { MyGithubConnection, PersonalServerForm } from "./MyConnectionsSettings";
@@ -93,7 +93,7 @@ describe("Mes connexions", () => {
 
   it("lists a person's servers with where they run and what they need", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
-      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "needs_sign_in" },
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "needs_sign_in" },
       { name: "tools", kind: "stdio", command: "npx", args: ["-y", "x"], envKeys: ["API_KEY"], runsIn: "environment", enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(html).toContain('data-personal-server="notes"');
@@ -102,9 +102,74 @@ describe("Mes connexions", () => {
     expect(html).toContain("npx in your server environment");
   });
 
+  // A server that lives inside the person's own Tailscale network is reached
+  // through their own node: the row names that path once, next to its address.
+  // Example name only.
+  it("names the path a tailnet server takes, once", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html).toContain("workstation.example.ts.net");
+    expect(html.match(/on your Tailscale network/g)?.length).toBe(1);
+  });
+
+  it("names no path for a server on the public internet", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    // the tailnet is named once for the whole screen, in the subtitle that
+    // states the rule; a row for an address off any tailnet never claims a
+    // path of its own is missing
+    expect(html).not.toContain("no path into it yet");
+    expect(html).not.toContain("which is not connected");
+  });
+
+  // The server says when a saved address is out of the turns and why
+  // (`pathState`, the mount's own answer): a row that needs no sign-in is not
+  // "connected" while nothing can dial its address. The word is said once, in
+  // the sub-line; the icon carries the same sentence as its tooltip only.
+  it("says a blocked tailnet path on the row, instead of connected", () => {
+    const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, pathState: "route_not_ready", auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(html.match(/data-personal-path="route_not_ready"/g)?.length).toBe(1);
+    expect(html).toContain("no path into it yet");
+    // no longer a green check for a server no turn can reach
+    expect(html).not.toContain('data-row-state="ok"');
+    expect(html).toContain('data-row-state="info"');
+    // and it says which of the two blocked states this is, not a private address
+    expect(html).not.toContain("Its address is private");
+  });
+
+  it("words both blocked states in French", () => {
+    setLocale("fr");
+    const row = (pathState: "route_not_ready" | "tailnet_off") => renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [
+      { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, pathState, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
+    ] } }));
+    expect(row("route_not_ready")).toContain("pas encore de chemin");
+    expect(row("tailnet_off")).toContain("pas connecté");
+    expect(row("tailnet_off")).not.toContain("pas encore de chemin");
+  });
+
+  // A refusal of the add form is worded here from its code, so it reads in the
+  // person's language; the server's English sentence is only the fallback.
+  it("words an address refusal of the add form from its code, in English and in French", () => {
+    const refusal = (code: string, error = "server words") => Object.assign(new Error(error), { status: 400, body: { error, code } });
+    expect(personalServerError(refusal("tailnet_off"))).toContain("Tailscale network, which is not connected");
+    expect(personalServerError(refusal("https_required"))).toContain("http:// on your own Tailscale network");
+    setLocale("fr");
+    expect(personalServerError(refusal("tailnet_off"))).toContain("pas connecté");
+    expect(personalServerError(refusal("private_address"))).toContain("Son adresse est privée");
+    expect(personalServerError(refusal("https_required"))).toContain("ton propre réseau Tailscale");
+    expect(personalServerError(refusal("no_environment"))).toContain("environnement");
+    expect(personalServerError(refusal("unresolved"))).toContain("ne trouve pas cette adresse");
+    // a code this build does not know keeps the server's own sentence
+    expect(personalServerError(refusal("name_taken", "That name is taken."))).toBe("That name is taken.");
+  });
+
   it("the person manages them with no admin, even when an older server still sends managedByAdmin", () => {
     const html = renderToStaticMarkup(createElement(MyConnectionsSettings, { initial: { ...base, managedByAdmin: true, github: { state: "connected", deviceFlow: true, login: "octo", via: "device", connectedAt: 1 }, servers: [
-      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "connected" },
+      { name: "notes", kind: "remote", type: "http", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", tailnet: false, auth: "oauth", tokenConfigured: false, enabled: true, addedAt: 1, authState: "connected" },
     ] } as never }));
     expect(html).not.toContain("administrator");
     expect(html).toContain('data-personal-server="notes"');

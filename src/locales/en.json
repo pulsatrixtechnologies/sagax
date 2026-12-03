@@ -4789,7 +4789,7 @@
   "myConnections.servers.runsInEnvironment": "{command} in your server environment",
   "myConnections.servers.signIn": "Sign in",
   "myConnections.servers.signOut": "Sign out",
-  "myConnections.servers.subtitle": "A remote server (an https address) or a command that runs in your server environment, never on the Sagax server.",
+  "myConnections.servers.subtitle": "A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server.",
   "myConnections.servers.edit": "Edit",
   "myConnections.state.connected": "connected",
   "myConnections.state.error": "error",
@@ -16616,5 +16616,10 @@
   "chat.turnCause.noReason": "This turn ended without an answer and its engine gave no reason. Send your message again.",
   "chat.turnCause.engineToken": "This turn ended without an answer (the engine stopped with \"{token}\"). Send your message again.",
   "chat.turnCause.stopped": "This turn was stopped (Stop) before it answered.",
-  "chat.turnCause.saidNothing": "The agent answered nothing in this turn and no error was recorded. Read the conversation (sagax_thread) before sending the prompt again."
+  "chat.turnCause.saidNothing": "The agent answered nothing in this turn and no error was recorded. Read the conversation (sagax_thread) before sending the prompt again.",
+  "myConnections.servers.onTailnet": "on your Tailscale network",
+  "capabilities.reason.tailnetOff": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.",
+  "capabilities.reason.routeNotReady": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns.",
+  "capabilities.reason.httpsRequired": "A personal MCP server uses https://, or http:// on your own Tailscale network.",
+  "capabilities.reason.unresolved": "This server cannot find that address: check its name."
 }

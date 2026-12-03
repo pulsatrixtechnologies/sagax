@@ -3819,7 +3819,7 @@
   "myConnections.servers.runsInEnvironment": "{command} dans ton environnement serveur",
   "myConnections.servers.signIn": "Se connecter",
   "myConnections.servers.signOut": "Se déconnecter",
-  "myConnections.servers.subtitle": "Un serveur distant (adresse https) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
+  "myConnections.servers.subtitle": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax.",
   "myConnections.servers.edit": "Modifier",
   "myConnections.state.connected": "connecté",
   "myConnections.state.error": "erreur",
@@ -16601,5 +16601,10 @@
   "chat.turnCause.noReason": "Ce tour s'est terminé sans réponse et son moteur n'a donné aucune raison. Renvoie ton message.",
   "chat.turnCause.engineToken": "Ce tour s'est terminé sans réponse (le moteur s'est arrêté avec « {token} »). Renvoie ton message.",
   "chat.turnCause.stopped": "Ce tour a été arrêté (Stop) avant de répondre.",
-  "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt."
+  "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt.",
+  "myConnections.servers.onTailnet": "sur ton réseau Tailscale",
+  "capabilities.reason.tailnetOff": "Son adresse est sur ton réseau Tailscale, qui n'est pas connecté : tes bots n'y accèdent que par ton propre nœud.",
+  "capabilities.reason.routeNotReady": "Son adresse est sur ton réseau Tailscale et ce serveur n'a pas encore de chemin vers elle : elle reste enregistrée et hors de tes tours.",
+  "capabilities.reason.httpsRequired": "Un serveur MCP personnel utilise https://, ou http:// sur ton propre réseau Tailscale.",
+  "capabilities.reason.unresolved": "Ce serveur ne trouve pas cette adresse : vérifie son nom."
 }

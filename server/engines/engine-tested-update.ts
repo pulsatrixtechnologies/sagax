@@ -96,6 +96,10 @@ export interface EngineUpdateReport {
   /** npm failed for the network or the registry (`retryLater`): not kept as
    * tried, so the next pass tries this version again. */
   retry?: true;
+  /** npm reached the package registry at some point in this attempt, even on
+   * the way back to the previous copy: the registry answers, so this engine is
+   * not waited out (`registryBackoff`, #5959 point 1). */
+  npmReached?: true;
 }
 
 /** What a model call through the engine gave: an answer, or nothing to judge
@@ -482,7 +486,10 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
     // it is not kept as tried and the next pass asks npm for it again.
     // #5959 point 1: the next pass is now a while away, so one
     // registry that cannot be reached costs one attempt and not one an hour.
-    if (outcome.retry) {
+    // The rule is that an npm which answered ends the waiting, whatever it was
+    // asked for: when the way back to the previous copy reached the registry
+    // (`npmReached`), the registry is up again and the next pass may ask it.
+    if (outcome.retry && !outcome.npmReached) {
       backoff.failed(engine, now());
       log(`[engines] ${engine.id}: the package registry did not answer; it is asked again in ${waitWords(backoff.wait(engine, now()))}`);
     } else {
@@ -598,15 +605,18 @@ async function updateOne(ctx: UpdateContext): Promise<EngineUpdateReport> {
   }
   const back = await rollback(ctx, previous);
   const status: UpdateStatus = installError === null ? "restored" : "install-failed";
+  // The way back is often what proves the registry answers again: an npm that
+  // answered ends the waiting, even one that only put the previous copy back.
+  const answered = back.npmReached ? { npmReached: true as const } : {};
   if (back.ok) {
     deps.settled?.(instanceIds);
     log(`[engines] ${engine.id}: back on ${base.from}, which starts; the tested version ${engine.version} will be tried again ${again}`);
-    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}`, ...retried };
+    return { ...base, status, error: installError ?? `${FAILURE_WORDS[failure]}: ${detail}`, ...retried, ...answered };
   }
   const why = back.error;
   log(`[engines] ${engine.id}: ${engine.version} did not take, ${FAILURE_WORDS[failure]}: ${detail} Putting ${base.from} back failed too: ${why}`);
   deps.failed?.(instanceIds, { from: base.from, to: engine.version, failure, detail, reason: why });
-  return { ...base, status: "restore-failed", error: why, ...retried };
+  return { ...base, status: "restore-failed", error: why, ...retried, ...answered };
 }
 
 /** #5699 review 2, point 5: one answer that went wrong is not a verdict on
@@ -625,11 +635,18 @@ async function modelAnswersAgain(ctx: UpdateContext): Promise<string | null> {
   return said;
 }
 
+/** What putting the previous copy back gave: whether it starts, and whether
+ * npm reached the package registry getting it there. */
+type Rollback = { ok: true; npmReached: boolean } | { ok: false; error: string; npmReached: boolean };
+
 /** The copy that ran before goes back: the one kept on disk, else its version
- * from npm. Then it must start. */
-async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Promise<{ ok: true } | { ok: false; error: string }> {
+ * from npm. Then it must start. `npmReached` says whether npm got as far as
+ * the package registry on the way: the registry answering is news the pass
+ * needs for its own waiting, whatever it was being asked to install. */
+async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Promise<Rollback> {
   const { deps, engine, env, base, slot } = ctx;
   let restored = false;
+  let npmReached = false;
   if (previous) {
     try {
       previous.restore();
@@ -641,13 +658,18 @@ async function rollback(ctx: UpdateContext, previous: PreviousCopy | null): Prom
   if (!restored) {
     try {
       await slot(`engine ${engine.id} rollback`, () => deps.install(engine, base.from, base.cli, env));
+      npmReached = true;
     } catch (error) {
+      // The same reading as the install this attempt came back from: an npm
+      // that failed for the network never saw the registry, and one that
+      // failed on what the registry said did see it.
+      npmReached = !(deps.retryLater?.(error) ?? false);
       const still = await verify(ctx);
-      return still.ok ? { ok: true } : { ok: false, error: reason(error) };
+      return still.ok ? { ok: true, npmReached } : { ok: false, error: reason(error), npmReached };
     }
   }
   const started = await verify(ctx);
-  return started.ok ? { ok: true } : { ok: false, error: started.error };
+  return started.ok ? { ok: true, npmReached } : { ok: false, error: started.error, npmReached };
 }
 
 /** Does the copy on disk start, and what version does it report? */

@@ -492,6 +492,69 @@ describe("an idle pass", () => {
     expect(registryBackoffMs(40)).toBe(REGISTRY_BACKOFF_MAX_MS);
   });
 
+  it("ends the wait when the rollback is what reached the registry (#5959 point 1)", async () => {
+    // The registry did not answer for the tested version, and the copy kept on
+    // disk could not be put back, so npm was asked for the old version and
+    // answered: the registry is up, and nothing is waited out.
+    const clock = 0;
+    const f = fixture({
+      now: () => clock,
+      keep: true,
+      restoreThrows: true,
+      installErrors: [REGISTRY_DOWN, null],
+      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+    });
+    expect((await runEngineUpdatePass(f.deps)).map((report) => [report.status, report.retry]))
+      .toEqual([["install-failed", true]]);
+    // the tested version, then the old one back through npm, which answered
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
+    expect(f.logs.join("\n")).toContain("back on 2.1.300, which starts");
+    // the version is still not kept as tried, and the pass that follows the
+    // failure asks npm again at once: any npm that answered ends the wait,
+    // even one that only put the previous copy back
+    expect(f.recorded).toEqual([]);
+    expect(f.backoff.wait(TESTED, clock)).toBe(0);
+    expect(f.logs.join("\n")).not.toContain("the package registry did not answer");
+    expect((await runEngineUpdatePass(f.deps)).map((report) => report.status)).toEqual(["updated"]);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300", "2.1.318"]);
+  });
+
+  it("still waits when the rollback never reached the registry either", async () => {
+    // npm could not answer for the tested version and could not answer for the
+    // old one either: nothing proves the registry is up, so the engine is
+    // waited out as before.
+    const clock = 0;
+    const f = fixture({
+      now: () => clock,
+      keep: true,
+      restoreThrows: true,
+      installErrors: [REGISTRY_DOWN, REGISTRY_DOWN],
+      probes: ["2.1.300 (Claude Code)", BROKEN],
+    });
+    expect((await runEngineUpdatePass(f.deps)).map((report) => [report.status, report.retry]))
+      .toEqual([["restore-failed", true]]);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
+    expect(f.backoff.wait(TESTED, clock)).toBe(REGISTRY_BACKOFF_MS);
+  });
+
+  it("ends the wait when the rollback npm answered and refused", async () => {
+    // The registry was back up in time for the way back: it answered and said
+    // it does not have the old version either. An answer is an answer, and the
+    // next pass may ask it again.
+    const clock = 0;
+    const f = fixture({
+      now: () => clock,
+      keep: true,
+      restoreThrows: true,
+      installErrors: [REGISTRY_DOWN, "npm could not install @anthropic-ai/claude-code on this server.\nnpm error code ETARGET\nnpm error notarget No matching version found"],
+      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)"],
+    });
+    expect((await runEngineUpdatePass(f.deps)).map((report) => [report.status, report.retry]))
+      .toEqual([["install-failed", true]]);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.300"]);
+    expect(f.backoff.wait(TESTED, clock)).toBe(0);
+  });
+
   it("lets a pass with no backoff of its own ask again at once", async () => {
     // the bare pass the host tests run: nothing remembers the failure
     const f = fixture({

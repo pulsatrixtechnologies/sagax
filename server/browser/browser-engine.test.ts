@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -672,12 +672,12 @@ describe("finding the browser engine", () => {
     }
     expect(browserEngineStatus({ env, ...host })).toMatchObject({ kind: "ready", binaryPath: bundle.engine });
     const spec = agentBrowserIntegration({ binaryPath: bundle.engine, session: "isolated", encryptionKey: "key", env, ...host });
-    expect(spec.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe(bundle.chrome);
+    expect(spec.env).toMatchObject({ AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: bundle.chrome });
     expect(spec.env.AGENT_BROWSER_SESSION).toBe("isolated");
     expect(spec.env.AGENT_BROWSER_NO_WEBMCP).toBe("1");
     expect(spec.env).not.toHaveProperty("SAGAX_RESOURCES_PATH");
     const override = agentBrowserIntegration({ binaryPath: bundle.engine, session: "isolated", encryptionKey: "key", env: { ...env, AGENT_BROWSER_EXECUTABLE_PATH: "/explicit/chrome" }, ...host });
-    expect(override.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/explicit/chrome");
+    expect(override.env.SAGAX_MANAGED_CHROME).toBe("/explicit/chrome");
     // A spawn would fail because the fixture engine is not executable.
     await expect(ensureChrome(bundle.engine, { env, ...host })).resolves.toBeUndefined();
   });
@@ -832,7 +832,7 @@ describe("what a bot gets", () => {
   // Without a gate the browser connects nowhere: Chrome fails every connection through port 0.
   const noGate = {
     AGENT_BROWSER_PROXY: "socks5://127.0.0.1:0", AGENT_BROWSER_PROXY_BYPASS: "<-loopback>",
-    AGENT_BROWSER_ARGS: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", ...credentialStoreFlags()].join("\n"),
+    AGENT_BROWSER_ARGS: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", ...credentialStoreFlags("linux")].join("\n"),
   };
 
   // A saved session keeps its own Chrome profile (port of OpenMausBot #3141) and caps its disk cache.
@@ -856,18 +856,46 @@ describe("what a bot gets", () => {
   });
 
   it("passes the explicit sandbox override only to Chrome launched in a Linux container", () => {
-    const env = { SAGAX_BROWSER_SANDBOX: "0", KUBERNETES_SERVICE_HOST: "example.com" };
     const launch = { binaryPath: "/engine", session: "nimbus", encryptionKey: "fixture", persistent: false };
-    expect(agentBrowserIntegration({ ...launch, env, platform: "linux" }).env.AGENT_BROWSER_ARGS?.split("\n")).toContain("--no-sandbox");
-    expect(agentBrowserIntegration({ ...launch, env: { ...env, SAGAX_BROWSER_SANDBOX: "1" }, platform: "linux" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
-    expect(agentBrowserIntegration({ ...launch, env, platform: "darwin" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
-    expect(agentBrowserIntegration({ ...launch, env, platform: "linux", attach: { cdpUrl: "http://example.com" } }).env).not.toHaveProperty("AGENT_BROWSER_ARGS");
+    const env = { SAGAX_BROWSER_SANDBOX: "0" };
+    vi.stubEnv("KUBERNETES_SERVICE_HOST", "example.com");
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", undefined);
+    expect(agentBrowserIntegration({ ...launch, env, platform: "linux" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", "0");
+    expect(agentBrowserIntegration({ ...launch, env: {}, platform: "linux" }).env.AGENT_BROWSER_ARGS?.split("\n")).toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, env: {}, platform: "darwin" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, platform: "linux", attach: { cdpUrl: "http://example.com" } }).env).not.toHaveProperty("AGENT_BROWSER_ARGS");
+
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", "1");
+    expect(agentBrowserIntegration({ ...launch, env, platform: "linux" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+  });
+
+  it.skipIf(process.platform === "win32")("strips automatic sandbox-disabling flags before executing Chrome", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-chrome-args-"));
+    scratch.push(dataDir);
+    const chrome = join(dataDir, "fake Chrome");
+    writeFileSync(chrome, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n", { mode: 0o700 });
+    const launch = { platform: "linux" as const, dataDir, binaryPath: "/engine", session: "fixture", encryptionKey: "fixture" };
+    const env = { AGENT_BROWSER_EXECUTABLE_PATH: chrome };
+    vi.stubEnv("KUBERNETES_SERVICE_HOST", "example.com");
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", undefined);
+    const defaults = agentBrowserIntegration({ ...launch, env }).env;
+    const args = ["--headless=new", "--no-sandbox", "--user-data-dir=/fixture/profile with spaces", "--no-sandbox=false", "about:blank"];
+    const sandboxed = spawnSync(defaults.AGENT_BROWSER_EXECUTABLE_PATH!, args, { env: defaults, encoding: "utf8" });
+    expect(sandboxed.status).toBe(0);
+    expect(sandboxed.stdout.trim().split("\n")).toEqual([args[0], args[2], args[4]]);
+
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", "0");
+    const optedIn = agentBrowserIntegration({ ...launch, env }).env;
+    expect(optedIn.AGENT_BROWSER_EXECUTABLE_PATH).toBe(chrome);
+    expect(optedIn.AGENT_BROWSER_ARGS).toContain("--no-sandbox");
   });
 
   it("forwards the explicit Chrome path without copying arbitrary environment or overriding session isolation", () => {
     vi.stubEnv("AGENT_BROWSER_EXECUTABLE_PATH", "/process/chrome");
     const spec = agentBrowserIntegration({
-      binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key",
+      binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key", platform: "linux",
       env: {
         PATH: "/usr/bin", AGENT_BROWSER_EXECUTABLE_PATH: "/opt/trusted chrome/chrome",
         PRIVATE_WORKSPACE_SECRET: "synthetic-secret",
@@ -881,7 +909,7 @@ describe("what a bot gets", () => {
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
       AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
-      AGENT_BROWSER_EXECUTABLE_PATH: "/opt/trusted chrome/chrome", ...noGate, ...kept("bot-1"),
+      AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: "/opt/trusted chrome/chrome", ...noGate, ...kept("bot-1"),
     });
   });
 
@@ -889,16 +917,16 @@ describe("what a bot gets", () => {
     vi.stubEnv("PATH", "/usr/bin");
     vi.stubEnv("AGENT_BROWSER_EXECUTABLE_PATH", "/opt/process-chrome/chrome");
     vi.stubEnv("PRIVATE_WORKSPACE_SECRET", "synthetic-process-secret");
-    const spec = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key" });
+    const spec = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key", platform: "linux" });
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
       AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
-      AGENT_BROWSER_EXECUTABLE_PATH: "/opt/process-chrome/chrome", ...noGate, ...kept("bot-1"),
+      AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: "/opt/process-chrome/chrome", ...noGate, ...kept("bot-1"),
     });
     for (const env of [{}, { AGENT_BROWSER_EXECUTABLE_PATH: "" }]) {
-      const explicit = agentBrowserIntegration({ binaryPath: "/x", session: "s", encryptionKey: "k", env });
+      const explicit = agentBrowserIntegration({ binaryPath: "/x", session: "s", encryptionKey: "k", platform: "win32", env });
       expect(explicit.env.AGENT_BROWSER_EXECUTABLE_PATH).toBeUndefined();
       expect(explicit.env.PRIVATE_WORKSPACE_SECRET).toBeUndefined();
     }
@@ -1060,9 +1088,11 @@ describe("a saved session keeps its own Chrome profile (port of OpenMausBot #314
   });
 
   it("gives the profile to a saved session, not to a temporary browser, a meeting or My Chrome", () => {
-    const base = { binaryPath: "/x/agent-browser", encryptionKey: "k", env: { PATH: "/usr/bin" }, egressPort: 45123, dataDir: "/data" } as const;
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-browser-profile-"));
+    scratch.push(dataDir);
+    const base = { binaryPath: "/x/agent-browser", encryptionKey: "k", env: { PATH: "/usr/bin" }, egressPort: 45123, dataDir } as const;
     const saved = agentBrowserIntegration({ ...base, session: "bot-1" });
-    expect(saved.env.AGENT_BROWSER_PROFILE).toBe(browserProfileDirectory("bot-1", "/data"));
+    expect(saved.env.AGENT_BROWSER_PROFILE).toBe(browserProfileDirectory("bot-1", dataDir));
     expect(saved.env.AGENT_BROWSER_ARGS!.split("\n")).toContain("--disk-cache-size=67108864");
     expect(saved.env.AGENT_BROWSER_RESTORE_SAVE).toBe("auto");
     for (const guest of [

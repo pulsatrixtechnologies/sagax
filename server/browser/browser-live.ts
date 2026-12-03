@@ -61,8 +61,12 @@ export class BrowserOfflineError extends BrowserLiveError {
   constructor() { super("The browser is not running.", 409); this.name = "BrowserOfflineError"; }
 }
 
-class BrowserContainerSandboxError extends BrowserLiveError {
-  constructor() { super("Chrome could not start its sandbox in this container.", 503); }
+class BrowserSandboxError extends BrowserLiveError {
+  readonly code: "container_sandbox" | "chrome_sandbox";
+  constructor(code: BrowserSandboxError["code"]) {
+    super("Chrome could not start its sandbox on this server.", 503);
+    this.code = code;
+  }
 }
 
 export class BrowserBusyError extends BrowserLiveError {
@@ -411,8 +415,8 @@ export class BrowserLive {
       if (timedOut(error)) throw new BrowserBusyError();
       console.warn("browser-live:", error);
       const detail = browserCommandErrorDetail(error);
-      const containerSandbox = this.inContainer() && /running as root without --no-sandbox|no usable sandbox|failed to move to new namespace/iu.test(detail);
-      if (containerSandbox || /missing x server|\$DISPLAY|devtoolsactiveport|chrome exited|could not launch|failed to launch|browser launch failed/iu.test(detail)) {
+      const sandboxFailure = /running as root without --no-sandbox|no usable sandbox|failed to move to new namespace/iu.test(detail);
+      if (sandboxFailure || /missing x server|\$DISPLAY|devtoolsactiveport|chrome exited|could not launch|failed to launch|browser launch failed/iu.test(detail)) {
         // The daemon is alive but holding a launch configuration Chrome
         // cannot satisfy on this host (a headed launch with no display). It
         // fails every command the same way until the daemon is killed —
@@ -428,7 +432,7 @@ export class BrowserLive {
           this.sessionResets.set(viewer.session, reset);
           void reset.finally(() => { if (this.sessionResets.get(viewer.session) === reset) this.sessionResets.delete(viewer.session); }).catch(reportBackgroundError);
         }
-        if (containerSandbox) throw new BrowserContainerSandboxError();
+        if (sandboxFailure) throw new BrowserSandboxError(this.inContainer() ? "container_sandbox" : "chrome_sandbox");
         throw new BrowserLiveError("The browser could not start on this server. Reconnect to retry with a fresh browser session.", 503);
       }
       if (person && engineAnsweredFailure(error)) throw new BrowserActionFailedError(args);
@@ -632,10 +636,10 @@ export class BrowserLive {
         this.send(viewer, { type: "offline" });
         this.close(viewer); return;
       }
-      if (error instanceof BrowserContainerSandboxError) {
+      if (error instanceof BrowserSandboxError) {
         this.startEvents(viewer);
         viewer.waiting = false;
-        this.send(viewer, { type: "error", code: "container_sandbox", retryable: false });
+        this.send(viewer, { type: "error", code: error.code, retryable: false });
         this.close(viewer); return;
       }
       console.warn("browser-live:", error);

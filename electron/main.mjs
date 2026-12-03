@@ -2180,7 +2180,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId, lease, ownerConte
     const previousOwner = desktopViewerOwner;
     const previousContext = desktopViewerContext;
     desktopViewerWindow = null;
-    previous.close();
+    previous.destroy();
     if (previousContext.lease?.id !== lease?.id && previousOwner && !previousOwner.isDestroyed()) {
       previousOwner.send("desktop-viewer:state", { open: false, ...previousContext });
     }
@@ -5004,19 +5004,19 @@ ipcMain.handle("desktop-workspace:close", localOnly("desktop-workspace:close", (
   return manager.close(contextId);
 }));
 
-// Close only when the caller owns the current viewer — otherwise one bot's
-// "Hand control back" would close (and release) another bot's viewer.
-ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (_event, contextId) => {
+// A delayed reply may close only the same viewer lease.
+ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (event, contextId, leaseId) => {
   const scoped = Object.prototype.toString.call(contextId) === "[object String]" ? contextId : null;
-  if (scoped !== desktopViewerContext.contextId) return false;
-  if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) desktopViewerWindow.close();
+  if (event.sender !== desktopViewerOwner || scoped !== desktopViewerContext.contextId || leaseId !== desktopViewerContext.lease?.id) return false;
+  if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) desktopViewerWindow.destroy();
   return true;
 }));
 
 // Lets a (re)mounted panel seed viewer-open state instead of defaulting to false.
-ipcMain.handle("desktop-viewer:state-now", localOnly("desktop-viewer:state-now", () => ({
+ipcMain.handle("desktop-viewer:state-now", localOnly("desktop-viewer:state-now", (event) => ({
   open: Boolean(desktopViewerWindow && !desktopViewerWindow.isDestroyed()),
   contextId: desktopViewerContext.contextId,
+  lease: event.sender === desktopViewerOwner ? desktopViewerContext.lease : undefined,
 })));
 
 // The session's permission handlers (app-permissions.mjs), set once the app

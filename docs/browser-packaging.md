@@ -84,20 +84,20 @@ same rules hold on the desktop, a server and Cloud:
 once their parent exits, and Chrome needs shared memory. Both Docker compose
 files and the Podman one set `init: true` and `shm_size: 512m`, as
 the desktop containers do (`--shm-size 512m`); a plain
-`docker run` wants `--init --shm-size=512m`. agent-browser 0.37.0 itself
-adds `--no-sandbox` and `--disable-dev-shm-usage` when it sees
-`/.dockerenv` or `/run/.containerenv`, runs as root or under CI, or finds
-docker, kubepods or lxc in `/proc/1/cgroup`. A runtime that shows none of
-these (a Kubernetes pod on cgroup v2, for one) needs `/dev/shm` room of its
-own (on Kubernetes, an `emptyDir` with `medium: Memory`). The image does
-not set `AGENT_BROWSER_ARGS`: Sagax hands its browsers a curated
-environment that would not carry it. On Fly Machines (the Cloud home) Fly's
-own init runs as PID 1.
+`docker run` wants `--init --shm-size=512m`. The browser engine can
+switch from shared memory to disk when available shared memory is small.
+The managed Chrome launcher strips any automatic `--no-sandbox` flag the
+engine adds.
 
 If Chrome reports a sandbox failure inside an isolated Linux container,
 the operator can set `SAGAX_BROWSER_SANDBOX=0` on the server and restart it.
-This uses the container as the isolation boundary. The switch only applies
-to browsers Sagax launches inside detected containers.
+This uses the container as the isolation boundary. Only the server process
+environment can enable the override. It is off by default, including in the
+desktop app and on Linux hosts. On Linux, Sagax checks for `/.dockerenv`,
+`/run/.containerenv`, or a nonempty `KUBERNETES_SERVICE_HOST`. These markers
+can be present outside a container. With the override set, a false positive
+would launch Chrome without its sandbox, so the operator must confirm the
+isolation before using it. Attached browsers keep their own launch settings.
 
 ## Video recording
 

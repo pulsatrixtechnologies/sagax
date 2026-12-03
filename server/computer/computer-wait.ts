@@ -16,16 +16,18 @@ export interface ComputerHolder {
 }
 
 /** Whole minutes, or seconds under one minute, singular at exactly one. */
-const minutes = (ms: number): string => {
+const minutes = (ms: number, french = false): string => {
   const value = ms >= 60_000 ? Math.round(ms / 60_000) : Math.round(ms / 1000);
   const unit = ms >= 60_000 ? "minute" : "second";
-  return `${value} ${unit}${value === 1 ? "" : "s"}`;
+  const label = french && unit === "second" ? "seconde" : unit;
+  return `${value} ${label}${value === 1 ? "" : "s"}`;
 };
 
 /** How long a wait lasted, for the resolution line: waits under a second
  * are honest about being over in a blink instead of claiming "0 seconds". */
-export function computerWaitDuration(ms: number): string {
-  return ms < 1_000 ? "under a second" : minutes(ms);
+export function computerWaitDuration(ms: number, french = false): string {
+  if (ms < 1_000) return french ? "moins d’une seconde" : "under a second";
+  return minutes(ms, french);
 }
 
 const holderPhrase = (holder: ComputerHolder): string =>
@@ -39,6 +41,7 @@ export interface WaitQueueFact {
   position?: number;
   estimateMs?: number;
   sharedVm?: boolean;
+  language?: string;
 }
 
 const ordinal = (position: number): string => {
@@ -53,6 +56,21 @@ const ordinal = (position: number): string => {
  * history — about how long they have been taking. */
 export function computerWaitingText(holder?: ComputerHolder | null, queue?: WaitQueueFact): string {
   const position = queue?.position && queue.position > 0 ? queue.position : undefined;
+  if (queue?.sharedVm) {
+    const french = queue.language?.toLowerCase().startsWith("fr") === true;
+    const desktop = french ? "En attente de la VM locale partagée" : "Waiting for its turn on the shared Local VM";
+    const place = !position ? "" : french ? ` (${position === 1 ? "1er" : `${position}e`} dans la file)` : ` (${ordinal(position)} in queue)`;
+    const who = !holder ? "" : french
+      ? holder.task ? ` ${holder.name} exécute ${holder.task}.` : ` ${holder.name} l’utilise.`
+      : ` ${holderPhrase(holder)}.`;
+    const starts = french
+      ? position && position > 1 ? "Le travail reprendra quand les tours précédents seront terminés." : "Le travail reprendra quand cette VM sera libérée."
+      : position && position > 1 ? "Starts automatically when the turns ahead finish." : "Starts automatically when this VM is handed back.";
+    const estimate = queue.estimateMs === undefined ? "" : french
+      ? ` Les dernières attentes ont duré ${computerWaitDuration(queue.estimateMs, true)}.`
+      : ` Recent waits here have taken ${computerWaitDuration(queue.estimateMs)}.`;
+    return `${desktop}${place}.${who} ${starts}${estimate}`;
+  }
   const place = position ? ` — ${ordinal(position)} in queue` : "";
   const estimate = queue?.estimateMs !== undefined ? `; recent waits here have taken ${computerWaitDuration(queue.estimateMs)}` : "";
   // Behind more than the holder, that turn ending is not this turn's start:
@@ -62,9 +80,7 @@ export function computerWaitingText(holder?: ComputerHolder | null, queue?: Wait
     ? "Starts automatically when the turns ahead finish"
     : holder
       ? "Starts automatically when that finishes"
-      : queue?.sharedVm
-        ? "Starts automatically when another turn or a person hands it back"
-        : "Starts automatically when it is free";
+      : "Starts automatically when it is free";
   if (!holder) return `Waiting for its turn on this computer${place}. ${starts}${estimate}.`;
   return `Waiting for its turn on this computer${place} — ${holderPhrase(holder)}. ${starts}${estimate}.`;
 }

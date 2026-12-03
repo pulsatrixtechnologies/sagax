@@ -83,12 +83,11 @@ async function bindTurnComputer(owner: TurnOwner, resource: string, exclusive = 
         holderThreadRef = holderBot && holderTask?.title
           ? { botId: holderBot.id, threadId: holderTask.threadId, title: holderTask.title }
           : undefined;
+        const sharedVm = resource === SHARED_LOCAL_VM_CONTROL_KEY;
+        const language = sharedVm ? host.languageOfPerson(host.joinPerson(owner.threadId)) : undefined;
         waitingMessage = host.store.appendMessage(owner.threadId, {
           role: "bot", kind: "activity",
-          tool: { name: resource === SHARED_LOCAL_VM_CONTROL_KEY && !holder &&
-            host.languageOfPerson(host.joinPerson(owner.threadId)).startsWith("fr")
-            ? "En attente de la VM locale partagée. Le travail reprendra quand un autre tour ou une personne la libérera."
-            : computerWaitingText(holder, { position, estimateMs, sharedVm: resource === SHARED_LOCAL_VM_CONTROL_KEY }) },
+          tool: { name: computerWaitingText(holder, { position, estimateMs, sharedVm, language }) },
           ...(holderThreadRef ? { threadRef: holderThreadRef } : {})
         });
         waitedSince = Date.now();

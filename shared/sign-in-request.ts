@@ -7,6 +7,36 @@
  */
 import type { Surface } from "./wire.ts";
 
+/** A bot asked the person to sign in to a website themselves
+ * (shared/sign-in-request.ts): they type the password into the page, in the
+ * place the bot works. The bot never sees the password. A login kept in the
+ * person's credential vault goes through request_login instead. */
+export interface SignInRequestCardData {
+  /** The page to open, an http(s) address. */
+  url: string;
+  /** Its host, the card's headline. */
+  site: string;
+  /** The bot's own words: why it needs the sign-in. */
+  reason?: string;
+  /** Where the login has to happen: the place the asking turn worked in. */
+  place: Surface;
+  done?: boolean;
+  cancelled?: boolean;
+  /** A newer request for the same site in this conversation replaced this
+   * card; it no longer offers Done or Cancel. */
+  superseded?: boolean;
+  /** Done or Cancel accepted handback. A native viewer finishes it when its lease closes. */
+  handedBack?: boolean;
+  resumed?: boolean;
+  error?: string;
+  /** Stop ended the turn this card paused: it offers no Done or Cancel,
+   * and an answer given afterwards is kept but continues nothing. */
+  stopped?: boolean;
+  /** The person answered in the conversation instead of pressing Done: it
+   * offers no Done or Cancel, and the turn their line started goes on. */
+  answeredInChat?: boolean;
+}
+
 /** Where the login has to happen: the place the asking turn worked in.
  * The built-in browser keeps its own sign-ins, apart from any computer's
  * browser, so a login made anywhere else would not reach the bot. */

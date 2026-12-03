@@ -63,7 +63,7 @@ const LINES: Record<string, number> = {
   "server/routines/routine-requests.ts": 2591,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2358,
-  "shared/wire.ts": 2088,
+  "shared/wire.ts": 2062,
   "server/encryption/content-at-rest.ts": 2050,
   "server/skills/skills.ts": 2040,
   "electron/mac-apps.mjs": 1977,

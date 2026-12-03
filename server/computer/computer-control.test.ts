@@ -152,6 +152,23 @@ describe("computer control", () => {
     expect(control.snapshot(shared)).toMatchObject({ held: false, helpReason: null });
   });
 
+  it("keeps a native viewer lease held after the last card until its own close", () => {
+    const { control } = tracked();
+    const key = "computer_team";
+    control.acquireLease(key, "viewer-lease", true);
+    control.requestHelp(key, "sign in", ref("card-1"));
+
+    expect(control.settleSignInHelp("card-1", "b1", true)).toBe(true);
+    expect(control.snapshot(key)).toMatchObject({ held: true, helpReason: null });
+    expect(control.viewerHandbackPending("card-1", "viewer-lease")).toBe(true);
+    expect(control.viewerHandbackPending("card-1", "stale-lease")).toBe(false);
+    expect(control.release(key).held).toBe(true);
+    expect(control.releaseLease(key, "stale-lease").released).toBe(false);
+    expect(control.releaseLease(key, "viewer-lease").released).toBe(true);
+    control.acquireLease(key, "next-lease", true);
+    expect(control.viewerHandbackPending("card-1", "next-lease")).toBe(false);
+  });
+
   it("bots are independent", () => {
     const { control } = tracked();
     control.take("b1");

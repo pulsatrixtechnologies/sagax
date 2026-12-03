@@ -44,12 +44,12 @@ export interface DesktopTarget {
   resolve: (request: { upgrade: boolean; control: boolean }) => Promise<DesktopConnection>;
 }
 
-export function desktopViewerUrl(target: string, threadId?: string): string {
-  const params = new URLSearchParams({ target, ...(threadId ? { threadId } : {}) });
+export function desktopViewerUrl(target: string, threadId?: string, lease?: { botId: string; controlLeaseId: string }): string {
+  const params = new URLSearchParams({ target, ...(threadId ? { threadId } : {}), ...lease });
   return `/desktop-viewer#${params}`;
 }
 
-interface Upgrade { socket: Socket; head: Buffer; release: () => void; close: () => void; owner?: string; botId?: string }
+interface Upgrade { socket: Socket; head: Buffer; release: () => void; close: () => void; owner?: string; botId?: string; controlLeaseId?: string }
 
 export function createDesktopViewer(deps: {
   target: (id: string, auth: RequestAuth) => DesktopTarget | undefined;
@@ -149,7 +149,10 @@ export function createDesktopViewer(deps: {
     try { control = new URL(req.url ?? "", "http://localhost").searchParams.get("control") === "1"; } catch { /* no query */ }
     const upgrade = upgrades.get(req);
     if (upgrade && auth.kind === "session") upgrade.owner = auth.session.id;
-    if (upgrade && botId !== null) upgrade.botId = botId;
+    if (upgrade && botId !== null) {
+      upgrade.botId = botId;
+      upgrade.controlLeaseId = controlLeaseId!;
+    }
     let connection: DesktopConnection;
     try { connection = await target.resolve({ upgrade: Boolean(match[2]), control }); }
     catch (error) {
@@ -278,10 +281,11 @@ export function createDesktopViewer(deps: {
     },
     /** Close a session's viewers: all of them (sign-out, revocation), or only
      * those it opened under a lease on one bot (that bot's hand-back). */
-    closeForOwner: (owner: string, botId?: string) => {
+    closeForOwner: (owner: string, botId?: string, controlLeaseId?: string) => {
       let closed = 0;
       for (const upgrade of upgrades.values()) {
-        if (upgrade.owner !== owner || (botId !== undefined && upgrade.botId !== botId)) continue;
+        if (upgrade.owner !== owner || (botId !== undefined && upgrade.botId !== botId) ||
+          (controlLeaseId !== undefined && upgrade.controlLeaseId !== controlLeaseId)) continue;
         // A viewer already closed stays listed until its socket's close
         // event, which arrives later on Windows: not closed or counted again.
         if (upgrade.socket.destroyed) continue;

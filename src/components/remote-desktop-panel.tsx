@@ -14,10 +14,20 @@ import { SignInBanner } from "./SignInRequestCard";
 
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
-function viewerAddress(raw: unknown): string {
-  if (typeof raw !== "string" || !raw) throw new Error("The host did not return a live desktop link");
-  if (raw.startsWith("/vps-viewer/")) return new URL(raw, window.location.origin).toString();
-  return raw;
+function viewerAddress(joined: { joinUrl?: unknown; socketPath?: unknown }): string {
+  if (typeof joined.joinUrl === "string" && joined.joinUrl) {
+    if (/^\/(?:desktop-viewer#|vps-viewer\/)/.test(joined.joinUrl)) return new URL(joined.joinUrl, window.location.origin).toString();
+    return joined.joinUrl;
+  }
+  if (typeof joined.socketPath === "string") {
+    const socket = new URL(joined.socketPath, window.location.origin);
+    const target = socket.pathname.match(/^\/api\/desktop-viewer\/(local\/bot-[a-f0-9]{64})\/websockify$/)?.[1];
+    if (target && socket.origin === window.location.origin) {
+      socket.searchParams.set("target", target);
+      return new URL(`/desktop-viewer#${socket.searchParams}`, window.location.origin).toString();
+    }
+  }
+  throw new Error("The host did not return a live desktop link");
 }
 
 function routineScheduleLabel(routine: Routine) {
@@ -192,17 +202,17 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
       if (!window.ogb?.desktopViewer) throw new Error("The desktop viewer is unavailable in this build");
       const take = await api(`/api/bots/${bot.id}/computer/control`, {
         method: "POST",
-        body: JSON.stringify({ action: "take", controlLeaseId, ...(target ? { target } : {}) }),
+        body: JSON.stringify({ action: "take", controlLeaseId, nativeViewer: true, ...(target ? { target } : {}) }),
       }) as { owned?: boolean };
-      if (take.owned !== true) throw new Error(t("browser.live.heldElsewhere"));
+      if (take.owned !== true) throw new Error(t("remoteDesktop.controlHeldElsewhere"));
       tookControl = true;
-      const joinPath = localVm ? `local-computer/join?${new URLSearchParams({ controlLeaseId })}` : "computer/join";
+      const joinPath = `${localVm ? "local-computer" : "computer"}/join?${new URLSearchParams({ controlLeaseId })}`;
       const joined = await api(`/api/bots/${bot.id}/${joinPath}`, {
         method: "POST",
         body: "{}",
       });
       const opened = await window.ogb.desktopViewer.open(
-        viewerAddress(joined.joinUrl),
+        viewerAddress(joined),
         `${bot.name}'s live desktop`,
         bot.id,
         { id: controlLeaseId, target },

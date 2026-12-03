@@ -3,11 +3,11 @@
 // Settling itself is covered by server/index.test.ts and the e2e.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { createSignInCardRoutes, type SignInOutcome } from "./sign-in-cards.ts";
+import { createSignInCardRoutes, createSignInCardSettlement, type SignInOutcome } from "./sign-in-cards.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const servers: Server[] = [];
@@ -67,5 +67,36 @@ describe("sign-in card routes", () => {
     const response = await post("/api/bots/scout/sign-in-cards/m1/save-login", { threadId: "t1", username: "alice", password: "fake-card-pass" });
     expect(await response.json()).toEqual({ from: "inline routes" });
     expect(settled).toEqual([]);
+  });
+});
+
+describe("sign-in card settlement", () => {
+  it.each([
+    ["vm", "done", true, true],
+    ["cloud", "cancelled", true, false],
+    ["vm", "done", false, true],
+  ] as const)("replays %s %s handback (%s) even when the first resume returned %s", (place, outcome, handedBack, firstResume) => {
+    const message: Pick<import("../store.ts").Message, "id" | "kind" | "signIn"> = {
+      id: "card", kind: "signin", signIn: { site: "example.com", url: "https://example.com", place },
+    };
+    const handSignInPlaceBack = vi.fn(() => handedBack);
+    const answerCardNode = vi.fn().mockReturnValueOnce(firstResume).mockReturnValue(true);
+    const settle = createSignInCardSettlement({
+      store: {
+        bot: () => ({ id: "bot" }) as import("../store.ts").BotRecord,
+        activePath: () => [message as import("../store.ts").Message],
+        patchMessage: (_thread, _id, patch) => { Object.assign(message, patch); return message as import("../store.ts").Message; },
+      },
+      connectorThread: () => ({}),
+      handSignInPlaceBack,
+      desktopHeld: () => false,
+      viewerHandbackPending: (_, leaseId) => handedBack && leaseId === "viewer-lease",
+      answerCardNode,
+    });
+    const answer = () => settle("bot", "thread", "card", outcome, "viewer-lease");
+    expect(answer().body).toMatchObject({ [outcome]: true, resumed: firstResume });
+    expect(answer().body).toMatchObject({ [outcome]: true, resumed: true, handedBack, closeViewer: handedBack });
+    expect(handSignInPlaceBack).toHaveBeenCalledTimes(1);
+    expect(answerCardNode).toHaveBeenCalledTimes(firstResume ? 1 : 2);
   });
 });

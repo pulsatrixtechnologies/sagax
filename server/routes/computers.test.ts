@@ -4,6 +4,7 @@ import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { ComputerControl } from "../computer/computer-control.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import {
   createComputersRoutes,
@@ -260,13 +261,24 @@ describe("createComputersRoutes", () => {
     expect(deps.controlTaken).toHaveBeenCalledExactlyOnceWith(admin);
   });
 
-  it("closes the desktop tunnel only after releasing that viewer's own lease", async () => {
-    const deps = baseDeps({ closeVpsTunnel: vi.fn(() => ({ closed: true })) });
+  it("closes a VPS viewer and its tunnel before releasing the lease after sign-in", async () => {
+    const control = new ComputerControl();
     const activeLease = "viewer-current-abcdefghijkl";
-    deps.controlReleaseLease = (_key, lease) => ({
-      released: lease === activeLease,
-      snapshot: { held: lease !== activeLease },
+    const deps = baseDeps({
+      controlOwnsLease: (key, lease) => control.ownsLease(key, lease),
+      controlReleaseLease: (key, lease) => control.releaseLease(key, lease),
+      closeSessionViewers: vi.fn(() => {
+        expect(control.ownsLease("b1", activeLease)).toBe(true);
+        return 1;
+      }),
+      closeVpsTunnel: vi.fn(() => {
+        expect(control.ownsLease("b1", activeLease)).toBe(true);
+        return { closed: true };
+      }),
     });
+    control.acquireLease("b1", activeLease, true);
+    control.requestHelp("b1", "sign in", { messageId: "card", botId: "b1", threadId: "t1", site: "example.com", place: "cloud" });
+    control.settleSignInHelp("card", "b1", true);
     const close = (controlLeaseId: string) => call(deps, {
       method: "POST",
       path: "/api/bots/b1/computer/control",
@@ -274,9 +286,13 @@ describe("createComputersRoutes", () => {
       body: { action: "release", target: "vps/b1", controlLeaseId, closeViewer: true },
     });
     expect((await close("viewer-stale-abcdefghijkl")).sent?.body).toMatchObject({ released: false, held: true });
+    expect(deps.closeSessionViewers).not.toHaveBeenCalled();
     expect(deps.closeVpsTunnel).not.toHaveBeenCalled();
     expect((await close(activeLease)).sent?.body).toMatchObject({ released: true, held: false });
+    expect(deps.closeSessionViewers).toHaveBeenCalledExactlyOnceWith(admin.session.id, "b1", activeLease);
     expect(deps.closeVpsTunnel).toHaveBeenCalledExactlyOnceWith("b1");
+    expect((await close(activeLease)).sent?.body).toMatchObject({ released: false, held: false });
+    expect(deps.closeVpsTunnel).toHaveBeenCalledTimes(1);
   });
 
   it("credits a lease only when it acquires control", async () => {

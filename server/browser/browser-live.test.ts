@@ -302,6 +302,15 @@ describe("authenticated browser viewer relay", () => {
     expect(nativeClose).toHaveBeenCalledTimes(1);
   });
 
+  it("reports a host sandbox failure without the container override", async () => {
+    const res = new ResponseFixture();
+    live = new BrowserLive({ runtime, inContainer: () => false });
+    execute.mockRejectedValueOnce(Object.assign(new Error("Command failed"), { stderr: "No usable sandbox!" }));
+    await live.open({ botId: "a", session: "s", owner: "a", isCurrent: () => true,
+      res: res as unknown as ServerResponse, spec: { command: "/engine", env: {} } });
+    expect(res.events("error")).toEqual([{ code: "chrome_sandbox", retryable: false }]);
+  });
+
   it("gates a reconnect on the pending session reset instead of racing the stuck daemon (#1383)", async () => {
     const openS = () => live.open({ botId: "a", session: "s", owner: "a", isCurrent: () => true,
       res: new ResponseFixture() as unknown as ServerResponse, spec: { command: "/engine", env: { AGENT_BROWSER_SESSION: "s" } } });

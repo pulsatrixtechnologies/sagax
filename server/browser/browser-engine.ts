@@ -9,6 +9,7 @@
 // Fail closed, say why: a missing engine reports `unavailable` with a
 // reason a person can act on, never a silently browserless bot.
 import { browserInContainer } from "./browser-container.ts";
+import { sandboxedChromeEnv } from "./chrome-launcher.ts";
 import { spawnChild, execChild } from "../process/spawn-helper.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -696,10 +697,12 @@ export function agentBrowserIntegration(input: {
   // AGENT_BROWSER_HEADED; an explicit "0" pins the default so a daemon that
   // kept a headed launch config still comes back headless instead of failing
   // every launch until it is killed by hand (#1383).
-  const displayless = (input.platform ?? process.platform) === "linux" && !sourceEnv.DISPLAY && !sourceEnv.WAYLAND_DISPLAY;
+  const platform = input.platform ?? process.platform;
+  const displayless = platform === "linux" && !sourceEnv.DISPLAY && !sourceEnv.WAYLAND_DISPLAY;
   // main's single CDP target (browserEngineAttachCdpUrl) is the attach case
   // with a named target.
   const attach = input.attach ?? (input.attachCdpUrl ? { cdpUrl: input.attachCdpUrl } : undefined);
+  const noSandbox = process.env.SAGAX_BROWSER_SANDBOX === "0" && browserInContainer(platform);
   if (attach) {
     // The person's Chrome keeps its own sign-ins. Restoring would copy this
     // session's saved cookies into it, and saving would copy every cookie of
@@ -717,7 +720,7 @@ export function agentBrowserIntegration(input: {
       env.AGENT_BROWSER_HEADED = "0";
     }
     Object.assign(env, agentBrowserEgressEnv(input.egressPort ?? 0, input.platform ?? process.platform, input.meetingMedia === true));
-    if (sourceEnv.SAGAX_BROWSER_SANDBOX === "0" && browserInContainer(input.platform, sourceEnv)) {
+    if (noSandbox) {
       env.AGENT_BROWSER_ARGS += "\n--no-sandbox";
     }
     // A saved session (a bot's own browser or a shared profile) keeps its Chrome profile. The temporary browser,
@@ -736,6 +739,11 @@ export function agentBrowserIntegration(input: {
   const bundle = packagedBrowser({ env: sourceEnv, platform: input.platform, arch: input.arch });
   if (!env.AGENT_BROWSER_EXECUTABLE_PATH && bundle && resolve(input.binaryPath) === bundle.engine && completePackage(bundle, existsSync)) {
     env.AGENT_BROWSER_EXECUTABLE_PATH = bundle.chrome;
+  }
+  if (!attach && !noSandbox && (platform === "linux" || platform === "darwin")) {
+    const launcher = join(input.dataDir ?? DATA_DIR, ENGINE_DIR, "sandboxed-chrome");
+    const lookupEnv = { HOME: sourceEnv.HOME ?? process.env.HOME, PATH: sourceEnv.PATH ?? process.env.PATH };
+    Object.assign(env, sandboxedChromeEnv(launcher, env.AGENT_BROWSER_EXECUTABLE_PATH, lookupEnv, platform));
   }
   return { command: input.binaryPath, args: ["mcp", "--tools", "core", "--no-webmcp"], env };
 }

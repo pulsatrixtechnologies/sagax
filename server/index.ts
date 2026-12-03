@@ -15337,8 +15337,8 @@ const desktopViewer = createDesktopViewer({
   // desktop being viewed: a lease on one bot opens no other bot's VM.
   lease: (id, botId, controlLeaseId, threadId) => {
     const bot = store.bot(botId);
-    if (!bot || viewerTargetId(localVmTargetForStatus(bot.id, threadId)) !== id) return;
-    const key = botComputerControlKey(bot);
+    if (!bot || (id.startsWith("vps/") ? id !== `vps/${bot.id}` || bot.cloudBackend !== "vps" : viewerTargetId(localVmTargetForStatus(bot.id, threadId)) !== id)) return;
+    const key = id.startsWith("vps/") ? bot.id : botComputerControlKey(bot);
     const holds = () => computerControl.ownsLease(key, controlLeaseId);
     return holds() ? holds : undefined;
   }
@@ -23501,7 +23501,7 @@ export function requestSignIn(from: BotRecord, threadId: string, rawSite: unknow
   return { messageId: message.id, site: target.site, place };
 }
 
-const settleSignIn = createSignInCardSettlement({ store, connectorThread, handSignInPlaceBack, answerCardNode });
+const settleSignIn = createSignInCardSettlement({ store, connectorThread, handSignInPlaceBack, desktopHeld: (botId) => botComputerControlSnapshot(botId).held, viewerHandbackPending: (messageId, leaseId) => computerControl.viewerHandbackPending(messageId, leaseId), answerCardNode });
 
 function handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean): boolean {
   if (place !== "browser") return computerControl.settleSignInHelp(messageId, botComputerControlKey(bot), explicitAnswer);
@@ -36979,7 +36979,7 @@ ROUTES.push(createComputersRoutes({
   controlTake: (key) => computerControl.take(key),
   controlRelease: (key) => computerControl.release(key),
   controlDismissHelp: (key) => computerControl.dismissHelp(key),
-  controlAcquireLease: (key, leaseId) => computerControl.acquireLease(key, leaseId),
+  controlAcquireLease: (key, leaseId, nativeViewer) => computerControl.acquireLease(key, leaseId, nativeViewer),
   controlReleaseLease: (key, leaseId) => computerControl.releaseLease(key, leaseId),
   controlOwnsLease: (key, leaseId) => computerControl.ownsLease(key, leaseId),
   controlKey: (bot) => {
@@ -36987,7 +36987,7 @@ ROUTES.push(createComputersRoutes({
     return full ? botComputerControlKey(full) : bot.id;
   },
   boatLifecycleBusy: (key) => boatLifecycleBusyBots.has(key),
-  closeSessionViewers: (sessionId, botId) => desktopViewer.closeForOwner(sessionId, botId),
+  closeSessionViewers: (sessionId, botId, leaseId) => desktopViewer.closeForOwner(sessionId, botId, leaseId),
   closeVpsTunnel: (botId) => vps.closeVpsDesktopTunnel(botId),
   isComputerOwner: computerOwner,
   memberOwnsBot,

@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import en from "@/locales/en.json";
+import fr from "@/locales/fr.json";
 import { describe, expect, it } from "vitest";
 
 import { boatCapableEngine, isActiveTurnRefusal, isRemoteScreenshotContention, localVmScreenshotSource, remoteScreenshotSource } from "@/lib/remote-desktop";
@@ -53,6 +55,13 @@ describe("remote VPS preview", () => {
 });
 
 describe("remote Local VM preview", () => {
+  it("reports another view holding control in English and Québec French", () => {
+    const source = readFileSync(new URL("./remote-desktop-panel.tsx", import.meta.url), "utf8");
+    const key = source.match(/take\.owned !== true\) throw new Error\(t\("([^"]+)"\)\)/)?.[1] as keyof typeof en & keyof typeof fr;
+    expect(en[key]).toBe("Someone is already controlling this desktop in another view.");
+    expect(fr[key]).toBe("Quelqu’un contrôle déjà ce bureau dans une autre vue.");
+  });
+
   it("shows only a PNG or JPEG data URL from the host's Local VM", () => {
     expect(localVmScreenshotSource({ image: "data:image/png;base64,iVBORw0KGgo=" })).toBe("data:image/png;base64,iVBORw0KGgo=");
     expect(localVmScreenshotSource({ image: "data:image/jpeg;base64,/9j/4AAQ" })).toBe("data:image/jpeg;base64,/9j/4AAQ");

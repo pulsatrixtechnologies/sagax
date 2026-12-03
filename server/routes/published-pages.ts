@@ -934,12 +934,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         return json(res, 200, after);
       }
       if (path === "/api/admin/pages" && method === "GET") {
-        return json(res, 200, { pages: deps.pages.list(undefined).map((page) => adminWire(page, req)) });
+        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => !page.conversationOnly).map((page) => adminWire(page, req)) });
       }
       const revoke = /^\/api\/admin\/pages\/([\w-]+)\/revoke$/.exec(path);
       if (revoke && method === "POST") {
         const page = deps.pages.get(revoke[1]!);
-        if (!page) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+        if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
         const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));
@@ -957,7 +957,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       const shared = owner && deps.mayUseBot ? deps.pages.sharedFor(owner, (botId) => deps.mayUseBot!(owner, botId)) : [];
       return json(res, 200, {
         pages: [
-          ...deps.pages.list(owner).map((page) => wire(page, req)),
+          ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
           ...shared.map((page) => ({ ...wire(page, req), ...sharedFields(auth, page) })),
         ],
       });
@@ -1022,7 +1022,9 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const page = deps.pages.get(match[1]!);
     // Another person's page reads exactly like a missing one.
     const shared = Boolean(page) && !mine(auth, page!) && sharedWith(auth, page!);
-    if (!page || (!mine(auth, page) && !shared)) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+    if (!page || (!mine(auth, page) && !shared) || (page.conversationOnly && deps.ownerActive?.(page) === false)) {
+      return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+    }
     // #3128: a member of the share reads it; its creator and the bot's owner
     // remove it; nothing else of another person's page is theirs to change
     if (shared) {
@@ -1094,6 +1096,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!parsed) return json(res, 400, { error: `editors: up to ${PAGE_LIMITS.editors} principal ids, not the page's person.`, code: "bad_editors" });
         editors = parsed;
       }
+      if (page.conversationOnly && (botShared || editors?.length)) return json(res, 409, { error: "This page stays in its conversation.", code: "conversation_only" });
       if ((access !== undefined || expiresAt !== undefined) && page.status !== "published") return json(res, 409, { error: "Publish this page first.", code: "not_published" });
       if (access === "link" && page.access !== "link" && !deps.pages.policy().linkSharing) return json(res, 403, LINK_SHARING_OFF);
       if (readerComments === true && !deps.pages.policy().readerComments) return json(res, 403, READER_COMMENTS_OFF);

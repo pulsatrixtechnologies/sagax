@@ -13,7 +13,6 @@ import { Images } from "lucide-react";
 
 import type { Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { useCaptionChrome, useMacInsetChrome } from "../../DesktopCapabilities";
@@ -93,12 +92,7 @@ export function BotProfileTopBar({
               aria-label={t("botProfile.banner.edit")}
               title={t("botProfile.banner.edit")}
               onClick={() => onBannerEditOpenChange(!bannerEditOpen)}
-              className={cn(
-                CIRCLE_CLOSE_BUTTON,
-                // Visible on banner hover (group-hover on the scroll area) or
-                // while the panel is open; always reachable by keyboard focus.
-                !bannerEditOpen && "opacity-0 group-hover/banner:opacity-100 focus-visible:opacity-100 touch:opacity-100",
-              )}
+              className={CIRCLE_CLOSE_BUTTON}
             >
               <Images {...CIRCLE_ICON} aria-hidden="true" />
             </button>

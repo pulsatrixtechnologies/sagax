@@ -47,7 +47,7 @@ export function ConnectionNoticePill({ kind, onDismiss }: { kind: Kind; onDismis
         onClick={onDismiss}
         aria-label={t("connectionNotice.dismiss")}
         title={t("connectionNotice.dismiss")}
-        className="grid size-6 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink"
+        className="window-no-drag grid size-6 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink"
       >
         <X size={13} aria-hidden />
       </button>
@@ -60,7 +60,7 @@ export function ConnectionNotice() {
   const notice = useConnectionNotice();
   if (!notice) return null;
   return (
-    <div className="pointer-events-none fixed left-1/2 top-[14px] z-[85] -translate-x-1/2" data-connection-notice-layer>
+    <div className="pointer-events-none fixed inset-x-0 top-[14px] z-[85] mx-auto w-fit" data-connection-notice-layer>
       <ConnectionNoticePill key={notice.kind} kind={notice.kind} onDismiss={notice.dismiss} />
     </div>
   );

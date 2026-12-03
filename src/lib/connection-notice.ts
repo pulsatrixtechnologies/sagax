@@ -117,6 +117,7 @@ export async function readHealth(response: Response): Promise<HealthState> {
 // The live frames are read once for the whole app, outside React.
 let restartAnnouncedAt: number | null = null;
 let perspicax: ConnectorStatus | null = null;
+let connectorFrameRevision = 0;
 const listeners = new Set<() => void>();
 let snapshot: { restartAnnouncedAt: number | null; perspicax: ConnectorStatus | null } = { restartAnnouncedAt, perspicax };
 function publish() {
@@ -132,6 +133,7 @@ function subscribe(listener: () => void): () => void {
         restartAnnouncedAt = Date.now();
         publish();
       } else if (frame.kind === "connector.status") {
+        connectorFrameRevision++;
         perspicax = parseConnector(frame.perspicax);
         publish();
       }
@@ -169,16 +171,23 @@ export function useConnectionNotice(): { kind: ConnectionNoticeKind | "reconnect
   const [now, setNow] = useState(() => Date.now());
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const [reconnectedUntil, setReconnectedUntil] = useState(0);
-  const [polled, setPolled] = useState<ConnectorStatus | null>(null);
   const shown = useRef<string | null>(null);
 
   // The connector's state when the stream (re)opens; frames follow it.
   useEffect(() => {
     if (!connected) return;
     let alive = true;
+    const previousFrame = connectorFrameRevision;
     void fetch("/api/connector-status", { cache: "no-store", headers: { accept: "application/json" } })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { perspicax?: unknown } | null) => { if (alive) setPolled(parseConnector(body?.perspicax)); })
+      .then((body: { perspicax?: unknown } | null) => {
+        // A reconnect can miss the recovery frame. A frame received during
+        // this request already supplies the newer status.
+        if (alive && previousFrame === connectorFrameRevision && body && "perspicax" in body) {
+          perspicax = parseConnector(body.perspicax);
+          publish();
+        }
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [connected]);
@@ -205,7 +214,7 @@ export function useConnectionNotice(): { kind: ConnectionNoticeKind | "reconnect
     return () => { alive = false; clearTimeout(first); clearInterval(timer); };
   }, [connected, everConnected]);
 
-  const connector = frames.perspicax ?? polled;
+  const connector = frames.perspicax;
   const pending = (!connected && everConnected) || connector?.state === "unreachable" || reconnectedUntil > now;
   useEffect(() => {
     if (!pending) return;

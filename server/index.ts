@@ -20326,15 +20326,9 @@ function broadcastVoiceCallEnded(threadId: string, callId: string, by: "person" 
   if (!audience) return;
   broadcast({ kind: "voice.call.ended", audience, threadId, callId, by });
 }
-/** The bot asked to hang up. Run only when that turn has finished, so the
- * goodbye is still a call turn, and only if this call is still the live one.
- * A failed or interrupted goodbye drops the request and keeps the call. */
 /** Each call turn's server stages, logged under its utterance id
  * (server/voice/voice-latency.ts), and shown in the thread's Events lens. */
 const voiceLatency = new VoiceLatencyLog(undefined, undefined, (threadId, message) => publishVoiceNotice(threadId, message));
-
-/** A voice timing note (server/voice/voice-timing.ts) into the thread's Events
- * lens: a runtime.notice, never a chat row. Numbers only. */
 
 const handoffs = new Handoffs({
   order: (threadId) => store.activePath(threadId).filter(isContextMessage).map((m) => m.id),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMachineWorker, publishEngines, readMachineIdentity } from "./machine-worker.mjs";
+import { createMachineWorker, MODEL_LIST_STALE_READS, publishEngines, readMachineIdentity } from "./machine-worker.mjs";
 
 test("publishEngines lists models and does not copy a key", () => {
   const engines = publishEngines([
@@ -352,7 +352,7 @@ test("the loop survives a cycle that throws and registers on the next one", asyn
   assert.equal(server.state.registered.has("demo-computer"), true);
 });
 
-test("a model list this computer could not read is unknown, never published as empty", async () => {
+test("a model list this computer could not read is unknown, then ages out", async () => {
   const server = organizationServer();
   const logs = [];
   let local = "ready";
@@ -372,9 +372,12 @@ test("a model list this computer could not read is unknown, never published as e
     },
     fetchOrg: server.fetch,
   });
+  assert.equal(MODEL_LIST_STALE_READS, 3, "the failure ladder below is written for this many reads");
   await worker.cycle();
   assert.deepEqual(server.state.registered.get("demo-computer"), { engines: demoEngines });
-  for (const failure of ["refused", "silent", "refused"]) {
+  // A list that could not be read is unknown, never empty: the models the
+  // organization already shows stay while the local server restarts.
+  for (const failure of ["refused", "silent"]) {
     local = failure;
     await worker.cycle();
     assert.deepEqual(server.state.registered.get("demo-computer"), { engines: demoEngines }, failure);
@@ -382,14 +385,28 @@ test("a model list this computer could not read is unknown, never published as e
   assert.deepEqual(logs, [
     "machine worker: this computer's models could not be listed (status 500)",
     "machine worker: this computer's models could not be listed (This operation was aborted)",
-    "machine worker: this computer's models could not be listed (status 500)",
   ]);
+  // The third read in a row that could not answer ages the kept list out: the
+  // computer stops advertising a model it may no longer serve (#5994).
+  local = "refused";
+  await worker.cycle();
+  assert.deepEqual(server.state.registered.get("demo-computer"), { engines: [] }, "a kept list past its reads is published as none");
+  assert.deepEqual(logs, [
+    "machine worker: this computer's models could not be listed (status 500)",
+    "machine worker: this computer's models could not be listed (This operation was aborted)",
+    "machine worker: this computer's models could not be listed (status 500)",
+    "machine worker: the model list kept from this computer is too old to publish, so it publishes none",
+  ]);
+  // A read that answers brings the models back on the next check-in.
+  local = "ready";
+  await worker.cycle();
+  assert.deepEqual(server.state.registered.get("demo-computer"), { engines: demoEngines });
   local = "none";
   await worker.cycle();
   await worker.cycle();
   assert.deepEqual(server.state.registered.get("demo-computer"), { engines: [] }, "a list it did read replaces the old one");
   assert.equal(logs.at(-1), "machine worker: no model is ready on this computer, so it publishes none");
-  assert.equal(logs.length, 4, "said once, not at every cycle");
+  assert.equal(logs.length, 5, "said once, not at every cycle");
 });
 
 // #6019: a turn held for this computer must leave a trace on both sides. These

@@ -201,7 +201,9 @@ describe("the server's own machine on an organization server", () => {
     // userComputerSpeaking moved to index-leaves/ (#1388)
     const speaking = readFileSync(new URL("../index-leaves/userComputerSpeaking.ts", import.meta.url), "utf8");
     expect(speaking).toMatch(/function userComputerSpeaking\(principal: string \| null[\s\S]{0,400}?if \(principal\) return \{ speaker: host\.personSpeaker\(principal\), context: \{\} \};/);
-    const environments = readFileSync(new URL("../routes/internal-environments-handlers.ts", import.meta.url), "utf8");
+    // the shared-computers handlers split out of internal-environments-handlers.ts
+    // when that file hit its size limit (#6099): the same answers, in the new module
+    const environments = readFileSync(new URL("../routes/internal-environments-shared-computers.ts", import.meta.url), "utf8");
     expect(source).toMatch(/userComputerSpeaking: \(principal, capability\) => userComputerSpeaking\(principal, capability\)/);
     expect(source).toMatch(/userComputersList: \(speaker, context\) => userComputers\.list\(speaker as never, context as never\)/);
     expect(source).toMatch(/userComputersRequest: \(speaker, operation, active, context\) => userComputers\.request\(speaker as never, operation as never, active, context as never\)/);

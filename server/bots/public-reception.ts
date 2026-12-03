@@ -26,7 +26,7 @@
 // line of the person, they reach the model fenced, and the card's question
 // quotes them as one bounded line.
 import { wrapUntrusted } from "../../shared/safety-review.ts";
-import type { CallRow, TelephonyEvent } from "./bot-inbound-telephony.ts";
+import type { CallRow, TelephonyEvent } from "./telephony-event.ts";
 
 export const PUBLIC_RECEPTION_SOURCE = "public_reception";
 

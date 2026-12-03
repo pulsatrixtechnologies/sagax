@@ -1,5 +1,5 @@
 // Plan-usage alerts and the spent-plan readers, over the rows plan-usage.ts builds.
-import type { PlanProviderRow, PlanUsageReport } from "./plan-usage.ts";
+import type { PlanProviderRow, PlanUsageReport } from "./plan-usage-types.ts";
 
 
 /** J4: a plan window that has crossed the warning line (default 80 %) or

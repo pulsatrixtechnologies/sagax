@@ -199,6 +199,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // the same user message before an incident (server/empty-response-retry.ts).
       // #5360: an ok turn that already ran tools or announced work, then
       // settled with no final text, is the same empty shape for the person.
+      // The failover sends the completion notice when it writes a reconnect line.
       const signInHandled = limitTaken && (signedOut || Boolean(accountRetry));
       const emptyShape = {
         ok: event.ok,

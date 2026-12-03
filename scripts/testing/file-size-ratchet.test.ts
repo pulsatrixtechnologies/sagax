@@ -51,7 +51,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39247,
+  "server/index.ts": 39216,
   "server/routines/routines.ts": 6771,
   "electron/main.mjs": 6226,
   "server/store.ts": 4550,
@@ -59,7 +59,7 @@ const LINES: Record<string, number> = {
   "src/components/Sidebar.tsx": 2772,
   "server/config.ts": 2668,
   "src/state/store/model.ts": 2684,
-  "server/agent-api.ts": 2707,
+  "server/agent-api.ts": 2705,
   "server/routines/routine-requests.ts": 2591,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2358,
@@ -91,7 +91,7 @@ const LINES: Record<string, number> = {
   "server/proactive/proactive-wake.ts": 1347,
   "server/cli.ts": 1355,
   "server/pages/published-pages.ts": 1344,
-  "server/usage/limit-failover-host.ts": 1321,
+  "server/usage/limit-failover-host.ts": 1319,
   "server/drivers/acp/grok.ts": 1324,
   "server/runtime/runtime.ts": 1297,
   "server/bots/bot-plugins.ts": 1288,

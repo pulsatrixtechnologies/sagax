@@ -1926,8 +1926,9 @@ function createAgentApiHandlers(env: {
       if (!threadId) return ok({ agent_id: agentId, finished: true, status: "idle", reply: "", note: "You have no conversation with this agent yet." });
       const body: HandleBody = { a: agentId, t: threadId, m: lastUser?.id ?? null, i: lastUser?.at ?? now(), c: callerKey(caller) };
       const handle = signHandle(deps.secret, body);
-      // #3217: a turn a restart cut is read through the wait, never as idle
-      if (deps.turnState(agentId, threadId) === "idle" && turnReply(deps.messages(threadId), { id: body.m, at: body.i }).restart !== "pending") {
+      const read = turnReply(deps.messages(threadId), { id: body.m, at: body.i });
+      const reconnect = read.limit?.kind === "exhausted" && read.limit.cause === "signed_out";
+      if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && !reconnect) {
         const last = [...entries].reverse().find((entry) => entry.thread_id === threadId && entry.role === "agent" && entry.kind === "text");
         return ok({ handle, ...handleLifetime(body.i), agent_id: agentId, thread_id: threadId, finished: true, status: "idle", reply: last?.text ?? "" });
       }
@@ -2399,19 +2400,15 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
     };
   };
 
-  /** A turn no eligible account answered: never "finished" with the
-   * line's words as its reply. Interrupted,
-   * as a restart's cut is (#3217), with the reason and the reset as data.
-   * `held`: the server sends the message again at the reset (once), so the
-   * turn is not finished until the resend answers, or until it should have
-   * started. */
+  /** A terminal sign-in refusal is failed. A held usage limit stays pending
+   * until the server resends at the reset or its resend window expires. */
   const limitUnanswered = (line: LimitFailoverLine, language: string | undefined, timeZone: string | undefined) => {
     const unanswered = limitLineUnanswered(line);
     if (!unanswered) return null;
     return {
       held: unanswered.held && unanswered.resetsAt !== undefined && now() < unanswered.resetsAt + AFTER_RESET_MS + LIMIT_RESEND_START_MS,
       why: {
-        interrupted: true,
+        ...(unanswered.reason === "signed_out" ? {} : { interrupted: true }),
         reason: unanswered.reason,
         ...(unanswered.resetsAt !== undefined ? { resets_at: new Date(unanswered.resetsAt).toISOString() } : {}),
         error: limitLineText(line, { language: readerLanguage(language), timeZone }, now()),
@@ -2463,7 +2460,9 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       const limited = state === "idle" && read.sawAnchor && read.limit && !reviewing ? limitUnanswered(read.limit, language, timeZone) : null;
       if (limited && !limited.held) {
         deps.collected?.(body.a, body.t);
-        return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", resumed: false, reply: "", ...limited.why };
+        const signInFailed = limited.why.reason === "signed_out";
+        return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: signInFailed ? "failed" : "interrupted",
+          ...(signInFailed ? {} : { resumed: false }), reply: "", ...limited.why };
       }
       if (read.answerNotStartedAt !== null && state !== "idle") answerTurnSeen = read.answerNotStartedAt;
       const answerTurnAhead = read.answerNotStartedAt !== null

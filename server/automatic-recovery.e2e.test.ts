@@ -404,7 +404,7 @@ it("continues quietly on another account with automatic recovery disabled", asyn
   });
 }, 90_000);
 
-it.each(["workspace", "bot"])("shows one reconnect line when accounts are exhausted with a %s backup from another provider", async scope => {
+it.each(["workspace", "bot"])("shows only the reconnect line and skips %s automatic recovery from another provider when personal sign-in accounts are exhausted", async scope => {
   await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ api, control, backupPrompts, sparePrompts, codexTurns }) => {
     const otherProvider = { instanceId: "codex", model: "gpt-fake-default" };
     await codexModelsListed(api);

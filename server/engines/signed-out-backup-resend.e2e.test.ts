@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
+import { openSse } from "../testing/sse.ts";
 import { launchVerificationServer } from "../../scripts/control-omb.ts";
 
 const BACKUP = { instanceId: "codex", model: "gpt-fake-default" };
@@ -45,8 +46,9 @@ async function fixture() {
   return { server, api, bot, thread, messages, claudePrompts };
 }
 
-it("shows one reconnect line after a sign-in refusal with only another provider available", async () => {
+it("shows one reconnect line and sends a completion notice when only another provider is available", async () => {
   const t = await fixture();
+  const stream = await openSse(`${t.server.info.url}/api/events`);
   try {
     expect(t.bot.modelSelection.instanceId).toBe("claude");
     const own = { ...t.bot.modelSelection };
@@ -55,6 +57,10 @@ it("shows one reconnect line after a sign-in refusal with only another provider 
 
     await expect.poll(async () => (await t.messages()).filter((m) => m.tool?.limitFailover?.cause === "signed_out").length,
       { timeout: 30_000 }).toBe(1);
+    const notice = await stream.until((frame) => frame.kind === "notify" && frame.notification?.kind === "done" &&
+      frame.notification?.threadId === t.thread, 5_000);
+    expect(notice.notification.body).toBe("Reconnecte ton compte pour continuer.");
+    expect(notice.notification.notify).not.toBe(false);
     const all = await t.messages();
     expect(all.filter((m) => m.role === "user" && m.text === "what is on my calendar today")).toHaveLength(1);
     expect(t.claudePrompts().filter((line) => line.includes("what is on my calendar today"))).toHaveLength(1);
@@ -64,6 +70,7 @@ it("shows one reconnect line after a sign-in refusal with only another provider 
     const task = (await t.api("GET", "/api/bots")).bots.find((entry: any) => entry.id === t.bot.id);
     expect(task.modelSelection).toMatchObject({ instanceId: own.instanceId, model: own.model });
   } finally {
+    stream.close();
     await t.server.close();
   }
 }, 120_000);

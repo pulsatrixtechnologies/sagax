@@ -289,7 +289,7 @@ export function createPrepareValidateStartTurn(
   // A wake a usage limit already moved (limitTakeover, above) runs on the
   // model that took it over, never on the fast pick that was refused.
   let wakePick = null;
-  if (!state.voiceTurnPick && !state.autoTurn && !state.opts?.warmOnly && proactiveWake && !state.limitTakeover) {
+  if (!state.voiceTurnPick && !state.autoTurn && !state.opts?.warmOnly && proactiveWake && !state.limitTakeover && !state.opts?.accountRetry) {
     wakePick = voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts?.speaker, automationSource: state.opts?.automationSource }), botmailConfined(state.threadId));
     if (wakePick) state.bot = { ...state.bot, modelSelection: wakePick.selection };
   }
@@ -377,7 +377,8 @@ export function createPrepareValidateStartTurn(
   // #2106: several subscription accounts of one provider offering the same
   // model collapse in the picker; at turn time pick the account that can
   // run it (credits from engine-refusals / managed MCP plugins when known).
-  {
+  // A sign-in retry already chose the account for this attempt.
+  if (!state.opts?.accountRetry) {
     const selection = state.bot.modelSelection;
     const home = registry.get(selection.instanceId);
     if (home && registry.access(selection.instanceId) !== "api") {

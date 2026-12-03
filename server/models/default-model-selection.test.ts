@@ -137,8 +137,9 @@ describe("new bot default model selection", () => {
     expect(selectDefaultModelSelection([signedOut, custom])).toEqual({ instanceId: "router", model: "codex-default" });
   });
 
-  // D-20261119-027: a local-only server (Another server on this network) is
-  // never the automatic default; a hand pick of its model still runs.
+  // D-20261119-027: a server on this network (Another server) is never the
+  // automatic default; a hand pick of its model still runs. Its rows carry the
+  // on-this-network mark, not the one for a model of this computer.
   it("never automatically chooses a local-only server, and keeps a hand pick", () => {
     const localServer = {
       instanceId: "compat-demo",
@@ -147,12 +148,17 @@ describe("new bot default model selection", () => {
       models: {
         default: "demo-large",
         options: [
-          { id: "demo-large", label: "Demo Large", local: true, custom: true },
-          { id: "demo-fast", label: "Demo Fast", local: true, custom: true },
+          { id: "demo-large", label: "Demo Large", localNetwork: true },
+          { id: "demo-fast", label: "Demo Fast", localNetwork: true },
         ],
       } satisfies ModelCatalog,
     };
     expect(localOnlyEngine(localServer)).toBe(true);
+    // A machine's own rows keep the same rule under their own mark.
+    expect(localOnlyEngine({ ...localServer, models: {
+      default: "host-a::qwen",
+      options: [{ id: "host-a::qwen", label: "Qwen", local: true, custom: true }],
+    } satisfies ModelCatalog })).toBe(true);
     expect(localOnlyEngine(claude)).toBe(false);
     expect(selectDefaultModelSelection([localServer])).toEqual({ instanceId: "", model: "" });
     expect(selectDefaultModelSelection([localServer, claude])).toEqual({ instanceId: "claude", model: "claude-default" });
@@ -160,6 +166,19 @@ describe("new bot default model selection", () => {
     expect(selectDefaultModelSelection([signedOut, localServer])).toEqual({ instanceId: "claude", model: "claude-default" });
     expect(selectDefaultModelSelection([localServer, claude], { instanceId: "compat-demo", model: "demo-fast" }))
       .toEqual({ instanceId: "compat-demo", model: "demo-fast" });
+  });
+
+  it.each([{ local: true }, { localNetwork: true }])("skips a local default row on a mixed engine (%j)", (mark) => {
+    const mixed = {
+      ...claude,
+      models: {
+        default: "demo-local",
+        options: [{ id: "demo-local", label: "Demo Local", ...mark }, ...claude.models.options],
+      },
+    };
+    const manual = { instanceId: claude.instanceId, model: "demo-local" };
+    expect(selectDefaultModelSelection([mixed])).toEqual({ instanceId: claude.instanceId, model: "claude-default" });
+    expect(selectDefaultModelSelection([mixed], manual)).toEqual(manual);
   });
 });
 

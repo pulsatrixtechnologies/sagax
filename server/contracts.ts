@@ -777,6 +777,12 @@ export interface ModelCatalog {
      * server's loopback, or the person's own computer through the desktop
      * bridge. The picker lists these under Local (shared/local-model-engines.ts). */
     local?: boolean;
+    /** Served by a server on this network, reached at its own address by its
+     * own engine (an OpenAI-format address the driver reads as local,
+     * D-20261119-027): never a mode's nor the automatic engine's pick. Not
+     * `local`: it is not a model of this computer, it stays its server's own
+     * row, under its server, pickable by hand. */
+    localNetwork?: boolean;
     /** A desktop local row whose server answered /v1/messages on the desktop's
      * probe, so Claude Code can run it (shared/local-model-engines.ts). */
     anthropic?: boolean;

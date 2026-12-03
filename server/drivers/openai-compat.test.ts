@@ -291,8 +291,10 @@ describe("OpenAICompatDriver", () => {
   });
 
   // D-20261119-027: a server on this network (Another server / personal) marks
-  // every chat row local + custom so modes never pick it.
-  it("marks loopback Another-server rows as local and custom", async () => {
+  // every chat row custom and on-this-network, so modes never pick it. Never
+  // `local`: that mark is for a model of this computer, and it would move the
+  // row out of its own server, where the other engines pair with it.
+  it("marks loopback Another-server rows as custom and on this network, not as a model of this computer", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       data: [{ id: "demo-large" }, { id: "demo-fast" }],
     }), { status: 200 })));
@@ -305,12 +307,13 @@ describe("OpenAICompatDriver", () => {
     });
     await vi.waitFor(() => expect(inst.models.options.map((option) => option.id).sort()).toEqual(["demo-fast", "demo-large"]));
     for (const option of inst.models.options) {
-      expect(option, option.id).toMatchObject({ local: true, custom: true });
+      expect(option, option.id).toMatchObject({ localNetwork: true, custom: true });
+      expect(option.local, option.id).toBeUndefined();
     }
     await inst.dispose();
   });
 
-  it("marks a personal loopback server's list as local and custom, not as an official catalog", async () => {
+  it("marks a personal loopback server's list as custom and on this network, not as an official catalog", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       data: [{ id: "demo-large" }],
     }), { status: 200 })));
@@ -322,15 +325,16 @@ describe("OpenAICompatDriver", () => {
       environment: { TEST_KEY: "fake-key" },
     });
     await vi.waitFor(() => expect(inst.models.options).toEqual([
-      expect.objectContaining({ id: "demo-large", local: true, custom: true }),
+      expect.objectContaining({ id: "demo-large", localNetwork: true, custom: true }),
     ]));
+    expect(inst.models.options[0].local).toBeUndefined();
     await inst.dispose();
   });
 
   // The seeded list is what the engine offers before the first `/models` read
-  // succeeds, and forever if it never does: those rows are local too, so the
-  // engine never becomes the automatic default (D-20261119-027).
-  it("keeps a loopback server local-only when its /models list is never read", async () => {
+  // succeeds, and forever if it never does: those rows carry the same mark, so
+  // the engine never becomes the automatic default (D-20261119-027).
+  it("keeps a loopback server out of the automatic default when its /models list is never read", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new TypeError("fetch failed: connect ECONNREFUSED 127.0.0.1:9");
     }));
@@ -344,11 +348,11 @@ describe("OpenAICompatDriver", () => {
     const models = inst.models;
     expect(models.options.length).toBeGreaterThan(0);
     for (const option of models.options) {
-      expect(option, option.id).toMatchObject({ local: true, custom: true });
+      expect(option, option.id).toMatchObject({ localNetwork: true, custom: true });
     }
     const snapshot = await inst.snapshot();
-    // Ready to run: what keeps it out of the automatic default is the local
-    // mark, not an engine that is down.
+    // Ready to run: what keeps it out of the automatic default is the mark on
+    // its rows, not an engine that is down.
     expect(snapshot.state).toBe("available");
     const server = { instanceId: "compat-seed", driverKind: "openai-compat", snapshot, models };
     expect(localOnlyEngine(server)).toBe(true);

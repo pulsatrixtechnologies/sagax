@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { defaultOrgTimeZone } from "../bots/bot-settings.ts";
-import { nextOccurrence, RoutineManager, setRoutineTimeZone } from "./routines.ts";
+import { nextOccurrence, setRoutineTimeZone } from "./routine-scheduling.ts";
+import { RoutineManager } from "./routines.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

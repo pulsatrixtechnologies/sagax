@@ -10,9 +10,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { claimedAskOpen, openAskCard, raiseClaimedAsks, type OpenAskCard } from "./claimed-card-raise.ts";
 import {
-  ROUTINE_CARD_CLAIM_WITHOUT_CARD, ROUTINE_CLAIM_ALREADY_OPEN, RoutineManager, routineClaimedCardChoice, routineClaimedCardChoices, routineClaimsCard,
+  ROUTINE_CARD_CLAIM_WITHOUT_CARD, ROUTINE_CLAIM_ALREADY_OPEN, RoutineManager,
   type RoutineManagerOptions,
 } from "./routines.ts";
+import { routineClaimedCardChoice, routineClaimedCardChoices, routineClaimsCard } from "./routine-card-claims.ts";
 import { AskKeyIndex } from "../widgets/ask-choice-keys.ts";
 import type { Message } from "../store.ts";
 

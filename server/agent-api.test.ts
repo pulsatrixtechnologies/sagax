@@ -1422,7 +1422,25 @@ describe("send_prompt / await_turn", () => {
     expect(read.body).toMatchObject({ status: "failed", finished: true, error: cause, reply: "" });
   });
 
-  it("reports an ambiguous legacy handle when its issuer also queued a prompt in that delegation", async () => {
+  it("never reads a handle with no prompt id as the prompt written just before it was issued", async () => {
+    const w = world();
+    const thread = "t-no-id";
+    w.add(thread, { role: "user", kind: "text", text: "earlier question" });
+    w.add(thread, { role: "bot", kind: "text", text: "earlier answer" });
+    // issued within a second of the earlier prompt, before its own is posted
+    const handle = signTurnHandle(SECRET, { agentId: "bot-a", threadId: thread, messageId: null, issuedAt: w.deps.now!(), callerKind: "bot", callerId: "sender" });
+    const read = async () => (await w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 })).body;
+    expect(await read()).toMatchObject({ finished: false, reply: "" });
+    w.add(thread, { role: "user", kind: "text", text: "its own question" });
+    w.add(thread, { role: "bot", kind: "text", text: "its own answer" });
+    expect(await read()).toMatchObject({ finished: true, status: "finished", reply: "its own answer" });
+  });
+
+  // #6089: an older bot handle named no prompt. When its sender also sent a
+  // prompt into the delegation, the server cannot tell which one it waits: it
+  // answers through the recovery an expired handle gets (read from thread_id,
+  // handle null, recovered_from), never a refusal of its own.
+  it("reads an older handle from thread_id when its sender also queued a prompt in that delegation", async () => {
     const w = world();
     const thread = "dedicated-thread";
     const sender = bot("sender");
@@ -1440,27 +1458,37 @@ describe("send_prompt / await_turn", () => {
     w.deps.queuedPrompts = () => [{ ...queued, peerBotId: "another-bot" }];
     expect((await read(legacy)).body).toMatchObject({ status: "failed", error: cause });
     w.deps.queuedPrompts = () => [queued];
-    expect((await read(legacy)).body).toMatchObject({ code: "ambiguous_handle", thread_id: thread });
+    // a conversation the caller cannot read: the bad_handle family, naming nothing
+    const unread = await read(legacy);
+    expect(unread.status).toBe(400);
+    expect(unread.body).toMatchObject({ code: "bad_handle", details: { family: "bad_handle" } });
+    expect(unread.body).not.toHaveProperty("thread_id");
+    w.threads.set(thread, { agentId: "bot-a", owner: "bot:sender", title: "Delegation", hidden: false });
+    const waiting = await read(legacy);
+    expect(waiting.status).toBe(200);
+    expect(waiting.body).toMatchObject({ finished: false, handle: null, recovered_from: "bad_handle", thread_id: thread });
+    expect(String(waiting.body.note)).toContain(`read from thread_id ${thread}`);
     expect((await read(handle("second"))).body.finished).toBe(false);
 
     w.advance(50);
     w.add(thread, { role: "user", queueId: queued.id, peerBotId: "sender", text: queued.text });
     w.deps.queuedPrompts = () => [];
     w.add(thread, { role: "bot", text: "Second succeeded." });
-    const ambiguous = await read(legacy);
-    expect(ambiguous.status).toBe(409);
-    expect(ambiguous.body).toMatchObject({ code: "ambiguous_handle", thread_id: thread });
-    expect(ambiguous.body).not.toHaveProperty("reply");
+    const recovered = await read(legacy);
+    expect(recovered.status).toBe(200);
+    expect(recovered.body).toMatchObject({ finished: true, status: "finished", reply: "Second succeeded.", handle: null, recovered_from: "bad_handle", thread_id: thread });
+    expect(recovered.body).not.toHaveProperty("code");
     expect((await read(handle("original"))).body).toMatchObject({ status: "failed", error: cause });
     expect((await read(handle("second"))).body).toMatchObject({ status: "finished", reply: "Second succeeded." });
   });
 
-  it("keeps a legacy handle ambiguous after a queued prompt is cancelled before dispatch", async () => {
+  it("reads an older handle from thread_id after a queued prompt is cancelled before dispatch", async () => {
     const w = world();
     const thread = "dedicated-cancelled";
     const cause = "Original failed.";
     w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original" });
     w.deps.hasCancelledUnidentifiedPrompt = (agentId, threadId) => cancelledChatFollowup("bot", agentId, threadId, null);
+    w.threads.set(thread, { agentId: "bot-a", owner: "bot:sender", title: "Delegation", hidden: false });
     w.add(thread, { role: "bot", roomRequest: { phase: "request", id: "original" }, requestSignInFailure: cause });
     w.advance(6000);
     const read = (messageId: string | null) => w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", timeout_ms: 0,
@@ -1477,9 +1505,8 @@ describe("send_prompt / await_turn", () => {
     try {
       expect(cancelSteeredMessage("bot-a", queued.id, thread)).toBe(true);
       const result = await read(null);
-      expect(result.status).toBe(409);
-      expect(result.body).toMatchObject({ code: "ambiguous_handle", thread_id: thread });
-      expect(result.body).not.toHaveProperty("reply");
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({ finished: false, handle: null, recovered_from: "bad_handle", thread_id: thread });
       expect((await read("original")).body).toMatchObject({ status: "failed", error: cause });
     } finally {
       settleChatFollowups([queued.id], null);
@@ -2200,7 +2227,7 @@ describe("await_turn and a turn that failed (#3008)", () => {
     expect(await read()).toMatchObject({ finished: true, status: "finished", reply: "reply after sign-in" });
   });
 
-  // #5757: a Works on change stopped a bot's turn
+  // M-20261129-059 (2026-11-29): a Works on change stopped a bot's turn
   // while its server environment woke; the stop's failed-turn row is the
   // answer's reason, never "finished without text".
   it("a turn the server stopped for a settings change answers status failed with that reason", async () => {

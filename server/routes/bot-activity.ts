@@ -233,8 +233,9 @@ type RequestLine = Pick<ActivityMessage, "role" | "roomRequest">;
 
 /** A line that asks for work: the person's, or the request line another
  * bot's coordinate_bots puts in this bot's work thread (`roomRequest`;
- * those turns append no person's line). */
-function asksForWork(message: RequestLine): boolean {
+ * those turns append no person's line). The agent API's turn handles end a
+ * turn at the next one (server/turns/turn-anchor.ts). */
+export function asksForWork(message: RequestLine): boolean {
   return message.role === "user" || message.roomRequest?.phase === "request";
 }
 

@@ -350,7 +350,13 @@ reply text is never a substitute for a card.
   handle another session of the same caller was given, `await_turn` answers
   that turn anyway when the caller may read its conversation (one of their
   own): the same fields as a normal answer, `handle: null` and
-  `recovered_from` (`handle_expired` or `handle_session_mismatch`). Otherwise
+  `recovered_from` (`handle_expired` or `handle_session_mismatch`). A handle
+  names the prompt it waits (the stored line, a queued send's queue id, or a
+  `send_to_bot` delegation, #6089). An older bot handle that names none waits
+  the delegation its sender opened the conversation with; when that sender
+  also sent another prompt there, the server cannot tell which turn it waits
+  and answers it the same way, read from `thread_id`, with `recovered_from:
+  bad_handle` (as after a key rotation). Otherwise
   the refusal is a 400 with its own code and `details.reason`:
   - `bad_handle` (`signature`: altered or truncated; `format`: not a turn
     handle): nothing in it is trusted and nothing is read

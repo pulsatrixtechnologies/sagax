@@ -247,7 +247,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // shared/failure-dedup.ts: one error per bot and cause, so a refused turn
       // whose row is already standing in the conversation wrote none
       // (runtime-lifecycle.ts). The row still there is this turn's report (the
-      // maintainer, 2026-10-27). Keep the failure the person already read.
+      // maintainer, 2026-10-27): M-20261129-059 gives it no second one, and the
+      // turn stays the quiet failure the person already read.
       const failureAlreadyShown = Boolean(!event.ok && bot && failureCause &&
         host.repeatsShownFailure(host.store.messagesFor(event.threadId), {
           role: "bot", kind: "activity", tool: host.failedTurnTool(failureCause),
@@ -261,7 +262,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // (shared/send-state.ts engine_signed_out). Where the composer really can
       // say it, that line is this turn's report and the conversation gets no red
       // card for it. Where it cannot (a bot on Auto, an engine that is off, a
-      // refusal already dropped), the turn keeps its own row so the person can see the cause.
+      // refusal already dropped), the turn keeps its own row: the rule that a
+      // turn never ends silent (M-20261129-059) may not send a person away with
+      // neither line.
       let composerSaysSignIn = false;
       if (!event.ok && !stopped && !limitTaken && bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
@@ -303,7 +306,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         const broken = bot ?? (speaker ? host.store.bot(speaker.botId) : undefined);
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
       }
-      // #5757: a direct turn that ended with nothing in its
+      // M-20261129-059: a direct turn that ended with nothing in its
       // conversation saying what happened says why in a failed-turn row
       // (server/turns/silent-turn.ts), never an empty answer.
       if (bot) {

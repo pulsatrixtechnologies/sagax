@@ -626,11 +626,10 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
       env: { ...NODE_ENV_FLAG, DWEB_URL: turn.integrations.dweb.url },
     };
   }
-  // Browser and Data reach Sagax's approval path as on Claude (mounted, not
-  // pre-allowed there): the person's rules, the safety review and the
-  // security keys apply, and a Data call in the bot's own workspace is
-  // answered without a card (sagax-internal-tools.ts). Engine parity
-  // 2026-10-19: pi ran both with no card at every level.
+  // Browser and Data reach Sagax's approval path as on Claude (mounted, not pre-allowed
+  // there): the person's rules, the safety review and the security keys apply, and a Data
+  // call in the bot's own workspace is answered without a card (sagax-internal-tools.ts).
+  // Engine parity 2026-10-19: pi ran both with no card at every level.
   if (turn.integrations?.browser) servers.browser = { ...turn.integrations.browser, scope: "approval" };
   if (turn.integrations?.data) servers.data = { ...turn.integrations.data, scope: "approval" };
   for (const [name, server] of Object.entries(turn.integrations?.custom ?? {})) servers[name] = { ...server, scope: "custom" };
@@ -653,9 +652,8 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
       ? compactGateSearch(Object.hasOwn(turn.compactPrompt.pinned, name) ? turn.compactPrompt.pinned[name]! : [], isPerspicaxBridge(turn.integrations!.custom![name]))
       : turn.compactPrompt ? undefined : kept.search;
     const withhold = withholdForConnector(name, agentsPreferred);
-    const sourceEnv = facadeNetworkEnv(turn, server);
-    const gated = gateServer({ name, server, toolScope: parsed.scope, threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG, sourceEnv, directory, ...(search ? { search } : {}), ...(withhold.length ? { withhold } : {}), ...(kept.offered ? { offered: kept.offered } : {}), ...customServerGate(name, botOwned, turn.integrations?.customResultBudgets) });
-    const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, sourceEnv, ...(directory ? { directory: { name } } : {}) });
+    const gated = gateServer({ name, server, toolScope: parsed.scope, threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG, sourceEnv: facadeNetworkEnv(turn, server), directory, ...(search ? { search } : {}), ...(withhold.length ? { withhold } : {}), ...(kept.offered ? { offered: kept.offered } : {}), ...customServerGate(name, botOwned, turn.integrations?.customResultBudgets) });
+    const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, sourceEnv: facadeNetworkEnv(turn, server), ...(directory ? { directory: { name } } : {}) });
     if (!stdio) throw new Error("Pi MCP server configuration is invalid");
     const original = server as { scope?: string };
     // A searched catalog (the gate's search, the agents catalog in a compact
@@ -1450,9 +1448,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           agentsMcp: true,
           computerMcp: true,
           phoneMcp: true,
-          customMcp: true,
-          // the facade of a server on their own computer gets the turn's egress proxy (facadeNetworkEnv)
-          ownComputerMcp: true,
+          customMcp: true, ownComputerMcp: true,
           // #1276: a warm on a local model computes the shared prompt ahead
           // (prefillPiFresh); on any other model it does nothing
           warmSession: true,

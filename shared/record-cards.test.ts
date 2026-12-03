@@ -198,6 +198,20 @@ describe("a plain number linked at the end of a turn", () => {
     expect(run(explicit)).toBe(explicit);
   });
 
+  it("keeps another record's id inside a repeated name as plain text", () => {
+    const project = { product: "nimbus_desk", kind: "project", id: "42", label: "Migration 481516", current: true };
+    const run = (text: string) => linkSeenRecords(text, [...seen, project], names);
+    const linked = recordMarkdown(project.label, project);
+    const ticket = "[481516](sagax://record/nimbus_desk/ticket/481516)";
+    const reply = "Migration 481516 is ready. Migration 481516 starts tomorrow. See ticket 481516.";
+    const expected = `${linked} is ready. Migration 481516 starts tomorrow. See ticket ${ticket}.`;
+    expect(run(reply)).toBe(expected);
+    expect(run(expected)).toBe(expected);
+    expect(run(`Migration 481516 starts tomorrow. See ${linked}.`)).toBe(
+      `Migration 481516 starts tomorrow. See ${linked}.`,
+    );
+  });
+
   it("does nothing without seen records", () => {
     expect(linkSeenRecords("Billet 481516", [])).toBe("Billet 481516");
   });

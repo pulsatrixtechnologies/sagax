@@ -481,22 +481,15 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Link a plain number of a bot's message when the conversation's tool
- * results (`seen`) hold that exact id for exactly one product and kind.
- * Never inside code, math, a link, an image or an address; an id of fewer
- * than five digits only when written `#<id>` or right after the kind's name
- * (`kindNames`, either language); the link text keeps what the bot wrote.
- * A record's name (a board, a company, a contact) is linked as well when a
- * tool result of this same reply named it (`current`) and no other record
- * of the reply has that name. Add at most one link for that record,
- * keeping any link the bot already wrote. A second pass changes nothing.
- */
+/** Link unambiguous seen IDs and labels in rewritable Markdown. Short IDs need
+ * a `#` or a kind name. Names from the current reply link once, preferring an
+ * existing link. A second pass changes nothing. */
 export function linkSeenRecords(text: string, seen: readonly SeenRecord[], kindNames: (product: string, kind: string) => readonly string[] = () => []): string {
   if (!seen.length) return text;
   const linkedNames = new Set<string>();
-  const labelled = linkSeenLabels(text, seen, linkedNames);
-  return linkSeenIds(labelled, seen, kindNames, linkedNames);
+  const protectedNames: NameSpan[] = [];
+  const labelled = linkSeenLabels(text, seen, linkedNames, protectedNames);
+  return linkSeenIds(labelled, seen, kindNames, linkedNames, protectedNames);
 }
 
 /** A label is number-like when it has a digit, no space and four characters at least. */
@@ -513,15 +506,10 @@ function nameLabel(label: string): boolean {
 const LABEL_LEAD = String.raw`(?<![\p{L}\p{N}_#/.@$\\-])`;
 const LABEL_TAIL = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}]|[.,:]\d)`;
 
-/**
- * Link a seen label when it labels exactly one record: a number-like token
- * (an invoice or purchase order number) of any record the conversation saw,
- * a name (a board, a company, a contact, with or without spaces) only of a
- * record the reply's own tool results named. A label two records share is
- * never linked, nor one that is also the id of another record (the id pass
- * owns it). Never inside code, a link or an address.
- */
-function linkSeenLabels(text: string, seen: readonly SeenRecord[], linkedNames: Set<string>): string {
+type NameSpan = { start: number; end: number };
+
+/** Number-like labels can come from any turn. Names must come from this reply. */
+function linkSeenLabels(text: string, seen: readonly SeenRecord[], linkedNames: Set<string>, protectedNames: NameSpan[]): string {
   const ids = new Set(seen.map((item) => item.id));
   const byLabel = new Map<string, Map<string, RecordRef>>();
   for (const item of seen) {
@@ -551,16 +539,24 @@ function linkSeenLabels(text: string, seen: readonly SeenRecord[], linkedNames: 
       if (ref && namedKeys.has(recordKey(ref))) linkedNames.add(recordKey(ref));
     }
   }
+  let outputLength = 0;
   return parts.map((segment) => {
-    if (segment.kind !== "plain") return segment.text;
-    return segment.text.replace(pattern, (whole) => {
+    let addedLength = 0;
+    const rewritten = segment.kind === "plain" ? segment.text.replace(pattern, (whole, offset: number) => {
       const [key, ref] = byLabel.get(whole)!.entries().next().value!;
-      if (namedKeys.has(key)) {
-        if (linkedNames.has(key)) return whole;
-        linkedNames.add(key);
+      if (linkedNames.has(key)) {
+        // Mark the unchanged name in the output, where the ID pass will read it.
+        const start = outputLength + offset + addedLength;
+        protectedNames.push({ start, end: start + whole.length });
+        return whole;
       }
-      return recordMarkdown(whole, ref);
-    });
+      if (namedKeys.has(key)) linkedNames.add(key);
+      const link = recordMarkdown(whole, ref);
+      addedLength += link.length - whole.length;
+      return link;
+    }) : segment.text;
+    outputLength += rewritten.length;
+    return rewritten;
   }).join("");
 }
 
@@ -569,6 +565,7 @@ function linkSeenIds(
   seen: readonly SeenRecord[],
   kindNames: (product: string, kind: string) => readonly string[],
   linkedNames: ReadonlySet<string>,
+  protectedNames: readonly NameSpan[],
 ): string {
   if (!/\d/.test(text)) return text;
   const byId = new Map<string, Map<string, RecordRef>>();
@@ -588,9 +585,17 @@ function linkSeenIds(
     }
     return nameCache.get(key)?.test(before) ?? false;
   };
+  let segmentEnd = 0;
+  let spanIndex = 0;
   return segments(text).map((segment) => {
+    const segmentStart = segmentEnd;
+    segmentEnd += segment.text.length;
     if (segment.kind !== "plain") return segment.text;
     return segment.text.replace(NUMBER, (whole, lead: string, hash: string, digits: string, offset: number) => {
+      const start = segmentStart + offset + lead.length;
+      let span = protectedNames[spanIndex];
+      while (span && span.end <= start) span = protectedNames[++spanIndex];
+      if (span && span.start < start + hash.length + digits.length) return whole;
       const kinds = byId.get(digits);
       if (!kinds || kinds.size !== 1) return whole;
       const ref = [...kinds.values()][0]!;

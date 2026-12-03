@@ -96,7 +96,7 @@ afterEach(() => {
 });
 
 const pillText = () => half("usage")?.querySelector("[data-usage-pill-text]")?.textContent ?? "";
-const detailOf = () => host.querySelector<HTMLElement>('[data-composer-meter-detail="usage"]')!;
+const detailOf = () => document.querySelector<HTMLElement>('[data-composer-meter-detail="usage"]')!;
 const accountIds = () => [...detailOf().querySelectorAll<HTMLElement>("[data-usage-account]")].map((node) => node.dataset.usageAccount);
 const second = (over: Partial<PlanProvider> = {}) => provider({ id: "work", name: "work@acme.test", instanceId: "work", instanceIds: ["work"], fiveHour: window(0, "2026-10-19T17:30:00Z"), weekly: window(11), ...over });
 
@@ -152,7 +152,7 @@ describe("the usage pill of the message bar", () => {
     await click(detailOf().querySelector('[data-testid="engine-limit-switch"]'));
     expect(modelWindow.open).toHaveBeenCalledWith("scout");
     await click(half("usage"));
-    await click(host.querySelector('[data-testid="engine-limit-usage"]'));
+    await click(detailOf().querySelector('[data-testid="engine-limit-usage"]'));
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "usage" });
   });
 
@@ -292,7 +292,7 @@ describe("the usage pill of the message bar", () => {
     expect(pillText()).toBe("");
     expect(half("usage")?.dataset.tone).toBe("danger");
     await click(half("usage"));
-    expect(host.querySelector('[data-testid="engine-limit-release"]')).not.toBeNull();
+    expect(detailOf().querySelector('[data-testid="engine-limit-release"]')).not.toBeNull();
   });
 
   it("M-20261126-095: the detail is one row per account: its provider and plan, the session and the week as columns, the serving one marked, one star each, no sentence", async () => {
@@ -374,6 +374,30 @@ describe("the usage pill of the message bar", () => {
     expect(fixture.api).toHaveBeenCalledWith("/api/bots/scout/compact", expect.objectContaining({ method: "POST", body: JSON.stringify({ threadId: "t-1" }) }));
   });
 
+  it("keeps the last measured context in view when a left-side meter's bot becomes idle", async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute("data-composer-meter")) return new DOMRect(80, 420, 88, 24);
+      if (this.hasAttribute("data-composer-meter-detail")) return new DOMRect(0, 0, 520, 120);
+      return new DOMRect();
+    });
+    try {
+      await mount({ bot: bot({ busy: true }) });
+      await click(half("usage"));
+      const panel = document.querySelector<HTMLElement>('[data-composer-meter-detail="usage"]')!;
+      const reading = panel.querySelector("[data-composer-meter-context] p");
+      const compact = panel.querySelector<HTMLButtonElement>("[data-composer-meter-compact]")!;
+      expect(reading?.textContent).toBe("Context 84k (42% of 200k)");
+      expect(compact.disabled).toBe(true);
+
+      await mount({ bot: bot({ busy: false }) });
+      expect(panel.style.left).toBe("8px");
+      expect(reading?.textContent).toBe("Context 84k (42% of 200k)");
+      expect(compact.disabled).toBe(false);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("D-20261125-014: the figures and who can serve are read again when the detail opens, then the figures every minute while it stays open", async () => {
     await mount();
     const before = planCalls();
@@ -399,12 +423,15 @@ describe("the usage pill of the message bar", () => {
   it("Escape and a press outside close the detail", async () => {
     await mount();
     await click(half("usage"));
-    expect(host.querySelector("[data-composer-meter-detail]")).not.toBeNull();
+    expect(document.activeElement).toBe(detailOf());
+    act(() => { detailOf().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
+    expect(document.querySelector("[data-composer-meter-detail]")).not.toBeNull();
     act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    expect(host.querySelector("[data-composer-meter-detail]")).toBeNull();
+    expect(document.querySelector("[data-composer-meter-detail]")).toBeNull();
+    expect(document.activeElement).toBe(half("usage"));
     await click(half("usage"));
-    act(() => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
-    expect(host.querySelector("[data-composer-meter-detail]")).toBeNull();
+    act(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
+    expect(document.querySelector("[data-composer-meter-detail]")).toBeNull();
   });
 });
 
@@ -437,7 +464,7 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     expect(half("usage")).toBeNull();
     expect(half("context")?.textContent).toBe("42%");
     await click(half("context"));
-    const detail = host.querySelector('[data-composer-meter-detail="context"]')!;
+    const detail = document.querySelector('[data-composer-meter-detail="context"]')!;
     expect(detail.textContent).toContain("Context 84k (42% of 200k)");
     expect(detail.querySelector("[data-composer-meter-compact]")).not.toBeNull();
   });
@@ -464,7 +491,7 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 170_000, window: 200_000 } } }] }) });
     expect(half("context")?.textContent).toBe("85%");
     await click(half("context"));
-    expect(host.querySelector('[data-composer-meter-detail="context"] [data-composer-meter-compact]')?.textContent).toBe("Compact now");
+    expect(document.querySelector('[data-composer-meter-detail="context"] [data-composer-meter-compact]')?.textContent).toBe("Compact now");
   });
 
   it("#5421 review M3: the pill hidden, a held serving engine brings the pill back with Try again now, never the limit dot (M-20261125-070)", async () => {

@@ -10,11 +10,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH_KEY_PREFIX } from "../../shared/bot-tailscale.ts";
 import { BotTailscaleService, botTailscaleScope } from "../bots/bot-tailscale.ts";
 import type { SandboxTailscaleExec } from "../bots/bot-tailscale-sandbox.ts";
-import { createPersonalHostRefusalCached, personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
+import { createPersonalHostAnswerCached, createPersonalHostRefusalCached, personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
 
 const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 /** what the check remembers for one person and address, and for how long */
-type HostChecks = Map<string, { at: number; refused: boolean; reason: string | null }>;
+type HostChecks = Map<string, { at: number; route: string; refused: boolean; reason: string | null }>;
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
@@ -162,5 +162,20 @@ describe("personalHostRefusalCached", () => {
     routeReady = false;
     expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reason("pr_nimbus")).toBe("tailnet_off");
+  });
+
+  // The mount takes the route from the answer of the check, never from a second
+  // reading of the address: one evaluation says both where the call goes and
+  // whether it may.
+  it("carries the route its check chose with every answer, cached or not", async () => {
+    const dir = tempDir();
+    await joinTailnet(dir, "pr_ada");
+    const answer = createPersonalHostAnswerCached(() => host(dir, { routeReady: true }));
+    expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
+    expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
+    // no node of theirs: the host would dial it, and http never goes in the clear
+    expect(await answer(TAILNET_URL, "pr_nimbus")).toEqual({ route: "host", refused: true, reason: "tailnet_off" });
+    expect(await answer("https://140.82.112.21/mcp", "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
+    expect(await answer("https://127.0.0.1:9001/mcp", "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
   });
 });

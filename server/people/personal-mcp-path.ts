@@ -47,10 +47,34 @@ export function isTailnetHostname(hostname: string): boolean {
 
 /** Whether this saved address lives on a tailnet, from its text alone: a
  * MagicDNS name or an address in a tailnet range. A plain name that only
- * resolves into a tailnet is found by the address check (it needs DNS). */
+ * resolves into a tailnet is not one: the host would dial it, so the address
+ * check refuses it as a private address. */
 export function urlOnTailnet(value: string): boolean {
   const host = urlHost(value);
   return isTailnetHostname(host) || isTailnetAddress(host);
+}
+
+/** How a turn reaches one saved address for one person:
+ * - `tailnet`: through that person's own node, never from the Sagax host;
+ * - `host`: the Sagax host dials it itself, so the private address guard judges
+ *   whatever the host's DNS answers for it.
+ *
+ * The one answer the address check (`personalMcpAddressAnswer`) and the turn's
+ * mount both read, so a check can never pass an address for one path while the
+ * mount sends it down the other. It reads the TEXT of the address and the
+ * person's node only, never DNS: an ordinary name whose DNS answers with a
+ * tailnet address is dialled by the host, and the guard refuses it as private.
+ * An address in a tailnet range is never public, so it is theirs or nobody's.
+ * A MagicDNS name goes through their node while it is connected; with no node
+ * it is what it was before this rule, a public name (a Tailscale Funnel) the
+ * host dials when its DNS says it is public. */
+export type PersonalMcpRoute = "tailnet" | "host";
+
+export function personalMcpRoute(url: string, person: { tailnet: boolean }): PersonalMcpRoute {
+  const host = urlHost(url);
+  if (isTailnetAddress(host)) return "tailnet";
+  if (isTailnetHostname(host) && person.tailnet) return "tailnet";
+  return "host";
 }
 
 /** The key of one person's own address check. The same address answers per

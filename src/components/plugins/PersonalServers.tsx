@@ -11,9 +11,8 @@ import { LogIn, LogOut, Pencil, Server } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { readableError } from "@/lib/plain-error";
 import {
-  addPersonalServer, disconnectPersonalServer, removePersonalServer, setPersonalServerEnabled, startPersonalServerSignIn, suggestServerName,
+  addPersonalServer, disconnectPersonalServer, personalServerError, removePersonalServer, setPersonalServerEnabled, startPersonalServerSignIn, suggestServerName,
   type MyConnections, type PersonalServer,
 } from "@/lib/my-connections";
 import { PersonalImportForm, PersonalServerForm, stateLabel, useMyConnections } from "../settings/MyConnectionsSettings";
@@ -60,7 +59,7 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
       await work();
       await refresh();
     } catch (failure) {
-      setError(readableError(failure));
+      setError(personalServerError(failure));
     } finally {
       setBusy(null);
     }

@@ -100,4 +100,16 @@ describe("turn plugin preparation", () => {
     expect(host.mountPersonalMcp).toHaveBeenCalled();
     expect(host.mountPluginMcp).toHaveBeenCalled();
   });
+
+  // The person's own servers the address check left out reach the turn's MCP
+  // section as one list, each with its reason (customMcpPrompt words it).
+  it("carries the servers the address check left out, with their reasons, to the prompt", async () => {
+    const host = workspaceHost(async () => {});
+    host.mountPersonalMcp = vi.fn(async () => ({ leftOut: [{ name: "lab", reason: "tailnet_off" }] }));
+    host.mountPluginMcp = vi.fn(async () => ({}));
+    const state = workspaceState();
+    Object.assign(state.instance.adapter.capabilities, { customMcp: true });
+    await createComputerWorkspaceStartTurn(host)(state);
+    expect(state.mcpLeftOut).toEqual([{ name: "lab", reason: "tailnet_off" }]);
+  });
 });

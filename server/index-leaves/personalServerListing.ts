@@ -17,14 +17,17 @@ async function personalServerListing(principalId: string) {
     // off, the mount leaves the server out, so "connected" would be a promise
     // nobody keeps. Their row says which of those it is (`pathState`).
     let pathState: string | undefined;
-    if (listing.kind === "remote" && listing.tailnet) {
+    let tailnet = listing.kind === "remote" && listing.tailnet;
+    if (tailnet) {
       // the same cached answer the turn uses, so the row and the turn never
-      // disagree inside one minute
-      if (await host.personalHostRefusalCached(server.url, principalId)) {
-        pathState = personalHostRefusalReasonCached(host, principalId, server.url);
-      }
+      // disagree inside one minute; its route names the path too, so a public
+      // name under ts.net (a Funnel) saved with no node of theirs reads as the
+      // public address it is
+      const answer = await host.personalHostAnswerCached(server.url, principalId);
+      tailnet = answer.route === "tailnet" || answer.reason === "tailnet_off" || answer.reason === "route_not_ready";
+      if (answer.refused) pathState = personalHostRefusalReasonCached(host, principalId, server.url);
     }
-    const row = { ...listing, ...(pathState ? { pathState } : {}) };
+    const row = { ...listing, ...(listing.kind === "remote" ? { tailnet } : {}), ...(pathState ? { pathState } : {}) };
     if (server.kind !== "remote") return { ...row, auth: "none" as const, authState: host.userSandbox ? "ready" : "no_environment" };
     if (server.auth === "github") return { ...row, authState: github ? "connected" : "needs_github" };
     if (server.auth === "token") return { ...row, authState: server.token ? "connected" : "needs_token" };

@@ -112,6 +112,8 @@ export type TurnState = {
   githubWithheld: any;
   /** #5976: personal MCP servers still warming when this turn's wait ended. */
   mcpStarting: any;
+  /** the person's own MCP servers the address check left out, with their reasons */
+  mcpLeftOut: any;
   learnPrompt: any;
   mountedComputer: any;
   packagePlaybooks: any;
@@ -292,6 +294,7 @@ export function createTurnState(init: {
     credentialPrompt: undefined,
     githubWithheld: undefined,
     mcpStarting: undefined,
+    mcpLeftOut: undefined,
     learnPrompt: undefined,
     mountedComputer: undefined,
     packagePlaybooks: undefined,

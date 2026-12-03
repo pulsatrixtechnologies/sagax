@@ -759,7 +759,14 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `server/people/personal-tailnet.ts`, which reads
   that principal's own sealed tailnet store (`server/bots/bot-tailscale.ts`) and
   never wakes their computer: another person's network is never an answer, and
-  every other private range stays refused. Saving and mounting are two answers
+  every other private range stays refused. The exception is granted by the
+  TEXT of the address only (`personalMcpRoute`, the one function the check
+  `personalMcpAddressAnswer` and the mount both read): an ordinary name whose
+  DNS answers with a tailnet address is dialled by the host, so it is refused as
+  `private_address`, node or no node, whenever that DNS changes. A `*.ts.net`
+  name saved by a person with no connected node is what it was before this
+  rule, a public name (a Tailscale Funnel) the host dials when its DNS is
+  public, over https only; any other answer reads `tailnet_off`. Saving and mounting are two answers
   of that one rule: a mount also needs a path into that network (`dialable`,
   `host.tailnetRouteReady`), because the engine connects from this host and
   cannot dial a tailnet address on its own; without the path the address is
@@ -768,7 +775,13 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `private_address` (an address private to this server), `tailnet_off` (their
   own network is not connected), `route_not_ready` (their network is up and this
   launch has no path into it yet). The three are three different things for the
-  person to fix, so a tailnet address is never labelled a private address.
+  person to fix, so a tailnet address is never labelled a private address. The
+  add and edit forms word a refusal from its `code` with the same
+  `capabilities.reason.*` keys (plus `https_required` and `unresolved`), the
+  server's sentence only as a fallback (`personalServerError`). A server the
+  check leaves out of a turn is named once in that turn's MCP section, with its
+  reason (`mountPersonalMcp` returns `leftOut`, `customMcpPrompt` words it), on
+  the direct and the room turn alike.
   Checked at add and, cached per person with its reason
   (`personalHostCheckKey`, so the capabilities list reads the same answer), at
   mount. A cached `route_not_ready` answer dies the minute that path arrives:

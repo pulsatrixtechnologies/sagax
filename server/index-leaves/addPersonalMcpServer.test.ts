@@ -108,6 +108,6 @@ describe("addPersonalMcpServer on the person's own tailnet", () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
     const { h } = host(dir);
-    await expect(add(h)("pr_ada", { name: "plain", url: "http://docs.example.com/mcp" })).rejects.toMatchObject({ code: "invalid_url" });
+    await expect(add(h)("pr_ada", { name: "plain", url: "http://docs.example.com/mcp" })).rejects.toMatchObject({ code: "https_required" });
   });
 });

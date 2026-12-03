@@ -20,7 +20,7 @@ import { t } from "@/lib/i18n";
 import { readableError, retryTransient } from "@/lib/plain-error";
 import {
   addPersonalServer, connectGithubToken, disconnectGithub, GITHUB_MCP_URL, githubUnreadable, importPersonalServers, loadMyConnections, parseArgsLine,
-  parseEnvLines, startGithubDevice, suggestServerName, updatePersonalServer,
+  parseEnvLines, personalServerError, startGithubDevice, suggestServerName, updatePersonalServer,
   type MyConnections, type NewPersonalServer, type PersonalServer,
 } from "@/lib/my-connections";
 import { PillSelect } from "../SettingsPrimitives";
@@ -274,7 +274,7 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
       else await addPersonalServer(body);
       await onDone();
     } catch (failure) {
-      setError(message(failure));
+      setError(personalServerError(failure));
     } finally {
       setBusy(false);
     }

@@ -13,10 +13,14 @@ const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 const PUBLIC_URL = "https://mcp.example.com/mcp";
 const PRINCIPAL = "pr_ada";
 
-/** `refused`: the mount's cached answer for the tailnet address, with its reason. */
-function host(servers: Record<string, PersonalMcpServer>, answer?: { refused: boolean; reason: string | null }) {
-  const checks = new Map<string, { at: number; refused: boolean; reason: string | null }>();
-  if (answer) checks.set(personalHostCheckKey(PRINCIPAL, TAILNET_URL), { at: Date.now(), ...answer });
+type Answer = { route?: "tailnet" | "host"; refused: boolean; reason: string | null };
+
+/** `refused`: the mount's cached answer for the tailnet address, with its reason
+ * and the route it takes (their node unless said otherwise). */
+function host(servers: Record<string, PersonalMcpServer>, answer?: Answer) {
+  const checks = new Map<string, { at: number; route: string; refused: boolean; reason: string | null }>();
+  const full = answer ? { route: "tailnet", ...answer } : undefined;
+  if (full) checks.set(personalHostCheckKey(PRINCIPAL, TAILNET_URL), { at: Date.now(), ...full });
   const h: Record<string, any> = {
     IDENTITY: { kind: "perspicax" },
     userSandbox: true,
@@ -27,7 +31,7 @@ function host(servers: Record<string, PersonalMcpServer>, answer?: { refused: bo
       list: () => Object.entries(servers).map(([name, server]) => listingOf(name, server)),
     },
     // the mount's own check: the answer is already in `personalHostChecks`
-    personalHostRefusalCached: async () => Boolean(answer?.refused),
+    personalHostAnswerCached: async () => full ?? { route: "host", refused: false, reason: null },
   };
   return h;
 }
@@ -35,7 +39,7 @@ function host(servers: Record<string, PersonalMcpServer>, answer?: { refused: bo
 const remote = (url: string): PersonalMcpServer => ({ kind: "remote", type: "http", url, auth: "none", enabled: true, addedAt: 1 });
 
 /** one person's list, as their screen gets it */
-const listed = async (servers: Record<string, PersonalMcpServer>, answer?: { refused: boolean; reason: string | null }): Promise<Array<Record<string, any>>> =>
+const listed = async (servers: Record<string, PersonalMcpServer>, answer?: Answer): Promise<Array<Record<string, any>>> =>
   createPersonalServerListing(() => host(servers, answer))(PRINCIPAL);
 
 describe("personalServerListing", () => {
@@ -65,5 +69,14 @@ describe("personalServerListing", () => {
     // a command server has no address to check
     expect(list.find((row) => row.name === "cmd")).toMatchObject({ kind: "stdio", authState: "ready" });
     expect(list.find((row) => row.name === "cmd")?.pathState).toBeUndefined();
+  });
+
+  // A public name under ts.net (a Tailscale Funnel) saved by someone with no
+  // node of their own is a public address, as it always was: their row does not
+  // say it goes through their network, and nothing blocks it.
+  it("names a public ts.net address with no node as the public address it is", async () => {
+    const list = await listed({ lab: remote(TAILNET_URL) }, { route: "host", refused: false, reason: null });
+    expect(list[0]).toMatchObject({ tailnet: false, authState: "ready" });
+    expect(list[0]?.pathState).toBeUndefined();
   });
 });

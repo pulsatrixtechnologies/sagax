@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { parseArgsLine, parseEnvLines, suggestServerName, type MyConnections } from "@/lib/my-connections";
+import { parseArgsLine, parseEnvLines, personalServerError, suggestServerName, type MyConnections } from "@/lib/my-connections";
 import { SECTIONS, organizationHidesSection } from "../SettingsModal";
 import { usePersonalMcp } from "../plugins/PersonalServers";
 import { MyGithubConnection, PersonalServerForm } from "./MyConnectionsSettings";
@@ -149,6 +149,22 @@ describe("Mes connexions", () => {
     expect(row("route_not_ready")).toContain("pas encore de chemin");
     expect(row("tailnet_off")).toContain("pas connecté");
     expect(row("tailnet_off")).not.toContain("pas encore de chemin");
+  });
+
+  // A refusal of the add form is worded here from its code, so it reads in the
+  // person's language; the server's English sentence is only the fallback.
+  it("words an address refusal of the add form from its code, in English and in French", () => {
+    const refusal = (code: string, error = "server words") => Object.assign(new Error(error), { status: 400, body: { error, code } });
+    expect(personalServerError(refusal("tailnet_off"))).toContain("Tailscale network, which is not connected");
+    expect(personalServerError(refusal("https_required"))).toContain("http:// on your own Tailscale network");
+    setLocale("fr");
+    expect(personalServerError(refusal("tailnet_off"))).toContain("pas connecté");
+    expect(personalServerError(refusal("private_address"))).toContain("Son adresse est privée");
+    expect(personalServerError(refusal("https_required"))).toContain("ton propre réseau Tailscale");
+    expect(personalServerError(refusal("no_environment"))).toContain("environnement");
+    expect(personalServerError(refusal("unresolved"))).toContain("ne trouve pas cette adresse");
+    // a code this build does not know keeps the server's own sentence
+    expect(personalServerError(refusal("name_taken", "That name is taken."))).toBe("That name is taken.");
   });
 
   it("the person manages them with no admin, even when an older server still sends managedByAdmin", () => {

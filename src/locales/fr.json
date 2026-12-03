@@ -16600,5 +16600,7 @@
   "chat.turnCause.saidNothing": "L'agent n'a rien répondu dans ce tour et aucune erreur n'a été enregistrée. Lis la conversation (sagax_thread) avant de renvoyer le prompt.",
   "myConnections.servers.onTailnet": "sur ton réseau Tailscale",
   "capabilities.reason.tailnetOff": "Son adresse est sur ton réseau Tailscale, qui n'est pas connecté : tes bots n'y accèdent que par ton propre nœud.",
-  "capabilities.reason.routeNotReady": "Son adresse est sur ton réseau Tailscale et ce serveur n'a pas encore de chemin vers elle : elle reste enregistrée et hors de tes tours."
+  "capabilities.reason.routeNotReady": "Son adresse est sur ton réseau Tailscale et ce serveur n'a pas encore de chemin vers elle : elle reste enregistrée et hors de tes tours.",
+  "capabilities.reason.httpsRequired": "Un serveur MCP personnel utilise https://, ou http:// sur ton propre réseau Tailscale.",
+  "capabilities.reason.unresolved": "Ce serveur ne trouve pas cette adresse : vérifie son nom."
 }

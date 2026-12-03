@@ -187,7 +187,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "cloud-home", label: "OMB Cloud", text: "" },
       // gated on the integration, not the key: the hint only goes to a
       // bot whose driver actually mounted the tools
-      { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(state.integrations.custom ?? {}), mcpServersOff(state.bot)) + githubWithheldPrompt(state.githubWithheld) + mcpStartingPrompt(state.mcpStarting) },
+      { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(state.integrations.custom ?? {}), mcpServersOff(state.bot), state.mcpLeftOut ?? []) + githubWithheldPrompt(state.githubWithheld) + mcpStartingPrompt(state.mcpStarting) },
       { id: "perspicax", label: "Perspicax", text: state.perspicaxPrompt },
       // #3351: the one connector list, the same for this person on every engine
       { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(state.liveBot ?? state.bot, state.instance, state.speaker, { level: promptApprovalLevel, perspicaxConventions: hasPerspicaxConventions(state.perspicaxPrompt), threadId: state.threadId, agents: Boolean(state.integrations.agents), toolScope: state.toolScope, ...(state.connectorPlan ? { plan: state.connectorPlan } : {}) }) },

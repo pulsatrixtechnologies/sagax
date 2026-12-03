@@ -15,22 +15,29 @@ const connection = (token: string): GithubConnection => ({ token, login: "someon
 const remote = (url: string, extra: Partial<PersonalMcpServer> = {}): PersonalMcpServer =>
   ({ kind: "remote", type: "http", url, auth: "none", enabled: true, addedAt: now, ...extra }) as PersonalMcpServer;
 
+/** The address check's answer for one person and address: the route the mount
+ * takes and the refusal with its reason. A bare boolean is a refusal (or not) of
+ * an address the host dials. */
+type Answer = { route: "tailnet" | "host"; refused: boolean; reason: string | null };
+type Check = (url: string, principal?: string) => Promise<boolean | Answer>;
+const asAnswer = (value: boolean | Answer): Answer => typeof value === "boolean" ? { route: "host", refused: value, reason: value ? "private_address" : null } : value;
+
 /** One shared bot; each person has their own servers and GitHub connection. */
-function host(people: Record<string, { servers: Record<string, PersonalMcpServer>; github?: GithubConnection }>, refusal?: (url: string, principal?: string) => Promise<boolean>) {
+function host(people: Record<string, { servers: Record<string, PersonalMcpServer>; github?: GithubConnection }>, refusal?: Check) {
   return {
     IDENTITY: { kind: "perspicax" },
     personConnections: { servers: (person: string) => people[person]?.servers ?? {} },
     personGithub: (person: string) => people[person]?.github,
     orgCapabilities: { claimedNames: () => new Set<string>() },
     userSandbox: {},
-    personalHostRefusalCached: async (url: string, principal?: string) => (refusal ? await refusal(url, principal) : false),
+    personalHostAnswerCached: async (url: string, principal?: string) => asAnswer(refusal ? await refusal(url, principal) : false),
   };
 }
 
-async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: (url: string, principal?: string) => Promise<boolean>) {
+async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check) {
   const integrations: { custom?: Record<string, any> } = {};
   const result = await createMountPersonalMcp(() => host(people, refusal))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal });
-  return { custom: integrations.custom ?? {}, withheld: (result?.githubWithheld ?? []) as string[] };
+  return { custom: integrations.custom ?? {}, withheld: (result?.githubWithheld ?? []) as string[], leftOut: (result?.leftOut ?? []) as Array<{ name: string; reason: string }> };
 }
 
 describe("a person's own remote server on a GitHub address goes as the turn's person (#3392)", () => {
@@ -84,7 +91,7 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
       personGithub: () => undefined,
       orgCapabilities: { claimedNames: () => new Set<string>() },
       userSandbox: {},
-      personalHostRefusalCached: async () => false,
+      personalHostAnswerCached: async () => ({ route: "host", refused: false, reason: null }),
       personalStdioIntegration: () => ({ command: "proxy", args: [], env: {} }),
       stdioRelay: {
         startFailed: () => false,
@@ -132,7 +139,7 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
       personGithub: () => undefined,
       orgCapabilities: { claimedNames: () => new Set<string>() },
       userSandbox: {},
-      personalHostRefusalCached: async () => false,
+      personalHostAnswerCached: async () => ({ route: "host", refused: false, reason: null }),
       personalStdioIntegration: () => ({ command: "proxy", args: [], env: {} }),
       stdioRelay: {
         startFailed: () => false,
@@ -171,7 +178,7 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
       personGithub: () => undefined,
       orgCapabilities: { claimedNames: () => new Set<string>() },
       userSandbox: {},
-      personalHostRefusalCached: async () => false,
+      personalHostAnswerCached: async () => ({ route: "host", refused: false, reason: null }),
       personalStdioIntegration: (_b: string, _t: string, _g: string, _p: string, name: string) => ({ command: "proxy", args: [name], env: {} }),
       stdioRelay: {
         startFailed: () => false,
@@ -211,11 +218,33 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
 
   it("asks the address check with the turn's person, not with the address alone", async () => {
     const asked: Array<[string, string | undefined]> = [];
-    // the person whose own network answers: a mounts, b does not
-    const refusal = async (url: string, principal?: string) => { asked.push([url, principal]); return principal !== "a"; };
-    expect((await mount(people, "a", refusal)).custom.lab).toMatchObject({ url: TAILNET_URL });
-    expect((await mount(people, "b", refusal)).custom.lab).toBeUndefined();
+    // the person whose own network answers: a's node takes it, b has none
+    const refusal: Check = async (url, principal) => {
+      asked.push([url, principal]);
+      return principal === "a" ? { route: "tailnet", refused: false, reason: null } : { route: "host", refused: true, reason: "tailnet_off" };
+    };
+    const a = await mount(people, "a", refusal);
+    const b = await mount(people, "b", refusal);
+    // the host never dials an address their node must dial: until a path into
+    // their network exists, it is left out of the turn, and the turn says why
+    expect(a.custom.lab).toBeUndefined();
+    expect(a.leftOut).toEqual([{ name: "lab", reason: "route_not_ready" }]);
+    expect(b.custom.lab).toBeUndefined();
+    expect(b.leftOut).toEqual([{ name: "lab", reason: "tailnet_off" }]);
     expect(asked).toEqual([[TAILNET_URL, "a"], [TAILNET_URL, "b"]]);
+  });
+
+  // One list says which servers the address check left out and why; the turn's
+  // MCP section words it (customMcpPrompt), so no server is left out in silence.
+  it("returns every server the address check left out, with its reason", async () => {
+    const mixed = { a: { servers: { lab: remote(TAILNET_URL), lan: remote("https://internal.example/mcp"), docs: remote("https://docs.example.com/mcp") } } };
+    const refusal: Check = async (url) => url === TAILNET_URL
+      ? { route: "tailnet", refused: true, reason: "route_not_ready" }
+      : url.includes("internal") ? { route: "host", refused: true, reason: null } : false;
+    const result = await mount(mixed, "a", refusal);
+    expect(Object.keys(result.custom)).toEqual(["docs"]);
+    // a refusal no reason covers keeps the word its row has: private
+    expect(result.leftOut).toEqual([{ name: "lab", reason: "route_not_ready" }, { name: "lan", reason: "private_address" }]);
   });
 
   it("keeps a public address mounted for both, so only the tailnet answers differ", async () => {

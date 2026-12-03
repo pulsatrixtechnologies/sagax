@@ -1200,6 +1200,7 @@ import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/cap
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
 import { PersonConnections, PersonConnectionsError, principalDir, type PersonalMcpRefusalReason, type PersonalMcpServer } from "./people/person-connections.ts";
+import type { PersonalMcpRoute } from "./people/personal-mcp-path.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -2318,7 +2319,7 @@ import { createPreemptAtSafePoint } from "./index-leaves/preemptAtSafePoint.ts";
 import { createPiTurnPerson } from "./index-leaves/piTurnPerson.ts";
 import { createPerspicaxAccessToken } from "./index-leaves/perspicaxAccessToken.ts";
 import { createPersonalMcpNamesForGuard } from "./index-leaves/personalMcpNamesForGuard.ts";
-import { createPersonalHostRefusalCached } from "./index-leaves/personalHostRefusalCached.ts";
+import { createPersonalHostAnswerCached, createPersonalHostRefusalCached } from "./index-leaves/personalHostRefusalCached.ts";
 import { createPersonSendsReadReceipts } from "./index-leaves/personSendsReadReceipts.ts";
 import { createPersonOAuth } from "./index-leaves/personOAuth.ts";
 import { createPendingExpireDaysForPerson } from "./index-leaves/pendingExpireDaysForPerson.ts";
@@ -6471,6 +6472,7 @@ bindLeafHost({
   get personalServerListing() { return personalServerListing; },
   get personalHostChecks() { return personalHostChecks; },
   get personalHostRefusalCached() { return personalHostRefusalCached; },
+  get personalHostAnswerCached() { return personalHostAnswerCached; },
   get personalStdioIntegration() { return personalStdioIntegration; },
   get mountPersonalMcp() { return mountPersonalMcp; },
   get mountPluginMcp() { return mountPluginMcp; },
@@ -7869,6 +7871,7 @@ const syncOrgCapabilities = createSyncOrgCapabilities(getLeafHost);
 const orgDeclarationInputs = createOrgDeclarationInputs(getLeafHost);
 const personalServerListing = createPersonalServerListing(getLeafHost);
 const personalHostRefusalCached = createPersonalHostRefusalCached(getLeafHost);
+const personalHostAnswerCached = createPersonalHostAnswerCached(getLeafHost);
 const personalStdioIntegration = createPersonalStdioIntegration(getLeafHost);
 const mountPersonalMcp = createMountPersonalMcp(getLeafHost);
 const mountPluginMcp = createMountPluginMcp(getLeafHost);
@@ -13052,7 +13055,7 @@ const stdioRelay = new SandboxStdioRelay({
 function personalRemoteSpec(server: Extract<PersonalMcpServer, { kind: "remote" }>): RemoteMcpSpec {
   return { type: server.type, url: server.url, headers: {} };
 }
-const personalHostChecks = new Map<string, { at: number; refused: boolean; reason: PersonalMcpRefusalReason | null }>();
+const personalHostChecks = new Map<string, { at: number; route: PersonalMcpRoute; refused: boolean; reason: PersonalMcpRefusalReason | null }>();
 /** A person's own command, relayed to their server environment for one turn. */
 /** The turn's person's own MCP servers (organization mode): the speaker in
  * a conversation, the bot's owner for a routine (the workplace decision's

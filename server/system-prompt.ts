@@ -12,6 +12,7 @@ import { teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-rost
 import { ROUTINE_REPORT_CONTRACT } from "./routines/routine-report.ts";
 import { CW_FAMILIES, CW_REQUIRED_FIELDS, CW_VIEWS, CW_WIDGET_EXAMPLE, cwOrList } from "../shared/cw-widgets/schema.ts";
 import { OUTPUT_STYLE_RULE } from "../shared/output-style.ts";
+import type { PersonalMcpRefusalReason } from "./people/person-connections.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
 export type PromptSection = PromptPart & { bytes: number };
@@ -287,9 +288,24 @@ export function cloudHomePrompt(sharedComputerTools: boolean): string {
     + " Offer what works here: the built-in browser and their cloud computer, a desktop in the cloud. Call it their cloud computer, as the app does. Never ask them to set up this computer or a Local VM; neither exists here.";
 }
 
+/** Why a person's own MCP server was left out of a turn by the address check
+ * (server/index-leaves/mountPersonalMcp.ts), as the bot is told it: the same
+ * reasons their own row words (`capabilities.reason.*`). */
+export const MCP_LEFT_OUT_WHY: Record<PersonalMcpRefusalReason, string> = {
+  private_address: "its address is private to the Sagax server's network, which a personal server may not use (it needs a public https address, or one on their own Tailscale network)",
+  tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connect apps > Tailscale)",
+  route_not_ready: "it is on their Tailscale network, and this Sagax server has no path into that network yet",
+};
+
 /** Names the user-added MCP servers a turn actually mounted, so the bot
- * reaches for them instead of saying it has no such tool. Empty when none. */
-export function customMcpPrompt(names: string[], off: ReadonlyArray<{ name: string; error: string }> = []): string {
+ * reaches for them instead of saying it has no such tool. Empty when none.
+ * `off`: servers that do not start for this bot; `leftOut`: the person's own
+ * servers this turn left out, with the reason of each, said once here. */
+export function customMcpPrompt(
+  names: string[],
+  off: ReadonlyArray<{ name: string; error: string }> = [],
+  leftOut: ReadonlyArray<{ name: string; reason: PersonalMcpRefusalReason }> = [],
+): string {
   // Sagax's built-in plugins (REA) are said as Sagax's own, not the user's
   const builtin = BUILTIN_PLUGINS.filter((plugin) => names.includes(plugin.mcpName));
   const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name));
@@ -297,7 +313,8 @@ export function customMcpPrompt(names: string[], off: ReadonlyArray<{ name: stri
   const mounted = added.length === 0 ? "" : ` The user also added ${added.length === 1 ? "an MCP server" : "MCP servers"} for you: ${list}. Use their available tools under the engine's normal approval rules.`;
   const own = builtin.map((plugin) => ` ${BUILTIN_PROMPT[plugin.id]}`).join("");
   const left = off.map(({ name, error }) => ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`).join("");
-  return mounted + own + left;
+  const out = leftOut.map(({ name, reason }) => ` The MCP server "${name}" the user added is not available on this turn: ${MCP_LEFT_OUT_WHY[reason] ?? MCP_LEFT_OUT_WHY.private_address}. If they ask for it, say why; do not say it is missing or broken.`).join("");
+  return mounted + own + left + out;
 }
 
 /** What each built-in plugin is for, said to the bot when its turn mounts it. */

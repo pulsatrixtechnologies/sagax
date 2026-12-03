@@ -22,6 +22,7 @@ import { Duplex } from "node:stream";
 import type { BotWorkplaceNetwork } from "../../shared/bot-workplace.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { isLoopbackAddress, isPersonLocalMcpHost, PERSON_LOCAL_MCP_DIAL_HOST } from "../people/personal-mcp-path.ts";
+import { PERSONAL_MCP_RESPONSE_MS, personalMcpResponseTooLarge, pipePersonalMcpResponse } from "../people/personal-mcp-response.ts";
 import { sseEndpointRewriter } from "../people/sse-endpoint-rewriter.ts";
 
 // ── a minimal server side of RFC 6455 (binary messages only) ─────────────
@@ -414,8 +415,12 @@ export async function startEgressProxy(deps: {
   audit: (entry: EgressAuditEntry) => void;
   /** A direct connection from the server (the "lan" option's outside part). */
   direct?: (host: string, port: number) => Promise<Duplex>;
+  /** How long a personal MCP server on the person's computer may take to start
+   * its answer, and a plain answer may stay silent. Only a test replaces it. */
+  responseTimeoutMs?: number;
 }): Promise<EgressProxy> {
   const grants = new Map<string, EgressGrant & { token: string }>();
+  const responseMs = deps.responseTimeoutMs ?? PERSONAL_MCP_RESPONSE_MS;
   const byToken = new Map<string, string>();
   /** thread and person -> bot -> the ports of that person's own personal MCP
    * servers this turn mounted on their computer */
@@ -494,15 +499,24 @@ export async function startEgressProxy(deps: {
     }
     void route(grant, dest.host, dest.port).then(({ stream, via }) => {
       deps.audit({ person: grant.person, botId: grant.botId, threadId: grant.threadId, host: dest.host, port: dest.port, via, ok: true });
+      // Their own server's answer is bounded in time like the tailnet route's:
+      // one that never starts ends its call, and a caller that leaves closes
+      // the tunnel (ownComputerCall). Every error of either side stays here.
+      let silent = false;
       const upstream = httpRequest({
         method: req.method, path: `${url.pathname}${url.search}`, headers,
         createConnection: () => stream as unknown as Socket,
       }, (answer) => {
-        if (ownComputer) { ownComputerAnswer(req, answer, res); return; }
+        if (ownComputer) { clearTimeout(waiting); ownComputerAnswer(req, answer, res, responseMs); return; }
         res.writeHead(answer.statusCode ?? 502, answer.headers);
         answer.pipe(res);
       });
-      upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end("the connection through your computer failed"); else res.destroy(); });
+      const waiting = ownComputer ? ownComputerCall(upstream, stream, res, () => { silent = true; }, responseMs) : undefined;
+      upstream.on("error", () => {
+        if (res.headersSent || res.destroyed) { res.destroy(); return; }
+        if (silent) res.writeHead(504, { connection: "close" }).end("your MCP server on your computer did not answer");
+        else res.writeHead(502, { connection: "close" }).end("the connection through your computer failed");
+      });
       req.pipe(upstream);
     }, (error: Error) => {
       deps.audit({ person: grant.person, botId: grant.botId, threadId: grant.threadId, host: dest.host, port: dest.port, via: "desktop", ok: false, error: error.message });
@@ -582,9 +596,24 @@ export function ownComputerAddress(value: string): string | null {
   return named.toString();
 }
 
+/** The bounds of one call to a personal MCP server on the person's own
+ * computer: an answer that has not started within `PERSONAL_MCP_RESPONSE_MS`
+ * ends the call (`silent`, then a 504), and a caller that leaves closes the
+ * request and the tunnel. No error of their server or of the caller can reach
+ * the process: the response hears its own. */
+function ownComputerCall(upstream: ReturnType<typeof httpRequest>, stream: Duplex, res: ServerResponse, silent: () => void, ms: number): NodeJS.Timeout {
+  const waiting = setTimeout(() => { silent(); upstream.destroy(new Error("your MCP server on your computer did not answer")); }, ms);
+  waiting.unref();
+  res.on("error", () => res.destroy());
+  res.once("close", () => { clearTimeout(waiting); upstream.destroy(); stream.destroy(); });
+  return waiting;
+}
+
 /** The answer of a personal MCP server on the person's own computer, on its
- * way back to their engine. */
-function ownComputerAnswer(req: IncomingMessage, answer: IncomingMessage, res: ServerResponse): void {
+ * way back to their engine, through the same bounded pipe as the tailnet
+ * route's (`pipePersonalMcpResponse`): a cut answer cuts the caller, a plain
+ * one is bounded in size and in silence. */
+function ownComputerAnswer(req: IncomingMessage, answer: IncomingMessage, res: ServerResponse, silenceMs: number): void {
   const headers = { ...answer.headers };
   const location = headers.location;
   if (typeof location === "string") headers.location = ownComputerAddress(location) ?? location;
@@ -598,16 +627,14 @@ function ownComputerAnswer(req: IncomingMessage, answer: IncomingMessage, res: S
     res.writeHead(502, { connection: "close" }).end("your MCP server compressed its event stream, which this server cannot read");
     return;
   }
-  if (!streamed) {
-    res.writeHead(answer.statusCode ?? 502, headers);
-    answer.pipe(res);
+  if (!streamed && personalMcpResponseTooLarge(answer)) {
+    answer.destroy();
+    res.writeHead(502, { connection: "close" }).end("your MCP server sent a response larger than the limit");
     return;
   }
-  delete headers["content-length"];
+  if (streamed) delete headers["content-length"];
   res.writeHead(answer.statusCode ?? 502, headers);
-  const body = answer.pipe(sseEndpointRewriter(async (data) => ownComputerAddress(data)));
-  body.on("error", () => { answer.destroy(); res.destroy(); });
-  body.pipe(res);
+  pipePersonalMcpResponse(answer, res, streamed ? sseEndpointRewriter(async (data) => ownComputerAddress(data)) : undefined, silenceMs);
 }
 
 /** Hosts that never go through the person's computer: this server's own

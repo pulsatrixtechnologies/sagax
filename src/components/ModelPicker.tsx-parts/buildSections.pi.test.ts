@@ -13,10 +13,10 @@ const pi = (authenticated: boolean): InstanceInfo => ({
   cliDefault: "pi",
   snapshot: { state: "available", authenticated },
   models: {
-    default: "px-org-lab/qwen-35b",
+    default: "px-org-lab/demo-wide-chat",
     options: [
-      { id: "px-org-lab/qwen-35b", label: "Qwen 35B", custom: true, provider: "px-org-lab", server: "Lab GPU" },
-      { id: "px-own-mac/ornith-122b", label: "Ornith 122B", custom: true, provider: "px-own-mac", server: "My Mac" },
+      { id: "px-org-lab/demo-wide-chat", label: "Demo Wide Chat", custom: true, provider: "px-org-lab", server: "Demo workshop" },
+      { id: "px-own-demo/demo-long-chat", label: "Demo Wide Chat", custom: true, provider: "px-own-demo", server: "Demo studio" },
       { id: "typed-here", label: "Typed here", custom: true },
     ],
   },
@@ -53,8 +53,8 @@ describe("pi model servers in the picker (#2963)", () => {
     const { menuSections } = buildModelPickerSections(input(pi(true), true));
     const servers = menuSections.filter((candidate) => candidate.key.startsWith("server:"));
     expect(servers.map((section) => [section.key, section.label, section.rows.map((row) => row.modelId)])).toEqual([
-      ["server:px-org-lab", "Lab GPU", ["px-org-lab/qwen-35b"]],
-      ["server:px-own-mac", "My Mac", ["px-own-mac/ornith-122b"]],
+      ["server:px-own-demo", "Demo studio", ["px-own-demo/demo-long-chat"]],
+      ["server:px-org-lab", "Demo workshop", ["px-org-lab/demo-wide-chat"]],
     ]);
     expect(JSON.stringify(menuSections)).not.toContain('"label":"px-org-lab');
   });
@@ -62,13 +62,13 @@ describe("pi model servers in the picker (#2963)", () => {
   it("offers them when pi has no sign-in of its own (solo)", () => {
     const { menuSections } = buildModelPickerSections(input(pi(false), false));
     const ids = menuSections.flatMap((section) => section.rows).map((row) => row.modelId);
-    expect(ids).toContain("px-own-mac/ornith-122b");
+    expect(ids).toContain("px-own-demo/demo-long-chat");
     expect(ids).not.toContain("typed-here");
   });
 
   it("counts them usable, a typed custom model still not on an organization server", () => {
     const health = { orgMode: true, myEngines: null };
-    expect(modelUsable(pi(true), "px-org-lab/qwen-35b", health)).toBe(true);
+    expect(modelUsable(pi(true), "px-org-lab/demo-wide-chat", health)).toBe(true);
     expect(modelUsable(pi(true), "typed-here", health)).toBe(false);
   });
 });

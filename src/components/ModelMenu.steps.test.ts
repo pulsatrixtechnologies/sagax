@@ -39,7 +39,7 @@ const sections: ModelMenuSection[] = [
     model("grok", "grok-4.7", "Grok 4.7"), model("grok", "grok-4.5", "Grok 4.5"),
   ] },
   { key: "computer", label: "This computer", rows: [
-    model("claude", "dwarfstar::qwen", "Qwen 3.8", { subtext: "Shared by Camille Tremblay" }),
+    model("claude", "demoloop::demo-chat", "Demo Chat", { subtext: "Shared by Ada Nimbus" }),
   ] },
 ];
 
@@ -176,8 +176,8 @@ describe("the two-step model menu", () => {
   it("keeps a local model's second line under This computer", () => {
     render(sections, { provider: "computer" });
     expect(step()).toBe("model");
-    expect(models()).toEqual(["dwarfstar::qwen"]);
-    expect($("[data-model-row-sub]")!.textContent).toBe("Shared by Camille Tremblay");
+    expect(models()).toEqual(["demoloop::demo-chat"]);
+    expect($("[data-model-row-sub]")!.textContent).toBe("Shared by Ada Nimbus");
   });
 
   it("leaves the steps while typing and lists every match flat, a pooled model once, then comes back", () => {

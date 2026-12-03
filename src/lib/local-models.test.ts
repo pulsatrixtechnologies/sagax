@@ -5,19 +5,19 @@ import { localModelLabels, localModelModalities, localModelUnavailable, withServ
 
 const rows = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
-  { id: "dwarfstar::qwen3.8-flash-next", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true },
-  { id: "deskab12cd8002::qwen3.8-flash-next-chat", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true },
+  { id: "demoloop::demo-chat", label: "Demo server: Demo Chat", custom: true, local: true },
+  { id: "deskab12cddemo::demo-chat-compact", label: "Demo server: Demo Chat", custom: true, local: true },
   { id: "openrouter/some-model", label: "Some model", custom: true },
 ];
 
 describe("local model rows", () => {
   it("groups this machine's and the person's computer's models in solo", () => {
-    expect(localModelRows(rows, false).map((row) => row.id)).toEqual(["dwarfstar::qwen3.8-flash-next", "deskab12cd8002::qwen3.8-flash-next-chat"]);
+    expect(localModelRows(rows, false).map((row) => row.id)).toEqual(["demoloop::demo-chat", "deskab12cddemo::demo-chat-compact"]);
   });
 
   it("keeps only the person's own computer on an organization server, even from an older server without the local flag", () => {
-    expect(localModelRows(rows, true).map((row) => row.id)).toEqual(["deskab12cd8002::qwen3.8-flash-next-chat"]);
-    expect(localModelRows([{ id: "deskab12cd8002::qwen3", label: "qwen3", custom: true }], true)).toHaveLength(1);
+    expect(localModelRows(rows, true).map((row) => row.id)).toEqual(["deskab12cddemo::demo-chat-compact"]);
+    expect(localModelRows([{ id: "deskab12cddemo::demo-chat", label: "demo-chat", custom: true }], true)).toHaveLength(1);
   });
 });
 
@@ -34,10 +34,10 @@ describe("which engines run a local model", () => {
     expect(localModelUnavailable("claudeAgent", "desktop")).toBe("anthropic");
     expect(localModelUnavailable("claudeAgent", "desktop", false)).toBe("anthropic");
     expect(localModelUnavailable("claudeAgent", "desktop", true)).toBeNull();
-    expect(localRowUnavailable("claudeAgent", "deskab12cd8002::qwen3")).toBe("anthropic");
-    expect(localRowUnavailable("claudeAgent", "deskab12cd8002::qwen3", false)).toBe("anthropic");
-    expect(localRowUnavailable("claudeAgent", "deskab12cd8002::qwen3", true)).toBeNull();
-    expect(localRowUnavailable("claudeAgent", "dwarfstar::qwen3")).toBeNull();
+    expect(localRowUnavailable("claudeAgent", "deskab12cddemo::demo-chat")).toBe("anthropic");
+    expect(localRowUnavailable("claudeAgent", "deskab12cddemo::demo-chat", false)).toBe("anthropic");
+    expect(localRowUnavailable("claudeAgent", "deskab12cddemo::demo-chat", true)).toBeNull();
+    expect(localRowUnavailable("claudeAgent", "demoloop::demo-chat")).toBeNull();
     // The probe never opens another engine that keeps its own endpoint.
     expect(localModelUnavailable("geminiAgent", "desktop", true)).toBe("engine");
   });
@@ -54,58 +54,58 @@ describe("which engines run a local model", () => {
     // ModelPicker refreshes the rail engine's catalog on open when this holds;
     // for Grok that refresh is the live model list (probeGrokModels).
     expect(runsLoopbackModels("grokAgent")).toBe(true);
-    expect(localRowUnavailable("grokAgent", "desk8a1ada8002::qwen3.8-flash-next")).toBeNull();
+    expect(localRowUnavailable("grokAgent", "desk8a1adademo::demo-chat")).toBeNull();
   });
 });
 
 describe("local model labels", () => {
   it("reads the model name alone, no server or port prefix, and keeps ids apart when several share a name", () => {
     const labels = localModelLabels([
-      { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next" },
-      { id: "qwen3.8-flash-next-chat", name: "Qwen3.8 Flash Next" },
+      { id: "demo-chat", name: "Demo Chat" },
+      { id: "demo-chat-compact", name: "Demo Chat" },
       { id: "solo", name: "Solo Model" },
       { id: "bare" },
-      { id: "Ornith-1.5-122B-oQ4e-mtp" },
+      { id: "Demo-Long-Context-Chat" },
     ]);
     expect([...labels.values()]).toEqual([
-      "Qwen3.8 Flash Next",
-      "Qwen3.8 Flash Next Chat",
+      "Demo Chat",
+      "Demo Chat Compact",
       "Solo Model",
       "bare",
-      "Ornith-1.5-122B-oQ4e-mtp",
+      "Demo-Long-Context-Chat",
     ]);
-    expect([...labels.values()].some((label) => label.includes(":8000"))).toBe(false);
+    expect([...labels.values()].some((label) => label.includes(":4101"))).toBe(false);
   });
 
-  it("tells DwarfStar's three ids of one model apart by their ends, not by a truncated id (2026-10-13)", () => {
+  it("tells the demo catalog's three ids of one model apart by their ends, not by a truncated id (2026-10-13)", () => {
     const labels = localModelLabels([
-      { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next" },
-      { id: "qwen3.8-flash-next-chat", name: "Qwen3.8 Flash Next" },
-      { id: "qwen3.8-flash-next-reasoner", name: "Qwen3.8 Flash Next" },
+      { id: "demo-chat", name: "Demo Chat" },
+      { id: "demo-chat-compact", name: "Demo Chat" },
+      { id: "demo-chat-reasoner", name: "Demo Chat" },
     ]);
-    expect([...labels.values()]).toEqual(["Qwen3.8 Flash Next", "Qwen3.8 Flash Next Chat", "Qwen3.8 Flash Next Reasoner"]);
+    expect([...labels.values()]).toEqual(["Demo Chat", "Demo Chat Compact", "Demo Chat Reasoner"]);
     expect(new Set(labels.values()).size).toBe(3);
   });
 
   it("keeps the id when ids under one name share no stem", () => {
     const labels = localModelLabels([
-      { id: "qwen3:8b", name: "Qwen 3" },
-      { id: "qwen3-coder", name: "Qwen 3" },
+      { id: "demo-chat:8b", name: "Demo Chat" },
+      { id: "demo-chat-coder", name: "Demo Chat" },
     ]);
-    expect([...labels.values()]).toEqual(["Qwen 3 (qwen3:8b)", "Qwen 3 (qwen3-coder)"]);
+    expect([...labels.values()]).toEqual(["Demo Chat (demo-chat:8b)", "Demo Chat (demo-chat-coder)"]);
   });
 });
 
 describe("server hint on duplicate names", () => {
   it("adds the server only when two servers of one computer expose the same name", () => {
     const rows = withServerHints([
-      { id: "a", label: "Ornith-1.5-122B", serverLabel: "oMLX" },
-      { id: "b", label: "Ornith-1.5-122B", serverLabel: ":9000" },
-      { id: "c", label: "Solo", serverLabel: "oMLX" },
+      { id: "a", label: "Demo-Long-Context-Chat", serverLabel: "Demo studio" },
+      { id: "b", label: "Demo-Long-Context-Chat", serverLabel: ":9000" },
+      { id: "c", label: "Solo", serverLabel: "Demo studio" },
     ]);
     expect(rows).toEqual([
-      { id: "a", label: "Ornith-1.5-122B", server: "oMLX" },
-      { id: "b", label: "Ornith-1.5-122B", server: ":9000" },
+      { id: "a", label: "Demo-Long-Context-Chat", server: "Demo studio" },
+      { id: "b", label: "Demo-Long-Context-Chat", server: ":9000" },
       { id: "c", label: "Solo" },
     ]);
   });

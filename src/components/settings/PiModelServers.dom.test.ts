@@ -72,7 +72,7 @@ const type = async (input: HTMLInputElement, value: string) => {
 };
 
 const pi = { instanceId: "pi", driverKind: "piAgent", displayName: "pi" } as InstanceInfo;
-const saved = { id: "sx-0123456789", name: "oMLX", url: "http://127.0.0.1:8000/v1", configured: true, models: [{ id: "qwen", contextWindow: 32768 }], provider: "px-own-sx-0123456789" };
+const saved = { id: "sx-0123456789", name: "Demo studio", url: "http://127.0.0.1:4101/v1", configured: true, models: [{ id: "demo-chat", contextWindow: 32768 }], provider: "px-own-sx-0123456789" };
 
 beforeEach(() => {
   setLocale("en");
@@ -98,12 +98,12 @@ describe("the servers for pi", () => {
     fixture.servers = [saved];
     const page = await render();
     const detail = page.querySelector<HTMLElement>('[data-pi-server="sx-0123456789"]')!;
-    expect(detail.querySelector("[data-pi-server-models]")!.textContent).toContain("qwen");
+    expect(detail.querySelector("[data-pi-server-models]")!.textContent).toContain("demo-chat");
     expect(detail.textContent).not.toContain("127.0.0.1");
     expect(detail.textContent).not.toContain("px-own");
     const advanced = page.querySelector<HTMLElement>("[data-pi-server-advanced]")!;
     expect(advanced.closest("[hidden]")).not.toBeNull();
-    expect(advanced.textContent).toContain("http://127.0.0.1:8000/v1");
+    expect(advanced.textContent).toContain("http://127.0.0.1:4101/v1");
     expect(advanced.textContent).toContain("px-own-sx-0123456789");
   });
 

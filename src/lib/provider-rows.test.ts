@@ -113,7 +113,7 @@ describe("providerRows", () => {
     const input = base({
       instances, allInstances: instances, savedKeys: ["openai", "elevenlabs"],
       compatServers: [{ instanceId: "compat-azure", name: "Azure Foundry", configured: true }],
-      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Ornith" }], published: [{ id: "e1", label: "Ornith", models: ["a", "b"] }], probes: [] },
+      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" }], published: [{ id: "e1", label: "Demo studio", models: ["a", "b"] }], probes: [] },
     });
     const rows = providerRows({ ...input, catalog: served(input) });
     expect(rows.map((row) => [row.id, row.payer, row.keyWhere, row.state])).toEqual([
@@ -176,7 +176,7 @@ describe("providerRows", () => {
       instances, allInstances: instances,
       compatServers: [{ instanceId: "compat-lab", name: "Demo lab", configured: false }],
       accounts: { keys: [], servers: [{ instanceId: "lab", name: "Demo images", url: "https://images.example.test/v1", protocol: "openai", models: [] }] },
-      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Demo gateway" }], published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"] }], probes: [] },
+      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo gateway" }], published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"] }], probes: [] },
     });
     const byId = new Map(providerRows({ ...input, catalog: served }).map((row) => [row.id, row]));
     expect(byId.get("account:grok")?.brings).toEqual(["images", "speech", "transcription", "call"]);
@@ -277,7 +277,7 @@ describe("providerRows", () => {
       instance("compat-lab", "openai-compat", "api", { models: { default: "", options: [{ id: "demo-flash", label: "Demo Flash" }], uses: announced } as InstanceInfo["models"] }),
       instance("personal-lab", "openai-compat", "api", { providerAccount: { serverId: "lab", provider: "compat:lab" } }),
     ];
-    const local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Demo gateway" }], published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"] }], probes: [] };
+    const local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo gateway" }], published: [{ id: "e1", label: "Demo gateway", models: ["demo-flash"] }], probes: [] };
     const accounts = {
       keys: ["xai", "openai", "elevenlabs", "fish", "anthropic"].map((provider) => ({ provider, last4: "abcd" })),
       servers: [{ instanceId: "lab", name: "Demo images", url: "https://images.example.test/v1", protocol: "openai" as const, models: [] }],
@@ -384,7 +384,7 @@ describe("providerRows", () => {
       instances, allInstances: instances, savedKeys: ["mistral"],
       keyRowOf: (driver) => (driver === "mistral" ? "mistral" : null),
       compatServers: [{ instanceId: "lab", name: "Home server", configured: false }],
-      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "" }], published: [{ id: "e1", label: "", models: ["a"] }], probes: [] },
+      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:4101/v1", label: "" }], published: [{ id: "e1", label: "", models: ["a"] }], probes: [] },
     }));
     const groups = providerGroups(visibleProviderRows(rows), instances);
     expect(groups.map((group) => [group.id, group.name, group.kind, group.rows.length])).toEqual([

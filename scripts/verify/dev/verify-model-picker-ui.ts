@@ -1,5 +1,5 @@
 // The composer's model menu with the catalogs the real drivers build from
-// recorded engine answers (scripts/testing/fixtures/model-picker), on a
+// engine and demo server answers (scripts/testing/fixtures/model-picker), on a
 // disposable app server. Prints the preview URL; with --shots DIR it also
 // opens the menu in a headless Chromium and saves screenshots there, then
 // exits. No engine, account or user configuration is touched.
@@ -12,22 +12,24 @@ import { fileURLToPath } from "node:url";
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { createServer } from "vite";
 import type { InstanceInfo } from "../../../src/state/store.tsx";
-import { launchVerificationServer } from "../../control-omb.ts";
+import { launchVerificationServer } from "../../verification-server.ts";
 import { GROK_EFFORT_LEVELS, grokModelsFromInitialize, readGrokModelCatalog } from "../../../server/drivers/acp/grok.ts";
 import { STATIC_CLAUDE_MODELS } from "../../../server/drivers/claude.ts";
-import { probeLocalInjects } from "../../../server/drivers/local-inject.ts";
+import { LOCAL_HOSTS, probeLocalInjects } from "../../../server/drivers/local-inject.ts";
 
 const fixtures = fileURLToPath(new URL("../../testing/fixtures/model-picker/", import.meta.url));
 const grokInit = JSON.parse(readFileSync(join(fixtures, "grok-initialize.json"), "utf8"));
-const dwarfstar = readFileSync(join(fixtures, "dwarfstar-models.json"), "utf8");
+const demoCatalog = readFileSync(join(fixtures, "demo-local-models.json"), "utf8");
+const demoHost = { id: "demoloop", label: "Demo server", baseUrl: "http://127.0.0.1:4100/v1" };
+LOCAL_HOSTS.push(demoHost);
 
 // Grok's catalog as the driver reads it (no config.toml), then the local
-// rows the DwarfStar probe adds, labelled by the server's own code.
+// rows the demo server probe adds, labelled by the server's own code.
 const grokHome = mkdtempSync(join(tmpdir(), "sagax-picker-grok-"));
 const grokCatalog = readGrokModelCatalog({ GROK_HOME: grokHome }, grokModelsFromInitialize(grokInit));
 const fakeFetch = (async (url: string | URL) => {
   const href = String(url);
-  if (href === "http://127.0.0.1:8002/v1/models") return new Response(dwarfstar, { headers: { "content-type": "application/json" } });
+  if (href === `${demoHost.baseUrl}/models`) return new Response(demoCatalog, { headers: { "content-type": "application/json" } });
   throw new Error("offline in this preview");
 }) as typeof fetch;
 const injects = await probeLocalInjects({ HOME: grokHome }, fakeFetch);
@@ -74,12 +76,13 @@ process.once("SIGTERM", cancel);
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
 let ui: Awaited<ReturnType<typeof createServer>> | undefined;
 const httpServer = createHttpServer();
+const previewCache = mkdtempSync(join(tmpdir(), "demo-model-picker-vite-"));
 try {
   fixture = await launchVerificationServer(process.env, controller.signal);
   controller.signal.throwIfAborted();
   ui = await createServer({
     root: fileURLToPath(new URL("../../..", import.meta.url)),
-    cacheDir: fileURLToPath(new URL("../../../.omb-scratch/model-picker-preview-vite", import.meta.url)),
+    cacheDir: previewCache,
     server: { middlewareMode: { server: httpServer }, hmr: { server: httpServer }, proxy: { "/api": { target: fixture.info.url } } },
     plugins: [{ name: "isolated-model-picker", configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -135,6 +138,7 @@ try {
       } finally {
         process.removeListener("SIGINT", cancel);
         process.removeListener("SIGTERM", cancel);
+        rmSync(previewCache, { recursive: true, force: true });
       }
     }
   }

@@ -4,6 +4,7 @@
 // tool's own paths, with every path inside the bot's own folders once every link is followed.
 import { realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { isStoreId } from "./store-id.ts";
 
 /** Commands that only read the files they name, with the flags that keep them that way: none that follows links out
  * (grep -R, rg -L), runs a program (rg --pre), follows a file forever (tail -f) or writes (sed -i). */
@@ -98,7 +99,7 @@ function real(path: string): string | null {
 
 /** The bot's own folders and files, as they are on disk: its folder, its conversation folders and its SOUL.md. */
 export function ownReadRoots(dataDir: string, botId: string): string[] {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(botId)) return [];
+  if (!isStoreId(botId)) return [];
   return [join(dataDir, "workspaces", botId), join(dataDir, "task-workspaces", botId), join(dataDir, "bots", botId, "SOUL.md")]
     .flatMap((root) => real(root) ?? []);
 }

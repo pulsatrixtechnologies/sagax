@@ -8,7 +8,7 @@
 // of conversations on a server with a long history held the event loop for
 // minutes that way. The range is now taken one kind at a time on the primary
 // key, and the kinds themselves are found by stepping the same index.
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 
 import { isOneSegment, UnsafeIdPathError } from "../store-id.ts";
 
@@ -40,4 +40,29 @@ export function deleteThreadRows(db: DatabaseSync, threadIds: readonly string[])
     for (const statement of tables) statement.run(threadId);
     for (const kind of kinds) receipts.run(kind, `${threadId}:`, `${threadId};`);
   }
+}
+
+/** Count only as far as the deletion batch needs to plan its next transaction. */
+export function countThreadRowsUpTo(cached: (sql: string) => StatementSync, threadId: string, limit: number): number {
+  const row = cached("SELECT count(*) AS count FROM (SELECT 1 FROM messages WHERE thread_id = ? LIMIT ?)")
+    .get(threadId, limit) as { count: number };
+  return row.count;
+}
+
+/** Leave the thread key and metadata intact until the final thread deletion.
+ * The message delete triggers remove the corresponding search rows. */
+export function deleteThreadRowsInRange(
+  cached: (sql: string) => StatementSync,
+  messageDeleted: (threadId: string, rowid: number, id: string) => void,
+  threadId: string,
+  limit: number,
+): void {
+  if (!isOneSegment(threadId)) throw new UnsafeIdPathError();
+  const rows = cached(`
+    DELETE FROM messages WHERE rowid IN (
+      SELECT rowid FROM messages INDEXED BY messages_thread
+      WHERE thread_id = ? ORDER BY rowid LIMIT ?
+    ) RETURNING rowid, id
+  `).all(threadId, limit) as Array<{ rowid: number; id: string }>;
+  for (const row of rows) messageDeleted(threadId, row.rowid, row.id);
 }

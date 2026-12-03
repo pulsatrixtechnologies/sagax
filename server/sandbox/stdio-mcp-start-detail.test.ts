@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  STDIO_START_STDERR_BYTES,
+  STDIO_START_STDERR_LINES,
   appendMaskedStderrTail,
   formatStdioStartWhy,
   scrubStdioStartText,
@@ -35,6 +37,23 @@ describe("stdio-mcp-start-detail", () => {
     expect(tail).not.toContain("trace line 1");
     const huge = "x".repeat(8 * 1024);
     expect(Buffer.byteLength(stdioStderrTail(huge), "utf8")).toBeLessThanOrEqual(4 * 1024);
+  });
+
+  it("masks a configured secret that crosses the byte limit", () => {
+    const suffix = "demoSuffix";
+    const secret = `credential-prefix-${suffix}`;
+    const output = "x".repeat(STDIO_START_STDERR_BYTES - suffix.length);
+    const { tail } = stdioStartFailureParts({ exitCode: 1, stderr: `${secret}${output}` }, [secret]);
+
+    expect(tail).toBe(`[redacted]${output}`);
+  });
+
+  it("masks a configured secret that crosses the line limit", () => {
+    const secret = "credential-prefix\ncredential-suffix";
+    const lines = Array.from({ length: STDIO_START_STDERR_LINES - 1 }, (_, i) => `error line ${i + 1}`);
+    const { tail } = stdioStartFailureParts({ exitCode: 1, stderr: [secret, ...lines].join("\n") }, [secret]);
+
+    expect(tail).toBe(["[redacted]", ...lines].join("\n"));
   });
 
   it("builds secrets from env values and long args", () => {

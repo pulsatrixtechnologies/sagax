@@ -103,7 +103,7 @@ export function stdioStartStatus(detail: StdioStartEndDetail): string {
 /** Structured status and scrubbed tail for notices and the connections row. */
 export function stdioStartFailureParts(detail: StdioStartEndDetail, secrets: string[] = []): StdioStartFailureDetail {
   const status = stdioStartStatus(detail);
-  const tail = detail.stderr ? scrubStdioStartText(stdioStderrTail(detail.stderr), secrets).trim() : "";
+  const tail = detail.stderr ? stdioStderrTail(scrubStdioStartText(detail.stderr, secrets)) : "";
   return tail ? { status, tail } : { status };
 }
 
@@ -138,7 +138,7 @@ export function stdioStartLogFragment(detail: StdioStartEndDetail, secrets: stri
       : undefined;
   const code = detail.exitCode;
   const status = signal
-    ? (typeof code === "number" ? `signal ${signal}` : `signal ${signal}`)
+    ? `signal ${signal}`
     : typeof code === "number"
       ? `exit ${code}`
       : "exited";

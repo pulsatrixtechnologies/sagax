@@ -1,7 +1,8 @@
 // Capture, filing and tidy phases for memory upkeep (#1383).
 // createMemoryUpkeep keeps the queue, the worker and the scheduler.
 import type { Candidate, CaptureBatch } from "./memory-capture.ts";
-import { captureItemLimit, capturePrompt, parseCandidates, splitCandidates } from "./memory-capture.ts";
+import { captureItemLimit, capturePrompt, parseCandidates, splitCandidates, statedInConversation } from "./memory-capture.ts";
+import { checkCapturedFact } from "./memory-fact-checks.ts";
 import { factIdentity, notebookIdentities } from "./memory-entries.ts";
 import { mergeTopicText } from "./memory-topics.ts";
 import { recordMemoryChange } from "./memory-journal.ts";
@@ -197,7 +198,15 @@ export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly 
     for (const [i, conversation] of conversations.entries()) if (still[i]) queue.push({ batch: conversation });
     return refused;
   }
-  const filed = attribute(parseCandidates(answer, today, captureItemLimit(conversations.length)), conversations, still);
+  // Keep a preference/fact only with an exact quote of what the person
+  // said, and anchor tomorrow-type dates to today. Dream never invents
+  // from chats; capture is where that gate belongs.
+  const filed = attribute(parseCandidates(answer, today, captureItemLimit(conversations.length)), conversations, still).flatMap((item) => {
+    const turns = conversations[item.at]!.turns;
+    const checked = checkCapturedFact(item.candidate, turns, today);
+    if (!checked) return [];
+    return [{ ...item, candidate: checked, aboutMe: item.aboutMe && statedInConversation(checked, turns, true) }];
+  });
   const { added, topics, known } = writing(bot.id, () => {
     let added = 0;
     let topics = 0;

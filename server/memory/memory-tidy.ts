@@ -13,7 +13,8 @@ import { factIdentity, isExpired, parseMemoryEntries, type MemoryEntryLine } fro
 
 export const CONTRADICTION_SHARE = 0.2;
 export const TIDY_MARKER = "You are the TIDY step of a memory system";
-const PROMPT_ENTRIES = 200;
+/** Notes shown to the contradiction model; indexes past this are ignored. */
+export const PROMPT_ENTRIES = 200;
 
 export interface Contradiction {
   /** Indexes into the entry list given to the prompt. */
@@ -150,7 +151,7 @@ export function parseContradictions(text: string, count: number): Contradiction[
     if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) continue;
     const ia = a as number;
     const ib = b as number;
-    if (ia < 0 || ib < 0 || ia >= count || ib >= count) continue;
+    if (ia < 0 || ib < 0 || ia >= Math.min(count, PROMPT_ENTRIES) || ib >= Math.min(count, PROMPT_ENTRIES)) continue;
     if (keep !== "a" && keep !== "b") continue;
     const key = `${Math.min(ia, ib)}:${Math.max(ia, ib)}`;
     if (seen.has(key)) continue;

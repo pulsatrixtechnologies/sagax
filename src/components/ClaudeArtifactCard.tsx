@@ -15,6 +15,7 @@ import {
   bumpClaudeArtifact,
   noteClaudeArtifactPublish,
   replyClaudeArtifactComment,
+  requestClaudeArtifactSagaxCopy,
   resolveClaudeArtifactComment,
   useClaudeArtifact,
   useClaudeArtifactComments,
@@ -52,6 +53,23 @@ function OpenButton({ url }: { url: string }) {
   );
 }
 
+type CopyConversation = { botId: string; threadId: string };
+
+type CopyStatus = "sending" | "sent" | "error";
+
+function SagaxCopyButton({ status, request }: { status?: CopyStatus; request: () => void }) {
+  return (
+    <>
+      <button type="button" className={BUTTON} disabled={status === "sending" || status === "sent"}
+        aria-busy={status === "sending"} onClick={request}>
+        <Copy size={13} aria-hidden="true" />
+        <span aria-live="polite">{status === "sent" ? t("rich.claudeArtifact.copySent") : t("rich.claudeArtifact.sagaxCopy")}</span>
+      </button>
+      {status === "error" && <p role="alert" className="basis-full text-[12px] text-danger">{t("rich.claudeArtifact.sagaxCopyFailed")}</p>}
+    </>
+  );
+}
+
 function Shell({ title, pending, children, label }: { title: string; pending?: boolean; children: ReactNode; label: string }) {
   return (
     <article dir="auto" aria-label={label} className={CARD} data-claude-artifact="">
@@ -67,7 +85,9 @@ function Shell({ title, pending, children, label }: { title: string; pending?: b
 
 /** Another claude.ai account owns it: name the engine's account and offer a
  * copy published by the bot, or a switch of the engine's account. */
-export function ClaudeArtifactConsentCard({ url, account, onSendToBot }: { url: string; account?: string; onSendToBot?: (text: string) => void }) {
+export function ClaudeArtifactConsentCard({ url, account, onSendToBot, copyAction }: {
+  url: string; account?: string; onSendToBot?: (text: string) => void; copyAction?: ReactNode;
+}) {
   const store = useStoreOptional();
   const [sent, setSent] = useState(false);
   return (
@@ -78,6 +98,7 @@ export function ClaudeArtifactConsentCard({ url, account, onSendToBot }: { url: 
         </p>
         <p className="break-all text-[11px] text-ink-secondary">{url}</p>
         <div className="flex flex-wrap items-center gap-2">
+          {copyAction}
           {onSendToBot && (
             <button
               type="button"
@@ -200,7 +221,7 @@ function CommentThreads({ url, title }: { url: string; title: string }) {
   );
 }
 
-function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publishKey, onSendToBot }: {
+function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publishKey, onSendToBot, copyConversation }: {
   url: string;
   title?: string;
   pending?: boolean;
@@ -208,20 +229,39 @@ function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publis
    * shown refreshes every card of that url */
   publishKey?: string;
   onSendToBot?: (text: string) => void;
+  copyConversation?: CopyConversation;
 }) {
   useEffect(() => { if (publishKey) noteClaudeArtifactPublish(url, publishKey); }, [url, publishKey]);
   const state = useClaudeArtifact(url);
   const store = useStoreOptional();
   const header = t("rich.claudeArtifact.title");
 
-  if (state.kind === "blocked") return <ClaudeArtifactConsentCard url={url} account={state.blocked.account} onSendToBot={onSendToBot} />;
+  const [copy, setCopy] = useState<{ target: string; status: CopyStatus }>();
+  const copyTarget = copyConversation && `${copyConversation.botId}:${copyConversation.threadId}:${url}:${publishKey ?? ""}`;
+  const copyStatus = copy?.target === copyTarget ? copy?.status : undefined;
+  const copyAction = !pending && copyConversation && copyTarget
+    ? <SagaxCopyButton status={copyStatus} request={() => {
+      setCopy({ target: copyTarget, status: "sending" });
+      const settle = (status: CopyStatus) => setCopy((current) => current?.target === copyTarget ? { target: copyTarget, status } : current);
+      void requestClaudeArtifactSagaxCopy(url, copyConversation.botId, copyConversation.threadId).then(
+        () => settle("sent"),
+        () => settle("error"),
+      );
+    }} />
+    : null;
+  const inlineActions = copyAction
+    ? <div className="flex max-w-full flex-wrap items-center gap-2"><OpenButton url={url} />{copyAction}</div>
+    : <OpenButton url={url} />;
+  const titleClass = `min-w-0 break-words text-[13px] font-semibold text-ink ${copyAction ? "flex-[1_1_7rem]" : "flex-1"}`;
+
+  if (state.kind === "blocked") return <ClaudeArtifactConsentCard url={url} account={state.blocked.account} onSendToBot={onSendToBot} copyAction={copyAction} />;
 
   if (state.kind === "loading") {
     return (
       <Shell title={header} pending={pending} label={t("rich.artifact.aria", { title: hint || header })}>
         <div className="flex flex-wrap items-center gap-2 px-3 py-3" aria-busy="true">
-          <p className="min-w-0 flex-1 break-words text-[13px] font-semibold text-ink">{hint || t("rich.claudeArtifact.loading")}</p>
-          <OpenButton url={url} />
+          <p className={titleClass}>{hint || t("rich.claudeArtifact.loading")}</p>
+          {inlineActions}
         </div>
       </Shell>
     );
@@ -237,6 +277,7 @@ function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publis
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <OpenButton url={url} />
+            {copyAction}
             {state.kind === "signedOut" ? (
               <button type="button" className={BUTTON} disabled={!store} onClick={() => { if (store) openClaudeEngineSettings(store.dispatch); }}>
                 <LogIn size={13} aria-hidden="true" />
@@ -262,8 +303,8 @@ function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publis
       <Shell title={header} pending={pending} label={t("rich.artifact.aria", { title })}>
         <div className="flex flex-col gap-2 px-3 py-3" data-claude-artifact-owned={summary.owned ? "true" : "false"}>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 break-words text-[13px] font-semibold text-ink">{title}</p>
-            <OpenButton url={url} />
+            <p className={titleClass}>{title}</p>
+            {inlineActions}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
             <span className={PILL}>{summary.owned ? t("rich.claudeArtifact.owned") : t("rich.claudeArtifact.shared")}</span>

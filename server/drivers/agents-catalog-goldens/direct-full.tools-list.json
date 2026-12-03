@@ -1117,6 +1117,10 @@
             "type": "string",
             "description": "This conversation's page, for a new version."
           },
+          "conversation_only": {
+            "type": "boolean",
+            "description": "Keep a new draft in this conversation, without publishing or sharing. Use true for the Sagax copy of a Claude Artifact. Omit page_id."
+          },
           "replace": {
             "type": "object",
             "additionalProperties": false,

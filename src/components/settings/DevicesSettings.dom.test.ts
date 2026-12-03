@@ -20,6 +20,7 @@ import type { CompanionState } from "../PhoneSetupFlow";
 const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
 const f = vi.hoisted(() => ({
   advanced: true,
+  reveal: vi.fn((root: unknown) => Boolean(root)),
   phonePairing: 0,
   org: null as null | { link: { state: string } },
 }));
@@ -28,6 +29,10 @@ vi.mock("../../lib/perspicax-org", () => ({ loadPerspicaxOrg: () => Promise.reso
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   useStore: () => ({ state: { config: { profile: { email: "ada@example.com" } }, appSettingsPhonePairing: f.phonePairing }, dispatch: vi.fn() }),
+}));
+vi.mock("@/lib/phone-pairing", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/phone-pairing")>(),
+  revealPhonePairing: f.reveal,
 }));
 const { DevicesSettings } = await import("./DevicesSettings");
 
@@ -110,8 +115,8 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
 let root: Root;
 let page: HTMLDivElement;
 const settle = async () => { for (let turn = 0; turn < 6; turn++) await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); };
-async function mount(where: "desktop" | "browser" = "desktop") {
-  (globalThis as { ogb?: unknown }).ogb = where === "desktop" ? { companion, companionAccount } : undefined;
+async function mount(where: "desktop" | "browser" | "server-mode" = "desktop") {
+  (globalThis as { ogb?: unknown }).ogb = where === "desktop" ? { companion, companionAccount } : where === "server-mode" ? {} : undefined;
   await act(async () => { root.render(createElement(DevicesSettings)); });
   await settle();
 }
@@ -143,6 +148,24 @@ afterEach(() => {
 });
 
 describe("remote access keeps every control of the former screen", () => {
+  it.each(["phone", "code"])("reports a failed switch once with %s selected", async (method) => {
+    companion.stop.mockRejectedValueOnce(new Error("internal failure"));
+    await mount();
+    if (method === "code") await click(methods()!.querySelectorAll('[role="radio"]')[1]);
+    await click(toggle("remoteAccess"));
+    const errors = [...page.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
+    expect(errors).toEqual(["Remote access could not be updated. Try again."]);
+    expect(page.textContent).not.toContain("Advanced & troubleshooting");
+  });
+
+  it("reports a host failure once in the Tailscale row", async () => {
+    host = hostState({ error: "The host could not open the route." });
+    await mount();
+    expect(page.textContent!.split(host.error!)).toHaveLength(2);
+    expect(row("remoteTailscale").textContent).toContain(host.error);
+    expect(page.querySelector("[data-devices-paired]")).toBeNull();
+  });
+
   it("gives each direct way in its own switch, and each one turns off again", async () => {
     await mount();
     expect(row("remoteWifiRoute").textContent).toContain("Same Wi-Fi");
@@ -200,6 +223,19 @@ describe("remote access keeps every control of the former screen", () => {
     expect(row("remoteAccount").querySelector("button")).toBeNull();
   });
 
+  it("shows the secure account failure once when the phone sign-in is open", async () => {
+    host = hostState({ endpoints: [] });
+    account = { available: true, status: "error", message: "Secure access needs attention." };
+    await mount();
+    await click(page.querySelector('[data-phone-pairing="computer"] [data-phone-pairing-action]'));
+    expect(page.querySelector('[data-phone-pairing="computer"]')?.textContent).toContain(account.message);
+    expect(page.textContent!.split(account.message!)).toHaveLength(2);
+
+    await click(methods()!.querySelectorAll('[role="radio"]')[1]);
+    expect(row("remoteAccount").textContent).toContain(account.message);
+    expect(page.textContent!.split(account.message!)).toHaveLength(2);
+  });
+
   it("says a paired device keeps working away from this network once the secure route is up", async () => {
     await mount();
     expect(page.querySelector("[data-works-away]")?.textContent).toContain("Works away from home");
@@ -231,6 +267,7 @@ describe("the page's one device list", () => {
     expect(page.textContent).not.toContain("Signed-in devices");
     expect(deviceRow("Travel laptop")!.textContent).toContain("Browser or app");
     expect(deviceRow("Travel laptop")!.textContent).toContain("Full access");
+    expect(deviceRow("Nimbus mini")!.textContent).toContain("Chat and approvals only");
 
     await click(deviceRow("Travel laptop")!.querySelector("[data-my-device-more]"));
     const items = [...deviceRow("Travel laptop")!.querySelectorAll<HTMLElement>('[role="menuitem"]')];
@@ -270,6 +307,8 @@ describe("the page's one device list", () => {
     f.advanced = false;
     await mount();
     expect(switches("Ada mobile")).toHaveLength(1);
+    expect(page.querySelector('[data-settings-group="devicesRemote"]')).toBeNull();
+    expect(deviceRow("Ada mobile")!.textContent).toContain("Allow computer view");
     expect(page.textContent).not.toContain("Allow browser control");
   });
 });
@@ -322,18 +361,45 @@ describe("Add a device offers only what works here", () => {
     expect(methods()).toBeNull();
     expect(page.querySelector('[data-phone-pairing="computer"]')).toBeNull();
     expect(page.querySelector("[data-add-device-code]")!.textContent).toContain("Create pairing code");
-    expect(page.querySelector("[data-add-device-desktop-only]")).not.toBeNull();
+    const hint = page.querySelector("[data-add-device-desktop-only]")!;
+    expect(hint.textContent).toContain("Open Devices in the desktop app");
+    expect(hint.querySelector("a, button")).toBeNull();
     // no host here: remote access is this computer's, in the desktop app
     expect(page.querySelector('[data-settings-group="devicesRemote"]')).toBeNull();
   });
 
-  it("offers nothing to press in a browser on an organization server", async () => {
+  it.each(["browser", "server-mode"] as const)("hides Add a device on an organization server in %s", async (where) => {
     server.session = { kind: "session", id: "s-me", label: "Browser", scopes: ["client"], expiresAt: NOW + 1 };
     f.org = { link: { state: "linked" } };
-    await mount("browser");
-    const add = page.querySelector<HTMLElement>('[data-settings-group="devicesAdd"]')!;
-    expect(add.querySelector("[data-add-device-desktop-only]")).not.toBeNull();
-    expect(add.querySelector('[data-phone-pairing-action], [role="radiogroup"], [data-add-device-code], [data-phone-pairing]')).toBeNull();
+    await mount(where);
+    expect(page.querySelector('[data-settings-group="devicesAdd"]')).toBeNull();
+  });
+
+  it("reveals a requested phone flow only once, after the host has loaded", async () => {
+    f.phonePairing = 1;
+    let finish!: (state: CompanionState) => void;
+    companion.state.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await mount();
+    expect(f.reveal).not.toHaveBeenCalled();
+    await act(async () => { finish(host); });
+    await settle();
+    expect(f.reveal).toHaveBeenCalledExactlyOnceWith(page.querySelector('[data-phone-pairing="computer"]'));
+    await act(async () => { root.render(createElement(DevicesSettings)); });
+    expect(f.reveal).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reveal the phone flow on a plain visit", async () => {
+    await mount();
+    expect(f.reveal).not.toHaveBeenCalled();
+  });
+
+  it("reveals the phone flow again on a new request after leaving Settings", async () => {
+    f.phonePairing = 1;
+    await mount();
+    await act(async () => { root.render(null); });
+    f.phonePairing = 2;
+    await mount();
+    expect(f.reveal).toHaveBeenCalledTimes(2);
   });
 
   it("goes back to the phone flow when a pairing request opens the page", async () => {

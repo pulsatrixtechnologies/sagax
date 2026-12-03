@@ -4,8 +4,8 @@
  * where its own device list used to be. &skin=<id>, &lang=<code>, and
  * &view=desktop (the desktop app on its own computer, Advanced; the default),
  * &view=simple (the same in Simple mode) or &view=browser (a browser on a
- * server that hands out pairing codes: no host, so no phone flow and no remote
- * access).
+ * server that hands out pairing codes), &view=organization (desktop on a
+ * remote organization server), or &view=error (a failed remote access switch).
  *
  * The host (window.ogb.companion and its secure access account), the server's
  * device bridge and its sessions are mocked here, so the page shows a steady
@@ -15,9 +15,10 @@
  * which each get a row of the same list rather than a list of their own. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { StoreProvider } from "../state/store";
+import { StoreProvider, useStore } from "../state/store";
 import { BotWorkplaceSettings, DevicesPageEntry } from "../components/settings/BotWorkplaceSettings";
 import { DevicesSettings } from "../components/settings/DevicesSettings";
+import { SidebarPhoneButton, phoneSettingsAction } from "../components/SidebarPhoneButton";
 import { SettingsGroup } from "../components/SettingsPrimitives";
 import type { AccountBridge, CompanionBridge, CompanionState, PhoneDevice } from "../components/PhoneSetupFlow";
 import type { DesktopBridgeStatus, MyDevice } from "../lib/desktop-bridge";
@@ -31,6 +32,7 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "fr");
 const view = params.get("view") ?? "desktop";
+const organization = view === "organization";
 // what a paired phone may do with the browser is an advanced row: the capture
 // shows the page as a person in Advanced mode sees it, unless it asks for Simple
 try {
@@ -68,7 +70,10 @@ const companionState: CompanionState = {
 const companion: CompanionBridge = {
   state: async () => companionState,
   start: async () => companionState,
-  stop: async () => companionState,
+  stop: async () => {
+    if (view === "error") throw new Error("fixture: remote access update failed");
+    return companionState;
+  },
   keepAwake: async () => companionState,
   refreshTailscale: async () => companionState,
   pairing: async () => companionState,
@@ -87,7 +92,9 @@ const companionAccount: AccountBridge = {
   signOut: async () => account,
 };
 // a browser has no host: the page then offers the server's pairing code alone
-if (view !== "browser") (globalThis as unknown as { ogb: { companion: CompanionBridge; companionAccount: AccountBridge } }).ogb = { companion, companionAccount };
+const galleryWindow = globalThis as { ogb?: object };
+if (organization) galleryWindow.ogb = { remoteClient: { active: true } };
+else if (view !== "browser") galleryWindow.ogb = { companion, companionAccount };
 
 const devices: MyDevice[] = [
   { key: "this", name: "Studio computer", kind: "computer", platform: "darwin", online: true, lastSeenAt: now, current: true, access: "always", desktopId: "d1" },
@@ -135,7 +142,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/api/auth/session")) {
     return json({ kind: "session", id: "s-1", label: "Sagax on this computer", scopes: ["admin", "client"], expiresAt: now + 30 * 86_400_000 });
   }
-  if (url.includes("/api/config")) return json({ membership: { authority: "local", pairingCodes: true } });
+  if (url.includes("/api/config")) return json({ membership: { authority: organization ? "portal" : "local", pairingCodes: !organization } });
   // Nothing else of the server exists here (not an organization, no bots): a
   // plain refusal, so the store keeps its empty state instead of reading the
   // dev server's own page as an answer.
@@ -144,11 +151,15 @@ window.fetch = async (input, init) => {
 };
 
 function Gallery() {
+  const { dispatch } = useStore();
   return (
     <main className="min-h-screen bg-app p-6 text-ink" data-devices-gallery="">
       <div className="mx-auto flex max-w-[680px] flex-col gap-6">
         <div data-gallery-sample="devices" className="flex flex-col gap-4">
           <DevicesSettings />
+        </div>
+        <div data-gallery-sample="sidebar" className="w-fit rounded-lg bg-sidebar p-2">
+          <SidebarPhoneButton density="compact" onOpen={() => dispatch(phoneSettingsAction())} />
         </div>
         {/* The same block Settings > Computer draws, as the "before" capture
             shot it (src/gallery/settings-2e.html): its device list became the
@@ -157,7 +168,7 @@ function Gallery() {
           <SettingsGroup title={t("computer.group.yours")} groupId="computer">
             <BotWorkplaceSettings status={status} />
           </SettingsGroup>
-          <DevicesPageEntry status={status} />
+          <DevicesPageEntry />
         </div>
       </div>
     </main>

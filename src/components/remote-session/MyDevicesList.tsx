@@ -256,11 +256,11 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
   const others = aliases.map((alias) => `${alias.name} (${devicePresence(alias)})`).join(", ");
   const doomed = confirming ?? device;
   const removable = (candidate: DeviceListRow) => computer && candidate.kind === "computer";
-  const phoneSubtitle = !computer && device.subtitle
+  const deviceSubtitle = device.subtitle
     ? <span data-my-device-subtitle="">{device.subtitle}</span>
     : undefined;
   const aliasNote = others ? <span data-my-device-aliases="" title={others}>{t("remoteComputers.alsoSeenAs", { names: others })}</span> : undefined;
-  const subNote = phoneSubtitle ?? aliasNote;
+  const subNote = deviceSubtitle && aliasNote ? <>{deviceSubtitle} · {aliasNote}</> : deviceSubtitle ?? aliasNote;
   const removeAliases = (close: () => void) => aliases.filter(removable).map((alias) => (
     <PageMenuItem key={alias.key} icon={Trash2} danger={card} data-my-device-remove-alias="" aria-disabled={alias.online || undefined}
       title={alias.online ? t("computer.remove.online") : undefined}

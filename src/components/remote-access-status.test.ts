@@ -262,7 +262,7 @@ describe("the addresses a device can dial", () => {
   it("leads with the secure route, then Tailscale, Wi-Fi and the nearby name, each with its port", () => {
     setLocale("en");
     expect(connectionRoutes(state)).toEqual([
-      { label: "Secure route", value: "https://route.acme.example/" },
+      { label: "Secure route", value: "route.acme.example" },
       { label: "Tailscale", value: "studio.acme.ts.net:8790" },
       { label: "Wi-Fi", value: "192.168.1.24:8790" },
       { label: "Nearby discovery", value: "Studio computer:8790" },

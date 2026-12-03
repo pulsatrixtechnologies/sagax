@@ -9,12 +9,11 @@ import type { Ref } from "react";
 import { ShieldCheck } from "lucide-react";
 
 import { t } from "@/lib/i18n";
-import { SettingsText } from "../SettingsLink";
-import { PhoneSetupFlowView, companionBridge, type PhoneSetupController } from "../PhoneSetupFlow";
+import { PhoneSetupFlowView, type PhoneSetupController } from "../PhoneSetupFlow";
 import { deriveCompanionPanelStatus, pairingSurfaceCopy } from "../remote-access-status";
 import { SegmentedChoice } from "../SegmentedChoice";
 import { ServerPairingCard } from "../ServerPairingCard";
-import { SettingsGroup } from "../SettingsPrimitives";
+import { SettingsGroup, SettingsTextRow } from "../SettingsPrimitives";
 import { pairingCodeShown, type PairingCodeAccess } from "../usePairingCodeAccess";
 
 /** How a device gets added here: this computer's phone flow, or the server's
@@ -29,18 +28,24 @@ function addMethods(input: { phoneFlow: boolean; pairingCode: boolean }): AddMet
 /** `flowRef`: the phone flow, which the page brings into view on a pairing
  * request. `focusRequest`: that request, for the code form where it is the
  * only way. */
-export function AddDeviceGroup({ controller: c, access, method, onMethod, flowRef, focusRequest }: {
+export function AddDeviceGroup({ controller: c, access, method, onMethod, flowRef, focusRequest, phoneOffered, phoneVisible, actionError, showRemoteAccess }: {
   controller: PhoneSetupController;
   access: PairingCodeAccess;
   method: AddMethod;
   onMethod: (next: AddMethod) => void;
   flowRef: Ref<HTMLDivElement>;
   focusRequest: number;
+  phoneOffered: boolean;
+  phoneVisible: boolean;
+  actionError: string | null;
+  showRemoteAccess: boolean;
 }) {
-  const methods = addMethods({ phoneFlow: companionBridge() !== null, pairingCode: pairingCodeShown(access) });
+  const methods = addMethods({ phoneFlow: phoneOffered, pairingCode: pairingCodeShown(access) });
   // a choice that is not offered here is never the one shown
   const shown = methods.includes(method) ? method : methods[0];
-  const status = c.state ? deriveCompanionPanelStatus(c.state) : null;
+  const desktopHint = !phoneOffered && typeof window !== "undefined" && !window.ogb && access.offered;
+  if (!methods.length && !desktopHint) return null;
+  const status = c.state && !(showRemoteAccess && c.state.error) ? deriveCompanionPanelStatus(c.state) : null;
   const pairedCount = c.state?.devices.length ?? 0;
   const route = pairingSurfaceCopy(c);
   return (
@@ -73,7 +78,8 @@ export function AddDeviceGroup({ controller: c, access, method, onMethod, flowRe
             )}
             <p className="basis-full text-[12px] leading-4 text-ink-secondary">{route.subtitle}</p>
           </div>
-          <PhoneSetupFlowView controller={c} variant="settings" />
+          {phoneVisible && <PhoneSetupFlowView controller={{ ...c, error: null }} variant="settings" />}
+          {phoneVisible && actionError && <SettingsTextRow tone="danger" live>{actionError}</SettingsTextRow>}
         </div>
       )}
       {methods.includes("code") && (
@@ -82,11 +88,9 @@ export function AddDeviceGroup({ controller: c, access, method, onMethod, flowRe
           <ServerPairingCard access={access} focusRequest={methods.length > 1 ? 0 : focusRequest} />
         </div>
       )}
-      {/* a browser, or the desktop app on another server: the phone flow is the
-          desktop app's on its own computer */}
-      {!methods.includes("phone") && (
+      {desktopHint && (
         <div className="px-3.5 py-2.5 text-[12px] leading-4 text-ink-secondary" data-add-device-desktop-only="">
-          <SettingsText text={t("remote.desktopOnly.subtitle")} links={{ settings: { section: "companion" } }} />
+          {t("remote.desktopOnly.subtitle", { settings: t("settings.sub.devices") })}
         </div>
       )}
     </SettingsGroup>

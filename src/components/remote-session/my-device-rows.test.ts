@@ -73,6 +73,19 @@ describe("the rows of the one device list", () => {
     expect(model.devices.at(-1)).toMatchObject({ kind: "session", name: "Tablet browser", subtitle: "Chat and approvals only", current: false, online: false, lastSeenAt: NOW - 60_000 });
   });
 
+  it("attaches a session to the visible computer when two installs share a name", () => {
+    const model = deviceRowsModel({
+      listed: [
+        { ...other, key: "alias", name: "Studio.local" },
+        { ...other, key: "visible", name: "Studio", online: true },
+      ],
+      phones: [],
+      sessions: [session("s-studio", "Studio")],
+    });
+    expect(model.signedInOn).toEqual({ visible: "s-studio" });
+    expect(model.devices.find((device) => device.key === "visible")?.subtitle).toBe("Full access");
+  });
+
   it("keeps two sessions of one label apart, and marks this window's own when no device answers for it", () => {
     const model = deviceRowsModel({ listed: [], phones: [], current: "s-1", sessions: [session("s-1", "Browser"), session("s-2", "Browser")] });
     expect(model.devices.map((device) => [device.key, device.current, device.online])).toEqual([

@@ -9,7 +9,7 @@
 import type { CompanionState, PhoneDevice } from "@/components/PhoneSetupFlow";
 import type { MyDevice } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
-import { machineName, pairedOnRows, pairedOnlyDevices, phoneIdentity, type DeviceListRow } from "./MyDevicesList";
+import { groupDevices, machineName, pairedOnRows, pairedOnlyDevices, phoneIdentity, type DeviceListRow } from "./MyDevicesList";
 
 /** A phone paired to this computer, with whether it is connected right now. */
 export type ConnectedPhone = PhoneDevice & { online: boolean };
@@ -107,17 +107,20 @@ export function deviceRowsModel({ listed, phones, sessions = [], current = null,
     ? [{ key: THIS_COMPUTER_ROW, name: thisComputer, kind: "computer", platform: "", online: true, lastSeenAt: now, access: null, current: true, desktopId: null }]
     : [...listed];
   const devices: DeviceListRow[] = [...own, ...pairedOnlyDevices(own, phones)];
-  const sessionRows = rowOfSession(devices, sessions, current);
+  const visibleDevices = groupDevices(devices).map((group) => group.device);
+  const sessionRows = rowOfSession(visibleDevices, sessions, current);
+  const scopesByRow = new Map<string, string>();
   const signedInOn: Record<string, string> = {};
   for (const session of sessions) {
     const key = sessionRows.get(session.id)!;
     const here = session.id === current;
+    const scope = t(session.scopes.includes("admin") ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client");
     if (key === sessionRowKey(session.id)) {
       devices.push({
         key,
         name: session.label,
         // what this device may do here, under its name
-        subtitle: t(session.scopes.includes("admin") ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client"),
+        subtitle: scope,
         kind: "session",
         platform: "",
         online: here,
@@ -126,9 +129,18 @@ export function deviceRowsModel({ listed, phones, sessions = [], current = null,
         current: here,
         desktopId: null,
       });
+    } else {
+      scopesByRow.set(key, scope);
     }
     // a window does not end its own session from its own row
     if (!here) signedInOn[key] = session.id;
   }
-  return { devices, pairedOn: pairedOnRows(own, phones), signedInOn };
+  return {
+    devices: devices.map((device) => {
+      const scope = scopesByRow.get(device.key);
+      return scope ? { ...device, subtitle: device.subtitle ? `${device.subtitle} · ${scope}` : scope } : device;
+    }),
+    pairedOn: pairedOnRows(own, phones),
+    signedInOn,
+  };
 }

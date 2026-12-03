@@ -54,12 +54,13 @@ describe("Settings > Computer, the reference design's layout", () => {
   });
 
   // #6086: the person's devices moved to one Devices page; this page keeps the
-  // row that opens it, with how many devices are there, and no list of its own
+  // row that opens it, with the same summary as the local Computer page
   it("keeps the row that opens the Devices page, not a second device list", () => {
     const html = render(bridge());
     const row = html.slice(html.indexOf('data-settings-card="computer.devices"')).split("</section>")[0];
     expect(row).toContain(">Devices<");
-    expect(row).toContain("2 devices");
+    expect(row).toContain("Every device of yours, pairing a new one, and remote access to this computer");
+    expect(row).not.toContain("2 devices");
     expect(html).not.toContain('data-my-device=');
     expect(html).not.toContain("Travel laptop");
   });
@@ -87,7 +88,7 @@ describe("Settings > Computer, the reference design's layout", () => {
     expect(html).toContain(">Ordinateur des bots</h3>");
     expect(html).toContain(">Appareils<");
     const devices = html.slice(html.indexOf('data-settings-card="computer.devices"')).split("</section>")[0];
-    expect(devices).toContain("2 appareils");
+    expect(devices).toContain("Tous tes appareils, le jumelage d’un nouvel appareil et l’accès à distance à cet ordinateur");
     expect(html).not.toMatch(/[–—]/);
   });
 });

@@ -17,19 +17,21 @@
 // (phonePairingSettingsAction), open it too.
 import { useEffect, useRef, useState } from "react";
 
+import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { revealPhonePairing } from "@/lib/phone-pairing";
-import { usePhoneSetupController } from "../PhoneSetupFlow";
+import { companionBridge, usePhoneSetupController } from "../PhoneSetupFlow";
 import { MyDevicesList } from "../remote-session/MyDevicesList";
 import { useMyDeviceRows } from "../remote-session/useMyDeviceRows";
 import { SettingsGroup, SettingsNotice, SettingsTextRow } from "../SettingsPrimitives";
-import { usePairingCodeAccess } from "../usePairingCodeAccess";
+import { pairingCodeShown, usePairingCodeAccess } from "../usePairingCodeAccess";
 import { AddDeviceGroup, type AddMethod } from "./AddDeviceGroup";
 import { RemoteAccessGroup } from "./RemoteAccessGroup";
 
 export function DevicesSettings() {
   const { state } = useStore();
+  const advanced = useAdvancedMode();
   // the account's email, so the pairing starts from it (as the welcome tour does)
   const c = usePhoneSetupController(state.config?.profile?.email ?? "");
   const access = usePairingCodeAccess();
@@ -40,7 +42,10 @@ export function DevicesSettings() {
   const pairingFlow = useRef<HTMLDivElement>(null);
   const revealed = useRef(0);
   const companion = c.state;
-  const loaded = companion !== null;
+  const phoneOffered = companionBridge() !== null;
+  const phoneVisible = phoneOffered && (method === "phone" || !pairingCodeShown(access));
+  const showRemoteAccess = advanced && companion !== null;
+  const actionError = showRemoteAccess && c.error === companion.error ? null : c.error;
 
   // A pairing request shows the phone flow. It is drawn once the host's state
   // is read; bring it into view then, once per request. Any other Settings
@@ -50,8 +55,8 @@ export function DevicesSettings() {
   }, [focusRequest]);
   useEffect(() => {
     if (!focusRequest) revealed.current = 0;
-    else if (revealed.current !== focusRequest && revealPhonePairing(pairingFlow.current)) revealed.current = focusRequest;
-  }, [focusRequest, loaded]);
+    else if (companion && phoneVisible && revealed.current !== focusRequest && revealPhonePairing(pairingFlow.current)) revealed.current = focusRequest;
+  }, [focusRequest, companion, phoneVisible]);
 
   // An enrolled organization can turn remote access off: the desktop refuses a
   // new pairing and turning remote access on. Devices stay listed as before.
@@ -74,10 +79,12 @@ export function DevicesSettings() {
         {rows.error && <SettingsTextRow tone="danger" live>{rows.error}</SettingsTextRow>}
       </SettingsGroup>
 
-      <AddDeviceGroup controller={c} access={access} method={method} onMethod={setMethod} flowRef={pairingFlow} focusRequest={focusRequest} />
+      <AddDeviceGroup controller={c} access={access} method={method} onMethod={setMethod} flowRef={pairingFlow} focusRequest={focusRequest}
+        phoneOffered={phoneOffered} phoneVisible={phoneVisible} actionError={actionError} showRemoteAccess={showRemoteAccess} />
 
-      {companion && (
+      {showRemoteAccess && (
         <RemoteAccessGroup controller={c} state={companion} remoteBlocked={remoteBlocked !== null} managedBy={managedBy}
+          actionError={phoneVisible ? null : actionError} phoneVisible={phoneVisible}
           onPair={() => { setMethod("phone"); revealPhonePairing(pairingFlow.current); }} />
       )}
     </div>

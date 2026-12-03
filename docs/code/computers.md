@@ -746,10 +746,10 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
     one-time pairing code (`ServerPairingCard`, the form alone). The code is
     drawn only where it works: `usePairingCodeAccess` asks once who the session
     is and whether the server hands codes out, and the page offers the choice
-    (the shared `SegmentedChoice`) only when both ways work. On an organization
-    server, for a chat-only session, or before the server answered, the phone
-    flow stands alone; in a browser the code stands alone.
-  - Remote access to this computer (`RemoteAccessGroup.tsx`): on and off, keep
+    (the shared `SegmentedChoice`) only when both ways work. A browser on a
+    solo server points to Devices in the desktop app for phone pairing. The
+    group is hidden when the window offers no pairing method or desktop hint.
+  - Remote access to this computer (`RemoteAccessGroup.tsx`, Advanced only): on and off, keep
     it awake, each direct way in as its own switch (this Wi-Fi, the private
     network), the Tailscale state with "Pair over Tailscale", "Pair on this
     Wi-Fi", the secure access account (who is signed in, Sign out, Retry), and
@@ -759,9 +759,10 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   `SECTION_PLACE` and `SECTION_LABEL` send every old `companion` link to this
   page (`src/lib/settings-sections.ts`, `src/lib/settings-link.ts`), and a
   pairing request (`phonePairingSettingsAction`) opens it with the phone flow in
-  view. The sidebar draws no phone button (`SidebarPhoneButton` renders
-  nothing since 2026-10-14), so the page is reached from Settings > Computer
-  and the settings search. Settings > Computer keeps the row that opens the
+  view. The sidebar phone button opens the same flow and shows pairing status
+  in the desktop app on its own computer (D-20261203-025). The page is also
+  reached from Settings > Computer and the settings search. Settings > Computer
+  keeps the row that opens the
   page (`DevicesPageEntry` in
   `src/components/settings/BotWorkplaceSettings.tsx`, and `YourComputerCard.tsx`
   where the server hands out no bridge). The native iPad and iPhone apps keep

@@ -90,6 +90,14 @@ export function deriveCompanionPanelStatus(
   };
 }
 
+function endpointHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 export interface ConnectionRoute { label: string; value: string }
 
 /** The addresses a device can dial to reach this computer: the secure route
@@ -98,7 +106,7 @@ export interface ConnectionRoute { label: string; value: string }
 export function connectionRoutes(state: Pick<CompanionState, "port" | "tailnetName" | "tailscale" | "lan" | "discovery" | "addresses" | "endpoints">): ConnectionRoute[] {
   const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
   return [
-    hosted ? { label: t("remote.connection.secureRoute"), value: hosted.url } : null,
+    hosted ? { label: t("remote.connection.secureRoute"), value: endpointHost(hosted.url) } : null,
     state.tailnetName ? { label: "Tailscale", value: `${state.tailnetName}:${state.port}` } : null,
     state.lan ? { label: t("remote.connection.wifi"), value: `${state.lan}:${state.port}` } : null,
     state.discovery?.name ? { label: t("remote.connection.discovery"), value: `${state.discovery.name}:${state.port}` } : null,

@@ -61,7 +61,7 @@ function Gallery() {
           <SettingsGroup title={t("computer.group.yours")} groupId="computer">
             <BotWorkplaceSettings status={status} />
           </SettingsGroup>
-          <DevicesPageEntry status={status} />
+          <DevicesPageEntry />
         </div>
       </div>
     </main>

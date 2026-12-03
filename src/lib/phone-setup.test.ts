@@ -416,7 +416,7 @@ describe("phone setup flow", () => {
 
   it("turns a disabled start result into a stable actionable error", () => {
     expect(companionStartFailure({ enabled: true })).toBeNull();
-    expect(companionStartFailure({ enabled: false })).toContain("Advanced & troubleshooting");
+    expect(companionStartFailure({ enabled: false })).toBe("Remote access could not start. Try turning it on again.");
     expect(companionStartFailure({ enabled: false, error: "Port 8811 is already in use" })).toBe(
       "Port 8811 is already in use",
     );

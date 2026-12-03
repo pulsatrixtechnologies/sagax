@@ -17,11 +17,13 @@ export type DirectPairing = "tailscale" | "wifi";
 /** `managedBy`: the organization that turned remote access off, as the words
  * its controls carry. `onPair`: a pairing was started from here; the page shows
  * the phone flow. */
-export function RemoteAccessGroup({ controller: c, state, remoteBlocked, managedBy, onPair }: {
+export function RemoteAccessGroup({ controller: c, state, remoteBlocked, managedBy, actionError, phoneVisible, onPair }: {
   controller: PhoneSetupController;
   state: CompanionState;
   remoteBlocked: boolean;
   managedBy: string | null;
+  actionError: string | null;
+  phoneVisible: boolean;
   onPair: (through: DirectPairing) => void;
 }) {
   const tailscale = deriveTailscalePairingStatus(state, c.tailscaleAvailable);
@@ -71,7 +73,7 @@ export function RemoteAccessGroup({ controller: c, state, remoteBlocked, managed
           {t("remote.wifi.pair")}
         </button>
       </DescribedRow>
-      <SecureAccessAccountRow controller={c} />
+      <SecureAccessAccountRow controller={c} phoneVisible={phoneVisible} />
       <DescribedRow label={t("remote.connection.title")} description={t("remote.connection.detail")} rowId="remoteConnections"
         below={(
           <div className="mt-2 flex flex-col gap-2" data-connection-routes={routes.length}>
@@ -81,19 +83,25 @@ export function RemoteAccessGroup({ controller: c, state, remoteBlocked, managed
             {reachableOnlyLocally(state) && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("remote.localOnly")}</p>}
           </div>
         )} />
-      {(c.error || state.error) && <SettingsTextRow tone="danger" live>{c.error ?? state.error}</SettingsTextRow>}
+      {actionError && <SettingsTextRow tone="danger" live>{actionError}</SettingsTextRow>}
     </SettingsGroup>
   );
 }
 
 /** The account the secure route runs on: who is signed in, signing out, and a
  * retry when it needs attention. Signed out, it only says a pairing will ask. */
-function SecureAccessAccountRow({ controller: c }: { controller: Pick<PhoneSetupController, "account" | "accountBusy" | "accountError" | "accountAct" | "retryAccount"> }) {
+function SecureAccessAccountRow({ controller: c, phoneVisible }: {
+  controller: Pick<PhoneSetupController, "account" | "accountBusy" | "accountError" | "accountAct" | "retryAccount" | "phase" | "setupTimedOut">;
+  phoneVisible: boolean;
+}) {
   const status = c.account?.status;
-  const actionError = companionAccountActionError(c.account, c.accountError);
+  const signingIn = phoneVisible && c.phase === "sign-in";
+  const flowShowsAccountError = signingIn || (phoneVisible && c.phase === "verifying");
+  const flowShowsAccountStatus = signingIn && c.account?.available && !c.setupTimedOut;
+  const actionError = flowShowsAccountError ? null : companionAccountActionError(c.account, c.accountError);
   const line = status === "ready" ? t("remote.account.signedIn", { email: c.account?.email ?? t("remote.account.yourAccount") })
     : status === "connecting" ? t("remote.account.connecting")
-    : status === "error" ? c.account?.message ?? t("remote.account.error")
+    : status === "error" ? flowShowsAccountStatus ? null : c.account?.message ?? t("remote.account.error")
     : t("remote.account.idle");
   const signedIn = status === "ready" || status === "connecting" || status === "error";
   return (

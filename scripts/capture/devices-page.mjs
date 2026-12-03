@@ -11,8 +11,8 @@
  *         paired to this computer and the sessions devices hold, the way to add
  *         a device, remote access), the row Settings > Computer keeps instead of
  *         the list, and the page's other states: the "Pairing code" way to add
- *         a device, Simple mode, and a browser on a server (no host: the code
- *         alone, no remote access).
+ *         a device, Simple mode, a browser on a solo server, the desktop app
+ *         on an organization server, a failed switch, and the sidebar button.
  *
  * Usage: node scripts/capture/devices-page.mjs [--stage before|after]
  *                                                   [--out DIR] [--port N]
@@ -50,8 +50,15 @@ const SHOTS = {
       ['[data-gallery-sample="computer"]', "computer"],
       // the other way to add a device, picked on the page's own control
       ['[data-gallery-sample="devices"] [data-settings-group="devicesAdd"]', "devices-code", { click: '[data-add-device-method] [role="radio"]:nth-of-type(2)' }],
-      ['[data-gallery-sample="devices"] [data-devices-list]', "devices-simple", { view: "simple" }],
-      ['[data-gallery-sample="devices"]', "devices-browser", { view: "browser" }],
+      ['[data-gallery-sample="devices"]', "devices-simple", { view: "simple" }],
+      ['[data-gallery-sample="devices"]', "devices-browser", { view: "browser", ready: "[data-add-device-desktop-only]" }],
+      ['[data-gallery-sample="devices"]', "devices-organization", { view: "organization" }],
+      ['[data-gallery-sample="devices"]', "devices-error", {
+        view: "error",
+        click: '[data-settings-row="remoteAccess"] [role="switch"]',
+        ready: '[data-devices-page] [role="alert"]',
+      }],
+      ['[data-gallery-sample="sidebar"]', "devices-sidebar", { ready: '[data-phone-status="connected"]' }],
     ],
   },
 }[stage];
@@ -97,15 +104,16 @@ try {
         if (shown !== view || state.click) {
           await page.goto(`${base}?skin=${skin}&lang=${lang}${view ? `&view=${view}` : ""}`, { waitUntil: "domcontentloaded" });
           await page.waitForSelector(SHOTS.wait, { timeout: 60_000 });
-          await page.waitForTimeout(600);
+          await page.waitForSelector("[data-my-device]", { timeout: 60_000 });
+          await page.evaluate(() => document.fonts.ready);
           shown = state.click ? null : view;
         }
         if (state.click) {
           await page.locator(state.click).first().click();
-          await page.waitForTimeout(200);
         }
+        if (state.ready) await page.locator(state.ready).first().waitFor();
         const block = page.locator(selector).first();
-        if (!(await block.count())) continue;
+        await block.waitFor();
         await block.screenshot({ path: join(outDir, `${stage}-${name}-${lang}-${label}.png`) });
         console.log(`wrote ${stage}-${name}-${lang}-${label}.png`);
       }

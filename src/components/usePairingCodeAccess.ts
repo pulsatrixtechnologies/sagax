@@ -95,5 +95,5 @@ export function usePairingCodeAccess(seed: PairingCodeAccessSeed = {}): PairingC
   }, []);
 
   const access = pairingCodeAccess({ session, pairingCodes, authority, perspicaxLinked: linked });
-  return settled ? access : { ...access, mayPair: false };
+  return settled ? access : { ...access, mayPair: false, offered: false };
 }

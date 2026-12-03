@@ -57,7 +57,7 @@ export function OrgComputerSettings({ bridge, initialLocal = null, initialServer
         <BotWorkplaceSettings status={bridge} />
         <ComputerMacControlRow />
       </SettingsGroup>
-      <DevicesPageEntry status={bridge} />
+      <DevicesPageEntry />
       <SettingsGroup title={t("computer.group.bots")} groupId="botsComputer">
         <ServerEnvironmentCard initial={initialServer} confirm={confirm} withReset={false} />
         <LocalVmCard bridge={bridge} initial={initialLocal} confirm={confirm} allowed={localVmAllowed} />

@@ -13,7 +13,7 @@ import { Link2 } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { myDevices, setComputerAccess, readWorkplace, useDesktopBridgeStatus, writeWorkplace, type DesktopBridgeActivity, type DesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { DEFAULT_BOT_WORKPLACE, type BotWorkplace } from "../../../shared/bot-workplace";
-import { cardCount, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
+import { DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SubPageEntry } from "./sub-page-entry";
 
 function when(ms: number): string {
@@ -101,14 +101,12 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
 
 /** Settings > Computer (#5029, then #6086): the device list is no longer drawn
  * here, it is the one list of the Devices page, with the pairing and remote
- * access beside it. This page keeps the row that opens it, and the row names how
- * many devices there are, so nothing here was lost. */
-export function DevicesPageEntry({ status }: { status: DesktopBridgeStatus }) {
-  const devices = myDevices(status);
+ * access beside it. This page keeps the row that opens it. */
+export function DevicesPageEntry() {
   return (
     <SettingsGroup groupId="manageDevices">
       <SubPageEntry id="computer.devices" cardId="computer.devices"
-        summary={devices.length ? cardCount("devices", devices.length) : t("settings.sub.devices.summary")} />
+        summary={t("settings.sub.devices.summary")} />
     </SettingsGroup>
   );
 }

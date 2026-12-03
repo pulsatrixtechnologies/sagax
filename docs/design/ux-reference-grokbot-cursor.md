@@ -2444,7 +2444,9 @@ the catalogue on its home view. The old Templates library is gone; New bot's "Br
 Connect apps' "Browse Bots" row and install links open the catalogue on its
 Templates section through `src/lib/templates-entry.ts`. Browse Bots is not in
 the composer To: menu, the mascot menu or the sidebar section menu. Your phone and Help Center are not in the menu.
-The phone stays in Settings and on the collapsed rail. Docs stay on About.
+The phone stays in Settings. On its own computer the desktop app also shows the
+phone button above the sidebar account row, including on the collapsed rail
+(D-20261203-025). Docs stay on About.
 The row is the avatar and the full name (14/20 medium, as the reference's,
 #4093) with no background
 pill, the same row as the head's profile row (the owner, 2026-10-27). The

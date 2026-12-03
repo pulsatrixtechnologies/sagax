@@ -3,7 +3,7 @@ import { Plus, TabletSmartphone } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { phonePairingSettingsAction } from "@/lib/phone-pairing";
+import { currentPhonePairingTarget, phonePairingSettingsAction } from "@/lib/phone-pairing";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { companionBridge, type CompanionState } from "./PhoneSetupFlow";
 
@@ -116,8 +116,7 @@ export function deriveSidebarPhoneStatus(
 /** The Devices page (Settings > Computer > Devices), at the phone pairing (lib/phone-pairing.ts). */
 export const phoneSettingsAction = phonePairingSettingsAction;
 
-/** The sidebar mounts this hook twice (the phone button and the profile
- * menu). One poll serves both, and an unchanged snapshot does not render. */
+/** An unchanged snapshot does not render the sidebar phone button again. */
 export function sameSidebarPhoneSnapshot(
   previous: SidebarPhoneSnapshot | null | undefined,
   next: SidebarPhoneSnapshot | null | undefined,
@@ -240,17 +239,20 @@ export function SidebarPhoneStatusButton({
   onOpen: () => void;
 }) {
   const connected = status.kind === "connected";
+  const pairedLabel = status.pairedCount === 1 ? t("remote.status.pairedOne") : t("remote.status.pairedMany", { count: status.pairedCount });
+  const label = status.kind === "unavailable" && status.pairedCount > 0 ? `${status.label}. ${pairedLabel}` : status.label;
   return (
     <button
       type="button"
       onClick={onOpen}
-      title={status.label}
-      aria-label={status.label}
+      title={label}
+      aria-label={label}
       data-phone-status={status.kind}
+      data-phone-paired={status.pairedCount > 0}
       data-sidebar-density={density}
       className={cn(
         "relative flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-sidebar-hover",
-        density === "icons" && "mx-auto",
+        density === "icons" ? "mx-auto" : "ml-auto",
         connected ? "text-success" : "text-sidebar-ink-secondary hover:text-sidebar-ink",
       )}
     >
@@ -275,16 +277,12 @@ export function SidebarPhoneStatusButton({
   );
 }
 
-/** Not drawn since 2026-10-14: the sidebar has no phone button. The pairing
- * it opened is on the Devices page (Settings > Computer > Devices, #6086),
- * which a person reaches from Settings > Computer and from the settings
- * search. Drawing the button again changes what the sidebar shows, so it
- * waits for the owner's word; nothing in the app announces it meanwhile. Kept
- * as a component so the sidebar needs no change; the status button above
- * still renders where a test or a later page asks. */
-export function SidebarPhoneButton(_props: {
-  density: SidebarDensity;
-  onOpen: () => void;
-}) {
-  return null;
+/** Show local phone pairing in this computer's sidebar (D-20261203-025). */
+export function SidebarPhoneButton(props: { density: SidebarDensity; onOpen: () => void }) {
+  return currentPhonePairingTarget(false) === "computer" ? <LocalSidebarPhoneButton {...props} /> : null;
+}
+
+function LocalSidebarPhoneButton(props: { density: SidebarDensity; onOpen: () => void }) {
+  const status = useSidebarPhoneStatus();
+  return <SidebarPhoneStatusButton {...props} status={status} />;
 }

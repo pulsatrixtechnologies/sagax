@@ -4,7 +4,7 @@ import { parseMailAlias } from "../../shared/routine-mail-alias.ts";
 import { cleanRoutineAutoPauseAfter, type RoutineAutoPause } from "../../shared/routine-auto-pause.ts";
 import { cleanRoutineFolder, orderedRoutineFolders, ROUTINE_FOLDERS_PER_BOT } from "../../shared/routine-folders.ts";
 import { ROUTINE_PARTS, type PartPair, type RoutinePart } from "../packages/package-parts.ts";
-import type { RoutinePackageStamp } from "./routines.ts";
+import type { RoutinePackageStamp } from "./routine-run-types.ts";
 
 export const MAX_DATE_MS = 8_640_000_000_000_000;
 

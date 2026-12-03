@@ -438,7 +438,7 @@ export async function runCommand(
   { timeoutMs = 120_000, signal }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<CommandOutcome> {
   assertBoatNotDeleting(boxId);
-  if (timeoutMs > COMMAND_WALL.syncSafeMs) return runToEnd(cfg, boxId, command, { timeoutMs, signal });
+  if (timeoutMs > COMMAND_WALL.syncSafeMs) return runToEnd((path, opts) => boatFetch(cfg, path, opts), boxId, command, { timeoutMs, signal });
   const res = await boatFetch(cfg, `/boxes/${boxId}/commands`, {
     method: "POST",
     body: JSON.stringify({ command }),

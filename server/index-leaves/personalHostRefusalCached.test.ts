@@ -56,6 +56,23 @@ function host(dataDir: string, options: { routeReady?: boolean } = {}, checks: H
   };
 }
 
+async function withFakeResolver() {
+  // Test setup already loaded the address check with the real resolver.
+  vi.resetModules();
+  vi.doMock("node:dns/promises", async (original) => ({
+    ...(await original<typeof import("node:dns/promises")>()),
+    lookup: async (name: string) => {
+      if (name === "box.example.ts.net") return [{ address: "140.82.112.21", family: 4 }];
+      throw new Error("no such name");
+    },
+  }));
+  try {
+    return await import("./personalHostRefusalCached.ts");
+  } finally {
+    vi.doUnmock("node:dns/promises");
+  }
+}
+
 describe("personalHostRefusalCached", () => {
   it("takes the tailnet address for its person and refuses it for another", async () => {
     const dir = tempDir();
@@ -71,7 +88,8 @@ describe("personalHostRefusalCached", () => {
   it("never takes anyone's network for a server with no person (a plugin's own)", async () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
-    const check = createPersonalHostRefusalCached(() => host(dir, { routeReady: true }));
+    const fresh = await withFakeResolver();
+    const check = fresh.createPersonalHostRefusalCached(() => host(dir, { routeReady: true }));
     expect(await check(TAILNET_URL)).toBe(true);
     expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
   });
@@ -175,19 +193,7 @@ describe("personalHostRefusalCached", () => {
     await joinTailnet(dir, "pr_ada");
     const checks: HostChecks = new Map();
     let routeReady = false;
-    // The host's own DNS knows that one name as a public address (a Funnel). The
-    // check is loaded fresh behind it: the test setup has already loaded it with
-    // the real resolver.
-    vi.resetModules();
-    vi.doMock("node:dns/promises", async (original) => ({
-      ...(await original<typeof import("node:dns/promises")>()),
-      lookup: async (name: string) => {
-        if (name === "box.example.ts.net") return [{ address: "140.82.112.21", family: 4 }];
-        throw new Error("no such name");
-      },
-    }));
-    const fresh = await import("./personalHostRefusalCached.ts");
-    vi.doUnmock("node:dns/promises");
+    const fresh = await withFakeResolver();
     const answer = fresh.createPersonalHostAnswerCached(() => host(dir, { routeReady }, checks));
     expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
     // a person with no node of theirs reads the same public address the same way

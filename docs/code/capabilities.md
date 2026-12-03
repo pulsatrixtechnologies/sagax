@@ -850,7 +850,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   cuts its stream (one byte per chunk included): a line's kind is told by its
   first bytes, a held line is joined and decoded once, a part is answered in the
   turn it came in, and after each share of work the stream waits for the event
-  loop's next turn. The answer to a request that asked for a stream is read
+  loop's next turn. A refused stream raises its error once: the parts queued
+  behind the refusal are let go unread. The answer to a request that asked for a stream is read
   as one whatever type it claims, and a compressed stream is refused (the
   request asks for none). This reader is the second lock; the first is the
   client's own same-origin rule above. No answer of a person's server can stop
@@ -860,7 +861,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   can still be said (502, or 504 when nothing answered in
   `PERSONAL_MCP_RESPONSE_MS`) and with a cut connection after the answer's
   headers went out, never with an answer ended as if it were whole. A plain
-  answer is bounded in size (`MAX_REMOTE_MCP_BYTES`) and in silence; a streamed
+  answer is bounded in size (`MAX_REMOTE_MCP_BYTES`, refused once in the same
+  way) and in silence; a streamed
   one is never cut for being quiet. A
   redirect inside their own address (the usual 307 from `/mcp` to `/mcp/`) comes
   back as this mount's loopback path, and this server's own client follows it:

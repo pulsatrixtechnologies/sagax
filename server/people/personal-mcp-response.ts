@@ -34,19 +34,33 @@ export function pipePersonalMcpResponse(answer: IncomingMessage, res: ServerResp
     pipeline(answer, eventStream, res, () => undefined);
     return;
   }
-  let bytes = 0;
   const silence = setTimeout(() => res.destroy(), silenceMs);
   silence.unref();
-  const bounded = new Transform({
+  pipeline(answer, boundedPlainAnswer(() => silence.refresh()), res, () => clearTimeout(silence));
+}
+
+/** A plain answer, passed on while it holds no more than
+ * `MAX_REMOTE_MCP_BYTES`; `heard` is told of each part that passes. Past the
+ * bound it is refused once: a refusal answered in its part's own turn is
+ * handled by the stream a tick later, and meanwhile it hands over every part
+ * still queued behind it (up to 64K of one byte), which is let go unread. */
+export function boundedPlainAnswer(heard: () => void): Transform {
+  let bytes = 0;
+  let refused = false;
+  return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
+      if (refused) {
+        callback();
+        return;
+      }
       bytes += chunk.length;
       if (bytes > MAX_REMOTE_MCP_BYTES) {
+        refused = true;
         callback(new Error("your MCP server sent a response larger than the limit"));
         return;
       }
-      silence.refresh();
+      heard();
       callback(null, chunk);
     },
   });
-  pipeline(answer, bounded, res, () => clearTimeout(silence));
 }

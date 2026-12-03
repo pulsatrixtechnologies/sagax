@@ -27,7 +27,8 @@
 // end is looked for from where the last search stopped. A part is answered in
 // the turn it came in unless an address is being checked, and after each share
 // of work (`SHARE`) the stream waits for the event loop's next turn, so no
-// stream holds the process for everyone else.
+// stream holds the process for everyone else. A refused stream is refused
+// once: the parts queued behind its refusal are let go unread.
 import { Transform, type TransformCallback } from "node:stream";
 
 /** The most this holds of one event (and of one unfinished line) before it
@@ -345,16 +346,29 @@ export function sseEndpointRewriter(rewrite: (data: string) => Promise<string | 
     out = [];
     return bytes;
   };
+  /** The stream was refused. A refusal answered in its part's own turn is
+   * handled by the stream a tick later, and meanwhile it hands over every part
+   * still queued behind it (up to 64K of one byte): those are let go unread, so
+   * the refusal is raised once and the stream ends with it. */
+  let refused = false;
+  const refuse = (error: unknown, callback: TransformCallback): void => {
+    refused = true;
+    callback(asError(error));
+  };
   const answer = (step: () => Promise<void> | undefined, callback: TransformCallback): void => {
+    if (refused) {
+      callback();
+      return;
+    }
     let waiting: Promise<void> | undefined;
     try {
       waiting = step();
     } catch (error) {
-      callback(asError(error));
+      refuse(error, callback);
       return;
     }
     if (!waiting) callback(null, taken());
-    else waiting.then(() => callback(null, taken()), (error: unknown) => callback(asError(error)));
+    else waiting.then(() => callback(null, taken()), (error: unknown) => refuse(error, callback));
   };
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {

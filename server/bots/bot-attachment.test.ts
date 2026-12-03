@@ -126,7 +126,7 @@ describe("saveBotAttachment for an archive", () => {
     // a tar header names itself with "ustar" at byte 257
     tar: Buffer.concat([Buffer.alloc(257), Buffer.from("ustar\0"), Buffer.alloc(255)]),
     gzip: Buffer.from([0x1f, 0x8b]),
-    bzip2: Buffer.from("BZh9"),
+    bzip2: Buffer.from("BZh91AY&SY", "latin1"),
     xz: Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]),
   };
   // Typed by the name's last extension: build.tar.gz is a .gz (stored as .tgz, Sagax convention).

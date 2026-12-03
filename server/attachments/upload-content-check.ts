@@ -37,8 +37,12 @@ export function sniff(head: Buffer): SniffedKind {
   if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) return "zip";
   if (startsWith(head, [0x1f, 0x8b])) return "gzip";
   if (startsWith(head, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return "7z";
-  if (ascii(head, "Rar!") || startsWith(head, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) return "rar";
-  if (ascii(head, "BZh")) return "bzip2";
+  // Whole signatures only: a text file may well start with "Rar!" or "BZh".
+  // RAR 4 and 5 both open "Rar!" 1A 07; bzip2 is "BZh", a block size 1 to 9,
+  // then the first block's magic or, for an empty stream, the end-of-stream one.
+  if (startsWith(head, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) return "rar";
+  if (ascii(head, "BZh") && head[3]! >= 0x31 && head[3]! <= 0x39
+    && (startsWith(head, [0x31, 0x41, 0x59, 0x26, 0x53, 0x59], 4) || startsWith(head, [0x17, 0x72, 0x45, 0x38, 0x50, 0x90], 4))) return "bzip2";
   if (startsWith(head, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00])) return "xz";
   if (ascii(head, "ustar", 257)) return "tar";
   if (ascii(head, "{\\rtf")) return "rtf";

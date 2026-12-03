@@ -10,7 +10,7 @@ const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0]);
 const elf = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
 const pe = Buffer.from("MZ\x90\x00", "latin1");
 const rar = Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]);
-const bzip2 = Buffer.from("BZh91AY");
+const bzip2 = Buffer.from("BZh91AY&SY", "latin1");
 const xz = Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]);
 
 describe("upload content check", () => {
@@ -39,6 +39,17 @@ describe("upload content check", () => {
     expect(assertContentMatches(GENERIC_FILE_MIME, rar, "enforce")).toBe("rar");
     expect(assertContentMatches(GENERIC_FILE_MIME, bzip2, "enforce")).toBe("bzip2");
     expect(assertContentMatches(GENERIC_FILE_MIME, xz, "enforce")).toBe("xz");
+  });
+
+  it("keeps a text file that merely starts like an archive a text file", () => {
+    for (const text of ["Rar! is what the pirate said.\n", "BZh, the code on the ticket\n", "BZh9 then plain words\n"]) {
+      const head = Buffer.from(text);
+      expect(sniff(head)).toBe("text");
+      expect(assertContentMatches("text/plain", head, "enforce")).toBe("text");
+      expect(assertContentMatches("text/markdown", head, "enforce")).toBe("text");
+    }
+    // An empty bzip2 stream is still one: its end-of-stream magic follows the header.
+    expect(sniff(Buffer.from([0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0]))).toBe("bzip2");
   });
 
   it("recognizes the event log header when file checks are enforced", () => {

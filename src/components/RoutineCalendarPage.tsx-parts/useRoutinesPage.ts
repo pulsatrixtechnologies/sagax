@@ -174,11 +174,11 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
       : null;
   // The pills count within the scope; the sidebar's own count stays the
   // person's (the store).
-  const running = scopedRuns.filter((run) => ["queued", "running", "waiting"].includes(run.status)).length;
+  const inFlightRuns = useInFlightRuns(scopedRuns);
+  const running = inFlightRuns.length;
   const unseenFailures = scopedRuns.filter((run) => isRoutineProblemRun(run) && !run.seenAt).length;
   const filteredRoutines = useMemo(() => scopedRoutines.filter((routine) => botFilter === "all" || routine.botId === botFilter), [scopedRoutines, botFilter]);
   const upcoming = useMemo(() => upcomingRoutines(filteredRoutines), [filteredRoutines]);
-  const inFlightRuns = useInFlightRuns(scopedRuns);
   const filteredRuns = scopedRuns.filter((run) => botFilter === "all" || run.botId === botFilter);
   const routineOwnerOf = (run: RoutineRun) => scopedRoutines.find((routine) => routine.id === run.routineId);
   const clearLogs = () => {

@@ -47,8 +47,9 @@ describe("routineRowsByNextRun (My profile's List, Today and Later)", () => {
     routine("trigger", "Started by a trigger", { nextRunAt: null, schedule: { type: "webhook" } as Routine["schedule"] }),
     routine("old", "Ran yesterday", { nextRunAt: noon + 50 * H }),
   ];
-  const runs = [at("ran", "a", "completed", 4), at("live", "b", "running", 0.1), at("old", "c", "completed", 30)];
-  const groups = routineRowsByNextRun(routineTableRows(routines, runs, { botName }), noon);
+  const liveRun = at("live", "b", "running", 0.1);
+  const runs = [at("ran", "a", "completed", 4), liveRun, at("old", "c", "completed", 30)];
+  const groups = routineRowsByNextRun(routineTableRows(routines, runs, { botName }), [liveRun], noon);
   it("Today: a next run before midnight, a run today, or a run in flight", () => {
     expect(groups.today.map((row) => row.routine.id).sort()).toEqual(["due", "live", "ran"]);
   });

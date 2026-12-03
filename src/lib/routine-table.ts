@@ -44,18 +44,22 @@ export function routineTableRows(routines: readonly Routine[], runs: readonly Ro
 }
 
 /** My profile's List grouped by next run (#6181, the approved mock-up): Today holds the routines that run or ran
- * today (a run in flight or waiting, a next run before midnight, or a last run today); Later holds every other one
+ * today (a run in flight, a next run before midnight, or a last run today); Later holds every other one
  * (a later day, paused, started by a trigger). Each keeps the list's own order. */
-export function routineRowsByNextRun(rows: readonly RoutineTableRow[], now = Date.now()): { today: RoutineTableRow[]; later: RoutineTableRow[] } {
+export function routineRowsByNextRun(
+  rows: readonly RoutineTableRow[],
+  inFlightRuns: readonly Pick<RoutineRun, "routineId">[],
+  now = Date.now(),
+): { today: RoutineTableRow[]; later: RoutineTableRow[] } {
+  const inFlightRoutineIds = new Set(inFlightRuns.map((run) => run.routineId));
   const day = localDay(now);
   const today: RoutineTableRow[] = [];
   const later: RoutineTableRow[] = [];
   for (const row of rows) {
     const { routine, trend } = row;
-    const live = trend.marks.some((mark) => mark.kind === "running" || mark.kind === "waiting");
     const due = routine.enabled && !routine.suspended && routine.nextRunAt != null && localDay(routine.nextRunAt) <= day;
     const ran = trend.newest ? localDay(routineRunTime(trend.newest)) === day : false;
-    (live || due || ran ? today : later).push(row);
+    (inFlightRoutineIds.has(routine.id) || due || ran ? today : later).push(row);
   }
   return { today, later };
 }

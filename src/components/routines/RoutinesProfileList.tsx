@@ -63,6 +63,7 @@ export interface RoutinesProfileListProps {
   /** The routines in the page's scope and bot filter, and the runs in the same scope. */
   routines: readonly Routine[];
   runs: readonly RoutineRun[];
+  inFlightRuns: readonly RoutineRun[];
   /** Every routine of the person, before any scope, filter or search: a folder action reaches all of a bot's routines. */
   allRoutines: readonly Routine[];
   trendRuns?: readonly RoutineRun[];
@@ -113,7 +114,8 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
     return <RoutineRowMenuConnected routine={routine} close={close} onOpen={() => live.onOpen(routine)} onDuplicate={() => live.onDuplicate(routine)} onRename={() => live.onRenameStart(routine)}
       onViewRuns={() => live.onViewRuns(routine)} onOpenRoom={live.openRoomOf(routine)} moveTo={live.moveTargets(routine)} />;
   }, []);
-  const groups = useMemo(() => groupBy === "next" ? routineRowsByNextRun(rows, now) : null, [groupBy, rows, now]);
+  const { inFlightRuns } = props;
+  const groups = useMemo(() => groupBy === "next" ? routineRowsByNextRun(rows, inFlightRuns, now) : null, [groupBy, rows, inFlightRuns, now]);
   const table = (label: string, group: readonly RoutineTableRow[], data?: string): ReactNode => group.length > 0 && (
     <PageSection title={label} count={group.length} {...(data ? { "data-routines-group": data } : {})}>
       <div role="table" aria-label={`${t("routines.list")}: ${label}`}>

@@ -47,7 +47,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     onOpenRoom, state, dispatch, advanced, routinesOnly, newMenuRef, navMenuRef, section, scoped,
     botFilter, setBotFilter, routineFilter, setRoutineFilter, statusFilter, setStatusFilter, calls, setSelected,
     error, setError, visibleBots, scopedRoutines, scopedRuns, botChoices, running, unseenFailures,
-    filteredRoutines, filteredRuns, routineOwnerOf, clearLogs, rowMenu, setRowMenu, renamingId, setRenamingId, viewerId,
+    filteredRoutines, inFlightRuns, filteredRuns, routineOwnerOf, clearLogs, rowMenu, setRowMenu, renamingId, setRenamingId, viewerId,
     createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine, openRun, markRunSeen, openRoomOf, openCreate,
     scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, liveSelected,
   } = m;
@@ -176,7 +176,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
           <RoutineFolderMenuNotice control={folders} />
           <RoutinesProfileList routines={filteredRoutines} runs={botFilter === "all" ? scopedRuns : scopedRuns.filter((run) => run.botId === botFilter)} allRoutines={state.routines} trendRuns={state.routineTrendRuns}
             bots={state.bots} viewerPrincipalId={viewerId} loading={loading && filteredRoutines.length === 0} error={loadError}
-            query={query} period={period} groupBy={groupBy} calls={shownCalls}
+            inFlightRuns={inFlightRuns} query={query} period={period} groupBy={groupBy} calls={shownCalls}
             onOpen={openRoutine} onOpenRun={openRun} onOpenCall={openCall} onRowMenu={(routine, at, trigger) => setRowMenu({ routine, x: at.x, y: at.y, trigger })}
             onCreate={() => openCreate({ kind: "routine" })} onCreateInGroup={createInGroup} onDuplicate={duplicateRoutine} onViewRuns={viewRuns} openRoomOf={openRoomOf} moveTargets={moveTargets}
             renamingId={renamingId} onRenameStart={(routine) => setRenamingId(routine.id)} onRenameSave={renameRoutine} onRenameCancel={() => setRenamingId(null)}

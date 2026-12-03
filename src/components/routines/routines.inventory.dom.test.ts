@@ -316,6 +316,26 @@ describe("Routines in My profile: the List", () => {
     expect(all('[data-routines-group="later"] [data-routine-row]').map((row) => row.getAttribute("data-routine-id"))).toEqual(["r4"]);
   });
 
+  it("keeps queued and approval-waiting routines under Today after the schedule advances", async () => {
+    const tomorrow = new Date(NOW);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const currentRuns = [
+      run("queued", "r1", "queued", 0, { startedAt: undefined }),
+      run("approval", "r2", "waiting", 30, { attention: "Waiting for approval" }),
+      run("completed", "r3", "completed", 0, { finishedAt: NOW }),
+      run("failed", "r4", "failed", 0, { finishedAt: NOW }),
+      run("old-failure", "r5", "failed", 30),
+    ];
+    await mount("routines", {
+      routines: routines.map((entry) => ({ ...entry, enabled: true, nextRunAt: tomorrow.getTime() })),
+      routineRuns: currentRuns,
+    });
+
+    expect(find("[data-automations-running]")?.textContent).toContain("2 running");
+    expect(all('[data-routines-group="today"] [data-routine-row]').map((row) => row.dataset.routineId).sort()).toEqual(["r1", "r2", "r3", "r4"]);
+    expect(all('[data-routines-group="later"] [data-routine-row]').map((row) => row.dataset.routineId)).toEqual(["r5"]);
+  });
+
   it("a row says its schedule, bot and folder, its last runs, what it is doing and its next run", async () => {
     await mount();
     const row = find('[data-routine-id="r1"]')!;

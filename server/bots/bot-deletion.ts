@@ -20,20 +20,22 @@
 // gone does nothing.
 //
 // That file is read back and acted on with no one asking, and its ids name
-// folders that are removed whole. A file over PENDING_FILE_CAP is left as it
-// is and nothing is resumed from it. Every id in it must be in the store's
+// folders that are removed whole. An unreadable journal is preserved before
+// the next change. Large marks use bounded parts in bot-deletions.sqlite.
+// Every id in either format must be in the store's
 // canonical form (lower case, as newId() makes it) or its entry is dropped,
 // counted in one line and never acted on; a bot is refused whole before its
 // mark is written if one of its ids is not. Ids of the bots, rooms and
 // conversations there now are compared without regard to case, as macOS and
 // Windows compare folder names. Every path removed here is checked to be one
 // entry inside its own folder (server/store-id.ts), whoever asked.
-import { readFileSync, rmSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { lstatSync, readFileSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
-import { writeFileAtomic } from "../atomic.ts";
+import { renameWithRetry, writeFileAtomic } from "../atomic.ts";
 import { conversationSendReceipts, forgetConversationSendReceipts } from "../commands.ts";
 import { DATA_DIR } from "../config.ts";
 import { deleteBotMemoryFiles } from "../messages/message-db.ts";
@@ -43,16 +45,14 @@ import { forgetToolKeep } from "../tools/tool-keep.ts";
 import { forgetWorkspaceUsage } from "../workspace/workspace-usage.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { removeBotFolder } from "./bot-folder.ts";
+import { overflowBotDeletions, PENDING_FILE_CAP, setOverflowBotDeletion } from "./bot-deletion-overflow.ts";
+export { PENDING_FILE_CAP } from "./bot-deletion-overflow.ts";
 
 /** How long one slice of conversations may hold the event loop. */
 export const SLICE_BUDGET_MS = 40;
 const FIRST_SLICE = 1;
 const MAX_SLICE = 256;
 const SKILL_STATE_DIR = () => join(DATA_DIR, "skill-state");
-/** The largest bot-deletions.json read: a mark lists every conversation of
- * its bot, about 40 bytes each, so 4 MiB holds some 100,000. A larger file is
- * left as it is, said once, and nothing is resumed from it. */
-export const PENDING_FILE_CAP = 4 * 1024 * 1024;
 
 export interface PendingBotDeletion {
   botId: string;
@@ -63,9 +63,14 @@ export interface PendingBotDeletion {
  * receipts are `sendReceipts`' keys when given, else read in it. */
 export type EraseConversations = (threadIds: string[], sendReceipts?: ReadonlyMap<string, readonly string[]>) => void;
 
+/** False leaves the mark for the next sweep after a best-effort cleanup failed. */
+export type FinishBotDeletion = (botId: string) => Promise<boolean | void>;
+
 const journal = () => join(DATA_DIR, "bot-deletions.json");
 /** Bots erased right now in this process: a resume never starts a second erasure of one. */
 const erasing = new Set<string>();
+/** A normal removal already announced to this process while its resources await retry. */
+const announced = new Set<string>();
 /** What was said about the file already: a dropped entry is logged once. */
 const told = new Set<string>();
 
@@ -88,22 +93,17 @@ function pendingEntry(value: unknown): PendingBotDeletion | string {
 /** The marks on disk. An entry with any id not in the store's canonical form,
  * or a second one for the same bot, is dropped from the file: nothing is
  * erased for it, and one line counts what was dropped. */
-export function pendingBotDeletions(): PendingBotDeletion[] {
+function readPendingFile(): PendingBotDeletion[] | string {
   let raw: unknown;
   try {
-    if (statSync(journal()).size > PENDING_FILE_CAP) {
-      tellOnce("too big", `[bots] bot-deletions.json is over ${PENDING_FILE_CAP / 1024 / 1024} MiB: nothing is resumed from it, and it is left as it is`);
-      return [];
-    }
+    const file = lstatSync(journal());
+    if (!file.isFile()) return "is not a regular file";
+    if (file.size > PENDING_FILE_CAP) return `is over ${PENDING_FILE_CAP / 1024 / 1024} MiB`;
     raw = JSON.parse(readFileSync(journal(), "utf8"));
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code !== "ENOENT") tellOnce("unreadable", "[bots] bot-deletions.json could not be read: nothing is resumed from it");
-    return [];
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : "could not be read";
   }
-  if (!Array.isArray(raw)) {
-    tellOnce("unreadable", "[bots] bot-deletions.json could not be read: nothing is resumed from it");
-    return [];
-  }
+  if (!Array.isArray(raw)) return "does not contain a list";
   const kept: PendingBotDeletion[] = [];
   const bots = new Set<string>();
   const dropped = new Map<string, number>();
@@ -123,6 +123,27 @@ export function pendingBotDeletions(): PendingBotDeletion[] {
   return kept;
 }
 
+function jsonMarks(forWrite: boolean): PendingBotDeletion[] {
+  const entries = readPendingFile();
+  if (typeof entries !== "string") return entries;
+  if (forWrite) {
+    const copy = `bot-deletions.${randomUUID()}.unusable`;
+    renameWithRetry(journal(), join(DATA_DIR, copy));
+    console.warn(`[bots] bot-deletions.json ${entries}. Preserved as ${copy} before updating pending deletions.`);
+  } else {
+    tellOnce(entries, `[bots] bot-deletions.json ${entries}: nothing is resumed from it`);
+  }
+  return [];
+}
+
+export function pendingBotDeletions(): PendingBotDeletion[] {
+  const entries = jsonMarks(false);
+  const overflow = overflowBotDeletions();
+  if (!overflow.length) return entries;
+  const inline = new Set(entries.map((entry) => entry.botId));
+  return entries.concat(overflow.filter((entry) => !inline.has(entry.botId)));
+}
+
 function writePending(entries: readonly PendingBotDeletion[]): void {
   if (entries.length) writeFileAtomic(journal(), JSON.stringify(entries), { mode: 0o600 });
   else rmSync(journal(), { force: true });
@@ -134,16 +155,31 @@ function writePending(entries: readonly PendingBotDeletion[]): void {
  * before its mark and its removal: read back, its mark would be dropped, and
  * its erasure would stop once the bot had left the list. */
 export function notePendingBotDeletion(botId: string, threadIds: readonly string[]): void {
-  const odd = [botId, ...threadIds].find((id) => !isCanonicalStoreId(id));
+  const odd = isCanonicalStoreId(botId) ? threadIds.find((id) => !isCanonicalStoreId(id)) : botId;
   if (odd !== undefined) {
     throw new UnsafeIdPathError(`Bot ${JSON.stringify(botId)} was not deleted and nothing of it was removed: ${odd === botId ? "its id" : `its conversation id ${JSON.stringify(odd)}`} is not a store id (lower-case letters, digits, "_" and "-").`);
   }
-  writePending([...pendingBotDeletions().filter((entry) => entry.botId !== botId), { botId, threadIds: [...threadIds] }]);
+  const entries = jsonMarks(true);
+  const others = entries.filter((entry) => entry.botId !== botId);
+  const unique = [...new Set(threadIds)];
+  const empty = Buffer.byteLength(JSON.stringify([...others, { botId, threadIds: [] }]));
+  // All IDs are ASCII. Include their quotes and the commas between them
+  // without ever assembling more than the JSON reader accepts.
+  const bytes = empty + unique.reduce((sum, id) => sum + id.length + 3, 0) - (unique.length ? 1 : 0);
+  if (bytes <= PENDING_FILE_CAP) {
+    writePending([...others, { botId, threadIds: unique }]);
+    setOverflowBotDeletion(botId, null);
+  } else {
+    setOverflowBotDeletion(botId, unique);
+    if (others.length !== entries.length) writePending(others);
+  }
 }
 
 export function clearPendingBotDeletion(botId: string): void {
-  const entries = pendingBotDeletions();
+  const entries = jsonMarks(true);
   if (entries.some((entry) => entry.botId === botId)) writePending(entries.filter((entry) => entry.botId !== botId));
+  setOverflowBotDeletion(botId, null);
+  announced.delete(botId);
 }
 
 /** Erase `threadIds` a slice at a time (each slice one call of `erase`, one
@@ -217,7 +253,8 @@ export function eraseRemovedBotNow(botId: string, threadIds: readonly string[], 
  * send receipts are found in one read before the first slice, each slice
  * dropping its own; one more read after the last finds any a send still in
  * flight wrote meanwhile. */
-export async function eraseRemovedBot(botId: string, threadIds: readonly string[], eraseThreads: EraseConversations): Promise<void> {
+export async function eraseRemovedBot(botId: string, threadIds: readonly string[], eraseThreads: EraseConversations,
+  finish?: FinishBotDeletion, storeErased?: () => void): Promise<boolean> {
   const paths = checkedLeftovers(botId, threadIds);
   erasing.add(botId);
   try {
@@ -229,7 +266,13 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
     }
     await Promise.all(paths.map((path) => rm(path, { recursive: true, force: true }).catch(() => undefined)));
     forgetLeftovers(botId);
+    if (storeErased) {
+      storeErased();
+      announced.add(botId);
+    }
+    if (finish && await finish(botId) === false) return false;
     clearPendingBotDeletion(botId);
+    return true;
   } finally {
     erasing.delete(botId);
   }
@@ -243,7 +286,7 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
  * each bot finished, as a deletion that ran to its end tells. One entry that
  * fails is logged and the next ones still run. */
 export async function resumeBotDeletions(owners: () => Iterable<string>, live: () => Iterable<string>,
-  eraseThreads: EraseConversations, erased: (botId: string) => void): Promise<number> {
+  eraseThreads: EraseConversations, erased: (botId: string) => void, finish?: FinishBotDeletion): Promise<number> {
   const keys = (ids: Iterable<string>) => new Set(Array.from(ids, storeIdKey));
   let finished = 0;
   for (const entry of pendingBotDeletions()) {
@@ -252,8 +295,10 @@ export async function resumeBotDeletions(owners: () => Iterable<string>, live: (
       // the deletion never reached bots.json, or a bot or room shares its folders: nothing of the bot goes
       if (keys(owners()).has(storeIdKey(entry.botId))) { clearPendingBotDeletion(entry.botId); continue; }
       const held = keys(live());
-      await eraseRemovedBot(entry.botId, entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId))), eraseThreads);
-      erased(entry.botId);
+      const threads = entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId)));
+      const notify = !announced.has(entry.botId);
+      if (!await eraseRemovedBot(entry.botId, threads, eraseThreads, finish)) continue;
+      if (notify) erased(entry.botId);
       finished += 1;
     } catch (error) {
       console.warn(`[bots] could not finish the interrupted deletion of bot ${entry.botId}: ${error instanceof Error ? error.message : String(error)}`);

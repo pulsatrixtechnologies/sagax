@@ -243,29 +243,29 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
-| Name | Automations > routine | `sagax_settings` get, set `routine.name` | simple |
-| Instructions | Automations > routine | `sagax_settings` get, set `routine.prompt` | simple |
-| Schedule ({type: once/daily/cron/interval, ...}) | Automations > routine > Schedule | `sagax_settings` get, set `routine.schedule` | simple |
-| Model for routine runs (null follows the bot) | Automations > routine > Model | `sagax_settings` get, set `routine.model` | simple |
-| Reasoning effort for routine runs (null follows the bot) | Automations > routine > Effort | `sagax_settings` get, set `routine.effort` | simple |
-| On or off | Bot panel > Details > Routines; Automations | `sagax_settings` get, set `routine.enabled` | simple |
-| Where it runs | Automations > routine > Runs on | `sagax_settings` get, set `routine.engine` | simple |
-| Bot that runs it | Automations > routine > Bot | `sagax_settings` get, set `routine.bot` | simple |
-| Room of a room routine | Automations > routine > Target | `sagax_settings` get, set `routine.room` | simple |
-| Time limit | Automations > routine > Advanced | `sagax_settings` get, set `routine.timeoutMinutes` | simple |
-| When a run is still going | Automations > routine > Advanced | `sagax_settings` get, set `routine.overlap` | simple |
-| Only when present | Automations > routine > Advanced | `sagax_settings` get, set `routine.onlyWhenPresent` | simple |
-| Delete once finished | Automations > routine > Advanced | `sagax_settings` get, set `routine.deleteWhenFinished` | simple |
-| Pause after this many failures in a row (0 never, null the default 5) | Automations > routine > Advanced | `sagax_settings` get, set `routine.autoPauseAfter` | simple |
+| Name | Routines > routine | `sagax_settings` get, set `routine.name` | simple |
+| Instructions | Routines > routine | `sagax_settings` get, set `routine.prompt` | simple |
+| Schedule ({type: once/daily/cron/interval, ...}) | Routines > routine > Schedule | `sagax_settings` get, set `routine.schedule` | simple |
+| Model for routine runs (null follows the bot) | Routines > routine > Model | `sagax_settings` get, set `routine.model` | simple |
+| Reasoning effort for routine runs (null follows the bot) | Routines > routine > Effort | `sagax_settings` get, set `routine.effort` | simple |
+| On or off | Bot panel > Details > Routines; Routines | `sagax_settings` get, set `routine.enabled` | simple |
+| Where it runs | Routines > routine > Runs on | `sagax_settings` get, set `routine.engine` | simple |
+| Bot that runs it | Routines > routine > Bot | `sagax_settings` get, set `routine.bot` | simple |
+| Room of a room routine | Routines > routine > Target | `sagax_settings` get, set `routine.room` | simple |
+| Time limit | Routines > routine > Advanced | `sagax_settings` get, set `routine.timeoutMinutes` | simple |
+| When a run is still going | Routines > routine > Advanced | `sagax_settings` get, set `routine.overlap` | simple |
+| Only when present | Routines > routine > Advanced | `sagax_settings` get, set `routine.onlyWhenPresent` | simple |
+| Delete once finished | Routines > routine > Advanced | `sagax_settings` get, set `routine.deleteWhenFinished` | simple |
+| Pause after this many failures in a row (0 never, null the default 5) | Routines > routine > Advanced | `sagax_settings` get, set `routine.autoPauseAfter` | simple |
 | Folder in the bot's Routines list (null: no folder) | Bot panel > Details > Routines > row menu > Move to folder | `sagax_settings` get, set `routine.folder` | simple |
-| Needs its computer: the pre-run check waits for the bot's computer to be online (true), or not (false); skills and MCP requirements stay | Automations > routine > Requirements | `sagax_settings` get, set `routine.requiresComputer` | simple |
-| Runs as (a person) | Automations > routine > Runs as | `sagax_settings` get, set `routine.runAs` | autrui |
-| Run only when something changes ({kind: watch, source: {type: files, path} / {type: command, command} / {type: tool, tool, args}, condition?, wakeOn?, track?, firstRun?, whenAsleep?}; null: every due time) | Automations > routine > Only when something changes | `sagax_settings` get, set `routine.precheck` | simple |
-| New routine ({name, prompt, botId, schedule, ...}) | Automations > New routine | `sagax_settings` set `routine.create` | simple |
+| Needs its computer: the pre-run check waits for the bot's computer to be online (true), or not (false); skills and MCP requirements stay | Routines > routine > Requirements | `sagax_settings` get, set `routine.requiresComputer` | simple |
+| Runs as (a person) | Routines > routine > Runs as | `sagax_settings` get, set `routine.runAs` | autrui |
+| Run only when something changes ({kind: watch, source: {type: files, path} / {type: command, command} / {type: tool, tool, args}, condition?, wakeOn?, track?, firstRun?, whenAsleep?}; null: every due time) | Routines > routine > Only when something changes | `sagax_settings` get, set `routine.precheck` | simple |
+| New routine ({name, prompt, botId, schedule, ...}) | Routines > New routine | `sagax_settings` set `routine.create` | simple |
 | A webhook routine's address (get: its URL, never a key; set "rotate": a new key that waits for the person to copy it once, the old one stops) | Bot panel > Webhooks; Routines > Webhooks | `sagax_settings` get, set `routine.webhook` | secret |
-| Run now (true) | Automations > routine > Run now | `sagax_settings` set `routine.run` | simple |
-| A bot's routines, a page at a time (get; value {offset?, limit?, folder?}; nextOffset gives the next page; routine.prompt reads one whole) | Bot panel > Details > Routines; Automations | `sagax_settings` get, set `routine.list` | simple |
-| Several routines of a bot at once ({ids: [routine ids] or "all", enabled: true/false} or {ids, delete: true}) | Bot panel > Details > Routines; Automations | `sagax_settings` get, set `routine.bulk` | en lot |
+| Run now (true) | Routines > routine > Run now | `sagax_settings` set `routine.run` | simple |
+| A bot's routines, a page at a time (get; value {offset?, limit?, folder?}; nextOffset gives the next page; routine.prompt reads one whole) | Bot panel > Details > Routines; Routines | `sagax_settings` get, set `routine.list` | simple |
+| Several routines of a bot at once ({ids: [routine ids] or "all", enabled: true/false} or {ids, delete: true}) | Bot panel > Details > Routines; Routines | `sagax_settings` get, set `routine.bulk` | en lot |
 | Delete the routine (true) | Bot panel > Details > Routines > Delete | `sagax_settings` set `routine.delete` | suppression |
 
 ### Groupes et salles

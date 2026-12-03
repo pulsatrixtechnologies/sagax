@@ -7064,7 +7064,7 @@
   "settings.section.usage": "Usage",
   "settings.section.workspaces": "Installations",
   "settings.shareBotFiles.title": "My bots' files",
-  "settings.shareBotFiles.description": "Allowed: the other people who read a conversation can download the files your bots cite in it. Blocked: you open them, so does the person the conversation belongs to, and everyone else sees the path as plain text.",
+  "settings.shareBotFiles.description": "Allowed: the other people who read a conversation can download the files your bots cite in it. Blocked: you open them, so does the person the conversation belongs to, and everyone else sees the path as plain text. If a bot is deleted, anyone who can read the conversation can still open any available files it cited, even if sharing was off.",
   "settings.shareBotFiles.aria": "Let other people download the files my bots cite",
   "settings.shareBotFiles.error": "Could not save the setting for your bots' files.",
   "settings.serverMode.connectedTo": "Connected to {server}",

@@ -60,7 +60,7 @@ import { guardDecision, toolGuardMode } from "./tools/tool-guard.ts";
 import { auditSampleFromEnv, deniedResourcesFromEnv, mcpAuditRow, mcpIdentityEnv, permissionModeFromEnv, principalFromEnv, scopeOwnersFromEnv } from "./mcp/mcp-permissions.ts";
 import { misusePathRefusal, misuseRefusal, misuseToolFrameText, setMisuseOwnPaths } from "./safety/misuse-guardrails.ts";
 import { unwrapAgentsBridge } from "../shared/searched-tool-call.ts";
-import { safetyArm, safetyHttpRefusal, safetyPermissionEffect, safetyToolHold, setSafetyConfirm, setSafetyFullAccess } from "./safety/safety-review.ts";
+import { safetyArm, safetyHoldOpen, safetyHttpRefusal, safetyPermissionEffect, safetyToolHold, setSafetyConfirm, setSafetyFullAccess } from "./safety/safety-review.ts";
 import { flushOwnedFiles, flushOwnedFilesSync, writeFileAtomic } from "./atomic.ts";
 import { createSignalSettingsRoutes } from "./routes/signal-settings.ts";
 import { signalGateFileStorage } from "./proactive/signal-gate-store.ts";
@@ -1179,14 +1179,14 @@ import { GithubConnect,
   githubTokenKind } from "./github/github-connect.ts";
 import { GithubConnectCards } from "./github/github-connect-cards.ts";
 import { resolveGithubClientId } from "./github/builtin-client.ts";
-import { SANDBOX_PLUGINS_DIR } from "./sandbox/sandbox-plugins.ts";
+import { pluginCopyFailures, SANDBOX_PLUGINS_DIR, sandboxPluginPresence } from "./sandbox/sandbox-plugins.ts";
 import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from "./org/org-capabilities.ts";
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
 import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
-import { notePluginFolderChanged } from "./sandbox/sandbox-plugin-digests.ts";
+import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
 import { fetchSkillFromSource, githubSkillLink } from "./skills/skill-fetch.ts";
 import { githubSkillFetch } from "./github/github-access.ts";
 import { createOrgCapabilityRoutes, ORG_CAPABILITIES_CALL, OrgSettingOwnedElsewhere } from "./routes/org-capabilities.ts";
@@ -1640,7 +1640,7 @@ import { createPerspicaxTurnIntegration } from "./index-leaves/perspicaxTurnInte
 import { createDeliverLateQuestionAnswer } from "./index-leaves/deliverLateQuestionAnswer.ts";
 import { createRoutineWatchPlace } from "./index-leaves/routineWatchPlace.ts";
 import { createFinishGroupGoalRun } from "./index-leaves/finishGroupGoalRun.ts";
-import { createDelegateOnRuntime } from "./index-leaves/delegateOnRuntime.ts";
+import { createDelegateOnRuntime, idempotencyKeyOf } from "./index-leaves/delegateOnRuntime.ts";
 import { createReloadProviders } from "./index-leaves/reloadProviders.ts";
 import { createResolveAndSendTrust } from "./index-leaves/resolveAndSendTrust.ts";
 import { createAutoEnginesFor } from "./index-leaves/autoEnginesFor.ts";
@@ -2598,6 +2598,7 @@ bindLeafHost({
   get contentBotOwnerOf() { return contentBotOwnerOf; },
   get contentOwnerOf() { return contentOwnerOf; },
   get sandboxBotFolder() { return sandboxBotFolder; },
+  get now() { return Date.now; },
   get noteSandboxClusterWait() { return noteSandboxClusterWait; },
   get workplaceUsesSandbox() { return workplaceUsesSandbox; },
   get userSandboxTurnRunning() { return userSandboxTurnRunning; },
@@ -4294,7 +4295,6 @@ bindLeafHost({
   get createOrgVisibleSections() { return createOrgVisibleSections; },
   get createOriginApprovals() { return createOriginApprovals; },
   get createOriginGates() { return createOriginGates; },
-  get createOsascriptSender() { return createOsascriptSender; },
   get createOutstandingAssignmentsPrompt() { return createOutstandingAssignmentsPrompt; },
   get createOwnAttachmentRoots() { return createOwnAttachmentRoots; },
   get createOwnComputerChoiceRequest() { return createOwnComputerChoiceRequest; },
@@ -4436,7 +4436,6 @@ bindLeafHost({
   get createReadWorkerTurn() { return createReadWorkerTurn; },
   get createReadyLocalVmForTurn() { return createReadyLocalVmForTurn; },
   get createRecallTopicInternalRoutes() { return createRecallTopicInternalRoutes; },
-  get createRecentToolUses() { return createRecentToolUses; },
   get createRecentWorkFor() { return createRecentWorkFor; },
   get createRecordAchievements() { return createRecordAchievements; },
   get createRecordAdminConfigChange() { return createRecordAdminConfigChange; },
@@ -4614,7 +4613,6 @@ bindLeafHost({
   get createSendRoutineResolution() { return createSendRoutineResolution; },
   get createSendSkillResolution() { return createSendSkillResolution; },
   get createSendStateFor() { return createSendStateFor; },
-  get createSendStateLimit() { return createSendStateLimit; },
   get createSerializeRoomContext() { return createSerializeRoomContext; },
   get createServer() { return createServer; },
   get createServerEmailSignIn() { return createServerEmailSignIn; },
@@ -5629,6 +5627,7 @@ bindLeafHost({
   get runPermissionModeMigration() { return runPermissionModeMigration; },
   get runSkillsLibraryBootSweep() { return runSkillsLibraryBootSweep; },
   get safetyArm() { return safetyArm; },
+  get safetyHoldOpen() { return safetyHoldOpen; },
   get safetyHttpRefusal() { return safetyHttpRefusal; },
   get safetyPermissionEffect() { return safetyPermissionEffect; },
   get safetyToolHold() { return safetyToolHold; },
@@ -6441,6 +6440,8 @@ bindLeafHost({
   get syncGithubToSandbox() { return syncGithubToSandbox; },
   get githubSyncedGenerations() { return githubSyncedGenerations; },
   get syncGithubForTurn() { return syncGithubForTurn; },
+  get pluginCopyFailures() { return pluginCopyFailures; },
+  get sandboxPluginPresence() { return sandboxPluginPresence; },
   get pluginSyncedGenerations() { return pluginSyncedGenerations; },
   get pluginSyncInFlight() { return pluginSyncInFlight; },
   get pluginSyncSlots() { return pluginSyncSlots; },
@@ -6483,6 +6484,7 @@ bindLeafHost({
   get scopedPluginFolders() { return scopedPluginFolders; },
   get turnPluginFolders() { return turnPluginFolders; },
   get scopedPluginMcp() { return scopedPluginMcp; },
+  get pluginFolderDigests() { return pluginFolderDigests; },
   get pluginFolderCapability() { return pluginFolderCapability; },
   get scopedSkillInventory() { return scopedSkillInventory; },
   get scopedSkillsPrompt() { return scopedSkillsPrompt; },
@@ -39519,16 +39521,6 @@ function handoffOpener(capability: Pick<InternalCapability, "botId" | "threadId"
  * approval's return address; turnOrigin still owns the work's provenance. */
 function coordinationRequestId(threadId: string): string | undefined {
   return directRequestOwners.get(threadId)?.messageId ?? groupApprovalRequests.get(threadId)?.messageId;
-}
-
-/** An external runtime's idempotency key for one delegate_bot or ask_bot
- * call (body `idempotencyKey`, or the Idempotency-Key header): a retry after
- * a dropped connection sends the same key and gets the same request back.
- * Anything not shaped like a key is ignored, as if absent. */
-function idempotencyKeyOf(body: Record<string, unknown>, header: string | string[] | undefined): string | undefined {
-  const raw = typeof body.idempotencyKey === "string" ? body.idempotencyKey : Array.isArray(header) ? header[0] : header;
-  const key = typeof raw === "string" ? raw.trim() : "";
-  return /^[\w.:-]{8,128}$/.test(key) ? key : undefined;
 }
 
 /** A caller whose requests no turn of its own resumes, so the runtime gives

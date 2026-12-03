@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { PERSON_SETTINGS_PATH } from "./routes/person-settings.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "./testing/fake-oidc-provider.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -201,6 +202,20 @@ posixOnly("#5152: the operator keeps their rooms on an organization server", () 
     await stop();
     await idp?.close();
     if (home) removeTempDir(home);
+  });
+
+  it("saves the loopback operator's personal file-sharing setting apart from a member's", async () => {
+    const saved = await api("PATCH", PERSON_SETTINGS_PATH, undefined, { features: { shareBotFiles: false } });
+    expect(saved.status, saved.text).toBe(200);
+    expect(saved.body.features.shareBotFiles).toBe(false);
+
+    const operator = await api("GET", PERSON_SETTINGS_PATH);
+    expect(operator.status, operator.text).toBe(200);
+    expect(operator.body.features.shareBotFiles).toBe(false);
+
+    const otherPerson = await api("GET", PERSON_SETTINGS_PATH, member);
+    expect(otherPerson.status, otherPerson.text).toBe(200);
+    expect(otherPerson.body.features.shareBotFiles).toBeUndefined();
   });
 
   it("OR-1: a room from before the organization, and their bots' pair channel, stay the operator's", async () => {

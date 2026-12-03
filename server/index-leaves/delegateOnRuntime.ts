@@ -5,6 +5,16 @@ import { receiptName, peerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { canReachPeer } from "../peers/peer-roster.ts";
 export type Host = Record<string, any>;
 
+/** An external runtime's idempotency key for one delegate_bot or ask_bot
+ * call (body `idempotencyKey`, or the Idempotency-Key header): a retry after
+ * a dropped connection sends the same key and gets the same request back.
+ * Anything not shaped like a key is ignored, as if absent. */
+export function idempotencyKeyOf(body: Record<string, unknown>, header: string | string[] | undefined): string | undefined {
+  const raw = typeof body.idempotencyKey === "string" ? body.idempotencyKey : Array.isArray(header) ? header[0] : header;
+  const key = typeof raw === "string" ? raw.trim() : "";
+  return /^[\w.:-]{8,128}$/.test(key) ? key : undefined;
+}
+
 export function createDelegateOnRuntime(getHost: () => Host): any {
 async function delegateOnRuntime(from: BotRecord, target: BotRecord, message: string, capability: InternalCapability,
   delegated: (taskId: string) => void, external = false, mode: "work" | "consult" = "work", key?: string): Promise<[number, Record<string, unknown>]> {

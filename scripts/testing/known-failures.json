@@ -41,7 +41,6 @@
       "file": "server/boot-host-order.test.ts",
       "test": "binds every name a leaf reads through host in that table",
       "platforms": [
-        "macos-latest",
         "ubuntu-latest",
         "windows-latest"
       ],
@@ -53,7 +52,6 @@
       "file": "server/boot-host-order.test.ts",
       "test": "binds only names declared at the top level of server/index.ts",
       "platforms": [
-        "macos-latest",
         "ubuntu-latest",
         "windows-latest"
       ],

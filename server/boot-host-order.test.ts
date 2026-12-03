@@ -8,12 +8,13 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSync, type ESTree } from "vite";
 import { expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const IDENT = "[A-Za-z_$][\\w$]*";
 const source = readFileSync(join(ROOT, "server/index.ts"), "utf8");
-const lines = source.split("\n");
+const lines = source.split(/\r?\n/);
 
 /** Comments and string bodies blanked, so `host.x` in prose is not a read. */
 function codeOnly(text: string): string {
@@ -29,15 +30,35 @@ function tableBounds(): { start: number; end: number } {
   return { start, end };
 }
 
-function tableNames(): Set<string> {
+function tableAccessors() {
   const { start, end } = tableBounds();
-  const names = new Set<string>();
-  for (const line of lines.slice(start + 1, end)) {
-    const match = new RegExp(`^  get (${IDENT})\\(\\) \\{ return \\1; \\},`).exec(line);
-    expect(match, `unexpected bindLeafHost line: ${line}`).not.toBeNull();
-    names.add(match![1]!);
+  const { program, errors } = parseSync("leaf-host.ts", lines.slice(start, end + 1).join("\n"));
+  expect(errors).toEqual([]);
+  const statement = program.body[0];
+  if (statement?.type !== "ExpressionStatement" || statement.expression.type !== "CallExpression") {
+    throw new Error("bindLeafHost must be called with the binding table");
   }
-  return names;
+  const table = statement.expression.arguments[0];
+  if (table?.type !== "ObjectExpression") throw new Error("bindLeafHost must take an object literal");
+  const getters = new Map<string, string | null>();
+  const setters = new Set<string>();
+  for (const property of table.properties) {
+    if (property.type !== "Property" || property.computed || property.key.type !== "Identifier" ||
+        (property.kind !== "get" && property.kind !== "set") || property.value.type !== "FunctionExpression") {
+      throw new Error("bindLeafHost entries must be named accessors");
+    }
+    const name = property.key.name;
+    if (property.kind === "set") {
+      setters.add(name);
+    } else {
+      const statements = property.value.body?.body ?? [];
+      const [returned] = statements;
+      // A computed getter need not have a matching top-level declaration.
+      const binding = statements.length === 1 && returned?.type === "ReturnStatement" ? returned.argument : null;
+      getters.set(name, binding?.type === "Identifier" ? binding.name : null);
+    }
+  }
+  return { getters, setters };
 }
 
 /** Leaf-owned state seeded with literal values (Object.assign of `key: value`). */
@@ -82,7 +103,7 @@ it("binds the leaf host before the first top-level await of the boot", () => {
 });
 
 it("binds every name a leaf reads through host in that table", () => {
-  const bound = new Set([...tableNames(), ...literalStateNames().keys()]);
+  const bound = new Set([...tableAccessors().getters.keys(), ...literalStateNames().keys()]);
   const unbound = [...leafReads()].filter(([name]) => !bound.has(name)).map(([name, file]) => `${name} (${file})`);
   expect(unbound).toEqual([]);
 });
@@ -104,30 +125,46 @@ it("attaches nothing else to the leaf host further down", () => {
 
 it("binds only names declared at the top level of server/index.ts", () => {
   const declared = new Set<string>();
-  const code = codeOnly(source);
-  for (const match of code.matchAll(/^import\s+(?!type\b)([\s\S]*?)\s+from\s/gm)) {
-    const clause = match[1]!;
-    const named = /\{([\s\S]*)\}/.exec(clause)?.[1] ?? "";
-    for (const part of named.split(",")) {
-      const spec = part.trim().replace(/^type\s+/, "");
-      if (!spec || part.trim().startsWith("type ")) continue;
-      const local = spec.split(/\s+as\s+/).pop()!.trim();
-      declared.add(local);
-    }
-    const head = clause.replace(/\{[\s\S]*\}/, "").replace(/,/g, " ").trim();
-    for (const word of head.split(/\s+/)) {
-      if (word === "*" || word === "as" || !word) continue;
-      declared.add(word);
+  const { program, errors } = parseSync("server/index.ts", source);
+  expect(errors).toEqual([]);
+
+  function addBinding(binding: ESTree.BindingPattern | ESTree.BindingRestElement): void {
+    switch (binding.type) {
+      case "Identifier":
+        declared.add(binding.name);
+        break;
+      case "AssignmentPattern":
+        addBinding(binding.left);
+        break;
+      case "RestElement":
+        addBinding(binding.argument);
+        break;
+      case "ArrayPattern":
+        for (const element of binding.elements) if (element) addBinding(element);
+        break;
+      case "ObjectPattern":
+        for (const property of binding.properties) addBinding(property.type === "RestElement" ? property : property.value);
+        break;
     }
   }
-  for (const match of code.matchAll(new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+(${IDENT})`, "gm"))) declared.add(match[1]!);
-  for (const match of code.matchAll(/^(?:export\s+)?(?:const|let|var)\s+\{([^}]*)\}\s*=/gm)) {
-    for (const part of match[1]!.split(",")) {
-      const local = part.split(":").pop()!.split("=")[0]!.trim();
-      if (local) declared.add(local);
+
+  for (const statement of program.body) {
+    if (statement.type === "ImportDeclaration" && statement.importKind !== "type") {
+      for (const specifier of statement.specifiers) {
+        if (specifier.type !== "ImportSpecifier" || specifier.importKind !== "type") declared.add(specifier.local.name);
+      }
+    }
+    const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+    if (declaration?.type === "VariableDeclaration") {
+      for (const variable of declaration.declarations) addBinding(variable.id);
+    }
+    if (declaration?.type === "FunctionDeclaration" || declaration?.type === "ClassDeclaration") {
+      if (declaration.id) declared.add(declaration.id.name);
     }
   }
-  const undeclared = [...tableNames()].filter((name) => !declared.has(name));
+  const undeclared = [...tableAccessors().getters]
+    .filter(([, binding]) => binding !== null && !declared.has(binding))
+    .map(([name, binding]) => `${name} -> ${binding}`);
   expect(undeclared).toEqual([]);
 });
 
@@ -136,8 +173,7 @@ it("gives a setter to every top-level let a leaf writes back through host", () =
   // the bag (bindLeafHost), so index.ts keeps reading the stale let: the
   // health route listed no engines after probeEngines wrote its map back.
   const lets = new Set([...codeOnly(source).matchAll(new RegExp(`^let\\s+(${IDENT})`, "gm"))].map((match) => match[1]!));
-  const { start, end } = tableBounds();
-  const table = lines.slice(start + 1, end);
+  const { getters, setters } = tableAccessors();
   const writes = new Map<string, string>();
   for (const dir of ["server/index-leaves", "server/runtime-events"]) {
     for (const file of readdirSync(join(ROOT, dir)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))) {
@@ -146,8 +182,7 @@ it("gives a setter to every top-level let a leaf writes back through host", () =
     }
   }
   const missing = [...writes].filter(([name]) => lets.has(name)
-    && table.some((line) => line.startsWith(`  get ${name}() `))
-    && !table.some((line) => line.includes(` set ${name}(value) `)))
+    && getters.has(name) && !setters.has(name))
     .map(([name, file]) => `${name} (${file})`);
   expect(missing).toEqual([]);
 });

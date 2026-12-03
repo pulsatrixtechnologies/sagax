@@ -55,6 +55,8 @@ export interface PairingAdminRouteDeps {
   publicUrl(): string | null;
   serverName(): string;
   orgAdminCaller(auth: RequestAuth): boolean;
+  /** False when this server has no phone key, so a paired phone cannot enter secrets here. */
+  phoneSecretsReady?: () => boolean;
 }
 
 /** Companion app pairing shape (iOS/Android). Public like /api/auth/pair. */
@@ -148,6 +150,7 @@ export function createPairingAdminRoutes(deps: PairingAdminRouteDeps): RouteHand
         url: base ? `${base}/pair#code=${code}` : null,
         inviteUrl: invite,
         serverName,
+        phoneSecrets: deps.phoneSecretsReady?.() ?? true,
         hint: base
           ? null
           : "this server has no public address to put in a link: set SAGAX_PUBLIC_URL, or open /pair on the address you use and type the code",

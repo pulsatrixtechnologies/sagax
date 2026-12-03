@@ -1144,12 +1144,14 @@ final class Session: ObservableObject {
             try commitPairing(stored, token: paired.token)
             return
         }
+        let replacesToken = existingRecord(for: invited).flatMap { try? Keychain.token(for: $0.id) }
         let outcome = try await CompanionClient.pairFirstReachable(
             connection: invited,
             credential: credential,
             deviceName: deviceName,
             deviceModel: trimmedModel.isEmpty ? nil : trimmedModel,
-            pairRequestId: pairRequestId
+            pairRequestId: pairRequestId,
+            replacesToken: replacesToken
         )
         let paired = outcome.response
         // prefer the name the computer calls itself over the Bonjour label

@@ -18,6 +18,8 @@ export interface PairingOffer {
   expiresAt: number;
   url: string | null;
   hint: string | null;
+  /** False when this server has no phone key, so a paired phone cannot enter secrets here. Absent on older servers. */
+  phoneSecrets?: boolean;
 }
 
 export interface PairedDevice {
@@ -42,7 +44,12 @@ export function pairingBlockedReason(state: SessionState | null): "chat-only" | 
   return state?.kind === "session" && !state.scopes.includes("admin") ? "chat-only" : null;
 }
 
-/** The devices the card lists: on an OMB Cloud home only the owner's own,
+/** The line a pairing code shows when the phone will not be able to enter secrets on this server. */
+export function phoneSecretNote(offer: Pick<PairingOffer, "phoneSecrets">): string | null {
+  return offer.phoneSecrets === false ? t("remote.serverPairing.noPhoneSecrets") : null;
+}
+
+/** The devices the card lists: on a Sagax Cloud home only the owner's own,
  * each with full access (the server lists no other). */
 export function shownDevices(devices: PairedDevice[], cloudHome: boolean): PairedDevice[] {
   return cloudHome ? devices.filter((device) => device.scopes.includes("admin")) : devices;
@@ -80,14 +87,14 @@ const quiet = "ui-button";
  * card itself (in a browser, on another server).
  *
  * Settings → Remote access: mint a one-time pairing code with a QR for
- * the phone app (or for a non-phone client — MCP, `openmausbot pair`, a
- * second desktop app), and see or sign out the devices that hold a
- * session. Shown for every client of a server: a hosted server reached
- * from a browser, the desktop app's own local server (#950), and the
- * desktop app connected to a hosted workspace, whose requests reach that
- * server with the paired session — the only place its phones can be
- * paired from (MOCA-84). `canPairDevices` decides who may act. On an OMB
- * Cloud home (`cloudHome`), which is personal, every device paired is one of
+ * the phone app (or for a non-phone client: an MCP client, a command-line
+ * client, a second desktop app), and see or sign out the devices that hold
+ * a session. Shown for every client of a server: a hosted server reached
+ * from a browser, the desktop app's own local server, and the desktop app
+ * connected to a hosted workspace, whose requests reach that server with
+ * the paired session: the only place its phones can be paired from.
+ * `canPairDevices` decides who may act. On a Sagax Cloud home
+ * (`cloudHome`), which is personal, every device paired is one of
  * the owner's own, with full access: no chat-only choice, only the owner's
  * devices listed, and one line saying why. `focusRequest` counts up when
  * "Connect your phone" opened Settings here: the card scrolls into view with
@@ -164,6 +171,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   }
   const expired = offer ? offer.expiresAt <= now : false;
   const listed = shownDevices(devices, cloudHome);
+  const secretNote = offer ? phoneSecretNote(offer) : null;
 
   async function create() {
     setBusy(true);
@@ -238,6 +246,9 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
                 ) : (
                   <p className="mt-3 text-[12.5px] text-ink-secondary">{offer.hint ?? t("remote.serverPairing.noLink")}</p>
                 )}
+                {secretNote ? (
+                  <p data-pair-no-phone-secrets="" className="mt-3 text-[12.5px] text-ink-secondary">{secretNote}</p>
+                ) : null}
               </div>
             </div>
           )}

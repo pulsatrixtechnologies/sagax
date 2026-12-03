@@ -49,11 +49,18 @@ class Session(
     },
     private val pairFn: suspend (Connection, String, String, String) -> PairingOutcome =
         { connection, credential, deviceName, pairRequestId ->
+            val replacesToken = registry.matchingConnection(connection)?.let { existing ->
+                when (val stored = tokenStore.read(existing.id)) {
+                    is TokenStore.Read.Found -> stored.token
+                    else -> null
+                }
+            }
             CompanionClient.pairFirstReachable(
                 connection = connection,
                 credential = credential,
                 deviceName = deviceName,
                 pairRequestId = pairRequestId,
+                replacesToken = replacesToken,
                 client = httpClient,
             )
         },

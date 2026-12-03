@@ -21,7 +21,8 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 
 import type { DeviceRegistry } from "./devices.ts";
 import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
-import { lanAddresses, lanInterfaces, tailnetName, tailscaleAddress } from "./listener.ts";
+import { directRoutes, routedAddresses, tailnetInterfaceAddresses, type DirectRoutes } from "./direct-routes.ts";
+import { lanInterfaces, tailnetName, tailscaleAddress } from "./listener.ts";
 import { defaultHostName } from "./mdns.ts";
 import { publicNetworks } from "./windows-network.ts";
 
@@ -55,8 +56,11 @@ export interface ControlOptions {
    * call that phone holds. */
   revoked?: (deviceId: string) => void;
   /** Re-read Tailscale after the sidecar has started. People commonly install,
-   * sign in, or enable Tailscale while Sagax is already running. */
+   * sign in, or enable Tailscale while Sagax is already running. Only the CLI,
+   * never the macOS app executable. */
   refreshTailscale?: () => Promise<void>;
+  /** `PUT /routes` from the desktop app: which direct ways in are on, and the tailnet name it learned. */
+  setDirectRoutes?: (body: unknown) => boolean;
   /** The adapters Windows has on a Public network (windows-network.ts). Tests
    * pass their own; the sidecar uses the real check. */
   publicNetworks?: () => ReadonlySet<string>;
@@ -139,6 +143,32 @@ const isHostedEndpointPayload = (value: unknown): value is HostedEndpointPayload
   return url === null || typeof url === "string";
 };
 
+const readJsonBody = (
+  req: import("node:http").IncomingMessage,
+  limit = 4096,
+): Promise<unknown> =>
+  new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("error", reject);
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch {
+        reject(new Error("invalid JSON body"));
+      }
+    });
+  });
+
 const readHostedEndpoint = (
   req: import("node:http").IncomingMessage,
 ): Promise<HostedEndpointPayload> =>
@@ -184,8 +214,9 @@ const currentHostedUrl = (options: Pick<ControlOptions, "hostedUrl">): string | 
  * refuses plain HTTP to 100.64/10, so it would be a candidate that can never
  * succeed. */
 export function hostCandidates(
-  addresses: string[] = lanAddresses(),
+  addresses: string[] = routedAddresses(),
   magicDnsName: string | null = tailnetName(),
+  bonjourHost: string | null = directRoutes().wifi ? defaultHostName() : null,
 ): string[] {
   const tailscale = tailscaleAddress(addresses);
   const out: string[] = [];
@@ -193,15 +224,30 @@ export function hostCandidates(
   for (const address of addresses) {
     if (address !== tailscale) out.push(address);
   }
-  out.push(defaultHostName());
+  if (bonjourHost) out.push(bonjourHost);
   return out;
+}
+
+/** The interfaces a phone may actually be served from: the routed list, in interface order.
+ *
+ * The device port binds every interface, so a raw interface table lists addresses the
+ * connection gate then refuses (direct-routes.ts `acceptsConnection`). Showing one is worse
+ * than showing nothing: the person pairs against an address that answers "connection refused"
+ * forever, on a computer that is reachable over the way in they left on. */
+export function offeredInterfaces(
+  interfaces: Array<{ name: string; address: string }> = lanInterfaces(),
+  routes: DirectRoutes = directRoutes(),
+  tailnet: Set<string> = tailnetInterfaceAddresses(),
+): Array<{ name: string; address: string }> {
+  const offered = new Set(routedAddresses(interfaces.map((entry) => entry.address), routes, tailnet));
+  return interfaces.filter((entry) => offered.has(entry.address));
 }
 
 /** Everything the page shows, in one object: where to connect, whether a
  * pairing window is open, and which phones are paired. Recomputed per request
  * rather than cached — addresses change when you join another network. */
 export function companionState(options: Omit<ControlOptions, "controlToken">) {
-  const interfaces = lanInterfaces();
+  const interfaces = offeredInterfaces();
   const addresses = interfaces.map((entry) => entry.address);
   const tailscale = tailscaleAddress(addresses);
   // The address the Wi-Fi QR leads with (companionPairingRoute takes the first
@@ -317,6 +363,20 @@ export function createControlServer(options: ControlOptions): Server {
       void options.refreshTailscale().then(
         () => json(res, 200, companionState(options)),
         () => json(res, 500, { error: "could not refresh Tailscale" }),
+      );
+      return;
+    }
+    const setRoutes = options.setDirectRoutes;
+    if (method === "PUT" && path === "/routes" && setRoutes) {
+      void readJsonBody(req).then(
+        (body) => {
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return json(res, 400, { error: "invalid routes" });
+          }
+          setRoutes(body);
+          return json(res, 200, companionState(options));
+        },
+        () => json(res, 400, { error: "invalid JSON body" }),
       );
       return;
     }

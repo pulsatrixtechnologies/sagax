@@ -19,6 +19,10 @@ export interface PhoneDevice {
 export interface CompanionState {
   enabled: boolean;
   keepAwake: boolean;
+  /** The person's own switches for the two direct ways in, as left at rest. The desktop app
+   * reports them whether or not the sidecar is up, so the panel shows the choice and not a
+   * guess about what a running sidecar happens to be serving. */
+  routes?: { wifi: boolean; tailscale: boolean };
   port: number;
   devices: PhoneDevice[];
   connectedDeviceIds?: string[];
@@ -44,6 +48,10 @@ export type CompanionBridge = {
   start: () => Promise<CompanionState>;
   stop: () => Promise<CompanionState>;
   keepAwake: (enabled: boolean) => Promise<CompanionState>;
+  /** The person's own switch for one direct way in: `wifi` is this network, `tailscale` the
+   * private network. Turning the private network on goes through `refreshTailscale`, which is
+   * what learns the MagicDNS name this computer needs to be dialled by that way in. */
+  setRoute: (route: "wifi" | "tailscale", on: boolean) => Promise<CompanionState>;
   refreshTailscale: () => Promise<CompanionState>;
   pairing: (open: boolean, expectedToken?: string) => Promise<CompanionState>;
   cloudDesktop: (deviceId: string, allowed: boolean) => Promise<CompanionState>;

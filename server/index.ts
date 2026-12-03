@@ -10192,7 +10192,7 @@ const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator(
     return true;
   }
 });
-const phoneSecrets = new PhoneSecretBridge(postDesktopPrivateMessage);
+const phoneSecrets = new PhoneSecretBridge(postDesktopPrivateMessage, undefined, undefined, DESKTOP_MANAGED);
 // A personal computer's owner as their organization knows them, handed over
 // by the signed-in desktop app (server/people/owner-identity.ts). An organization
 // server has its own people and takes none.
@@ -37790,6 +37790,7 @@ ROUTES.push(createPairingAdminRoutes({
   publicUrl,
   serverName: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, desktopManaged: DESKTOP_MANAGED }).label,
   orgAdminCaller,
+  phoneSecretsReady: () => phoneSecrets.ready,
 }));
 ROUTES.push(createCustomDomainSettingsRoutes({
   status: customDomainStatus,

@@ -786,6 +786,7 @@ public struct CompanionClient: Sendable {
         deviceName: String,
         deviceModel: String? = nil,
         pairRequestId: String? = nil,
+        replacesToken: String? = nil,
         session: URLSession = .shared
     ) async throws -> PairResponse {
         let client = CompanionClient(connection: connection, token: nil, session: session)
@@ -799,6 +800,9 @@ public struct CompanionClient: Sendable {
         let model = deviceModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !model.isEmpty { body["deviceModel"] = String(model.prefix(80)) }
         if let pairRequestId { body["pairRequestId"] = pairRequestId }
+        // The token this phone already holds for this computer: the companion
+        // replaces that device instead of adding a second one.
+        if let replacesToken, !replacesToken.isEmpty { body["replacesToken"] = replacesToken }
         var pairRequest = try client.makeRequest(
             "POST",
             "/api/pair",
@@ -871,6 +875,7 @@ public struct CompanionClient: Sendable {
         deviceName: String,
         deviceModel: String? = nil,
         pairRequestId: String = UUID().uuidString,
+        replacesToken: String? = nil,
         session: URLSession = .shared
     ) async throws -> PairingOutcome {
         let automaticEndpoints = connection.automaticEndpoints
@@ -889,6 +894,7 @@ public struct CompanionClient: Sendable {
                     deviceName: deviceName,
                     deviceModel: deviceModel,
                     pairRequestId: pairRequestId,
+                    replacesToken: replacesToken,
                     session: session
                 )
                 return PairingOutcome(response: response, connection: winner.connection)

@@ -21,6 +21,16 @@ import {
   companionOriginHealth,
   createCompanionOriginEndpoint,
 } from "./companion-origin-gateway.mjs";
+import {
+  anyRouteOn,
+  companionRoutesEnv,
+  defaultCompanionSettings,
+  directRoutesOn,
+  hasTailnetAddress,
+  loadCompanionSettings,
+  readPairedDevices,
+  setRoute,
+} from "./companion-settings.mjs";
 
 export { waitCompanionExit };
 
@@ -69,35 +79,30 @@ const entryPoint = (resourcesPath) =>
 
 const settingsFile = () => path.join(app.getPath("userData"), "companion-settings.json");
 
-function companionSettings() {
+function companionSettingsRaw() {
   try {
-    const parsed = JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
-    return { enabled: parsed?.enabled === true, keepAwake: parsed?.keepAwake === true };
+    return JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
   } catch {
-    return { enabled: false, keepAwake: false };
+    return null;
   }
 }
 
-/** Whether the user left the companion on. Anything unreadable is "off" —
- * the flag opens a network listener, so it fails closed. */
-export function companionEnabledAtRest() {
-  return companionSettings().enabled;
-}
+/** What the old single switch cannot say on its own: the phones actually paired with this
+ * computer, and whether it has a private-network address. A paired list that could not be read
+ * stays null, which means "unknown" rather than "nobody". */
+const settingsUpgradeFacts = () => ({
+  devices: readPairedDevices(),
+  tailnetAddress: hasTailnetAddress(),
+});
 
-export function companionKeepAwakeAtRest() {
-  return companionSettings().keepAwake;
-}
-
-/** Remember the toggle's position. Written via temp-and-rename so a crash
- * mid-write cannot leave a truncated file; a failed write costs auto-start
- * on the next launch, never the toggle itself. */
-function rememberCompanionSettings(patch) {
+/** Write the settings file through temp-and-rename, so a crash mid-write cannot leave a
+ * truncated file. A failed write costs auto-start on the next launch, never the toggle. */
+function writeCompanionSettings(settings) {
   const file = settingsFile();
   const temporary = `${file}.${process.pid}.tmp`;
   try {
-    const next = { ...companionSettings(), ...patch };
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(temporary, JSON.stringify(next, null, 2));
+    fs.writeFileSync(temporary, JSON.stringify(settings, null, 2));
     fs.renameSync(temporary, file);
   } catch {
     try {
@@ -108,13 +113,86 @@ function rememberCompanionSettings(patch) {
   }
 }
 
+/** The settings as the person left them. A file written before the per-route switches is
+ * decided here once against those facts and written back in the new shape, which is what keeps
+ * a later plain save (keep awake, one switch) from saving the new shape with every route off. */
+function companionSettings() {
+  return loadCompanionSettings({
+    raw: companionSettingsRaw(),
+    facts: settingsUpgradeFacts,
+    write: writeCompanionSettings,
+  });
+}
+
+/** Whether the user left a phone-link way in on. Anything unreadable is "off", because the
+ * flag opens a network listener and so fails closed. */
+export function companionEnabledAtRest() {
+  return anyRouteOn(companionSettings());
+}
+
+export function companionKeepAwakeAtRest() {
+  return companionSettings().keepAwake;
+}
+
+/** The direct ways in the person left on, for anything that decides without a sidecar. */
+export function companionDirectRoutesAtRest() {
+  return directRoutesOn(companionSettings());
+}
+
+/** Remember the toggle's position, over the settings as they now read (a legacy file is
+ * therefore upgraded by the first save as well). */
+function rememberCompanionSettings(patch) {
+  writeCompanionSettings({ ...companionSettings(), ...patch });
+}
 
 export function rememberCompanionEnabled(enabled) {
-  rememberCompanionSettings({ enabled });
+  // Legacy single switch: turning it on enables Same Wi-Fi; turning it off clears every route.
+  let settings = companionSettings();
+  if (enabled) {
+    if (!anyRouteOn(settings)) settings = setRoute(settings, "wifi", true);
+  } else {
+    settings = defaultCompanionSettings();
+    settings.keepAwake = companionKeepAwakeAtRest();
+  }
+  rememberCompanionSettings(settings);
 }
 
 export function rememberCompanionKeepAwake(keepAwake) {
-  rememberCompanionSettings({ keepAwake });
+  rememberCompanionSettings({ ...companionSettings(), keepAwake });
+}
+
+/** Turn one direct way in on or off and persist it. */
+export function rememberCompanionRoute(route, on, extras = {}) {
+  rememberCompanionSettings(setRoute(companionSettings(), route, on, extras));
+}
+
+// The two ways in this computer serves by itself. The settings file also records the hosted
+// ways (relay, https), which the phone link does not switch here.
+const DIRECT_ROUTES = ["wifi", "tailscale"];
+
+/** The direct ways in the person has on, in the shape the sidecar's control pipe takes. */
+const companionRoutesPayload = () => {
+  const routes = companionSettings().routes;
+  return {
+    wifi: routes.wifi.on === true,
+    tailscale: routes.tailscale.on === true,
+    tailnetName: routes.tailscale.name ?? null,
+  };
+};
+
+/** The person's own choice of a direct way in: written down, then handed to a running sidecar
+ * at once, so the choice holds without a restart and without touching the other way in. */
+export async function companionSetRoute(route, on, extras = {}) {
+  if (!DIRECT_ROUTES.includes(route)) return companionState();
+  rememberCompanionRoute(route, on === true, extras);
+  if (proc) {
+    try {
+      await control("PUT", "/routes", companionRoutesPayload(), { timeoutMs: 6_000 });
+    } catch {
+      // Coming up or going away: its next start gets the same choice through the environment.
+    }
+  }
+  return companionState();
 }
 
 /** Ask the sidecar's own control server, which is the same API the standalone
@@ -240,9 +318,14 @@ async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = nu
   controlToken = randomBytes(32).toString("base64url");
   let child;
   try {
+    // The settings already carry the person's own choice of ways in, upgraded once from the
+    // old single switch with this computer's facts. Forcing one route on here is what used to
+    // strand a phone that only ever reached this computer over the private network.
+    const routeEnv = companionRoutesEnv(companionSettings());
     child = utilityProcess.fork(resolved.entry, [], {
       env: {
         ...childEnvironment,
+        ...routeEnv,
         SAGAX_PORT: String(harnessPort),
         SAGAX_COMPANION_PORT: String(COMPANION_PORT),
         SAGAX_CONTROL_PORT: String(CONTROL_PORT),
@@ -372,10 +455,14 @@ export function setCompanionHostedUrl(endpoint) {
  * than an absence — the panel should never have to guess. */
 export async function companionState() {
   const keepAwake = companionKeepAwakeAtRest();
+  // The person's switches, whether or not the sidecar is up: the panel shows the choice they
+  // left, not a guess about what a running sidecar happens to be serving.
+  const routes = companionRoutesPayload();
   if (!proc) {
     const state = {
       enabled: false,
       keepAwake,
+      routes,
       port: COMPANION_PORT,
       devices: [],
       connectedDeviceIds: [],
@@ -386,12 +473,13 @@ export async function companionState() {
   }
   try {
     const state = await control("GET", "/state");
-    return { enabled: true, keepAwake, ...state };
+    return { enabled: true, keepAwake, ...state, routes };
   } catch {
     // running but unreachable: report it rather than claiming health
     return {
       enabled: true,
       keepAwake,
+      routes,
       port: COMPANION_PORT,
       devices: [],
       connectedDeviceIds: [],
@@ -401,28 +489,32 @@ export async function companionState() {
   }
 }
 
-/** Re-read Tailscale without restarting the sidecar or dropping connected
- * phones. Tailscale may be installed, signed in, or enabled after Sagax
- * starts, so startup-only detection makes an otherwise healthy route look
- * permanently unavailable. */
+/** Ask Tailscale's CLI (never the macOS app) and tell the sidecar the name.
+ * Only called when the person turns Tailscale on or presses Check again. */
 export async function companionRefreshTailscale() {
-  if (!proc) return companionState();
+  const { checkTailscale } = await import("./tailscale-check.mjs");
+  let checked;
   try {
-    // The CLI hunt is itself bounded to five seconds. Give the loopback call
-    // enough room to receive that bounded answer instead of aborting first.
-    const state = await control("POST", "/tailscale/refresh", undefined, { timeoutMs: 6_000 });
-    return {
-      enabled: true,
-      keepAwake: companionKeepAwakeAtRest(),
-      ...state,
-    };
+    checked = await checkTailscale();
   } catch {
     const state = await companionState();
-    return {
-      ...state,
-      error: state.error ?? "Tailscale could not be checked.",
-    };
+    return { ...state, error: state.error ?? "Tailscale could not be checked." };
   }
+  const name = checked.state === "ready" ? checked.name : null;
+  rememberCompanionRoute("tailscale", true, { name });
+  if (proc) {
+    try {
+      await control("PUT", "/routes", companionRoutesPayload(), { timeoutMs: 6_000 });
+    } catch {
+      /* sidecar may still be coming up; env on next start carries the name */
+    }
+  }
+  const state = await companionState();
+  return {
+    ...state,
+    keepAwake: companionKeepAwakeAtRest(),
+    tailscaleProblem: checked.state === "ready" ? undefined : checked.state,
+  };
 }
 
 /** Open or close a pairing window on the running sidecar. A conditional close

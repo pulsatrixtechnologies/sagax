@@ -14,7 +14,9 @@
 // attached only after authenticating the phone and authorizing its route.
 import { COMPANION_TRANSPORT_HEADER, companionTransport } from "./transport.ts";
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
-import type { Duplex } from "node:stream";
+import type { Duplex, Readable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { createGzip, type Gzip } from "node:zlib";
 
 import { bearerToken } from "./devices.ts";
 import {
@@ -22,6 +24,7 @@ import {
   MAX_COMPANION_ENDPOINTS,
   type CompanionEndpoint,
 } from "./endpoints.ts";
+import { createJsonScrubber } from "./json-scrub.ts";
 import {
   denyReason,
   isBrowserControlAccess,
@@ -30,7 +33,7 @@ import {
   isSandboxViewerAccess,
 } from "./routes.ts";
 import { attachRelayErrorHandlers } from "./relay-sockets.ts";
-import { sendTunnelJson } from "./tunnel-gzip.ts";
+import { acceptsGzip, gzipCandidate, sendTunnelJson, varyOnEncoding } from "./tunnel-gzip.ts";
 import { CompanionViewerRelay, requestTarget } from "./viewer-relay.ts";
 import { createSseScrubber, isJson, scrub } from "./wire.ts";
 
@@ -81,6 +84,8 @@ export interface ProxyOptions {
   /** How long the harness may take to produce response *headers*. Optional,
    * and only ever set by tests — the default is the one that ships. */
   headersTimeoutMs?: number;
+  /** Tests only: a lower whole-body ceiling, so a reply past it need not be tens of MiB. */
+  wholeJsonBodyBytes?: number;
 }
 
 export interface CompanionEndpointSnapshot {
@@ -107,10 +112,10 @@ export function proxyHeadersTimeoutMs(url: string, override?: number): number {
     ?? (PHONE_SECRET_PROVIDE_PATH.test(url) ? PHONE_SECRET_HEADERS_TIMEOUT_MS : HEADERS_TIMEOUT_MS);
 }
 
-/** A JSON response has to be buffered whole before it can be scrubbed, so the
- * buffer is the size of the response and nothing upstream promises that is
- * small. Far above any real payload — it exists to have a ceiling at all. */
-const MAX_JSON_BODY_BYTES = 32 * 1024 * 1024;
+/** A JSON reply up to this size is scrubbed whole; past it, it is scrubbed as it streams, so a long history reaches a
+ * paired device as it reaches the desktop. Whole, the companion briefly holds several times the body (bytes, text,
+ * parsed objects, the re-serialised copy). */
+const WHOLE_JSON_BODY_BYTES = 32 * 1024 * 1024;
 
 /** Read a JSON body, bounded. An unbounded read on an unauthenticated route
  * is a way to be memory-exhausted by anyone who can reach the port. */
@@ -188,6 +193,90 @@ const sendJson = (res: ServerResponse, status: number, body: unknown): void => {
   res.writeHead(status, { ...headers, "content-length": Buffer.byteLength(text) });
   res.end(text);
 };
+
+/** Writes to a device and holds `source` back until that write has reached the socket. Paced by the write's own
+ * callback, not the response's 'drain': on Node 24 on Linux a chunked response that wrote a large piece can finish
+ * flushing with `writableNeedDrain` still set and never emit 'drain', which left the reply stalled for good. */
+function toDevice(res: ServerResponse, data: string | Buffer, source: Readable): void {
+  let held = false;
+  held = !res.write(data, () => {
+    if (held) source.resume();
+  });
+  if (held) source.pause();
+}
+
+/** A JSON reply past the whole-body ceiling, scrubbed as it streams. Bytes that were never JSON go on verbatim, as a
+ * small body's do; a body that stops being JSON after its start is out can only be cut off. */
+function streamScrubbedJson(harness: IncomingMessage, res: ServerResponse, held: Buffer[]): void {
+  const status = harness.statusCode ?? 200;
+  const scrubber = createJsonScrubber();
+  const decoder = new StringDecoder("utf8");
+  const head = Buffer.concat(held);
+  let first: string;
+  try {
+    first = scrubber.write(decoder.write(head));
+  } catch {
+    res.writeHead(status, privateHeaders(harness.headers));
+    toDevice(res, head, harness);
+    harness.on("data", (chunk: Buffer) => toDevice(res, chunk, harness));
+    harness.on("end", () => res.end());
+    return;
+  }
+  const headers = { ...harness.headers };
+  delete headers["content-length"];
+  delete headers["content-encoding"];
+  delete headers["transfer-encoding"];
+  const reply = privateHeaders(headers);
+  let zip: Gzip | null = null;
+  if (gzipCandidate(res, status, reply, first)) {
+    const vary = varyOnEncoding(reply.vary ?? res.getHeader("vary"));
+    if (acceptsGzip(res.req.headers["accept-encoding"])) {
+      res.writeHead(status, { ...reply, vary, "content-encoding": "gzip" });
+      zip = createGzip();
+      const gzipped = zip;
+      gzipped.on("data", (chunk: Buffer) => toDevice(res, chunk, gzipped));
+      gzipped.on("end", () => res.end());
+      gzipped.on("error", () => res.destroy());
+      gzipped.on("drain", () => harness.resume());
+    } else {
+      res.writeHead(status, { ...reply, vary });
+    }
+  } else {
+    res.writeHead(status, reply);
+  }
+  const send = (text: string): void => {
+    if (!zip) toDevice(res, text, harness);
+    else if (!zip.write(text)) harness.pause();
+  };
+  const finish = (text: string): void => {
+    if (zip) zip.end(text);
+    else res.end(text);
+  };
+  const cut = (): void => {
+    harness.destroy();
+    zip?.destroy();
+    res.destroy();
+  };
+  send(first);
+  harness.on("data", (chunk: Buffer) => {
+    let text: string;
+    try {
+      text = scrubber.write(decoder.write(chunk));
+    } catch {
+      return cut();
+    }
+    if (text) send(text);
+  });
+  harness.on("end", () => {
+    let rest: string;
+    try {
+      rest = scrubber.write(decoder.end()) + scrubber.end();
+    } catch {
+      return cut();
+    }
+    finish(rest);
+  });
+}
 
 /** Reduce live endpoint metadata to the same tiny public shape returned at
  * pairing time. The hook is internal, but this still validates and caps it at
@@ -682,28 +771,29 @@ export function createProxyHandler(options: ProxyOptions) {
 
         const chunks: Buffer[] = [];
         let size = 0;
-        harness.on("data", (chunk: Buffer) => {
+        const hold = (chunk: Buffer) => {
           size += chunk.length;
-          if (size > MAX_JSON_BODY_BYTES) {
+          chunks.push(chunk);
+          if (size <= (options.wholeJsonBodyBytes ?? WHOLE_JSON_BODY_BYTES)) return;
+          harness.off("data", hold);
+          harness.off("end", finish);
+          // These two are rewritten or withheld whole, so neither can start before its end.
+          if (browserRequest || viewers.rewritesJoin(path)) {
             harness.destroy();
-            if (res.headersSent) res.destroy();
-            else sendJson(res, 502, { error: "the response from Sagax was too large" });
+            sendJson(res, 502, { error: "the response from Sagax was too large" });
             return;
           }
-          chunks.push(chunk);
-        });
+          streamScrubbedJson(harness, res, chunks);
+        };
+        harness.on("data", hold);
         harness.on("error", () => res.destroy());
-        harness.on("end", () => {
+        const finish = (): void => {
           const refusal = browserRefusal();
           if (refusal) return sendJson(res, refusal.status, { error: refusal.error });
           const body = Buffer.concat(chunks).toString("utf8");
 
-          // Two failures live here and they are not the same failure.
-          //
-          // A body that does not parse was never JSON — the content-type
-          // lied, or the harness sent an empty 204. There is nothing to
-          // redact in bytes that do not read as an object, so forwarding
-          // them verbatim is correct.
+          // A body that does not parse was never JSON (or an empty 204):
+          // forward it verbatim.
           let parsed: unknown;
           try {
             parsed = JSON.parse(body);
@@ -712,14 +802,9 @@ export function createProxyHandler(options: ProxyOptions) {
             return;
           }
 
-          // A body that parses but will not scrub is the opposite case. We
-          // know it is structured, and `scrub` is the only thing keeping the
-          // harness's internal fields — the resume cursors — off the wire to
-          // a device. Falling back to the raw body there, which is what one
-          // try around parse-and-scrub used to do, sends exactly what the
-          // scrubber exists to withhold. Not hypothetical: `scrub` recurses,
-          // so a body nested a few thousand deep throws RangeError where
-          // JSON.parse handles it fine.
+          // A body that parses but will not scrub must not fall back to raw:
+          // scrub keeps the resume cursors off the wire, and it recurses, so
+          // deep nesting throws RangeError where JSON.parse does not.
           let text: string;
           try {
             parsed = viewers.rewriteJoinResponse(
@@ -734,13 +819,12 @@ export function createProxyHandler(options: ProxyOptions) {
             return;
           }
           forward(text, harness.headers, harness.statusCode ?? 200);
-        });
+        };
+        harness.on("end", finish);
 
-        /** Re-frame and send. The body was re-serialised, so nothing the
-         * harness said about its framing survives. `transfer-encoding`
-         * matters most: leaving it alongside the content-length set here is
-         * a protocol violation, and Node's own parser rejects the response
-         * outright rather than tolerating it. */
+        /** The body was re-serialised, so the harness's framing headers are
+         * dropped: Node's parser rejects transfer-encoding alongside
+         * content-length. */
         function forward(text: string, upstreamHeaders: IncomingMessage["headers"], status: number): void {
           const headers = { ...upstreamHeaders };
           delete headers["content-length"];

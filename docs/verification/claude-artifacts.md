@@ -81,7 +81,7 @@ internal publish-from-file route notes the new owned URL.
 | Artifact tools allowed in Full access; reads allowed in Auto | host tools / permission policy (#2018 lot 3) |
 | `parseArtifactPublish` prefers `tool_use_result` | `shared/claude-chat-blocks.ts` |
 | Claude CLI pin | `engines.lock.json` (2.1.318 at the cut) |
-| Desktop / iOS cards for `claude.ai/artifact` links | `ClaudeArtifactCard`, Electron `openClaudeAi`, iOS companion |
+| Desktop / iOS cards for `claude.ai/artifact` links | `ClaudeArtifactCard` opens links in the default browser on desktop and a new tab on the web. The iOS companion uses `ClaudeArtifactCardView`. |
 | Comment reply / resolve cards + per-person wake routine | `/api/claude-artifacts/comments`, `comments-routine.ts` |
 | `claude_artifact` agents tool for non-Claude engines | `agents-artifact-tools.ts`, `/api/internal/claude-artifact`, `runner.ts` |
 

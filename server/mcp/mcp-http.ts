@@ -10,6 +10,7 @@ import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
 import type { RemoteMcpSpec } from "../contracts.ts";
+import { TAILNET_ROUTE_KEY_HEADER } from "../people/personal-mcp-path.ts";
 import { guardedFetch } from "../public-fetch.ts";
 import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -340,6 +341,9 @@ export class RemoteMcpClient {
   private async post(url: string, frame: unknown, signal: AbortSignal): Promise<Response> {
     const headers = this.headers();
     headers.set("content-type", "application/json");
+    // The route key of a server on a person's tailnet is for that route only: a
+    // post to any other origin (an endpoint a stream named) goes without it.
+    if (headers.has(TAILNET_ROUTE_KEY_HEADER) && new URL(url).origin !== new URL(this.target.url).origin) headers.delete(TAILNET_ROUTE_KEY_HEADER);
     let response: Response;
     try {
       response = await this.fetchImpl(url, { method: "POST", headers, body: JSON.stringify(frame), signal });

@@ -764,17 +764,20 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `personalMcpAddressAnswer` and the mount both read): an ordinary name whose
   DNS answers with a tailnet address is dialled by the host, so it is refused as
   `private_address`, node or no node, whenever that DNS changes. A `*.ts.net`
-  name saved by a person with no connected node is what it was before this rule,
-  a public name (a Tailscale Funnel) the host dials when its DNS is public, over
-  https only; any other answer reads `tailnet_off`. That store answers only while its
+  name saved by a person with no connected node, or on a launch with no path
+  into their network, is what it was before this rule, a public name (a
+  Tailscale Funnel) the host dials when its DNS is public, over https only; any
+  other answer reads `tailnet_off`, or `route_not_ready` when their node is up.
+  That store answers only while its
   last look is recent (`TAILNET_SIGHTING_MS`, a day), and what renews it is a
   live sighting, their own Tailscale page or a call that came back through
   their node (`notePersonalTailnetSighting`), never the calendar: a node that
   died stops reading as connected on its own, and its tool calls answer
   honestly until then. Saving and mounting are two answers of that one rule: a
-  mount also needs a path into that network (`dialable`, `tailnetRouteReady`),
-  because the engine connects from this host and this host has no node on their
-  tailnet. The path is `server/people/personal-mcp-route.ts`: a listener bound
+  mount also needs a path into that network (`dialable`, `tailnetRouteReady`,
+  wired from this install's server environments at the first question,
+  `server/index-leaves/personalTailnetRoute.ts`), because the engine connects
+  from this host and this host has no node on their tailnet. The path is `server/people/personal-mcp-route.ts`: a listener bound
   to 127.0.0.1 with an unguessable path per mount, which opens the call inside
   that person's own server environment (`server/sandbox/sandbox-tailnet-dial.ts`,
   again sandboxd's signed stdio stream) and speaks it there through the proxy
@@ -783,12 +786,21 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   path, so their address never travels in an url an engine holds, and one
   mount's path answers for that person and that server alone. A path alone opens
   nothing: every call presents its person's route key (`ROUTE_KEY_HEADER`), a
-  secret issued per person and per turn generation, handed to the engine in the
-  mounted server's headers and dropped before the call goes on; a call without
-  it, or with another person's, answers 404 and dials nothing. A spawn contract
-  masks its value like any per-turn token (`withoutTurnTokens`), so a new key
-  never relaunches a warm engine, and the key that engine holds keeps answering
-  while it is used (each person holds at most 32, their oldest dropped first). Each person holds
+  secret issued per person and per conversation (bot and thread), handed to the
+  engine in the mounted server's headers and dropped before the call goes on; a
+  call without it, or with another person's, answers 404 and dials nothing. A
+  key lives as long as the engine that holds it may still use it, not for one
+  turn: every turn of a conversation is handed the same key, so an engine kept
+  warm across any number of turns still reaches its server, and the key leaves
+  only after a day with no turn and no call (`MOUNT_IDLE_MS`) or at the person's
+  own bound (`MAX_KEYS_PER_PERSON`: a key no call ever presented leaves first,
+  then the one used longest ago, never another person's). A key that left is
+  replaced at that conversation's next turn, and because the key is part of the
+  engine's launch contract like any header of theirs (no mask in
+  `withoutTurnTokens`), the new value launches the engine again: no engine is
+  left holding a key that opens nothing. The key is for this route only: this
+  server's own MCP client drops it from a post to any other origin
+  (`server/mcp/mcp-http.ts`). Each person holds
   at most `MAX_MOUNTS_PER_PERSON` paths, a new one past that dropping that
   person's own oldest, never a path another person holds. What follows the
   token in a request is their server's path, byte for byte (a trailing slash
@@ -798,8 +810,9 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   loopback origin, so a bare path there loses the token and answers 404, while
   their own address would leave the route) and a `Location`. The token written in
   front is the one that stands for the address being advertised: an answer naming
-  this mount's own address keeps this mount, and one naming another machine of
-  their network, or this same name on another port, gets a path of its own for
+  this mount's own address (its origin: scheme, name and port) keeps this mount,
+  and one naming another machine of their network, or this same name on another
+  port or scheme, gets a path of its own for
   that address (an `advertised` mount, which never takes the place of the path an
   engine holds for a server name), because one token stands for one address and
   the call that follows would otherwise be dialled on the wrong machine of their
@@ -812,17 +825,32 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   host, so it passes the private address check first (`personalMcpHostRefusal`):
   a public one is left exactly as it arrived, and any other refuses the answer (a
   `Location`: 502 with the reason; an `endpoint` event: the stream fails and the
-  event is never passed on). So the posts that follow a Streamable HTTP
+  event is never passed on). What an answer names is read as a client reads it,
+  against the path that was asked, and a `Location` is checked whether or not
+  the caller sent a `Host`. The stream is read by
+  `server/people/sse-endpoint-rewriter.ts`, which fails closed: a byte order
+  mark first, a carriage return alone as a line end, an endpoint on several
+  lines or a field line too long to read never pass an address unread, the
+  answer to a request that asked for a stream is read as one whatever type it
+  claims, and a compressed stream is refused (the request asks for none). A
+  redirect inside their own address (the usual 307 from `/mcp` to `/mcp/`) comes
+  back as this mount's loopback path, and this server's own client follows it:
+  `guardedFetch` asks a redirect that stays on the origin of its first request
+  the way that request was asked, and checks and pins every other. So the posts
+  that follow a Streamable HTTP
   server or an SSE one keep a token and reach the path their server named, at the
   address their server named. The sign-in of one of their servers
   (metadata, authorization server, token endpoint) is fetched from this host as
-  well, so it takes the same path (`tailnetAwareFetch`, given to their own OAuth
-  manager, `server/index-leaves/personOAuth.ts`). And their network is sighted
+  well, and an address written as a tailnet's is never this host's own request
+  there (`server/people/personal-mcp-fetch.ts`, the fetch of each person's OAuth
+  manager, `server/index-leaves/personOAuth.ts`): it passes the address check as
+  a person's own address, then takes the same path a tool call takes
+  (`throughTailnetRoute`), and with no node of theirs or no path it fails before
+  anything is dialed. And their network is sighted
   when their answer comes back under 500, not when the local pipe opens: their
   proxy takes a connection even while their node or their MCP server is gone,
   and answers 502 itself, and such a failure must not renew "connected" for
-  another day. The sign-in's fetch decides which address is theirs with the
-  same `personalMcpRoute` the mount reads. Without the path
+  another day. Without the path
   the address is saved and stays out of the turns, never mounted onto an
   address nobody can reach. The check answers with its reason, and the row
   words that reason: `private_address` (an address private to this server),

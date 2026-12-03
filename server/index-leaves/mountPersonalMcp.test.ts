@@ -232,7 +232,7 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
     const mounted = await mount(people, "a", refusal);
     expect(mounted.custom.lab).toMatchObject({ type: "http" });
     expect(mounted.custom.lab.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/);
-    // with its person's route key for this turn, in the headers, never in the url
+    // with its person's route key for this conversation, in the headers, never in the url
     expect(mounted.custom.lab.headers[ROUTE_KEY_HEADER]).toMatch(/^[0-9a-f]{32}$/);
     // their own address stays in their store: an engine never holds it
     expect(JSON.stringify(mounted.custom)).not.toContain("workstation");
@@ -240,6 +240,26 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
     expect(other.custom.lab).toBeUndefined();
     expect(other.leftOut).toEqual([{ name: "lab", reason: "tailnet_off" }]);
     expect(asked).toEqual([[TAILNET_URL, "a"], [TAILNET_URL, "b"]]);
+  });
+
+  // An engine kept warm between turns is launched once, and holds what that
+  // launch handed it. So every turn of one conversation is handed the same
+  // server, key included: its launch contract never changes, and the key the
+  // engine holds is the key the route still honours. Another conversation, on
+  // another engine, holds a key of its own.
+  it("hands every turn of a conversation the same mount, so a warm engine keeps a key that works", async () => {
+    attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
+    const allowed: Check = async () => ({ route: "tailnet", refused: false, reason: null });
+    const turn = async (threadId: string, generation: string) => {
+      const integrations: { custom?: Record<string, any> } = {};
+      await createMountPersonalMcp(() => host(people, allowed))(integrations, { botId: "b1", threadId, generation, customMcp: true, principal: "a" });
+      return integrations.custom?.lab;
+    };
+    const first = await turn("t1", "g1");
+    for (let later = 2; later <= 40; later++) expect(await turn("t1", `g${later}`), `turn ${later}`).toEqual(first);
+    const elsewhere = await turn("t2", "g1");
+    expect(elsewhere.url).toBe(first.url);
+    expect(elsewhere.headers[ROUTE_KEY_HEADER]).not.toBe(first.headers[ROUTE_KEY_HEADER]);
   });
 
   it("mounts no tailnet server at all when this launch has no path into their network", async () => {

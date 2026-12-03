@@ -2,6 +2,14 @@
 // then connects to the address that check resolved. The first request is
 // unchanged: a probe of 127.0.0.1 in a test still runs. Only a Location is
 // re-checked. 301/302/303 become GET. 307/308 keep the method and body.
+//
+// A redirect that stays on the origin of the first request names no new
+// destination (the usual 307 from `/mcp` to `/mcp/`): it is asked the way that
+// first request was, with no address check, because whoever made the first
+// request already chose that origin. This is what lets a server reached through
+// a local route (a person's tailnet server, mounted as a loopback path) redirect
+// inside its own address. The first hop that leaves that origin is checked and
+// pinned, and so is every hop after it, back to that origin included.
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpRequest } from "node:http";
@@ -20,22 +28,31 @@ export async function guardedFetch(input: Parameters<typeof fetch>[0], init: Req
   const location = first.headers.get("location");
   await first.body?.cancel().catch(() => undefined);
   if (!location) throw new Error("Too many redirects.");
-  return followRedirect(new URL(location, requestUrl(input)), init, first.status, 1);
+  const from = new URL(requestUrl(input));
+  return followRedirect(new URL(location, from), init, first.status, 1, { origin: from.origin, inner });
 }
 
-async function followRedirect(next: URL, init: RequestInit, status: number, hops: number): Promise<Response> {
+/** `first`: the origin of the first request and the fetch that made it, while
+ * every hop so far stayed on that origin; null once one left it. */
+async function followRedirect(next: URL, init: RequestInit, status: number, hops: number, first: { origin: string; inner: typeof fetch } | null): Promise<Response> {
   if (hops > MAX_HOPS) throw new Error("Too many redirects.");
   if (next.protocol !== "http:" && next.protocol !== "https:") throw new Error("That address is not valid.");
-  const refusal = await personalMcpHostRefusal(next.href);
-  if (refusal) throw new Error(refusal);
-  const pinned = await pinPublicAddress(next.hostname);
   const becomeGet = status === 301 || status === 302 || status === 303;
   const nextInit: RequestInit = becomeGet ? { ...init, method: "GET", body: undefined } : init;
-  const response = await pinnedRequest(next, nextInit, pinned);
+  const stays = first !== null && next.origin === first.origin ? first : null;
+  let response: Response;
+  if (stays) {
+    response = await stays.inner(next, { ...nextInit, redirect: "manual" });
+  } else {
+    const refusal = await personalMcpHostRefusal(next.href);
+    if (refusal) throw new Error(refusal);
+    response = await pinnedRequest(next, nextInit, await pinPublicAddress(next.hostname));
+  }
   if (!REDIRECT.has(response.status)) return response;
   const location = response.headers.get("location");
+  await response.body?.cancel().catch(() => undefined);
   if (!location) throw new Error("Too many redirects.");
-  return followRedirect(new URL(location, next), nextInit, response.status, hops + 1);
+  return followRedirect(new URL(location, next), nextInit, response.status, hops + 1, stays);
 }
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {

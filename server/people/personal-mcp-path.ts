@@ -81,9 +81,11 @@ export function personalMcpRoute(url: string, person: { tailnet: boolean; dialab
 }
 
 /** The header a call of the tailnet route presents: the route key of the path's
- * person, issued per turn generation (server/people/personal-mcp-route.ts). It
- * rides in a mounted server's headers, so a warm engine's spawn contract masks
- * its value like any other per-turn token (server/drivers/spawn-contract.ts). */
+ * person, issued per conversation (server/people/personal-mcp-route.ts). It
+ * rides in a mounted server's headers and is part of an engine's launch
+ * contract like any header of theirs, so an engine never outlives its key. It
+ * is for that route only: a client drops it from a call to any other origin
+ * (server/mcp/mcp-http.ts). */
 export const TAILNET_ROUTE_KEY_HEADER = "x-sagax-route-key";
 
 /** The key of one person's own address check. The same address answers per

@@ -41,6 +41,35 @@ describe("legacy SSE reconnect", () => {
   });
 });
 
+// The route key of a server on a person's tailnet is for that route only
+// (server/people/personal-mcp-route.ts). A stream may name an endpoint on
+// another origin: the post goes there without the key.
+describe("the tailnet route key", () => {
+  it("stays on the origin it was mounted for", async () => {
+    const posts: Array<{ url: string; key: string | null; token: string | null }> = [];
+    const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const headers = new Headers(init?.headers);
+      if ((init?.method ?? "GET") === "GET") {
+        const named = url.includes("/elsewhere") ? "https://docs.example.com/messages" : "/messages";
+        return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(`event: endpoint\ndata: ${named}\n\n`)); } }), { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      posts.push({ url, key: headers.get("x-sagax-route-key"), token: headers.get("authorization") });
+      return new Response(null, { status: 202 });
+    }) as typeof fetch;
+    const headers = { Authorization: "Bearer theirs", "x-sagax-route-key": "k".repeat(32) };
+    for (const path of ["/0123456789abcdef0123456789abcdef", "/elsewhere"]) {
+      const one = new RemoteMcpClient({ type: "sse", url: `http://127.0.0.1:4100${path}`, headers }, { fetch: fetchImpl });
+      await one.notify("notifications/initialized", undefined, AbortSignal.timeout(2_000));
+      await one.close();
+    }
+    expect(posts).toEqual([
+      { url: "http://127.0.0.1:4100/messages", key: "k".repeat(32), token: "Bearer theirs" },
+      { url: "https://docs.example.com/messages", key: null, token: "Bearer theirs" },
+    ]);
+  });
+});
+
 describe("a server's own requests to the client", () => {
   it("finds a JSON batch response after a server request with the same ID, including a null result", async () => {
     const replies: unknown[] = [];

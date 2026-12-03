@@ -78,12 +78,14 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     // A server on their tailnet is dialed from inside their own environment
     // (server/people/personal-mcp-route.ts): the turn gets that loopback path
-    // and its person's route key for this turn, and their saved address stays
+    // and its person's route key for this conversation, and their saved address stays
     // the address they see everywhere else. The route is the check's own
     // answer: the host never dials an address their node must dial.
     let url = server.url;
     if (answer.route === "tailnet") {
-      const routed = await mountTailnetUrl({ principalId, server: name, url: server.url, generation: input.generation });
+      // the key is the conversation's, the same at every turn of it: an engine
+      // kept warm keeps a key that works, however many turns it lives
+      const routed = await mountTailnetUrl({ principalId, server: name, url: server.url, conversation: `${input.botId}\u0000${input.threadId}` });
       if (!routed) {
         leftOut.push({ name, reason: "route_not_ready" });
         continue;

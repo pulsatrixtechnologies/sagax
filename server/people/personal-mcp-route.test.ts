@@ -7,7 +7,9 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { attachTailnetRoute, closeTailnetRoute, MAX_ADVERTISED_PER_SERVER, MAX_MOUNTS_PER_PERSON, mountTailnetUrl, ROUTE_KEY_HEADER, tailnetAwareFetch, tailnetMountCount, tailnetRouteReady } from "./personal-mcp-route.ts";
+import { RemoteMcpClient } from "../mcp/mcp-http.ts";
+import { personalMcpFetch } from "./personal-mcp-fetch.ts";
+import { attachTailnetRoute, closeTailnetRoute, MAX_ADVERTISED_PER_SERVER, MAX_KEYS_PER_PERSON, MAX_MOUNTS_PER_PERSON, mountTailnetUrl, ROUTE_KEY_HEADER, tailnetMountCount, tailnetRouteReady, throughTailnetRoute } from "./personal-mcp-route.ts";
 
 const ADA = "http://workstation.example.ts.net:9001/mcp";
 const NIMBUS = "https://laptop.example.ts.net:8443/mcp";
@@ -39,7 +41,10 @@ interface FakeProxy {
  * names, or the address it names for its nth call), a 502 of the proxy itself,
  * or nothing at all, like a proxy that takes the connection while the server
  * behind it is gone. */
-type Answer = "plain" | "streaming" | "sse" | "redirect" | "dead" | "bad-gateway";
+type Answer = "plain" | "streaming" | "sse" | "redirect" | "dead" | "bad-gateway" | RawAnswer;
+/** An answer written as its own bytes, for the request it is given (the nth of
+ * this proxy): whatever a server of theirs may send. */
+type RawAnswer = (request: { line: string; headers: string; body: string }, call: number) => string | Buffer;
 
 /** A socket that answers like the userspace proxy inside a person's sandbox: it
  * takes an absolute-form request, or a `CONNECT` and then the request that
@@ -84,6 +89,12 @@ function fakeProxy(answer: Answer = "plain", location: string | ((call: number) 
         asked = /^https?:\/\//.test(request.line.split(" ")[1] ?? "") ? (request.line.split(" ")[1] as string) : "";
       }
       proxy.calls.push({ asked, connect, line: request.line, headers: request.headers, body: request.body });
+      if (typeof answer === "function") {
+        proxy.lastWriteAt = Date.now();
+        socket.write(answer(request, proxy.calls.length));
+        socket.end();
+        return;
+      }
       // an SSE server names, inside the stream, the path its posts come to
       if (answer === "sse" && /accept:[^\n]*text\/event-stream/i.test(request.headers)) {
         const event = `event: endpoint\r\ndata: ${sseData}\r\n\r\n`;
@@ -159,14 +170,14 @@ function connectTo(proxy: FakeProxy, dialed: string[] = []) {
   };
 }
 
-/** The route key each person's engine holds for the current turn: what a mount
+/** The route key each person's engine holds for its conversation: what a mount
  * hands over in the server's headers, and what every call must present. */
 const routeKeys = new Map<string, Record<string, string>>();
 
 /** The url a turn mounts for one server of theirs, remembering the headers its
  * engine is handed with it. */
-async function mountUrl(input: { principalId: string; server: string; url: string }, generation = "g1"): Promise<string | null> {
-  const mounted = await mountTailnetUrl({ ...input, generation });
+async function mountUrl(input: { principalId: string; server: string; url: string }, conversation = "c1"): Promise<string | null> {
+  const mounted = await mountTailnetUrl({ ...input, conversation });
   if (!mounted) return null;
   routeKeys.set(input.principalId, mounted.headers);
   return mounted.url;
@@ -539,7 +550,7 @@ describe("the tailnet route", () => {
     const proxy = await fakeProxy();
     const dialed: string[] = [];
     attachTailnetRoute({ dial: connectTo(proxy, dialed) });
-    const forAda = tailnetAwareFetch("pr_ada", () => true);
+    const forAda = personalMcpFetch({ tailnet: () => true, dialable: tailnetRouteReady, throughTheirNode: throughTailnetRoute("pr_ada") });
     const answer = await forAda("http://workstation.example.ts.net:9001/.well-known/oauth-authorization-server");
     expect(answer.status).toBe(200);
     expect(await answer.text()).toBe("hello from the tailnet");
@@ -551,6 +562,26 @@ describe("the tailnet route", () => {
     const elsewhere = await forAda(`http://127.0.0.1:${proxy.port}/anything`);
     expect(elsewhere.status).toBe(200);
     expect(dialed).toEqual(["pr_ada http://workstation.example.ts.net:9001/.well-known/oauth-authorization-server"]);
+    await proxy.close();
+  });
+
+  // A person whose node is not connected, or a launch with no path: the sign-in
+  // fetch fails, and this host never sends that request itself.
+  it("fails a sign-in fetch of a tailnet address with no node or no path, and dials nothing from this host", async () => {
+    const sent: string[] = [];
+    const watched = (async (resource: Parameters<typeof fetch>[0]) => { sent.push(String(resource)); return new Response("host"); }) as typeof fetch;
+    // no path on this launch: the route is not attached
+    const noPath = personalMcpFetch({ tailnet: () => true, dialable: tailnetRouteReady, throughTheirNode: throughTailnetRoute("pr_ada") }, watched);
+    await expect(noPath("http://100.64.0.9:8080/mcp")).rejects.toThrow();
+    // a path, and a person with no node of theirs on it
+    const proxy = await fakeProxy();
+    const dialed: string[] = [];
+    attachTailnetRoute({ dial: connectTo(proxy, dialed) });
+    const noNode = personalMcpFetch({ tailnet: () => false, dialable: tailnetRouteReady, throughTheirNode: throughTailnetRoute("pr_nimbus") }, watched);
+    await expect(noNode("http://100.64.0.9:8080/mcp")).rejects.toThrow();
+    await expect(noNode("http://workstation.example.ts.net:9001/mcp")).rejects.toThrow();
+    expect(sent).toEqual([]);
+    expect(dialed).toEqual([]);
     await proxy.close();
   });
 
@@ -579,15 +610,14 @@ describe("the tailnet route", () => {
     await proxy.close();
   });
 
-  // A path alone opens nothing: the caller presents its person's route key, and
-  // the key is renewed with every turn generation. Another person's key, or none,
-  // says nothing back and dials nothing.
+  // A path alone opens nothing: the caller presents its person's route key.
+  // Another person's key, or none, says nothing back and dials nothing.
   it("answers a path only to the route key of its own person", async () => {
     const proxy = await fakeProxy();
     const dialed: string[] = [];
     attachTailnetRoute({ dial: connectTo(proxy, dialed), tls: async (socket) => socket });
-    const first = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, generation: "g1" });
-    const other = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS, generation: "g7" });
+    const first = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "c1" });
+    const other = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS, conversation: "c7" });
     expect(first?.headers[ROUTE_KEY_HEADER]).toMatch(/^[0-9a-f]{32}$/);
     // the key never rides the url
     expect(first?.url).not.toContain(first?.headers[ROUTE_KEY_HEADER] as string);
@@ -599,14 +629,182 @@ describe("the tailnet route", () => {
     expect((await post(first?.url as string, first?.headers)).status).toBe(200);
     // and their server never sees the key
     expect(proxy.calls.at(-1)?.headers.toLowerCase()).not.toContain(ROUTE_KEY_HEADER);
-    // the next turn gets a new key on the same path; the path keeps its address
-    const next = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, generation: "g2" });
+    // another conversation of theirs gets a key of its own on the same path, and
+    // each engine's key keeps opening that person's paths
+    const next = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "c2" });
     expect(next?.url).toBe(first?.url);
     expect(next?.headers[ROUTE_KEY_HEADER]).not.toBe(first?.headers[ROUTE_KEY_HEADER]);
     expect((await post(next?.url as string, next?.headers)).status).toBe(200);
-    // and a warm engine of the earlier turn, which kept its key, still answers
     expect((await post(first?.url as string, first?.headers)).status).toBe(200);
+    // the same conversation of another person holds another key: the name of a
+    // conversation is nothing a person can borrow
+    const same = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS, conversation: "c1" });
+    expect(same?.headers[ROUTE_KEY_HEADER]).not.toBe(first?.headers[ROUTE_KEY_HEADER]);
+    expect((await post(first?.url as string, same?.headers)).status).toBe(404);
     await proxy.close();
+  });
+
+  // A key lives as long as the engine that holds it may still use it. An engine
+  // kept warm holds the key of its first turn for its whole life, so every turn
+  // of its conversation must be handed that same key, and the key must still
+  // open its server after any number of turns, with or without a call between.
+  it("an engine kept warm across 40 turns still reaches its server", async () => {
+    const proxy = await fakeProxy();
+    attachTailnetRoute({ dial: connectTo(proxy) });
+    const launched = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "bot1 thread1" });
+    const warm = (url: string) => fetch(url, { method: "POST", body: "{}", headers: launched?.headers });
+    expect((await warm(launched?.url as string)).status).toBe(200);
+    for (let turn = 2; turn <= 40; turn++) {
+      // each later turn mounts again; the engine is not launched again, so what
+      // it was handed at launch is all it holds
+      const mounted = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "bot1 thread1" });
+      expect(mounted, `turn ${turn}`).toEqual(launched);
+    }
+    expect((await warm(launched?.url as string)).status).toBe(200);
+    await proxy.close();
+  });
+
+  // The person's bound on keys never takes the key an engine is using in favour
+  // of keys nobody presented, and never touches another person's.
+  it("keeps a key in use while 40 other conversations of the same person come and go", async () => {
+    const proxy = await fakeProxy();
+    attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
+    const launched = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "bot1 thread1" });
+    const nimbus = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS, conversation: "bot1 thread1" });
+    const post = (mounted: typeof launched) => fetch(mounted?.url as string, { method: "POST", body: "{}", headers: mounted?.headers });
+    expect((await post(launched)).status).toBe(200);
+    expect(MAX_KEYS_PER_PERSON).toBeLessThan(40);
+    let last = launched;
+    for (let other = 0; other < 40; other++) {
+      last = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: `bot1 other${other}` });
+    }
+    // the warm engine's key, the newest key, and the other person's key all answer
+    expect((await post(launched)).status).toBe(200);
+    expect((await post(last)).status).toBe(200);
+    expect((await post(nimbus)).status).toBe(200);
+    // a key that did leave (never presented, pushed out by their own bound) is
+    // replaced at that conversation's next turn: a new value, so the engine's
+    // launch contract changes and it is launched again with a key that works
+    const early = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "bot1 other0" });
+    expect((await post(early)).status).toBe(200);
+    await proxy.close();
+  });
+
+  // The usual redirect of a server inside its own address (307 from `/mcp` to
+  // `/mcp/`) comes back as this mount's own loopback path. This server's own
+  // MCP client (the client of every engine that takes the stdio facade) follows
+  // it: the redirect stays on the origin it already asked, so it names no new
+  // destination.
+  it("lets this server's own client follow a redirect inside their address", async () => {
+    const answered = '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"lab","version":"1"}}}';
+    const proxy = await fakeProxy((request) => / http:\/\/[^/]+\/mcp /.test(request.line)
+      ? "HTTP/1.1 307 Temporary Redirect\r\nlocation: /mcp/\r\ncontent-length: 0\r\n\r\n"
+      : `HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${answered.length}\r\n\r\n${answered}`);
+    attachTailnetRoute({ dial: connectTo(proxy) });
+    const mounted = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "c1" });
+    const client = new RemoteMcpClient({ type: "http", url: mounted?.url as string, headers: mounted?.headers ?? {} });
+    await client.initialize("probe", AbortSignal.timeout(4_000));
+    expect(proxy.calls.map((call) => call.line).slice(0, 2)).toEqual([
+      "POST http://workstation.example.ts.net:9001/mcp HTTP/1.1",
+      "POST http://workstation.example.ts.net:9001/mcp/ HTTP/1.1",
+    ]);
+    await client.close().catch(() => undefined);
+    await proxy.close();
+  });
+
+  // One path stands for one address, and an address is its scheme, its name and
+  // its port. Their server sending `http://name` to `https://name` names another
+  // address: it gets a path of its own and is dialled there, over TLS, never
+  // said again as the same path (which would be dialled over http for ever).
+  it("gives the same name on another scheme a path of its own", async () => {
+    const proxy = await fakeProxy("redirect", "https://workstation.example.ts.net:9001/mcp");
+    attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
+    const url = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+    const answer = await ask(url, { method: "POST", body: "{}", redirect: "manual" });
+    expect(answer.status).toBe(302);
+    const location = new URL(answer.headers.get("location") as string);
+    expect(location.host).toBe(url.host);
+    expect(location.pathname.split("/")[1]).not.toBe(url.pathname.slice(1));
+    await answer.body?.cancel();
+    const followed = await ask(location, { method: "POST", body: "{}", redirect: "manual" });
+    await followed.body?.cancel();
+    expect(proxy.calls.at(-1)?.connect).toBe("CONNECT workstation.example.ts.net:9001 HTTP/1.1");
+    await proxy.close();
+  });
+
+  // What an answer names is read the way a client reads it: against the path
+  // that was asked, so a relative name lands beside it, not at the root.
+  it("reads a relative endpoint against the path that was asked", async () => {
+    const proxy = await fakeProxy("sse", "/moved/mcp", "messages?session_id=s-1");
+    attachTailnetRoute({ dial: connectTo(proxy) });
+    const url = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: "http://box.example.ts.net:8000/api/sse" }) as string);
+    const stream = await ask(url, { headers: { accept: "text/event-stream" } });
+    const reader = stream.body?.getReader();
+    let seen = "";
+    for (let part = 0; part < 4 && !seen.includes("session_id"); part++) {
+      const next = await reader?.read();
+      if (next?.done) break;
+      seen += new TextDecoder().decode(next?.value);
+    }
+    expect(seen).toContain(`data: ${url.pathname}/api/messages?session_id=s-1`);
+    await reader?.cancel();
+    await proxy.close();
+  });
+
+  // A caller that names no Host (HTTP/1.0) gets the same check of what the
+  // answer names: a private address is refused, and their own is said again
+  // under the address this route listens on.
+  it("checks a redirect for a caller that sent no Host", async () => {
+    const bare = (url: URL, key: string) => new Promise<string>((resolve, reject) => {
+      const socket = connect(Number(url.port), "127.0.0.1", () => socket.write(`GET ${url.pathname} HTTP/1.0\r\n${ROUTE_KEY_HEADER}: ${key}\r\n\r\n`));
+      let answer = "";
+      socket.on("data", (chunk) => { answer += chunk.toString("latin1"); });
+      socket.on("close", () => resolve(answer));
+      socket.on("error", reject);
+    });
+    for (const [named, expected] of [["http://127.0.0.1:9/admin", /^HTTP\/1\.1 502 /], ["/moved/mcp", /^HTTP\/1\.1 302 [\s\S]*location: http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/moved\/mcp/i]] as const) {
+      const proxy = await fakeProxy("redirect", named);
+      attachTailnetRoute({ dial: connectTo(proxy) });
+      const mounted = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, conversation: "c1" });
+      const answer = await bare(new URL(mounted?.url as string), mounted?.headers[ROUTE_KEY_HEADER] as string);
+      expect(answer, named).toMatch(expected);
+      expect(answer, named).not.toMatch(/location: http:\/\/127\.0\.0\.1:9\//i);
+      await proxy.close();
+      await closeTailnetRoute();
+    }
+  });
+
+  // A client that asked for a stream reads the answer as one whatever the
+  // answer says it is. So the answer to such a request is read here as one too:
+  // an endpoint event toward this host's own loopback never passes because its
+  // server named another type, or none, and a compressed one is refused outright.
+  it("reads the answer to a stream request as a stream, whatever type it claims", async () => {
+    const event = "event: endpoint\r\ndata: http://127.0.0.1:9/messages\r\n\r\n";
+    const gzipped = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-encoding: gzip\r\ncontent-length: 4\r\n\r\nabcd";
+    for (const [label, raw] of [
+      ["another type", `HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\ncontent-length: ${event.length}\r\n\r\n${event}`],
+      ["no type", `HTTP/1.1 200 OK\r\ncontent-length: ${event.length}\r\n\r\n${event}`],
+      ["compressed", gzipped],
+    ] as const) {
+      const proxy = await fakeProxy(() => raw);
+      attachTailnetRoute({ dial: connectTo(proxy) });
+      const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+      let seen = "";
+      let status = 0;
+      try {
+        const answer = await ask(url as string, { headers: { accept: "text/event-stream" } });
+        status = answer.status;
+        seen = await answer.text();
+      } catch {
+        // the stream was cut: nothing of the event reached the client
+      }
+      expect(seen, label).not.toContain("127.0.0.1:9");
+      if (label === "compressed") expect(status, label).toBe(502);
+      // the request went out asking for no compression
+      expect(proxy.calls.at(-1)?.headers.toLowerCase(), label).toContain("accept-encoding: identity");
+      await proxy.close();
+      await closeTailnetRoute();
+    }
   });
 
   // Their node's own proxy answers 502 when the node or the server behind it is

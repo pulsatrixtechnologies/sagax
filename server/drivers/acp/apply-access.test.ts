@@ -47,6 +47,26 @@ describe("scoped ACP credentials", () => {
   const config = { cli: "vibe", fullAuto: false } as AcpConfig;
   const accessWithoutHome = { ...access, engineHome: undefined };
 
+  it.each([
+    { kind: "vibeAgent", credential: "MISTRAL_API_KEY" },
+    { kind: "kiroAgent", credential: "KIRO_API_KEY" },
+    { kind: "commandCodeAgent", credential: "COMMAND_CODE_API_KEY" },
+  ])("clears workspace credentials for $kind when access is provided by the server", ({ kind, credential }) => {
+    const engineSupport = namedEngineAccess(credential);
+    const workspace = { [credential]: "workspace-fixture" };
+    const env: Record<string, string | undefined> = {
+      HOME: "/server",
+      ...workspace,
+      [credential.toLowerCase()]: "inherited-fixture",
+    };
+    const serverAccess: TurnAccessInput = { via: "server", identity: "server" };
+
+    applyAcpAccess(env, engineSupport, kind, undefined, workspace);
+    expect(env[credential]).toBe("workspace-fixture");
+    applyAcpAccess(env, engineSupport, kind, serverAccess, workspace);
+    expect(env).toEqual({ HOME: "/server" });
+  });
+
   it("leaves the environment intact when scoped access has no home and refuses with the login note", async () => {
     const env = { HOME: "/server", MISTRAL_API_KEY: "server-fixture" };
     const text = createInstanceText({

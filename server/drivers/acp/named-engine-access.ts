@@ -6,13 +6,13 @@ export function namedEngineAccess(credential: string, homeVariable?: "VIBE_HOME"
   return {
     scopedCredentialEnv: credential,
     applyAccess(env, access, instanceEnvironment) {
-      if (access.via === "server") return;
       const home = access.engineHome;
-      if (!home) return;
-      mkdirSync(home, { recursive: true, mode: 0o700 });
+      if (access.via !== "server" && !home) return;
       for (const key of Object.keys(env)) {
         if (key.toUpperCase() === credential) delete env[key];
       }
+      if (access.via === "server" || !home) return;
+      mkdirSync(home, { recursive: true, mode: 0o700 });
       env.HOME = home;
       env.USERPROFILE = home;
       env.XDG_CONFIG_HOME = join(home, "config");

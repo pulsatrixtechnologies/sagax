@@ -24,6 +24,32 @@ const ids = (accounts: readonly UsageAccount[]) => accounts.map((account) => acc
 beforeEach(() => setLocale("en"));
 
 describe("the sum of every account that can serve the bot (M-20261126-096)", () => {
+  it("uses the limit report reset only for the engine window it names (#6113)", () => {
+    const at = Date.parse(SAT);
+    const fallback = (kind: EngineLimit["window"], resetsAt: number | null = at) => servingAccounts({
+      rows: [], engine: "a", now: NOW, limits: [limit("a", { usedPercent: 93, window: kind, resetsAt })],
+    })[0]!;
+    expect(fallback("5-hour")).toMatchObject({ fiveHourResetsAt: at, weeklyResetsAt: undefined, backAt: null });
+    expect(fallback("weekly")).toMatchObject({ fiveHourResetsAt: undefined, weeklyResetsAt: at });
+    expect(fallback("other")).toMatchObject({ fiveHourResetsAt: undefined, weeklyResetsAt: undefined });
+    for (const stamp of [NOW, NOW - 1, null, Infinity]) expect(fallback("weekly", stamp).weeklyResetsAt).toBeUndefined();
+  });
+
+  it("keeps a refusal ending on December 2 separate from a window renewing on December 4 (#6113)", () => {
+    const weekly = "2026-12-04T18:00:00Z";
+    const backAt = Date.parse("2026-12-02T16:00:00Z");
+    const held = limit("a", { window: "weekly", usedPercent: 100, blocked: true, held: true, resetsAt: backAt });
+    const input = { engine: "a", limits: [held], now: NOW };
+    expect(servingAccounts({ ...input, rows: [row("a", null, 93, { weekly: window(93, weekly) })] })[0])
+      .toMatchObject({ weeklyResetsAt: Date.parse(weekly), backAt });
+
+    expect(servingAccounts({ ...input, rows: [] })[0]).toMatchObject({ weekly: 100, weeklyResetsAt: undefined, backAt });
+    // A refusal layered on a full session can change its return without setting held.
+    const combined = limit("a", { window: "5-hour", blocked: true, usedPercent: 100, resetsAt: backAt });
+    expect(servingAccounts({ ...input, rows: [], limits: [combined] })[0])
+      .toMatchObject({ fiveHour: 100, fiveHourResetsAt: undefined, backAt });
+  });
+
   it("one account: its own figures, the fuller limit named", () => {
     const values = pill(servingAccounts({ rows: [row("a", 20, 44)], engine: "a", now: NOW }));
     expect(values).toMatchObject({ week: 44, fiveHour: 20, named: { window: "weekly", percent: 44 }, blocked: false, free: 1, total: 1, tone: "quiet" });

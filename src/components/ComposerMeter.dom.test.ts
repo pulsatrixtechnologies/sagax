@@ -30,7 +30,8 @@ vi.mock("@/state/store", async (importOriginal) => ({
   api: (...args: unknown[]) => fixture.api(...args),
 }));
 
-const { setLocale } = await import("@/lib/i18n");
+const { setLocale, t } = await import("@/lib/i18n");
+const { renewalDate } = await import("./PlanUsage");
 const limits = await import("@/lib/limit-resets");
 const { ComposerMeter } = await import("./ComposerMeter");
 const prefs = await import("@/lib/usage-pill-preferences");
@@ -302,11 +303,30 @@ describe("the usage pill of the message bar", () => {
     const rows = [...detailOf().querySelectorAll<HTMLElement>("[data-usage-account]")];
     expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["Claude · ada@acme.test · Max", "Claude · work@acme.test · Max"]);
     expect(rows.map((node) => node.hasAttribute("data-serving"))).toEqual([true, false]);
-    expect([...rows[0]!.querySelectorAll('td[data-usage-col]')].map((cell) => cell.textContent)).toEqual(["31%", "89%", ""]);
+    expect([...rows[0]!.querySelectorAll('td[data-usage-col]')].map((cell) => (cell.querySelector('[role="meter"]') ?? cell).textContent)).toEqual(["31%", "89%", ""]);
     expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 2 of 2");
     expect(detailOf().querySelectorAll("[data-usage-favorite]")).toHaveLength(2);
     expect(detailOf().querySelector("[data-composer-meter-limit]")).toBeNull();
     expect(detailOf().querySelector("p[data-composer-meter-window]")).toBeNull();
+  });
+
+  it("describes each free account meter with its own local renewal on focus or hover (#6113)", async () => {
+    setLocale("fr");
+    const short = "2026-10-31T23:30:00Z";
+    const week = "2026-11-01T08:45:00Z";
+    fixture.plan = [provider({ fiveHour: window(31, short), weekly: window(89, week) }),
+      second({ fiveHour: window(0, "invalid"), weekly: { ...window(11), resetsAt: null } })];
+    fixture.serves = ["claude", "work"];
+    await mount();
+    await click(half("usage"));
+    const meters = (id: string) => [...detailOf().querySelectorAll<HTMLElement>(`[data-usage-account="${id}"] [role="meter"]`)];
+    const reported = meters("claude");
+    expect(reported.map((meter) => meter.tabIndex)).toEqual([0, 0]);
+    const descriptions = reported.map((meter) => document.getElementById(meter.getAttribute("aria-describedby")!)?.textContent);
+    expect(descriptions).toEqual([short, week].map((stamp) => t("usage.headline.renews", { date: renewalDate(stamp)! })));
+    expect(new Set(descriptions).size).toBe(2);
+    expect(meters("work").map((meter) => meter.getAttribute("aria-describedby"))).toEqual([null, null]);
+    expect(detailOf().querySelector('[data-usage-col="back"]')?.textContent).toBe("");
   });
 
   it("the free accounts come first, three in sight; the others and the accounts at their limit are folded, the return time said once per limited account", async () => {
@@ -340,7 +360,7 @@ describe("the usage pill of the message bar", () => {
     fixture.plan = [provider({ fiveHour: window(null) })];
     await mount();
     await click(half("usage"));
-    expect([...detailOf().querySelectorAll("td[data-usage-col]")].map((cell) => cell.textContent)).toEqual(["no 5h limit", "89%", ""]);
+    expect([...detailOf().querySelectorAll("td[data-usage-col]")].map((cell) => (cell.querySelector('[role="meter"]') ?? cell).textContent)).toEqual(["no 5h limit", "89%", ""]);
   });
 
   it("the detail holds the context's tokens and Compact now, which calls the existing compaction", async () => {

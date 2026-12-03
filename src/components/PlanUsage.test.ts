@@ -13,7 +13,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: { instances: [], bots: [], config: {} }, dispatch: () => {}, refreshInstances: async () => {}, refreshModels: async () => {} }),
 }));
 
-import { keepLastFigures, PlanUsageView, rateLimitDelay, type KnownRow, type PlanUsageViewProps } from "./PlanUsage";
+import { keepLastFigures, renewalDate, PlanUsageView, rateLimitDelay, type KnownRow, type PlanUsageViewProps } from "./PlanUsage";
 
 const CLOSED = { available: false, remainingPercent: null, usedPercent: null, resetsAt: null };
 
@@ -338,4 +338,10 @@ describe("Usage limits: one row per account, a failed read inside its row", () =
     expect(rateLimitDelay({ providers: [row({ state: "error", failure: { kind: "network" } })] })).toBeNull();
     expect(rateLimitDelay({ providers: [row({ state: "windows", ok: true })] })).toBeNull();
   });
+});
+
+it("formats both window timestamp forms in the local time on each side of the DST change (#6113)", () => {
+  const inToronto = (at: string | number) => renewalDate(at, "fr-CA", "America/Toronto")?.replace(/\s+/g, " ");
+  expect(inToronto("2026-03-08T06:59:00Z")).toContain("1 h 59");
+  expect(inToronto(Date.parse("2026-03-08T07:01:00Z"))).toContain("3 h 01");
 });

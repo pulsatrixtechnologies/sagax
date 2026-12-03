@@ -10,28 +10,35 @@
 // still serves stays among the free ones, in warning. The rows' order and folds are
 // `usageDetailLayout` (src/lib/usage-pill.ts); this component holds no store
 // and no fetch.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, ChevronUp, Play } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { backText, measureTone, usageDetailLayout, type MeasureTone, type UsageAccount } from "@/lib/usage-pill";
-import { FavoriteStar, limitFigure, type PlanUsageViewProps } from "./PlanUsage";
+import { FavoriteStar, limitFigure, renewalDate, type PlanUsageViewProps } from "./PlanUsage";
+import { TipBubble, TipHost } from "./TipBubble";
 
 const FILL: Record<MeasureTone, string> = { quiet: "bg-ink-secondary", warning: "bg-warning", danger: "bg-danger" };
 const CELL = "h-8 whitespace-nowrap px-1.5 py-0 align-middle";
 const MUTED = "text-[12px] leading-4 text-ink-tertiary";
 
-function Meter({ percent, label, blocked }: { percent: number; label: string; blocked: boolean }) {
+function Meter({ percent, label, blocked, resetsAt }: { percent: number; label: string; blocked: boolean; resetsAt?: number }) {
+  const tipId = useId();
+  const date = renewalDate(resetsAt ?? null);
   const shown = Math.round(Math.min(100, Math.max(0, percent)));
   return (
-    <span className="inline-flex items-center gap-2">
+    <TipHost>
       <span role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown}
-        className="relative inline-block h-[5px] w-10 overflow-hidden rounded-full bg-ink-secondary/25">
-        <span className={cn("absolute inset-y-0 left-0 rounded-full", FILL[measureTone(shown, blocked)])} style={{ width: `${shown}%` }} />
+        aria-describedby={date ? tipId : undefined} tabIndex={date ? 0 : undefined}
+        className="inline-flex items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-accent">
+        <span className="relative inline-block h-[5px] w-10 overflow-hidden rounded-full bg-ink-secondary/25">
+          <span className={cn("absolute inset-y-0 left-0 rounded-full", FILL[measureTone(shown, blocked)])} style={{ width: `${shown}%` }} />
+        </span>
+        <span className="min-w-[4ch] text-ink">{limitFigure(shown)}</span>
       </span>
-      <span className="min-w-[4ch] text-ink">{limitFigure(shown)}</span>
-    </span>
+      {date && <TipBubble id={tipId}>{t("usage.headline.renews", { date })}</TipBubble>}
+    </TipHost>
   );
 }
 
@@ -57,11 +64,11 @@ function AccountRow({ account, favorite }: { account: UsageAccount; favorite?: P
       </th>
       <td data-usage-col="session" className={CELL}>
         {account.fiveHour !== null
-          ? <Meter percent={account.fiveHour} label={`${account.name} · ${session}`} blocked={account.blocked} />
+          ? <Meter resetsAt={account.fiveHourResetsAt} percent={account.fiveHour} label={`${account.name} · ${session}`} blocked={account.blocked} />
           : <span className={MUTED}>{unmetered ? none : t("usageDetail.noSession", { hours: account.hours })}</span>}
       </td>
       <td data-usage-col="week" className={CELL}>
-        {account.weekly !== null && <Meter percent={account.weekly} label={`${account.name} · ${week}`} blocked={account.blocked} />}
+        {account.weekly !== null && <Meter resetsAt={account.weeklyResetsAt} percent={account.weekly} label={`${account.name} · ${week}`} blocked={account.blocked} />}
       </td>
       <td data-usage-col="back" className={cn(CELL, "text-danger")}>
         {account.blocked && account.backAt !== null ? backText(account.backAt) : null}

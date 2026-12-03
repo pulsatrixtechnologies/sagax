@@ -154,9 +154,9 @@ const NBSP = "\u00a0";
 /** The renewal as a short date and time ("mer. 21 oct., 19 h 59", "Wed, Oct
  * 21, 7:59 PM"). Every space but the one after a comma is non-breaking, so
  * a narrow card never parts the day from its month or "19 h" from "59". */
-export function renewalDate(resetsAt: string | null, locale = usageLocale(), timeZone?: string): string | null {
+export function renewalDate(resetsAt: string | number | null, locale = usageLocale(), timeZone?: string): string | null {
   if (!resetsAt) return null;
-  const at = Date.parse(resetsAt);
+  const at = typeof resetsAt === "number" ? resetsAt : Date.parse(resetsAt);
   if (!Number.isFinite(at)) return null;
   try {
     const parts = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone }).formatToParts(at);

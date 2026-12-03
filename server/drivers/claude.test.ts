@@ -1945,8 +1945,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const opened = await recorder.until((e) => e.type === "request.opened");
     expect(opened).toMatchObject({ requestId: "elicitation:elicit-1", requestType: "permission", tool: "mcp__github", summary: "github: Allow access to your repos?", requiresExplicitApproval: true, allowSession: true });
     await expect(instance.adapter.respondToRequest("t-elicit", "elicitation:elicit-1", { behavior: "allow" })).resolves.toBe("allowed-once");
-    await vi.waitFor(() => expect(existsSync(log)).toBe(true));
-    expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({ type: "control_response", response: { subtype: "success", request_id: "elicit-1", response: { action: "accept", content: {} } } });
+    // the fake CLI's append creates the file before it writes the line: wait for the line
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({ type: "control_response", response: { subtype: "success", request_id: "elicit-1", response: { action: "accept", content: {} } } }));
     await recorder.until((e) => e.type === "request.resolved" && e.requestId === "elicitation:elicit-1");
     await expect(instance.adapter.respondToRequest("t-elicit", "elicitation:elicit-1", { behavior: "allow" })).resolves.toBe("unavailable");
     await instance.adapter.interruptTurn("t-elicit");

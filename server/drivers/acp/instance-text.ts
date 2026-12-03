@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { runAcpOneShot } from "./background-text.ts";
 import { versionFromProbe } from "./helpers.ts";
-import { applyAcpAccess } from "./apply-access.ts";
+import { acpAuthenticationReady, applyAcpAccess } from "./apply-access.ts";
 import { newId } from "../../contracts.ts";
 import type {
   ProviderSnapshot,
@@ -71,7 +71,7 @@ export function createInstanceText(deps: InstanceTextDeps) {
       // #3519: the account the bot's turn signs in with, applied as a turn
       // applies it, before the sign-in check reads it.
       applyAcpAccess(env, support, driverKind, options.access, instanceEnvironment);
-      if (support.requireAuthenticationBeforeSpawn && !(await support.isAuthenticated(env, turnConfig, instanceId))) {
+      if (!(await acpAuthenticationReady(support, env, turnConfig, instanceId, options.access))) {
         throw new Error(support.loginNote);
       }
       const cwd = mkdtempSync(join(tmpdir(), folder));

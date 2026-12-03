@@ -52,19 +52,22 @@ Each CLI was run with an empty `HOME` and no account:
 | Kiro CLI | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | with `KIRO_API_KEY` set: `{"accountType":"ApiKey","email":null}`, exit 0 |
 | Command Code | `cmd status --json` | `{"authenticated":false,"version":"1.93.5"}`, exit 1 | with `COMMAND_CODE_API_KEY` set: `{"authenticated":true,...}`, exit 0, and `cmd status` names `Source: $COMMAND_CODE_API_KEY` |
 
-Settings reads that answer (`server/drivers/acp/cli-sign-in.ts`), so a
-signed-out Kiro or Command Code is shown signed out, never ready; no turn is
-gated on it. Command Code reads `COMMAND_CODE_API_KEY` (its own
-`COMMAND_CODE_API_KEY_ENV_VAR`, ahead of `~/.commandcode/auth.json`); with
-`CMD_API_KEY` set it still answers `{"authenticated":false}`, so that name is
-not its key. `KIRO_API_KEY` and `COMMAND_CODE_API_KEY` are in
-`PROVIDER_CREDENTIAL_ENV` (`server/config.ts`): every other engine and the CLI
-probe drop them, so a key exported for one of these never reaches another
-engine. Mistral Vibe keeps its key in `$VIBE_HOME/.env` (default `~/.vibe`) or
-`MISTRAL_API_KEY`; on an organization server the workspace's `MISTRAL_API_KEY`
-is cleared for each turn and only the payer's own key comes back, or the
-organization's key on a turn the admin let it pay (`vibeApplyAccess`,
-M-20261128-333).
+Settings reads Kiro and Command Code's CLI status through
+`server/drivers/acp/cli-sign-in.ts`. Vibe checks for a nonblank
+`MISTRAL_API_KEY` in its environment or in `$VIBE_HOME/.env` (default
+`~/.vibe/.env`). The check reports presence, and does not validate an API key
+or probe an OS keyring. Solo turns continue to use the CLI's own sign-in.
+`COMMAND_CODE_API_KEY` takes precedence over `~/.commandcode/auth.json`;
+`CMD_API_KEY` is not read by the Command Code CLI.
+
+ACP drivers keep only their allowlisted provider credentials. The CLI probe,
+Claude Code and Codex also strip foreign provider keys, including
+`KIRO_API_KEY` and `COMMAND_CODE_API_KEY`.
+
+When scoped access is supplied, the three drivers use the payer's isolated
+home. They require a key from the resolved payer and only use an instance key
+for an authorized organization key plan (M-20261128-333). The chat and
+text-only readers resolve the sign-in notes through the language catalogs.
 
 ## What was not verified
 
@@ -93,9 +96,9 @@ engine is in the catalogue under its own name, shows the install command it was
 qualified on, spawns the argv that command implies (empty for `vibe-acp`,
 `["acp"]` for Kiro and Command Code), keeps its own credential name on the child,
 settles a turn with canonical events, and reports `available` with a working CLI.
-Kiro and Command Code also report a signed-out CLI as signed out, keep their key
-from every other engine, and Vibe drops the workspace's Mistral key on an
-organization turn. The engine matrix guard
+The tests cover signed-out status, the isolated payer homes and refusal when a
+scoped turn has no authorized key. The Claude Code and Codex tests check that
+foreign credentials stay out of their turn environments. The engine matrix guard
 (`server/engines/engines-self-check.test.ts`) is what forces the
 `engines.lock.json` rows: it names every built-in driver once, as installed, not
 preinstalled, or needing no install.

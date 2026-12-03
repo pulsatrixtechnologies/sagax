@@ -128,9 +128,31 @@ describe("Kiro CLI engine (#5700)", () => {
     }
   });
 
-  it("says its sign-in in French and English, with no dash (review of #5773, point 5)", () => {
-    expect(KIRO_LOGIN_NOTE).toContain("Kiro CLI n'est pas connecté");
-    expect(KIRO_LOGIN_NOTE).toContain("Kiro CLI is not signed in");
-    expect(KIRO_LOGIN_NOTE).not.toMatch(/[\u2013\u2014]/u);
+  it("uses the approved payer key and an isolated CLI home on organization turns", async () => {
+    const dump = join(scratch, "launch-org.json");
+    instance = await KiroAgentDriver.create({
+      instanceId: "kiro-engine-org", displayName: "Kiro CLI", enabled: true,
+      environment: { KIRO_API_KEY: "instance-key", HOME: join(scratch, "service"), XDG_DATA_HOME: join(scratch, "service-data"), FAKE_ACP_DUMP: dump },
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const memberHome = join(scratch, "member");
+    const member = await instance.adapter.sendTurn({
+      threadId: "member-chat", text: "hi",
+      access: { via: "speaker-key", identity: "speaker-key:member", engineHome: memberHome, environment: { KIRO_API_KEY: "member-key" } },
+    });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === member.turnId)).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: memberHome, XDG_DATA_HOME: join(memberHome, "data"), KIRO_API_KEY: "member-key" });
+
+    const noKey = { via: "speaker-key" as const, identity: "speaker-key:missing", engineHome: memberHome };
+    const refused = await instance.adapter.sendTurn({ threadId: "refused-chat", text: "hi", access: noKey });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === refused.turnId)).toMatchObject({ ok: false, stopReason: "auth_required" });
+    expect(recorder.events).toContainEqual(expect.objectContaining({ turnId: refused.turnId, type: "runtime.error", setup: true, message: KIRO_LOGIN_NOTE }));
+    await expect(instance.generateMemoryText!("summarize", { access: noKey })).rejects.toThrow(KIRO_LOGIN_NOTE);
+
+    const orgHome = join(scratch, "org");
+    const org = await instance.adapter.sendTurn({ threadId: "org-chat", text: "hi", access: { via: "org-key", identity: "org-key", engineHome: orgHome } });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === org.turnId)).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: orgHome, KIRO_API_KEY: "instance-key" });
   });
 });

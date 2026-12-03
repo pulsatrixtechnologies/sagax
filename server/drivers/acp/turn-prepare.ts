@@ -19,7 +19,7 @@ import type { SendTurnDeps } from "./turn-deps.ts";
 import { warmResourceTokenThread } from "../../resources/warm-resources.ts";
 import { turnTrace } from "../../turns/turn-trace.ts";
 import { prepareAcpSpawn } from "./turn-prepare-spawn.ts";
-import { applyAcpAccess } from "./apply-access.ts";
+import { acpAuthenticationReady, applyAcpAccess } from "./apply-access.ts";
 
 export type PrepareEarly = { kind: "early"; result: { turnId: string; reused?: boolean } };
 export type PrepareReady = { kind: "ready" } & Record<
@@ -107,19 +107,15 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       : turn.cwd ?? turnConfig.workspace ?? homedir();
     const env = childEnv(turnConfig);
     applyAcpAccess(env, support, DRIVER_KIND, turn.access, instanceEnvironment);
-    if (
-      support.requireAuthenticationBeforeSpawn
-      && !skipSubscriptionAuthForLocalInject(turn.model)
-    ) {
-      const authenticated = await support.isAuthenticated(env, turnConfig, instanceId);
-      requireRunning();
-      if (!authenticated) {
-        if (turn.warmOnly === true) throw new Error(support.loginNote);
-        emit({ ...base(threadId, turnId), type: "turn.started" });
-        emit({ ...base(threadId, turnId), type: "runtime.error", message: support.loginNote, setup: true });
-        emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "auth_required", cost: null });
-        return { kind: "early" as const, result: { turnId } };
-      }
+    const authenticated = acpAuthenticationReady(support, env, turnConfig, instanceId, turn.access, skipSubscriptionAuthForLocalInject(turn.model));
+    const ready = typeof authenticated === "boolean" ? authenticated : await authenticated;
+    requireRunning();
+    if (!ready) {
+      if (turn.warmOnly === true) throw new Error(support.loginNote);
+      emit({ ...base(threadId, turnId), type: "turn.started" });
+      emit({ ...base(threadId, turnId), type: "runtime.error", message: support.loginNote, setup: true });
+      emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "auth_required", cost: null });
+      return { kind: "early" as const, result: { turnId } };
     }
     const resolvedModel = support.resolveTurnModel?.(turn.model, env);
     // On a call (keepWarm) the pooled process keeps one native session

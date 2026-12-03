@@ -21,15 +21,15 @@ import type { ModelCatalog } from "../../contracts.ts";
 import { cliSignedIn } from "./cli-sign-in.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { discoverAcpModels } from "./custom-model-catalog.ts";
+import { ENGINE_SIGN_IN_NOTES } from "../../../shared/engine-sign-in-words.ts";
+import { namedEngineAccess } from "./named-engine-access.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
 
 /** The picker row that leaves Kiro on the model its own configuration picked. */
 const KIRO_DEFAULT = { id: "agent-default", label: "Kiro default" };
 
-/** French, then English: the note reaches the chat as the turn's error. */
-export const KIRO_LOGIN_NOTE = "Kiro CLI n'est pas connecté : lance `kiro-cli login` dans un terminal, ou définis KIRO_API_KEY. "
-  + "Kiro CLI is not signed in: run `kiro-cli login` in a terminal, or set KIRO_API_KEY.";
+export const KIRO_LOGIN_NOTE = ENGINE_SIGN_IN_NOTES.kiro;
 
 const support: AcpSupport = {
   driverKind: "kiroAgent",
@@ -56,6 +56,7 @@ const support: AcpSupport = {
   },
   spawnArgs: () => ["acp"],
   credentialEnv: ["KIRO_API_KEY"],
+  ...namedEngineAccess("KIRO_API_KEY"),
   pickAuthMethod: () => null,
   // `kiro-login` is a terminal or browser sign-in the person does once; a
   // turn runs on the login the CLI already holds.

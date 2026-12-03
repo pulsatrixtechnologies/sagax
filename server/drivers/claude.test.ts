@@ -1454,10 +1454,17 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const dump = join(scratch, "dump-workspace-key.json");
     process.env.FAKE_CLAUDE_DUMP = dump;
     process.env.ANTHROPIC_API_KEY = "sk-should-not-leak";
+    vi.stubEnv("KIRO_API_KEY", "fixture-kiro");
+    vi.stubEnv("COMMAND_CODE_API_KEY", "fixture-command");
+    vi.stubEnv("GEMINI_API_KEY", "fixture-gemini");
     await instance.adapter.sendTurn({ threadId: "t-workspace-key", text: "hello" });
     await recorder.until((e) => e.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.env.ANTHROPIC_API_KEY).toBe("sk-ant-workspace-fixture");
+    expect(seen.env.KIRO_API_KEY).toBeUndefined();
+    expect(seen.env.COMMAND_CODE_API_KEY).toBeUndefined();
+    expect(seen.env.GEMINI_API_KEY).toBeUndefined();
+    vi.unstubAllEnvs();
   });
 
   it("slice 4: an owner key reaches the CLI over the workspace key, and a subscription runs from the person's directory with no key", async () => {

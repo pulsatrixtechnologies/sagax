@@ -5,7 +5,21 @@
 import { DATA_DIR } from "../../config.ts";
 import { applyStoredEngineEnv } from "../../engines/engine-api-keys.ts";
 import type { TurnAccessInput } from "../../contracts.ts";
-import type { AcpSupport } from "./types.ts";
+import type { AcpConfig, AcpSupport } from "./types.ts";
+
+export function acpAuthenticationReady(
+  support: AcpSupport,
+  env: Record<string, string | undefined>,
+  config: AcpConfig,
+  instanceId: string,
+  access: TurnAccessInput | undefined,
+  skipSubscriptionAuth = false,
+): boolean | Promise<boolean> {
+  if (support.scopedCredentialEnv && access && access.via !== "server") {
+    return Boolean(access.engineHome && env[support.scopedCredentialEnv]?.trim());
+  }
+  return !support.requireAuthenticationBeforeSpawn || skipSubscriptionAuth || support.isAuthenticated(env, config, instanceId);
+}
 
 export function applyAcpAccess(
   env: Record<string, string | undefined>,

@@ -7,6 +7,7 @@ import {
   NO_ENGINE_MESSAGE,
   NO_ENGINE_PERSON,
 } from "../../shared/bot-engine-error";
+import { ENGINE_SIGN_IN_NOTES } from "../../shared/engine-sign-in-words";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../shared/model-access-disabled";
 import { CUT_TWICE, PARALLEL_NOT_STARTED, TURN_CUT_BY_RESTART, TURN_RESUME_FAILED_PREFIX, outwardSentence, outwardUnknownSentence } from "../../shared/restart-words";
 import {
@@ -20,6 +21,14 @@ import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/loc
 import { engineErrorMessage, localizedEngineCause, restartSentence } from "./engine-error-text";
 
 afterEach(() => setLocale("en"));
+
+it.each(Object.values(ENGINE_SIGN_IN_NOTES))("localizes a stored engine sign-in error: %s", (note) => {
+  setLocale("en");
+  expect(localizedEngineCause(note)).toBe(note);
+  setLocale("fr");
+  expect(localizedEngineCause(note)).toContain("n’est pas connecté.");
+  expect(localizedEngineCause(note)).not.toContain("is not signed in");
+});
 
 describe("a missing engine, in the app's language", () => {
   it("keeps the English catalog equal to the sentence the server sends", () => {

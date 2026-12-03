@@ -14,10 +14,8 @@ import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
+import { DATA_DIR } from "../config.ts";
 import { claudeProtectedDenyRules } from "../engines/engine-protected-paths.ts";
-import { augmentedPath } from "../env-path.ts";
-import { BASH_MAX_TIMEOUT_MS } from "../system-prompt.ts";
 import { brokerSocketPath, execCli } from "../procs.ts";
 import { rebuiltSessionNotice } from "../resume-recovery.ts";
 import { contextRenewedNotice } from "../context/context-renewal.ts";
@@ -104,6 +102,8 @@ export {
   type NativeTurnResult,
 } from "./claude/session-types.ts";
 import { createClaudeInstance } from "./claude/create-instance.ts";
+import { CLAUDE_ACCOUNT_ENV_KEYS, claudeEnvironment } from "./claude/environment.ts";
+export { CLAUDE_ACCOUNT_ENV_KEYS } from "./claude/environment.ts";
 import { sumNativeTurnResults as sumNativeTurnResultsFromSession } from "./claude/session-types.ts";
 import { claudeVersionTooOld as claudeVersionTooOldFromLimits } from "./claude/limits.ts";
 import { claudeUserMessage } from "./claude/messages.ts";
@@ -162,23 +162,6 @@ export async function claudeSignedIn(
   return (await claudeAuthStatus(cli, env, run)).authenticated === true;
 }
 
-/** Parent-session credentials/routing that a named account must not inherit.
- * Shared with terminal sign-in instructions so login and turns select alike. */
-export const CLAUDE_ACCOUNT_ENV_KEYS = [
-  "CLAUDE_CODE_OAUTH_TOKEN",
-  "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
-  "CLAUDE_CODE_OAUTH_SCOPES",
-  "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
-  "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_CUSTOM_HEADERS",
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-] as const;
-
 /** The system prompt of a one-shot helper call (memory capture, safety
  * review, busy routing, compaction summary): each prompt carries its own
  * instructions, so the CLI's coding-agent prompt is not needed. */
@@ -235,45 +218,6 @@ export const claudeVersionTooOld = claudeVersionTooOldFromLimits;
  * API refusing a prompt past the window ("prompt is too long"). Gated on
  * the CLI's error flag, like a sign-in failure: a reply that only talks
  * about context is a reply. */
-/** The CLI environment shared by auth probes and real turns.
- *
- * Subscription users can be billed pay-as-you-go if an inherited API key
- * leaks through, and a nested CLI must not inherit this session's identity.
- * Keeping the probe and turn environments identical prevents setup from
- * claiming an API-key login that the turn itself would deliberately remove.
- */
-function claudeEnvironment(
-  model?: string | null,
-  source: NodeJS.ProcessEnv = process.env,
-  configDir?: string,
-  instanceEnvironment: NodeJS.ProcessEnv = {},
-): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { BASH_MAX_TIMEOUT_MS: String(BASH_MAX_TIMEOUT_MS), ...source, PATH: augmentedPath(), NPM_CONFIG_LOGLEVEL: "error" };
-  if (configDir?.trim()) {
-    env.CLAUDE_CONFIG_DIR = resolveClaudeConfigDir(configDir, env);
-    for (const key of CLAUDE_ACCOUNT_ENV_KEYS) {
-      // Explicit custom endpoint settings still work; subscription OAuth
-      // always belongs to this account's CLI-managed login, never its parent.
-      if (key.startsWith("CLAUDE_CODE_OAUTH_") || key.endsWith("_FILE_DESCRIPTOR") || !Object.hasOwn(instanceEnvironment, key)) {
-        delete env[key];
-      }
-    }
-  } else if (env.CLAUDE_CONFIG_DIR) {
-    env.CLAUDE_CONFIG_DIR = resolveClaudeConfigDir(undefined, env);
-  }
-  delete env.CLAUDECODE;
-  delete env.CLAUDE_CODE_ENTRYPOINT;
-  // The harness process may hold workspace credentials (xai/box/voice keys,
-  // env-injected at boot); none of them are this CLI's to see.
-  stripWorkspaceCredentialEnv(env);
-  const applied = applyClaudeInject(env, model);
-  // A key set on purpose for this workspace (Settings → API keys, carried
-  // in the instance environment) stays. One riding along in the parent's
-  // env never does: it would flip a subscription login to pay-as-you-go.
-  if (!applied.injected && !instanceEnvironment.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
-  return env;
-}
-
 /** Escape hatch back to the pre-isolation launch, where a bot inherited this
  * machine's Claude Code setup: its MCP servers and connectors, skills,
  * agents, hooks and personal CLAUDE.md. Set it only to recover a bot that

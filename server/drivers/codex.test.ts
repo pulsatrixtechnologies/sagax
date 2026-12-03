@@ -687,6 +687,9 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const dump = join(scratch, "dump.json");
     process.env.FAKE_CODEX_DUMP = dump;
     process.env.OPENAI_API_KEY = "sk-should-not-leak";
+    vi.stubEnv("KIRO_API_KEY", "fixture-kiro");
+    vi.stubEnv("COMMAND_CODE_API_KEY", "fixture-command");
+    vi.stubEnv("GEMINI_API_KEY", "fixture-gemini");
     // workspace credentials the harness may hold (env-injected at boot by
     // the desktop shell) must never ride into the CLI child
     process.env.BOX_TOKEN = "box-should-not-leak";
@@ -745,6 +748,10 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(processIsAlive(seen.pid)).toBe(true);
     expect(seen.env.OPENAI_API_KEY).toBeUndefined();
+    expect(seen.env.KIRO_API_KEY).toBeUndefined();
+    expect(seen.env.COMMAND_CODE_API_KEY).toBeUndefined();
+    expect(seen.env.GEMINI_API_KEY).toBeUndefined();
+    vi.unstubAllEnvs();
     expect(seen.env.BOX_TOKEN).toBeUndefined();
     expect(seen.env.SAGAX_TTS_KEY).toBeUndefined();
     for (const name of Object.keys(CONTROL_PLANE_FIXTURE)) expect(seen.env[name]).toBeUndefined();

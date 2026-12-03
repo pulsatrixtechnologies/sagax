@@ -236,6 +236,21 @@ describe("materializeEngineAccess", () => {
     expect(await materializeEngineAccess(kimiKey, resolveEngineAccess(kimiKey), deps({ ok: true, key: "sk-moonshot-test-01", fingerprint: "fm" }))).toMatchObject({ ok: true, access: { via: "owner-key", environment: { MOONSHOT_API_KEY: "sk-moonshot-test-01" }, engineHome: join("/data", "principals", OWNER, "kimiAgent-key") } });
   });
 
+  it.each(["vibeAgent", "kiroAgent", "commandCodeAgent"])("materializes isolated payer homes for %s", async (driver) => {
+    const instance = { instanceId: driver, driver, installed: true };
+    const d = deps({ ok: false, error: "no_key" });
+    const member = input({ instance, speaker: bob, keyBacked: true, hasLocalKey: () => true });
+    expect(await materializeEngineAccess(member, resolveEngineAccess(member), d)).toMatchObject({
+      ok: true, access: { via: "speaker-key", engineHome: join("/data", "principals", BOB_PID, `${driver}-key`) },
+    });
+    const org = input({ instance, speaker: bob, keyBacked: true });
+    expect(await materializeEngineAccess(org, resolveEngineAccess(org), d)).toMatchObject({
+      ok: true, access: { via: "org-key", engineHome: join("/data", "org", `${driver}-key`) },
+    });
+    const refused = { ...org, orgEngineAllowed: false };
+    expect(resolveEngineAccess(refused)).toMatchObject({ ok: false });
+  });
+
   it("a pasted key names the person and does not fetch Perspicax", async () => {
     const inp = input({ instance: GEMINI, speaker: bob, keyBacked: true, hasLocalKey: (id, driver) => id === BOB && driver === "geminiAgent" });
     const d = deps({ ok: true, key: "should-not-be-fetched", fingerprint: "no" });

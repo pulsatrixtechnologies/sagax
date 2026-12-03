@@ -475,6 +475,7 @@ const dumpEnv = Object.fromEntries(
     "PATH",
     "HOME",
     "USERPROFILE",
+    "XDG_DATA_HOME",
     "TEMP",
     "TMP",
     "SystemRoot",

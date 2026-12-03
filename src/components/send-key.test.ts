@@ -47,7 +47,7 @@ const { ChatView } = await import("./ChatView");
 const { CitationBadge } = await import("./CitationUI");
 const { GuidedTour } = await import("./onboarding/GuidedTour");
 const { setSendKey } = await import("@/lib/send-key");
-const { api } = await import("@/state/store");
+const { api, ApiError } = await import("@/state/store");
 
 const bot: Bot = {
   id: "bot", threadId: "selected", name: "Pepper", title: "", description: "", color: "green",
@@ -172,6 +172,28 @@ describe.each(SEND_KEYS)("in %s mode", (mode) => {
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange.mock.calls[0]![0]).toMatchObject({ id: "c1", comment: "why" });
   });
+});
+
+it.each([
+  ["a bot chat", () => createElement(Composer, { bot }), "send"],
+  ["a room", () => createElement(Composer, { group: room, members: [bot] }), "sendGroup"],
+] as const)("clears the oversized send refusal when retrying in %s", (_label, composer, actionType) => {
+  const notice = "This message is too large to send in one request. Attach long text as a file, or send it in parts.";
+  render(composer());
+  type(textarea(), "Try this message.");
+  press(textarea());
+  expect(sends().at(-1)?.type).toBe(actionType);
+
+  const failure = new ApiError("This request is too large.", 413, { code: "body_too_large" });
+  flushSync(() => { expect(sends().at(-1).onError(failure.message, failure)).toBe(true); });
+  expect(textarea().value).toBe("Try this message.");
+  expect(host.textContent?.split(notice)).toHaveLength(2);
+
+  press(textarea());
+  expect(sends()).toHaveLength(2);
+  expect(host.textContent).not.toContain(notice);
+  flushSync(() => sends().at(-1).onSent());
+  expect(host.textContent).not.toContain(notice);
 });
 
 describe("an input method in the composer's menus", () => {

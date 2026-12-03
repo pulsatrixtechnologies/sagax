@@ -13,8 +13,8 @@ now means the section of that title in one of the files of `docs/code/`.
   also the default limit of `readBody` (`server/harness/http.ts`). Past it the
   route answers 413 with the code `body_too_large`; `server/request/request-error.ts`
   lists the codes a client may see, and `src/lib/server-error-text.ts` words the
-  refusal in the reader's language (`serverError.bodyTooLarge`), because the
-  server's own phrase is not a sentence written for a person.
+  request-size refusal in the reader's language (`serverError.bodyTooLarge`).
+  The same code applies to other routes that use `readBody`.
 - Text folded into the words (a paste chip, a dropped text file with no disk
   path) may take `INLINE_TEXT_MAX_BYTES`: half the body, in whole KiB, because
   JSON escapes each newline (a wall of short lines weighs about twice what it
@@ -26,10 +26,11 @@ now means the section of that title in one of the files of `docs/code/`.
   paste still folds into `<pasted-text>` as before. Tests:
   `shared/send-body-limit.test.ts`, `server/composer-attachments.test.ts`.
 - A refused send puts the words back in the box and says why there, in the
-  composer's own notice line (`useComposerSend`), not only in the line at the top
-  of the transcript that clears after six seconds. `send` and `sendGroup` hand
-  `(reason, failure)` to `onError`, as `editMessage` does (#3142). Test:
-  `src/state/send-refusal.test.ts`.
+  composer's own notice line (`useComposerSend`). For `body_too_large`, that notice
+  suggests attaching long text as a file. A new send clears the notice.
+  `send` and `sendGroup` hand `(reason, failure)` to `onError` and show the
+  transcript notice only when the caller leaves the refusal unhandled. Tests:
+  `src/state/send-refusal.test.ts`, `src/components/send-key.test.ts`.
 
 ## Cards a bot writes: one question per control (#4490, 2026-11-16)
 

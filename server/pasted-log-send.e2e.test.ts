@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/verification-server.ts";
 import { pastedTextFile, pastedTextNeedsFile } from "../src/lib/composer-attachments.ts";
 
 describe("a pasted log in a chat", () => {

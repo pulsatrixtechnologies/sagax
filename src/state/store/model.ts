@@ -1691,8 +1691,8 @@ export type Action =
       threadId?: string;
       mode?: "chat" | "goal";
       /** the send was refused: the sentence to show where the words came back,
-       * and the failure behind it (`editMessage` passes the same pair, #3142) */
-      onError?: (reason: string, failure?: unknown) => void;
+       * and the failure behind it. Return true to handle the notice locally. */
+      onError?: (reason: string, failure?: unknown) => boolean | void;
       /** the server accepted the message or queued it durably */
       onSent?: () => void;
     }
@@ -1745,8 +1745,8 @@ export type Action =
        * the composer for this thread's next turn ("" = Moi); absent: none. */
       perspicaxRole?: string;
       /** the send was refused: the sentence to show where the words came back,
-       * and the failure behind it (as `editMessage` does, #3142) */
-      onError?: (reason: string, failure?: unknown) => void;
+       * and the failure behind it. Return true to handle the notice locally. */
+      onError?: (reason: string, failure?: unknown) => boolean | void;
       /** the server took the message (its receipt came back, passed on) */
       onSent?: (receipt?: unknown) => void;
     }

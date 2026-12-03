@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type Set
 import { track } from "@/lib/analytics";
 import { currentOpenPage } from "@/lib/open-page";
 import { takePageCiteDraft } from "@/lib/page-cite-draft";
-import type { Action, AppState, Bot, Group, Message } from "@/state/store";
+import { ApiError, type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
 import { reportAchievement } from "@/lib/achievements";
@@ -181,12 +181,19 @@ export function useComposerSend({
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();
+  const showSendRefusal = (reason: string, failure: unknown) => {
+    setAttachmentNotice(failure instanceof ApiError && failure.body?.code === "body_too_large"
+      ? t("composer.error.bodyTooLarge")
+      : reason);
+    return true;
+  };
   const retryFailedSend = (failed: FailedComposerSend) => {
     const failedMode = failed.channelMode ?? "chat";
     if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
       dispatch({ type: "error", message: t("composer.error.noImages") });
       return;
     }
+    setAttachmentNotice(null);
     forgetFailedComposerSend(draftId, failed.id);
     const retry = {
       sendId: failed.sendId,
@@ -194,7 +201,7 @@ export function useComposerSend({
       replyToId: failed.replyToId,
       threadId: failed.threadId,
       onSent: () => forgetAttachmentUploads(failed.attachmentIds ?? []),
-      onError: () => {
+      onError: (reason: string, failure?: unknown) => {
         rememberFailedComposerSend(draftId, {
           sendId: failed.sendId,
           text: failed.text,
@@ -204,6 +211,7 @@ export function useComposerSend({
           channelMode: failed.channelMode,
           attachmentIds: failed.attachmentIds,
         });
+        return showSendRefusal(reason, failure);
       },
     };
     if (group) {
@@ -361,11 +369,12 @@ export function useComposerSend({
     // A refused send puts the words back and says why, in the box they came
     // back to (#5954: the only trace was a line at the top of the transcript,
     // gone in six seconds, while the person was looking at the composer).
-    const onError = (reason?: string) => {
+    const onError = (reason: string, failure?: unknown) => {
       takenCite?.restore();
       restoreDraft(sentDraft);
-      if (reason) setAttachmentNotice(reason);
+      return showSendRefusal(reason, failure);
     };
+    setAttachmentNotice(null);
     if (group) {
       dispatch({
         type: "sendGroup",

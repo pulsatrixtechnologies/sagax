@@ -91,8 +91,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
             creating
               .then((threadId) => dispatch({ ...rest, threadId }))
               .catch((error) => {
-                showError(error);
-                action.onError?.(readableError(error), error);
+                if (action.onError?.(readableError(error), error) !== true) showError(error);
               });
             break;
           }
@@ -149,8 +148,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               }
               // #5954: the caller owns the retry, so it gets the line it shows
               // where the words came back, and the failure behind it.
-              showError(error);
-              action.onError?.(readableError(error), error);
+              if (action.onError?.(readableError(error), error) !== true) showError(error);
             })
             .finally(() => finishSend(sendId));
           break;

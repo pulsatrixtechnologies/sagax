@@ -51,7 +51,7 @@ describe("a send the server refuses", () => {
     await flush();
     expect(requested.mock.calls.some(([path]) => String(path).endsWith("/api/bots/bot/messages"))).toBe(true);
     expect(seen).toEqual([{
-      reason: "This message is too large to send in one request. Attach long text as a file, or send it in parts.",
+      reason: "This request is too large.",
       status: 413,
     }]);
   });

@@ -31,6 +31,8 @@ export type FixturePhoneReport = {
   cases: CaseResult[];
 };
 
+export { launchVerificationServer, type VerificationServer };
+
 const DEVICE = "fixture-phone";
 const CHOICE_MARKER = "PHONE_CHOICE";
 const CHOICE_QUESTION = "Which fixture color?";

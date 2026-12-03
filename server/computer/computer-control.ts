@@ -183,16 +183,17 @@ export class ComputerControl {
 
   /** A shared desktop stays with the person until they explicitly answer
    * its last open sign-in card. A chat answer only removes its own plea. */
-  settleSignInHelp(messageId: string, fallbackKey: string, explicitAnswer: boolean): boolean {
+  settleSignInHelp(messageId: string, fallbackKey: string, explicitAnswer: boolean, viewerLeaseId?: string): boolean {
     const pleaded = this.settleHelp(messageId);
     let handedBack = false;
     for (const key of pleaded.length ? pleaded : [fallbackKey]) {
       const shared = key === SHARED_LOCAL_VM_CONTROL_KEY || key.startsWith("computer_");
       if (shared && (!pleaded.length || !explicitAnswer || this.entries.get(key)?.pleas.length)) continue;
       const entry = this.entries.get(key);
-      if (entry?.nativeViewer) {
+      if (entry && (entry.nativeViewer || (viewerLeaseId && entry.controlLeaseId === viewerLeaseId))) {
         if (!explicitAnswer || !pleaded.length || entry.pleas.length) continue;
         // Keep the bot gated until Electron closes the window and releases this lease.
+        entry.nativeViewer = true;
         entry.viewerHandbackCardId = messageId;
       } else {
         this.release(key);

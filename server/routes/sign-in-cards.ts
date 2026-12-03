@@ -34,7 +34,7 @@ export function createSignInCardRoutes(deps: SignInCardRouteDeps): RouteHandler 
 interface SignInCardSettlementDeps {
   store: Pick<Store, "bot" | "activePath" | "patchMessage">;
   connectorThread(botId: string, threadId: string): { group?: unknown } | null;
-  handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean): boolean;
+  handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean, viewerLeaseId?: string): boolean;
   desktopHeld(botId: string): boolean;
   viewerHandbackPending(messageId: string, leaseId: string): boolean;
   answerCardNode(threadId: string, messageId: string, answer: string): boolean;
@@ -58,11 +58,12 @@ export function createSignInCardSettlement(deps: SignInCardSettlementDeps): Sign
     }
     const desktopViewer = card.place === "cloud" || card.place === "vm";
     const legacyAnswer = desktopViewer && settled !== null && card.handedBack === undefined;
-    const handedBack = settled ? card.handedBack ?? (legacyAnswer && !deps.desktopHeld(botId)) : deps.handSignInPlaceBack(bot, message.id, card.place, true);
+    const handedBack = settled ? card.handedBack ?? (legacyAnswer && !deps.desktopHeld(botId)) : deps.handSignInPlaceBack(bot, message.id, card.place, true, viewerLeaseId);
+    const unleasedViewer = desktopViewer && !viewerLeaseId && handedBack && !deps.desktopHeld(botId);
     const viewer = desktopViewer ? {
       handedBack,
-      // Older answers can only close a stale window for the same bot.
-      ...(legacyAnswer ? {} : { closeViewer: Boolean(viewerLeaseId && deps.viewerHandbackPending(message.id, viewerLeaseId)) }),
+      // The desktop client scopes legacy and unleased closes to the same bot.
+      ...(legacyAnswer || unleasedViewer ? {} : { closeViewer: Boolean(viewerLeaseId && deps.viewerHandbackPending(message.id, viewerLeaseId)) }),
     } : {};
     if (settled && card.resumed) return { status: 200, body: { [outcome]: true, resumed: true, ...viewer } };
     // A repeat only retries a failed resume. A stopped turn never starts again.

@@ -23503,8 +23503,8 @@ export function requestSignIn(from: BotRecord, threadId: string, rawSite: unknow
 
 const settleSignIn = createSignInCardSettlement({ store, connectorThread, handSignInPlaceBack, desktopHeld: (botId) => botComputerControlSnapshot(botId).held, viewerHandbackPending: (messageId, leaseId) => computerControl.viewerHandbackPending(messageId, leaseId), answerCardNode });
 
-function handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean): boolean {
-  if (place !== "browser") return computerControl.settleSignInHelp(messageId, botComputerControlKey(bot), explicitAnswer);
+function handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean, viewerLeaseId?: string): boolean {
+  if (place !== "browser") return computerControl.settleSignInHelp(messageId, botComputerControlKey(bot), explicitAnswer, viewerLeaseId);
   computerControl.settleHelp(messageId);
   browserLive.handBack(currentBrowserSession(bot.id, bot.browserProfile));
   return true;

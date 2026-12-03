@@ -16,8 +16,8 @@ export async function answerSignIn(ref: Pick<ComputerHelpRef, "botId" | "threadI
   });
   if (result.closeViewer === true && current?.contextId && viewerLeaseId) {
     await viewer?.close(current.contextId, viewerLeaseId);
-  } else if (result.closeViewer === undefined && result.handedBack !== false && current?.contextId === ref.botId) {
-    // Older servers return only handedBack.
+  } else if (result.closeViewer === undefined && result.handedBack !== false && current?.open && current.contextId === ref.botId) {
+    // Older servers and unleased viewers use the same-bot close.
     await viewer?.close(ref.botId, viewerLeaseId);
   }
 }

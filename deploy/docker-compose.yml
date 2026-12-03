@@ -43,7 +43,7 @@ services:
       # pairing links for remote clients point here (docs/self-hosting.md)
       OMB_PUBLIC_URL: https://${DOMAIN}
       # Who may sign in with an emailed code at /pair (docs/self-hosting.md,
-      # "Sign in with your email"). Empty means pairing codes only.
+      # "Sign in with your email"). Empty values leave the saved lists in charge.
       OMB_SIGNIN_EMAILS: ${OMB_SIGNIN_EMAILS:-}
       OMB_SIGNIN_MEMBER_EMAILS: ${OMB_SIGNIN_MEMBER_EMAILS:-}
       # Mail for sign-in codes and invitations (docs/self-hosting.md, "Sending

@@ -766,6 +766,30 @@ describe("configuration boundaries", () => {
   });
 });
 
+describe("sign-in settings and the environment", () => {
+  it("uses saved admins for an empty environment list and honors a nonempty member override", () => {
+    mkdirSync(DATA_DIR, { recursive: true });
+    vi.stubEnv("SAGAX_SIGNIN_EMAILS", " , ");
+    vi.stubEnv("SAGAX_SIGNIN_MEMBER_EMAILS", " MEMBER@EXAMPLE.TEST ");
+    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({
+      signIn: { admins: ["owner@example.test"], members: ["saved@example.test"] },
+    }));
+    try {
+      expect(loadConfig().signIn).toEqual({
+        admins: ["owner@example.test"], members: ["member@example.test"],
+      });
+      saveConfig({ signIn: { admins: ["other@example.test"] } });
+      vi.stubEnv("SAGAX_SIGNIN_MEMBER_EMAILS", "");
+      expect(loadConfig().signIn).toEqual({
+        admins: ["other@example.test"], members: ["saved@example.test"],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(join(DATA_DIR, "config.json"), { force: true });
+    }
+  });
+});
+
 describe("a config.json saved with a byte order mark", () => {
   // Windows PowerShell's Set-Content -Encoding UTF8 and Notepad's "UTF-8 with
   // BOM" put U+FEFF before the first brace, which JSON.parse refuses.

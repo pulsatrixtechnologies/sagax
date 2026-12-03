@@ -17780,6 +17780,7 @@
       "serverError.orgCapabilityImposed": "7369b36058fcb26a1dd9f0b964a269e88b68643d03435b57c0dd162c08c9b15c",
       "serverError.orgCapabilityOff": "39e7ab87f3106168699722c8a1d7362e062343a80ab3286af0a09e5b18eaa662",
       "serverError.orgCapabilityNotMember": "9ecccc6512aa32479ea9d80b6b4f89a7a040b26a21170cfa6d49c7d03509bfb5",
+      "serverError.signInEnv": "e462cdd159b262632d402452eebe4e2d20a7efced084d005c27446f3a04a393c",
       "serverError.orgSettingInPerspicax": "a81a00dfb0e229f347f4de255dbb20e0afb50646b74d9079ff9bc85d770c7424",
       "serverError.misuseReason.privilegeEscalation": "21c7e88be836a25ec3ab1df2b6d8370e144657a2b0175707b0eb9c8734e6c6da",
       "serverError.misuseReason.sandboxEscape": "03efaff0f5611742f36f821daea0c3a0552cebd42b5a44ff4df850df1fa6b939",

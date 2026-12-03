@@ -3,6 +3,8 @@
  * /api/config write pipeline (#1388): named steps of applyConfigHttpPatch.
  * Pure move out of server/index.ts; behaviour unchanged. Never imports index.ts.
  */
+import { editableSignInLists } from "../auth/account-signin.ts";
+import { personWord, readerLanguage } from "../people/person-words.ts";
 import { browserSessionId } from "../browser/browser-engine.ts";
 import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } from "../browser/browser-lifecycle-cleanup.ts";
 import { boatAccountResourceChangeError, vpsAliasResourceChangeError } from "../cloud-backend.ts";
@@ -34,6 +36,14 @@ export type ConfigHttpPatchHost = Record<string, any>;
  * the response it already sent, or the patch to apply. */
 function checkConfigPatch(host: ConfigHttpPatchHost, body: unknown, auth: ConfigWriteContext["auth"], res: ConfigWriteContext["res"], json: ConfigWriteContext["json"]): any {
   const patch = parseConfigPatch(body as Parameters<typeof parseConfigPatch>[0]);
+  if (patch.signIn) {
+    const edit = editableSignInLists(patch.signIn);
+    if ("variable" in edit) {
+      const error = personWord(readerLanguage(host.cfg.language), "serverError.signInEnv", { variable: edit.variable });
+      return { sent: json(res, 409, { error, code: "signin_env" }) };
+    }
+    patch.signIn = edit.lists;
+  }
   // Grok voice runs on the xAI key (2026-10-14): a Grok voice key from an
   // older client fills the xAI key when none is saved. Logged, never the value.
   const grokVoiceFold = foldGrokVoiceKeyPatch(patch, host.cfg.xai?.key, { allowMove: !host.hostedModels });

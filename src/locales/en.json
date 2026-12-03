@@ -14282,6 +14282,7 @@
   "serverError.orgCapabilityImposed": "The organization imposes this capability: it stays on.",
   "serverError.orgCapabilityOff": "The organization turned this capability off.",
   "serverError.orgCapabilityNotMember": "Only an active member of the organization can use its capabilities.",
+  "serverError.signInEnv": "{variable} controls this sign-in list. Change or unset it where the server starts to edit this list in Settings.",
   "serverError.orgSettingInPerspicax": "Perspicax owns the organization's marketplaces now: change them in Connect Apps > Sources > Organization, or in the Perspicax console.",
   "serverError.misuseReason.privilegeEscalation": "Refused: this needs administrator rights outside your own environment. Do the work without extra rights, in your environment.",
   "serverError.misuseReason.sandboxEscape": "Refused: this leaves your isolated environment to reach the server that hosts it. Stay inside your server environment.",

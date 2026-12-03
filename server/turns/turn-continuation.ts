@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import type { Store } from "../store.ts";
@@ -25,7 +25,7 @@ import { reportBackgroundError } from "../background-error.ts";
 /** Resolve the handoff directory the same way the server resolves its data
  * dir (server/cli.ts): SAGAX_DATA_DIR wins, else ~/.sagax. */
 export function handoffDir(): string {
-  return join(process.env.SAGAX_DATA_DIR || join(homedir(), ".openmausbot"), "handoffs");
+  return resolve(process.env.SAGAX_DATA_DIR || join(homedir(), ".sagax"), "handoffs");
 }
 
 export interface HandoffInput {

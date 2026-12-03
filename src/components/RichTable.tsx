@@ -8,7 +8,7 @@
 // (GridTable): search, wrap, copy, download and an expanded dialog.
 // RichTable picks one from its props: a `model` is a message table, `columns`
 // and `rows` are a file preview.
-import { Children, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, Table2, WrapText, X } from "lucide-react";
@@ -88,6 +88,7 @@ interface HastLike {
 export function hastText(node: HastLike | undefined): string {
   if (!node) return "";
   if (node.type === "text") return node.value ?? "";
+  if (node.type === "element" && node.tagName === "br") return "\n";
   return (node.children ?? []).map(hastText).join("");
 }
 
@@ -103,17 +104,29 @@ function cellAlign(cell: ReactElement<{ node?: HastLike; style?: { textAlign?: s
 /** Build the model from what react-markdown hands a `table` component:
  * rendered children (thead/tbody > tr > th/td elements) plus, on each cell
  * element, its hast node for the plain text used by sort, filter and copy. */
+
+/** Strip a break's formatting newline so wrapped cells and copy stay faithful. */
+function cellContent(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map((child, index) => {
+    const previous = node[index - 1];
+    return typeof child === "string" && isValidElement(previous) && previous.type === "br" ? child.replace(/^\n/, "") : cellContent(child);
+  });
+  if (!isValidElement(node)) return node;
+  const element = node as ReactElement<{ children?: ReactNode }>;
+  return element.props.children === undefined ? element : cloneElement(element, { children: cellContent(element.props.children) });
+}
+
 export function tableModelFromMarkdown(children: ReactNode): TableModel | null {
   const sections = elementChildren(children);
   const rowsOf = (section: ReactElement<{ children?: ReactNode }>) => elementChildren(section.props.children);
   const headRow = sections.length ? rowsOf(sections[0]!)[0] : undefined;
   if (!headRow) return null;
   const headCells = elementChildren(headRow.props.children);
-  const header = headCells.map((cell) => ({ content: cell.props.children, text: hastText(cell.props.node).trim() }));
+  const header = headCells.map((cell) => ({ content: cellContent(cell.props.children), text: hastText(cell.props.node).trim() }));
   const align = headCells.map(cellAlign);
   const rows = sections.slice(1).flatMap(rowsOf).map((row) => {
     const cells = elementChildren(row.props.children);
-    return { cells: cells.map((cell) => cell.props.children), text: cells.map((cell) => hastText(cell.props.node).trim()) };
+    return { cells: cells.map((cell) => cellContent(cell.props.children)), text: cells.map((cell) => hastText(cell.props.node).trim()) };
   });
   return { header, rows, align };
 }

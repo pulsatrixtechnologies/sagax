@@ -166,7 +166,7 @@ function TableFileContent({ path, name, message, delimiter }: {
     void (async () => {
       try {
         const response = await requestMessageFile(path, message, controller.signal);
-        const text = await readTableResponse(response, controller.signal);
+        const text = await readTableResponse(response, controller.signal, TABLE_FILE_MAX_BYTES, "windows-1252");
         controller.signal.throwIfAborted();
         worker = new Worker(new URL("../lib/table-file.worker.ts", import.meta.url), { type: "module" });
         worker.onmessage = (event: MessageEvent<{ table?: TextTable; error?: string }>) => {

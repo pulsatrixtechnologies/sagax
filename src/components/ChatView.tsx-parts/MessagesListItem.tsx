@@ -495,7 +495,10 @@ export function MessagesListItem({
         // plain tool runs stay out unless Settings → Tool calls is on.
         if (isTurnStoppedNotice(m)) return null;
         if (m.tool && failedTurnCause(m.tool.name) !== null) {
-          // Limit/credit: the composer says so; hide the chat error row too.
+          // Limit/credit: the conversation's one limit line says it, and the turn moves
+          // to a model the plan includes on its own (D-20261130-040). Nothing in the chat,
+          // before the reset or after it; a room's chip reads the same row and says no
+          // more than this does.
           if (isEngineLimitFailure(m.tool)) return null;
           // #2013: refused before any prompt went out: the composer says it
           if (isPreSendRefusal(m.tool)) return null;

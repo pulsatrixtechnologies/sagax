@@ -84,20 +84,32 @@ describe("plainPreviewText", () => {
       expect(plainPreviewText("```html\n<p>x</p>\n```")).not.toBe("");
     });
   });
+
+  it("drops a Setext heading's underline and a spaced thematic break", () => {
+    expect(plainPreviewText("Report\n======\nthis week")).toBe("Report this week");
+    expect(plainPreviewText("Q3 plan\n---")).toBe("Q3 plan");
+    expect(plainPreviewText("Q3 plan\n--")).toBe("Q3 plan");
+    expect(plainPreviewText("- - -")).toBe("");
+    expect(plainPreviewText("before\n* * *\nafter")).toBe("before after");
+  });
+
+  it("keeps a list item whose text starts with a dash", () => {
+    expect(plainPreviewText("- -5 degrees outside")).toBe("-5 degrees outside");
+  });
 });
 
 describe("plainPreviewText attachment tags (#sidebar-preview)", () => {
   it("reads an image tag as a label, never the raw tag or its path", () => {
-    expect(plainPreviewText('<attached-image path="/data/.openmaus/uploads/a.png" name="a.png" />')).toBe("Image");
+    expect(plainPreviewText('<attached-image path="/data/.sagax/uploads/a.png" name="a.png" />')).toBe("Image");
   });
   it("reads a meme or a .gif as GIF", () => {
-    expect(plainPreviewText('<attached-image path="/data/.openmaus/u/x.gif" name="x.gif" meme-provider="giphy" meme-attribution="Via GIPHY" />')).toBe("GIF");
+    expect(plainPreviewText('<attached-image path="/data/.sagax/u/x.gif" name="x.gif" meme-provider="giphy" meme-attribution="Via GIPHY" />')).toBe("GIF");
     expect(plainPreviewText('<attached-image path="/data/u/y.gif" name="y.gif" />')).toBe("GIF");
   });
   it("reads a file tag as File and keeps the caption", () => {
     expect(plainPreviewText('look\n<attached-file path="/data/u/r.pdf" name="r.pdf" />')).toBe("look File");
   });
   it("never leaks a tag a clipped body cut off", () => {
-    expect(plainPreviewText('<attached-image path="/data/.openmaus')).toBe("Image");
+    expect(plainPreviewText('<attached-image path="/data/.sagax')).toBe("Image");
   });
 });

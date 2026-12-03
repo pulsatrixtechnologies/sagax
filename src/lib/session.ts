@@ -58,7 +58,9 @@ export type SessionState =
 /** Ask the server who we are, once. A 401/403 is "unauthenticated" with the
  * server's reason code; a network failure or a 5xx (a deploy, a restart
  * confirming sign-ins: 503) is "unreachable". Use resolveSessionState to
- * decide whether to show the sign-in screen. */
+ * decide whether to show the sign-in screen. Each answer also leaves its mark
+ * for this tab (noteSessionAnswer), which is how a sign-in that ended mid-use
+ * reads differently from a device that never paired. */
 export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise<SessionState> {
   let res: Response;
   try {
@@ -69,15 +71,17 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
   const body: unknown = await res.json().catch(() => ({}));
   const record = Object(body) as Record<string, unknown>; // SAFETY: read with typeof checks below; never trusted as a shape
   if (res.status === 401 || res.status === 403) {
-    return {
+    const refused: SessionState = {
       kind: "unauthenticated",
       error: typeof record.error === "string" ? record.error : `${res.status}`,
       ...(typeof record.code === "string" ? { code: record.code } : {}),
     };
+    noteSessionAnswer(refused);
+    return refused;
   }
   if (!res.ok) return { kind: "unreachable", error: readableError(`${res.status} ${res.statusText}`), status: res.status };
   if (record.kind === "session" && typeof record.id === "string") {
-    return {
+    const live: SessionState = {
       kind: "session",
       id: record.id,
       label: typeof record.label === "string" ? record.label : "",
@@ -88,6 +92,8 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
         openedThreads: Array.isArray(record.openedThreads) ? record.openedThreads.filter((id): id is string => typeof id === "string") : [],
       } : {}),
     };
+    noteSessionAnswer(live);
+    return live;
   }
   return record.trust === "service" ? { kind: "loopback", trust: "service" } : { kind: "loopback" };
 }
@@ -147,15 +153,84 @@ export function isConnected(state: SessionState | null): boolean {
   return state?.kind === "session" || (state?.kind === "loopback" && state.trust !== "service");
 }
 
-/** Why the pairing screen is the screen to draw for this answer: the server's own
- * reason for a refusal, or the line for a server that trusts this machine only as
- * a service. Nothing to say when this machine is home, and nothing for a server
- * that is merely unreachable: 2026-10-20 decided a deploy or a restart is retried
- * in silence, so its raw fetch line never reaches the person. */
+/** Why the pair page shows for a browser that had a sign-in here and lost it. The
+ * gate's own line is written for a device that never paired; for this one the
+ * pairing ended, and that is what the page has to say. English, like the other
+ * pair-page lines in this file. */
+export const SESSION_ENDED_REASON = "Your session ended. Pair this device again to keep using it.";
+
+/** What this browser last heard about its own sign-in: `live` while it holds one,
+ * `ended` once the server refuses it. This tab's storage, because another tab of
+ * the same browser may still be signed in, and because the refusal usually ends
+ * the page: the pairing screen the redirect causes reads it back after the reload.
+ * A refusal with no live mark stays unmarked, so a device that never paired keeps
+ * the server's own line. */
+const SESSION_TRACE_KEY = "sagax.session-trace.v1";
+type SessionTrace = "live" | "ended";
+
+function sessionTraceStore(): Storage | undefined {
+  try {
+    return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function readSessionTrace(): SessionTrace | undefined {
+  try {
+    const value = sessionTraceStore()?.getItem(SESSION_TRACE_KEY);
+    return value === "live" || value === "ended" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What every session answer does: a live sign-in is remembered, which also clears
+ * an earlier end (this device paired again), and a real 401 or 403 that follows one
+ * is this device's sign-in ending. A server that is merely unreachable says nothing:
+ * a deploy or a restart is retried in silence. */
+function noteSessionAnswer(state: SessionState): void {
+  const store = sessionTraceStore();
+  if (!store) return;
+  try {
+    if (state.kind === "session") store.setItem(SESSION_TRACE_KEY, "live");
+    else if (state.kind === "unauthenticated" && readSessionTrace() === "live") store.setItem(SESSION_TRACE_KEY, "ended");
+  } catch {
+    /* private mode: nothing is remembered, and the server's own line still shows */
+  }
+}
+
+/** The ended sign-in line, for a pairing screen opened after a refusal. */
+export function sessionEndedReason(): string | undefined {
+  return readSessionTrace() === "ended" ? SESSION_ENDED_REASON : undefined;
+}
+
+/** The live stream is a browser EventSource, so a refused handshake looks like any
+ * other drop. A stream that stays down on a device that was signed in asks the
+ * server once who it is: a real 401 or 403 is that sign-in ending, and the pairing
+ * page (with SESSION_ENDED_REASON) takes the place of "Connecting…" forever. */
+export function recheckSignIn(fetchImpl: typeof fetch = fetch): Promise<void> {
+  return readSessionState(fetchImpl).then((state) => {
+    if (state.kind !== "unauthenticated" || !sessionEndedReason()) return;
+    if (typeof location === "undefined" || location.pathname === "/pair") return;
+    location.assign("/pair");
+  });
+}
+
+/** Why the pairing screen is the screen to draw for this answer: the line for a
+ * sign-in that just ended in this tab, else the server's own reason for a refusal,
+ * else the line for a server that trusts this machine only as a service. Nothing when
+ * this machine is home, and nothing for a server that is merely unreachable:
+ * 2026-10-20 decided a deploy or a restart is retried in silence, so its raw fetch
+ * line never reaches the person. */
 export function pairingScreenReason(state: SessionState | null): string | undefined {
-  if (!state || isConnected(state)) return undefined;
+  // No answer read for this page at all (a served page that simply sits on /pair):
+  // a sign-in that ended in this tab is the only thing there is to say, and the
+  // redirect that brought the person here leaves nothing else behind.
+  if (!state) return sessionEndedReason();
+  if (isConnected(state)) return undefined;
   if (state.kind === "loopback") return SERVICE_TRUST_REASON;
-  if (state.kind === "unauthenticated") return state.error;
+  if (state.kind === "unauthenticated") return sessionEndedReason() ?? state.error;
   return undefined;
 }
 

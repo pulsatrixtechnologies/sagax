@@ -415,7 +415,7 @@ describe("createThreadsHttpRoutes", () => {
       const from = { botId: "b1", name: "Ada", color: "green" };
       const messages = [
         { id: "private", text: "![private](" + privatePath + ")" },
-        { id: "attachment", text: "![chart](" + saved + ")", attachments: [{ kind: "image", path: saved, name: "chart.png", mime: "image/png" }] },
+        { id: "attachment", text: "![chart](" + saved + ")", attachments: [{ kind: "image", path: saved, name: "saved.png", mime: "image/png", source: original }] },
         { id: "reply", parentId: "attachment", text: "![chart](" + original + ")" },
       ].map((row, at) => ({ role: "bot", kind: "text", from, at, ...row }) as Message);
       const settings = new PersonSettingsStore(dir);
@@ -446,6 +446,8 @@ describe("createThreadsHttpRoutes", () => {
       expect(await preview("private", sessionMember)).toEqual({ status: 403 });
       settings.setFeatures("owner", { shareBotFiles: true });
       expect(await preview("private", sessionMember)).toEqual({ status: 200, bytes: workspaceBytes });
+      rmSync(original);
+      expect(await preview("reply", sessionMember)).toEqual({ status: 200, bytes: savedBytes });
       settings.setFeatures("owner", { shareBotFiles: false });
       roots.mockClear();
       expect(await preview("private", sessionMember)).toEqual({ status: 403 });

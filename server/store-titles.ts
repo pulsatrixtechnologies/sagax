@@ -14,12 +14,28 @@ export function threadTitleFrom(title?: string): string {
   return title?.trim().slice(0, TASK_TITLE_MAX) || UNTITLED_THREAD;
 }
 
+const PASTE_WRAPPER_LINE = /^\s*<\/?pasted-text(?:\s+index="\d+")?\s*>\s*$/i;
+
 /** A task's name, taken from the first thing you asked it to do. */
 export function titleFromMessage(text: string): string {
   // Redact before cutting: a key cut short no longer looks like a key, and
   // its start would stay in the title (and in every copy of it).
-  const line = redactSecretsInText(text.trim().split("\n")[0]!.trim());
+  const lines = text.trim().split("\n");
+  // A message that opens with a paste is named by the pasted text, not the wrapper the composer puts around it.
+  const opensWithPaste = PASTE_WRAPPER_LINE.test(lines[0]!) && /<\/pasted-text>/i.test(text);
+  const line = redactSecretsInText(opensWithPaste ? firstPastedLine(lines) : lines[0]!.trim());
   return line.length > 48 ? `${toolResultPrefix(line, 47)}…` : line || UNTITLED_TASK;
+}
+
+/** The first non-empty line inside a pasted-text block; attachment tags between blocks are skipped. */
+function firstPastedLine(lines: string[]): string {
+  let inPaste = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (PASTE_WRAPPER_LINE.test(line)) inPaste = !line.startsWith("</");
+    else if (inPaste && line) return line;
+  }
+  return "";
 }
 
 /** One usable line out of a model's title reply: the first line, no

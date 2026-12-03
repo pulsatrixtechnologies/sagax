@@ -31,10 +31,18 @@ describe("remarkSoftBreaks", () => {
     expect(tree.children.map((c) => c.type)).toEqual(["inlineCode", "code"]);
   });
 
-  it("leaves tables alone", () => {
+  it("keeps ordinary table cells without injecting breaks", () => {
     const html = render("| a | b |\n| - | - |\n| 1 | 2 |");
     expect(html).toContain("<table");
     expect(html).not.toContain("<br");
+  });
+
+  it("turns a table cell's <br> into a line break", () => {
+    const html = render("| Result |\n| --- |\n| Score<br>Details |");
+    expect(html).toContain("<br");
+    expect(html).not.toContain("&lt;br");
+    expect(html).toContain("Score");
+    expect(html).toContain("Details");
   });
 
   it("drops spaces around the break", () => {

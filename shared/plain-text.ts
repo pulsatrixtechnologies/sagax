@@ -235,8 +235,11 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   out = out.replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "");
   out = out.replace(/^[ \t]{0,3}#{1,6}[ \t]*$/gm, "");
   out = out.replace(/^[ \t]*(?:>[ \t]?)+/gm, "");
-  out = out.replace(/^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "");
+  // A rule, before a list marker can eat its first dash: `- - -` is one rule, not a list of two dashes.
   out = out.replace(/^[ \t]{0,3}(?:[-*_][ \t]*){3,}$/gm, "");
+  // A Setext heading's underline (`Report` over `======`, `--` under it) is no word of the line.
+  out = out.replace(/^[ \t]{0,3}(?:=+|-+)[ \t]*$/gm, "");
+  out = out.replace(/^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "");
   // emphasis: ***x***, **x**, __x__, *x*, _x_, ~~x~~. Underscores inside a
   // word (snake_case) are not emphasis, and a lone * (2 * 3) is not either.
   out = out.replace(/(\*{1,3})(?=\S)([\s\S]*?\S)\1/gu, "$2");

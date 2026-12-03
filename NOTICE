@@ -13,15 +13,8 @@ OpenMausBot was relicensed from the MIT License to the Apache License,
 Version 2.0, with the consent of all contributors whose copyright was
 incorporated before the transition.
 
-Changes made by Pulsatrix Technologies inc. to the OpenMausBot work: the
-product is renamed Sagax; organizations through Perspicax, people and
-groups in channels, bot ownership and sharing, server environments, the
-desktop bridge, voice mode, the desktop mascot and many other features were
-added; the interface was redesigned; the source-available enterprise/
-directory was removed and none of its source or license check is included;
-files across the tree were modified. These changes are licensed under the
-Apache License, Version 2.0, except those in the directories that carry their
-own LICENSE file, as LICENSING.md lists them.
+Pulsatrix Technologies inc. modified and extended the work under the Apache
+License, Version 2.0, with directory exceptions listed in LICENSING.md.
 
 Prompt-cache keep-warm (server/cache-keepwarm.ts and
 server/drivers/claude-keepwarm.ts) ports the design of Cache Tax,
@@ -67,7 +60,6 @@ https://github.com/anomalyco/opencode, Copyright (c) 2025 opencode, used under
 the MIT License. The full license texts are in third_party/models-dev/LICENSE
 and third_party/opencode/LICENSE.
 
-Selected provider icon paths are from Simple Icons, used under CC0 1.0.
 The Cohere provider icon path is from Lobe Icons, Copyright 2023 LobeHub,
 used under the MIT License.
 
@@ -136,9 +128,6 @@ these files in built packages) is the owner's own copy of the classic
 instant-messenger "wizz" alert, supplied by the project owner for use in
 Sagax. It is not covered by the Apache License 2.0 grant.
 
-The desktop mascot characters (Owl, Shapes, Trombi) are original work of
-Pulsatrix Technologies inc., except the Shapes bodies below.
-
 The Shapes bodies (shared/mascot-geometry.json, their copies in
 ios/Sources/CompanionCore/ShapeGeometryData.swift and ShapeStillArt.swift, and
 the iOS test fixtures generated from them) are the 64-radius tables of bloub,
@@ -170,19 +159,9 @@ are copied unmodified in third_party/open-bot-avatar/gallery, and the app
 draws some shapes with them and with the package's examples; our own shapes
 (shared/shape-avatars.json) are written in its definition format.
 
-The built-in REA plugin (shared/builtin-plugins.ts) starts REA, reverse
-engineering for agents, https://github.com/morluto/rea (npm rea-agents, version
-pinned in REA_VERSION), Copyright (c) 2026 morluto, used under the MIT License
-(third_party/rea/LICENSE). Sagax does not bundle REA's code: npx fetches the
-pinned package from the npm registry when a bot first uses it.
-
 The design systems of design pages (src/lib/design-systems-vendored.ts) carry
 the design tokens of four neutral systems from open-design,
 https://github.com/nexu-io/open-design (commit 829d4c638608), Copyright 2026 Open
 Design contributors, used under the Apache License, Version 2.0
 (third_party/open-design/LICENSE). Only the :root token values were taken and
 reformatted; no other open-design code is included.
-
-Test tooling: fast-check (Copyright 2017 Nicolas Dubien) and its pure-rand
-dependency (Copyright 2018 Nicolas Dubien) are used under the MIT License.
-Their license texts are included in their npm packages.

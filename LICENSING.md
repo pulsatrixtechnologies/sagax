@@ -42,9 +42,9 @@ everything inside it. Everything else follows the root [LICENSE](LICENSE).
   license ([LICENSE](LICENSE)) and the attribution notices
   ([NOTICE](NOTICE)), and the files you changed say so (section 4 of the
   license).
-- **Without `business/`, Sagax is all Apache.** A build from this repository
-  without the `business/` directory is entirely under the Apache License
-  2.0. The core never imports `business/`.
+- **A core-only build uses Apache License 2.0 for all Sagax code.** This build
+  excludes `business/` and the parts of `ios/` under PolyForm Noncommercial.
+  The core never imports `business/`.
 
 ## Business features and the Apple apps: free cases
 

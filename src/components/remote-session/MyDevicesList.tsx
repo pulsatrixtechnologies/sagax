@@ -274,7 +274,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
   // the row stays when the server lists this phone too: the item says what
   // ends (its pairing with this computer), not that the device goes
   const unpair = (close: () => void) => (
-    <PageMenuItem icon={Trash2} danger={card} data-my-device-unpair="" onClick={() => { close(); paired?.onRemove(); }}>
+    <PageMenuItem icon={Trash2} danger={card} data-my-device-unpair="" disabled={paired?.busy} onClick={() => { close(); paired?.onRemove(); }}>
       {t("remote.devices.unpair")}
     </PageMenuItem>
   );

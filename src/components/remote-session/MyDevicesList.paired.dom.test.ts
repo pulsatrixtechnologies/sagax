@@ -83,6 +83,23 @@ describe("a paired phone's row", () => {
     expect(view).not.toHaveBeenCalled();
   });
 
+  it("disables unpairing during a paired-phone action and enables it when the action finishes", async () => {
+    const key = pairedRowKey("ph-2");
+    const props = { devices: [listed, pairedRow], paired: { [key]: { ...paired[key]!, busy: true } } };
+    await act(async () => { root.render(createElement(MyDevicesList, props)); });
+    const row = rowOf("Nimbus mini");
+    await act(async () => { row.querySelector<HTMLButtonElement>("[data-my-device-more]")!.click(); });
+    const unpair = row.querySelector<HTMLButtonElement>("[data-my-device-unpair]")!;
+    expect(unpair.disabled).toBe(true);
+    await act(async () => { unpair.click(); });
+    expect(removed).not.toHaveBeenCalled();
+
+    await mount([listed, pairedRow]);
+    expect(unpair.disabled).toBe(false);
+    await act(async () => { unpair.click(); });
+    expect(removed).toHaveBeenCalledTimes(1);
+  });
+
   it("signs a device's session out from the same menu, and draws a session with no device as a row of the list", async () => {
     const ended = vi.fn();
     const browserRow = { key: "session:s-2", name: "Tablet browser", subtitle: "Chat and approvals only", kind: "session" as const, platform: "", online: false, lastSeenAt: NOW, access: null, current: false, desktopId: null };

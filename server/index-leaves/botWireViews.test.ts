@@ -1,49 +1,16 @@
-// f9ddcfc437 keeps a scheduled continuation working on the wire; 9501572bf
-// folds only the viewer's own activity. Exercise their actual composition,
-// including hidden-thread selection and private-thread projection.
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { effectiveBotOwner as resolveBotOwner } from "../bots/bot-owner.ts";
 import { DATA_DIR } from "../config.ts";
-import { Store, toWireTask, type BotRecord, type TaskRecord } from "../store.ts";
-import { transpileTs } from "../testing/transpile.ts";
-import { createViewerBotActivity } from "../index-leaves/viewerBotActivity.ts";
-import { narrowBotForViewer, ownsThread, viewerThread } from "./thread-privacy.ts";
+import { Store, type BotRecord } from "../store.ts";
+import { narrowBotForViewer, viewerThread } from "../threads/thread-privacy.ts";
+import { createBotWireViews, HELD_ACTIVITY } from "./botWireViews.ts";
+import { createViewerBotActivity } from "./viewerBotActivity.ts";
 
 const ALICE = "pr_00000000-0000-4000-8000-000000000001";
 const BOB = "pr_00000000-0000-4000-8000-000000000002";
 const model = { instanceId: "claude", model: "fixture" };
-
-// Same source-execution pattern as managed-policy.test.ts and
-// models/default-model-selection.test.ts: execute index.ts's real selector
-// and task projection, without importing the server or copying their logic.
-const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const extract = (signature: string, closing = "\n}\n") => {
-  const start = source.indexOf(`\n${signature}`);
-  const end = source.indexOf(closing, start);
-  expect(start).toBeGreaterThan(0);
-  expect(end).toBeGreaterThan(start);
-  return source.slice(start + 1, end + closing.trimEnd().length);
-};
-const line = (signature: string) => {
-  const found = source.split("\n").find((value) => value.startsWith(signature));
-  expect(found).toBeTruthy();
-  return found!;
-};
-const code = transpileTs([
-  line("const HELD_ACTIVITY ="), line("const selectionKey ="),
-  // viewerBotActivity moved to index-leaves/ (#1388): built below on the same host.
-  extract("function effectiveBotOwner("),
-  extract("const wireTask =", "\n};\n"), extract("function listedTasks<"),
-].join("\n"));
-
-type Selectors = {
-  viewerBotActivity(bot: BotRecord, viewerId: string): ReturnType<Store["activityOf"]>;
-  selectionKey(botId: string, viewerId: string): string;
-  wireTask: typeof toWireTask;
-  listedTasks(selected: string, tasks: TaskRecord[]): TaskRecord[];
-};
 
 function fixture() {
   const store = new Store(() => model);
@@ -53,20 +20,33 @@ function fixture() {
   const bob = store.createTask(bot.id, "Bob private conversation", false, undefined, undefined, undefined, BOB)!;
   const selections = new Map<string, string>();
   const holds = new Set<string>();
-  const hostSelectors = new Function(
-    "store", "resolveBotOwner", "localPrincipalId", "viewerSelections", "ownsThread", "continuationHolds",
-    "threadsWithActiveCoordination", "cacheKeepWarmStatus", "toWireTask",
-    `${code}\nreturn { HELD_ACTIVITY, effectiveBotOwner, selectionKey, wireTask, listedTasks };`,
-  )(store, resolveBotOwner, () => ALICE, selections, ownsThread, holds, () => new Set(), () => undefined, toWireTask) as Omit<Selectors, "viewerBotActivity"> & {
-    HELD_ACTIVITY: unknown; effectiveBotOwner(bot: BotRecord): string;
+  const selectionKey = (botId: string, viewerId: string) => JSON.stringify([botId, viewerId]);
+  const effectiveBotOwner = (record: BotRecord) => resolveBotOwner(record, ALICE);
+  const { wireTask, listedTasks } = createBotWireViews({
+    store,
+    threadsWithActiveCoordination: () => new Set(),
+    cacheKeepWarmStatus: () => undefined,
+    continuationHolds: holds,
+    approvalLevelOf: () => null,
+    threadBusy: () => false,
+    outstandingDirect: () => [],
+    botMainThread: () => bot.threadId,
+    workFolderFor: () => ({}),
+    isOrganization: () => false,
+    defaultTurnPayerFor: () => "owner",
+  });
+  const selectors = {
+    wireTask,
+    listedTasks,
+    viewerBotActivity: createViewerBotActivity(() => ({
+      store, viewerSelections: selections, continuationHolds: holds, HELD_ACTIVITY, effectiveBotOwner, selectionKey,
+    })),
   };
-  const host = { store, viewerSelections: selections, continuationHolds: holds, ...hostSelectors };
-  const selectors: Selectors = { ...hostSelectors, viewerBotActivity: createViewerBotActivity(() => host) };
   const activity = (person: string) => selectors.viewerBotActivity(bot, person);
-  const select = (person: string, threadId: string) => selections.set(selectors.selectionKey(bot.id, person), threadId);
+  const select = (person: string, threadId: string) => selections.set(selectionKey(bot.id, person), threadId);
   const project = (person: string, fromFrame = false) => {
     const mine = viewerThread({ tasks: store.tasks(bot.id), viewerId: person, botOwnerPrincipalId: ALICE,
-      current: bot.threadId, selected: selections.get(selectors.selectionKey(bot.id, person)) })!;
+      current: bot.threadId, selected: selections.get(selectionKey(bot.id, person)) })!;
     const task = selectors.wireTask(store.taskByThread(bot.id, mine)!, model);
     // GET /api/bots projects the selected task first; SSE starts with the
     // bot's global selection. Both then use the same viewer activity.

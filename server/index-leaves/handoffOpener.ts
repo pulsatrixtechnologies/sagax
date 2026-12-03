@@ -1,7 +1,7 @@
 import type { HandoffOpener } from "../coordinator.ts";
 import { externalRuntimeRunId } from "../external-runtime.ts";
 import type { InternalCapability } from "../index-types.ts";
-import type { RoutineRun } from "../routines/routines.ts";
+import type { RoutineRun } from "../routines/routine-run-types.ts";
 
 interface HandoffOpenerDeps {
   activeRoutineRunForThread(threadId: string): RoutineRun | null;
@@ -11,7 +11,7 @@ interface HandoffOpenerDeps {
 
 /** The id of the external runtime's run, for its requester. */
 function externalRunId(grant: InternalCapability["externalRuntime"]): string {
-  // Upstream's run id: the runtime (bot) and its thread, so two runtimes
+  // The run id includes the runtime and its thread, so two runtimes
   // never share a run even on one thread id.
   if (grant && typeof grant === "object" && "threadId" in grant) return externalRuntimeRunId(grant.botId, grant.threadId);
   return "external";
@@ -22,7 +22,7 @@ function externalRunId(grant: InternalCapability["externalRuntime"]): string {
  * (its results wait in its inbox, `reply: poll`), a routine run (a webhook's
  * is outside lineage), a Cloud guest's conversation. Undefined for a
  * person's chat, whose origin the request's own record settles (turnOrigin).
- * Lost in the #1388 split with the test capability's beginTurn (#2204). */
+ */
 export function openerForHandoff(
   capability: Pick<InternalCapability, "botId" | "threadId" | "externalRuntime">,
   threadId: string,

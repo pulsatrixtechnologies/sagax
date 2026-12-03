@@ -40,7 +40,7 @@ describe("healthz", () => {
     expect(preAuth.indexOf("dispatchPreAuthRoutes(PRE_AUTH_ROUTES")).toBeGreaterThan(preAuth.indexOf("async function runPreAuth("));
     expect(preAuth.indexOf("serveStatic(res, path)")).toBeGreaterThan(preAuth.indexOf("dispatchPreAuthRoutes(PRE_AUTH_ROUTES"));
     expect(preAuth).toContain("auth: null");
-    const pipeline = source.slice(source.indexOf("const handleRequest = async"));
+    const pipeline = readFileSync(join(import.meta.dirname, "..", "routes", "request-handler.ts"), "utf8");
     expect(pipeline.indexOf("await runPreAuth(")).toBeGreaterThan(0);
     expect(pipeline.indexOf("await authenticate(")).toBeGreaterThan(pipeline.indexOf("await runPreAuth("));
   });

@@ -1,4 +1,5 @@
-import { PROVIDER_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "../../config.ts";
+import { stripWorkspaceCredentialEnv } from "../../config.ts";
+import { applyInstanceProviderCredentials } from "../../provider-credential-env.ts";
 import { augmentedPath } from "../../env-path.ts";
 import { BASH_MAX_TIMEOUT_MS } from "../../system-prompt.ts";
 import { applyClaudeInject } from "../local-inject.ts";
@@ -52,13 +53,7 @@ export function claudeEnvironment(
   // The harness process may hold workspace credentials (xai/box/voice keys,
   // env-injected at boot); none of them are this CLI's to see.
   stripWorkspaceCredentialEnv(env);
-  const applied = applyClaudeInject(env, model);
-  const ownKey = env.ANTHROPIC_API_KEY;
-  for (const key of Object.keys(env)) {
-    if (PROVIDER_CREDENTIAL_ENV.some((name) => name === key.toUpperCase())) delete env[key];
-  }
-  // Keep the explicitly configured Anthropic key and let a selected
-  // local model replace it with its own credential.
-  if (applied.injected || instanceEnvironment.ANTHROPIC_API_KEY) env.ANTHROPIC_API_KEY = ownKey;
+  applyInstanceProviderCredentials(env, instanceEnvironment);
+  applyClaudeInject(env, model);
   return env;
 }

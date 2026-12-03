@@ -1449,11 +1449,12 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(refused).toContain("too old to run this turn without a shell");
   });
 
-  it("keeps a workspace Anthropic key set on purpose while still dropping one from the parent env", async () => {
-    await create(undefined, { ANTHROPIC_API_KEY: "sk-ant-workspace-fixture" });
+  it("keeps the instance provider credentials and drops inherited provider credentials", async () => {
+    await create(undefined, { ANTHROPIC_API_KEY: "sk-ant-workspace-fixture", MISTRAL_API_KEY: "instance-mistral" });
     const dump = join(scratch, "dump-workspace-key.json");
     process.env.FAKE_CLAUDE_DUMP = dump;
     process.env.ANTHROPIC_API_KEY = "sk-should-not-leak";
+    vi.stubEnv("MISTRAL_API_KEY", "inherited-mistral");
     vi.stubEnv("KIRO_API_KEY", "fixture-kiro");
     vi.stubEnv("COMMAND_CODE_API_KEY", "fixture-command");
     vi.stubEnv("GEMINI_API_KEY", "fixture-gemini");
@@ -1461,6 +1462,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.env.ANTHROPIC_API_KEY).toBe("sk-ant-workspace-fixture");
+    expect(seen.env.MISTRAL_API_KEY).toBe("instance-mistral");
     expect(seen.env.KIRO_API_KEY).toBeUndefined();
     expect(seen.env.COMMAND_CODE_API_KEY).toBeUndefined();
     expect(seen.env.GEMINI_API_KEY).toBeUndefined();

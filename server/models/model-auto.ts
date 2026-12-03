@@ -156,10 +156,8 @@ export interface AutoEngine {
   driverKind: string;
   displayName: string;
   models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean }> };
-  /** #4900: the rows the catalogue never ranks (a local model, a model
-   * server's row, a custom id), the person's own to use. Auto never picks
-   * them; a composer mode falls back on them when nothing ranked is usable. */
-  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number }>;
+  /** Rows the catalogue never ranks, available for explicit model choices. */
+  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; local?: boolean; localNetwork?: boolean }>;
   effortLevels?: readonly EffortLevel[];
   via?: AutoPayerVia;
   /** The bot's fast model (ModelSelection.fast) when this engine lists it,

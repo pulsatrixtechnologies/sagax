@@ -77,7 +77,13 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
     const unranked = instance.models.options.filter((option) => modelOn(switches, instance.instanceId, option.id) &&
       (option.custom || option.local || option.localNetwork || !host.autoCatalogLookup(instance.driverKind, option.id)) &&
       (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
-      .map((option) => ({ id: option.id, label: option.label || option.id, ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}) }));
+      .map((option) => ({
+        id: option.id,
+        label: option.label || option.id,
+        ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}),
+        ...(option.local ? { local: true as const } : {}),
+        ...(option.localNetwork ? { localNetwork: true as const } : {}),
+      }));
     engines.push({
       instanceId: instance.instanceId,
       driverKind: instance.driverKind,

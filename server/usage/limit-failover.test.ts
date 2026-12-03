@@ -220,7 +220,12 @@ describe("LimitFailoverStore", () => {
     // the hold that named this reset, read 30 s off: its row and its resume
     expect(store.recoverHold("codex", reset + 30_000)).toBe(2);
 
-    expect(store.failover("a", "a")?.resetsAt).toBe(1_000_000);
+    // The row's reset lands a full buffer in the past: a hold only releases
+    // once the reset and the buffer have passed, so anything less would keep
+    // the conversation on the backup for another minute.
+    const movedRow = store.failover("a", "a");
+    expect(movedRow?.resetsAt).toBe(1_000_000 - store.afterResetMs);
+    expect(store.due(movedRow!), "the recovered hold is due at once").toBe(true);
     expect(store.failover("b", "b")?.resetsAt, "a model-only limit still holds to its own reset").toBe(reset);
     expect(store.failover("c", "c")?.resetsAt, "another engine's row waits its own reset").toBe(reset);
     expect(store.failover("d", "d")?.resetsAt, "another reset waits").toBe(at.now + 2 * 3_600_000);

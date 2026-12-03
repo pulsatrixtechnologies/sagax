@@ -15,7 +15,7 @@ import type { ModelCatalog } from "../../contracts.ts";
 import { harnessHome } from "../../env-path.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
-import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { DATA_DIR } from "../../config.ts";
 import { HERMES_PROVIDER_ENV, hermesManagedEnvText } from "../../engines/engine-api-keys.ts";
 import { hermesTurnHome, withheldWorkspace } from "../host-tools.ts";
@@ -92,7 +92,10 @@ export function ensureHermesInjectProvider(
     text = "";
   }
   const next = upsertHermesProvider(text, inject.host, host.baseUrl, hostApiKey(host, env));
-  if (next !== text) writePrivateEngineConfig(path, next);
+  // The provider block was already there: nothing to write, but the file this
+  // release found still holds the key, so its mode is still this user's to set.
+  if (next === text) makeEngineConfigPrivate(path);
+  else writePrivateEngineConfig(path, next);
   return hermesAcpModelId(modelId) ?? modelId;
 }
 

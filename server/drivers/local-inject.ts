@@ -192,6 +192,17 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
   return "local";
 }
 
+/** Take an engine config file that holds a provider key back to the server
+ *  user's alone, without touching its content. Drivers rewrite only what
+ *  changed, so a file this release found already written with a looser mode
+ *  needs this on its own. A chmod that a platform without modes cannot do is
+ *  no failure. */
+export function makeEngineConfigPrivate(path: string): void {
+  try {
+    chmodSync(path, 0o600);
+  } catch { /* no modes here (Windows) */ }
+}
+
 /** Write an engine config file that now holds a provider key.
  *  A custom model row carries its `apiKey`, so the file the driver writes is
  *  the server user's alone: mode 0600 on create, and a chmod for a file that
@@ -199,9 +210,7 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
  *  chmod, not the write. */
 export function writePrivateEngineConfig(path: string, text: string): void {
   writeFileSync(path, text, { mode: 0o600 });
-  try {
-    chmodSync(path, 0o600);
-  } catch { /* no modes here (Windows) */ }
+  makeEngineConfigPrivate(path);
 }
 
 const CODEX_RESERVED_PROVIDERS = new Set(["openai", "ollama", "lmstudio"]);

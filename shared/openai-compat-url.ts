@@ -14,6 +14,26 @@ export function stripOpenAiEndpointSuffix(url: string): string {
   return url.trim().replace(/\/+$/u, "").replace(ENDPOINT_SUFFIX, "").replace(/\/+$/u, "");
 }
 
+/** The port a scheme uses when the URL leaves one out. */
+const DEFAULT_PORT: Record<string, string> = { "http:": "80", "https:": "443" };
+
+/** One spelling of the server a base URL names: scheme, host, the port its
+ * scheme implies when the URL writes none, and its path with no trailing
+ * slash. A host typed in another case, or a port written out, is the same
+ * server. Text `URL` cannot read keeps itself, lower-cased. */
+function serverAddress(url: string): string {
+  const base = stripOpenAiEndpointSuffix(url);
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    return base.toLowerCase();
+  }
+  const port = parsed.port || DEFAULT_PORT[parsed.protocol] || "";
+  const path = parsed.pathname.replace(/\/+$/u, "");
+  return `${parsed.protocol}//${parsed.hostname.toLowerCase()}:${port}${path}`;
+}
+
 /** Whether a connection sits at the workspace's own OpenAI-compatible server,
  * or names no address of its own. Only that one may inherit the workspace's
  * pinned model and provider: another server cannot serve them, and a model
@@ -21,5 +41,5 @@ export function stripOpenAiEndpointSuffix(url: string): string {
  * upstream. */
 export function atWorkspaceServer(url: unknown, workspaceUrl: string | undefined): boolean {
   if (typeof url !== "string" || !url.trim()) return true;
-  return stripOpenAiEndpointSuffix(url) === stripOpenAiEndpointSuffix(workspaceUrl || "https://openrouter.ai/api/v1");
+  return serverAddress(url) === serverAddress(workspaceUrl || "https://openrouter.ai/api/v1");
 }

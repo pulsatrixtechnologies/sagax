@@ -409,14 +409,16 @@ export class LimitFailoverStore {
    * that model's own window. Returns how many rows were moved. */
   recoverHold(instanceId: string, heldUntil: number): number {
     const now = this.deps.now();
+    const wait = this.afterResetMs;
     let moved = 0;
     this.state.failovers = this.state.failovers.map((row) => {
       if (row.from.instanceId !== instanceId || row.modelOnly || row.resetsAt <= now) return row;
       if (Math.abs(row.resetsAt - heldUntil) > HOLD_MATCH_MS) return row;
       moved++;
-      return { ...row, resetsAt: now };
+      // A hold releases only once its reset AND the buffer have passed (see
+      // due), so the reset goes as far back as the buffer it already sat out.
+      return { ...row, resetsAt: now - wait };
     });
-    const wait = this.afterResetMs;
     this.state.resumes = this.state.resumes.map((resume) => {
       if (resume.engine !== instanceId || resume.at <= now) return resume;
       if (Math.abs(resume.at - wait - heldUntil) > HOLD_MATCH_MS) return resume;

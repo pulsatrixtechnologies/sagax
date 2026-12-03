@@ -11,6 +11,7 @@ import { memoryExcerptBytes } from "../workspace/workspace.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
+import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -162,6 +163,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // #4407: the other threads whose words ride this session from now on, so
     // one of them made confidential later forgets this session too
     store.noteCarriedThreads(state.bot.id, state.threadId, [...(state.streamPart?.threadIds ?? []), ...recentLines.map((line: any) => line.threadId)]);
+    const skillsPrompt = scopedSkillsPrompt(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker), { managedTools: skillDiscoveryAvailable(Boolean(state.integrations.agents), state.toolScope), fileAccess: Boolean(state.privateWorkspace), syncNative: true, nativeWorkspace: state.privateWorkspace, indexOnly: state.coldPrompt, threadId: state.threadId });
+    state.antigravitySkills = serverFiles ? skillsPrompt?.antigravitySkills : undefined;
     state.promptParts = [
       { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt((state.liveBot ?? state.bot).finishUntil) },
       // #1372: a 1:1 goal's instruction, while it works; never the person's message
@@ -242,7 +245,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
       // liveBot was captured before awaited setup work; an assignment PUT
       // in that window must still reach this turn's prompt.
-      { id: "skills", label: "Skills index", text: scopedSkillsPrompt(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker), { managedTools: skillDiscoveryAvailable(Boolean(state.integrations.agents), state.toolScope), fileAccess: Boolean(state.privateWorkspace), syncNative: true, nativeWorkspace: state.privateWorkspace, indexOnly: state.coldPrompt, threadId: state.threadId })?.text ?? "" },
+      { id: "skills", label: "Skills index", text: skillsPrompt?.text ?? "" },
       { id: "skill-instructions", label: "Skill instructions", text: state.coldPrompt ? "" : serverFiles ? state.skillInstructions : renderSkillInstructions(state.selectedSkills, { includeRoot: false }) },
       { id: "playbooks", label: "Playbooks", text: state.coldPrompt ? "" : state.packagePlaybooks },
       { id: "webhook", label: "Webhook provenance", text: state.opts?.automationSource === "webhook" ? WEBHOOK_PROMPT : "" },
@@ -353,7 +356,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // ("Another server"): neither has a usage limit, so its 429 is a busy
       // queue and the failover must never put the person's message off (#5933).
       ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
-      ...(state.fastDetour ? { detour: true as const } : {})
+      ...(state.fastDetour ? { detour: true as const } : {}),
+      ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
     });
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,

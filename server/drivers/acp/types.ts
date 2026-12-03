@@ -53,6 +53,7 @@ export interface AcpTurn {
   turnId: string;
   /** the model-resolved turn (see resolveTurnModel) */
   turn: SendTurnInput;
+  stagedSkills?: { root: string; files: ReadonlyMap<string, import("node:fs").Stats> };
   turnConfig: AcpConfig;
   controlsHost: boolean;
   /** Sagax approval gate on (grok-approval-gate.ts): the MCP servers this
@@ -168,6 +169,7 @@ export interface AcpSession {
   /** authenticate answered on this process; a turn that skips subscription
    *  auth neither checks nor marks it */
   authenticated: boolean;
+  mcpHttp?: Awaited<ReturnType<typeof import("./session-mcp-http.ts").mountBuiltinMcpHttp>>;
   idleTimer: ReturnType<typeof setTimeout> | null;
   closing: boolean;
   /** the child exited — the record is dropped and the next turn respawns */
@@ -339,6 +341,15 @@ export interface AcpSupport {
   acceptsLoadedSession?(ctx: { turn: SendTurnInput; currentModelId?: string }): boolean;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
   restartOnMcpChange?: boolean;
+  builtinMcpHttp?: boolean;
+  signInRequest?: {
+    stderrLine(line: string): boolean;
+    rpcError(error: unknown): boolean;
+    required(env: NodeJS.ProcessEnv): void;
+  };
+  beforeSpawn?(): void;
+  processStarted?(child: ReturnType<typeof import("../../procs.ts").spawnCli>): void;
+  sessionSetupParams?(init: any): Record<string, unknown>;
   /** sendTurn honours warmOnly (voice accept or composer prewarm): the pooled
    * process is started and pays initialize, authenticate, session/load|new
    * and configureSession (model pin, MCP settle) with no prompt and no turn

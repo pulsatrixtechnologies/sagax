@@ -95,6 +95,7 @@ export function limitBackupAllowed(from: LimitEngine, to: LimitEngine, _toConfig
 
 /** An engine a turn of this speaker may run on, as the host checked it. */
 export interface LimitCandidate extends LimitEngine {
+  local?: true;
   /** The models this payer may pick on it, the default first when allowed. */
   models: string[];
   defaultModel?: string;

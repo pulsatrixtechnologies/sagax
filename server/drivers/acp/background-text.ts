@@ -9,7 +9,8 @@
 // reports, before its result is read. The caller keeps its own timeout too.
 import type { TextGenerationOptions, TextGenerationUsage } from "../../contracts.ts";
 import type { killCliTree, spawnCli } from "../../procs.ts";
-import { acpRpcError } from "./helpers.ts";
+import type { AcpSupport } from "./types.ts";
+import { acpRpcError, acpSignInStderr } from "./helpers.ts";
 
 export const BACKGROUND_TEXT_TIMEOUT_MS = 120_000;
 /** More than any capture, organize or contradiction answer needs. */
@@ -32,6 +33,8 @@ export interface AcpOneShotInput {
   /** True when a failed or missing auth method must stop the call. */
   authRequired: boolean | "if-requested";
   loginNote: string;
+  signInRequest?: AcpSupport["signInRequest"];
+  sessionSetupParams?: AcpSupport["sessionSetupParams"];
   /** Sent as `clientCapabilities._meta` on initialize (AcpSupport.clientCapabilitiesMeta). */
   clientCapabilitiesMeta?: Record<string, unknown>;
   /** Per-session settings (mode, model) between session/new and the prompt. */
@@ -106,6 +109,11 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
         pending.delete(msg.id);
         if (!waiter) return;
         if (msg.error) {
+          if (input.signInRequest?.rpcError(msg.error)) {
+            input.signInRequest.required(input.env);
+            waiter.reject(new Error(input.loginNote));
+            return;
+          }
           // Grok puts the real cause in error.data under a bare "Internal
           // error" (a 402 used-up balance, a rate limit, a model refusal).
           // Keep it, as a turn does (acpRpcError), so the log says what the
@@ -143,7 +151,14 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
     };
 
     child.stdout.setEncoding("utf8");
-    child.stderr.resume();
+    if (input.signInRequest) {
+      const request = input.signInRequest;
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", acpSignInStderr(request.stderrLine, () => {
+        request.required(input.env);
+        void finish(new Error(input.loginNote));
+      }));
+    } else child.stderr.resume();
     child.on("error", (error) => finish(error instanceof Error ? error : new Error(String(error))));
     child.on("close", (code) => finish(new Error(`${name} background process exited ${code ?? "on a signal"}`)));
     child.stdout.on("data", (chunk: string) => {
@@ -189,7 +204,7 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
       } else if (input.authRequired === true) {
         throw new Error(input.loginNote);
       }
-      const session = await request("session/new", { cwd: input.cwd, mcpServers: [] });
+      const session = await request("session/new", { cwd: input.cwd, mcpServers: [], ...input.sessionSetupParams?.(init) });
       if (typeof session?.sessionId !== "string") throw new Error(`${name} background session/new returned no sessionId`);
       sessionId = session.sessionId;
       model = typeof session?.models?.currentModelId === "string" ? session.models.currentModelId

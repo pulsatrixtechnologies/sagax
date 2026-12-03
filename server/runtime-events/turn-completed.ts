@@ -178,6 +178,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // extra-usage often lands as waiting, never failed).
       const failureCause = host.turnFailureCause(event);
       const usageLimitShaped = Boolean(host.limitKindOf(failureCause, event.stopReason));
+      const limitDispatch = host.limitFailover.dispatchOf?.(event.threadId);
+      const quietPeerLimit = limitDispatch?.peer === true && usageLimitShaped && !limitDispatch.local;
       const routineForFailover = (() => {
         // A provider refusal now settles as blocked (routine reliability).
         // Keep it on the routine rerun path, never as a direct resend.
@@ -306,7 +308,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           }
         }
       }
-      if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
+      if (!event.ok && !stopped && !limitTaken && !quietPeerLimit && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
         const broken = bot ?? (speaker ? host.store.bot(speaker.botId) : undefined);
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
       }
@@ -319,7 +321,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           ok: event.ok,
           stopped: stopped || cutCallTurn,
           rows: host.store.messagesFor(event.threadId),
-          handedOn: limitTaken || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked || failureAlreadyShown ||
+          handedOn: limitTaken || quietPeerLimit || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked || failureAlreadyShown ||
             emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() ||
             host.computerSelectionTurns?.get(event.threadId)?.selected === true ||
             Boolean(host.turnStops?.read(event.threadId, completedTurnId)?.handoffPath) ||

@@ -22,8 +22,8 @@ export function prepareTurnSkillLinks(input: {
   plugins: ReadonlyArray<{ name: string; dir: string }>;
   skills: readonly TurnSkillLink[];
   personalRoot?: string;
-}): void {
-  if (!engineWorksInFiles(input.driverKind)) return;
+}): Array<TurnSkillLink & { path?: string }> {
+  if (!engineWorksInFiles(input.driverKind)) return [];
   const rank = { organization: 0, person: 1, library: 2, bot: 3 };
   const skills = input.rows.filter((row) => row.enabled && row.kind === "skill" && !(row.native && input.driverKind === "claudeAgent"))
     .sort((a, b) => rank[a.scope] - rank[b.scope]).flatMap((row) => {
@@ -35,9 +35,10 @@ export function prepareTurnSkillLinks(input: {
       } else if (row.path?.startsWith("capability-skills/me/") && input.personalRoot) {
         file = join(input.personalRoot, ...row.path.split("/").slice(2));
       } else file = input.skills.find((skill) => skill.name === row.name)?.file;
-      return file ? [{ name: row.name, file }] : [];
+      return file ? [{ name: row.name, file, path: row.path }] : [];
     });
   syncTurnSkillLinks(input.workspace, input.stateRoot, skills);
+  return skills;
 }
 
 function directory(path: string): boolean {

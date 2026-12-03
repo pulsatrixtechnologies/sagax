@@ -1,6 +1,6 @@
 /** Spawn an ACP child and wire its JSON-RPC session for its whole lifetime. */
-import { lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
+import { constants, lstat, mkdir, open, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import { describeSpawnFailure, spawnCli } from "../../procs.ts";
 import { retireClosedWarmProcess } from "../../resources/warm-process.ts";
@@ -13,6 +13,7 @@ import {
 import {
   acpNativeIncomingLogMessage,
   acpRpcError,
+  acpSignInStderr,
 } from "./helpers.ts";
 import { questionRequestFor } from "./question-requests.ts";
 import { noteEngineExited } from "./turn-latency.ts";
@@ -23,6 +24,27 @@ import type {
   AcpSession,
   AcpSupport,
 } from "./types.ts";
+
+async function readAcpWorkspaceFile(path: string): Promise<string> {
+  const info = await stat(path);
+  if (!info.isFile() || info.size > CLIENT_FILE_MAX_BYTES) {
+    throw new Error(`ACP can only read text files under ${CLIENT_FILE_MAX_BYTES} bytes.`);
+  }
+  return readFile(path, "utf8");
+}
+
+async function readAcpStagedFile(path: string, original: import("node:fs").Stats | undefined): Promise<string> {
+  if (!original) throw new Error("ACP file is not part of the staged skill.");
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.dev !== original.dev || info.ino !== original.ino || info.size !== original.size
+        || info.mtimeMs !== original.mtimeMs || info.size > CLIENT_FILE_MAX_BYTES) {
+      throw new Error("ACP staged skill file changed.");
+    }
+    return await file.readFile("utf8");
+  } finally { await file.close(); }
+}
 
 export type OpenSessionDeps = {
   support: AcpSupport;
@@ -55,11 +77,20 @@ export function createOpenSession(deps: OpenSessionDeps) {
   ): AcpSession => {
 
     const commandCwd = permissionLaunchCwd(cwd);
+    support.beforeSpawn?.();
     const child = spawnCli(launch.command, argv, {
       cwd,
       env,
       stdio: ["pipe", "pipe", "pipe"],
     }, "bot");
+    support.processStarted?.(child);
+    let signInRequired: Error | undefined;
+    const rejectSignIn = () => {
+      if (signInRequired) return signInRequired;
+      signInRequired = new Error(support.loginNote);
+      support.signInRequest?.required(env);
+      return signInRequired;
+    };
     let nextId = 1;
     const privateResponses = new Set<number>();
     const rpcPending = new Map<
@@ -94,6 +125,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       idleMessage?: string | (() => string),
     ) =>
       new Promise<any>((resolve, reject) => {
+        if (signInRequired) { reject(signInRequired); return; }
         const id = nextId++;
         if (method === "_x.ai/mcp/list") privateResponses.add(id);
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -152,16 +184,28 @@ export function createOpenSession(deps: OpenSessionDeps) {
       },
       close: () => {
         acp.failAll(new Error("session closed"));
+        session.mcpHttp?.close();
         child.stdout.removeAllListeners("data");
       },
     };
 
-    const resolveClientPath = async (requestPath: unknown): Promise<string> => {
+    const inside = (root: string, path: string) => {
+      const rel = relative(root, path);
+      return rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
+    };
+    const resolveClientPath = async (requestPath: unknown, reading: boolean): Promise<string> => {
       if (typeof requestPath !== "string" || !isAbsolute(requestPath)) {
         throw new Error("ACP file paths must be absolute.");
       }
-      const workspace = await realpath(cwd).catch(() => resolve(cwd));
       const requested = resolve(requestPath);
+      const stagedRoot = sessionRef.current?.stagedSkills?.root;
+      if (stagedRoot && inside(stagedRoot, requested)) {
+        if (!reading || await realpath(stagedRoot) !== stagedRoot || await realpath(requested) !== requested) {
+          throw new Error("ACP staged skill files are read-only and cannot use symbolic links.");
+        }
+        return requested;
+      }
+      const workspace = await realpath(cwd).catch(() => resolve(cwd));
       const lexical = relative(resolve(cwd), requested);
       if (lexical === ".." || lexical.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(lexical)) {
         throw new Error("ACP file path is outside the session workspace.");
@@ -179,6 +223,9 @@ export function createOpenSession(deps: OpenSessionDeps) {
       if (rel === ".." || rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(rel)) {
         throw new Error("ACP file path is outside the session workspace.");
       }
+      if (stagedRoot && inside(stagedRoot, candidate)) {
+        throw new Error("ACP staged skill paths must use their original spelling.");
+      }
       const existing = await lstat(candidate).catch(() => null);
       if (existing?.isSymbolicLink()) throw new Error("ACP file path cannot be a symbolic link.");
       return candidate;
@@ -193,13 +240,12 @@ export function createOpenSession(deps: OpenSessionDeps) {
       try {
         if (!support.clientFileSystem) throw new Error("Client file access is disabled.");
         const params = msg.params ?? {};
-        const path = await resolveClientPath(params.path);
+        const path = await resolveClientPath(params.path, msg.method === "fs/read_text_file");
         if (msg.method === "fs/read_text_file") {
-          const info = await stat(path);
-          if (!info.isFile() || info.size > CLIENT_FILE_MAX_BYTES) {
-            throw new Error(`ACP can only read text files under ${CLIENT_FILE_MAX_BYTES} bytes.`);
-          }
-          const content = await readFile(path, "utf8");
+          const staged = sessionRef.current?.stagedSkills;
+          const content = staged && inside(staged.root, path)
+            ? await readAcpStagedFile(path, staged.files.get(path))
+            : await readAcpWorkspaceFile(path);
           if (params.line == null && params.limit == null) {
             send({ jsonrpc: "2.0", id: msg.id, result: { content } });
             return;
@@ -288,7 +334,8 @@ export function createOpenSession(deps: OpenSessionDeps) {
             if (pend.timer) clearTimeout(pend.timer);
             if (pend.idleTimer) clearTimeout(pend.idleTimer);
             if (msg.error) {
-              pend.reject(acpRpcError(msg.error, pend.method));
+              const error = acpRpcError(msg.error, pend.method);
+              pend.reject(support.signInRequest?.rpcError(msg.error) ? rejectSignIn() : error);
             } else {
               pend.resolve(msg.result);
             }
@@ -314,6 +361,10 @@ export function createOpenSession(deps: OpenSessionDeps) {
       }
     });
 
+    if (support.signInRequest) {
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", acpSignInStderr(support.signInRequest.stderrLine, () => acp.failAll(rejectSignIn())));
+    }
     child.stderr.on("data", (c) => {
       if (!support.redactStderr) session.stderr += c;
       if (session.stderr.length > 8192) session.stderr = session.stderr.slice(-8192);
@@ -322,6 +373,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       // #4394: the next turn's spawn says how this process went (spawnWhy)
       if (!session.closing && !session.dead && sessions.get(threadId) === session) noteEngineExited(threadId, null, "error");
       session.dead = true;
+      session.mcpHttp?.close();
       retireClosedWarmProcess(session.budget, child);
       // A call warm has pending RPCs but no current turn. Reject them
       // too, so the first real turn never waits for a dead handshake.
@@ -338,6 +390,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       // its exit code or signal for the next turn's spawn (spawnWhy)
       if (!session.closing && !session.dead && sessions.get(threadId) === session) noteEngineExited(threadId, code, signal);
       session.dead = true;
+      session.mcpHttp?.close();
       session.acp.failAll(new Error(`${DRIVER_KIND} exited ${code} before the prompt result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`));
       const current = session.current;
       // Cancel-timeout owns settle (cancelled or stop_failed) after it awaits the kill.

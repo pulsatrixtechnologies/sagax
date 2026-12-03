@@ -300,6 +300,7 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         toolScope: roomToolScope,
         ...(roomGuestConfined ? { guestConfined: true, confinedWhy: confinedWhy(threadId) } : {}),
         system: roomSystem.text,
+        antigravitySkills: ctx.antigravitySkills,
         systemStable: roomSystem.stable,
         systemVolatile: roomSystem.volatile,
         systemVolatileSections: roomSystem.volatileSections,

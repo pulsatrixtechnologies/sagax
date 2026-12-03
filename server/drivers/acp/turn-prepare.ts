@@ -1,4 +1,6 @@
 /** ACP turn prepare + warm phase. */
+import { mountBuiltinMcpHttp } from "./session-mcp-http.ts";
+import { loopbackNoProxy } from "../../mcp/harness-mcp-http.ts";
 import { homedir } from "node:os";
 import { applyEngineCommandVariables } from "../../vault/credential-command-env.ts";
 import { newId } from "../../contracts.ts";
@@ -165,6 +167,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
     // the env fingerprint below, so a change or a revoke starts a fresh
     // process at the next turn.
     applyEngineCommandVariables(env, turn.commandEnvironment, support.credentialEnv ?? []);
+    if (support.builtinMcpHttp) Object.assign(env, loopbackNoProxy(env));
     let launch: { command: string; args?: string[]; env?: Record<string, string | undefined> };
     try {
       launch = support.resolveCommand
@@ -245,15 +248,24 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       }
     };
     // What session/new and session/load|resume establish with.
-    const sessionInputs = (init: any) => {
-      // every server is stdio (a url server rides through mcpStdioServer),
-      // the baseline every ACP agent accepts
-      const sessionServers = mcpServers;
+    const sessionInputs = async (init: any) => {
+      const live = sessionRef.current;
+      if (support.builtinMcpHttp && init?.agentCapabilities?.mcpCapabilities?.http === true && !live.mcpHttp) {
+        const names = new Set(["agents", "browser", "data", "messages", "computer"].filter((name) =>
+          name === "computer" ? Boolean(turn.integrations?.localComputer) : Boolean(turn.integrations?.[name as "agents" | "browser" | "data" | "messages"])));
+        const mounted = await mountBuiltinMcpHttp(mcpServers, names, () => Boolean(live.current && !live.current.state.stopped && !live.current.state.settled));
+        if (live.closing || live.dead) {
+          mounted?.close();
+          throw new Error("session closed");
+        }
+        live.mcpHttp = mounted;
+      }
+      const sessionServers = live.mcpHttp?.servers ?? mcpServers;
       // A withheld turn sends its profile even when the bot did not narrow
       // native tools. Otherwise session/new would keep the CLI defaults.
       const selectionParams = (narrowsNativeTools(turn.toolScope) || turn.withholdHostTools === true) && support.toolScopeSessionParams
         ? support.toolScopeSessionParams(turn, init, sessionServers.length > 0, { config: turnConfig, env, cwd }) : {};
-      return { sessionServers, selectionParams };
+      return { sessionServers, selectionParams: { ...selectionParams, ...support.sessionSetupParams?.(init) } };
     };
 
     // A call / composer prewarm (warmOnly): pay the handshake, establish the
@@ -267,7 +279,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
         const warm = (async () => {
           if (!session.initResult) session.initResult = await initialize();
           await authenticateOnce();
-          const { sessionServers, selectionParams } = sessionInputs(session.initResult);
+          const { sessionServers, selectionParams } = await sessionInputs(session.initResult);
           if (cursor) {
             try {
               await request(

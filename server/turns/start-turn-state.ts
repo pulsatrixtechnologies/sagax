@@ -125,6 +125,7 @@ export type TurnState = {
   setupMode: any;
   skillAuthoring: any;
   skillInstructions: any;
+  antigravitySkills?: import("../contracts.ts").SendTurnInput["antigravitySkills"];
   stablePrompt: any;
   streamPart: any;
   teamComputer: any;

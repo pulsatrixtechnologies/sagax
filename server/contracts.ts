@@ -442,6 +442,8 @@ export interface SendTurnInput {
    * folders; their turns read the same enabled skills and commands from the
    * skills section of the prompt (server/turns/plugin-turn.ts). */
   pluginDirs?: string[];
+  /** Server-resolved skill folders for this turn and its app-owned workspace. */
+  antigravitySkills?: { workspace: string; sources: Array<{ name: string; file: string; path?: string }> };
   /** The person typed one of the engine's own slash commands
    * (shared/harness-commands.ts): `text` is that command line, verbatim.
    * Codex hands a skill's file with the text (`path`); Claude reads the
@@ -914,7 +916,7 @@ export interface ProviderInstance {
   /** Optional first-party runtime installation and account setup. */
   readonly installRuntime?: () => Promise<void>;
   readonly startAuthentication?: () => Promise<ProviderAuthenticationStart>;
-  readonly authenticationMethod?: "browser-pkce" | "open-link";
+  readonly authenticationMethod?: "browser" | "browser-pkce" | "open-link";
   readonly getAuthentication?: (flowId: string) => Promise<ProviderAuthenticationStatus>;
   readonly completeAuthentication?: (flowId: string, callbackUrl: string) => Promise<void>;
   readonly cancelAuthentication?: () => Promise<void>;

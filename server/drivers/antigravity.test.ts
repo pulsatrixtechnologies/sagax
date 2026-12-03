@@ -1,4 +1,5 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1062,4 +1063,154 @@ describe("Antigravity driver over shared ACP", () => {
     });
     expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
   });
+});
+
+it("stops a turn when Antigravity requests Google sign-in and invalidates the stale profile", async () => {
+  const fake = fakeRuntime();
+  const instanceId = "google-reconnect";
+  const profile = await prepareAntigravityProfile({ instanceId, runtime: await resolveAntigravityRuntime(fake.executable) });
+  writeFileSync(profile.tokenPath, "{}");
+  writeFileSync(fake.executable, `#!/usr/bin/env node
+import { createInterface } from 'node:readline';
+createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'authenticate') {
+    process.stderr.write(${JSON.stringify(ANTIGRAVITY_AUTH_PREFIX)});
+    setTimeout(() => process.stderr.write('https://example.com/sign-in\\n'), 20);
+  } else console.log(JSON.stringify({ jsonrpc: '2.0', id, result: { authMethods: [{ id: 'oauth-personal' }] } }));
+});
+`);
+  const instance = await AntigravityDriver.create({
+    instanceId, displayName: "Antigravity", config: { cli: fake.executable, fullAuto: false }, enabled: true, environment: {},
+  });
+  const events = recordEvents(instance.adapter);
+  try {
+    expect((await instance.snapshot()).authenticated).toBe(true);
+    await instance.adapter.sendTurn({ threadId: "chat", text: "Hello" });
+    await expect(events.until((event) => event.type === "turn.completed", 3_000)).resolves.toMatchObject({ ok: false, stopReason: "auth_required" });
+    expect((await instance.snapshot()).authenticated).toBe(false);
+    await instance.signOut!();
+    expect(existsSync(profile.tokenPath)).toBe(false);
+  } finally {
+    events.stop();
+    await instance.dispose();
+    rmSync(profile.directory, { recursive: true, force: true });
+  }
+});
+
+it("reads staged skill references from a turn in a separate project and refuses writes to the copies", async () => {
+  const fake = fakeRuntime();
+  const instanceId = "google-skill-files";
+  const project = join(fake.directory, "project");
+  const workspace = join(fake.directory, "workspace");
+  const source = join(fake.directory, "sources", "review");
+  mkdirSync(project);
+  mkdirSync(workspace);
+  mkdirSync(join(source, "references"), { recursive: true });
+  writeFileSync(join(source, "SKILL.md"), "Read references/check.md");
+  writeFileSync(join(source, "references", "check.md"), "fixture skill reference");
+  const profile = await prepareAntigravityProfile({ instanceId, runtime: await resolveAntigravityRuntime(fake.executable) });
+  writeFileSync(profile.tokenPath, "{}");
+  writeFileSync(fake.executable, `#!/usr/bin/env node
+import { createInterface } from 'node:readline';
+import { dirname, join } from 'node:path';
+const send = frame => console.log(JSON.stringify({ jsonrpc: '2.0', ...frame }));
+let prompt, path, read;
+createInterface({ input: process.stdin }).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.id === 'read') {
+    read = msg.result?.content;
+    send({ id: 'write', method: 'fs/write_text_file', params: { path, content: 'changed' } });
+  } else if (msg.id === 'write') {
+    send({ method: 'session/update', params: { sessionId: 'fixture', update: {
+      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: String(read) + ' | ' + String(Boolean(msg.error)) },
+    } } });
+    send({ id: prompt, result: { stopReason: 'end_turn' } });
+  } else if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { agentInfo: { version: '1.4.3' }, authMethods: [{ id: 'oauth-personal' }] } });
+  } else if (msg.method === 'session/new') {
+    const disabled = msg.params._meta?.antigravity?.disabledTools ?? [];
+    if (!disabled.includes('run_workflow')) return send({ id: msg.id, error: { code: -32602, message: 'Missing session tool settings' } });
+    send({ id: msg.id, result: { sessionId: 'fixture' } });
+  } else if (msg.method === 'session/set_config_option') {
+    send({ id: msg.id, result: { configOptions: [{ id: 'mode', currentValue: msg.params.value }] } });
+  } else if (msg.method === 'session/prompt') {
+    prompt = msg.id;
+    const text = msg.params.prompt.map(part => part.text).join(' ');
+    const file = text.match(/"([^"]*SKILL[.]md)"/)?.[1];
+    if (!file) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
+    path = join(dirname(file), 'references', 'check.md');
+    send({ id: 'read', method: 'fs/read_text_file', params: { path } });
+  } else if (typeof msg.id === 'number') send({ id: msg.id, result: {} });
+});
+`);
+  const instance = await AntigravityDriver.create({
+    instanceId, displayName: "Antigravity", config: { cli: fake.executable, fullAuto: false }, enabled: true, environment: {},
+  });
+  const events = recordEvents(instance.adapter);
+  try {
+    await instance.adapter.sendTurn({
+      threadId: "chat", cwd: project, text: `Read ${JSON.stringify(join(source, "SKILL.md"))}`,
+      antigravitySkills: { workspace, sources: [{ name: "review", file: join(source, "SKILL.md") }] },
+    });
+    await expect(events.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
+    expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | true" }));
+    expect(readFileSync(join(source, "references", "check.md"), "utf8")).toBe("fixture skill reference");
+  } finally {
+    events.stop();
+    await instance.dispose();
+    rmSync(profile.directory, { recursive: true, force: true });
+  }
+});
+
+it("keeps a Google sign-in readable and admits only one callback while it completes", async () => {
+  const fake = fakeRuntime();
+  const delivered = join(fake.directory, "delivered");
+  let received!: () => void;
+  const first = new Promise<void>((resolve) => { received = resolve; });
+  let calls = 0;
+  const redirect = createServer((_req, res) => {
+    calls++;
+    res.writeHead(200).end("ok");
+    received();
+  });
+  await new Promise<void>((resolve) => redirect.listen(0, "127.0.0.1", resolve));
+  const { port } = redirect.address() as { port: number };
+  const address = `http://127.0.0.1:${port}/`;
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({ state: "fixture", response_type: "code", redirect_uri: address }).toString();
+  writeFileSync(fake.executable, `#!/usr/bin/env node
+import { createInterface } from 'node:readline';
+import { existsSync } from 'node:fs';
+createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method } = JSON.parse(line);
+  const reply = () => console.log(JSON.stringify({ jsonrpc: '2.0', id, result: {} }));
+  if (method !== 'authenticate') return reply();
+  console.error(${JSON.stringify(ANTIGRAVITY_AUTH_PREFIX + url.href)});
+  const watch = setInterval(() => {
+    if (!existsSync(${JSON.stringify(delivered)})) return;
+    clearInterval(watch);
+    reply();
+  }, 10);
+}).on('close', () => process.exit(0));
+`);
+  const runtime = await resolveAntigravityRuntime(fake.executable);
+  const profile = await prepareAntigravityProfile({ instanceId: "auth-single-callback", runtime, baseDir: fake.directory });
+  const controller = new AntigravityAuthController();
+  try {
+    const started = await controller.start(runtime, profile);
+    expect(controller.get(started.flowId!)).toEqual(started);
+    expect(await controller.start(runtime, profile)).toEqual(started);
+    const callback = address + "?state=fixture&code=example";
+    const complete = controller.complete(started.flowId!, callback);
+    await first;
+    await expect(controller.complete(started.flowId!, callback)).rejects.toThrow("already been sent");
+    writeFileSync(delivered, "");
+    await complete;
+    expect(controller.get(started.flowId!)).toMatchObject({ phase: "succeeded", authorizationUrl: null });
+    expect(calls).toBe(1);
+  } finally {
+    await controller.stop();
+    await new Promise<void>((resolve) => redirect.close(() => resolve()));
+  }
 });

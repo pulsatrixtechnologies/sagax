@@ -261,6 +261,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
       ...(() => { const approvalWaitMs = routineApprovalWaitMs?.(state.threadId); return approvalWaitMs ? { approvalWaitMs } : {}; })(),
       cwd: state.cwd,
+      antigravitySkills: state.antigravitySkills,
       ...(toolResultFolder ? { toolResultFolder } : {}),
     // The clock note says the time the engine takes the turn, after every
     // wait above (workspace, engine slot, a replay that fell back), not the

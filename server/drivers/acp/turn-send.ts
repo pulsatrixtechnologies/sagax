@@ -1,4 +1,5 @@
 /** ACP sendTurn orchestration (prepare, warm, establish, prompt, finish). */
+import { stageAntigravitySkills } from "../antigravity-skills.ts";
 import { TurnNotStartedError } from "../../contracts.ts";
 import type { SendTurnInput } from "../../contracts.ts";
 import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
@@ -147,11 +148,24 @@ export function createSendTurn(deps: SendTurnDeps) {
         void staleProcess; void approvalUnconfirmed;
 
         (async () => {
+          let staged: Awaited<ReturnType<typeof stageAntigravitySkills>>;
           try {
+            if (DRIVER_KIND === "antigravityAgent") {
+              staged = await stageAntigravitySkills(turn);
+              if (staged) {
+                if (state.stopped || state.settled) return;
+                current.stagedSkills = staged;
+                ctx.turn = staged.turn;
+                ctx.cliTurn = { ...cliTurn, ...staged.turn, model: cliTurn.model };
+              }
+            }
             await establishAcpTurn(ctx);
             await promptAcpTurn(ctx);
           } catch (e) {
             await finishAcpTurnError(ctx, e);
+          } finally {
+            current.stagedSkills = undefined;
+            await staged?.close().catch(() => {});
           }
         })();
 

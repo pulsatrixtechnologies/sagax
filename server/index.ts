@@ -18211,6 +18211,7 @@ const idleThreads = createIdleThreads({
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
+  limitFailover.observePeer(event);
   if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
   else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
   else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
@@ -18239,8 +18240,23 @@ bus.subscribe((event: RuntimeEvent) => {
         ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}) };
       const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
       if (owner) {
-        settleDirectCoordination(owner.generation, outcome);
-        settleDirectFollowup(owner.generation);
+        const finish = () => {
+          settleDirectCoordination(owner.generation, outcome);
+          settleDirectFollowup(owner.generation);
+        };
+        // The completion subscriber decides if a pristine peer turn can
+        // continue on a backup before giving its outcome back to the parent.
+        if (!event.ok && limitFailover.dispatchOf(event.threadId)?.peerRetry) {
+          queueMicrotask(() => {
+            const resend = limitFailover.peerResendOf(event.threadId, event.turnId!);
+            if (!resend) return finish();
+            void resend.then((sent) => {
+              if (!sent) return finish();
+              directCoordinationSettlers.delete(owner.generation);
+              settleDirectFollowup(owner.generation, outcome, true);
+            }).catch(reportBackgroundError);
+          });
+        } else finish();
       }
     }
   } else if (event.type !== "session.exited") {

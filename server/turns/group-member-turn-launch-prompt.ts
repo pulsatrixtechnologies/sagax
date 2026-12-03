@@ -270,6 +270,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   // tools on the Sagax server (server/server-path-prompt.ts)
   const roomServerFiles = !withholdHostToolsFor(instance);
   const roomEnvironmentFolder = roomServerFiles ? null : sandboxFolderFor?.(bot.id) ?? null;
+  const skillsPrompt = scopedSkillsPrompt(bot, instance, roomPrincipal ?? "", { managedTools: skillDiscoveryAvailable(Boolean(integrations.agents), roomToolScope), fileAccess: Boolean(workspace), syncNative: true, nativeWorkspace: workspace ? ensureTaskWorkspace(bot.id, threadId) : undefined, threadId });
   const roomParts = [
     { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt(store.bot(bot.id)?.finishUntil ?? bot.finishUntil) },
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(botUserProfile(bot)) },
@@ -315,7 +316,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     })() },
     // readyBot was captured before awaited setup work; an assignment PUT in
     // that window must still reach this turn's prompt.
-    { id: "skills", label: "Skills index", text: scopedSkillsPrompt(bot, instance, roomPrincipal ?? "", { managedTools: skillDiscoveryAvailable(Boolean(integrations.agents), roomToolScope), fileAccess: Boolean(workspace), syncNative: true, nativeWorkspace: workspace ? ensureTaskWorkspace(bot.id, threadId) : undefined, threadId })?.text ?? "" },
+    { id: "skills", label: "Skills index", text: skillsPrompt?.text ?? "" },
     { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(selectedSkills, { includeRoot: Boolean(workspace) && roomServerFiles }) },
     { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
   ];
@@ -360,5 +361,6 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     ctx.roomAgentsKnownUse = roomAgentsKnownUse;
     ctx.roomToolKeepPerson = roomToolKeepPerson;
     ctx.roomSystem = roomSystem;
+    ctx.antigravitySkills = roomServerFiles ? skillsPrompt?.antigravitySkills : undefined;
   };
 }

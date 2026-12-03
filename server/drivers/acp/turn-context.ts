@@ -69,7 +69,7 @@ export type AcpTurnCtx = {
   request: (...args: any[]) => Promise<any>;
   initialize: () => Promise<any>;
   authenticateOnce: () => Promise<void>;
-  sessionInputs: (init: any) => { sessionServers: any[]; selectionParams: Record<string, unknown> };
+  sessionInputs: (init: any) => Promise<{ sessionServers: any[]; selectionParams: Record<string, unknown> }>;
   launchSession: () => AcpSession;
   setAccountModels: (models: ReadonlySet<string> | null) => void;
 };

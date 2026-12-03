@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { delimiter, join, resolve } from "node:path";
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
-import type { ModelCatalog } from "../contracts.ts";
+import type { ModelCatalog, ProviderAuthenticationStatus } from "../contracts.ts";
 import type { ChildProcess } from "node:child_process";
 import type { AntigravityRuntime } from "./antigravity-runtime.ts";
 import {
@@ -19,6 +20,27 @@ import {
 
 // Printed on stderr by Google's server, not stdout.
 export const ANTIGRAVITY_AUTH_PREFIX = "Open the following link to authenticate the ACP server: ";
+export const ANTIGRAVITY_LOGIN_NOTE = "Antigravity needs a Google account. Choose Sign in with Google in engine setup.";
+const refusedProfiles = new Map<string, string>();
+const tokenStamp = ({ mtimeMs, size, ino }: { mtimeMs: number; size: number; ino: number }) => `${mtimeMs}:${size}:${ino}`;
+
+export function noteAntigravitySignInRequired(tokenPath: string): void {
+  try { refusedProfiles.set(tokenPath, tokenStamp(statSync(tokenPath))); }
+  catch { refusedProfiles.delete(tokenPath); }
+}
+
+export function antigravitySignInError(failure: unknown): boolean {
+  const error = failure as { code?: unknown; message?: string } | null;
+  return error?.message === ANTIGRAVITY_LOGIN_NOTE || (error?.code === -32000 &&
+    /authentication required|not authenticated|not (?:signed|logged) in|sign[ -]in required/iu.test(error.message ?? ""));
+}
+
+export function antigravitySessionSetup(initialized: { agentInfo?: { version?: string } } | null) {
+  const version = initialized?.agentInfo?.version;
+  return typeof version === "string" && /^(?:agy_acp_server_)?1\.4\.[2-5](?!\d)/u.test(version)
+    ? { _meta: { antigravity: { disabledTools: ["run_workflow"] } } } : {};
+}
+
 const AUTH_TIMEOUT_MS = 5 * 60_000;
 // Google's packaged server can take tens of seconds to cold-start, especially
 // on Windows. Match T3 Code's bounded setup allowance, not a fast CLI probe.
@@ -58,6 +80,7 @@ const REMOVED_ENVIRONMENT_KEYS = new Set([
   "AGY_ACP_FORCE_FILE_STORAGE",
   "ANTIGRAVITY_HARNESS_PATH",
   "BROWSER",
+  "CHROME_CRASHPAD_PIPE_NAME",
   "PYTHONUNBUFFERED",
   "ELECTRON_RUN_AS_NODE",
 ]);
@@ -118,9 +141,10 @@ export function antigravityProfileDirectory(instanceId: string, baseDir = DATA_D
   return join(baseDir, "providers", "antigravity", createHash("sha256").update(instanceId).digest("hex"));
 }
 
-/** Every configured Antigravity instance gets an isolated Google profile.
- * Foreign Google credentials are deliberately stripped so selecting this
- * provider can never silently change the account or billing path. */
+export const antigravityTokenPath = (directory: string): string => join(directory, "antigravity-acp", "acp_token.json");
+
+/** Foreign Google credentials are stripped so the selected account keeps
+ * its own isolated billing and authentication profile. */
 export async function prepareAntigravityProfile(input: {
   instanceId: string;
   runtime: AntigravityRuntime;
@@ -158,6 +182,10 @@ export async function prepareAntigravityProfile(input: {
     if (!REMOVED_ENVIRONMENT_KEYS.has(key.toUpperCase())) environment[key] = value;
   }
   stripWorkspaceCredentialEnv(environment);
+  if ((input.platform ?? process.platform) === "linux" && !environment.SSL_CERT_FILE && !environment.SSL_CERT_DIR) {
+    environment.SSL_CERT_FILE = [environment.NIX_SSL_CERT_FILE, "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt"]
+      .find((candidate) => candidate?.startsWith("/") && existsSync(candidate));
+  }
   Object.assign(environment, {
     GEMINI_HOME: directory,
     AGY_ACP_FORCE_FILE_STORAGE: "1",
@@ -178,7 +206,7 @@ export async function prepareAntigravityProfile(input: {
   }
   return {
     directory,
-    tokenPath: join(acpDirectory, "acp_token.json"),
+    tokenPath: antigravityTokenPath(directory),
     environment,
     ...(tempDirectory ? { tempDirectory } : {}),
   };
@@ -187,7 +215,8 @@ export async function prepareAntigravityProfile(input: {
 export async function antigravityProfileAuthenticated(profile: AntigravityProfile): Promise<boolean> {
   try {
     const info = await stat(profile.tokenPath);
-    if (!info.isFile() || info.size <= 0 || info.size > 1024 * 1024) return false;
+    if (!info.isFile() || info.size <= 0 || info.size > 1024 * 1024 || refusedProfiles.get(profile.tokenPath) === tokenStamp(info)) return false;
+    refusedProfiles.delete(profile.tokenPath);
     await readFile(profile.tokenPath, { encoding: "utf8" });
     return true;
   } catch {
@@ -522,6 +551,8 @@ export async function probeAntigravityModels(input: {
   cwd?: string;
   fallbackDefault: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
+  onClient?(client: AntigravityAcpClient): void;
 }): Promise<ModelCatalog> {
   const deadline = Date.now() + (input.timeoutMs ?? STARTUP_TIMEOUT_MS);
   const remaining = () => {
@@ -529,19 +560,31 @@ export async function probeAntigravityModels(input: {
     if (milliseconds <= 0) throw new Error("Antigravity model discovery timed out.");
     return milliseconds;
   };
-  const client = new AntigravityAcpClient(input.runtime, input.profile, input.cwd ?? input.profile.directory);
+  input.signal?.throwIfAborted();
+  const client = new AntigravityAcpClient(input.runtime, input.profile, input.cwd ?? input.profile.directory, () => {
+    noteAntigravitySignInRequired(input.profile.tokenPath);
+    throw new Error(ANTIGRAVITY_LOGIN_NOTE);
+  });
+  input.onClient?.(client);
+  const abort = () => client.close();
+  input.signal?.addEventListener("abort", abort, { once: true });
   try {
-    await client.initialize(remaining());
+    const initialized = await client.initialize(remaining());
     await client.request("authenticate", { methodId: "oauth-personal" }, remaining());
     const session = await client.request(
       "session/new",
-      { cwd: input.cwd ?? input.profile.directory, mcpServers: [] },
+      { cwd: input.cwd ?? input.profile.directory, mcpServers: [], ...antigravitySessionSetup(initialized) },
       remaining(),
     );
     const catalog = catalogFromAntigravityConfigOptions(session?.configOptions, input.fallbackDefault);
     if (!catalog) throw new Error("Antigravity did not return a model catalog for this Google account.");
     return catalog;
+  } catch (error) {
+    if (!antigravitySignInError(error)) throw error;
+    noteAntigravitySignInRequired(input.profile.tokenPath);
+    throw new Error(ANTIGRAVITY_LOGIN_NOTE);
   } finally {
+    input.signal?.removeEventListener("abort", abort);
     client.close();
   }
 }
@@ -659,26 +702,60 @@ interface AuthFlow {
   completed: Promise<void>;
   pending: { redirectUri: string; state: string };
   expiresAt: number;
+  callbackSent: boolean;
+  authorizationUrl: string;
 }
 
 /** One in-flight personal Google login per provider instance. */
 export class AntigravityAuthController {
   private flow: AuthFlow | null = null;
+  private lastStatus: ProviderAuthenticationStatus | null = null;
+  private stopping: AntigravityAcpClient | null = null;
+
+  get(flowId: string): ProviderAuthenticationStatus {
+    const flow = this.flow;
+    if (flow?.id === flowId && Date.now() < flow.expiresAt) {
+      return { phase: "waiting", flowId, authorizationUrl: flow.authorizationUrl, expiresAt: new Date(flow.expiresAt).toISOString() };
+    }
+    if (this.lastStatus?.flowId === flowId) return this.lastStatus;
+    return { phase: "expired", flowId, authorizationUrl: null, expiresAt: null };
+  }
+
+  private end(flow: AuthFlow, phase: "succeeded" | "cancelled" | "expired" | "failed") {
+    if (this.flow !== flow) return;
+    this.flow = null;
+    this.lastStatus = { phase, flowId: flow.id, authorizationUrl: null, expiresAt: null };
+    this.stopping = flow.client;
+    flow.client.close();
+  }
+
+  async stop(): Promise<void> {
+    this.cancel();
+    const client = this.stopping;
+    if (client && !await client.closeAndWait()) throw new Error("Antigravity did not shut down after sign-in.");
+    if (this.stopping === client) this.stopping = null;
+  }
 
   async start(runtime: AntigravityRuntime, profile: AntigravityProfile): Promise<AntigravityAuthStart> {
-    this.cancel();
+    if (this.flow && Date.now() < this.flow.expiresAt) {
+      const { id: flowId, authorizationUrl, expiresAt } = this.flow;
+      return { phase: "waiting", flowId, authorizationUrl, expiresAt: new Date(expiresAt).toISOString() };
+    }
+    await this.stop();
     let foundUrl!: (value: ReturnType<typeof parseAntigravityAuthorizationUrl>) => void;
     let failUrl!: (error: Error) => void;
     const urlPromise = new Promise<ReturnType<typeof parseAntigravityAuthorizationUrl>>((resolveUrl, reject) => {
       foundUrl = resolveUrl;
       failUrl = reject;
     });
+    void urlPromise.catch(() => {});
     const client = new AntigravityAcpClient(runtime, profile, profile.directory, (url) => {
       try { foundUrl(parseAntigravityAuthorizationUrl(url)); }
       catch (error) { failUrl(error instanceof Error ? error : new Error(String(error))); }
     });
     try {
       await client.initialize();
+      const expiresAt = Date.now() + AUTH_TIMEOUT_MS;
       const authenticated = client.request("authenticate", { methodId: "oauth-personal" }, AUTH_TIMEOUT_MS);
       let startupTimer: ReturnType<typeof setTimeout> | undefined;
       const startupTimeout = new Promise<never>((_resolve, reject) => {
@@ -693,7 +770,9 @@ export class AntigravityAuthController {
         if (startupTimer) clearTimeout(startupTimer);
       });
       if (outcome.kind === "done") {
-        client.close();
+        refusedProfiles.delete(profile.tokenPath);
+        this.stopping = client;
+        await this.stop();
         return { phase: "succeeded", flowId: null, authorizationUrl: null, expiresAt: null };
       }
       const flow: AuthFlow = {
@@ -701,13 +780,15 @@ export class AntigravityAuthController {
         client,
         completed: authenticated,
         pending: { redirectUri: outcome.request.redirectUri, state: outcome.request.state },
-        expiresAt: Date.now() + AUTH_TIMEOUT_MS,
+        expiresAt,
+        callbackSent: false,
+        authorizationUrl: outcome.request.authorizationUrl,
       };
       this.flow = flow;
-      void authenticated.finally(() => {
-        if (this.flow === flow) this.flow = null;
-        client.close();
-      }).catch(() => {});
+      void authenticated.then(() => {
+        if (this.flow === flow) refusedProfiles.delete(profile.tokenPath);
+        this.end(flow, "succeeded");
+      }, () => this.end(flow, Date.now() >= expiresAt ? "expired" : "failed"));
       return {
         phase: "waiting",
         flowId: flow.id,
@@ -715,6 +796,7 @@ export class AntigravityAuthController {
         expiresAt: new Date(flow.expiresAt).toISOString(),
       };
     } catch (error) {
+      this.stopping = client;
       client.close();
       throw error;
     }
@@ -725,12 +807,23 @@ export class AntigravityAuthController {
     if (!flow || flow.id !== flowId || Date.now() >= flow.expiresAt) {
       throw new Error("This Google sign-in is no longer active. Start again.");
     }
-    await forwardAntigravityCallback(validateAntigravityCallbackUrl(flow.pending, callbackUrl));
-    await flow.completed;
+    if (flow.callbackSent) throw new Error("The Google sign-in response has already been sent.");
+    const callback = validateAntigravityCallbackUrl(flow.pending, callbackUrl);
+    flow.callbackSent = true;
+    try {
+      await forwardAntigravityCallback(callback);
+    } catch {
+      // The browser may have delivered it already. In that case the
+      // runtime's successful result wins. A transport failure can be retried.
+      if (this.get(flowId).phase === "succeeded") return;
+      flow.callbackSent = false;
+      throw new Error("Could not deliver the Google sign-in response.");
+    }
+    try { await flow.completed; }
+    catch { throw new Error("Google sign-in did not finish. Start again."); }
   }
 
   cancel(): void {
-    this.flow?.client.close();
-    this.flow = null;
+    if (this.flow) this.end(this.flow, Date.now() >= this.flow.expiresAt ? "expired" : "cancelled");
   }
 }

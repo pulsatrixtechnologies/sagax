@@ -24,6 +24,33 @@ import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize"
 type CtaTone = ReturnType<typeof botCtaColors> | null;
 type DictationEngine = "native" | "xai" | null;
 
+/** The message bar's Stop: stops this conversation's running turn, the same
+ * path as Escape in an empty message box and a message that only says "stop".
+ * It moves and hides like the bar's other buttons (M-20261203-037); while the
+ * person arranges the bar it shows even with no turn running. */
+export function ComposerStopButton({ onStop }: { onStop: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onStop}
+      aria-label={t("chat.stopTurn")}
+      title={t("chat.stop")}
+      data-composer-stop=""
+      className={SECONDARY_CIRCLE}
+    >
+      <Square size={14} className="fill-current" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Whether Stop is drawn: a turn runs and the bar is not recording, or the
+ * person is arranging the bar. */
+export function composerStopShown({ busy, locked, dictating, voiceNoting, customizing }: {
+  busy: boolean; locked: boolean; dictating: boolean; voiceNoting: boolean; customizing: boolean;
+}): boolean {
+  return !locked && !dictating && !voiceNoting && (busy || customizing);
+}
+
 export function ComposerActionBar({
   bot,
   group,
@@ -57,7 +84,7 @@ export function ComposerActionBar({
   nudgePeer,
   nudgeGroup,
   meter,
-  trailingOrder = ["model", "usage", "voice"],
+  trailingOrder = ["stop", "model", "usage", "voice"],
   plusSlot,
   customize,
 }: {
@@ -107,7 +134,8 @@ export function ComposerActionBar({
   nudgeGroup?: { id: string; name: string } | null;
   /** Usage pill when placement is inBar (D-20261127-001). */
   meter?: ReactNode;
-  /** Right-of-field movable items in order (D-20261126-014). */
+  /** Right-of-field movable items in order (D-20261126-014); Stop among them
+   * (M-20261203-037). */
   trailingOrder?: readonly ComposerBarItem[];
   /** The + cluster when the layout puts it right of the field. */
   plusSlot?: ReactNode;
@@ -162,9 +190,13 @@ export function ComposerActionBar({
   const voiceOnTrailing = trailingOrder.includes("voice");
   const voiceIsLast = voiceOnTrailing && trailingOrder[trailingOrder.length - 1] === "voice";
 
+  const stop = composerStopShown({ busy, locked, dictating, voiceNoting, customizing })
+    ? <ComposerStopButton onStop={interruptTurn} />
+    : null;
   const slot = (id: ComposerBarItem): ReactNode => {
     switch (id) {
       case "plus": return wrap("plus", plusSlot ?? null);
+      case "stop": return wrap("stop", stop);
       case "model": return wrap("model", modelChip);
       case "usage": return wrap("usage", usage);
       case "voice":
@@ -179,18 +211,6 @@ export function ComposerActionBar({
 
   return (
     <div data-composer-actions className="composer-band flex items-center gap-2 @max-[30rem]/composer:ml-auto">
-    {busy && !locked && !dictating && !voiceNoting && (
-      <button
-        type="button"
-        onClick={interruptTurn}
-        aria-label={t("chat.stopTurn")}
-        title={t("chat.stop")}
-        data-composer-stop=""
-        className={SECONDARY_CIRCLE}
-      >
-        <Square size={14} className="fill-current" aria-hidden="true" />
-      </button>
-    )}
     {trailingOrder.map((id) => <span key={id} className="contents">{slot(id)}</span>)}
   {!locked && dictating && (
     <DictationChip

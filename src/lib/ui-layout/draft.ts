@@ -3,7 +3,7 @@
 
 import { isHideable } from "./registry";
 import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
-import { COMPOSER_BAR_COMPONENT_IDS } from "./types";
+import { COMPOSER_BAR_COMPONENT_IDS, ZONE_IDS } from "./types";
 
 function cloneZone(zone: ZoneLayout): ZoneLayout {
   return {
@@ -15,15 +15,9 @@ function cloneZone(zone: ZoneLayout): ZoneLayout {
 }
 
 export function cloneLayout(layout: UiLayoutV1): UiLayoutV1 {
-  return {
-    version: 1,
-    zones: {
-      composerBar: cloneZone(layout.zones.composerBar),
-      sidebar: cloneZone(layout.zones.sidebar),
-      conversationHeader: cloneZone(layout.zones.conversationHeader),
-      botPage: cloneZone(layout.zones.botPage),
-    },
-  };
+  const zones = {} as UiLayoutV1["zones"];
+  for (const zoneId of ZONE_IDS) zones[zoneId] = cloneZone(layout.zones[zoneId]);
+  return { version: 1, zones };
 }
 
 function withZone(layout: UiLayoutV1, zoneId: ZoneId, next: ZoneLayout): UiLayoutV1 {

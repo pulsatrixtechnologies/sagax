@@ -1,0 +1,155 @@
+// @vitest-environment happy-dom
+// Settings > General > Appearance > More appearance lists what the Customize
+// mode arranges in place (M-20261203-037): the bot panel's tabs, sections and
+// round buttons, and the message bar's buttons with Stop, in the same order,
+// each with Move up, Move down and the eye; a hidden item comes back here;
+// Reset puts back the defaults; hiding Stop or Close says what still works.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { setLocale } from "@/lib/i18n";
+import { setShowPermissions, setShowSuggestions, useShowSuggestions } from "@/lib/panel-visibility";
+import { hideInZone } from "@/lib/ui-layout/draft";
+import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
+import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
+
+const h = createElement;
+function BotPanel() {
+  return h(BotPanelLayoutSettings, { layout: useBotPanelLayout() });
+}
+function MessageBar() {
+  return h(MessageBarLayoutSettings, { items: messageBarItems(useUiLayout()) });
+}
+let suggestionsShown = true;
+function Suggestions() {
+  suggestionsShown = useShowSuggestions();
+  return null;
+}
+
+let host: HTMLDivElement;
+let root: Root;
+function mount() {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(h("div", null, h(BotPanel), h(MessageBar), h(Suggestions))));
+}
+const rows = (list: string) => [...host.querySelectorAll<HTMLElement>(`[data-layout-list="${list}"] [data-layout-item]`)];
+const names = (list: string) => rows(list).map((row) => row.getAttribute("data-layout-item"));
+const row = (list: string, id: string) => host.querySelector<HTMLElement>(`[data-layout-list="${list}"] [data-layout-item="${id}"]`)!;
+const click = (node: Element | null) => flushSync(() => (node as HTMLElement).click());
+const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+beforeEach(() => {
+  setLocale("en");
+  resetUiLayoutStoreForTests();
+  setShowSuggestions(true);
+  setShowPermissions(false);
+});
+afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
+  resetUiLayoutStoreForTests();
+  setShowSuggestions(true);
+  setShowPermissions(false);
+});
+
+describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)", () => {
+  it("lists the panel's tabs, sections and buttons and the bar's buttons in today's order", () => {
+    mount();
+    expect(names("tabs")).toEqual(["panel:activity", "panel:library", "panel:coding"]);
+    expect(names("sections")).toEqual(["routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance"]);
+    expect(names("buttons")).toEqual(["gear", "share", "close"]);
+    // the message bar as one line: + left of the field, the rest right of it
+    expect(names("messageBar")).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    const field = host.querySelector("[data-layout-field]")!;
+    expect(field.textContent).toBe("Message field");
+    expect(row("messageBar", "plus").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row("messageBar", "stop").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    // the section names are the titles the panel draws
+    expect(row("sections", "routines").textContent).toContain("Upcoming");
+    expect(row("sections", "voiceChat").textContent).toContain("Voice chat");
+    expect(row("sections", "coding").textContent).toContain("Task");
+  });
+
+  it("says that Escape still stops a reply with Stop hidden, and still closes the panel with Close hidden", () => {
+    mount();
+    expect(row("messageBar", "stop").textContent).toContain("Even hidden, Escape in an empty message box stops a running reply.");
+    expect(row("buttons", "close").textContent).toContain("Even hidden, Escape or the panel button at the top of the conversation closes the panel.");
+    // the two sections named Task and Tasks each say what they hold
+    expect(row("sections", "taskList").textContent).toContain("What the bot is doing and has done");
+    expect(row("sections", "coding").textContent).toContain("The agents at work for the bot");
+  });
+
+  it("hides with the eye and brings a hidden item back, the same layout the Customize mode writes", () => {
+    mount();
+    click(row("sections", "voiceChat").querySelector("[data-layout-eye]"));
+    expect(getUiLayout().zones.botPanelSections.hidden).toEqual(["voiceChat"]);
+    // a hidden item stands at the end, greyed, with nothing to move
+    expect(names("sections").at(-1)).toBe("voiceChat");
+    expect(row("sections", "voiceChat").hasAttribute("data-layout-hidden")).toBe(true);
+    expect((row("sections", "voiceChat").querySelector('[data-layout-move="up"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(row("sections", "voiceChat").querySelector("[data-layout-eye]")?.getAttribute("aria-label")).toBe("Show Voice chat");
+    click(row("sections", "voiceChat").querySelector("[data-layout-eye]"));
+    expect(getUiLayout().zones.botPanelSections.hidden).toEqual([]);
+    // the message bar's Stop and a head button hide the same way
+    click(row("messageBar", "stop").querySelector("[data-layout-eye]"));
+    click(row("buttons", "share").querySelector("[data-layout-eye]"));
+    expect(getUiLayout().zones.composerBar.hidden).toEqual(["stop"]);
+    expect(getUiLayout().zones.botPanelButtons.hidden).toEqual(["share"]);
+  });
+
+  it("uses Suggested's own switch as its eye, never a second hidden flag", () => {
+    mount();
+    click(row("sections", "suggestions").querySelector("[data-layout-eye]"));
+    expect(suggestionsShown).toBe(false);
+    expect(getUiLayout().zones.botPanelSections.hidden).toEqual([]);
+    // it keeps its place in the order
+    expect(names("sections")[1]).toBe("suggestions");
+    expect(row("sections", "suggestions").hasAttribute("data-layout-hidden")).toBe(true);
+  });
+
+  it("moves with Move up and Move down, the focus staying on the moved row", async () => {
+    mount();
+    click(row("sections", "taskList").querySelector('[data-layout-move="up"]'));
+    await frame();
+    expect(names("sections").slice(2, 5)).toEqual(["computer", "taskList", "voiceChat"]);
+    expect(document.activeElement?.closest("[data-layout-item]")?.getAttribute("data-layout-item")).toBe("taskList");
+    // Stop steps over the field to its left, then the split holds + and Stop
+    click(row("messageBar", "stop").querySelector('[data-layout-move="up"]'));
+    expect(names("messageBar")).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    expect(getUiLayout().zones.composerBar.left).toBe(2);
+    // the first row cannot go up, the last cannot go down
+    expect((row("tabs", "panel:activity").querySelector('[data-layout-move="up"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((row("messageBar", "voice").querySelector('[data-layout-move="down"]') as HTMLButtonElement).disabled).toBe(true);
+    click(row("tabs", "panel:coding").querySelector('[data-layout-move="up"]'));
+    expect(names("tabs")).toEqual(["panel:activity", "panel:coding", "panel:library"]);
+  });
+
+  it("Reset puts back the defaults of its own lists", () => {
+    let layout = hideInZone(defaultUiLayout(), "botPanelButtons", "close");
+    layout = hideInZone(layout, "botPage", "panel:library");
+    layout = hideInZone(layout, "composerBar", "stop");
+    setUiLayout(layout);
+    setShowSuggestions(false);
+    mount();
+    click(host.querySelector('[data-settings-layout="botPanel"] [data-layout-reset]'));
+    expect(getUiLayout().zones.botPanelButtons).toEqual(defaultUiLayout().zones.botPanelButtons);
+    expect(getUiLayout().zones.botPage).toEqual(defaultUiLayout().zones.botPage);
+    expect(suggestionsShown).toBe(true);
+    // the message bar keeps its own until its own Reset
+    expect(getUiLayout().zones.composerBar.hidden).toEqual(["stop"]);
+    click(host.querySelector('[data-settings-layout="messageBar"] [data-layout-reset]'));
+    expect(getUiLayout()).toEqual(defaultUiLayout());
+  });
+
+  it("sits in More appearance: the panel's list in Sidebar, the bar's in Conversation", () => {
+    const page = readFileSync(join(import.meta.dirname, "AppearanceSettings.tsx"), "utf8");
+    expect(page).toMatch(/<UsagePillRows \/>\s*<MessageBarLayoutFold \/>/);
+    expect(page).toMatch(/rowId="showPermissions" \/>\s*<BotPanelLayoutFold \/>\s*<SidebarHiddenFold \/>/);
+  });
+});

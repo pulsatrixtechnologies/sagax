@@ -3,11 +3,20 @@
 
 export const UI_LAYOUT_KEY = "sagax.uiLayout.v1";
 
-export const ZONE_IDS = ["composerBar", "sidebar", "conversationHeader", "botPage"] as const;
+export const ZONE_IDS = [
+  "composerBar",
+  "sidebar",
+  "conversationHeader",
+  "botPage",
+  "botPanelSections",
+  "botPanelButtons",
+] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
-/** Movable composer bar items (text field and Send stay fixed outside). */
-export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
+/** Movable composer bar items (text field and Send stay fixed outside). Stop
+ * shows while a turn runs; it moves and hides like the others, and Escape in
+ * an empty message box still stops the turn when it is hidden (M-20261203-037). */
+export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "stop", "model", "usage", "voice"] as const;
 export type ComposerBarComponentId = (typeof COMPOSER_BAR_COMPONENT_IDS)[number];
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
@@ -54,8 +63,34 @@ export const BOT_PAGE_COMPONENT_IDS = [
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
 
-/** Fixed bot-page chrome: close (and panel gear/close) stay reachable. */
-export const BOT_PAGE_FIXED_IDS = ["close", "panelGear", "panelClose"] as const;
+/** Fixed bot-page chrome: the profile page's close stays reachable. The bot
+ * panel's gear, share and close are the botPanelButtons zone (M-20261203-037). */
+export const BOT_PAGE_FIXED_IDS = ["close"] as const;
+
+/** The bot panel's Activity sections, top to bottom as the panel draws them
+ * by default (M-20261203-037): Upcoming, Suggested, Computer, Voice chat,
+ * Tasks, Task (the agent rows), Remote sessions, Permissions, the package line. */
+export const BOT_PANEL_SECTION_IDS = [
+  "routines",
+  "suggestions",
+  "computer",
+  "voiceChat",
+  "taskList",
+  "coding",
+  "remoteSessions",
+  "permissions",
+  "provenance",
+] as const;
+export type BotPanelSectionId = (typeof BOT_PANEL_SECTION_IDS)[number];
+
+/** Sections that keep their own show switch in Settings (panel-visibility.ts):
+ * they move with the others, and their eye is that switch, never a second
+ * hidden flag. */
+export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as const;
+
+/** The round buttons at the top right of the bot panel, left to right. */
+export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
+export type BotPanelButtonId = (typeof BOT_PANEL_BUTTON_IDS)[number];
 
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */

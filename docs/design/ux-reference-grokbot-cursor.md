@@ -265,6 +265,23 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
   bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
   `sagax.botPanelHeadAlign.v1`) ; l'app native lit la même clé.
+- **Sections et boutons à soi (M-20261203-037, #6268)** : la personne cache et
+  déplace les sections de l'onglet Activité (À venir, Suggestions, Ordinateur,
+  Clavardage vocal, Tâches, Tâche, Sessions à distance, Permissions, provenance du
+  paquet), les boutons ronds du haut (engrenage, partager, fermer) et le bouton
+  Arrêter de la barre de message. Une seule préférence, la disposition de toute
+  l'app (`sagax.uiLayout.v1`, zones `botPanelSections` et `botPanelButtons`, Arrêter
+  dans `composerBar`), qui suit la personne d'un appareil à l'autre. Deux entrées :
+  clic droit > Personnaliser, où chaque section prend un cadre pointillé avec, en
+  haut à droite, la poignée, Monter, Descendre et l'œil (la section ne prend ni clic
+  ni focus pendant ce temps), puis Enregistrer ; et Réglages > Apparence > Plus
+  d'apparence, « Disposition du panneau du bot » (onglets, sections, boutons) et
+  « Boutons de la barre de message », la même liste dans le même ordre, avec
+  Réinitialiser. Suggestions et Permissions gardent leur propre interrupteur : c'est
+  leur œil. Arrêter caché, Échap dans une zone de message vide arrête quand même le
+  tour ; Fermer caché, Échap et le bouton du panneau en haut de la conversation le
+  ferment ; les deux rangées le disent. Par défaut : l'ordre d'avant, tout affiché.
+  Captures : galerie `src/gallery/bot-panel-customize.html`.
 - **Bibliothèque** : groupes datés (Épinglés, Cette semaine, Plus ancien), chaque groupe
   une carte de rangées fines (icône de type, nom du fichier ou de la page). Vide : une
   icône de dossier et une phrase qui dit ce qui apparaîtra ici.

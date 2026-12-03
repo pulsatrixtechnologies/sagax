@@ -29,6 +29,7 @@ import {
   subscribeUiLayout,
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
+import { stepInList } from "@/lib/ui-layout/bot-panel-order";
 import type { UiLayoutV1, UsagePlacement, ZoneId } from "@/lib/ui-layout/types";
 
 /** What the gesture (or the keyboard) pointed at: one element of a zone, or the
@@ -56,6 +57,10 @@ export type UiCustomizeApi = {
   restore: (zoneId: ZoneId, id: string) => void;
   move: (zoneId: ZoneId, id: string, toIndex: number) => void;
   nudge: (zoneId: ZoneId, id: string, delta: -1 | 1) => void;
+  /** One step among the items a surface draws (`list`): a neighbour the
+   * surface does not draw (a section that does not apply to this bot) is
+   * stepped over, so every press moves the item on screen (M-20261203-037). */
+  step: (zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => void;
   setSide: (id: string, side: "left" | "right") => void;
   setPlacement: (placement: UsagePlacement) => void;
   /** Merge live sidebar section ids into the draft order while customizing. */
@@ -169,6 +174,9 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
     setDraft((current) => nudgeInZone(current, zoneId, id, delta));
   }, []);
+  const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
+    setDraft((current) => stepInList(current, zoneId, id, delta, list));
+  }, []);
   const setSide = useCallback((id: string, side: "left" | "right") => {
     setDraft((current) => setComposerSide(current, id, side));
   }, []);
@@ -204,6 +212,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     restore,
     move,
     nudge,
+    step,
     setSide,
     setPlacement,
     ensureSidebarSections,
@@ -211,7 +220,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     setDragging,
   }), [
     active, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
-    hide, restore, move, nudge, setSide, setPlacement, ensureSidebarSections, dragging,
+    hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, dragging,
   ]);
 
   return (
@@ -236,6 +245,7 @@ const NOOP_CUSTOMIZE: UiCustomizeApi = {
   restore: () => undefined,
   move: () => undefined,
   nudge: () => undefined,
+  step: () => undefined,
   setSide: () => undefined,
   setPlacement: () => undefined,
   ensureSidebarSections: () => undefined,

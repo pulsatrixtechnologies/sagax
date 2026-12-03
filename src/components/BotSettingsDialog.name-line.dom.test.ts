@@ -138,7 +138,8 @@ describe("bot panel header: centred by default, on the left edge when the person
     expect(host.querySelector("[data-bot-panel-banner-block]")).not.toBeNull();
     expect(classes.head).toContain("-mt-8");
     expect(host.querySelector("[data-bot-panel-head] [data-bot-name-title]")?.className).toContain("flex-col");
-    expect(host.querySelector("[data-bot-panel-gear]")?.parentElement?.querySelector('[aria-label="Close"]')).not.toBeNull();
+    // one group of round buttons; each wears its own Customize tag (M-20261203-037)
+    expect(host.querySelector("[data-bot-panel-gear]")?.closest("[data-bot-panel-buttons]")?.querySelector('[aria-label="Close"]')).not.toBeNull();
   });
 
   it("Left keeps the left-aligned head: mascot, name and title, tabs", async () => {

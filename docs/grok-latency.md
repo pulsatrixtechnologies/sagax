@@ -4,14 +4,17 @@ Measured on the production server (<HOST_FQDN>), 2026-10-11, main-e002b38d.
 
 ## Reading a turn from the logs
 
-Every ACP turn logs one line when it settles (server/drivers/acp/turn-latency.ts):
+Every turn logs one line when it settles, in the second token named by the engine that ran
+it: the ACP drivers from server/drivers/acp/turn-latency.ts, Claude from
+server/drivers/claude/wire.ts. A turn that moved to another engine logs one line for
+each engine that ran it, so a thread's lines are read engine by engine:
 
     [turn-latency] grokAgent thread=800b207c path=pooled queue=99ms setup=21ms ttfa=1150ms ttft=1150ms tools=1 total=2111ms prompt=1655ch full=no in=18225 cached=16000 stallGuard=10000ms ok
 
 - queue: the message was stored -> the engine took the turn (context, recall, place).
 - setup: engine took it -> prompt sent (spawn, handshake, session/new or session/load, mode, model).
 - ttfa / ttft: prompt -> first streamed update / first answer text. This is the provider.
-- path: pooled (live session prompted as is), load (pooled process, session re-established; text turns rotate MCP tokens), spawn (new process).
+- path: pooled (live session prompted as is), load (pooled process, session re-established; text turns rotate MCP tokens), spawn (new process). Claude's retained process says reused, or relaunch with its spawnWhy.
 - full: the prompt carried the whole system block (new session, changed stable half, re-anchor).
 - in / cached: the provider's input tokens and the cached share.
 - stallGuard: how long a silent prompt is given before Sagax cancels and asks once more.

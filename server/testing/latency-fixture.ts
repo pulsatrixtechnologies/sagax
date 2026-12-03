@@ -93,8 +93,12 @@ export async function withLatencyFixture(options: { claudeSignedOut?: boolean; b
   }
 }
 
-/** The [turn-latency] lines of one thread, in order. */
-export function timingLines(log: string, threadId: string): string[] {
-  return log.split("\n").filter((line) => line.includes("[turn-latency]") && line.includes(`thread=${threadId.slice(0, 8)}`));
+/** The [turn-latency] lines of one thread, in order. Each engine that ran a
+ * turn logs its own line, so a thread whose turn moved to another engine
+ * carries one line per engine that ran it (#5976 gives Claude its line, as the
+ * ACP drivers have theirs). A test that reads one engine's turns names it. */
+export function timingLines(log: string, threadId: string, driverKind?: string): string[] {
+  const tag = driverKind ? `[turn-latency] ${driverKind} thread=` : "[turn-latency]";
+  return log.split("\n").filter((line) => line.includes(tag) && line.includes(`thread=${threadId.slice(0, 8)}`));
 }
 

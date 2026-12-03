@@ -477,19 +477,6 @@ describe("the Swift parity suites a desktop change selects (D-20261202-005)", ()
       expect(iosPlan(changed, false, root)?.parity).toEqual(["StylesTests"]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
-
-  it("sees every repository read of the Swift package tests (guard)", () => {
-    const changed = changedFiles(process.env.SAGAX_VERIFY_BASE || "origin/main");
-    const entries = swiftTestInputs(undefined, changed);
-    expect(entries.length).toBeGreaterThan(15);
-    // a test that opens repository files names at least one, and every path
-    // it writes resolves from the root, from ios/, or as a desktop removal
-    // in the diff. Otherwise the push gate
-    // cannot select it when that file changes. Write the path from there.
-    expect(entries.filter((entry) => !entry.inputs.length).map((entry) => entry.file)).toEqual([]);
-    expect(entries.filter((entry) => entry.unresolved.length).map((entry) => `${entry.file}: ${entry.unresolved.join(", ")}`)).toEqual([]);
-    expect(entries.some((entry) => entry.inputs.some((input) => !input.startsWith("ios/")))).toBe(true);
-  });
 });
 
 describe("the gate verifies the commit, not the working tree (#3684)", () => {

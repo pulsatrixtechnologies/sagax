@@ -137,13 +137,10 @@ export interface RecordCardProps {
 const MARK = "size-4 shrink-0 rounded-[4px]";
 const MARK_ROOMY = "size-5 shrink-0 rounded-[5px]";
 
-/** The opened card (pinned) is a window over the chat (#5053): the chat's text
- * size (15px on 22px), 13px labels, air between rows and blocks. Hovered, the
- * card keeps the compact tooltip it was. Every part reads this. */
+/** Pinned cards use the chat's typography (15px on 22px, 13px labels) and roomier spacing (#5053). */
 const RoomyContext = createContext(false);
 
-/** The product's mark: the card's own icon when it came with one, else the
- * product list's, else a neutral tile with the product's first letter. */
+/** The card icon, product list icon or a neutral tile with the product's first letter. */
 export function RecordProductMark({ product, iconUrl, className = MARK }: { product?: RecordCardProduct; iconUrl?: string; className?: string }) {
   const logo = iconUrl ?? product?.iconUrl ?? null;
   return <ServiceIcon key={logo ?? ""} card={{ logo, domain: null, label: product?.name || "?" }} className={cn(className, "text-[10px] leading-none")} />;
@@ -155,23 +152,20 @@ const BUTTON = cn(BUTTON_BASE, "text-popover-ink");
 // the primary action wears the popover's accent, in both themes
 const BUTTON_PRIMARY = cn(BUTTON_BASE, "text-popover-accent");
 const ICON_BUTTON = "inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-popover-ink-secondary hover:bg-popover-hover hover:text-popover-ink focus-visible:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
-// the opened card's actions: 32px controls, 14px words
+// Roomy actions keep a 20px line height alongside their 14px font size.
 const ROOMY_BUTTON = "h-8 gap-2 px-2.5 text-[14px]";
-// Keep the explicit line height alongside the font size without merging them.
 const ROOMY_ACTION_STYLE = `items-center whitespace-nowrap rounded-lg leading-5 ${BUTTON_INTERACTION}`;
 const ROOMY_OPEN_ACTION = `inline-flex ${ROOMY_ACTION_STYLE} text-popover-accent ${ROOMY_BUTTON} min-w-0 shrink`;
 const ROOMY_ASK_ACTION = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} text-popover-ink ${ROOMY_BUTTON}`;
+const ROOMY_PRIMARY_ACTION = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} text-popover-accent ${ROOMY_BUTTON}`;
+const ROOMY_NOTES_TOGGLE = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} ${ROOMY_BUTTON} -ms-2 justify-start text-popover-ink-secondary`;
 const ROOMY_ICON_BUTTON = "size-8";
-// a field's picker in the opened card's body: the value at the body's size, a soft hover. A 28px control on
-// the row's 22px line (-3px above and under), moved 8px back by its place and never by a margin across: a
-// negative margin there would narrow the box that caps the picker and cut its words
-// (a long value goes on a second line: nothing of the opened card ends on an ellipsis)
+// The 28px picker fits a 22px line with -3px block margins. A relative -8px inline offset
+// leaves the full width for wrapping long values.
 export const ROOMY_FIELD_UNSET = "relative -start-2 -my-[3px] inline-flex min-h-7 min-w-0 max-w-full items-center gap-1 rounded-lg px-2 py-[3px] text-start text-[15px] leading-[22px] text-popover-ink hover:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-popover-hover disabled:opacity-50 [&>span]:whitespace-normal [&>span]:break-words";
-// a value the record has reads in the ink (the picker greys what is not one of its loaded choices)
 export const ROOMY_FIELD_SELECT = `${ROOMY_FIELD_UNSET} [&>span]:text-popover-ink`;
 
-/** Hovered, the card is a tooltip: it holds no control in the tab order until
- * it is pinned (a dialog). Every button reads this. */
+/** Card controls enter the tab order when the card is pinned as a dialog. */
 const EditContext = createContext<RecordCardProps["edits"]>(undefined);
 /** The opened card's field pickers, for a kind's own body (RecordCardProps.window). */
 export function useRecordEdits(): RecordCardProps["edits"] {
@@ -189,7 +183,7 @@ function MoreLine({ fitKey, text, className }: { fitKey: string; text: string; c
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
   return (
-    <p data-fit-row={fitKey} className={cn("flex items-baseline gap-1.5 text-[12px] leading-4 text-popover-ink-secondary", roomy && "text-[13px] leading-[18px]", className)}>
+    <p data-fit-row={fitKey} className={cn("flex items-baseline gap-1.5", roomy ? "text-popover-ink-secondary text-[13px] leading-[18px]" : "text-[12px] leading-4 text-popover-ink-secondary", className)}>
       <span>{text}</span>
       {url && (
         <button
@@ -248,7 +242,7 @@ const LEVEL_GLYPH: Record<RecordLevel, string> = {
 
 function Chip({ className, children, title, role, label }: { className: string; children: ReactNode; title?: string; role?: "img"; label?: string }) {
   const roomy = useContext(RoomyContext);
-  return <span title={title} role={role} aria-label={label} className={cn("inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-[12px] leading-4 text-popover-ink", roomy && "h-6 gap-1.5 px-2.5 text-[13px] leading-[18px]", className)}>{children}</span>;
+  return <span title={title} role={role} aria-label={label} className={cn(roomy ? "inline-flex min-w-0 max-w-full items-center rounded-full text-popover-ink h-6 gap-1.5 px-2.5 text-[13px] leading-[18px]" : "inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-[12px] leading-4 text-popover-ink", className)}>{children}</span>;
 }
 
 function Bar({ className }: { className: string }) {
@@ -464,7 +458,7 @@ export function FieldValue({ field, label, now, lang, tz }: { field: RecordField
     case "ago":
       return <time dateTime={field.at} title={formatFull(field.at!, lang, tz)}>{formatRelative(field.at!, now, lang, tz)}</time>;
     case "person":
-      return <span className={cn("flex min-w-0 items-center gap-2 leading-[18px]", roomy && "items-start leading-[22px]")} data-record-person={field.role}><PersonLine role={field.role} name={field.value} detail={field.detail} personRef={field.ref} /></span>;
+      return <span className={cn("flex min-w-0", roomy ? "gap-2 items-start leading-[22px]" : "items-center gap-2 leading-[18px]")} data-record-person={field.role}><PersonLine role={field.role} name={field.value} detail={field.detail} personRef={field.ref} /></span>;
     case "ref":
       return open && field.ref ? <RecordRefChip name={field.value} refTo={field.ref} onOpen={open} /> : <span dir="auto">{field.value}</span>;
     case "state": {
@@ -592,7 +586,7 @@ function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pi
   const { lines } = card;
   const roomy = useContext(RoomyContext);
   if (!lines) return null;
-  const quiet = cn("text-[12px] leading-4 text-popover-ink-secondary", roomy && "text-[13px] leading-[18px]");
+  const quiet = roomy ? "text-popover-ink-secondary text-[13px] leading-[18px]" : "text-[12px] leading-4 text-popover-ink-secondary";
   if (lines.state === "forbidden") return <p data-fit-row="l-state" className={quiet}>{t("recordCard.lines.forbidden")}</p>;
   if (lines.state === "unavailable") return <p data-fit-row="l-state" className={quiet}>{t("recordCard.lines.unavailable")}</p>;
   // hovered, a list shows 3 lines (1 beside an activity), the rest behind "See all"; pinned, all it has
@@ -601,10 +595,10 @@ function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pi
   if (!items.length && !others) return null;
   return (
     <div className={cn("flex shrink-0 flex-col [&:not(:has([data-fit-row]:not([data-fit-hidden])))]:hidden", above && "border-t border-popover-hairline pt-2", above && roomy && "pt-4")} data-record-lines>
-      {lines.title && <p data-fit-row="l-title" className={cn("pb-1 text-[12px] leading-4 text-popover-ink-secondary", roomy && "pb-2 text-[13px] leading-[18px]")}>{lines.title}</p>}
+      {lines.title && <p data-fit-row="l-title" className={roomy ? "text-popover-ink-secondary pb-2 text-[13px] leading-[18px]" : "pb-1 text-[12px] leading-4 text-popover-ink-secondary"}>{lines.title}</p>}
       <ul className={cn("flex flex-col", roomy && "gap-2")}>
         {items.map((line, index) => (
-          <li key={index} data-record-line data-fit-row={`l-${index}`} className={cn("flex min-w-0 items-baseline gap-2 leading-[18px]", roomy && "gap-3 leading-[22px]")}>
+          <li key={index} data-record-line data-fit-row={`l-${index}`} className={cn("flex min-w-0 items-baseline", roomy ? "gap-3 leading-[22px]" : "gap-2 leading-[18px]")}>
             <LineRow line={line} />
           </li>
         ))}
@@ -620,10 +614,9 @@ function Notes({ card, now, lang, description, above, pinned, stacked }: { card:
   const { notes } = card;
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
-  // the opened card scrolls as one and has the room: its notes are open until the person folds them
   const [chosen, setOpen] = useState<boolean | null>(null);
   const open = chosen ?? roomy;
-  const quiet = cn("text-[12px] leading-4 text-popover-ink-secondary", roomy && "text-[13px] leading-[18px]");
+  const quiet = roomy ? "text-popover-ink-secondary text-[13px] leading-[18px]" : "text-[12px] leading-4 text-popover-ink-secondary";
   if (notes.state === "forbidden") return <p data-fit-row="n-state" className={quiet}>{t("recordCard.notes.forbidden")}</p>;
   if (notes.state === "unavailable") return <p data-fit-row="n-state" className={quiet}>{t("recordCard.notes.unavailable")}</p>;
   // a note that is the description's own text is shown once
@@ -638,7 +631,7 @@ function Notes({ card, now, lang, description, above, pinned, stacked }: { card:
     <div className="flex shrink-0 flex-col [&:not(:has([data-fit-row]:not([data-fit-hidden])))]:hidden" data-record-notes>
       {stacked && (pinned ? (
         <div data-fit-row="n-title" className={cn(above && "border-t border-popover-hairline pt-1", above && roomy && "pt-3")}>
-          <button type="button" tabIndex={tab} aria-expanded={open} className={cn(BUTTON, roomy && ROOMY_BUTTON, "-ms-2 justify-start text-popover-ink-secondary")} onClick={() => setOpen(!open)}>
+          <button type="button" tabIndex={tab} aria-expanded={open} className={roomy ? ROOMY_NOTES_TOGGLE : cn(BUTTON, "-ms-2 justify-start text-popover-ink-secondary")} onClick={() => setOpen(!open)}>
             <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform rtl:-scale-x-100", open && "rotate-90 rtl:-rotate-90")} />
             <span>{title}</span>
           </button>
@@ -727,8 +720,8 @@ function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, 
         </button>
       )}
       <RecordProductMark product={card ? { name: card.product.name, iconUrl: product?.iconUrl } : product} iconUrl={card?.product.icon?.url} className={roomy ? MARK_ROOMY : MARK} />
-      <span className={cn("min-w-0 shrink-0 text-[12px] leading-5 text-popover-ink-secondary", roomy && "text-[13px] leading-6")}>{kind}</span>
-      {!hidden && <span dir="ltr" className={cn("shrink-0 font-mono text-[13px] leading-5 [unicode-bidi:isolate]", roomy && "text-[14px] leading-6")} title={shown}>{shown}</span>}
+      <span className={cn("min-w-0 shrink-0", roomy ? "text-popover-ink-secondary text-[13px] leading-6" : "text-[12px] leading-5 text-popover-ink-secondary")}>{kind}</span>
+      {!hidden && <span dir="ltr" className={cn("shrink-0 font-mono", roomy ? "[unicode-bidi:isolate] text-[14px] leading-6" : "text-[13px] leading-5 [unicode-bidi:isolate]")} title={shown}>{shown}</span>}
       <span className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-1", roomy && "gap-1.5")}>
         {edits?.status && card?.state ? <RecordFieldSelect edit={edits.status} current={card.state.label} leading={<span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} />} label={t("recordCard.related.status")} triggerClass={cn(BUTTON_BASE, pill, TONE_CLASS[card.state.tone])} /> : card?.state && <Chip className={cn(TONE_CLASS[card.state.tone], "shrink-0")} title={card.state.label}><span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} /><span className="truncate">{card.state.label}</span></Chip>}
         {edits?.priority && card?.priority ? <RecordFieldSelect edit={edits.priority} current={card.priority.label} leading={(card.priority.level === "urgent" || card.priority.level === "high") && <TriangleAlert size={12} aria-hidden="true" className={LEVEL_GLYPH[card.priority.level]} />} label={t("recordCard.edit.priority")} triggerClass={cn(BUTTON_BASE, pill, LEVEL_CLASS[card.priority.level])} /> : card?.priority && <PriorityChip priority={card.priority} />}
@@ -927,7 +920,7 @@ function Actions({ card, read, copy, onAsk, split, roomy, loading }: { card: Car
         </button>
       )}
       <CopyNumber text={copy} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} first={!openUrl && !onAsk} />
-      <span className={cn("ms-auto flex shrink-0 items-center gap-0.5 ps-1 text-[12px] leading-4 text-popover-ink-secondary", roomy && "gap-1.5 text-[13px] leading-[18px]")}>
+      <span className={cn("ms-auto flex shrink-0 items-center", roomy ? "ps-1 text-popover-ink-secondary gap-1.5 text-[13px] leading-[18px]" : "gap-0.5 ps-1 text-[12px] leading-4 text-popover-ink-secondary")}>
         {clockText && <time dateTime={clockText} className={cn("whitespace-nowrap", split || roomy ? "@max-[34rem]:hidden" : "hidden")}>{upToDate}</time>}
         <button type="button" tabIndex={tab} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} aria-label={upToDate ? `${t("recordCard.refresh")}. ${upToDate}` : t("recordCard.refresh")} title={upToDate ? `${upToDate} (${t("recordCard.refresh")})` : t("recordCard.refresh")} onClick={read.refresh} data-record-refresh>
           <RotateCw size={icon} aria-hidden="true" className={cn(loading && "animate-spin motion-reduce:animate-none")} />
@@ -978,7 +971,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
   const missBody = (() => {
     if (card || !miss) return null;
     const { icon: Icon } = MISS[miss.state];
-    const primary = cn(BUTTON_PRIMARY, roomy && ROOMY_BUTTON);
+    const primary = roomy ? ROOMY_PRIMARY_ACTION : BUTTON_PRIMARY;
     const action = (() => {
       if (miss.state === "down") return <button type="button" tabIndex={tab} className={primary} onClick={read.refresh} {...first}>{t("recordCard.retry")}</button>;
       if (miss.state === "not_connected" && onConnect) return <button type="button" tabIndex={tab} className={primary} onClick={onConnect} {...first}>{t("recordCard.connect")}</button>;
@@ -989,11 +982,11 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
       <>
         <div role="status" className={cn("flex shrink-0 flex-col items-center gap-1 px-6 pb-1 pt-4 text-center", roomy && "gap-2 pb-2 pt-10")} title={miss.rule?.text}>
           <Icon size={roomy ? 20 : 16} aria-hidden="true" className="text-popover-ink-secondary" />
-          <p className={cn("max-w-[28rem] text-[13px] leading-5", roomy && "max-w-[32rem] text-[15px] leading-[22px]")}>{missSentence(miss, product)}</p>
+          <p className={roomy ? "max-w-[32rem] text-[15px] leading-[22px]" : "max-w-[28rem] text-[13px] leading-5"}>{missSentence(miss, product)}</p>
         </div>
         <div className={cn("flex shrink-0 flex-wrap items-center justify-center gap-1 px-2 pb-2.5 pt-1", roomy && "gap-2 px-6 pb-10 pt-2")}>
           {action}
-          <CopyNumber text={copy} label first={!action} className={cn(action ? BUTTON : BUTTON_PRIMARY, roomy && ROOMY_BUTTON)} />
+          <CopyNumber text={copy} label first={!action} className={action ? (roomy ? ROOMY_ASK_ACTION : BUTTON) : primary} />
         </div>
       </>
     );

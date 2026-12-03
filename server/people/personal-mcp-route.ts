@@ -23,7 +23,7 @@ import { randomBytes } from "node:crypto";
 import { PassThrough, Transform, type Duplex } from "node:stream";
 
 import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "./person-connections.ts";
-import { personalMcpRoute, urlOnTailnet } from "./personal-mcp-path.ts";
+import { personalMcpRoute, TAILNET_ROUTE_KEY_HEADER, urlOnTailnet } from "./personal-mcp-path.ts";
 
 /** Opens a byte connection that ends inside one person's server environment, at
  * their proxy. Provided by the boot wiring (their own sandbox handle); tests
@@ -66,7 +66,7 @@ export const MAX_MOUNTS_PER_PERSON = 64;
 const MAX_KEYS_PER_PERSON = 32;
 /** The header a caller presents with every call of a path: the route key of the
  * path's person. Dropped before the call goes on to their server. */
-export const ROUTE_KEY_HEADER = "x-sagax-route-key";
+export const ROUTE_KEY_HEADER = TAILNET_ROUTE_KEY_HEADER;
 /** The paths one server's answers may name beside the one an engine holds for
  * it: a gateway naming a few machines of their network fits, and a server
  * naming a new address in every answer drops its own oldest, never a path
@@ -96,7 +96,10 @@ let listening: Promise<number> | null = null;
  * one is not a way in, and it names no person. */
 const mounts = new Map<string, TailnetMount>();
 /** route key -> the person it stands for and the turn generation it was issued
- * to. 16 random bytes, like a token, and never part of a url. */
+ * to. 16 random bytes, like a token, and never part of a url. A warm engine of an
+ * earlier generation keeps the key it was spawned with (its spawn contract masks
+ * the value, so a new key never relaunches it), and that key keeps opening the
+ * person's own paths while it is in use. */
 const keys = new Map<string, { principalId: string; generation: string; lastSeen: number }>();
 
 /** Called once at boot, with the handle of this install's server environments.

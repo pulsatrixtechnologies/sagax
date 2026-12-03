@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { writeFileAtomic, writeFileAtomicIfChanged } from "../atomic.ts";
+import { TAILNET_ROUTE_KEY_HEADER } from "../people/personal-mcp-path.ts";
 import { DATA_DIR } from "../config.ts";
 
 /** The dotted paths of the leaves that differ between two contracts, at
@@ -98,6 +99,13 @@ export function withoutTurnTokens(servers: Record<string, unknown>): Record<stri
   // proxies) do the same with SAGAX_SANDBOX_TOKEN: without the mask, every
   // turn's capability relaunched the engine (#5976, same kind as #1485).
   for (const [name, server] of Object.entries(servers)) {
+    // A personal server on the person's tailnet carries its route key, issued
+    // per turn generation, in its headers: the key a warm process holds keeps
+    // working, so a new one never relaunches it.
+    const headers = (server as { headers?: Record<string, unknown> } | null | undefined)?.headers;
+    if (headers && TAILNET_ROUTE_KEY_HEADER in headers) {
+      out[name] = { ...(server as object), headers: { ...headers, [TAILNET_ROUTE_KEY_HEADER]: "(turn token)" } };
+    }
     const env = (server as { env?: Record<string, unknown> } | null | undefined)?.env;
     if (!env) continue;
     let next = env;
@@ -113,7 +121,7 @@ export function withoutTurnTokens(servers: Record<string, unknown>): Record<stri
       const agentsMasked = maskAgentsEnv(next);
       if (agentsMasked) next = agentsMasked;
     }
-    if (next !== env) out[name] = { ...(server as object), env: next };
+    if (next !== env) out[name] = { ...(out[name] as object), env: next };
   }
   return out;
 }

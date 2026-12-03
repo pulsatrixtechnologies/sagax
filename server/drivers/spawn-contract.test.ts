@@ -28,6 +28,20 @@ describe("spawn contract", () => {
     expect(servers.agents.env.SAGAX_COMMS_TOKEN).toBe("one");
   });
 
+  // A personal server on the person's tailnet carries its route key, a new one
+  // each turn generation, in its headers: the key a warm process holds keeps
+  // working, so a new one must not relaunch it.
+  it("masks the tailnet route key of a mounted server's headers", () => {
+    const turn = (key: string) => ({ lab: { type: "http", url: "http://127.0.0.1:4100/0123456789abcdef0123456789abcdef", headers: { Authorization: "Bearer theirs", "x-sagax-route-key": key } } });
+    expect(JSON.stringify(withoutTurnTokens(turn("k1")))).toBe(JSON.stringify(withoutTurnTokens(turn("k2"))));
+    expect(JSON.stringify(withoutTurnTokens(turn("k1")))).not.toContain("k1");
+    // their own token is no turn token: it stays in the contract
+    expect(JSON.stringify(withoutTurnTokens(turn("k1")))).toContain("Bearer theirs");
+    const servers = turn("k1");
+    withoutTurnTokens(servers);
+    expect(servers.lab.headers["x-sagax-route-key"]).toBe("k1");
+  });
+
   it("masks the turn depth and the agents switches, and says when a live process covers a turn", () => {
     const servers = (depth: string, route: string, files = true) => ({ agents: { env: {
       SAGAX_COMMS_TOKEN: `x${depth}`, SAGAX_TURN_DEPTH: depth, SAGAX_ROUTE_MESSAGES: route, SAGAX_OWN_THREAD_CREATION: route,

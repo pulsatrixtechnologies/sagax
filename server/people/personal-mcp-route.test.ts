@@ -604,6 +604,8 @@ describe("the tailnet route", () => {
     expect(next?.url).toBe(first?.url);
     expect(next?.headers[ROUTE_KEY_HEADER]).not.toBe(first?.headers[ROUTE_KEY_HEADER]);
     expect((await post(next?.url as string, next?.headers)).status).toBe(200);
+    // and a warm engine of the earlier turn, which kept its key, still answers
+    expect((await post(first?.url as string, first?.headers)).status).toBe(200);
     await proxy.close();
   });
 

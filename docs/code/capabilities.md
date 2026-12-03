@@ -785,7 +785,10 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   nothing: every call presents its person's route key (`ROUTE_KEY_HEADER`), a
   secret issued per person and per turn generation, handed to the engine in the
   mounted server's headers and dropped before the call goes on; a call without
-  it, or with another person's, answers 404 and dials nothing. Each person holds
+  it, or with another person's, answers 404 and dials nothing. A spawn contract
+  masks its value like any per-turn token (`withoutTurnTokens`), so a new key
+  never relaunches a warm engine, and the key that engine holds keeps answering
+  while it is used (each person holds at most 32, their oldest dropped first). Each person holds
   at most `MAX_MOUNTS_PER_PERSON` paths, a new one past that dropping that
   person's own oldest, never a path another person holds. What follows the
   token in a request is their server's path, byte for byte (a trailing slash

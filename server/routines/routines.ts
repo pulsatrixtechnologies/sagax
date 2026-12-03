@@ -106,9 +106,10 @@ import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
-import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
+import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, ROUTINE_WAITING_ON_TEAMMATES, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
+import { cancelUnfinishedRuns, interruptRunTurns, waitsOnTeammates } from "./routine-stops.ts";
 
 export type { RoutineAccess };
 
@@ -730,6 +731,8 @@ export interface RoutineManagerOptions {
     threadId: string,
     outcome?: { status: "stopped" | "limit-reached"; detail: string },
   ) => Promise<void>;
+  /** The thread's latest turn is one a person started there by typing (false when not known, e.g. after a restart). */
+  personTurn?: (threadId: string) => boolean;
   /** Projects every durable transition into the source conversation. */
   onRunChanged?: (run: RoutineRun) => void;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
@@ -943,8 +946,6 @@ const ROUTINE_DEFINITION_FIELDS = [
 
 /** A run still in flight: auto-delete waits until none of these remain. */
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "waiting"]);
-/** What a run waiting on its teammates' work says while it waits. */
-export const ROUTINE_WAITING_ON_TEAMMATES = "Waiting for delegated work to finish";
 /** 2026-11-08 (QA 0.8.66 F4): a person asked for this run (Run now, a
  * request from their conversation), so the duplicate detector of the
  * organization memory, which only guards automatic runs, is not asked.
@@ -3322,7 +3323,7 @@ export class RoutineManager {
     // over the editor; the route checked who may make it.
     const actor = meta?.runAs || (workChanged ? meta?.actorPrincipalId : undefined);
     const discardResults = this.applyResultsInput(destination, patch.resultsThreadId);
-    const cancelledRuns: RoutineRun[] = [];
+    let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     let foldersChanged = false;
     this.commitMutation(() => {
       Object.assign(routine, clean, {
@@ -3381,19 +3382,11 @@ export class RoutineManager {
         // route checked it): a pause of the previous person no longer holds.
         if (meta?.runAs && moved) delete routine.suspended;
       }
-      if (patch.enabled === false) {
-        for (const run of this.runs) {
-          if (run.routineId !== routine.id || run.status !== "queued") continue;
-          run.status = "cancelled";
-          run.attention = undefined;
-          run.finishedAt = this.now();
-          run.error = "The routine was paused before this run started";
-          cancelledRuns.push(run);
-        }
-      }
+      if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);
-    for (const run of cancelledRuns) this.emitRun(run);
+    for (const run of stopped?.cancelled ?? []) this.emitRun(run);
+    interruptRunTurns(stopped?.waited ?? [], this.options);
     this.emitRoutine(routine);
     if (foldersChanged) this.emitFolders(routine.botId);
     const conversation = request ? { threadId: request.threadId, messageId: request.messageId } : meta?.conversation;
@@ -3474,25 +3467,21 @@ export class RoutineManager {
     // is gone once spliced, so the chip has nothing live to read.
     const removed = cloneRoutine(this.routines[at]);
     const changedRuns: RoutineRun[] = [];
+    let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     this.commitMutation(() => {
       this.routines.splice(at, 1);
       for (const run of this.runs) {
-        if (run.routineId !== id) continue;
-        if (run.status === "queued") {
-          run.status = "cancelled";
-          run.attention = undefined;
-          run.finishedAt = this.now();
-          changedRuns.push(run);
-        } else if (!run.seenAt && isRoutineProblemRun(run)) {
-          // The routine is gone: its failures and misses no longer need the
-          // person, so the Routines indicators stop counting them.
-          run.seenAt = this.now();
-          changedRuns.push(run);
-        }
+        if (run.routineId !== id || run.status === "queued" || run.status === "waiting" || run.seenAt || !isRoutineProblemRun(run)) continue;
+        // The routine is gone: its failures and misses no longer need the
+        // person, so the Routines indicators stop counting them.
+        run.seenAt = this.now();
+        changedRuns.push(run);
       }
+      stopped = cancelUnfinishedRuns(this.runs, id, this.now(), "deleted");
       if (request) this.rememberRoutineRequest(request, id, this.now());
     });
-    for (const run of changedRuns) this.emitRun(run);
+    for (const run of [...stopped!.cancelled, ...changedRuns]) this.emitRun(run);
+    interruptRunTurns(stopped!.waited, this.options);
     this.options.emit?.({ kind: "routine.deleted", routineId: id });
     if (removed.precheck?.kind === "watch") {
       try { this.options.forgetWatch?.(id); } catch { /* best effort */ }
@@ -4416,7 +4405,7 @@ export class RoutineManager {
         // 2026-11-01: a wait nobody answered within the notice window gives
         // way to this run, as it already did to the next scheduled one; a
         // wait on teammates or on handed-off work still open never does.
-        if (ahead?.status === "waiting" && ahead.waitingOn !== "teammates" && ahead.attention !== ROUTINE_WAITING_ON_TEAMMATES &&
+        if (ahead?.status === "waiting" && !waitsOnTeammates(ahead) &&
           supersededBy(now, ahead, this.options.handedOffWorkLive)) {
           await this.pass.around(() => this.cancelRun(ahead!.id, ROUTINE_SUPERSEDED_BY_NEW_RUN));
           if (run.status !== "queued") continue;
@@ -4446,7 +4435,7 @@ export class RoutineManager {
         if (state === "busy") {
           this.defer(run, now, ahead
             ? ahead.status === "running" ? "Waits for the previous run of this routine to finish"
-              : ahead.waitingOn === "teammates" || ahead.attention === ROUTINE_WAITING_ON_TEAMMATES
+              : waitsOnTeammates(ahead)
                 ? "Waits for the previous run of this routine, which is waiting on its teammates"
                 : "Waits for the previous run of this routine, which is waiting for an answer"
             : run.target === "room-goal" ? "Waits for the room to be free"
@@ -5035,9 +5024,7 @@ export class RoutineManager {
    * forever and held every later run of its routine behind it. */
   private settleStrandedWaits(): void {
     for (const run of this.runs) {
-      // A run saved before waitingOn existed says it in its attention line.
-      const onTeammates = run.waitingOn === "teammates" || run.attention === ROUTINE_WAITING_ON_TEAMMATES;
-      if (run.status !== "waiting" || !onTeammates || !run.threadId || run.target === "room-goal") continue;
+      if (run.status !== "waiting" || !waitsOnTeammates(run) || !run.threadId || run.target === "room-goal") continue;
       if (this.options.hasPendingDelegations?.(run.threadId)) continue;
       if (this.options.threadBusy?.(run.botId, run.threadId)) continue;
       const handed = this.options.handedOutOutcome?.(run.threadId, run.startedAt ?? 0) ?? null;

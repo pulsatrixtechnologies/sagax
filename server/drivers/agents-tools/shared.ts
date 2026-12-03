@@ -311,7 +311,10 @@ export function normalizeScheduleInput(args: Json): NormalizedSchedule {
   // example timezone or a misspelled starts_at) and approve different work.
   const unsupported = fields && Object.keys(raw).find((key) => raw[key] != null && !fields.includes(key));
   if (unsupported) {
-    return { error: `Unsupported ${type} schedule field "${unsupported}". Weekly and daily times use the computer's timezone from list_routines. ${SUPPORTED_SCHEDULES}` };
+    const hint = type === "once" && unsupported === "timeZone"
+      ? 'A once schedule takes no "timeZone": its zone is the offset inside "at", for example 2026-09-01T09:00:00+05:30.'
+      : "Weekly and daily times use the computer's timezone from list_routines.";
+    return { error: `Unsupported ${type} schedule field "${unsupported}". ${hint} ${SUPPORTED_SCHEDULES}` };
   }
   if (type === "cron") {
     try {

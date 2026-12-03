@@ -669,6 +669,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
           if (need.runId) openRoutineRun(dispatch, { runId: need.runId, botId: bot.id });
           else dispatch({ type: "select", id: bot.id });
         },
+        onCancelRun: (runId) => dispatch({ type: "cancelRoutineRun", runId }),
         onOpenRoutine: (routine) => dispatch({ type: "openRoutine", botId: bot.id, routineId: routine.id }),
         onOpenRun: (runId) => {
           onClose();

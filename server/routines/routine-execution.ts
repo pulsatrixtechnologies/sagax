@@ -22,6 +22,8 @@ export const ROUTINE_WAITING_FOR_WINDOW = "Waits for its allowed hours before it
 export const ROUTINE_FLEXIBLE_WINDOW_CLOSED = "This run's flexible window closed before it could start, so it did not run. The next one stays on the schedule.";
 /** #5074: Run now on a routine whose schedule is off does not turn it back on. */
 export const ROUTINE_SCHEDULE_STILL_OFF = "Started by hand. The schedule is still off, so this does not turn it back on.";
+/** What a run waiting on its teammates' work says while it waits. */
+export const ROUTINE_WAITING_ON_TEAMMATES = "Waiting for delegated work to finish";
 
 /** Waiting since a notice window before its routine's next occurrence came due, with no hand-off still open: that occurrence starts instead. */
 export function supersededBy(dueAt: number, run: Pick<RoutineRun, "status" | "waitingSince" | "threadId">, handedOffWorkLive?: (threadId: string) => boolean): boolean {

@@ -26,7 +26,7 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
   const governed = host.resolveGovernedEngineAccess
     ? host.resolveGovernedEngineAccess(governedInput)
     : { plan: resolveEngineAccess(governedInput), decision: null };
-  if (governed.decision) host.auditCredentialDecision?.(threadId, bot.id, governed.decision, speaker);
+  if (governed.decision) host.auditCredentialDecisionFor?.(threadId, bot.id, governed.decision, speaker);
   const outcome = await materializeEngineAccess(governedInput, governed.plan, engineAccessDeps(host,
     // the turn's own sign-in on this engine (a second Grok account runs in its own folder)
     host.turnSlotFor(bot, instance)));

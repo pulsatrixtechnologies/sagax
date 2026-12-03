@@ -38,30 +38,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/boot-host-order.test.ts",
-      "test": "binds every name a leaf reads through host in that table",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/boot-host-order.test.ts",
-      "test": "binds only names declared at the top level of server/index.ts",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/notification-routing.e2e.test.ts",
       "test": "bot-to-bot coordination is recorded, not announced > still buzzes when a peer's turn stops to ask the person a question",
       "platforms": [

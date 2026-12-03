@@ -26,7 +26,7 @@ function startProactiveWake(batch: ProactiveWakeBatch, accepted = false, runAs?:
   return host.routines.enqueueProactive({
     botId: batch.botId,
     name: `Proactive: ${sources.map((source) => host.PROACTIVE_RUN_NAMES[source]).join(", ")}`,
-    prompt: proactiveWakePrompt(batch, { accepted, screen: host.screenContextBlock?.(batch.botId) || undefined }),
+    prompt: proactiveWakePrompt(batch, { accepted, screen: host.screenContext?.blockFor(batch.botId) || undefined }),
     proactive: {
       mode: batch.mode,
       hops: batch.hops,

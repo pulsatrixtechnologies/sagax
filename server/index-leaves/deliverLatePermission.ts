@@ -33,7 +33,8 @@ export async function deliverLatePermission(host: Host, input: {
   const { auth, threadId, requestId, behavior, message, cardMessage, owner } = input;
   const card = cardMessage.card;
   if (!card || card.answered || card.dismissed) return true;
-  if (!auth || typeof host.deliverLateCardTurn !== "function") return false;
+  const cardTurn = host.deliverLateQuestionAnswer?.cardTurn;
+  if (!auth || typeof cardTurn !== "function") return false;
 
   const namedTool = typeof card.tool === "string" ? card.tool.trim() : "";
   const tool = namedTool || "this step";
@@ -49,7 +50,7 @@ export async function deliverLatePermission(host: Host, input: {
     : null;
   if (pass) savePermissionPass(host, pass);
   try {
-    await host.deliverLateCardTurn(auth, { threadId, requestId, text, cardMessage, owner, sendId, answered: behavior, ...(message ? { answeredText: message } : {}) });
+    await cardTurn(auth, { threadId, requestId, text, cardMessage, owner, sendId, answered: behavior, ...(message ? { answeredText: message } : {}) });
   } catch (error) {
     if (pass) takeMatchingPermissionPass(host, pass.threadId, [pass.tool], pass.summary);
     throw error;

@@ -60,7 +60,7 @@ import { guardDecision, toolGuardMode } from "./tools/tool-guard.ts";
 import { auditSampleFromEnv, deniedResourcesFromEnv, mcpAuditRow, mcpIdentityEnv, permissionModeFromEnv, principalFromEnv, scopeOwnersFromEnv } from "./mcp/mcp-permissions.ts";
 import { misusePathRefusal, misuseRefusal, misuseToolFrameText, setMisuseOwnPaths } from "./safety/misuse-guardrails.ts";
 import { unwrapAgentsBridge } from "../shared/searched-tool-call.ts";
-import { safetyArm, safetyHttpRefusal, safetyPermissionEffect, safetyToolHold, setSafetyConfirm, setSafetyFullAccess } from "./safety/safety-review.ts";
+import { safetyArm, safetyHoldOpen, safetyHttpRefusal, safetyPermissionEffect, safetyToolHold, setSafetyConfirm, setSafetyFullAccess } from "./safety/safety-review.ts";
 import { flushOwnedFiles, flushOwnedFilesSync, writeFileAtomic } from "./atomic.ts";
 import { createSignalSettingsRoutes } from "./routes/signal-settings.ts";
 import { signalGateFileStorage } from "./proactive/signal-gate-store.ts";
@@ -254,7 +254,7 @@ import { createPersonAboutMe, type AboutMeOwner } from "./profiles/person-about-
 import { archivedAgent, canAccessBot, canAccessTeam, primaryCovers, canReachPeer, peerAllowed, peerName, peerRosterSystemPrompt, peerInScope, reachablePeers, sameOwnerBots, setPeerScope, setPrimaryCover, setSameOwner, roomPeerRosterSystemPrompt, roomRosterLine, uniquePeerName, PEER_ACCESS_HELP } from "./peers/peer-roster.ts";
 import { orgPeerInScope } from "./peers/peer-scope.ts";
 import {
-  containerComputerAction,
+  containerComputerAction as runContainerComputerAction,
   containerComputerExists,
   containerComputerFrame,
   containerComputerMcp,
@@ -1181,14 +1181,14 @@ import { GithubConnect,
   githubTokenKind } from "./github/github-connect.ts";
 import { GithubConnectCards } from "./github/github-connect-cards.ts";
 import { resolveGithubClientId } from "./github/builtin-client.ts";
-import { SANDBOX_PLUGINS_DIR } from "./sandbox/sandbox-plugins.ts";
+import { pluginCopyFailures, SANDBOX_PLUGINS_DIR, sandboxPluginPresence } from "./sandbox/sandbox-plugins.ts";
 import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from "./org/org-capabilities.ts";
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
 import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
-import { notePluginFolderChanged } from "./sandbox/sandbox-plugin-digests.ts";
+import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
 import { fetchSkillFromSource, githubSkillLink } from "./skills/skill-fetch.ts";
 import { githubSkillFetch } from "./github/github-access.ts";
 import { createOrgCapabilityRoutes, ORG_CAPABILITIES_CALL, OrgSettingOwnedElsewhere } from "./routes/org-capabilities.ts";
@@ -2451,6 +2451,9 @@ import { createTeamMemoryScope } from "./index-leaves/teamMemoryScope.ts";
 // getHost runs per call (after module init), never at create*() time.
 const leafHostBindings: Record<string, any> = Object.create(null);
 function getLeafHost(): Record<string, any> { return leafHostBindings; }
+function containerComputerAction(action, runner, platform, target, resources = localVmResources(cfg)) { return runContainerComputerAction(action, runner, platform, target, resources); } // a leaf names the computer; this machine lends it its resources
+const now = () => Date.now(); // the leaf host's clock: a test's own host replaces it
+let connectorUpdates: ReturnType<typeof connectorUpdateProvider> | undefined; // the update service, made further down
 // #2436: the whole leaf host is bound here, before the first top-level await
 // and before any boot code below can call a leaf. 0.8.58 died at start: a
 // routine run left waiting on a question card reached openQuestionCard ->
@@ -2459,9 +2462,9 @@ function getLeafHost(): Record<string, any> { return leafHostBindings; }
 // binding is read when a leaf reads it, so no TDZ here) and live (a later
 // reassignment is seen). A `let` the leaves write back has a setter; a leaf
 // that writes any other name shadows it on the bag, as Object.assign did.
-// Add a binding a leaf reads HERE, never in an Object.assign further down
-// (server/boot-host-order.test.ts).
+// Add a binding a leaf reads HERE (never an Object.assign below): one accessor per line, no comment in (server/boot-host-order.test.ts).
 bindLeafHost({
+  get now() { return now; },
   get relayViaOf() { return relayViaOf; },
   get modelName() { return modelName; },
   get stderrOf() { return stderrOf; },
@@ -2966,8 +2969,7 @@ bindLeafHost({
   get creatingBotOwnerId() { return creatingBotOwnerId; },
   get effectiveBotOwner() { return effectiveBotOwner; },
   get updateOwnBots() { return updateOwnBots; },
-  // read by the MCP listing, which may run before the update service exists
-  get connectorUpdates() { try { return connectorUpdates; } catch { return undefined; } },
+  get connectorUpdates() { return connectorUpdates; },
   get botOwnerOrgRole() { return botOwnerOrgRole; },
   get memberOwnedInOrg() { return memberOwnedInOrg; },
   get principalIsOrgAdmin() { return principalIsOrgAdmin; },
@@ -3697,10 +3699,7 @@ bindLeafHost({
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
   get connectorPrincipalFor() { return connectorPrincipalFor; },
-  get containerComputerAction() {
-    return ((action, runner, platform, target) =>
-      containerComputerAction(action, runner, platform, target, localVmResources(cfg))) as typeof containerComputerAction;
-  },
+  get containerComputerAction() { return containerComputerAction; },
   get containerComputerExists() { return containerComputerExists; },
   get containerComputerFrame() { return containerComputerFrame; },
   get containerComputerMcp() { return containerComputerMcp; },
@@ -4296,7 +4295,6 @@ bindLeafHost({
   get createOrgVisibleSections() { return createOrgVisibleSections; },
   get createOriginApprovals() { return createOriginApprovals; },
   get createOriginGates() { return createOriginGates; },
-  get createOsascriptSender() { return createOsascriptSender; },
   get createOutstandingAssignmentsPrompt() { return createOutstandingAssignmentsPrompt; },
   get createOwnAttachmentRoots() { return createOwnAttachmentRoots; },
   get createOwnComputerChoiceRequest() { return createOwnComputerChoiceRequest; },
@@ -4438,7 +4436,6 @@ bindLeafHost({
   get createReadWorkerTurn() { return createReadWorkerTurn; },
   get createReadyLocalVmForTurn() { return createReadyLocalVmForTurn; },
   get createRecallTopicInternalRoutes() { return createRecallTopicInternalRoutes; },
-  get createRecentToolUses() { return createRecentToolUses; },
   get createRecentWorkFor() { return createRecentWorkFor; },
   get createRecordAchievements() { return createRecordAchievements; },
   get createRecordAdminConfigChange() { return createRecordAdminConfigChange; },
@@ -4616,7 +4613,6 @@ bindLeafHost({
   get createSendRoutineResolution() { return createSendRoutineResolution; },
   get createSendSkillResolution() { return createSendSkillResolution; },
   get createSendStateFor() { return createSendStateFor; },
-  get createSendStateLimit() { return createSendStateLimit; },
   get createSerializeRoomContext() { return createSerializeRoomContext; },
   get createServer() { return createServer; },
   get createServerEmailSignIn() { return createServerEmailSignIn; },
@@ -5631,6 +5627,7 @@ bindLeafHost({
   get runPermissionModeMigration() { return runPermissionModeMigration; },
   get runSkillsLibraryBootSweep() { return runSkillsLibraryBootSweep; },
   get safetyArm() { return safetyArm; },
+  get safetyHoldOpen() { return safetyHoldOpen; },
   get safetyHttpRefusal() { return safetyHttpRefusal; },
   get safetyPermissionEffect() { return safetyPermissionEffect; },
   get safetyToolHold() { return safetyToolHold; },
@@ -6481,6 +6478,9 @@ bindLeafHost({
   get pagesSeparation() { return pagesSeparation; },
   get publishedPageOptions() { return publishedPageOptions; },
   get addPersonalMcpServer() { return addPersonalMcpServer; },
+  get pluginCopyFailures() { return pluginCopyFailures; },
+  get pluginFolderDigests() { return pluginFolderDigests; },
+  get sandboxPluginPresence() { return sandboxPluginPresence; },
   get scopedPluginFolders() { return scopedPluginFolders; },
   get turnPluginFolders() { return turnPluginFolders; },
   get scopedPluginMcp() { return scopedPluginMcp; },
@@ -6493,7 +6493,6 @@ bindLeafHost({
   get botProductInputs() { return botProductInputs; },
   get orgTeams() { return orgTeams; },
   get engineLogins() { return engineLogins; },
-  // #4410 / #5525: pi turns read the payer's Grok access through this
   get grokLiveAccessOf() { return grokLiveAccessOf; },
   get sectionChannels() { return sectionChannels; },
   get threadsWithActiveCoordination() { return threadsWithActiveCoordination; },
@@ -6964,7 +6963,6 @@ bindLeafHost({
   get confirmHeldCard() { return confirmHeldCard; },
   get acceptDirectSend() { return acceptDirectSend; },
   get deliverLateQuestionAnswer() { return deliverLateQuestionAnswer; },
-  get deliverLateCardTurn() { return deliverLateQuestionAnswer.cardTurn; },
   get hostComputers() { return hostComputers; },
   get startOrQueueOpenedThread() { return startOrQueueOpenedThread; },
   get screenPollers() { return screenPollers; },
@@ -7029,7 +7027,7 @@ bindLeafHost({
   get offerProactive() { return offerProactive; },
   get offerRoomPostToBots() { return offerRoomPostToBots; },
   get PROACTIVE_RUN_NAMES() { return PROACTIVE_RUN_NAMES; },
-  get screenContextBlock() { return (botId: string) => screenContext?.blockFor(botId) ?? ""; },
+  get screenContext() { return screenContext; },
   get startProactiveWake() { return startProactiveWake; },
   get answerRoleTransition() { return answerRoleTransition; },
   get answerProactiveProposal() { return answerProactiveProposal; },
@@ -7180,7 +7178,7 @@ bindLeafHost({
   get orgTurnAccess() { return orgTurnAccess; },
   get resolveGovernedEngineAccess() { return resolveGovernedEngineAccess; },
   get credentialPolicyFor() { return credentialPolicyFor; },
-  get auditCredentialDecision() { return auditCredentialDecisionFor; },
+  get auditCredentialDecisionFor() { return auditCredentialDecisionFor; },
   get noteCredentialServed() { return noteCredentialServed; },
   get botOneShotText() { return botOneShotText; },
   get botTitleEngine() { return botTitleEngine; },
@@ -7198,7 +7196,8 @@ bindLeafHost({
   get accessCardFor() { return accessCardFor; },
   get describeInstances() { return describeInstances; },
   get myEngineAccess() { return myEngineAccess; },
-  get instancesForViewer() { return instancesForViewer; }, get accountNames() { return accountNames; },
+  get instancesForViewer() { return instancesForViewer; },
+  get accountNames() { return accountNames; },
   get viewerAccountModels() { return viewerAccountModels; },
   get modelAccessRefusals() { return modelAccessRefusals; },
   get memberInstanceView() { return memberInstanceView; },
@@ -8902,7 +8901,8 @@ const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   return desktopBridges.devices(person).find(device => device.key === key && device.online && device.access !== "never")?.desktopId ?? null;
 });
 const bridgeAudit = createBridgeAudit(join(DATA_DIR, "desktop-bridge-audit.jsonl"));
-const userPreferenceStore = createUserPreferenceStore(DATA_DIR); const accountNames = createAccountNames(DATA_DIR); // #4376
+const userPreferenceStore = createUserPreferenceStore(DATA_DIR);
+const accountNames = createAccountNames(DATA_DIR); // #4376
 // Read once at start, before the server listens: a person's first turn looks
 // their language up here and never pays the file's read and parse (#3539).
 userPreferenceStore.load();
@@ -28052,7 +28052,7 @@ const skillUpdates = skillUpdateProvider({
     return skill.github ? { commit: skill.github.commit } : {};
   },
 });
-const connectorUpdates = connectorUpdateProvider({
+connectorUpdates = connectorUpdateProvider({
   records: (person) => connectorUpdateRecordsOf(person.id, person.manager),
   allRecords: () => [...updatePeople().flatMap((person) => connectorUpdateRecordsOf(person, false)), ...installationConnectorRecords()],
   setArgs: async (person, record, args) => {

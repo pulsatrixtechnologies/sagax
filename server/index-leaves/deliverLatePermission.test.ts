@@ -68,7 +68,7 @@ function hostFor(rows: Row[], over: Record<string, any> = {}) {
   };
   host.store.taskByThread ??= () => ({ threadId: "t1" });
   host.store.groupByThread ??= () => undefined;
-  host.deliverLateCardTurn ??= createDeliverLateQuestionAnswer(() => host).cardTurn;
+  host.deliverLateQuestionAnswer ??= createDeliverLateQuestionAnswer(() => host);
   return { host, started, appended };
 }
 

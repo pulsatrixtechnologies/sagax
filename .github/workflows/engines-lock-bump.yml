@@ -173,16 +173,21 @@ jobs:
                 red) matrix="red" ;;
               esac
             fi
+            # A value written into a row or a bullet may hold no newline: test()'s
+            # $ also matches before a final newline, so the shape alone is not
+            # enough (#5959 point 2).
             jq -r --arg group "$group" --arg matrix "$matrix" '
-              def isid: type == "string" and test("^[a-z0-9][a-z0-9-]{0,40}$");
-              def ispkg: type == "string" and test("^(@[a-z0-9][a-z0-9._-]{0,100}/)?[a-z0-9][a-z0-9._-]{0,100}$");
-              def isver: type == "string" and test("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$");
+              def isline: type == "string" and (index("\n") == null);
+              def isid: isline and test("^[a-z0-9][a-z0-9-]{0,40}$");
+              def ispkg: isline and test("^(@[a-z0-9][a-z0-9._-]{0,100}/)?[a-z0-9][a-z0-9._-]{0,100}$");
+              def isver: isline and test("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$");
               (.bumps // [])[]
               | select((.id | isid) and (.package | ispkg) and (.from | isver) and (.to | isver))
               | "| \(.id) | `\(.package)` | \(.from) | \(.to) | \($group) | \($matrix) |"' "$plan" >> "$rows"
             jq -r --arg group "$group" '
-              def isid: type == "string" and test("^[a-z0-9][a-z0-9-]{0,40}$");
-              def isver: type == "string" and test("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$");
+              def isline: type == "string" and (index("\n") == null);
+              def isid: isline and test("^[a-z0-9][a-z0-9-]{0,40}$");
+              def isver: isline and test("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$");
               (.refused // [])[]
               | select((.id | isid) and (.to | isver))
               | "- \(.id) \(.to) (\($group)): did not install or start, see the summary in the artifact"' "$plan" >> "$left"

@@ -399,7 +399,7 @@ function pathLike({ value, cut, tail, pathArgument }) {
  * interpolated literal names the folder before its interpolation). A word
  * without "/" names a path only as a path API's argument ("shared" in
  * `.appendingPathComponent("shared")`), never as data ("server", "apps"). */
-function literalPaths(literal, kind) {
+function literalPaths(literal, kind, removedDesktop) {
   const { value, cut, pathArgument } = literal;
   if (!value || notRepoPath(value)) return [];
   if (!value.includes("/") && !pathArgument) return [];
@@ -411,7 +411,7 @@ function literalPaths(literal, kind) {
     if (!path || path === "." || path === ".." || path.startsWith("../")) continue;
     const type = kind(path);
     if (type === "dir") found.push(`${path}/`);
-    else if (type === "file" && !cut) found.push(path);
+    else if (!cut && (type === "file" || (removedDesktop.has(path) && pathLike(literal)))) found.push(path);
   }
   return found;
 }
@@ -422,13 +422,14 @@ function literalPaths(literal, kind) {
  * shared(name) with "permissions.ts") is the base of the bare names beside
  * it when they name its files, and stays the input otherwise (or when a
  * computed name such as "\(name).json" may sit under it).
- * `unresolved`: the literals written as paths that name nothing from the
- * root or from ios/ (a read from another base the gate cannot see); the
- * guard test keeps it empty. */
-export function swiftTestInputs(root = ROOT) {
+ * A full desktop path in the diff still counts when the file was removed.
+ * `unresolved`: path literals that match neither the tree nor such a removal.
+ * The guard test keeps it empty. */
+export function swiftTestInputs(root = ROOT, changed = []) {
   const testDir = join(root, CORE_TESTS);
   if (!existsSync(testDir)) return [];
   const kind = repoPathKind(root);
+  const removedDesktop = new Set(changed.filter((file) => !file.startsWith("ios/") && !kind(file)));
   const out = [];
   for (const entry of readdirSync(testDir, { recursive: true })) {
     const name = String(entry).split("\\").join("/");
@@ -445,7 +446,7 @@ export function swiftTestInputs(root = ROOT) {
     const folders = new Set();
     const unresolved = new Set();
     for (const literal of literals) {
-      const paths = literalPaths(literal, kind);
+      const paths = literalPaths(literal, kind, removedDesktop);
       if (!paths.length && pathLike(literal)) unresolved.add(literal.cut ? `${literal.value}\\(...)${literal.tail}` : literal.value);
       for (const path of paths) {
         const under = path.endsWith("/") && !literal.cut && !literal.value.includes("/") && !computed
@@ -468,7 +469,7 @@ export function paritySuites(changed, root = ROOT) {
   const desktop = changed.filter((file) => !file.startsWith("ios/"));
   if (!desktop.length) return [];
   const out = new Set();
-  for (const { suites, inputs, folders } of swiftTestInputs(root)) {
+  for (const { suites, inputs, folders } of swiftTestInputs(root, desktop)) {
     const reads = inputs.filter((input) => !input.startsWith("ios/"));
     const readFolders = folders.filter((folder) => !folder.startsWith("ios/"));
     // A file gone from the tree (deleted, or the old name of a rename) is an
@@ -581,10 +582,10 @@ function plan(options) {
   return { changed, tests: [...tests].sort(), related, cut: dependent.cut, dependentNotes: dependent.notes, electronTests: [...electronTests].sort(), ios };
 }
 
-function run(label, command, { cwd = ROOT } = {}) {
+function run(label, command, { cwd = ROOT, env = process.env } = {}) {
   const started = Date.now();
   process.stdout.write(`\n== ${label}\n`);
-  const result = spawnSync(command[0], command.slice(1), { cwd, stdio: "inherit", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } });
+  const result = spawnSync(command[0], command.slice(1), { cwd, stdio: "inherit", env: { ...env, FORCE_COLOR: "0", NO_COLOR: "1" } });
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
   const ok = result.status === 0;
   process.stdout.write(`${ok ? "ok" : "FAILED"}: ${label} (${seconds}s)\n`);
@@ -756,7 +757,8 @@ function main() {
   // a source scan (data-keys, dialogs-close) reads the whole tree: under
   // load (the full suite beside it) 20 s is not enough, 60 s is
   const vitest = [process.execPath, VITEST, "run", "--reporter=dot", "--testTimeout=60000"];
-  stop(run(`guard tests (${guards.length} files)`, [...vitest, ...guards]));
+  const vitestOptions = { env: { ...process.env, SAGAX_VERIFY_BASE: options.base } };
+  stop(run(`guard tests (${guards.length} files)`, [...vitest, ...guards], vitestOptions));
   // a test of scripts/testing/known-failures.json is red on main already: a lot that did not make it red
   // does not stop on it (the same rule as the fast gate); vitest names a test "<describe> > <test>"
   const knownSkip = (files) => {
@@ -768,8 +770,8 @@ function main() {
       return [];
     }
   };
-  if (diffTests.length) stop(run(`tests of the diff (${diffTests.length} files)`, [...vitest, ...knownSkip(diffTests), ...diffTests]));
-  if (related.length) stop(run(`related tests (${related.length} files${cut.length ? `, ${cut.length} cut by the time ceiling` : ""})`, [...vitest, "--passWithNoTests", ...knownSkip(related), ...related]));
+  if (diffTests.length) stop(run(`tests of the diff (${diffTests.length} files)`, [...vitest, ...knownSkip(diffTests), ...diffTests], vitestOptions));
+  if (related.length) stop(run(`related tests (${related.length} files${cut.length ? `, ${cut.length} cut by the time ceiling` : ""})`, [...vitest, "--passWithNoTests", ...knownSkip(related), ...related], vitestOptions));
   for (const test of electronTests) stop(run(`electron ${test}`, [process.execPath, "--test", test]));
   const notes = ios ? runIosStage({ iosDir: join(ROOT, "ios"), selection: ios, stop }) : [];
   const seconds = ((Date.now() - started) / 1000).toFixed(0);

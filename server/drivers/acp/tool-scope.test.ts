@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 async function fixture(driver = GrokAgentDriver, environment: Record<string, string> = {}) {
   ensureDirs(); chmodSync(cli, 0o755);
-  const home = mkdtempSync(join(tmpdir(), "omb-acp-selection-")); directories.push(home);
+  const home = mkdtempSync(join(tmpdir(), "demo-acp-selection-")); directories.push(home);
   mkdirSync(join(home, ".grok")); writeFileSync(join(home, ".grok/auth.json"), "{}");
   const dump = join(home, "dump.json"); const launches = join(home, "launches.txt");
   const instance = await driver.create({ instanceId: "selection", displayName: "Scope fixture", enabled: true, config: { cli, fullAuto: true }, environment: { HOME: home, USERPROFILE: home, FAKE_ACP_DUMP: dump, FAKE_ACP_LAUNCH_COUNT_FILE: launches, ...environment } });
@@ -60,7 +60,7 @@ it("intersects an inherited Grok profile rather than re-enabling its disabled to
 });
 
 it("reads the actual configured Grok profile and refuses unknown profile sources", () => {
-  const home = mkdtempSync(join(tmpdir(), "omb-grok-profile-")); directories.push(home);
+  const home = mkdtempSync(join(tmpdir(), "demo-grok-profile-")); directories.push(home);
   const directory = join(home, ".grok"); mkdirSync(directory);
   const path = join(home, "profile.md");
   writeFileSync(path, '---\nname: reader\ndescription: Existing profile\ninjectDefaultTools: false\ntools: [read_file]\ndisallowedTools: [write]\n---\nKeep the owner instructions.\n');
@@ -86,7 +86,7 @@ it.each([
   'agent = { definition = PROFILE }',
   '[agent]\n"definition" = PROFILE',
 ])("preserves or refuses inherited restrictions in alternate TOML syntax: %s", text => {
-  const home = mkdtempSync(join(tmpdir(), "omb-grok-syntax-")); directories.push(home); mkdirSync(join(home, ".grok"));
+  const home = mkdtempSync(join(tmpdir(), "demo-grok-syntax-")); directories.push(home); mkdirSync(join(home, ".grok"));
   const path = join(home, "reader.md");
   writeFileSync(path, '---\nname: reader\ndescription: Existing restriction\ntools: [read_file]\ndisallowedTools: [write]\n---\n');
   writeFileSync(join(home, ".grok/config.toml"), text.replace("PROFILE", JSON.stringify(path)) + "\n");
@@ -98,12 +98,12 @@ it.each([
 });
 
 it.each(["--tools=write", "--disallowed-tools read_file", "--agent-profile", "--agent-profile=reader.md --agent-profile=other.md"])("refuses ambiguous Grok CLI restrictions before overriding a profile: %s", flags => {
-  const home = mkdtempSync(join(tmpdir(), "omb-grok-cli-")); directories.push(home);
+  const home = mkdtempSync(join(tmpdir(), "demo-grok-cli-")); directories.push(home);
   expect(() => grokInheritedProfile(`grok ${flags}`, { HOME: home }, home)).toThrow(/cannot be safely intersected/);
 });
 
 it("establishes the restricted Grok profile on the selected model without inheriting its default harness", async () => {
-  const rpc = join(mkdtempSync(join(tmpdir(), "omb-grok-rpc-")), "requests.json"); directories.push(dirname(rpc));
+  const rpc = join(mkdtempSync(join(tmpdir(), "demo-grok-rpc-")), "requests.json"); directories.push(dirname(rpc));
   const f = await fixture(GrokAgentDriver, { FAKE_ACP_GROK_VERSION: "1.0.41", FAKE_ACP_SESSION_MODELS: "fake-acp-model", FAKE_ACP_RPC_DUMP: rpc });
   await f.instance.adapter.sendTurn({ threadId: "pinned", text: "Must stay restricted", model: "fake-acp-model", toolScope: { allow: [] } });
   await f.recorder.until(event => event.type === "turn.completed");
@@ -176,7 +176,7 @@ it.each<[string, { withholdHostTools?: boolean; toolScope?: { allow: string[] } 
   ["an organization turn", { withholdHostTools: true }],
   ["a narrowed native selection", { toolScope: { allow: [] } }],
 ])("switches the Grok model mid-conversation on %s and still sends the prompt", async (_label, scope) => {
-  const store = join(mkdtempSync(join(tmpdir(), "omb-grok-switch-")), "models.json"); directories.push(dirname(store));
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-switch-")), "models.json"); directories.push(dirname(store));
   const rpc = join(dirname(store), "requests.json");
   const f = await fixture(GrokAgentDriver, {
     FAKE_ACP_GROK_VERSION: "1.0.41", FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.6",
@@ -215,7 +215,7 @@ it.each<[string, { withholdHostTools?: boolean; toolScope?: { allow: string[] } 
 // ("conversation history is incompatible"). A mismatch must open a fresh
 // session and replay recoveryText; set_model on the empty new session is fine.
 it("switches the Grok model mid-conversation on a personal turn and rebuilds history (#5554)", async () => {
-  const store = join(mkdtempSync(join(tmpdir(), "omb-grok-personal-switch-")), "models.json");
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-personal-switch-")), "models.json");
   directories.push(dirname(store));
   const rpc = join(dirname(store), "requests.json");
   const f = await fixture(GrokAgentDriver, {
@@ -250,7 +250,7 @@ it("switches the Grok model mid-conversation on a personal turn and rebuilds his
 });
 
 it("passes an unknown Grok model to the engine and runs on the engine's answer with one plain notice", async () => {
-  const store = join(mkdtempSync(join(tmpdir(), "omb-grok-unknown-")), "models.json"); directories.push(dirname(store));
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-unknown-")), "models.json"); directories.push(dirname(store));
   const f = await fixture(GrokAgentDriver, {
     FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.6", FAKE_ACP_SESSION_MODEL_STORE: store, FAKE_ACP_DUMP_PROMPT: "1",
   });
@@ -279,7 +279,7 @@ const launchCampaign = (home: string) => writeFileSync(join(home, ".grok", "sett
 }));
 
 it("runs an offered Grok model on an organization turn despite a launch campaign, with no notice", async () => {
-  const store = join(mkdtempSync(join(tmpdir(), "omb-grok-campaign-")), "models.json"); directories.push(dirname(store));
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-campaign-")), "models.json"); directories.push(dirname(store));
   const f = await fixture(GrokAgentDriver, {
     FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.7-build-fast,grok-4.6,grok-4.5", FAKE_ACP_SESSION_MODEL_STORE: store, FAKE_ACP_DUMP_PROMPT: "1",
   });
@@ -302,7 +302,7 @@ it("runs an offered Grok model on an organization turn despite a launch campaign
 });
 
 it("runs a local model on Grok through the [model.x] block it declares, accepted without a notice", async () => {
-  const store = join(mkdtempSync(join(tmpdir(), "omb-grok-local-")), "models.json"); directories.push(dirname(store));
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-local-")), "models.json"); directories.push(dirname(store));
   upsertDesktopInjectHost({ id: "desk8a1adademo", label: "Demo server", baseUrl: "http://127.0.0.1:4100/d/desk8a1adademo/v1" });
   try {
     const f = await fixture(GrokAgentDriver, {
@@ -329,7 +329,7 @@ it("runs a local model on Grok through the [model.x] block it declares, accepted
 });
 
 it("shows the unknown-model notice once per conversation, even when the process changes", async () => {
-  const store = join(mkdtempSync(join(tmpdir(), "omb-grok-once-")), "models.json"); directories.push(dirname(store));
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-once-")), "models.json"); directories.push(dirname(store));
   const f = await fixture(GrokAgentDriver, { FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.6", FAKE_ACP_SESSION_MODEL_STORE: store });
   // a new effort is a new spawn contract, so each turn gets a new process
   for (const effort of ["low", "medium", "high"] as const) {

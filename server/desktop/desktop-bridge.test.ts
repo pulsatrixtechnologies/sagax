@@ -220,7 +220,7 @@ describe("the sagax-desktop tools", () => {
     expect(desktopToolOperation("local_vm", { action: "use", tool_name: "screenshot" })).toEqual({ action: "vm_computer_call", tool_name: "get_desktop_state", arguments: {}, timeout_seconds: 60 });
     expect(desktopToolOperation("local_vm", { action: "use", tool_name: "click", arguments: { x: 12, y: 34, button: "left" } })).toEqual({ action: "vm_computer_call", tool_name: "click", arguments: { x: 12, y: 34, button: "left" }, timeout_seconds: 60 });
     expect(() => desktopToolOperation("local_vm", { action: "use", tool_name: "bash", arguments: { command: "id" } })).toThrow(/not part of the Local VM screen/);
-    expect(desktopToolOperation("fetch_url", { url: "http://intranet.local/x" })).toMatchObject({ action: "fetch_url", url: "http://intranet.local/x" });
+    expect(desktopToolOperation("fetch_url", { url: "http://intranet.example.test/x" })).toMatchObject({ action: "fetch_url", url: "http://intranet.example.test/x" });
     expect(() => desktopToolOperation("fetch_url", { url: "file:///etc/passwd" })).toThrow();
     expect(() => desktopToolOperation("fetch_url", { url: "https://user:pw@x.test/" })).toThrow();
     expect(() => desktopToolOperation("search_files", {})).toThrow();

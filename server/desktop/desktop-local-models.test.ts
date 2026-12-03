@@ -260,7 +260,7 @@ describe("desktop local models", () => {
     const env: Record<string, string | undefined> = {};
     expect(applyOpenAIInject(env, modelId)).toEqual({ model: "demo-chat", injected: true });
     expect(env.OPENAI_BASE_URL).toBe(host!.baseUrl);
-    expect(() => upsertDesktopInjectHost({ id: "deskabc123", label: "x", baseUrl: "http://10.0.0.2:9/d/deskabc123/v1" })).toThrow(/refused/);
+    expect(() => upsertDesktopInjectHost({ id: "deskabc123", label: "x", baseUrl: "http://192.0.2.2:9/d/deskabc123/v1" })).toThrow(/refused/);
     expect(() => upsertDesktopInjectHost({ id: "deskabc123", label: "x", baseUrl: "http://127.0.0.1:4100/v1" })).toThrow(/refused/);
     setDesktopInjectModels(() => service.modelsFor(owner));
     const catalog = await mergeLocalInject({ default: "cloud", options: [{ id: "cloud", label: "Cloud" }] });
@@ -386,7 +386,7 @@ describe("desktop local models", () => {
     expect(JSON.stringify(bridge.calls.at(-1)?.operation)).not.toContain("beta=true");
     const before = bridge.calls.length;
     // Only that exact query, only on /messages.
-    for (const path of ["/messages?beta=false", "/messages?beta=true&x=1", "/messages?url=http://10.0.0.8", "/chat/completions?beta=true", "/models?beta=true"]) {
+    for (const path of ["/messages?beta=false", "/messages?beta=true&x=1", "/messages?url=http://192.0.2.8", "/chat/completions?beta=true", "/models?beta=true"]) {
       const refused = await fetch(`${env.ANTHROPIC_BASE_URL}/v1${path}`, {
         method: "POST",
         headers: { "x-api-key": env.ANTHROPIC_API_KEY!, "content-type": "application/json" },

@@ -20,7 +20,7 @@ describe("chat image transport and retained budget", () => {
   it.each(["https://api.example.com/v1", "http://localhost:4101/v1", "http://127.0.0.1:4101/v1", "http://[::1]:4101/v1"])("allows encrypted or loopback transport: %s", url => {
     expect(() => assertImageTransport(url)).not.toThrow();
   });
-  it.each(["http://api.example.com/v1", "http://localhost.example.com/v1", "http://192.168.1.4/v1", "ftp://localhost/v1"])("refuses remote cleartext or unsupported transport: %s", url => {
+  it.each(["http://api.example.com/v1", "http://localhost.example.com/v1", "http://198.51.100.4/v1", "ftp://localhost/v1"])("refuses remote cleartext or unsupported transport: %s", url => {
     expect(() => assertImageTransport(url)).toThrow("require HTTPS");
   });
 });

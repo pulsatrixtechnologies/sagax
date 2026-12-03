@@ -129,7 +129,7 @@ function nodes(value: ReactNode): Node[] {
 }
 
 const official = [{ id: "claude-opus-5-5", label: "Opus 5.5" }, { id: "claude-sonnet-5", label: "Sonnet 5" }];
-const qwen = { id: "ollama::demo-chat", label: "demo-chat (Ollama)", custom: true };
+const localChat = { id: "ollama::demo-chat", label: "demo-chat (Ollama)", custom: true };
 const claudeInstall = {
   command: { darwin: "npm install -g @anthropic-ai/claude-code", linux: "npm install -g @anthropic-ai/claude-code", win32: "npm install -g @anthropic-ai/claude-code" },
   signInCommand: "claude",
@@ -868,9 +868,9 @@ describe("the flat model picker", () => {
   });
 
   it("keeps a signed-out engine's working local model and the model in use, without an embedded connection form", () => {
-    fixture.instances = [claude({ state: "available", authenticated: false }, [...official, qwen])];
+    fixture.instances = [claude({ state: "available", authenticated: false }, [...official, localChat])];
     const opened = open(bot("claude", "claude-opus-5-5"));
-    expect(row(opened, qwen.id)).toBeDefined();
+    expect(row(opened, localChat.id)).toBeDefined();
     expect(row(opened, "claude-opus-5-5")?.props).toMatchObject({ current: true, warning: "Not responding" });
     expect(opened.html).not.toContain("data-claude-sign-in");
   });

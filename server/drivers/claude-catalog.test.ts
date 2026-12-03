@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe("readClaudeModelCatalog", () => {
   it("returns the official models when settings are missing", () => {
-    expect(readClaudeModelCatalog({ HOME: join(tmpdir(), "omb-claude-missing-home") })).toEqual(STATIC_CLAUDE_MODELS);
+    expect(readClaudeModelCatalog({ HOME: join(tmpdir(), "demo-claude-missing-home") })).toEqual(STATIC_CLAUDE_MODELS);
     expect(STATIC_CLAUDE_MODELS.options.slice(0, 3)).toEqual([
       {
         id: "claude-fable-5-2",
@@ -49,14 +49,14 @@ describe("readClaudeModelCatalog", () => {
   });
 
   it("lists ANTHROPIC_MODEL from the instance environment when settings are missing", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-missing-home-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-missing-home-"));
     scratchDirs.push(home);
     const catalog = readClaudeModelCatalog({ HOME: join(home, "missing"), ANTHROPIC_MODEL: "MiniMax-M3" });
     expect(catalog.options).toEqual([...STATIC_CLAUDE_MODELS.options, { id: "MiniMax-M3", label: "MiniMax-M3", custom: true }]);
   });
 
   it("tags extra settings models as custom and leaves official rows untagged", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-catalog-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-catalog-"));
     scratchDirs.push(home);
     const dir = join(home, ".claude");
     mkdirSync(dir, { recursive: true });
@@ -65,7 +65,7 @@ describe("readClaudeModelCatalog", () => {
       JSON.stringify({
         model: "claude-sonnet-5",
         availableModels: [{ id: "my-local-opus", name: "Local Opus" }],
-        env: { ANTHROPIC_MODEL: "hosted-qwen" },
+        env: { ANTHROPIC_MODEL: "hosted-demo-chat" },
       }),
     );
 
@@ -74,13 +74,13 @@ describe("readClaudeModelCatalog", () => {
       options: [
         ...STATIC_CLAUDE_MODELS.options,
         { id: "my-local-opus", label: "Local Opus", custom: true },
-        { id: "hosted-qwen", label: "hosted-qwen", custom: true },
+        { id: "hosted-demo-chat", label: "hosted-demo-chat", custom: true },
       ],
     });
   });
 
   it("lists a newer Anthropic model from extraModels with the official rows, not as custom", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-catalog-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-catalog-"));
     scratchDirs.push(home);
     const dir = join(home, ".claude");
     mkdirSync(dir, { recursive: true });
@@ -96,7 +96,7 @@ describe("readClaudeModelCatalog", () => {
   });
 
   it.each(["settings", "instance"])("keeps an official-looking model override custom for a compatible endpoint in %s", (source) => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-compatible-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-compatible-"));
     scratchDirs.push(home);
     const dir = join(home, ".claude");
     mkdirSync(dir, { recursive: true });
@@ -117,7 +117,7 @@ describe("readClaudeModelCatalog", () => {
   });
 
   it("keeps official-looking availableModels and customModels custom", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-custom-catalog-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-custom-catalog-"));
     scratchDirs.push(home);
     const dir = join(home, ".claude");
     mkdirSync(dir, { recursive: true });
@@ -131,7 +131,7 @@ describe("readClaudeModelCatalog", () => {
   });
 
   it("does not list settings.model as a Custom leftover", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-leftover-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-leftover-"));
     scratchDirs.push(home);
     const dir = join(home, ".claude");
     mkdirSync(dir, { recursive: true });
@@ -146,7 +146,7 @@ describe("readClaudeModelCatalog", () => {
 
 describe("ClaudeDriver catalog", () => {
   it.each([false, true])("offers Haiku 5.5 after discovery (existing installation: %s)", async (existing) => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-haiku-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-haiku-"));
     scratchDirs.push(home);
     const instanceId = "claude-haiku-catalog";
     if (existing) {
@@ -181,7 +181,7 @@ describe("ClaudeDriver catalog", () => {
   });
 
   it("loads extras when the instance is created", async () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-instance-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-instance-"));
     scratchDirs.push(home);
     const dir = join(home, ".claude");
     mkdirSync(dir, { recursive: true });
@@ -250,7 +250,7 @@ describe("live Claude catalog (#4973)", () => {
       if (target.pathname === "/api/claude_cli/bootstrap") return Response.json({ additional_model_options: null });
       return Response.json(listing(accounts[token]!));
     }) as typeof fetch;
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-live-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-live-"));
     scratchDirs.push(home);
     signIn(join(home, ".claude"), own);
     const instanceId = "claude-live-catalog";
@@ -288,7 +288,7 @@ describe("live Claude catalog (#4973)", () => {
   it("keeps the written list when the account's list cannot be read", async () => {
     delete process.env.SAGAX_DISABLE_LIVE_MODEL_LISTS;
     globalThis.fetch = (async () => { throw new Error("offline"); }) as typeof fetch;
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-live-off-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-live-off-"));
     scratchDirs.push(home);
     signIn(join(home, ".claude"), "q".repeat(40));
     const instanceId = "claude-live-catalog-off";

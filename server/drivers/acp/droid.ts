@@ -133,7 +133,7 @@ export function applyDroidLocalAuthEnv(
   // FACTORY_API_KEY can take precedence over that login, so leave env
   // alone when one of the auth files is present.
   if (authFilePaths(env).some(existsSync)) return;
-  env.FACTORY_API_KEY = "openmausbot-local";
+  env.FACTORY_API_KEY = "sagax-local";
 }
 
 function readSettings(env: Record<string, string | undefined>): FactorySettings {

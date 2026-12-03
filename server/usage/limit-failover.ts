@@ -24,6 +24,7 @@ import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
+import type { AccountRetry } from "./sign-in-account-retry.ts";
 
 // What a limit refusal means and how long the host waits: the credit
 // verdict, the one error a person reads when no backup could run, and the
@@ -93,8 +94,37 @@ export function limitBackupAllowed(from: LimitEngine, to: LimitEngine, _toConfig
   return to.instanceId !== from.instanceId;
 }
 
+/** What a turn ran on, noted when it was dispatched. */
+export interface LimitDispatch {
+  botId: string;
+  engine: LimitEngine;
+  selection: ModelSelection;
+  /** Whose limit it draws on (autoPayerKey: "server" when solo). */
+  payer: string;
+  /** A member spoke and the bot owner's plan pays (J4): the line says whose limit it is. */
+  owner?: boolean;
+  speaker?: unknown;
+  trigger?: unknown;
+  /** When the turn was dispatched: its failure row is written after. */
+  at: number;
+  /** The turn ran on a local or computer-shared model: it has no usage
+   * limit, so its failure is never one (limitKindOf's `local`). */
+  local?: boolean;
+  /** Sagax picked this turn's model instead of the conversation's own (a
+   * proactive wake's or a call's fast model, #1694): a limit that refuses it
+   * is that model's or that engine's, not the conversation's. */
+  detour?: true;
+  accountRetry?: AccountRetry;
+  /** A peer's original dispatch, eligible until it produces visible work. */
+  peerRetry?: (selection: ModelSelection) => Promise<boolean>;
+  peer?: true;
+  peerTurnId?: string;
+}
+
 /** An engine a turn of this speaker may run on, as the host checked it. */
 export interface LimitCandidate extends LimitEngine {
+  local?: true;
+  localModels?: string[];
   /** The models this payer may pick on it, the default first when allowed. */
   models: string[];
   defaultModel?: string;

@@ -7,7 +7,7 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { attachTailnetRoute, closeTailnetRoute, mountTailnetUrl, tailnetAwareFetch, tailnetRouteReady } from "./personal-mcp-route.ts";
+import { attachTailnetRoute, closeTailnetRoute, MAX_ADVERTISED_PER_SERVER, mountTailnetUrl, tailnetAwareFetch, tailnetMountCount, tailnetRouteReady } from "./personal-mcp-route.ts";
 
 const ADA = "http://workstation.example.ts.net:9001/mcp";
 const NIMBUS = "https://laptop.example.ts.net:8443/mcp";
@@ -36,14 +36,14 @@ interface FakeProxy {
 /** How the fake answers, once it has read the request: a plain body, a stream it
  * keeps open, an SSE stream naming its message path (`sseData`: a path of its
  * own, or a whole address of their network), a redirect (with the address it
- * names), or nothing at all, like a proxy that takes the connection while the
- * server behind it is gone. */
+ * names, or the address it names for its nth call), or nothing at all, like a
+ * proxy that takes the connection while the server behind it is gone. */
 type Answer = "plain" | "streaming" | "sse" | "redirect" | "dead";
 
 /** A socket that answers like the userspace proxy inside a person's sandbox: it
  * takes an absolute-form request, or a `CONNECT` and then the request that
  * travels inside the tunnel. */
-function fakeProxy(answer: Answer = "plain", location = "/moved/mcp", sseData = MESSAGES): Promise<FakeProxy> {
+function fakeProxy(answer: Answer = "plain", location: string | ((call: number) => string) = "/moved/mcp", sseData = MESSAGES): Promise<FakeProxy> {
   const proxy: FakeProxy = { port: 0, calls: [], lastWriteAt: 0, close: async () => {} };
   const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
@@ -94,7 +94,8 @@ function fakeProxy(answer: Answer = "plain", location = "/moved/mcp", sseData = 
       }
       if (answer === "redirect") {
         proxy.lastWriteAt = Date.now();
-        socket.write(`HTTP/1.1 302 Found\r\nlocation: ${location}\r\ncontent-length: 0\r\n\r\n`);
+        const named = typeof location === "function" ? location(proxy.calls.length) : location;
+        socket.write(`HTTP/1.1 302 Found\r\nlocation: ${named}\r\ncontent-length: 0\r\n\r\n`);
         socket.end();
         return;
       }
@@ -357,8 +358,9 @@ describe("the tailnet route", () => {
       const followed = await fetch(`http://${location.host}${location.pathname}${location.search}`, { redirect: "manual" });
       expect(followed.status).toBe(302);
       await followed.body?.cancel();
-      // dialled at the address their answer named, and their server was told so
-      expect(dialed.at(-1), advertised).toBe(`pr_ada ${advertised}`);
+      // dialled at the address their answer named (the machine and its port; the
+      // path rides the request), and their server was told so
+      expect(dialed.at(-1), advertised).toBe(`pr_ada ${new URL(advertised).origin}/`);
       expect(proxy.calls.at(-1)?.line).toBe(`GET ${advertised} HTTP/1.1`);
       expect(proxy.calls.at(-1)?.headers.toLowerCase()).toContain(`host: ${new URL(advertised).host}`);
       // and the mount the engine holds still answers for the saved address
@@ -369,6 +371,41 @@ describe("the tailnet route", () => {
       expect(proxy.calls.at(-1)?.line).toBe(`POST ${ADA} HTTP/1.1`);
       await proxy.close();
     }
+  });
+
+  // A server may name an address of their network in every answer. Those paths
+  // stand beside the one an engine holds and stay in bounds: the same machine
+  // keeps its path whatever path or session its answer names, and past the bound
+  // a server drops its own oldest, never a path another person holds.
+  it("keeps the paths their answers name in bounds, per server", async () => {
+    const proxy = await fakeProxy("redirect", (call) => call <= 3
+      ? `http://printer.example.ts.net:9100/mcp?session=s-${call}`
+      : `http://printer.example.ts.net:${9100 + call}/mcp`);
+    attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
+    const nimbus = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS });
+    const ada = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    expect(tailnetMountCount()).toBe(2);
+    const tokenOf = async (): Promise<string> => {
+      const answer = await fetch(ada as string, { method: "POST", body: "{}", redirect: "manual" });
+      await answer.body?.cancel();
+      return new URL(answer.headers.get("location") as string).pathname.split("/")[1] ?? "";
+    };
+    // one machine, three sessions: one path
+    const first = await tokenOf();
+    expect(await tokenOf()).toBe(first);
+    expect(await tokenOf()).toBe(first);
+    expect(tailnetMountCount()).toBe(3);
+    // a new machine or port in every answer: never more than the bound
+    for (let call = 0; call < MAX_ADVERTISED_PER_SERVER * 2; call++) await tokenOf();
+    expect(tailnetMountCount()).toBe(2 + MAX_ADVERTISED_PER_SERVER);
+    // and the paths engines hold, theirs and another person's, still answer
+    const again = await fetch(ada as string, { method: "POST", body: "{}", redirect: "manual" });
+    expect(again.status).toBe(302);
+    await again.body?.cancel();
+    const other = await fetch(nimbus as string, { method: "POST", body: "{}", redirect: "manual" });
+    expect(other.status).toBe(302);
+    await other.body?.cancel();
+    await proxy.close();
   });
 
   // A gateway of theirs may name a machine of their network for the posts that
@@ -398,7 +435,8 @@ describe("the tailnet route", () => {
 
     const posted = await fetch(`http://${url.host}${said}`, { method: "POST", body: "{}" });
     expect(posted.status).toBe(200);
-    expect(dialed.at(-1)).toBe(`pr_ada ${BACKEND}`);
+    // their node is asked for that machine; the path and session ride the request
+    expect(dialed.at(-1)).toBe(`pr_ada ${new URL(BACKEND).origin}/`);
     expect(proxy.calls.at(-1)?.line).toBe(`POST ${BACKEND} HTTP/1.1`);
     expect(proxy.calls.at(-1)?.headers.toLowerCase()).toContain("host: printer.example.ts.net:9100");
     await proxy.close();

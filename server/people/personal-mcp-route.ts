@@ -55,6 +55,11 @@ interface TailnetMount {
 const MOUNT_IDLE_MS = 24 * 60 * 60_000;
 /** A mount per person per server, plus room for the ones still warming. */
 const MAX_MOUNTS = 500;
+/** The paths one server's answers may name beside the one an engine holds for
+ * it: a gateway naming a few machines of their network fits, and a server
+ * naming a new address in every answer drops its own oldest, never a path
+ * another person holds. */
+export const MAX_ADVERTISED_PER_SERVER = 16;
 /** How long the proxy may take to answer a `CONNECT`. */
 const TUNNEL_MS = 15_000;
 /** How long the server behind it may take to start its answer. A streamed
@@ -140,11 +145,38 @@ function tokenFor(input: { principalId: string; server: string; url: string }, n
   return issueMount(input, now);
 }
 
-/** A path of this route for one address, and the token that names it. */
+/** A path of this route for one address, and the token that names it. Every new
+ * path sweeps first, so the map stays in its bounds whoever asks for one: a
+ * turn's mount, a sign-in's fetch, or an address one of their answers named. */
 function issueMount(input: { principalId: string; server: string; url: string; advertised?: boolean }, now: number): string {
+  sweep(now);
   const token = randomBytes(16).toString("hex");
   mounts.set(token, { ...input, lastSeen: now });
   return token;
+}
+
+/** The path standing for an address one of their answers named (its origin
+ * only): the one already issued for that address while it lives, else a new
+ * one. One server holds at
+ * most `MAX_ADVERTISED_PER_SERVER` of these, and a new one past that drops that
+ * server's own oldest, so a server naming a new address in every answer can
+ * neither grow the map nor push out the paths other people hold. */
+function advertisedToken(input: { principalId: string; server: string; url: string }, now: number): string {
+  const own: Array<[string, TailnetMount]> = [];
+  for (const [token, mount] of mounts) {
+    if (!mount.advertised || mount.principalId !== input.principalId || mount.server !== input.server) continue;
+    if (mount.url === input.url) {
+      mount.lastSeen = now;
+      return token;
+    }
+    own.push([token, mount]);
+  }
+  own.sort((a, b) => a[1].lastSeen - b[1].lastSeen);
+  while (own.length >= MAX_ADVERTISED_PER_SERVER) {
+    const oldest = own.shift();
+    if (oldest) mounts.delete(oldest[0]);
+  }
+  return issueMount({ ...input, advertised: true }, now);
 }
 
 /** The url a turn mounts instead of a tailnet address, or null when this launch
@@ -272,7 +304,10 @@ function advertisedPath(value: string, mount: TailnetMount, token: string): stri
   const path = `${next.pathname}${next.search}`;
   if (next.host === target.host) return mountPathFor(path, token);
   if (!onTheirNetwork(next)) return null;
-  return mountPathFor(path, issueMount({ principalId: mount.principalId, server: mount.server, url: next.href, advertised: true }, Date.now()));
+  // the token stands for the address (scheme, machine, port); the path their
+  // answer named rides after it, so a stream that names a new session in every
+  // answer keeps one path per machine
+  return mountPathFor(path, advertisedToken({ principalId: mount.principalId, server: mount.server, url: `${next.protocol}//${next.host}/` }, Date.now()));
 }
 
 /** The path of this mount standing for an advertised path, with its token in

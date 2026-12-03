@@ -562,7 +562,7 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
       menu={(close) => (
         <>
           <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />
-          <MenuItem icon={<Share size={14} />} label={t("pages.shareMenu")} onClick={() => { close(); setSharing(true); }} />
+          {!page.conversationOnly && <MenuItem icon={<Share size={14} />} label={t("pages.shareMenu")} onClick={() => { close(); setSharing(true); }} />}
           <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} label={pinLabel} onClick={() => { close(); onPin(page); }} />
           <MenuItem icon={<Trash2 size={14} />} label={t("pages.deleteMenu")} onClick={() => { close(); onDelete(page); }} />
         </>

@@ -233,6 +233,32 @@ describe("approval before anything is served", () => {
     expect(page.linkId).toBeUndefined();
   });
 
+  it("keeps a conversation-only proposal viewable to its person and refuses sharing", async () => {
+    const { pages, dir } = store();
+    const parsed = parsePageProposal({ title: "Quarter plan", kind: "html", content: HTML, conversation_only: true });
+    if (!parsed.ok) throw new Error(parsed.error);
+    const original = pages.propose({ ...parsed.value, botId: "bot1", threadId: "t1", ownerId: "pr_ada" });
+    if (!original.ok) throw new Error(original.error);
+    const reopened = new PublishedPages(dir, () => now);
+    const { id } = original.page;
+    const ada = { principalId: "pr_ada", computerOwner: false };
+    const wrapper = await hit(options(reopened, ada), `/pages/preview/${id}/1`);
+    expect(wrapper.status).toBe(200);
+    expect((await hit(options(reopened, ada), frameSrc(wrapper.body), { "sec-fetch-dest": "iframe" })).body).toContain("<h1>Rapport</h1>");
+    const lostAccess = { ...options(reopened, ada), ownerActive: () => false };
+    expect((await hit(lostAccess, `/pages/preview/${id}/1`)).status).toBe(404);
+    expect((await hit(lostAccess, frameSrc(wrapper.body), { "sec-fetch-dest": "iframe" })).status).toBe(404);
+    expect((await hit(options(reopened, { principalId: "pr_nimbus", computerOwner: false }), `/pages/preview/${id}/1`)).status).toBe(404);
+    expect(reopened.publish(id, { version: 1, access: "link", expiresAt: null })).toMatchObject({ code: "conversation_only" });
+    expect(reopened.share(id, { kind: "room", id: "room1" })).toMatchObject({ code: "conversation_only" });
+    expect(reopened.setBotShared(id, true)).toMatchObject({ code: "conversation_only" });
+    expect(reopened.setInvites(id, { people: ["pr_nimbus"], teams: [] })).toMatchObject({ code: "conversation_only" });
+    expect(reopened.setEditors(id, ["pr_nimbus"])).toMatchObject({ code: "conversation_only" });
+    expect(reopened.get(id)).toMatchObject({ threadId: "t1", ownerId: "pr_ada", status: "draft", access: "private", conversationOnly: true });
+    expect(reopened.get(id)?.linkId).toBeUndefined();
+    expect(reopened.propose({ ...parsed.value, pageId: id, botId: "bot1", threadId: "t2", ownerId: "pr_ada" })).toMatchObject({ code: "not_found" });
+  });
+
   it("the card route refuses in a room and when the server has no pages", () => {
     const base: AgentCardStore = { groupByThread: () => ({}), messagesFor: () => [], appendMessage: () => { throw new Error("no write"); }, patchMessage: () => null };
     const input = { tool: "propose_page", title: "Rapport", kind: "html", content: HTML };

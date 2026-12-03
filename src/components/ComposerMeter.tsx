@@ -30,8 +30,9 @@
 // Never a banner above the chat. The rules are src/lib/usage-pill.ts and
 // src/lib/composer-meter.ts; the pill itself is UsagePill.tsx, reusable
 // outside the chat bar.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
@@ -45,6 +46,7 @@ import { servingAccounts, usagePill, type UsageAccount } from "@/lib/usage-pill"
 import { contextIndicator, usagePillInBar, usagePillShape, type UsagePillShape } from "@/lib/usage-pill-preferences";
 import type { Bot } from "@/state/store";
 import type { AutoModelPreview } from "../../shared/auto-model";
+import { AnchoredPopover, useAnchoredDismissRoot } from "./AnchoredPopover";
 import { usePlanRows } from "./ChatUsageNotices";
 import { useCompact } from "./ContextWarning";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
@@ -72,7 +74,7 @@ function MeterRing({ percent }: { percent: number }) {
 const HALF = "flex h-full items-center gap-1.5 whitespace-nowrap rounded-full px-2 tabular-nums outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-hover";
 /** The words fold away in a narrow window: the shape stays. */
 const FIGURE = "@max-[22rem]/composer:hidden";
-const DETAIL = cn(MENU_SURFACE, MENU_FIT_ROW, "absolute bottom-full right-0 z-40 mb-1.5 max-w-[min(320px,calc(100vw-16px))]");
+const DETAIL = cn(MENU_SURFACE, MENU_FIT_ROW, "overflow-y-auto max-w-[min(320px,calc(100vw-16px))]");
 /** The usage detail holds the accounts' table: a name, two windows, a return. */
 const USAGE_DETAIL = "w-[min(520px,calc(100vw-16px))] max-w-none";
 
@@ -117,28 +119,14 @@ export interface ComposerMeterViewProps {
 export function ComposerMeterView({ context, usage, pill = true, shape = "circles", contextShown = true, now, contextActions, usageActions, releaseAction, onOpenChange, initialOpen = null, initialFolds }: ComposerMeterViewProps) {
   const [open, setOpenState] = useState<MeterHalf | null>(initialOpen);
   const rootRef = useRef<HTMLSpanElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
+  const dismissRoot = useAnchoredDismissRoot(rootRef, detailRef);
   const changed = useRef(onOpenChange);
   changed.current = onOpenChange;
   const setOpen = (next: MeterHalf | null) => {
     setOpenState(next);
     changed.current?.(next);
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(null);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(null);
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
 
   // the pill's third measure, only while the person shows the context
   const measured = contextShown ? context : undefined;
@@ -151,11 +139,20 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
   // Compact now stays one click away (#5421 review M4)
   const ringContext = contextShown || (context && context.percent >= CONTEXT_WARNING_PERCENT) ? context : undefined;
   const contextAlone = usageShown ? undefined : ringContext;
-  if (!usageShown && !contextAlone) return null;
   const shown = open === "context" ? (contextAlone ? "context" : null) : open === "usage" ? (usageShown ? "usage" : null) : null;
   const contextAria = contextAlone ? t("composer.meter.contextAria", { percent: contextAlone.percent }) : "";
   const usageAria = usageShown ? t("usagePill.aria", { text: usagePillLabel(usageShown, Boolean(measured)) }) : "";
-  const close = () => setOpen(null);
+  const close = () => {
+    if (detailRef.current?.contains(document.activeElement)) {
+      rootRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus({ preventScroll: true });
+    }
+    setOpen(null);
+  };
+  usePopoverDismiss(Boolean(shown), dismissRoot, close);
+  useLayoutEffect(() => {
+    if (shown) detailRef.current?.focus({ preventScroll: true });
+  }, [shown]);
+  if (!usageShown && !contextAlone) return null;
   // the context's tokens in the detail while the person shows the context;
   // Compact now always (#5421 review M4)
   const contextLine = measured?.detail ?? null;
@@ -181,24 +178,30 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
           </button>
         )}
       </span>
-      {shown === "context" && contextAlone && (
-        <div role="dialog" aria-label={contextAria} data-composer-meter-detail="context" className={DETAIL}>
-          {contextAlone.detail && <p className="px-2 py-1 tabular-nums">{contextAlone.detail}</p>}
-          {contextActions}
-        </div>
-      )}
-      {shown === "usage" && usageShown && usage && (
-        <div role="dialog" aria-label={usageAria} data-composer-meter-detail="usage" className={cn(DETAIL, USAGE_DETAIL)}>
-          <UsageAccountsDetail accounts={usage.accounts} favorite={usage.favorite} initialOpen={initialFolds} />
-          {usage.line && <p data-composer-meter-limit="" className="px-2 py-1 tabular-nums">{usage.line}</p>}
-          {context && (contextLine || contextActions) && (
-            <div data-composer-meter-context="" className="flex min-h-8 items-center gap-2 border-t border-hairline/40 pt-1">
-              {contextLine && <p className="min-w-0 flex-1 truncate px-2 text-[13px] tabular-nums text-ink-secondary">{contextLine}</p>}
-              {contextActions && <span className={cn("shrink-0", !contextLine && "ml-auto")}>{contextActions}</span>}
-            </div>
+      {shown && (
+        <AnchoredPopover anchorRef={rootRef} popoverRef={detailRef} side="top" align="end" gap={6}
+          role="dialog" tabIndex={-1} aria-label={shown === "context" ? contextAria : usageAria}
+          data-composer-meter-detail={shown} className={cn(DETAIL, shown === "usage" && USAGE_DETAIL)}>
+          {shown === "context" && contextAlone && (
+            <>
+              {contextAlone.detail && <p className="px-2 py-1 tabular-nums">{contextAlone.detail}</p>}
+              {contextActions}
+            </>
           )}
-          {usageShown.blocked ? usageActions?.(close) : releaseAction?.(close)}
-        </div>
+          {shown === "usage" && usageShown && usage && (
+            <>
+              <UsageAccountsDetail accounts={usage.accounts} favorite={usage.favorite} initialOpen={initialFolds} />
+              {usage.line && <p data-composer-meter-limit="" className="px-2 py-1 tabular-nums">{usage.line}</p>}
+              {context && (contextLine || contextActions) && (
+                <div data-composer-meter-context="" className="flex min-h-8 items-center gap-2 border-t border-hairline/40 pt-1">
+                  {contextLine && <p className="min-w-0 flex-1 px-2 text-[13px] tabular-nums text-ink-secondary">{contextLine}</p>}
+                  {contextActions && <span className={cn("shrink-0", !contextLine && "ml-auto")}>{contextActions}</span>}
+                </div>
+              )}
+              {usageShown.blocked ? usageActions?.(close) : releaseAction?.(close)}
+            </>
+          )}
+        </AnchoredPopover>
       )}
     </span>
   );

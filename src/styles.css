@@ -3745,11 +3745,27 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 }
 /* Long-lived activity dots: steps() + holds draw a handful of compositor
    frames per cycle instead of one per vsync. Indicators that run for
-   minutes must not continuously repaint; stagger via animation-delay. */
+   minutes must not continuously repaint; stagger via animation-delay.
+   Live-call dots use a smooth transform and opacity wave on the compositor.
+   The existing audio levels stretch its height through a separate transform. */
 @keyframes status-pulse {
   0%, 100% { opacity: 0.25; }
   30% { opacity: 1; }
   60% { opacity: 0.25; }
+}
+@keyframes live-call-dot-wave {
+  0%, 55%, 100% { transform: translateY(0); opacity: 0.8; }
+  27.5% { transform: translateY(-3px); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .live-call-dot {
+    animation: live-call-dot-wave 960ms ease-in-out infinite;
+  }
+  :root:not([data-reduced-motion="true"]) .live-call-dots {
+    transform: scaleY(var(--live-call-dot-stretch, 1));
+    transition: transform 100ms ease-out;
+    will-change: transform;
+  }
 }
 .thinking-shimmer {
   position: relative;

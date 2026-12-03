@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +17,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 import { endCall } from "@/lib/call";
 import { configureLiveMedia, liveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 import { currentListening, startListening, stopListening } from "@/lib/listening/listening-session";
-import { LiveCallChip, LiveCallPill } from "./LiveCallPill";
+import { LiveCallChip, LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
 
 type ElementProps = { children?: ReactNode; onClick?: () => void; [key: string]: unknown };
 function findElement(tree: ReactNode, match: (props: ElementProps) => boolean): ReactElement<ElementProps> | undefined {
@@ -150,6 +151,30 @@ describe("LiveCallPill, listening variant (#4100)", () => {
     expect(markup).toContain('data-live-chip="listening"');
     expect(markup).toContain("md:hidden");
     expect(renderToStaticMarkup(createElement(LiveCallChip, { variant: "listening", currentBotId: "atlas", onOpen: vi.fn() }))).toBe("");
+  });
+});
+
+describe("live call dots", () => {
+  it("uses the staggered wave in both call marks", () => {
+    callAtlas();
+    const marks = [
+      createElement(LiveCallRowPill, { botId: "atlas" }),
+      createElement(LiveCallChip, { currentBotId: "juniper", onOpen: vi.fn() }),
+    ];
+    for (const mark of marks) {
+      const markup = renderToStaticMarkup(mark);
+      expect(markup.match(/class="live-call-dot /g)).toHaveLength(4);
+      expect(markup.match(/animation-delay:[^"]+/g)).toEqual([
+        "animation-delay:-360ms", "animation-delay:-240ms", "animation-delay:-120ms", "animation-delay:0ms",
+      ]);
+      expect(markup).not.toContain("animate-status-pulse");
+    }
+  });
+
+  it("only applies movement and voice stretch when both motion settings allow it", async () => {
+    const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+    expect(styles).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*:root:not\(\[data-reduced-motion="true"\]\) \.live-call-dot \{\s*animation: live-call-dot-wave/);
+    expect(styles).toMatch(/:root:not\(\[data-reduced-motion="true"\]\) \.live-call-dots \{\s*transform: scaleY/);
   });
 });
 

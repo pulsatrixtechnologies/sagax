@@ -38,7 +38,7 @@ import { voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { callPose, mascotCallSnapshot } from "./mascot-call";
 import { characterMoves, isMoveClip } from "./moves";
 import { composerModelLabel } from "@/components/ModelPicker";
-import { avatarBase, desktopBridge, labelsFor, onPageLevels, useAvatarData, useReducedMotion } from "./floating-avatars";
+import { avatarBase, desktopBridge, labelsFor, onPageLevels, useAvatarData, useMascotCallLevels, useReducedMotion } from "./floating-avatars";
 import { handleFloatingEvent } from "./floating-handle";
 import { useFloatingCallUi } from "./use-floating-call-ui";
 import { useFloatingTray } from "./use-floating-tray";
@@ -101,7 +101,7 @@ export function FloatingBots() {
   const callable = useVoiceModeAvailable(floatedIds);
 
   const callUi = useFloatingCallUi({ bridge, patch, prefsHotkey: prefs.hotkey, prefsHotkeyKeys: prefs.hotkeyKeys, callable });
-  const { live, onCall, voiceSettings, callSettings, callPanel, callDeps, cue, setCue, callOnMascotRef, shownIdsRef, callableRef } = callUi;
+  const { live, onCall, voiceSettings, callSettings, callPanel, callDeps, cue, setCue, shownIdsRef, callableRef } = callUi;
 
   const floated = entries
     .filter((entry) => floatingShown(entry, now))
@@ -118,7 +118,7 @@ export function FloatingBots() {
 
   callableRef.current = callable;
   const callOnMascot = live && floated.some(({ bot }) => bot.id === live.botId) ? live.botId : null;
-  callOnMascotRef.current = callOnMascot;
+  useMascotCallLevels(callOnMascot, bridge);
   shownIdsRef.current = floated.map(({ bot }) => bot.id);
 
   const tray = useFloatingTray(stateRef, state.bots);

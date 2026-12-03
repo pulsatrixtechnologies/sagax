@@ -5,9 +5,10 @@
 // on the line. The call bar itself (LiveCallBar / VoiceModeBar) and the
 // listening card (ListeningCard) live in their own chat. The listening
 // variant is the same pill in the recording red, with Stop for its buttons.
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Ear, Mic, MicOff, Phone, PhoneOff, Square } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { motionChoice } from "@/lib/accessibility-preferences";
 import { cn } from "@/lib/cn";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { hangUpLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted, useLiveMedia, type LiveMediaState } from "@/lib/live-call-media";
@@ -15,6 +16,7 @@ import { stopListening, useListening } from "@/lib/listening/listening-session";
 import { useOnCall } from "@/lib/call";
 import { formatCallTime } from "@/lib/voice-mode/call-labels";
 import { useLiveCall } from "@/lib/voice-mode/live-call-store";
+import { subscribeCallLevels } from "@/lib/voice-mode/call-levels";
 import { mascotHex } from "@/lib/mascot";
 import { BotAvatar } from "./Avatar";
 import { useStore, type Bot } from "@/state/store";
@@ -74,15 +76,40 @@ const TONE: Record<LivePillVariant, { border: string; text: string; dot: string 
   listening: { border: "border-danger/40", text: "text-danger", dot: "bg-danger" },
 };
 
-/** Four white activity dots for the green live-call mark (#5982). */
-export function LiveActivityDots({ className }: { className?: string }) {
+/** Four white activity dots for the live-call marks (#5982). */
+function LiveActivityDots({ botId }: { botId: string }) {
+  const dots = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const group = dots.current;
+    if (!group) return;
+    const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let unsubscribe: (() => void) | undefined;
+    const update = () => {
+      unsubscribe?.();
+      unsubscribe = undefined;
+      group.style.removeProperty("--live-call-dot-stretch");
+      if (systemMotion.matches || motionChoice.get() === "reduce") return;
+      unsubscribe = subscribeCallLevels(botId, ({ bot, mic }) => {
+        group.style.setProperty("--live-call-dot-stretch", String(1 + Math.max(bot, mic) * 0.6));
+      });
+    };
+    update();
+    systemMotion.addEventListener("change", update);
+    const stopWatching = motionChoice.subscribe(update);
+    return () => {
+      unsubscribe?.();
+      stopWatching();
+      systemMotion.removeEventListener("change", update);
+    };
+  }, [botId]);
+
   return (
-    <span className={cn("flex items-center gap-[3px]", className)} aria-hidden>
+    <span ref={dots} className="live-call-dots flex shrink-0 items-center gap-[3px]" aria-hidden>
       {[0, 1, 2, 3].map((i) => (
         <span
           key={i}
-          className="size-[3.5px] rounded-full bg-white/95 animate-status-pulse motion-reduce:animate-none"
-          style={{ animationDelay: `${i * 120}ms` }}
+          className="live-call-dot size-[3.5px] rounded-full bg-white/95"
+          style={{ animationDelay: `${i * 120 - 360}ms` }}
         />
       ))}
     </span>
@@ -128,7 +155,7 @@ export function LiveCallRowPill({
       title={t("call.live.badge")}
       className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-success px-2 py-[3px] text-[11px] font-medium tabular-nums text-white"
     >
-      <LiveActivityDots />
+      <LiveActivityDots botId={botId} />
       <span data-live-row-time="">{time}</span>
     </span>
   );
@@ -285,6 +312,7 @@ export function LiveCallChip({ currentBotId, onOpen, variant = "call", forceStar
       className="flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[12.5px] font-medium tabular-nums shadow-sm hover:brightness-110"
     >
       <BotAvatar bot={bot} size={20} animated={false} forward={false} trackPointer={false} />
+      <LiveActivityDots botId={bot.id} />
       <span data-live-chip-time="">{time}</span>
     </button>
   );

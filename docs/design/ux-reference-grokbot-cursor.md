@@ -1389,6 +1389,16 @@ Composants : `src/components/OutboundCard.tsx`, `src/components/PhoneCallConsent
 Helpers purs : `shared/phone-call-live.ts`, `shared/phone-call-consent.ts`. Serveur :
 `server/outbound/outbound-calls.ts`, contrôles mid-call, `server/routes/phone-call-consent.ts`.
 
+#### Indicateurs du mode voix dans la barre latérale et le chat (#6260)
+
+- La pastille verte de la rangée du bot indique la durée de l'appel. La puce dans
+  l'en-tête d'un autre chat affiche la mascotte du bot en appel et sa durée, et ramène
+  à l'appel.
+- Quatre points blancs font une vague continue sur les deux pastilles. L'amplitude
+  suit les niveaux du micro et du bot quand le mode voix les fournit. Le mouvement
+  réduit du système ou de l'app laisse les quatre points allumés et immobiles.
+- Galerie : `src/gallery/call-ui.html`.
+
 ### 2.20 Boutons de carte qui mènent quelque part, et fin de tour
 
 Ajouté le 2026-11-02 (rapport : un bouton « Ouvrir le tableau des routines » a reçu « je

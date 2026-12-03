@@ -13,11 +13,10 @@ import { readableError } from "@/lib/plain-error";
 import { ACHIEVEMENT_UNLOCKED_EVENT } from "@/lib/achievements";
 import { NUDGE_RECEIVED_EVENT } from "@/lib/desktop-nudge";
 import { floatingBotPrefs } from "@/lib/floating-bots";
-import { callLevels, NO_PANEL, runMascotCallEvent, type MascotCallDeps, type MascotCallPanel } from "./mascot-call";
+import { NO_PANEL, runMascotCallEvent, type MascotCallDeps, type MascotCallPanel } from "./mascot-call";
 import { hotkeyAction, hotkeyBot, hotkeyConfig, type HotkeyKind } from "./hotkey";
-import type { FloatingBotsBridge, FloatingCallLevels, FloatingCue } from "./protocol";
+import type { FloatingBotsBridge, FloatingCue } from "./protocol";
 import type { FloatingSession } from "./brain";
-import { LEVEL_MS, pageLevels } from "./floating-avatars";
 
 export interface FloatingCallUi {
   live: ReturnType<typeof useLiveCall>;
@@ -28,8 +27,6 @@ export interface FloatingCallUi {
   callDeps: (botId: string) => MascotCallDeps;
   cue: (FloatingCue & { botId?: string }) | null;
   setCue: React.Dispatch<React.SetStateAction<(FloatingCue & { botId?: string }) | null>>;
-  /** Parent sets which mascot is on the line (levels). */
-  callOnMascotRef: MutableRefObject<string | null>;
   /** Parent sets the floated bot ids (hotkey). */
   shownIdsRef: MutableRefObject<string[]>;
   /** Parent sets per-bot voice availability (hotkey). */
@@ -58,7 +55,6 @@ export function useFloatingCallUi({
   callPanelRef.current = callPanel;
   useEffect(() => setCallPanel(NO_PANEL), [live?.call]);
 
-  const callOnMascotRef = useRef<string | null>(null);
   const shownIdsRef = useRef<string[]>([]);
   const callableRef = useRef(callable);
   callableRef.current = callable;
@@ -74,38 +70,6 @@ export function useFloatingCallUi({
       window.removeEventListener(ACHIEVEMENT_UNLOCKED_EVENT, achievement);
     };
   }, []);
-
-  // the call's levels, a few times a frame-second, to the mascot on the line
-  useEffect(() => {
-    const data = new Uint8Array(1024);
-    let last = "";
-    let lastId: string | null = null;
-    const send = (id: string, levels: FloatingCallLevels) => {
-      bridge?.level?.(id, levels);
-      for (const listener of Array.from(pageLevels)) listener(levels);
-    };
-    const timer = setInterval(() => {
-      const id = callOnMascotRef.current;
-      if (!id) {
-        if (lastId) {
-          send(lastId, { bot: 0, mic: 0 });
-          lastId = null;
-          last = "";
-        }
-        return;
-      }
-      lastId = id;
-      const levels = callLevels(liveCallNow(), data);
-      const key = `${levels.bot}:${levels.mic}`;
-      if (key === last) return;
-      last = key;
-      send(id, levels);
-    }, LEVEL_MS);
-    return () => {
-      clearInterval(timer);
-      if (lastId) send(lastId, { bot: 0, mic: 0 });
-    };
-  }, [bridge]);
 
   const callDeps = useCallback((botId: string): MascotCallDeps => {
     const liveNow = liveCallNow();
@@ -222,5 +186,5 @@ export function useFloatingCallUi({
     });
   }, [bridge, callDeps]);
 
-  return { live, onCall, voiceSettings, callSettings, callPanel, callDeps, cue, setCue, callOnMascotRef, shownIdsRef, callableRef };
+  return { live, onCall, voiceSettings, callSettings, callPanel, callDeps, cue, setCue, shownIdsRef, callableRef };
 }

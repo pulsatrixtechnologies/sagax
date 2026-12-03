@@ -1,6 +1,7 @@
 // Labels, avatar loading and the desktop bridge helpers for FloatingBots.
 import { useEffect, useRef, useState } from "react";
 import { brand } from "@/lib/brand";
+import { subscribeCallLevels } from "@/lib/voice-mode/call-levels";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { botAvatarProfile } from "../../../shared/bot-avatar";
@@ -112,13 +113,26 @@ export function useAvatarData(urls: string[], enabled: boolean): Record<string, 
 }
 
 /** The call's levels for a mascot drawn in this page (the browser overlay); a desktop window gets them through main. */
-export const pageLevels = new Set<(levels: FloatingCallLevels) => void>();
+const pageLevels = new Set<(levels: FloatingCallLevels) => void>();
 export const onPageLevels = (listener: (levels: FloatingCallLevels) => void) => {
   pageLevels.add(listener);
   return () => void pageLevels.delete(listener);
 };
-/** How often the call's levels reach the mascot (its waveform and its bounce). */
-export const LEVEL_MS = 50;
+
+export function useMascotCallLevels(botId: string | null, bridge: FloatingBotsBridge | null) {
+  useEffect(() => {
+    if (!botId) return;
+    const send = (levels: FloatingCallLevels) => {
+      bridge?.level?.(botId, levels);
+      for (const listener of pageLevels) listener(levels);
+    };
+    const unsubscribe = subscribeCallLevels(botId, send);
+    return () => {
+      unsubscribe();
+      send({ bot: 0, mic: 0 });
+    };
+  }, [botId, bridge]);
+}
 
 export function desktopBridge(): FloatingBotsBridge | null {
   if (typeof window === "undefined") return null;

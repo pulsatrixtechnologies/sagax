@@ -781,7 +781,15 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   their node runs, with `CONNECT` and TLS for an https address. What the person
   saved stays what they saved and only the mounted url points at that loopback
   path, so their address never travels in an url an engine holds, and one
-  mount's path answers for that person and that server alone. What their answer
+  mount's path answers for that person and that server alone. A path alone opens
+  nothing: every call presents its person's route key (`ROUTE_KEY_HEADER`), a
+  secret issued per person and per turn generation, handed to the engine in the
+  mounted server's headers and dropped before the call goes on; a call without
+  it, or with another person's, answers 404 and dials nothing. Each person holds
+  at most `MAX_MOUNTS_PER_PERSON` paths, a new one past that dropping that
+  person's own oldest, never a path another person holds. What follows the
+  token in a request is their server's path, byte for byte (a trailing slash
+  and an empty segment included). What their answer
   advertises is said again as a path of this route, in both places it appears:
   the `endpoint` event of a streamed answer (resolved by the client against the
   loopback origin, so a bare path there loses the token and answers 404, while
@@ -797,16 +805,21 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   new session in every answer keeps one path; every new path sweeps the map
   first, and one server holds at most `MAX_ADVERTISED_PER_SERVER` of them, a new
   one past that dropping that server's own oldest and never a path another
-  person holds. An address off their network is left exactly as it arrived, because
-  the engine can dial that one itself. So the posts that follow a Streamable HTTP
+  person holds. An address off their network is dialled by the engine from this
+  host, so it passes the private address check first (`personalMcpHostRefusal`):
+  a public one is left exactly as it arrived, and any other refuses the answer (a
+  `Location`: 502 with the reason; an `endpoint` event: the stream fails and the
+  event is never passed on). So the posts that follow a Streamable HTTP
   server or an SSE one keep a token and reach the path their server named, at the
   address their server named. The sign-in of one of their servers
   (metadata, authorization server, token endpoint) is fetched from this host as
   well, so it takes the same path (`tailnetAwareFetch`, given to their own OAuth
   manager, `server/index-leaves/personOAuth.ts`). And their network is sighted
-  when their answer comes back, not when the local pipe opens: their proxy takes
-  a connection even while their node or their MCP server is gone, and such a
-  failure must not renew "connected" for another day. Without the path
+  when their answer comes back under 500, not when the local pipe opens: their
+  proxy takes a connection even while their node or their MCP server is gone,
+  and answers 502 itself, and such a failure must not renew "connected" for
+  another day. The sign-in's fetch decides which address is theirs with the
+  same `personalMcpRoute` the mount reads. Without the path
   the address is saved and stays out of the turns, never mounted onto an
   address nobody can reach. The check answers with its reason, and the row
   words that reason: `private_address` (an address private to this server),

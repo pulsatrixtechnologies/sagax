@@ -32,11 +32,6 @@ export type PersonalAuthState = "connected" | "ready" | "needs_sign_in" | "needs
 // codes the capabilities list words (shared/capabilities.ts).
 export type PersonalMcpPathState = "private_address" | "tailnet_off" | "route_not_ready";
 
-// `tailnet`: the server's address is on a Tailscale network, so the person's
-// bots reach it through their own node and nobody else's (the server answers
-// this, per person; the row says which path the server takes). `pathState`:
-// that address is out of the turns, with the reason; absent: nothing to say,
-// the row shows its sign-in state.
 /** The refusals of a personal server's address, worded here from the code the
  * server sends (server/people/person-connections.ts): the same sentences as
  * the capabilities rows, so French and English say it; the server's English
@@ -57,6 +52,11 @@ export function personalServerError(failure: unknown): string {
   return key ? t(key) : readableError(failure);
 }
 
+// `tailnet`: the server's address is on a Tailscale network, so the person's
+// bots reach it through their own node and nobody else's (the server answers
+// this, per person; the row says which path the server takes). `pathState`:
+// that address is out of the turns, with the reason; absent: nothing to say,
+// the row shows its sign-in state.
 export type PersonalServer =
   | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState };

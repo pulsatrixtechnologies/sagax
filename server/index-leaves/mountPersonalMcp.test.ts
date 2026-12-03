@@ -5,7 +5,7 @@
 // connection of the turn's person, and a person without one gets no server
 // and the turn's line that says so (githubWithheldPrompt).
 import { afterEach, describe, expect, it } from "vitest";
-import { attachTailnetRoute, closeTailnetRoute } from "../people/personal-mcp-route.ts";
+import { attachTailnetRoute, closeTailnetRoute, ROUTE_KEY_HEADER } from "../people/personal-mcp-route.ts";
 import { createMountPersonalMcp } from "./mountPersonalMcp.ts";
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
 import type { GithubConnection, PersonalMcpServer } from "../people/person-connections.ts";
@@ -232,6 +232,8 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
     const mounted = await mount(people, "a", refusal);
     expect(mounted.custom.lab).toMatchObject({ type: "http" });
     expect(mounted.custom.lab.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/);
+    // with its person's route key for this turn, in the headers, never in the url
+    expect(mounted.custom.lab.headers[ROUTE_KEY_HEADER]).toMatch(/^[0-9a-f]{32}$/);
     // their own address stays in their store: an engine never holds it
     expect(JSON.stringify(mounted.custom)).not.toContain("workstation");
     const other = await mount(people, "b", refusal);

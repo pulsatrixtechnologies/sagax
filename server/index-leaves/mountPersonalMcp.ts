@@ -1,7 +1,6 @@
 // @ts-nocheck
 /** mountPersonalMcp (#1388). Pure move from server/index.ts. */
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
-import { personalMcpOnTailnet } from "../people/person-connections.ts";
 import { mountTailnetUrl } from "../people/personal-mcp-route.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
@@ -69,12 +68,6 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       leftOut.push({ name, reason: answer.reason ?? "private_address" });
       continue;
     }
-    // Only the host's own route is dialled here: an address their node must
-    // dial waits for the path into their network, and the host never dials it.
-    if (answer.route !== "host") {
-      leftOut.push({ name, reason: "route_not_ready" });
-      continue;
-    }
     if (server.auth === "oauth") {
       const manager = host.personOAuth(principalId);
       const spec = { [name]: host.personalRemoteSpec(server) };
@@ -84,13 +77,19 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       headers = signed.headers;
     }
     // A server on their tailnet is dialed from inside their own environment
-    // (server/people/personal-mcp-route.ts): the turn gets that loopback path,
-    // and their saved address stays the address they see everywhere else.
+    // (server/people/personal-mcp-route.ts): the turn gets that loopback path
+    // and its person's route key for this turn, and their saved address stays
+    // the address they see everywhere else. The route is the check's own
+    // answer: the host never dials an address their node must dial.
     let url = server.url;
-    if (personalMcpOnTailnet(server.url)) {
-      const routed = await mountTailnetUrl({ principalId, server: name, url: server.url });
-      if (!routed) continue;
-      url = routed;
+    if (answer.route === "tailnet") {
+      const routed = await mountTailnetUrl({ principalId, server: name, url: server.url, generation: input.generation });
+      if (!routed) {
+        leftOut.push({ name, reason: "route_not_ready" });
+        continue;
+      }
+      url = routed.url;
+      headers = { ...headers, ...routed.headers };
     }
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url, headers } };
   }

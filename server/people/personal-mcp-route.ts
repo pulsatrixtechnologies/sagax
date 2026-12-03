@@ -13,13 +13,17 @@
 // issued for, so another person's turn on the same host cannot reach their
 // network through it. No ingress, no public address, no shared node, and no
 // secret in the url: their own token still rides in the headers the engine
-// sends, and this endpoint forwards it and forgets it.
+// sends, and this endpoint forwards it and forgets it. A path alone opens
+// nothing either: the caller must also present the route key of that path's
+// person (`ROUTE_KEY_HEADER`), a secret issued per person and per turn
+// generation that travels in the mounted server's headers, never in a url.
 import { createServer, request as httpRequest, type ClientRequestArgs, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect as tlsConnect } from "node:tls";
 import { randomBytes } from "node:crypto";
 import { PassThrough, Transform, type Duplex } from "node:stream";
 
-import { isTailnetAddress, isTailnetHostname } from "./personal-mcp-path.ts";
+import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "./person-connections.ts";
+import { personalMcpRoute, urlOnTailnet } from "./personal-mcp-path.ts";
 
 /** Opens a byte connection that ends inside one person's server environment, at
  * their proxy. Provided by the boot wiring (their own sandbox handle); tests
@@ -53,8 +57,16 @@ interface TailnetMount {
 /** A mount nobody has called in a day: the engine that held it is long gone,
  * and the next turn issues a fresh path. */
 const MOUNT_IDLE_MS = 24 * 60 * 60_000;
-/** A mount per person per server, plus room for the ones still warming. */
-const MAX_MOUNTS = 500;
+/** The paths one person may hold at once: one per server of theirs, the paths
+ * their answers name and the sign-ins under way. A new one past it drops that
+ * person's own oldest, never a path another person holds. */
+export const MAX_MOUNTS_PER_PERSON = 64;
+/** The route keys one person may hold at once: one per turn generation still in
+ * use. A new one past it drops that person's own oldest. */
+const MAX_KEYS_PER_PERSON = 32;
+/** The header a caller presents with every call of a path: the route key of the
+ * path's person. Dropped before the call goes on to their server. */
+export const ROUTE_KEY_HEADER = "x-sagax-route-key";
 /** The paths one server's answers may name beside the one an engine holds for
  * it: a gateway naming a few machines of their network fits, and a server
  * naming a new address in every answer drops its own oldest, never a path
@@ -74,7 +86,7 @@ const OPEN_MS = 20_000;
  * body travels as it arrived, byte for byte, so a declared content-length still
  * describes it and is kept; `transfer-encoding` is not, because the request is
  * written on a fresh connection and chunking is this connection's business. */
-const DROP_REQUEST = new Set(["connection", "keep-alive", "keepalive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "expect", "host"]);
+const DROP_REQUEST = new Set(["connection", "keep-alive", "keepalive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "expect", "host", ROUTE_KEY_HEADER]);
 const DROP_RESPONSE = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "date"]);
 
 let wiring: TailnetRouteWiring | null = null;
@@ -83,6 +95,9 @@ let listening: Promise<number> | null = null;
 /** token -> the mount it was issued for. A token is 16 random bytes: guessing
  * one is not a way in, and it names no person. */
 const mounts = new Map<string, TailnetMount>();
+/** route key -> the person it stands for and the turn generation it was issued
+ * to. 16 random bytes, like a token, and never part of a url. */
+const keys = new Map<string, { principalId: string; generation: string; lastSeen: number }>();
 
 /** Called once at boot, with the handle of this install's server environments.
  * Without it the route is not ready and no turn mounts a tailnet address. */
@@ -119,16 +134,49 @@ function listenOnce(): Promise<number> {
   return listening;
 }
 
-/** Drop a mount nobody called for a day, and the oldest when the map is full. */
-function sweep(now: number): void {
+/** Drop a mount or a key nobody used for a day and, when one person is at their
+ * bound, that person's own oldest: one person's paths never push out another's. */
+function sweep(now: number, principalId: string): void {
   for (const [token, mount] of mounts) {
     if (now - mount.lastSeen > MOUNT_IDLE_MS) mounts.delete(token);
   }
-  while (mounts.size >= MAX_MOUNTS) {
-    const oldest = [...mounts.entries()].sort((a, b) => a[1].lastSeen - b[1].lastSeen)[0];
-    if (!oldest) break;
-    mounts.delete(oldest[0]);
+  for (const [key, held] of keys) {
+    if (now - held.lastSeen > MOUNT_IDLE_MS) keys.delete(key);
   }
+  const own = [...mounts.entries()].filter(([, mount]) => mount.principalId === principalId).sort((a, b) => a[1].lastSeen - b[1].lastSeen);
+  while (own.length >= MAX_MOUNTS_PER_PERSON) {
+    const oldest = own.shift();
+    if (oldest) mounts.delete(oldest[0]);
+  }
+}
+
+/** The route key of one person for one turn generation: the same for every path
+ * that turn mounts, a new one for the next generation, so a key read from one
+ * turn's configuration stops opening anything once that turn is long gone. */
+function keyFor(principalId: string, generation: string, now: number): string {
+  for (const [key, held] of keys) {
+    if (held.principalId === principalId && held.generation === generation) {
+      held.lastSeen = now;
+      return key;
+    }
+  }
+  const own = [...keys.entries()].filter(([, held]) => held.principalId === principalId).sort((a, b) => a[1].lastSeen - b[1].lastSeen);
+  while (own.length >= MAX_KEYS_PER_PERSON) {
+    const oldest = own.shift();
+    if (oldest) keys.delete(oldest[0]);
+  }
+  const key = randomBytes(16).toString("hex");
+  keys.set(key, { principalId, generation, lastSeen: now });
+  return key;
+}
+
+/** Whether a call presents the route key of this path's person. */
+function presentsKey(req: IncomingMessage, mount: TailnetMount, now: number): boolean {
+  const presented = req.headers[ROUTE_KEY_HEADER];
+  const held = typeof presented === "string" ? keys.get(presented) : undefined;
+  if (!held || held.principalId !== mount.principalId) return false;
+  held.lastSeen = now;
+  return true;
 }
 
 /** The token of one person's own server, kept while nothing about it changed so
@@ -149,7 +197,7 @@ function tokenFor(input: { principalId: string; server: string; url: string }, n
  * path sweeps first, so the map stays in its bounds whoever asks for one: a
  * turn's mount, a sign-in's fetch, or an address one of their answers named. */
 function issueMount(input: { principalId: string; server: string; url: string; advertised?: boolean }, now: number): string {
-  sweep(now);
+  sweep(now, input.principalId);
   const token = randomBytes(16).toString("hex");
   mounts.set(token, { ...input, lastSeen: now });
   return token;
@@ -179,9 +227,11 @@ function advertisedToken(input: { principalId: string; server: string; url: stri
   return issueMount({ ...input, advertised: true }, now);
 }
 
-/** The url a turn mounts instead of a tailnet address, or null when this launch
- * has no path to their network (the address then stays out of the turn). */
-export async function mountTailnetUrl(input: { principalId: string; server: string; url: string }): Promise<string | null> {
+/** What a turn mounts instead of a tailnet address: the loopback url, and the
+ * headers that carry its person's route key for this turn generation (merged
+ * into the server's own headers). Null when this launch has no path to their
+ * network: the address then stays out of the turn. */
+export async function mountTailnetUrl(input: { principalId: string; server: string; url: string; generation: string }): Promise<{ url: string; headers: Record<string, string> } | null> {
   if (!wiring) return null;
   let target: URL;
   try {
@@ -191,24 +241,26 @@ export async function mountTailnetUrl(input: { principalId: string; server: stri
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") return null;
   const now = Date.now();
-  sweep(now);
-  const token = tokenFor(input, now);
+  const token = tokenFor({ principalId: input.principalId, server: input.server, url: input.url }, now);
+  const key = keyFor(input.principalId, input.generation, now);
   const port = await listenOnce();
   // Only the token is on the path: the address, its port and its path stay in
   // this process, so nothing a person typed leaks into a url an engine holds.
-  return `http://127.0.0.1:${port}/${token}`;
+  return { url: `http://127.0.0.1:${port}/${token}`, headers: { [ROUTE_KEY_HEADER]: key } };
 }
 
 /** A fetch that speaks one person's own network for them: the sign-in of a
  * server of theirs (its metadata, its authorization server, its token endpoint)
  * all happens on this host, which has no node on their tailnet, so an address of
- * theirs is fetched through their node exactly as a tool call is. Any other
- * address, and a launch with no path, fetch as they always did.
+ * theirs is fetched through their node exactly as a tool call is. Which address
+ * is theirs is the route the mount reads (`personalMcpRoute`, with `tailnet`:
+ * their node is up right now). Any other address, and a launch with no path,
+ * fetch as they always did.
  *
  * The path is keyed by the address being fetched, not by the server's name: one
  * sign-in reads three addresses that may be three servers, and none of it may
  * disturb the path an engine already holds for that server. */
-export function tailnetAwareFetch(principalId: string): typeof fetch {
+export function tailnetAwareFetch(principalId: string, tailnet: () => boolean): typeof fetch {
   const inner = fetch;
   return async (resource, init) => {
     const href = typeof resource === "string" ? resource : resource instanceof URL ? resource.href : resource.url;
@@ -218,11 +270,15 @@ export function tailnetAwareFetch(principalId: string): typeof fetch {
     } catch {
       return inner(resource, init);
     }
-    if (!wiring || (target.protocol !== "http:" && target.protocol !== "https:") || !onTheirNetwork(target)) {
+    if (!wiring || (target.protocol !== "http:" && target.protocol !== "https:") || personalMcpRoute(target.href, { tailnet: tailnet() }) !== "tailnet") {
       return inner(resource, init);
     }
-    const routed = await mountTailnetUrl({ principalId, server: `sign-in ${target.host}`, url: target.href });
-    return inner(routed ?? href, init);
+    const routed = await mountTailnetUrl({ principalId, server: `sign-in ${target.host}`, url: target.href, generation: "sign-in" });
+    if (!routed) return inner(href, init);
+    const headers = new Headers(resource instanceof Request ? resource.headers : undefined);
+    new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
+    for (const [name, value] of Object.entries(routed.headers)) headers.set(name, value);
+    return inner(routed.url, { ...init, headers });
   };
 }
 
@@ -270,13 +326,6 @@ function forwardedHeaders(req: IncomingMessage, target: URL): Record<string, str
   return headers;
 }
 
-/** Whether an address belongs to a network only their node can speak: theirs, or
- * nobody's. */
-function onTheirNetwork(url: URL): boolean {
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  return isTailnetHostname(host) || isTailnetAddress(host);
-}
-
 /** What an answer advertises (the `endpoint` event of a streamed answer, a
  * `Location`), read against the address they saved, as the path of the mount
  * that can answer it. A client of a mounted server resolves what it reads
@@ -289,25 +338,35 @@ function onTheirNetwork(url: URL): boolean {
  * another machine of their network, or this same name on another port, gets a
  * path of its own for that address, because one token stands for one address and
  * this mount would otherwise dial the address it was issued for and answer from
- * the wrong machine. An address off their network gives null: the engine can dial
- * that one itself, and the answer keeps its own words. */
-function advertisedPath(value: string, mount: TailnetMount, token: string): string | null {
+ * the wrong machine.
+ *
+ * An address off their network is one the engine dials itself, from this host,
+ * so it passes the host's private address check first (`personalMcpHostRefusal`,
+ * the guard every address of a person's own server passes): a public one keeps
+ * its own words, and anything else is refused with the reason, because their
+ * server would otherwise make this host post to its own loopback or its LAN. */
+type Advertised = { path: string } | { keep: true } | { refused: string };
+
+async function advertisedPath(value: string, mount: TailnetMount, token: string): Promise<Advertised> {
   const target = new URL(mount.url);
   let next: URL;
   try {
     next = new URL(value, `${target.protocol}//${authority(target)}/`);
   } catch {
-    return null;
+    return { refused: "your MCP server named an address that cannot be read" };
   }
-  if (next.protocol !== "http:" && next.protocol !== "https:") return null;
+  if (next.protocol !== "http:" && next.protocol !== "https:") return { refused: "your MCP server named an address that is not http or https" };
   // the path their server named, query included: the token goes in front of it
   const path = `${next.pathname}${next.search}`;
-  if (next.host === target.host) return mountPathFor(path, token);
-  if (!onTheirNetwork(next)) return null;
-  // the token stands for the address (scheme, machine, port); the path their
-  // answer named rides after it, so a stream that names a new session in every
-  // answer keeps one path per machine
-  return mountPathFor(path, advertisedToken({ principalId: mount.principalId, server: mount.server, url: `${next.protocol}//${next.host}/` }, Date.now()));
+  if (next.host === target.host) return { path: mountPathFor(path, token) };
+  if (urlOnTailnet(next.href)) {
+    // the token stands for the address (scheme, machine, port); the path their
+    // answer named rides after it, so a stream that names a new session in every
+    // answer keeps one path per machine
+    return { path: mountPathFor(path, advertisedToken({ principalId: mount.principalId, server: mount.server, url: `${next.protocol}//${next.host}/` }, Date.now())) };
+  }
+  const refusal = await personalMcpHostRefusal(next.href, { allowPrivate: personalMcpPrivateAllowed() });
+  return refusal ? { refused: `your MCP server named an address outside your network that this server may not reach: ${refusal}` } : { keep: true };
 }
 
 /** The path of this mount standing for an advertised path, with its token in
@@ -339,15 +398,16 @@ function maybeField(buffer: Buffer): boolean {
 
 /** One line of a streamed answer: the `data:` line of an `endpoint` event, said
  * again as a path of this mount; every other byte as it arrived. Only whole
- * lines are ever read, so nothing is decoded across two parts. */
-function sseEndpointRewriter(rewrite: (data: string) => string | null): Transform {
+ * lines are ever read, so nothing is decoded across two parts. An endpoint the
+ * check refuses is never passed on: the stream fails with the reason instead. */
+function sseEndpointRewriter(rewrite: (data: string) => Promise<Advertised>): Transform {
   let held: Buffer = Buffer.alloc(0);
   /** the `event:` name of the event being read, dropped by its blank line */
   let event = "";
   /** whether what comes next starts a line, rather than the middle of one this
    * route already gave up on */
   let atLineStart = true;
-  const line = (text: Buffer): string | null => {
+  const line = async (text: Buffer): Promise<string | null> => {
     const value = text.toString("utf8");
     const named = /^event[ \t]*:[ \t]*(.*)$/.exec(value);
     if (named) { event = named[1].trim(); return null; }
@@ -355,32 +415,37 @@ function sseEndpointRewriter(rewrite: (data: string) => string | null): Transfor
     if (event !== "endpoint") return null;
     const data = /^(data[ \t]*:[ \t]*)(.*)$/.exec(value);
     if (!data) return null;
-    const replaced = rewrite(data[2].trim());
-    return replaced === null ? null : `${data[1]}${replaced}`;
+    const said = await rewrite(data[2].trim());
+    if ("refused" in said) throw new Error(said.refused);
+    return "path" in said ? `${data[1]}${said.path}` : null;
+  };
+  const read = async (chunk: Buffer): Promise<Buffer | undefined> => {
+    held = held.length ? Buffer.concat([held, chunk]) : chunk;
+    const out: Buffer[] = [];
+    for (;;) {
+      const cut = lineEnd(held);
+      if (!cut) break;
+      const raw = held.subarray(0, cut.end);
+      const terminator = held.subarray(cut.end, cut.end + cut.length);
+      held = held.subarray(cut.end + cut.length);
+      const rewritten = atLineStart ? await line(raw) : null;
+      out.push(rewritten === null ? raw : Buffer.from(rewritten, "utf8"), terminator);
+      atLineStart = true;
+    }
+    // an unfinished line: kept only while it may still name a field, never
+    // looked at again once it has proved it does not, and never held past
+    // 64 KiB, whatever an odd server writes
+    if (held.length && (!atLineStart || held.length > 64 * 1024 || !maybeField(held))) {
+      out.push(held);
+      held = Buffer.alloc(0);
+      atLineStart = false;
+    }
+    return out.length ? Buffer.concat(out) : undefined;
   };
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
-      held = held.length ? Buffer.concat([held, chunk]) : chunk;
-      const out: Buffer[] = [];
-      for (;;) {
-        const cut = lineEnd(held);
-        if (!cut) break;
-        const raw = held.subarray(0, cut.end);
-        const terminator = held.subarray(cut.end, cut.end + cut.length);
-        held = held.subarray(cut.end + cut.length);
-        const rewritten = atLineStart ? line(raw) : null;
-        out.push(rewritten === null ? raw : Buffer.from(rewritten, "utf8"), terminator);
-        atLineStart = true;
-      }
-      // an unfinished line: kept only while it may still name a field, never
-      // looked at again once it has proved it does not, and never held past
-      // 64 KiB, whatever an odd server writes
-      if (held.length && (!atLineStart || held.length > 64 * 1024 || !maybeField(held))) {
-        out.push(held);
-        held = Buffer.alloc(0);
-        atLineStart = false;
-      }
-      callback(null, out.length ? Buffer.concat(out) : undefined);
+      // one part at a time: the next is not read before this one is written
+      read(chunk).then((out) => callback(null, out), (error: unknown) => callback(error instanceof Error ? error : new Error(String(error))));
     },
     flush(callback) {
       const rest = held;
@@ -391,12 +456,12 @@ function sseEndpointRewriter(rewrite: (data: string) => string | null): Transfor
 }
 
 /** The path their server gets: the saved address's own path, or, when the engine
- * asked past this mount's token, the path this route advertised from their own
- * answer (an SSE server names a path of its own for the posts that follow).
- * Written the way their proxy reads it. */
-function upstreamPath(target: URL, rest: string[], search: string): string {
-  const path = rest.length ? `/${rest.join("/")}` : target.pathname;
-  const suffix = `${path}${search || target.search}`;
+ * asked past this mount's token, what it asked there, byte for byte (an SSE
+ * server names a path of its own for the posts that follow, and a trailing
+ * slash or an empty segment is part of it). Written the way their proxy reads
+ * it. */
+function upstreamPath(target: URL, rest: string, search: string): string {
+  const suffix = rest ? `${rest}${search}` : `${target.pathname}${search || target.search}`;
   if (target.protocol === "https:") return suffix;
   return `${target.protocol}//${authority(target)}${suffix}`;
 }
@@ -484,22 +549,32 @@ async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring): Prom
 
 /** One call of one mount: the engine's request, spoken again where their node
  * can answer it. */
+/** The token a request names, and what it asked past it, raw: the rest of its
+ * path (trailing slash and empty segments included) and its query. */
+function splitRequest(url: string): { token: string; rest: string; search: string } | null {
+  const named = /^\/([0-9a-f]{32})(?=[/?]|$)/.exec(url);
+  if (!named) return null;
+  const after = url.slice(named[0].length);
+  const query = after.indexOf("?");
+  return { token: named[1], rest: query < 0 ? after : after.slice(0, query), search: query < 0 ? "" : after.slice(query) };
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const attach = wiring;
-  const asked = (req.url ?? "/").split("?");
-  const parts = asked[0].split("/").filter(Boolean);
-  const token = parts[0] ?? "";
-  const mount = mounts.get(token);
-  if (!attach || !mount) {
-    // A path nobody issued is no one's business, and says nothing back.
+  const asked = splitRequest(req.url ?? "/");
+  const token = asked?.token ?? "";
+  const mount = asked ? mounts.get(token) : undefined;
+  const now = Date.now();
+  if (!attach || !asked || !mount || !presentsKey(req, mount, now)) {
+    // A path nobody issued, or one asked without its person's route key, is no
+    // one's business, and says nothing back.
     refuse(res, 404, "not found");
     return;
   }
-  mount.lastSeen = Date.now();
+  mount.lastSeen = now;
   // What the engine asked past this mount's token, and its own query: an SSE
   // server advertises a path of its own, and its posts come to it here.
-  const rest = parts.slice(1);
-  const search = asked.length > 1 ? `?${asked.slice(1).join("?")}` : "";
+  const { rest, search } = asked;
   // The origin the engine asked this mount on: a rewrite of an answer says the
   // same address back, it never invents a name or a port.
   const host = Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host;
@@ -511,7 +586,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   const target = new URL(mount.url);
-  const asMountPath = (value: string): string | null => advertisedPath(value, mount, token);
+  const asMountPath = (value: string): Promise<Advertised> => advertisedPath(value, mount, token);
   const upstream = httpRequest(
     {
       // The request is spoken on the pipe we opened, not on a socket Node would
@@ -523,39 +598,63 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       path: upstreamPath(target, rest, search),
       headers: forwardedHeaders(req, target),
     },
-    (answer) => {
-      clearTimeout(timer);
-      // Their answer is on the wire: their node carried it, whatever the answer
-      // says about itself. The pipe alone proves nothing (a proxy takes the
-      // connection while their server is dead), so this is the sighting.
-      attach.sighted?.(mount.principalId);
-      const headers: Record<string, string | string[]> = {};
-      for (const [name, value] of Object.entries(answer.headers)) {
-        if (value === undefined || DROP_RESPONSE.has(name.toLowerCase())) continue;
-        headers[name] = Array.isArray(value) ? value.map(String) : String(value);
-      }
-      // A redirect to an address of their network is said again as a path of
-      // this route: their address is nothing the engine can dial. Their own
-      // address stays on this mount; another machine of theirs gets a path of
-      // its own, which is dialled where it lives.
-      const location = headers.location;
-      if (host && location !== undefined) {
-        const said = (value: string): string => {
-          const path = asMountPath(value);
-          return path === null ? value : `http://${host}${path}`;
-        };
-        headers.location = Array.isArray(location) ? location.map(said) : said(location);
-      }
-      // A streamed answer names its message endpoint inside the stream: same
-      // rewrite, line by line. The length no longer describes what goes out.
-      const streamed = String(headers["content-type"] ?? "").toLowerCase().includes("text/event-stream");
-      if (streamed) delete headers["content-length"];
-      res.writeHead(answer.statusCode ?? 502, headers);
-      const body = streamed ? answer.pipe(sseEndpointRewriter(asMountPath)) : answer;
-      body.pipe(res);
-      body.on("end", () => res.end());
-    },
+    (answer) => void respond(answer).catch(() => {
+      socket.destroy();
+      if (!res.headersSent) refuse(res, 502, "the call to your MCP server was interrupted");
+      else res.destroy();
+    }),
   );
+  const respond = async (answer: IncomingMessage): Promise<void> => {
+    clearTimeout(timer);
+    // Their answer is on the wire: their node carried it. The pipe alone
+    // proves nothing (a proxy takes the connection while their server is
+    // dead), and neither does an answer of 500 or more: their node's own
+    // proxy answers 502 when the node or the server behind it is gone. Only
+    // an answer under 500 is a sighting.
+    if ((answer.statusCode ?? 502) < 500) attach.sighted?.(mount.principalId);
+    const headers: Record<string, string | string[]> = {};
+    for (const [name, value] of Object.entries(answer.headers)) {
+      if (value === undefined || DROP_RESPONSE.has(name.toLowerCase())) continue;
+      headers[name] = Array.isArray(value) ? value.map(String) : String(value);
+    }
+    // A redirect to an address of their network is said again as a path of
+    // this route: their address is nothing the engine can dial. Their own
+    // address stays on this mount; another machine of theirs gets a path of
+    // its own, which is dialled where it lives.
+    // An address off their network is dialled by the engine from this host,
+    // so a `Location` naming one passes the private address check, or the
+    // answer is refused here.
+    const location = headers.location;
+    if (host && location !== undefined) {
+      const said = async (value: string): Promise<string> => {
+        const next = await asMountPath(value);
+        if ("refused" in next) throw new Error(next.refused);
+        return "path" in next ? `http://${host}${next.path}` : value;
+      };
+      try {
+        headers.location = Array.isArray(location) ? await Promise.all(location.map(said)) : await said(location);
+      } catch (error) {
+        answer.destroy();
+        socket.destroy();
+        refuse(res, 502, error instanceof Error ? error.message : "your MCP server named an address this server may not reach");
+        return;
+      }
+    }
+    // A streamed answer names its message endpoint inside the stream: same
+    // rewrite, line by line. The length no longer describes what goes out.
+    const streamed = String(headers["content-type"] ?? "").toLowerCase().includes("text/event-stream");
+    if (streamed) delete headers["content-length"];
+    res.writeHead(answer.statusCode ?? 502, headers);
+    const body = streamed ? answer.pipe(sseEndpointRewriter(asMountPath)) : answer;
+    // an endpoint event the check refused: the stream fails, never passes it on
+    body.on("error", () => {
+      answer.destroy();
+      socket.destroy();
+      res.destroy();
+    });
+    body.pipe(res);
+    body.on("end", () => res.end());
+  };
   const timer = setTimeout(() => {
     if (res.headersSent) return;
     refuse(res, 504, "your MCP server on your Tailscale network did not answer");
@@ -589,6 +688,7 @@ export function tailnetMountCount(): number {
 export async function closeTailnetRoute(): Promise<void> {
   wiring = null;
   mounts.clear();
+  keys.clear();
   listening = null;
   const server = listener;
   listener = null;

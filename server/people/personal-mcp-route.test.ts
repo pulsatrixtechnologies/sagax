@@ -7,7 +7,7 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { attachTailnetRoute, closeTailnetRoute, MAX_ADVERTISED_PER_SERVER, mountTailnetUrl, tailnetAwareFetch, tailnetMountCount, tailnetRouteReady } from "./personal-mcp-route.ts";
+import { attachTailnetRoute, closeTailnetRoute, MAX_ADVERTISED_PER_SERVER, MAX_MOUNTS_PER_PERSON, mountTailnetUrl, ROUTE_KEY_HEADER, tailnetAwareFetch, tailnetMountCount, tailnetRouteReady } from "./personal-mcp-route.ts";
 
 const ADA = "http://workstation.example.ts.net:9001/mcp";
 const NIMBUS = "https://laptop.example.ts.net:8443/mcp";
@@ -36,9 +36,10 @@ interface FakeProxy {
 /** How the fake answers, once it has read the request: a plain body, a stream it
  * keeps open, an SSE stream naming its message path (`sseData`: a path of its
  * own, or a whole address of their network), a redirect (with the address it
- * names, or the address it names for its nth call), or nothing at all, like a
- * proxy that takes the connection while the server behind it is gone. */
-type Answer = "plain" | "streaming" | "sse" | "redirect" | "dead";
+ * names, or the address it names for its nth call), a 502 of the proxy itself,
+ * or nothing at all, like a proxy that takes the connection while the server
+ * behind it is gone. */
+type Answer = "plain" | "streaming" | "sse" | "redirect" | "dead" | "bad-gateway";
 
 /** A socket that answers like the userspace proxy inside a person's sandbox: it
  * takes an absolute-form request, or a `CONNECT` and then the request that
@@ -99,6 +100,13 @@ function fakeProxy(answer: Answer = "plain", location: string | ((call: number) 
         socket.end();
         return;
       }
+      if (answer === "bad-gateway") {
+        // their node's own proxy, answering for a node or a server that is gone
+        proxy.lastWriteAt = Date.now();
+        socket.write("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
+        socket.end();
+        return;
+      }
       if (answer === "dead") {
         // the pipe opened, the request was written, and nothing ever answered
         proxy.lastWriteAt = Date.now();
@@ -151,7 +159,29 @@ function connectTo(proxy: FakeProxy, dialed: string[] = []) {
   };
 }
 
+/** The route key each person's engine holds for the current turn: what a mount
+ * hands over in the server's headers, and what every call must present. */
+const routeKeys = new Map<string, Record<string, string>>();
+
+/** The url a turn mounts for one server of theirs, remembering the headers its
+ * engine is handed with it. */
+async function mountUrl(input: { principalId: string; server: string; url: string }, generation = "g1"): Promise<string | null> {
+  const mounted = await mountTailnetUrl({ ...input, generation });
+  if (!mounted) return null;
+  routeKeys.set(input.principalId, mounted.headers);
+  return mounted.url;
+}
+
+/** A call of a mounted path as that person's engine makes it: with the route key
+ * it was handed, beside whatever headers the call has of its own. */
+function ask(url: string | URL, init: RequestInit = {}, principalId = "pr_ada"): Promise<Response> {
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(routeKeys.get(principalId) ?? {})) headers.set(name, value);
+  return fetch(url, { ...init, headers });
+}
+
 afterEach(async () => {
+  routeKeys.clear();
   await closeTailnetRoute();
 });
 
@@ -162,11 +192,11 @@ describe("the tailnet route", () => {
     const sighted: string[] = [];
     attachTailnetRoute({ dial: connectTo(proxy, dialed), sighted: (principalId) => sighted.push(principalId) });
     expect(tailnetRouteReady()).toBe(true);
-    const url = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/);
     expect(url).not.toContain("workstation");
 
-    const answer = await fetch(url as string, {
+    const answer = await ask(url as string, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer their-own-token", "mcp-session-id": "s-1" },
       body: JSON.stringify({ jsonrpc: "2.0", method: "initialize", id: 1 }),
@@ -191,8 +221,8 @@ describe("the tailnet route", () => {
   it("carries a streamed answer as it arrives, not after it ends", async () => {
     const proxy = await fakeProxy("streaming");
     attachTailnetRoute({ dial: connectTo(proxy) });
-    const url = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
-    const answer = await fetch(url as string);
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    const answer = await ask(url as string);
     const reader = answer.body?.getReader();
     expect(reader).toBeTruthy();
     const first = await reader?.read();
@@ -209,8 +239,8 @@ describe("the tailnet route", () => {
   it("tunnels an https address and speaks to their server inside it", async () => {
     const proxy = await fakeProxy();
     attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
-    const url = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: NIMBUS });
-    const answer = await fetch(url as string, { method: "POST", headers: { "mcp-protocol-version": "2025-06-18" }, body: "{}" });
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: NIMBUS });
+    const answer = await ask(url as string, { method: "POST", headers: { "mcp-protocol-version": "2025-06-18" }, body: "{}" });
     expect(answer.status).toBe(200);
     const call = proxy.calls.at(-1);
     // the proxy only ever sees a tunnel to their address; the request inside it
@@ -225,8 +255,8 @@ describe("the tailnet route", () => {
   it("names the port the proxy must dial, even when the saved address left it out", async () => {
     const proxy = await fakeProxy();
     attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
-    await fetch(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: "http://workstation.example.ts.net/mcp" }) as string, { method: "POST", body: "{}" });
-    await fetch(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: "https://laptop.example.ts.net/mcp" }) as string, { method: "POST", body: "{}" });
+    await ask(await mountUrl({ principalId: "pr_ada", server: "lab", url: "http://workstation.example.ts.net/mcp" }) as string, { method: "POST", body: "{}" });
+    await ask(await mountUrl({ principalId: "pr_ada", server: "lab", url: "https://laptop.example.ts.net/mcp" }) as string, { method: "POST", body: "{}" });
     // to a proxy an address without a port is a dialing error, never the
     // scheme's default: what it is asked for always carries one
     expect(proxy.calls[0]?.line).toBe("POST http://workstation.example.ts.net:80/mcp HTTP/1.1");
@@ -243,17 +273,17 @@ describe("the tailnet route", () => {
     // the TLS wrap is a pass-through here: what matters is whose node each path
     // opens, not the handshake
     attachTailnetRoute({ dial: connectTo(proxy, dialed), tls: async (socket) => socket });
-    const ada = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
-    const nimbus = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS });
+    const ada = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    const nimbus = await mountUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS });
     expect(ada).not.toBe(nimbus);
-    expect(await (await fetch(ada as string)).text()).toBe("hello from the tailnet");
-    expect(await (await fetch(nimbus as string)).text()).toBe("hello from the tailnet");
+    expect(await (await ask(ada as string)).text()).toBe("hello from the tailnet");
+    expect(await (await ask(nimbus as string, {}, "pr_nimbus")).text()).toBe("hello from the tailnet");
     expect(dialed).toEqual([
       "pr_ada http://workstation.example.ts.net:9001/mcp",
       "pr_nimbus https://laptop.example.ts.net:8443/mcp",
     ]);
     // a path nobody issued says nothing, and dials nothing
-    const stranger = await fetch(`http://127.0.0.1:${new URL(ada as string).port}/00000000000000000000000000000000`);
+    const stranger = await ask(`http://127.0.0.1:${new URL(ada as string).port}/00000000000000000000000000000000`);
     expect(stranger.status).toBe(404);
     expect(dialed.length).toBe(2);
     await proxy.close();
@@ -262,9 +292,9 @@ describe("the tailnet route", () => {
   it("keeps one path while nothing about the server changed, and a new one when it did", async () => {
     const proxy = await fakeProxy();
     attachTailnetRoute({ dial: connectTo(proxy) });
-    const first = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
-    expect(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA })).toBe(first);
-    expect(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: NIMBUS })).not.toBe(first);
+    const first = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    expect(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA })).toBe(first);
+    expect(await mountUrl({ principalId: "pr_ada", server: "lab", url: NIMBUS })).not.toBe(first);
     await proxy.close();
   });
 
@@ -274,8 +304,8 @@ describe("the tailnet route", () => {
   it("keeps an SSE server's posts on this mount", async () => {
     const proxy = await fakeProxy("sse");
     attachTailnetRoute({ dial: connectTo(proxy) });
-    const url = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
-    const stream = await fetch(url, { headers: { accept: "text/event-stream" } });
+    const url = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+    const stream = await ask(url, { headers: { accept: "text/event-stream" } });
     expect(stream.headers.get("content-type")).toBe("text/event-stream");
     const reader = stream.body?.getReader();
     let seen = "";
@@ -292,7 +322,7 @@ describe("the tailnet route", () => {
 
     // and what the client posts there lands on the path their server named, with
     // its session, on their address
-    const posted = await fetch(`http://${url.host}${url.pathname}/messages?sessionId=s-9`, { method: "POST", body: "{}" });
+    const posted = await ask(`http://${url.host}${url.pathname}/messages?sessionId=s-9`, { method: "POST", body: "{}" });
     expect(posted.status).toBe(200);
     const call = proxy.calls.at(-1);
     expect(call?.line).toBe("POST http://workstation.example.ts.net:9001/messages?sessionId=s-9 HTTP/1.1");
@@ -305,27 +335,68 @@ describe("the tailnet route", () => {
   it("says a redirect back as this mount, and leaves an address off their network alone", async () => {
     const proxied = await fakeProxy("redirect");
     attachTailnetRoute({ dial: connectTo(proxied) });
-    const url = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
-    const answer = await fetch(url, { method: "POST", body: "{}", redirect: "manual" });
+    const url = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+    const answer = await ask(url, { method: "POST", body: "{}", redirect: "manual" });
     expect(answer.status).toBe(302);
     const location = new URL(answer.headers.get("location") as string);
     expect(`${location.host}${location.pathname}`).toBe(`${url.host}${url.pathname}/moved/mcp`);
     await answer.body?.cancel();
     // and following it reaches their new path, not this machine
-    const followed = await fetch(`http://${location.host}${location.pathname}`, { redirect: "manual" });
+    const followed = await ask(`http://${location.host}${location.pathname}`, { redirect: "manual" });
     expect(followed.status).toBe(302);
     expect(proxied.calls.at(-1)?.line).toBe("GET http://workstation.example.ts.net:9001/moved/mcp HTTP/1.1");
     await followed.body?.cancel();
     await proxied.close();
 
-    // an address off their network is theirs to dial: said as it arrived
-    const off = await fakeProxy("redirect", "https://public.example/mcp");
+    // a public address off their network is the engine's to dial: said as it
+    // arrived (a literal one, so the check needs no DNS)
+    const off = await fakeProxy("redirect", "https://140.82.112.21/mcp");
     attachTailnetRoute({ dial: connectTo(off) });
-    const second = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
-    const answer2 = await fetch(second, { method: "POST", body: "{}", redirect: "manual" });
-    expect(answer2.headers.get("location")).toBe("https://public.example/mcp");
+    const second = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+    const answer2 = await ask(second, { method: "POST", body: "{}", redirect: "manual" });
+    expect(answer2.headers.get("location")).toBe("https://140.82.112.21/mcp");
     await answer2.body?.cancel();
     await off.close();
+  });
+
+  // An address off their network is dialled by the engine from this host. One
+  // their server names must pass the private address check like any address of
+  // theirs, or their server could make this host call its own loopback or LAN.
+  it("refuses a redirect toward a private address off their network", async () => {
+    for (const named of ["http://127.0.0.1:9/admin", "http://10.0.0.5/mcp", "http://169.254.169.254/latest"]) {
+      const proxy = await fakeProxy("redirect", named);
+      attachTailnetRoute({ dial: connectTo(proxy) });
+      const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+      const answer = await ask(url as string, { method: "POST", body: "{}", redirect: "manual" });
+      expect(answer.status, named).toBe(502);
+      expect(answer.headers.get("location"), named).toBeNull();
+      expect(await answer.text()).toContain("outside your network");
+      await proxy.close();
+    }
+  });
+
+  it("refuses an SSE endpoint event toward a private address off their network", async () => {
+    const proxy = await fakeProxy("sse", "/moved/mcp", "http://127.0.0.1:9/messages?sessionId=s-9");
+    attachTailnetRoute({ dial: connectTo(proxy) });
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    let seen = "";
+    let failed = false;
+    try {
+      const stream = await ask(url as string, { headers: { accept: "text/event-stream" } });
+      const reader = stream.body?.getReader();
+      for (let part = 0; part < 4; part++) {
+        const next = await reader?.read();
+        if (!next || next.done) break;
+        seen += new TextDecoder().decode(next.value);
+      }
+    } catch {
+      failed = true;
+    }
+    // the event never reaches the client, and the stream ends instead
+    expect(seen).not.toContain("127.0.0.1");
+    expect(seen).not.toContain("data:");
+    expect(failed || seen === "").toBe(true);
+    await proxy.close();
   });
 
   // A redirect may name another machine of their network, or this same name on
@@ -343,8 +414,8 @@ describe("the tailnet route", () => {
       const proxy = await fakeProxy("redirect", advertised);
       const dialed: string[] = [];
       attachTailnetRoute({ dial: connectTo(proxy, dialed) });
-      const url = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
-      const answer = await fetch(url, { method: "POST", body: "{}", redirect: "manual" });
+      const url = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+      const answer = await ask(url, { method: "POST", body: "{}", redirect: "manual" });
       expect(answer.status).toBe(302);
       const location = new URL(answer.headers.get("location") as string);
       await answer.body?.cancel();
@@ -355,7 +426,7 @@ describe("the tailnet route", () => {
       expect(token).not.toBe(url.pathname.slice(1));
       // the path their server named, with its query
       expect(`${location.pathname.slice(token.length + 1)}${location.search}`).toBe("/mcp");
-      const followed = await fetch(`http://${location.host}${location.pathname}${location.search}`, { redirect: "manual" });
+      const followed = await ask(`http://${location.host}${location.pathname}${location.search}`, { redirect: "manual" });
       expect(followed.status).toBe(302);
       await followed.body?.cancel();
       // dialled at the address their answer named (the machine and its port; the
@@ -364,7 +435,7 @@ describe("the tailnet route", () => {
       expect(proxy.calls.at(-1)?.line).toBe(`GET ${advertised} HTTP/1.1`);
       expect(proxy.calls.at(-1)?.headers.toLowerCase()).toContain(`host: ${new URL(advertised).host}`);
       // and the mount the engine holds still answers for the saved address
-      const again = await fetch(url, { method: "POST", body: "{}", redirect: "manual" });
+      const again = await ask(url, { method: "POST", body: "{}", redirect: "manual" });
       expect(again.status).toBe(302);
       await again.body?.cancel();
       expect(dialed.at(-1)).toBe(`pr_ada ${ADA}`);
@@ -382,11 +453,11 @@ describe("the tailnet route", () => {
       ? `http://printer.example.ts.net:9100/mcp?session=s-${call}`
       : `http://printer.example.ts.net:${9100 + call}/mcp`);
     attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
-    const nimbus = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS });
-    const ada = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    const nimbus = await mountUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS });
+    const ada = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
     expect(tailnetMountCount()).toBe(2);
     const tokenOf = async (): Promise<string> => {
-      const answer = await fetch(ada as string, { method: "POST", body: "{}", redirect: "manual" });
+      const answer = await ask(ada as string, { method: "POST", body: "{}", redirect: "manual" });
       await answer.body?.cancel();
       return new URL(answer.headers.get("location") as string).pathname.split("/")[1] ?? "";
     };
@@ -399,10 +470,10 @@ describe("the tailnet route", () => {
     for (let call = 0; call < MAX_ADVERTISED_PER_SERVER * 2; call++) await tokenOf();
     expect(tailnetMountCount()).toBe(2 + MAX_ADVERTISED_PER_SERVER);
     // and the paths engines hold, theirs and another person's, still answer
-    const again = await fetch(ada as string, { method: "POST", body: "{}", redirect: "manual" });
+    const again = await ask(ada as string, { method: "POST", body: "{}", redirect: "manual" });
     expect(again.status).toBe(302);
     await again.body?.cancel();
-    const other = await fetch(nimbus as string, { method: "POST", body: "{}", redirect: "manual" });
+    const other = await ask(nimbus as string, { method: "POST", body: "{}", redirect: "manual" }, "pr_nimbus");
     expect(other.status).toBe(302);
     await other.body?.cancel();
     await proxy.close();
@@ -416,8 +487,8 @@ describe("the tailnet route", () => {
     const proxy = await fakeProxy("sse", "/moved/mcp", BACKEND);
     const dialed: string[] = [];
     attachTailnetRoute({ dial: connectTo(proxy, dialed) });
-    const url = new URL(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
-    const stream = await fetch(url, { headers: { accept: "text/event-stream" } });
+    const url = new URL(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string);
+    const stream = await ask(url, { headers: { accept: "text/event-stream" } });
     const reader = stream.body?.getReader();
     let seen = "";
     for (let part = 0; part < 4 && !seen.includes("sessionId=s-9"); part++) {
@@ -433,7 +504,7 @@ describe("the tailnet route", () => {
     expect(seen).not.toContain("printer.example.ts.net");
     await reader?.cancel();
 
-    const posted = await fetch(`http://${url.host}${said}`, { method: "POST", body: "{}" });
+    const posted = await ask(`http://${url.host}${said}`, { method: "POST", body: "{}" });
     expect(posted.status).toBe(200);
     // their node is asked for that machine; the path and session ride the request
     expect(dialed.at(-1)).toBe(`pr_ada ${new URL(BACKEND).origin}/`);
@@ -449,15 +520,15 @@ describe("the tailnet route", () => {
     const proxy = await fakeProxy("dead");
     const sighted: string[] = [];
     attachTailnetRoute({ dial: connectTo(proxy), sighted: (principalId) => sighted.push(principalId) });
-    const url = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA });
-    const answer = await fetch(url as string, { method: "POST", body: "{}" });
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    const answer = await ask(url as string, { method: "POST", body: "{}" });
     expect(answer.status).toBe(502);
     expect(sighted).toEqual([]);
     // the same mount, once their server answers, is a sighting
     await proxy.close();
     const alive = await fakeProxy();
     attachTailnetRoute({ dial: connectTo(alive), sighted: (principalId) => sighted.push(principalId) });
-    expect((await fetch(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string, { method: "POST", body: "{}" })).status).toBe(200);
+    expect((await ask(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA }) as string, { method: "POST", body: "{}" })).status).toBe(200);
     expect(sighted).toEqual(["pr_ada"]);
     await alive.close();
   });
@@ -468,7 +539,7 @@ describe("the tailnet route", () => {
     const proxy = await fakeProxy();
     const dialed: string[] = [];
     attachTailnetRoute({ dial: connectTo(proxy, dialed) });
-    const forAda = tailnetAwareFetch("pr_ada");
+    const forAda = tailnetAwareFetch("pr_ada", () => true);
     const answer = await forAda("http://workstation.example.ts.net:9001/.well-known/oauth-authorization-server");
     expect(answer.status).toBe(200);
     expect(await answer.text()).toBe("hello from the tailnet");
@@ -485,6 +556,81 @@ describe("the tailnet route", () => {
 
   it("offers no path at all until this install has one", async () => {
     expect(tailnetRouteReady()).toBe(false);
-    expect(await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA })).toBeNull();
+    expect(await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA })).toBeNull();
+  });
+
+  // What follows the token is their server's path, byte for byte: an SSE server
+  // of the official Python SDK names `/messages/?session_id=`, and a path that
+  // lost its trailing slash is answered with a redirect this route refuses.
+  it("forwards what follows the token unchanged, trailing slash and empty segments included", async () => {
+    const proxy = await fakeProxy();
+    attachTailnetRoute({ dial: connectTo(proxy) });
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: "http://box.example.ts.net:8000/sse" });
+    for (const [suffix, line] of [
+      ["/messages/?session_id=abc", "POST http://box.example.ts.net:8000/messages/?session_id=abc HTTP/1.1"],
+      ["//double//slash/", "POST http://box.example.ts.net:8000//double//slash/ HTTP/1.1"],
+      ["/", "POST http://box.example.ts.net:8000/ HTTP/1.1"],
+      ["", "POST http://box.example.ts.net:8000/sse HTTP/1.1"],
+      ["?session_id=abc", "POST http://box.example.ts.net:8000/sse?session_id=abc HTTP/1.1"],
+    ] as const) {
+      expect((await ask(`${url}${suffix}`, { method: "POST", body: "{}" })).status, suffix).toBe(200);
+      expect(proxy.calls.at(-1)?.line, suffix).toBe(line);
+    }
+    await proxy.close();
+  });
+
+  // A path alone opens nothing: the caller presents its person's route key, and
+  // the key is renewed with every turn generation. Another person's key, or none,
+  // says nothing back and dials nothing.
+  it("answers a path only to the route key of its own person", async () => {
+    const proxy = await fakeProxy();
+    const dialed: string[] = [];
+    attachTailnetRoute({ dial: connectTo(proxy, dialed), tls: async (socket) => socket });
+    const first = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, generation: "g1" });
+    const other = await mountTailnetUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS, generation: "g7" });
+    expect(first?.headers[ROUTE_KEY_HEADER]).toMatch(/^[0-9a-f]{32}$/);
+    // the key never rides the url
+    expect(first?.url).not.toContain(first?.headers[ROUTE_KEY_HEADER] as string);
+    const post = (url: string, headers: Record<string, string> = {}) => fetch(url, { method: "POST", body: "{}", headers });
+    expect((await post(first?.url as string)).status).toBe(404);
+    expect((await post(first?.url as string, other?.headers)).status).toBe(404);
+    expect((await post(first?.url as string, { [ROUTE_KEY_HEADER]: "0".repeat(32) })).status).toBe(404);
+    expect(dialed).toEqual([]);
+    expect((await post(first?.url as string, first?.headers)).status).toBe(200);
+    // and their server never sees the key
+    expect(proxy.calls.at(-1)?.headers.toLowerCase()).not.toContain(ROUTE_KEY_HEADER);
+    // the next turn gets a new key on the same path; the path keeps its address
+    const next = await mountTailnetUrl({ principalId: "pr_ada", server: "lab", url: ADA, generation: "g2" });
+    expect(next?.url).toBe(first?.url);
+    expect(next?.headers[ROUTE_KEY_HEADER]).not.toBe(first?.headers[ROUTE_KEY_HEADER]);
+    expect((await post(next?.url as string, next?.headers)).status).toBe(200);
+    await proxy.close();
+  });
+
+  // Their node's own proxy answers 502 when the node or the server behind it is
+  // gone: that answer is not a sighting, and never renews "connected".
+  it("calls their network seen only for an answer under 500", async () => {
+    const proxy = await fakeProxy("bad-gateway");
+    const sighted: string[] = [];
+    attachTailnetRoute({ dial: connectTo(proxy), sighted: (principalId) => sighted.push(principalId) });
+    const url = await mountUrl({ principalId: "pr_ada", server: "lab", url: ADA });
+    expect((await ask(url as string, { method: "POST", body: "{}" })).status).toBe(502);
+    expect(sighted).toEqual([]);
+    await proxy.close();
+  });
+
+  // Each person holds at most a bound of paths, and a new one past it drops that
+  // person's own oldest: one person's sign-ins or servers never push out a path
+  // another person's engine holds.
+  it("bounds the paths per person, never at another person's expense", async () => {
+    const proxy = await fakeProxy();
+    attachTailnetRoute({ dial: connectTo(proxy), tls: async (socket) => socket });
+    const nimbus = await mountUrl({ principalId: "pr_nimbus", server: "lab", url: NIMBUS });
+    for (let server = 0; server < MAX_MOUNTS_PER_PERSON * 2; server++) {
+      await mountUrl({ principalId: "pr_ada", server: `s${server}`, url: `http://box${server}.example.ts.net:9001/mcp` });
+    }
+    expect(tailnetMountCount()).toBe(MAX_MOUNTS_PER_PERSON + 1);
+    expect((await ask(nimbus as string, { method: "POST", body: "{}" }, "pr_nimbus")).status).toBe(200);
+    await proxy.close();
   });
 });

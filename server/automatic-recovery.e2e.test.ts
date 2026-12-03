@@ -8,6 +8,7 @@ import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { mintInternalCapability } from "./testing/internal-capability.ts";
 
 const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
@@ -71,18 +72,14 @@ async function withRecoveryFixture(
     evidence.push({ command: args, result });
     return result;
   };
-  const agentClient = async (botId: string, threadId: string) => {
-    const minted = await fetch(url + "/api/testing/internal-capability", {
-      method: "POST", headers: { "content-type": "application/json", "x-sagax-test-capability": fixtureCapabilityKey },
-      body: JSON.stringify({ botId, threadId, kind: "agents", depth: 0 }),
-    });
-    expect(minted.status).toBe(201);
-    const { token } = await minted.json();
-    return async (path: string, body: unknown) => {
+  // A bot's turn calling the internal API (agent-api/await_turn, threads).
+  const agentClient = async (botId: string, threadId: string): Promise<(path: string, body: unknown) => Promise<any>> => {
+    const token = await mintInternalCapability(url, fixtureCapabilityKey, { botId, threadId, kind: "agents", depth: 0 });
+    return async (path, body) => {
       const response = await fetch(url + "/api/internal/" + path, {
         method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
       });
-      const result = await response.json();
+      const result: any = await response.json();
       expect(response.ok, JSON.stringify(result)).toBe(true);
       return result;
     };

@@ -232,7 +232,7 @@ export function parseRecordsMeta(result: unknown): RecordsMetaGroup[] {
 
 /** The link draws in the app's chat only: never in a text, a mail or a
  * message a bot sends (those carry the label alone). */
-const CHAT_ONLY = "In your chat reply only (never in a text, mail or message you send), ";
+const CHAT_ONLY = "In your chat reply only (never in a text, mail or message you send), use one link for each record you name. ";
 
 /** The longest line the relay appends to a tool result. */
 export const RECORDS_NOTE_MAX_BYTES = 600;
@@ -256,18 +256,18 @@ export function recordsNote(
   };
   let bytes = 0;
   for (const group of groups) {
-    let part: string | null = null;
+    let link: string;
     if (group.records.length === 1 && group.more === 0) {
       const only = group.records[0]!;
-      const link = recordMarkdown(only.label, { product: group.product, kind: group.kind, id: only.id });
-      part = sentence() ? `${CHAT_ONLY}mention it as ${link}.` : `Link: ${link}`;
+      link = recordMarkdown(only.label, { product: group.product, kind: group.kind, id: only.id });
     } else if (severalFirst(group)) {
       const numbered = group.records.every((item) => item.label === `#${item.id}`);
       const href = `${RECORD_LINK_PREFIX}${group.product}/${group.kind}/<id>`;
-      const link = `[${numbered ? "#<id>" : "<label>"}](${href})`;
-      part = sentence() ? `${CHAT_ONLY}mention each of these you name as ${link}.` : `Link: ${link}`;
+      link = `[${numbered ? "#<id>" : "<label>"}](${href})`;
+    } else {
+      continue;
     }
-    if (!part) continue;
+    const part = `${sentence() ? CHAT_ONLY : ""}Link: ${link}`;
     const size = new TextEncoder().encode(part).length + (parts.length ? 1 : 0);
     if (bytes + size > RECORDS_NOTE_MAX_BYTES) break;
     parts.push(part);
@@ -489,11 +489,14 @@ function escapeRegExp(value: string): string {
  * (`kindNames`, either language); the link text keeps what the bot wrote.
  * A record's name (a board, a company, a contact) is linked as well when a
  * tool result of this same reply named it (`current`) and no other record
- * of the reply has that name. A second pass changes nothing.
+ * of the reply has that name. Add at most one link for that record,
+ * keeping any link the bot already wrote. A second pass changes nothing.
  */
 export function linkSeenRecords(text: string, seen: readonly SeenRecord[], kindNames: (product: string, kind: string) => readonly string[] = () => []): string {
   if (!seen.length) return text;
-  return linkSeenIds(linkSeenLabels(text, seen), seen, kindNames);
+  const linkedNames = new Set<string>();
+  const labelled = linkSeenLabels(text, seen, linkedNames);
+  return linkSeenIds(labelled, seen, kindNames, linkedNames);
 }
 
 /** A label is number-like when it has a digit, no space and four characters at least. */
@@ -518,7 +521,7 @@ const LABEL_TAIL = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}]|[.,:]\d)`;
  * never linked, nor one that is also the id of another record (the id pass
  * owns it). Never inside code, a link or an address.
  */
-function linkSeenLabels(text: string, seen: readonly SeenRecord[]): string {
+function linkSeenLabels(text: string, seen: readonly SeenRecord[], linkedNames: Set<string>): string {
   const ids = new Set(seen.map((item) => item.id));
   const byLabel = new Map<string, Map<string, RecordRef>>();
   for (const item of seen) {
@@ -535,13 +538,38 @@ function linkSeenLabels(text: string, seen: readonly SeenRecord[]): string {
   if (!byLabel.size) return text;
   const names = [...byLabel.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp);
   const pattern = new RegExp(`${LABEL_LEAD}(?:${names.join("|")})${LABEL_TAIL}`, "gu");
-  return segments(text).map((segment) => {
+  const namedKeys = new Set<string>();
+  for (const [label, refs] of byLabel) {
+    if (!numberLikeLabel(label)) for (const key of refs.keys()) namedKeys.add(key);
+  }
+  const parts = segments(text);
+  // A link already in the reply takes precedence, even after an earlier plain mention.
+  if (namedKeys.size) {
+    for (const part of parts) {
+      if (part.kind !== "link") continue;
+      const ref = parseRecordLink(LINK_PARTS.exec(part.text)?.[2]);
+      if (ref && namedKeys.has(recordKey(ref))) linkedNames.add(recordKey(ref));
+    }
+  }
+  return parts.map((segment) => {
     if (segment.kind !== "plain") return segment.text;
-    return segment.text.replace(pattern, (whole) => recordMarkdown(whole, [...byLabel.get(whole)!.values()][0]!));
+    return segment.text.replace(pattern, (whole) => {
+      const [key, ref] = byLabel.get(whole)!.entries().next().value!;
+      if (namedKeys.has(key)) {
+        if (linkedNames.has(key)) return whole;
+        linkedNames.add(key);
+      }
+      return recordMarkdown(whole, ref);
+    });
   }).join("");
 }
 
-function linkSeenIds(text: string, seen: readonly SeenRecord[], kindNames: (product: string, kind: string) => readonly string[]): string {
+function linkSeenIds(
+  text: string,
+  seen: readonly SeenRecord[],
+  kindNames: (product: string, kind: string) => readonly string[],
+  linkedNames: ReadonlySet<string>,
+): string {
   if (!/\d/.test(text)) return text;
   const byId = new Map<string, Map<string, RecordRef>>();
   for (const item of seen) {
@@ -566,6 +594,7 @@ function linkSeenIds(text: string, seen: readonly SeenRecord[], kindNames: (prod
       const kinds = byId.get(digits);
       if (!kinds || kinds.size !== 1) return whole;
       const ref = [...kinds.values()][0]!;
+      if (linkedNames.has(recordKey(ref))) return whole;
       if (digits.length < SHORT_ID && !hash && !namedBefore(ref, segment.text.slice(0, offset + lead.length))) return whole;
       return `${lead}[${hash}${digits}](${recordLink(ref)})`;
     });

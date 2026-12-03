@@ -29,14 +29,14 @@ function harness(list: typeof products | null = products) {
 describe("records in a tool result", () => {
   it("gives the bot one line with the ready-made link, read with the person's own list", async () => {
     const h = harness();
-    expect(await h.links.onRecords(turn(), [ticket("481516")])).toBe("In your chat reply only (never in a text, mail or message you send), mention it as [#481516](sagax://record/nimbus_desk/ticket/481516).");
+    expect(await h.links.onRecords(turn(), [ticket("481516")])).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
     expect(h.reads).toEqual(["p-ada"]);
     expect(h.seen.of("p-ada", "t1")).toEqual([{ product: "nimbus_desk", kind: "ticket", id: "481516", label: "#481516" }]);
   });
 
   it("gives the several-records line once per kind and turn", async () => {
     const h = harness();
-    expect(await h.links.onRecords(turn("g1"), [ticket("1", "2")])).toBe("In your chat reply only (never in a text, mail or message you send), mention each of these you name as [#<id>](sagax://record/nimbus_desk/ticket/<id>).");
+    expect(await h.links.onRecords(turn("g1"), [ticket("1", "2")])).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>)");
     expect(await h.links.onRecords(turn("g1"), [ticket("3", "4")])).toBeNull();
     expect(await h.links.onRecords(turn("g2"), [ticket("5", "6")])).not.toBeNull();
     expect(h.seen.of("p-ada", "t1").map((item) => item.id)).toEqual(["1", "2", "3", "4", "5", "6"]);
@@ -105,11 +105,12 @@ describe("the end of a bot's turn", () => {
     const listed = (kind: string, ...records: Array<[string, string]>): RecordsMetaGroup => ({ product: "nimbus_desk", kind, records: records.map(([id, label]) => ({ id, label })), more: 0 });
     await h.links.onRecords(turn("g1"), [listed("board", ["1", "Help Desk"], ["20", "Projects"])]);
     await h.links.onRecords(turn("g1"), [listed("company", ["250", "Acme Tools"]), listed("contact", ["77", "Ada Vale"])]);
-    const text = "1: Help Desk (3 open)\n20: Projects\nAcme Tools: Ada Vale, 2 sites, 250 seats";
+    const text = "1: Help Desk (3 open)\n20: Projects\nAcme Tools: Ada Vale, 2 sites, 250 seats\nHelp Desk, Acme Tools and Ada Vale";
     expect(h.links.finishReply(text, "p-ada", "t1", "g1")).toBe([
       "1: [Help Desk](sagax://record/nimbus_desk/board/1) (3 open)",
       "20: [Projects](sagax://record/nimbus_desk/board/20)",
       "[Acme Tools](sagax://record/nimbus_desk/company/250): [Ada Vale](sagax://record/nimbus_desk/contact/77), 2 sites, 250 seats",
+      "Help Desk, Acme Tools and Ada Vale",
     ].join("\n"));
     // a later turn that read nothing, another person, or no turn: a name stays text
     expect(h.links.finishReply(text, "p-ada", "t1", "g2")).toBe(text);

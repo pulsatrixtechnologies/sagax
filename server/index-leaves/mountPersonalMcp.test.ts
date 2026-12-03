@@ -19,7 +19,7 @@ const remote = (url: string, extra: Partial<PersonalMcpServer> = {}): PersonalMc
 /** The address check's answer for one person and address: the route the mount
  * takes and the refusal with its reason. A bare boolean is a refusal (or not) of
  * an address the host dials. */
-type Answer = { route: "tailnet" | "host"; refused: boolean; reason: string | null };
+type Answer = { route: "tailnet" | "computer" | "host"; refused: boolean; reason: string | null };
 type Check = (url: string, principal?: string) => Promise<boolean | Answer>;
 const asAnswer = (value: boolean | Answer): Answer => typeof value === "boolean" ? { route: "host", refused: value, reason: value ? "private_address" : null } : value;
 

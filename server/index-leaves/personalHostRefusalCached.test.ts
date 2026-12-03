@@ -246,7 +246,9 @@ describe("personalHostRefusalCached", () => {
     // no node of theirs: the host would dial it, and http never goes in the clear
     expect(await answer(TAILNET_URL, "pr_nimbus")).toEqual({ route: "host", refused: true, reason: "tailnet_off" });
     expect(await answer("https://140.82.112.21/mcp", "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
-    expect(await answer("https://127.0.0.1:9001/mcp", "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
+    // loopback written as such is their computer, which is not connected here
+    expect(await answer("http://127.0.0.1:9001/mcp", "pr_ada")).toEqual({ route: "computer", refused: true, reason: "computer_off" });
+    expect(await answer("https://10.0.0.5:9001/mcp", "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
   });
 });
 

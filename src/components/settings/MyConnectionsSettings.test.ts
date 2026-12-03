@@ -181,13 +181,19 @@ describe("Mes connexions", () => {
   it("words an address refusal of the add form from its code, in English and in French", () => {
     const refusal = (code: string, error = "server words") => Object.assign(new Error(error), { status: 400, body: { error, code } });
     expect(personalServerError(refusal("tailnet_off"))).toContain("Tailscale network, which is not connected");
-    expect(personalServerError(refusal("https_required"))).toContain("http:// on your own Tailscale network");
+    expect(personalServerError(refusal("https_required"))).toContain("http:// on your own computer or your own Tailscale network");
+    expect(personalServerError(refusal("https_on_computer"))).toContain("https:// cannot work there");
+    expect(personalServerError(refusal("oauth_on_computer"))).toContain("with a token or not at all");
+    expect(personalServerError(refusal("computer_off"))).toContain("not connected to this server");
     setLocale("fr");
     expect(personalServerError(refusal("tailnet_off"))).toContain("pas connecté");
     expect(personalServerError(refusal("private_address"))).toContain("Son adresse est privée");
-    expect(personalServerError(refusal("https_required"))).toContain("ton propre réseau Tailscale");
+    expect(personalServerError(refusal("https_required"))).toContain("ton propre ordinateur ou ton propre réseau Tailscale");
     expect(personalServerError(refusal("no_environment"))).toContain("environnement");
     expect(personalServerError(refusal("unresolved"))).toContain("ne trouve pas cette adresse");
+    expect(personalServerError(refusal("computer_off"))).toContain("ton propre ordinateur");
+    expect(personalServerError(refusal("https_on_computer"))).toContain("se joint en http://");
+    expect(personalServerError(refusal("oauth_on_computer"))).toContain("avec un jeton");
     // a code this build does not know keeps the server's own sentence
     expect(personalServerError(refusal("name_taken", "That name is taken."))).toBe("That name is taken.");
   });

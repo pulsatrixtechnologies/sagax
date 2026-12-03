@@ -190,21 +190,21 @@ describe("the egress proxy", () => {
   it("opens a personal MCP port on their own computer, network option off included", async () => {
     network = "off";
     const before = opened.length;
-    const answer = await viaProxy(adaProxy, `http://person-local.sagax:${upstreamPort}/mcp`);
+    const answer = await viaProxy(adaProxy, `http://person-local.sagax.invalid.:${upstreamPort}/mcp`);
     expect(answer).toEqual({ status: 200, body: "intranet says hi to /mcp" });
     // the tunnel was asked for their loopback, not for a name it cannot know
     expect(opened.slice(before)).toContain(`127.0.0.1:${upstreamPort}`);
-    expect(audit.at(-1)).toMatchObject({ person: ADA, host: "person-local.sagax", port: upstreamPort, via: "desktop", ok: true });
+    expect(audit.at(-1)).toMatchObject({ person: ADA, host: "person-local.sagax.invalid.", port: upstreamPort, via: "desktop", ok: true });
     // and only that person's own computer is ever asked
     const bobProxy = proxy.urlFor({ person: BOB, botId: "bot1", threadId: "t4", active: () => true, network: () => "off" });
-    expect((await viaProxy(bobProxy, `http://person-local.sagax:${upstreamPort}/mcp`)).status).toBe(502);
+    expect((await viaProxy(bobProxy, `http://person-local.sagax.invalid.:${upstreamPort}/mcp`)).status).toBe(502);
     network = "all";
   });
 
   // Their server is asked under the loopback address it listens on: a local MCP
   // server that checks its Host against DNS rebinding refuses any other name.
   it("asks their own server under its loopback address, never the tunnel's name", async () => {
-    const answer = await viaProxy(adaProxy, `http://person-local.sagax:${upstreamPort}/whoami`);
+    const answer = await viaProxy(adaProxy, `http://person-local.sagax.invalid.:${upstreamPort}/whoami`);
     expect(answer).toEqual({ status: 200, body: `asked as 127.0.0.1:${upstreamPort}` });
     // any other destination keeps the Host it was asked under
     expect((await viaProxy(adaProxy, "http://intranet.test/whoami")).body).toBe("asked as intranet.test");

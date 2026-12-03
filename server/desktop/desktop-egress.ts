@@ -409,7 +409,7 @@ export async function startEgressProxy(deps: {
 
   const route = async (grant: EgressGrant, host: string, port: number): Promise<{ stream: Duplex; via: "desktop" | "direct" }> => {
     // A personal MCP server on the person's own computer arrives here as
-    // `person-local.sagax` (server/people/personal-mcp-path.ts), because an
+    // `person-local.sagax.invalid.` (server/people/personal-mcp-path.ts), because an
     // engine dialling `127.0.0.1` would dial its own machine. Their computer
     // opens that port. This is their machine and not their network, so it goes
     // through whatever their network option says; the tunnel is theirs, so no

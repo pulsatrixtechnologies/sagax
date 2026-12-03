@@ -53,7 +53,7 @@ test("a per-endpoint key is stored and retrieved desktop-side, keyed by the norm
   assert.ok(onDisk.startsWith("enc:"));
 
   // A non-loopback base, or an invalid key, is refused.
-  assert.equal(await store.set("http://10.0.0.8:4101/v1", "sk-x"), false);
+  assert.equal(await store.set("http://192.0.2.8:4101/v1", "sk-x"), false);
   assert.equal(await store.set("http://127.0.0.1:4101/v1", "bad\nkey"), false);
 
   await store.clear("http://127.0.0.1:4101/v1");

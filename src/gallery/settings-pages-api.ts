@@ -51,7 +51,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         openaiCompatServers: [
           { instanceId: "compat-azure", name: "Azure Foundry", url: "https://example-resource.openai.azure.com/openai/v1", configured: true },
           { instanceId: "personal-lab", name: "Home lab", url: "http://127.0.0.1:4100/v1", configured: true },
-          ...(params.get("many") ? [{ instanceId: "compat-research", name: "Research cluster in the basement rack, second floor", url: "http://10.0.0.20:8080/v1", configured: true }] : []),
+          ...(params.get("many") ? [{ instanceId: "compat-research", name: "Demo research gateway for long-context model testing", url: "https://research.example.test/v1", configured: true }] : []),
         ],
         // Server default recovery so Models shows a real Backup column (#2080).
         automaticRecovery: { enabled: true, backup: { instanceId: "grok", model: "grok-4" } },
@@ -82,7 +82,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         { instanceId: "claude-research", displayName: "Claude research", driverKind: "claudeAgent", cliDefault: "claude", access: "subscription", snapshot: { state: "available", authenticated: true, account: { email: "research.team.shared.account@example.com" } }, models: { default: "sonnet", options: [{ id: "sonnet", label: "Claude Sonnet 4.5" }] } },
         { instanceId: "deepseek", displayName: "DeepSeek", driverKind: "deepseekAgent", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "deepseek-chat", options: [{ id: "deepseek-chat", label: "DeepSeek Chat" }] } },
         { instanceId: "openrouter", displayName: "OpenRouter", driverKind: "openai-compat", access: "api", snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] } },
-        { instanceId: "compat-research", displayName: "Research cluster in the basement rack, second floor", driverKind: "openai-compat", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "llama-4-70b", options: [{ id: "llama-4-70b", label: "Llama 4 70B", custom: true }, { id: "llama-4-8b", label: "Llama 4 8B", custom: true }] } },
+        { instanceId: "compat-research", displayName: "Demo research gateway for long-context model testing", driverKind: "openai-compat", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "llama-4-70b", options: [{ id: "llama-4-70b", label: "Llama 4 70B", custom: true }, { id: "llama-4-8b", label: "Llama 4 8B", custom: true }] } },
       ] : []),
       // &bots=11 (#4384 review): OpenCode too, so a bot has three engines to pick from
       ...(params.get("providers") && params.get("bots") === "11" ? [

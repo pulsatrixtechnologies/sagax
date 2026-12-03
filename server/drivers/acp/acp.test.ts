@@ -259,7 +259,7 @@ describe("ACP turns (fake CLI)", () => {
     delete process.env.GROK_AGENT;
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "omb-acp-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "demo-acp-test-"));
   });
 
   afterEach(async () => {
@@ -4429,7 +4429,7 @@ describe("ACP snapshot", () => {
   });
 
   it("kimi checks KIMI_CODE_HOME before the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-kimi-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-kimi-auth-"));
     const kimiHome = join(scratch, "custom-kimi-home");
     const childHome = join(scratch, "child-home");
     mkdirSync(join(childHome, ".kimi-code", "credentials"), { recursive: true });
@@ -4454,7 +4454,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid resolves the signed-in CLI before falling back to FACTORY_API_KEY", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-droid-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-droid-auth-"));
     // FACTORY_HOME_OVERRIDE replaces the CLI's HOME, not its data root: droid
     // writes <home>/.factory/auth.v2.file either way (verified against 0.196.0).
     const overrideHome = join(scratch, "custom-home");
@@ -4519,17 +4519,17 @@ describe("ACP snapshot", () => {
   });
 
   it("droid reads custom models, favourites order, and the configured default", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-droid-models-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-droid-models-"));
     mkdirSync(join(scratch, ".factory"), { recursive: true });
     writeFileSync(
       join(scratch, ".factory", "settings.json"),
       JSON.stringify({
         customModels: [
-          { id: "custom:LMStudio-Qwen-0", displayName: "Qwen (local)" },
+          { id: "custom:LMStudio-Demo-Chat-0", displayName: "Demo Chat (local)" },
           { id: "custom:Azure-Opus-0", displayName: "Azure Opus" },
         ],
-        modelFavorites: ["custom:Azure-Opus-0", "custom:LMStudio-Qwen-0"],
-        sessionDefaultSettings: { model: "custom:LMStudio-Qwen-0" },
+        modelFavorites: ["custom:Azure-Opus-0", "custom:LMStudio-Demo-Chat-0"],
+        sessionDefaultSettings: { model: "custom:LMStudio-Demo-Chat-0" },
       }),
     );
 
@@ -4544,10 +4544,10 @@ describe("ACP snapshot", () => {
       // favourites first in the user's own order, then the built-in slice
       expect(instance.models.options.slice(0, 2)).toEqual([
         { id: "custom:Azure-Opus-0", label: "Azure Opus", custom: true },
-        { id: "custom:LMStudio-Qwen-0", label: "Qwen (local)", custom: true },
+        { id: "custom:LMStudio-Demo-Chat-0", label: "Demo Chat (local)", custom: true },
       ]);
       expect(instance.models.options.some((o) => o.id === "claude-opus-5")).toBe(true);
-      expect(instance.models.default).toBe("custom:LMStudio-Qwen-0");
+      expect(instance.models.default).toBe("custom:LMStudio-Demo-Chat-0");
     } finally {
       await instance.dispose();
       await removeTempDir(scratch);
@@ -4555,7 +4555,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid falls back to the built-in catalog when settings.json is unreadable", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-droid-nosettings-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-droid-nosettings-"));
     mkdirSync(join(scratch, ".factory"), { recursive: true });
     writeFileSync(join(scratch, ".factory", "settings.json"), "{ not json");
 
@@ -4576,7 +4576,7 @@ describe("ACP snapshot", () => {
   });
 
   it("kimi resolves default credentials from the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "omb-kimi-home-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-kimi-home-"));
     const credentialDir = join(scratch, ".kimi-code", "credentials");
     mkdirSync(credentialDir, { recursive: true });
     writeFileSync(join(credentialDir, "kimi-code.json"), "{}");

@@ -89,7 +89,7 @@ describe("model picker in Simple mode", () => {
     expect(markup).not.toContain("data-model-step");
     // the custom ollama model sits under This computer, one segment away
     expect(markup).toContain('data-model-provider="computer"');
-    expect(markup).not.toContain(">qwen<");
+    expect(markup).not.toContain(">demo-chat<");
     // six models: no search field yet
     expect(markup).not.toContain('placeholder="Search models"');
   });

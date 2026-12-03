@@ -13,10 +13,10 @@ const pi = (authenticated: boolean): InstanceInfo => ({
   cliDefault: "pi",
   snapshot: { state: "available", authenticated },
   models: {
-    default: "px-org-lab/qwen-35b",
+    default: "px-org-lab/demo-wide-chat",
     options: [
-      { id: "px-org-lab/qwen-35b", label: "Qwen 35B", custom: true, provider: "px-org-lab", server: "Lab GPU" },
-      { id: "px-own-demo/demo-long-chat", label: "Demo Long Chat", custom: true, provider: "px-own-demo", server: "Demo studio" },
+      { id: "px-org-lab/demo-wide-chat", label: "Demo Wide Chat", custom: true, provider: "px-org-lab", server: "Demo workshop" },
+      { id: "px-own-demo/demo-long-chat", label: "Demo Wide Chat", custom: true, provider: "px-own-demo", server: "Demo studio" },
       { id: "typed-here", label: "Typed here", custom: true },
     ],
   },
@@ -54,7 +54,7 @@ describe("pi model servers in the picker (#2963)", () => {
     const servers = menuSections.filter((candidate) => candidate.key.startsWith("server:"));
     expect(servers.map((section) => [section.key, section.label, section.rows.map((row) => row.modelId)])).toEqual([
       ["server:px-own-demo", "Demo studio", ["px-own-demo/demo-long-chat"]],
-      ["server:px-org-lab", "Lab GPU", ["px-org-lab/qwen-35b"]],
+      ["server:px-org-lab", "Demo workshop", ["px-org-lab/demo-wide-chat"]],
     ]);
     expect(JSON.stringify(menuSections)).not.toContain('"label":"px-org-lab');
   });
@@ -68,7 +68,7 @@ describe("pi model servers in the picker (#2963)", () => {
 
   it("counts them usable, a typed custom model still not on an organization server", () => {
     const health = { orgMode: true, myEngines: null };
-    expect(modelUsable(pi(true), "px-org-lab/qwen-35b", health)).toBe(true);
+    expect(modelUsable(pi(true), "px-org-lab/demo-wide-chat", health)).toBe(true);
     expect(modelUsable(pi(true), "typed-here", health)).toBe(false);
   });
 });

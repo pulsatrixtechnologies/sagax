@@ -12,7 +12,7 @@ import { executeLocalModel, modelDetailsFromPayload, modelIdsFromPayload, normal
 import { LOCAL_MEDIA_PATHS, LOCAL_MODEL_PATHS } from "./local-models.mjs";
 
 test("a non-allowlisted path and a non-loopback base are refused before any fetch", async () => {
-  assert.equal(normalizeLoopbackBase("http://10.0.0.8:4100/v1"), null);
+  assert.equal(normalizeLoopbackBase("http://192.0.2.8:4100/v1"), null);
   assert.equal(normalizeLoopbackBase("https://127.0.0.1:4100/v1"), null);
   assert.equal(normalizeLoopbackBase("http://[::1]:4100/v1"), null);
   assert.equal(normalizeLoopbackBase("http://127.0.0.1:4100/v1/models"), null);
@@ -26,12 +26,12 @@ test("a non-allowlisted path and a non-loopback base are refused before any fetc
   const messages = { ...chat, http_path: "/messages" };
   await assert.rejects(() => executeLocalModel(messages, () => "http://127.0.0.1:4100/v1", fetchImpl));
   await assert.rejects(() => executeLocalModel(messages, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => false));
-  await assert.rejects(() => executeLocalModel(messages, () => "http://10.0.0.8:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel(messages, () => "http://192.0.2.8:4100/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel({ ...messages, http_method: "GET" }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel({ ...messages, endpoint: "not-a-desk" }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel({ ...messages, json: "x".repeat(1_000_001) }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel(chat, () => "http://10.0.0.8:4100/v1", fetchImpl));
-  await assert.rejects(() => executeLocalModel({ ...chat, url: "http://10.0.0.8/v1" }, () => "http://127.0.0.1:4100/v1", fetchImpl));
+  await assert.rejects(() => executeLocalModel(chat, () => "http://192.0.2.8:4100/v1", fetchImpl));
+  await assert.rejects(() => executeLocalModel({ ...chat, url: "http://192.0.2.8/v1" }, () => "http://127.0.0.1:4100/v1", fetchImpl));
   await assert.rejects(() => executeLocalModel({ ...chat, http_method: "GET", http_path: "/models" }, () => null, fetchImpl));
   assert.equal(fetched, false);
 
@@ -98,7 +98,7 @@ test("the demo /v1/models payload yields ids, names and context windows", async 
   assert.equal(probed.status, "answered");
   // An invalid loopback base is the only null: a reachable base always carries
   // a status for the Settings panel.
-  assert.equal(await probeLoopbackCatalog("http://10.0.0.8:4100/v1", fetchImpl), null);
+  assert.equal(await probeLoopbackCatalog("http://192.0.2.8:4100/v1", fetchImpl), null);
   assert.equal((await probeLoopbackCatalog("http://127.0.0.1:4100/v1", async () => new Response("down", { status: 503 }))).status, "offline");
   assert.equal((await probeLoopbackCatalog("http://127.0.0.1:4100/v1", async () => { throw new Error("ECONNREFUSED"); })).status, "offline");
   // A server that is up but wants an API key reads as "needs_key", not dropped as "offline".
@@ -149,7 +149,7 @@ test("the bridge publishes names, falls back for an older server, and probes aga
   const origin = `http://127.0.0.1:${org.address().port}`;
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
-    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "omb-bridge-models"), activityFile: path.join(os.tmpdir(), `omb-bridge-models-${process.pid}.jsonl`),
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "demo-bridge-models"), activityFile: path.join(os.tmpdir(), `demo-bridge-models-${process.pid}.jsonl`),
     WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
   });
   try {
@@ -208,7 +208,7 @@ test("the bridge probes its endpoints at once, so a slow one never holds back th
   const started = Date.now();
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
-    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "omb-bridge-models-par"), activityFile: path.join(os.tmpdir(), `omb-bridge-models-par-${process.pid}.jsonl`),
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "demo-bridge-models-par"), activityFile: path.join(os.tmpdir(), `demo-bridge-models-par-${process.pid}.jsonl`),
     WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
   });
   try {
@@ -243,7 +243,7 @@ test("the bridge forwards /v1/messages to an allowed loopback base and nothing e
   // localhost is loopback too; another host or a base outside /v1 is not.
   await executeLocalModel(operation, () => "http://localhost:11434/v1", fetchImpl, undefined, () => true);
   assert.equal(seen[1].url, "http://localhost:11434/v1/messages");
-  await assert.rejects(() => executeLocalModel(operation, () => "http://192.168.1.5:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel(operation, () => "http://198.51.100.5:4100/v1", fetchImpl, undefined, () => true));
   await assert.rejects(() => executeLocalModel(operation, () => "http://127.0.0.1:4100/other", fetchImpl, undefined, () => true));
   assert.equal(seen.length, 2);
 });
@@ -274,10 +274,10 @@ test("each media path goes only to a published loopback base, with its one metho
   for (const op of ops) {
     // Not published, not loopback, not under /v1: refused before any fetch.
     await assert.rejects(() => executeLocalModel(op, () => null, fetchImpl), /refused/);
-    await assert.rejects(() => executeLocalModel(op, () => "http://10.0.0.8:4100/v1", fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel(op, () => "http://192.0.2.8:4100/v1", fetchImpl), /refused/);
     await assert.rejects(() => executeLocalModel(op, () => "http://127.0.0.1:4100/other", fetchImpl), /refused/);
     await assert.rejects(() => executeLocalModel({ ...op, endpoint: "not-a-desk" }, loopback, fetchImpl), /refused/);
-    await assert.rejects(() => executeLocalModel({ ...op, url: "http://10.0.0.8/v1" }, loopback, fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel({ ...op, url: "http://192.0.2.8/v1" }, loopback, fetchImpl), /refused/);
     // The other method is refused: /voices is a GET, the others are POSTs.
     await assert.rejects(() => executeLocalModel({ ...op, http_method: op.http_method === "GET" ? "POST" : "GET" }, loopback, fetchImpl), /refused/);
   }
@@ -431,7 +431,7 @@ test("the Anthropic probe posts an empty object, a yes cached for 10 minutes, a 
   // Not a loopback base: no request at all.
   resetAnthropicProbeCache();
   const before = calls.length;
-  assert.equal(await probeAnthropicMessages("http://10.0.0.8:4100/v1", answer(200), now), false);
+  assert.equal(await probeAnthropicMessages("http://192.0.2.8:4100/v1", answer(200), now), false);
   assert.equal(calls.length, before);
 });
 
@@ -606,7 +606,7 @@ test("the bridge authenticates a key-required server with the desktop key, and n
   resetAnthropicProbeCache();
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
-    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "omb-bridge-key"), activityFile: path.join(os.tmpdir(), `omb-bridge-key-${process.pid}.jsonl`),
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "demo-bridge-key"), activityFile: path.join(os.tmpdir(), `demo-bridge-key-${process.pid}.jsonl`),
     WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
     localModelKeyFor: (candidate) => (candidate === base ? KEY : null),
   });

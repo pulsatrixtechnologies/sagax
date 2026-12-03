@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { createServer } from "vite";
 import type { InstanceInfo } from "../../../src/state/store.tsx";
-import { launchVerificationServer } from "../../control-omb.ts";
+import { launchVerificationServer } from "../../verification-server.ts";
 import { GROK_EFFORT_LEVELS, grokModelsFromInitialize, readGrokModelCatalog } from "../../../server/drivers/acp/grok.ts";
 import { STATIC_CLAUDE_MODELS } from "../../../server/drivers/claude.ts";
 import { LOCAL_HOSTS, probeLocalInjects } from "../../../server/drivers/local-inject.ts";
@@ -76,12 +76,13 @@ process.once("SIGTERM", cancel);
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
 let ui: Awaited<ReturnType<typeof createServer>> | undefined;
 const httpServer = createHttpServer();
+const previewCache = mkdtempSync(join(tmpdir(), "demo-model-picker-vite-"));
 try {
   fixture = await launchVerificationServer(process.env, controller.signal);
   controller.signal.throwIfAborted();
   ui = await createServer({
     root: fileURLToPath(new URL("../../..", import.meta.url)),
-    cacheDir: fileURLToPath(new URL("../../../.omb-scratch/model-picker-preview-vite", import.meta.url)),
+    cacheDir: previewCache,
     server: { middlewareMode: { server: httpServer }, hmr: { server: httpServer }, proxy: { "/api": { target: fixture.info.url } } },
     plugins: [{ name: "isolated-model-picker", configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -137,6 +138,7 @@ try {
       } finally {
         process.removeListener("SIGINT", cancel);
         process.removeListener("SIGTERM", cancel);
+        rmSync(previewCache, { recursive: true, force: true });
       }
     }
   }

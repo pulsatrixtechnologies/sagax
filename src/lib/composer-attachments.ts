@@ -1,6 +1,7 @@
 import { isCitationAttachment, serializeCitation, type CitationAttachment } from "./citations.ts";
 import { formatFileBytes } from "../../shared/format-bytes.ts";
-import { INLINE_TEXT_MAX_BYTES, inlineTextFits } from "../../shared/send-body-limit.ts";
+import { INLINE_DROP_LIMIT } from "./composer-pasted-text.ts";
+export { appendPastedText, INLINE_DROP_LIMIT, PASTED_TEXT_NAME, pastedTextFile, pastedTextNeedsFile } from "./composer-pasted-text.ts";
 export { dataContextFor, withPageContext, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 // What is attached to the next message: text too long for the input or a
@@ -690,41 +691,12 @@ export async function fileAttachmentFromFile(file: File, options: AttachmentUplo
   return fileAttachment(saved.name || file.name, saved.path, saved.bytes, saved.archive);
 }
 
-/** A paste this big no longer fits inside one send's body: keep it as a file
- * the bot opens, the way a picked file is kept (shared/send-body-limit.ts,
- * #5954: a 35,000-line paste folded into the words came back refused). */
-export function pastedTextNeedsFile(text: string): boolean {
-  return !inlineTextFits(text);
-}
-
-/** The name a pasted wall of text keeps when it becomes a file attachment. */
-export const PASTED_TEXT_NAME = "pasted text.txt";
-
-/** A pasted wall of text as the file the upload path expects, so the same
- * chunked upload, progress, retry and cancellation it already has cover a
- * paste too. The bot reads the stored file whole. */
-export function pastedTextFile(text: string): File {
-  return new File([text], PASTED_TEXT_NAME, { type: "text/plain" });
-}
-
 export function pasteAttachment(text: string): PasteAttachment {
   const id = newId();
   // measured once, here: a chip re-renders on every keystroke in the
   // composer, and encoding half a megabyte each time would be felt
   return { kind: "paste", id, text, size: byteLength(text), lines: countLines(text) };
 }
-
-/** Move a pasted attachment into the editable composer draft without
- * running the text back through the paste threshold. */
-export function appendPastedText(text: string, pasted: string): string {
-  if (!text) return pasted;
-  return `${text}${text.endsWith("\n") ? "" : "\n\n"}${pasted}`;
-}
-
-/** What one dropped text file may carry inside the words: the same share of
- * the send body a paste gets (shared/send-body-limit.ts). Past it the file
- * uploads, and the message names its path. */
-export const INLINE_DROP_LIMIT = INLINE_TEXT_MAX_BYTES;
 
 export type DroppedFile = Pick<File, "name" | "size" | "type" | "text"> &
   Partial<Pick<File, "arrayBuffer">>;

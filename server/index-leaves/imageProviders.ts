@@ -6,6 +6,7 @@ import { avatarImageStatus, type AvatarImageConfig } from "../media/avatar-image
 import { personImageCredentials, type ImagePeople, type ChatImageCredential } from "../media/chat-image.ts";
 import { imageProviderLabel, imageWord, type ImageLanguage } from "../media/image-words.ts";
 import { createMediaSourcesFor } from "../media/provider-sources.ts";
+import { ownModelServerConnections } from "../pi-own-model-servers-access.ts";
 import { personLanguageCode } from "../people/person-words.ts";
 import { createImageInternalRoutes } from "../routes/image-internal.ts";
 import { VoiceKeyRefusals } from "../voice/voice-keys.ts";
@@ -39,6 +40,7 @@ export function createImageProviders(getHost: () => Record<string, any>) {
     },
     computer: (person) => host.desktopLocalModels.mediaEndpoints(person),
     server: (id) => host.registry.get(id),
+    ownSpeechServers: (person) => ownModelServerConnections(host.IDENTITY.kind === "perspicax", person),
     orgMeansForMembers,
   });
   const imagePeople: ImagePeople = {

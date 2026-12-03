@@ -13665,6 +13665,8 @@
   "voiceProviders.none": "Add a key in Providers, or use an installed voice, to choose who speaks and who listens.",
   "voiceProviders.fallbackNote": "Only the providers you have a key for are offered. If one fails or reaches its limit, another one you have takes over by itself, and the conversation's Events tab says so.",
   "voiceMode.keyLineProvider": "Voice: {provider} with {key}",
+  "voiceProviders.localDefault": "Default",
+  "voiceProviders.namedDefault": "{voice} (default)",
   "voiceProviders.ownVoice": "{voice} (your voice)",
   "voiceProviders.error.credits": "The selected provider needs credits to generate speech.",
   "voiceProviders.error.key": "The selected provider rejected the key or its permissions. Check its connection in Settings > Providers.",

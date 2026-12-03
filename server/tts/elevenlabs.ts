@@ -27,6 +27,7 @@ const MODEL = "eleven_flash_v2_5";
 const FORMAT = "mp3_44100_64";
 
 export interface Voice {
+  isDefault?: boolean;
   id: string;
   label: string;
   description?: string;

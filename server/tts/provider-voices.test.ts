@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pcmWav } from "../../shared/pcm-wav.ts";
+import { listChatterboxVoices, synthesizeChatterbox } from "./chatterbox.ts";
 import { grokVoiceFailure } from "./grok.ts";
 import { createElevenLabsVoice, elevenLabsLanguage, elevenLabsRefusal, elevenLabsSpeed } from "./elevenlabs-voice.ts";
 import { createOpenAiVoice, openAiRefusal } from "./openai-voice.ts";
@@ -42,6 +43,97 @@ async function readAll(body: ReadableStream<Uint8Array>): Promise<number[]> {
   for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) out.push(...chunk);
   return out;
 }
+
+describe("local speech discovery", () => {
+  const chat = { id: "nimbus-chat", capabilities: ["chat.completions"] };
+  const image = { id: "nimbus-canvas", capabilities: ["images.generations"] };
+  const dictation = { id: "nimbus-dictation", capabilities: ["audio.transcriptions"] };
+  const speech = { id: "nimbus-reader", capabilities: ["audio.speech"] };
+  const defaultVoice = [{ id: "", label: "Default" }];
+
+  it.each([
+    {
+      name: "voice lists take precedence and carry the server default",
+      routes: {
+        "/v1/voices": { voices: ["ada", { id: "sage", name: "Sage" }, "ada"], default: "sage", languages: { sage: ["fr-CA"] } },
+        "/v1/audio/voices": { voices: ["unused"] },
+        "/v1/models": { data: [chat, image, dictation, speech] },
+      },
+      expected: [{ id: "ada", label: "ada" }, { id: "sage", label: "Sage", isDefault: true }],
+      model: "nimbus-reader", voice: "sage",
+    },
+    {
+      name: "legacy voice filename strings",
+      routes: { "/v1/audio/voices": { voices: ["Ada.wav"] }, "/v1/models": { data: [chat, speech] } },
+      expected: [{ id: "Ada.wav", label: "Ada.wav" }], model: "nimbus-reader", voice: "Ada.wav",
+    },
+    {
+      name: "legacy plain array of voice objects",
+      routes: { "/v1/voices": { voices: [] }, "/v1/audio/voices": [{ filename: "Ada.wav", display_name: "Ada" }, { voice_id: "sage", label: "Sage" }], "/v1/models": { data: [speech] } },
+      expected: [{ id: "Ada.wav", label: "Ada" }, { id: "sage", label: "Sage" }], model: "nimbus-reader", voice: "Ada.wav",
+    },
+    {
+      name: "text models only",
+      routes: { "/v1/models": { data: [chat, { id: "nimbus-text" }] } },
+      expected: defaultVoice, model: "tts-1", voice: undefined,
+    },
+    {
+      name: "a speech model without named voices",
+      routes: { "/v1/models": { data: [chat, speech] } },
+      expected: defaultVoice, model: "nimbus-reader", voice: undefined,
+    },
+    {
+      name: "no listing",
+      routes: {},
+      expected: defaultVoice, model: "tts-1", voice: undefined,
+    },
+  ])("$name", async ({ routes, expected, model, voice }) => {
+    const { api, seen } = await fake((req, res) => {
+      if (req.url === "/v1/audio/speech") {
+        res.setHeader("content-type", "audio/wav");
+        return res.end(Buffer.from([82, 73]));
+      }
+      const payload = (routes as Record<string, unknown>)[req.url ?? ""];
+      res.writeHead(payload === undefined ? 404 : 200, { "content-type": "application/json" });
+      res.end(JSON.stringify(payload ?? {}));
+    });
+    const adapter = createOpenAiVoice({ api, catalog: true });
+    expect(await listChatterboxVoices(api)).toEqual(expected);
+    expect(await adapter.listVoices(KEY)).toEqual(expected);
+    await synthesizeChatterbox("Bonjour", voice ?? "default", api);
+    await adapter.synthesize("Bonjour", voice, KEY);
+    const spoken = seen.filter(({ method }) => method === "POST");
+    expect(spoken.map(({ body }) => JSON.parse(body))).toEqual(
+      Array.from({ length: 2 }, () => ({ model, input: "Bonjour", ...(voice ? { voice } : {}), response_format: "wav" })),
+    );
+    expect(spoken[0]?.headers.authorization).toBeUndefined();
+    expect(spoken[1]?.headers.authorization).toBe(`Bearer ${KEY}`);
+    if ("/v1/voices" in routes && expected[0]?.id === "ada") {
+      expect(seen.some(({ url }) => url === "/v1/audio/voices")).toBe(false);
+    }
+  });
+
+  it.each([
+    { name: "missing", listing: undefined },
+    { name: "present without speech capabilities", listing: { data: [chat, { id: "nimbus-narrator" }] } },
+  ])("keeps the configured model when the model list is $name", async ({ listing }) => {
+    const { api, seen } = await fake((req, res) => {
+      if (req.url === "/v1/models" && listing) {
+        res.setHeader("content-type", "application/json");
+        return res.end(JSON.stringify(listing));
+      }
+      if (req.url !== "/v1/audio/speech") return res.writeHead(404).end();
+      res.setHeader("content-type", "audio/wav");
+      res.end(Buffer.from([82, 73]));
+    });
+    const configured = "nimbus-narrator";
+    const adapter = createOpenAiVoice({ api, catalog: true, ttsModel: configured });
+    await synthesizeChatterbox("Bonjour", undefined, api, configured);
+    await adapter.synthesize("Bonjour", undefined, KEY);
+    expect(seen.filter(({ method }) => method === "POST").map(({ body }) => JSON.parse(body).model))
+      .toEqual([configured, configured]);
+  });
+});
 
 describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
   it("lists advertised voices and speaks on a keyless compatible server with its own model and default", async () => {
@@ -105,7 +197,8 @@ describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
     const first = Buffer.from([0xff, 0xf0, 0x08, 0x00]);
     const last = Buffer.from([0x03, 0x00]);
     let finish: (() => void) | undefined;
-    const { api } = await fake((_req, res, { body }) => {
+    const { api } = await fake((req, res, { body }) => {
+      if (req.url !== "/v1/audio/speech") return res.writeHead(404).end();
       res.setHeader("content-type", mime);
       if (JSON.parse(body).response_format === "wav") return res.end(Buffer.concat([first, last]));
       res.write(first);

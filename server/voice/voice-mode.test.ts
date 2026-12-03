@@ -1,7 +1,11 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { announcedModels } from "../../shared/local-model-engines.ts";
+import { createMediaSourcesFor } from "../media/provider-sources.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
 import type { SessionRecord } from "../auth/sessions.ts";
@@ -194,6 +198,52 @@ describe("catalog speech routes", () => {
   const server = { id: "server:studio", label: "Studio", payer: "me" as const, baseUrl: "https://studio.test/v1", model: "studio-reader" };
   const computer = { id: "computer", label: "This computer", payer: "computer" as const, baseUrl: "https://desktop.test/v1", model: "desktop-reader", key: "fixture-grant" };
 
+  it("offers an organization member's saved server and computer from a fake speech server", async () => {
+    const model = { id: "nimbus-reader", capabilities: ["audio.speech"] };
+    const chat = { id: "nimbus-chat", capabilities: ["chat.completions"] };
+    const bodies: unknown[] = [];
+    const gateway = createServer(async (req, res) => {
+      const path = req.url;
+      if (path === "/v1/models") return res.end(JSON.stringify({ data: [chat, model] }));
+      if (path === "/v1/voices") return res.end(JSON.stringify({ voices: ["ada", "sage"], default: "sage", languages: { sage: ["fr-CA"] } }));
+      if (path !== "/v1/audio/speech") return res.writeHead(404).end();
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      res.writeHead(200, { "content-type": "audio/wav" }).end(WAV);
+    });
+    await new Promise<void>((done) => gateway.listen(0, "127.0.0.1", done));
+    try {
+      const baseUrl = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}/v1`;
+      const { data } = await (await fetch(`${baseUrl}/models`)).json() as { data: unknown[] };
+      const id = "sx-0123456789";
+      const provider = `server:${id}` as const;
+      const member = (person: string | null) => person === "p-ada";
+      const mediaSourcesFor = createMediaSourcesFor({
+        organization: true, orgMeansForMembers: () => false, instances: () => [], server: () => null,
+        computer: (person) => member(person) ? [{ baseUrl, uses: announcedModels(data) }] : [],
+        ownSpeechServers: (person) => member(person) ? [{ id, name: "Nimbus", url: baseUrl, models: [] }] : [],
+      });
+      const { call } = harness({
+        serverKey: () => undefined, orgMeansForMembers: () => false, mediaSourcesFor,
+        preference: () => ({ tts: provider, voices: { [provider]: "ada" }, bots: { "b-quasar": { voices: { [provider]: "" } } } }),
+      });
+      const status = await call({ method: "GET", path: "/api/voice/status?tts=auto&stt=auto" });
+      expect(status.body.providers).toMatchObject({ tts: ["computer", provider], labels: { [provider]: "Nimbus" } });
+      for (const choice of [provider, "computer"]) {
+        const voices = await call({ method: "GET", path: `/api/voice/voices?provider=${encodeURIComponent(choice)}` });
+        expect(voices.body.voices).toEqual([{ id: "ada", label: "ada" }, { id: "sage", label: "sage", isDefault: true }]);
+      }
+      const spoken = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour" } });
+      expect(spoken.status).toBe(200);
+      expect(bodies).toEqual([{ model: model.id, input: "Bonjour", response_format: "wav" }]);
+      expect(await mediaSourcesFor("p-sage", "speech", undefined, { list: true })).toEqual([]);
+    } finally {
+      gateway.closeAllConnections();
+      await new Promise<void>((done) => gateway.close(() => done()));
+    }
+  });
+
   it("offers the permitted sources before selection, then speaks from the person's and bot's own choices", async () => {
     const { call, usage } = harness({
       mediaSourcesFor: async (person, use) => person === "p-ada" && use === "speech" ? [server, computer] : [],
@@ -336,7 +386,7 @@ describe("catalog speech routes", () => {
     sources.mockClear();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([6]), { headers: { "content-type": "audio/wav" } })));
     expect((await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } })).status).toBe(200);
-    for (const args of sources.mock.calls as unknown[][]) expect(args[3]).toEqual({ list: false });
+    for (const args of sources.mock.calls as unknown[][]) expect(args[3]).toEqual({ list: false, provider: "computer" });
   });
 
   it("says a catalog provider's failure in the reader's language (#6101)", async () => {

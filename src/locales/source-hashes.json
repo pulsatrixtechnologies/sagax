@@ -17185,6 +17185,8 @@
       "voiceProviders.none": "1437b36b3d4339726176a0b72a8fc2200662ac737e7890e8ebdc5d75fe6cbf0d",
       "voiceProviders.fallbackNote": "04d3d16c603a6b6b000ef616a046207b6182cb11e253d1edc8e4d7f882cba393",
       "voiceMode.keyLineProvider": "fd9739e057267ee5e4c11c0eafa4dffc4b33161127dd74c8a10a0fe5be8aa679",
+      "voiceProviders.localDefault": "21b111cbfe6e8fca2d181c43f53ad548b22e38aca955b9824706a504b0a07a2d",
+      "voiceProviders.namedDefault": "bfe932650320a18c98fc2e08b3533133e6c5c0d8d2e0d385b2da2abe566e0074",
       "voiceProviders.ownVoice": "6a1db6dc3da0832a55d0a18eaed53bed2b592c420244c0998a81a209080c8d9e",
       "voiceProviders.error.credits": "b4de233405d6a0d87b951bccd010dc860820e3e9ecbf27bfcd389bcc8cef57a5",
       "voiceProviders.error.key": "03039e8c86d84bf7ff60c26ad63b94ec8332f7bb07414f06450dc14661b537d3",

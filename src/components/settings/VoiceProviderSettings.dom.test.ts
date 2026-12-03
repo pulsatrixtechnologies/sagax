@@ -3,7 +3,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VOICE_MODE_STORAGE_KEY } from "../../../shared/voice-mode";
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 
 // Keep the component's hooks, requests and preference writes real; native
@@ -107,4 +107,36 @@ it.each([false, true])("can select each catalog use and keep a disconnected choi
   const saved = readVoiceModeSettings();
   expect(voiceSettingsForBot(saved, props.bot?.id)).toMatchObject({ tts: "computer", stt: "server:studio", voices: { computer: "reader:fr" } });
   if (forBot) expect(saved.tts).toBeUndefined();
+});
+
+it.each([
+  { locale: "en", defaultLabel: "Default", namedDefault: "Ada (default)" },
+  { locale: "fr-CA", defaultLabel: "Par défaut", namedDefault: "Ada (par défaut)" },
+])("labels the server default in $locale and keeps a no-voice choice", async ({ locale, defaultLabel, namedDefault }) => {
+  await loadLocale(locale);
+  const provider = "server:nimbus";
+  localStorage.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify({ tts: provider, voices: { [provider]: "nimbus-text" } }));
+  let voices = [{ id: "ada", label: "Ada", isDefault: true }];
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname.endsWith("/status")) return Response.json({
+      provider: "xai", available: true,
+      providers: { tts: ["computer", provider], stt: [], labels: { [provider]: "Nimbus" } },
+    });
+    return Response.json({ voices });
+  }));
+
+  const bot = { id: "b-1", name: "Ada" };
+  act(() => root.render(createElement(VoiceProviderSettings, { bot })));
+  await flush();
+  expect(select("voiceProviders.tts").textContent).toContain("Nimbus");
+  expect(select("voiceProviders.voice").textContent).toContain(namedDefault);
+  expect(select("voiceProviders.voice").textContent).not.toContain("nimbus-text");
+
+  voices = [{ id: "", label: "Default", isDefault: false }];
+  act(() => root.render(createElement(VoiceProviderSettings, { bot: { ...bot, id: "b-2" } })));
+  await flush();
+  expect([...select("voiceProviders.voice").options].map(({ value, text }) => [value, text])).toEqual([["", defaultLabel]]);
+  choose("voiceProviders.voice", "");
+  expect(voiceSettingsForBot(readVoiceModeSettings(), "b-2").voices[provider]).toBe("");
 });

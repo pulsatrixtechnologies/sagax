@@ -114,7 +114,7 @@ export function VoiceProviderOptions({ installation = false, children }: { insta
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void saveServer()}
-                placeholder={t("voice.engine.modelPlaceholder")}
+                placeholder={t("settings.card.optional")}
                 aria-label={t("voice.engine.model")}
                 autoComplete="off"
                 spellCheck={false}

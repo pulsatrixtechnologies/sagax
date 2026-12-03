@@ -3,7 +3,7 @@
 import type { TurnAccessInput } from "./contracts.ts";
 import { DATA_DIR } from "./config.ts";
 import { modelServerAccess, type ModelServer } from "./drivers/pi-model-servers.ts";
-import { ownModelServers, PiOwnModelServersStore, type OwnServerScope } from "./pi-own-model-servers.ts";
+import { ownModelServers, PiOwnModelServersStore, type OwnModelServer, type OwnServerScope } from "./pi-own-model-servers.ts";
 
 let shared: PiOwnModelServersStore | null = null;
 
@@ -19,15 +19,20 @@ export function ownServerScope(organization: boolean, person: string | null | un
   return id ? { principalId: id } : null;
 }
 
-/** A person's own servers as pi model servers; none when the store cannot be read. */
-export function piOwnServersFor(organization: boolean, person: string | null | undefined): ModelServer[] {
+/** The saved connections of this person, for server-side provider use. */
+export function ownModelServerConnections(organization: boolean, person: string | null | undefined): OwnModelServer[] {
   const scope = ownServerScope(organization, person);
   if (!scope) return [];
   try {
-    return ownModelServers(piOwnModelServersStore().list(scope));
+    return piOwnModelServersStore().list(scope);
   } catch {
     return [];
   }
+}
+
+/** A person's own servers as pi model servers. */
+export function piOwnServersFor(organization: boolean, person: string | null | undefined): ModelServer[] {
+  return ownModelServers(ownModelServerConnections(organization, person));
 }
 
 /** A solo pi turn with own servers: models.json names them (the list

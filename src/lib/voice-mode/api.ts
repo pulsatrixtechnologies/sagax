@@ -32,6 +32,7 @@ function voiceQuery(botId: string, settings: VoiceModeSettings): Record<string, 
 }
 
 export interface VoiceOption {
+  isDefault?: boolean;
   id: string;
   label: string;
   description?: string;

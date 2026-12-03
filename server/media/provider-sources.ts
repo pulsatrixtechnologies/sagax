@@ -3,6 +3,8 @@ import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { desktopModelApiKey, withDesktopModelPerson } from "../desktop/desktop-model-grant.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import type { ProviderInstance } from "../contracts.ts";
+import type { OwnModelServer } from "../pi-own-model-servers.ts";
+import { readLocalSpeechModels } from "../tts/local-speech-catalog.ts";
 
 export type MediaUse = keyof AnnouncedModels;
 export interface MediaProviderSource {
@@ -47,12 +49,19 @@ export function issuedKey(holder: { key?: string }): string {
   return unissued.has(holder) ? "" : holder.key ?? "";
 }
 
+export interface MediaSourceOptions {
+  list?: boolean;
+  /** The person's selection, when serving a request instead of listing all sources. */
+  provider?: string;
+}
+
 interface MediaSourceDeps {
   organization: boolean;
   instances(person: string | null, use: MediaUse): readonly CatalogInstance[];
   computer(person: string | null): Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string }>;
   server(id: string): Pick<ProviderInstance, "mediaEndpoint"> | null;
   orgMeansForMembers(): boolean;
+  ownSpeechServers?(person: string | null): readonly OwnModelServer[];
 }
 
 /** A computer's media grant is issued when its source is tried and lives an
@@ -65,9 +74,20 @@ const MEDIA_GRANT_MS = 60 * 60 * 1000;
  * else shared the computer. No transport or credential is sent to a client.
  * A computer's grant is issued when its source is tried, one per source
  * tried, never one per reachable computer. `list`: a status read that only
- * names the sources; its sources carry no key at all. */
+ * names the sources without issuing a computer grant. */
 export function createMediaSourcesFor(deps: MediaSourceDeps) {
-  return async (person: string | null, use: MediaUse, context?: DeviceAskContext, options: { list?: boolean } = {}): Promise<MediaProviderSource[]> => {
+  async function ownSpeechSources(person: string | null, options: MediaSourceOptions): Promise<MediaProviderSource[]> {
+    const servers = deps.ownSpeechServers?.(person) ?? [];
+    const matching = options.provider ? servers.filter((server) => options.provider === `server:${server.id}`) : servers;
+    const sources = await Promise.all(matching.map(async ({ id, name, url, key }): Promise<MediaProviderSource | undefined> => {
+      const baseUrl = url.replace(/\/+$/, "");
+      const [model] = await readLocalSpeechModels(baseUrl, key);
+      if (model) return { id: `server:${id}`, label: name, baseUrl, model, payer: "me", ...(key && !options.list ? { key } : {}) };
+    }));
+    return sources.filter((source) => source !== undefined);
+  }
+
+  return async (person: string | null, use: MediaUse, context?: DeviceAskContext, options: MediaSourceOptions = {}): Promise<MediaProviderSource[]> => {
     if (deps.organization && !person) return [];
     const instances = deps.instances(person, use);
     const computers = deps.computer(person).filter((endpoint) => endpoint.uses[use]?.length);
@@ -91,6 +111,7 @@ export function createMediaSourcesFor(deps: MediaSourceDeps) {
         }
       }
     }
+    if (use === "speech") sources.push(...await ownSpeechSources(person, options));
     return sources;
   };
 }

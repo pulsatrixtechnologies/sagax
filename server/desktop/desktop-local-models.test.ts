@@ -490,7 +490,9 @@ describe("desktop local models", () => {
     expect(bridge.calls.at(-1)?.operation).toMatchObject({ http_path: "/audio/transcriptions", body_base64: body.toString("base64"), content_type: dictation.headers.get("content-type") });
     expect((await fetch(`${base}/audio/transcriptions`, { method: "POST", headers, body: "{}" })).status).toBe(415);
     expect((await fetch(`${base}/voices`, { headers })).ok).toBe(true);
+    expect((await fetch(`${base}/audio/voices`, { headers })).ok).toBe(true);
     expect((await fetch(`${base}/voices`, { headers, method: "POST" })).status).toBe(405);
+    expect((await fetch(`${base}/audio/voices`, { headers, method: "POST" })).status).toBe(405);
     expect((await fetch(`${base}/images/edits`, { headers, method: "POST" })).status).toBe(404);
     let encoded = Buffer.from(audio).toString("base64");
     Object.assign(bridge, { request: async () => ({ localModel: { status: 200, contentType: "audio/wav", bodyBase64: encoded } }) });

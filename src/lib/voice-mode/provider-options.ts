@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+import type { VoiceOption } from "./api";
 // Speeds and languages for the call panel (#5982, M-20261130-015): read from
 // what each TTS provider announces on its own definition
 // (shared/voice-providers.ts VOICE_TTS_CALL_ANNOUNCEMENTS), the same one-list
@@ -40,4 +42,8 @@ export function providerCallOptions(provider: VoiceTtsProvider | "auto" | undefi
     speeds: announced?.speeds ?? null,
     languages: languagesForCodes(announced?.languages ?? null),
   };
+}
+
+export function voiceOptionLabel(voice: VoiceOption): string {
+  return voice.isDefault ? t("voiceProviders.namedDefault", { voice: voice.label }) : voice.label;
 }

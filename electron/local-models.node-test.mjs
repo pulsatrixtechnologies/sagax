@@ -346,7 +346,7 @@ test("a transcription's multipart body arrives byte for byte, and speech comes b
     received.push({ url: req.url, method: req.method, type: req.headers["content-type"], auth: req.headers.authorization, body: Buffer.concat(chunks) });
     if (req.url === "/v1/audio/speech") { res.setHeader("content-type", "audio/wav"); return res.end(wav); }
     if (req.url === "/v1/images/generations") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ data: [{ b64_json: everyByte.toString("base64") }] })); }
-    if (req.url === "/v1/voices") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ voices: ["warm"], default: "warm" })); }
+    if (req.url === "/v1/voices" || req.url === "/v1/audio/voices") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ voices: ["warm"] })); }
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ text: "bonjour, été" }));
   });
@@ -370,10 +370,14 @@ test("a transcription's multipart body arrives byte for byte, and speech comes b
 
     const image = await executeLocalModel(media("/images/generations", { json: '{"prompt":"a lighthouse"}' }), () => base);
     assert.equal(JSON.parse(image.localModel.body).data[0].b64_json, everyByte.toString("base64"));
-    const voices = await executeLocalModel(media("/voices"), () => base);
-    assert.deepEqual(JSON.parse(voices.localModel.body), { voices: ["warm"], default: "warm" });
-    assert.equal(received[3].method, "GET");
-    assert.equal(received[3].body.length, 0);
+    for (const path of ["/voices", "/audio/voices"]) {
+      const voices = await executeLocalModel(media(path), () => base);
+      assert.deepEqual(JSON.parse(voices.localModel.body), { voices: ["warm"] });
+      const request = received.at(-1);
+      assert.equal(request.url, `/v1${path}`);
+      assert.equal(request.method, "GET");
+      assert.equal(request.body.length, 0);
+    }
   } finally {
     server.close();
   }

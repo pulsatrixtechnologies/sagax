@@ -13,6 +13,7 @@ import { Volume2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { voiceOptionLabel } from "@/lib/voice-mode/provider-options";
 import { fetchProviderVoices, fetchVoiceProviders, testVoice, type VoiceOption } from "@/lib/voice-mode/api";
 import {
   useVoiceModeSettings,
@@ -24,6 +25,7 @@ import {
 import type { VoiceModeStatus } from "../../../shared/voice-mode";
 import {
   isCatalogVoiceProvider,
+  isLocalSpeechVoiceProvider,
   voiceProviderLabel,
   type VoiceSttChoice,
   type VoiceSttProvider,
@@ -102,22 +104,29 @@ export function useVoicePicker(botId?: string) {
     // offeredTts is derived from status: its identity follows it
   }, [speaking, botId, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedVoice = speaking ? view.voices[speaking] ?? "" : "";
+  const savedVoice = speaking ? view.voices[speaking] ?? "" : "";
+  const onlyDefault = voices?.length === 1 && voices[0]?.id === "";
+  const unlistedVoice = Boolean(savedVoice && !(voices ?? []).some((voice) => voice.id === savedVoice));
+  const staleLocalVoice = Boolean(speaking && isLocalSpeechVoiceProvider(speaking) && voices?.length && unlistedVoice);
+  // Keep the default actionable if a previous voice is no longer listed.
+  const selectedVoice = staleLocalVoice ? undefined : savedVoice;
   const voiceOptions: Array<PillOption<string>> = [
-    // the current voice reads by name right away, never "Loading voices" (#2125)
-    { value: "", label: t("voiceProviders.default") },
-    ...(selectedVoice && !(voices ?? []).some((voice) => voice.id === selectedVoice) ? [{ value: selectedVoice, label: selectedVoice }] : []),
-    ...(voices ?? []).map((voice) => ({ value: voice.id, label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${voice.label} (${voice.description})` : voice.label })),
+    { value: "", label: t(onlyDefault ? "voiceProviders.localDefault" : "voiceProviders.default") },
+    ...(!staleLocalVoice && unlistedVoice ? [{ value: savedVoice, label: savedVoice }] : []),
+    ...(voices ?? []).filter((voice) => voice.id).map((voice) => ({
+      value: voice.id,
+      label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${voice.label} (${voice.description})` : voiceOptionLabel(voice),
+    })),
   ];
 
-  return { settings, view, status, currentResolution, failed, voices, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions };
+  return { settings, view, status, currentResolution, failed, voices, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions, staleLocalVoice };
 }
 
 /** `title` and `after` (#4457): Providers' Voice card names itself "Voice"
  * and ends on its Live calls row. */
 export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: string; name: string }; title?: string; after?: ReactNode }) {
   const botId = bot?.id;
-  const { settings, view, status, currentResolution, failed, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions } = useVoicePicker(botId);
+  const { settings, view, status, currentResolution, failed, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions, staleLocalVoice } = useVoicePicker(botId);
   const [testing, setTesting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -146,7 +155,8 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
     setTesting(true);
     setNote(null);
     try {
-      const clip = await testVoice(t("voiceProviders.sample"), view, botId);
+      const preview = staleLocalVoice && speaking ? { ...view, voice: "", voices: { ...view.voices, [speaking]: "" } } : view;
+      const clip = await testVoice(t("voiceProviders.sample"), preview, botId);
       audio.current?.pause();
       const player = new Audio(URL.createObjectURL(clip));
       audio.current = player;
@@ -185,6 +195,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             <span data-voice-provider-voice={speaking ?? ""} className="inline-flex min-w-0">
               <PillSelect
                 value={selectedVoice}
+                placeholder={voiceOptions[0]?.label}
                 ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? label(speaking, status.providers) : "" })}
                 disabled={!speaking}
                 options={voiceOptions}

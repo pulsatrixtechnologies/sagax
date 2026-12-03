@@ -83,7 +83,7 @@ export function createInstalledVoices(config: () => AppConfig) {
     system: installed((text, voice) => system.synthesizeSystem(text, voice), () => system.listSystemVoices()),
     chatterbox: installed((text, voice) => {
       const cfg = config().tts;
-      return chatterbox.synthesizeChatterbox(text, voice || cfg?.voice || "default", cfg?.baseUrl ?? "", cfg?.model);
+      return chatterbox.synthesizeChatterbox(text, voice ?? cfg?.voice, cfg?.baseUrl ?? "", cfg?.model);
     }, () => chatterbox.listChatterboxVoices(config().tts?.baseUrl ?? "")),
   };
 }

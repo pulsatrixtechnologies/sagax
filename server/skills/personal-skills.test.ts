@@ -87,7 +87,8 @@ describe("Me skills, one source referenced by all of the person's bots", () => {
     const command = expandSkillCommandTurnText("first", "/packing-list shipping", undefined, { inline: true, overrides: skills.commands("alice") });
     expect(command).toContain("Check each item.");
     expect(command).toContain("Request: shipping");
-    expect(expandSkillCommandTurnText("second", "/packing-list", undefined, { overrides: skills.commands("alice") })).toContain(skills.root("alice"));
+    const skillFile = join(skills.root("alice"), "skills", "packing-list", "SKILL.md");
+    expect(expandSkillCommandTurnText("second", "/packing-list", undefined, { overrides: skills.commands("alice") })).toContain(JSON.stringify(skillFile));
     expect(skills.commands("bob")).toEqual([]);
     expect(skills.commands("alice", new Set(["packing-list"]))).toEqual([]);
     expect(readFileSync(join(root, "principals", "alice", "capabilities.enc"), "utf8")).not.toContain("packing-list");

@@ -31,7 +31,10 @@ describe("provider accounts on the real isolated server", () => {
       expect(saved.keys).toContainEqual({ provider: "compat:lab", last4: "-key" });
       const { instances } = await api<{ instances: Array<{ instanceId: string; providerAccount?: { serverId: string }; models: { options: Array<{ id: string; label: string }> } }> }>("GET", "/api/instances");
       const personal = instances.find((instance) => instance.providerAccount?.serverId === "lab")!;
-      expect(personal.models.options).toEqual([{ id: "vendor/model", label: "My model" }]);
+      // The endpoint sits on this machine, so its rows are listed local and
+      // custom: no mode and no automatic default picks them, and they stay in
+      // All models for the person's own pick.
+      expect(personal.models.options).toEqual([{ id: "vendor/model", label: "My model", local: true, custom: true }]);
       const { bot } = await control(["new-bot", "--name", "Personal provider fixture"]);
       await control(["set-model", "--bot", bot.id, "--instance", personal.instanceId, "--model", "vendor/model"]);
       for (const anonymous of [false, true]) {

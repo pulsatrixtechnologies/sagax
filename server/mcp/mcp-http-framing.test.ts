@@ -2,13 +2,24 @@
 // stream: line endings split across chunks (upstream #5086), a last event
 // without its closing blank line (upstream #5251) and an empty event type
 // (upstream #5860). Cancel and unlock the body on every exit (upstream #5389).
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { RemoteMcpClient } from "./mcp-http.ts";
 
-function clientAnswering(text: string, split: boolean): RemoteMcpClient {
+function clientAnswering(text: string, split: boolean | readonly number[]): RemoteMcpClient {
   const bytes = new TextEncoder().encode(text);
-  const chunks = split ? Array.from(bytes, (byte) => Uint8Array.of(byte)) : [bytes];
+  const chunks: Uint8Array[] = [];
+  if (typeof split === "boolean") {
+    chunks.push(...(split ? Array.from(bytes, (byte) => Uint8Array.of(byte)) : [bytes]));
+  } else {
+    let offset = 0;
+    for (const size of split) {
+      chunks.push(bytes.subarray(offset, offset + size));
+      offset += size;
+    }
+    chunks.push(bytes.subarray(offset));
+  }
   return new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
     fetch: async () => new Response(new ReadableStream<Uint8Array>({
       start(controller) {
@@ -19,7 +30,7 @@ function clientAnswering(text: string, split: boolean): RemoteMcpClient {
   });
 }
 
-async function answer(text: string, split: boolean): Promise<unknown> {
+async function answer(text: string, split: boolean | readonly number[]): Promise<unknown> {
   const client = clientAnswering(text, split);
   try {
     return await client.request("tools/call", { name: "read" }, new AbortController().signal);
@@ -103,5 +114,49 @@ describe("an event with an empty type", () => {
   it("while a custom type is still skipped for the message after it", async () => {
     const custom = 'event: custom\ndata: {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"wrong_event"}]}}\n\n';
     await expect(answer(`${custom}event: message\n${reply}`, false)).resolves.toEqual({ tools: [{ name: "read_notes" }] });
+  });
+});
+
+
+describe("MCP event stream properties", () => {
+  const lineEnding = fc.constantFrom("\n", "\r\n", "\r");
+  const chunkSizes = fc.array(fc.integer({ min: 1, max: 12 }), { minLength: 1, maxLength: 40 });
+  const text = fc.string({ unit: "binary", maxLength: 32 });
+
+  it("preserves a multiline JSON result across byte boundaries and legal line endings", async () => {
+    await fc.assert(fc.asyncProperty(
+      text, text, fc.constantFrom("\u2028", "\u2029"), lineEnding, chunkSizes,
+      fc.constantFrom("terminated", "line-ended", "unterminated"),
+      async (left, right, separator, newline, sizes, ending) => {
+        const result = { text: `${left}é🙂${separator}${right}` };
+        const lines = [
+          ": heartbeat",
+          "event: custom",
+          "event:",
+          'data: {"jsonrpc":"2.0",',
+          `data: "id":1,"result":${JSON.stringify(result)}}`,
+        ];
+        if (ending !== "unterminated") lines.push("");
+        if (ending === "terminated") lines.push("");
+        await expect(answer(lines.join(newline), sizes)).resolves.toEqual(result);
+      },
+    ), { seed: 6153, numRuns: 75 });
+  });
+
+  it("skips non-message events and replies to other requests regardless of byte boundaries", async () => {
+    await fc.assert(fc.asyncProperty(
+      text, fc.array(fc.integer({ min: 2, max: 50 }), { maxLength: 5 }), lineEnding, chunkSizes,
+      async (value, otherIds, newline, sizes) => {
+        const result = { text: value };
+        const message = (id: number, body: unknown) => `data: ${JSON.stringify({ jsonrpc: "2.0", id, result: body })}`;
+        const frames = [
+          ["event: custom", message(1, { text: "custom" })],
+          ...otherIds.map((id) => [message(id, { text: "other request" })]),
+          [message(1, result)],
+        ];
+        const wire = frames.map((frame) => frame.join(newline) + newline + newline).join("");
+        await expect(answer(wire, sizes)).resolves.toEqual(result);
+      },
+    ), { seed: 6154, numRuns: 50 });
   });
 });

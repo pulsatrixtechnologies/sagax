@@ -185,3 +185,7 @@ https://github.com/nexu-io/open-design (commit 829d4c638608), Copyright 2026 Ope
 Design contributors, used under the Apache License, Version 2.0
 (third_party/open-design/LICENSE). Only the :root token values were taken and
 reformatted; no other open-design code is included.
+
+Test tooling: fast-check (Copyright 2017 Nicolas Dubien) and its pure-rand
+dependency (Copyright 2018 Nicolas Dubien) are used under the MIT License.
+Their license texts are included in their npm packages.

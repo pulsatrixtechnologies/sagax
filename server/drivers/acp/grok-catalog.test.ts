@@ -36,26 +36,26 @@ describe("readGrokModelCatalog", () => {
   it("appends local slugs from config.toml and prefers their display names", () => {
     const home = scratchConfig(`
 [models]
-default = "ollama-ornith-35b-bf16"
+default = "ollama-demo-chat-compact"
 
 [model."grok-4.6"]
 name = "should not replace the cloud label"
 
-[model."ollama-ornith-35b-bf16"]
-model = "ornith:35b-bf16"
-name = "ornith:35b-bf16 (Ollama)"
+[model."ollama-demo-chat-compact"]
+model = "demo-chat:compact"
+name = "demo-chat:compact (Ollama)"
 api_key = "must-not-leak"
 
-[model.omlx-minimax-m3]
-name = "MiniMax M3 4bit (oMLX)"
+[model.demo-compact-chat]
+name = "Demo Compact Chat (Demo studio)"
 `);
 
     expect(readGrokModelCatalog({ HOME: home })).toEqual({
-      default: "ollama-ornith-35b-bf16",
+      default: "ollama-demo-chat-compact",
       options: [
         ...STATIC_GROK_MODELS.options,
-        { id: "ollama-ornith-35b-bf16", label: "ornith:35b-bf16 (Ollama)", custom: true },
-        { id: "omlx-minimax-m3", label: "MiniMax M3 4bit (oMLX)", custom: true },
+        { id: "ollama-demo-chat-compact", label: "demo-chat:compact (Ollama)", custom: true },
+        { id: "demo-compact-chat", label: "Demo Compact Chat (Demo studio)", custom: true },
       ],
     });
   });
@@ -228,9 +228,9 @@ describe("per-model reasoning levels (2026-10-13)", () => {
   it("gives a model Grok lists without levels none, once Grok reports levels at all", () => {
     const models = grokModelsFromInitialize({ _meta: { modelState: { availableModels: [
       ...recorded._meta.modelState.availableModels,
-      { modelId: "qwen38-flash-next", name: "Qwen3.8 Flash-Next local (DwarfStar)", _meta: { totalContextTokens: 262144 } },
+      { modelId: "demo-chat", name: "Demo Chat local (Demo server)", _meta: { totalContextTokens: 262144 } },
     ] } } })!;
-    expect(models.find((model) => model.id === "qwen38-flash-next")?.effortLevels).toEqual([]);
+    expect(models.find((model) => model.id === "demo-chat")?.effortLevels).toEqual([]);
     // an older Grok that reports no levels leaves every model to the driver
     expect(grokModelsFromInitialize({ _meta: { modelState: { availableModels: [{ modelId: "grok-4.5", name: "Grok 4.5" }] } } })![0]!.effortLevels).toBeUndefined();
   });

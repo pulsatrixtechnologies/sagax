@@ -360,9 +360,9 @@ describe("the sagax-desktop tools", () => {
 // #5742 lot 2: the desktop carries the media of the person's local servers
 // (images, speech, transcription, voices; D-20261129-059), and nothing else.
 describe("local media through the desktop", () => {
-  const transcription: DesktopBridgeOperation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", body_base64: Buffer.from("--b\r\n\u0000\u00ff--b--").toString("base64"), content_type: "multipart/form-data; boundary=b" };
-  const speech: DesktopBridgeOperation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/speech", json: '{"input":"Bonjour"}' };
-  const chat: DesktopBridgeOperation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}" };
+  const transcription: DesktopBridgeOperation = { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/transcriptions", body_base64: Buffer.from("--b\r\n\u0000\u00ff--b--").toString("base64"), content_type: "multipart/form-data; boundary=b" };
+  const speech: DesktopBridgeOperation = { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/speech", json: '{"input":"Bonjour"}' };
+  const chat: DesktopBridgeOperation = { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/chat/completions", json: "{}" };
   const withMedia = (name = "Ada's Mac"): DesktopBridgeRegistration => ({ ...registration(name), capabilities: { ...registration(name).capabilities, localModels: true, localMedia: true } });
 
   it("the schema takes the four media paths and a bounded base64 body, nothing else", () => {
@@ -382,7 +382,7 @@ describe("local media through the desktop", () => {
     expect(desktopBridgeRegistration.safeParse(withMedia()).success).toBe(true);
     expect(desktopBridgeRegistration.safeParse(registration()).success).toBe(true);
     expect(isLocalMediaOperation(transcription)).toBe(true);
-    expect(isLocalMediaOperation({ action: "local_model", endpoint: "desk8002", http_method: "GET", http_path: "/voices" })).toBe(true);
+    expect(isLocalMediaOperation({ action: "local_model", endpoint: "deskdemo", http_method: "GET", http_path: "/voices" })).toBe(true);
     expect(isLocalMediaOperation({ ...chat, body_base64: "AAAA" })).toBe(true);
     expect(isLocalMediaOperation(chat)).toBe(false);
     expect(isLocalMediaOperation({ action: "read_file", path: "~/x" })).toBe(false);
@@ -392,7 +392,7 @@ describe("local media through the desktop", () => {
     const { bridges } = hub();
     const older = { ...registration(), capabilities: { ...registration().capabilities, localModels: true } };
     bridges.register(older, "ada-session", secret);
-    for (const operation of [transcription, speech, { action: "local_model" as const, endpoint: "desk8002", http_method: "GET" as const, http_path: "/voices" as const }]) {
+    for (const operation of [transcription, speech, { action: "local_model" as const, endpoint: "deskdemo", http_method: "GET" as const, http_path: "/voices" as const }]) {
       await expect(bridges.request(ADA, operation, () => true)).rejects.toMatchObject({ code: "capability" });
     }
     expect(await bridges.poll(older.id, "ada-session", secret, 10)).toBeNull();

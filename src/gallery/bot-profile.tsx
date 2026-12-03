@@ -235,7 +235,7 @@ function breakdown(period: string, offset = 0) {
       g("claude-opus-5-5", "Opus", 22, 44_000, 10_000, 16_000, 1.42), g("grok-4.7-fast", "grok-4.7-fast", 18, 30_000, 7_000, 12_000, 0.9),
       g("claude-sonnet-5", "Sonnet", 16, 28_000, 6_000, 10_000, 0.75), g("gpt-6.1", "gpt-6.1", 12, 20_000, 5_000, 8_000, 0.62),
       g("grok-realtime", "grok-realtime", 6, 9_000, 1_500, 0, 0.21), g("claude-haiku-5", "Haiku", 8, 12_000, 2_000, 4_000, 0.04),
-      g("ornith-122b", "ornith-122b", 5, 8_000, 1_500, 2_000, 0), g("ornith-35b", "ornith-35b", 4, 6_000, 1_000, 2_000, 0),
+      g("demo-long-chat", "demo-long-chat", 5, 8_000, 1_500, 2_000, 0), g("demo-short-chat", "demo-short-chat", 4, 6_000, 1_000, 2_000, 0),
       g("gpt-6.1-mini", "gpt-6.1-mini", 2, 2_000, 400, 0, 0), g("grok-imagine", "grok-imagine", 1, 500, 0, 0, 0),
       g("whisper", "whisper", 1, 300, 0, 0, null), g("tts-1", "tts-1", 1, 200, 0, 0, null),
       g("embed-3", "embed-3", 1, 100, 0, 0, 0), g("rerank-2", "rerank-2", 1, 100, 0, 0, null),
@@ -606,7 +606,7 @@ function answer(method: string, path: string, search: URLSearchParams, body: unk
     { instanceId: "claude", displayName: "Claude", driverKind: "claude", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "sonnet", options: [{ id: "sonnet", label: "Sonnet", contextWindow: 1_000_000, contextWindows: [200_000, 1_000_000] }, { id: "opus", label: "Opus", contextWindow: 1_000_000, contextWindows: [200_000, 1_000_000] }, { id: "haiku", label: "Haiku" }] } },
     { instanceId: "grok", displayName: "Grok", driverKind: "grok", access: "key", snapshot: { state: "available", authenticated: true }, models: { default: "grok-4", options: [{ id: "grok-4", label: "Grok 4" }] } },
     { instanceId: "openai", displayName: "OpenAI", driverKind: "codex", access: "key", snapshot: { state: "available", authenticated: true }, models: { default: "gpt-5", options: [{ id: "gpt-5", label: "GPT-5" }] } },
-    { instanceId: "local", displayName: "Local oMLX", driverKind: "local", access: "local", snapshot: { state: "available", authenticated: true }, models: { default: "ornith-35b", options: [{ id: "ornith-35b", label: "Ornith 35B" }] } },
+    { instanceId: "local", displayName: "Demo studio", driverKind: "local", access: "local", snapshot: { state: "available", authenticated: true }, models: { default: "demo-short-chat", options: [{ id: "demo-short-chat", label: "Demo Short Chat" }] } },
     // ?pi=1 (#4384): pi lists the bot's model too, so Model shows "Runs with"
     ...(new URLSearchParams(location.search).get("pi") ? [{ instanceId: "pi", displayName: "pi", driverKind: "piAgent", access: "custom", snapshot: { state: "available", authenticated: true }, models: { default: "anthropic/sonnet", options: [{ id: "anthropic/sonnet", label: "Sonnet" }] } }] : []),
   ] });

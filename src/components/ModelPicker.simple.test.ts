@@ -44,7 +44,7 @@ const claude = (authenticated: boolean): InstanceInfo => ({
       { id: "claude-extra-1", label: "Extra one" },
       { id: "claude-extra-2", label: "Extra two" },
       { id: "claude-extra-3", label: "Extra three" },
-      { id: "ollama::qwen", label: "qwen", custom: true },
+      { id: "ollama::demo-chat", label: "demo-chat", custom: true },
     ],
   },
   install: {
@@ -124,12 +124,12 @@ describe("model picker in Simple mode", () => {
 
   it("lists local models under This computer in Simple too", () => {
     const instance = claude(true);
-    instance.models.options.push({ id: "dwarfstar::qwen3.8-flash-next-chat", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true, anthropic: true });
+    instance.models.options.push({ id: "demoloop::demo-chat-compact", label: "Demo server: Demo Chat", custom: true, local: true, anthropic: true });
     fixture.instances = [instance];
     expect(html()).toContain('data-model-provider="computer"');
-    const markup = html(onModel("dwarfstar::qwen3.8-flash-next-chat"));
+    const markup = html(onModel("demoloop::demo-chat-compact"));
     expect(markup).toContain('data-model-panel-segment="computer"');
-    expect(markup).toContain("DwarfStar: Qwen3.8 Flash Next");
+    expect(markup).toContain("Demo server: Demo Chat");
     expect(markup).not.toContain("data-model-local-entry");
   });
 
@@ -137,26 +137,26 @@ describe("model picker in Simple mode", () => {
     const instance = claude(true);
     // Keep the Local group at 4 models so the preview (#2181) still shows the
     // duplicate-name and shared-by cases without needing Show more.
-    instance.models.options = instance.models.options.filter((option) => option.id !== "ollama::qwen");
+    instance.models.options = instance.models.options.filter((option) => option.id !== "ollama::demo-chat");
     instance.models.options.push(
-      { id: "desk8000abc::Ornith-1.5-122B-oQ4e-mtp", label: "Ornith-1.5-122B-oQ4e-mtp", custom: true, local: true, anthropic: true },
-      { id: "desk8000abc::Twin-Model", label: "Twin-Model", server: "oMLX", custom: true, local: true, anthropic: true },
-      { id: "desk8000cd::Shared-Model-With-A-Long-Name", label: "Shared-Model-With-A-Long-Name", sharedBy: "Camille Tremblay", custom: true, local: true, anthropic: true },
-      { id: "desk8002abc::Twin-Model", label: "Twin-Model", server: ":8002", custom: true, local: true, anthropic: true },
+      { id: "deskstudioabc::Demo-Long-Context-Chat", label: "Demo-Long-Context-Chat", custom: true, local: true, anthropic: true },
+      { id: "deskstudioabc::Twin-Model", label: "Twin-Model", server: "Demo studio", custom: true, local: true, anthropic: true },
+      { id: "deskstudiocd::Shared-Model-With-A-Long-Name", label: "Shared-Model-With-A-Long-Name", sharedBy: "Ada Nimbus", custom: true, local: true, anthropic: true },
+      { id: "deskdemoabc::Twin-Model", label: "Twin-Model", server: ":4100", custom: true, local: true, anthropic: true },
     );
     fixture.instances = [instance];
     // the list shows its first three rows and the model in use; each case puts the row it reads in use
-    const markup = html(onModel("desk8000abc::Ornith-1.5-122B-oQ4e-mtp"));
-    expect(markup).toContain("Ornith-1.5-122B-oQ4e-mtp");
-    expect(markup).not.toContain(":8000:");
-    expect(markup).toContain("oMLX");
+    const markup = html(onModel("deskstudioabc::Demo-Long-Context-Chat"));
+    expect(markup).toContain("Demo-Long-Context-Chat");
+    expect(markup).not.toContain(":4101:");
+    expect(markup).toContain("Demo studio");
     // who shares it: its own label beside the whole name, not appended to it
-    const shared = html(onModel("desk8000cd::Shared-Model-With-A-Long-Name"));
-    expect(shared).toMatch(/Shared-Model-With-A-Long-Name<\/span><\/span><span data-model-panel-description[^>]*>Shared by Camille Tremblay</s);
+    const shared = html(onModel("deskstudiocd::Shared-Model-With-A-Long-Name"));
+    expect(shared).toMatch(/Shared-Model-With-A-Long-Name<\/span><\/span><span data-model-panel-description[^>]*>Shared by Ada Nimbus</s);
     expect(shared).not.toContain("Shared-Model-With-A-Long-Name (Shared by");
-    expect(html(onModel("desk8002abc::Twin-Model"))).toContain(":8002");
+    expect(html(onModel("deskdemoabc::Twin-Model"))).toContain(":4100");
     // the full technical id stays in the tooltip
-    expect(markup).toContain("desk8000abc::Ornith-1.5-122B-oQ4e-mtp");
+    expect(markup).toContain("deskstudioabc::Demo-Long-Context-Chat");
   });
 
   it("links to the models window, which connects a provider (#2963)", () => {

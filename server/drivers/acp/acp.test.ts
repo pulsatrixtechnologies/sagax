@@ -122,8 +122,8 @@ function ungated<T>(value: T): T {
 
 describe("skipSubscriptionAuthForLocalInject", () => {
   it("is true only for a host:: inject id", () => {
-    expect(skipSubscriptionAuthForLocalInject("omlx::MiniMax-M3-4bit")).toBe(true);
-    expect(skipSubscriptionAuthForLocalInject("unsloth::orcarouter/Qwen3.8-27B-Uncensored-GGUF")).toBe(true);
+    expect(skipSubscriptionAuthForLocalInject("omlx::Demo-Compact-Chat")).toBe(true);
+    expect(skipSubscriptionAuthForLocalInject("unsloth::example/demo-remote-chat")).toBe(true);
     expect(skipSubscriptionAuthForLocalInject("grok-4.6")).toBe(false);
     expect(skipSubscriptionAuthForLocalInject(undefined)).toBe(false);
   });
@@ -2441,7 +2441,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     await instance.adapter.sendTurn({
       threadId: "t-local-auth",
       text: "go",
-      model: "omlx::MiniMax-M3-4bit",
+      model: "omlx::Demo-Compact-Chat",
     });
     const done = await recorder.until((e) => e.type === "turn.completed");
     expect(done).toMatchObject({ ok: true });
@@ -3234,12 +3234,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     await instance.adapter.sendTurn({
       threadId: "t-turn-env",
       text: "go",
-      model: "ollama::ornith:35b-bf16",
+      model: "ollama::demo-chat:compact",
     });
     await recorder.until((e) => e.type === "turn.completed");
 
     expect(JSON.parse(readFileSync(dump, "utf8")).env.TEST_TURN_MODEL).toBe(
-      "resolved/ollama::ornith:35b-bf16|ollama::ornith:35b-bf16",
+      "resolved/ollama::demo-chat:compact|ollama::demo-chat:compact",
     );
   });
 

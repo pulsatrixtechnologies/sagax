@@ -62,8 +62,8 @@ describe("decodeCodexSelection", () => {
   });
 
   it("splits provider-encoded custom ids", () => {
-    expect(decodeCodexSelection("omlx::Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning")).toEqual({
-      model: "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning",
+    expect(decodeCodexSelection("omlx::Demo-Taggable-Chat:reasoning")).toEqual({
+      model: "Demo-Taggable-Chat:reasoning",
       modelProvider: "omlx",
     });
   });
@@ -115,7 +115,7 @@ describe("readCodexModelCatalog", () => {
     const home = scratchHome({
       "config.toml": `
 model_provider = "omlx"
-model = "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning"
+model = "Demo-Taggable-Chat:reasoning"
 
 [model_providers.omlx]
 name = "oMLX"
@@ -123,10 +123,10 @@ base_url = "http://127.0.0.1:9/v1"
 `,
       "omlx.config.toml": `
 model_provider = "omlx"
-model = "GLM-5.2-mxfp4"
+model = "Demo-5.2-compact"
 `,
       "model-catalogs/omlx-models.json": JSON.stringify({
-        models: [{ slug: "GLM-5.2-mxfp4", display_name: "GLM-5.2-mxfp4 (oMLX)" }],
+        models: [{ slug: "Demo-5.2-compact", display_name: "Demo-5.2-compact (oMLX)" }],
       }),
     });
 
@@ -134,13 +134,13 @@ model = "GLM-5.2-mxfp4"
       throw new Error("live probe should not be required");
     });
 
-    expect(catalog.default).toBe(encodeCodexSelection("omlx", "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning"));
+    expect(catalog.default).toBe(encodeCodexSelection("omlx", "Demo-Taggable-Chat:reasoning"));
     expect(catalog.options.slice(0, STATIC_CODEX_MODELS.options.length)).toEqual(STATIC_CODEX_MODELS.options);
     expect(catalog.options.filter((option) => option.custom).map((option) => option.id)).toEqual([
-      encodeCodexSelection("omlx", "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning"),
-      encodeCodexSelection("omlx", "GLM-5.2-mxfp4"),
+      encodeCodexSelection("omlx", "Demo-Taggable-Chat:reasoning"),
+      encodeCodexSelection("omlx", "Demo-5.2-compact"),
     ]);
-    expect(catalog.options.find((option) => option.id.endsWith("GLM-5.2-mxfp4"))?.label).toBe("GLM-5.2-mxfp4 (oMLX)");
+    expect(catalog.options.find((option) => option.id.endsWith("Demo-5.2-compact"))?.label).toBe("Demo-5.2-compact (oMLX)");
   });
 
   it("keeps an official-looking model slug bound to its configured local provider", async () => {
@@ -261,7 +261,7 @@ describe("CodexDriver catalog", () => {
     const home = scratchHome({
       "config.toml": `
 model_provider = "omlx"
-model = "MiniMax-M3-4bit"
+model = "Demo-Compact-Chat"
 
 [model_providers.omlx]
 name = "oMLX"
@@ -275,7 +275,7 @@ name = "oMLX"
       config: { ...CodexDriver.defaultConfig(), cli: FAKE_CLI },
     });
     try {
-      expect(instance.models.options.some((option) => option.id === "omlx::MiniMax-M3-4bit" && option.custom)).toBe(true);
+      expect(instance.models.options.some((option) => option.id === "omlx::Demo-Compact-Chat" && option.custom)).toBe(true);
       expect(instance.refreshModels).toEqual(expect.any(Function));
     } finally {
       await instance.dispose();

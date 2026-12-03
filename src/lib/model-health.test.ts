@@ -40,17 +40,17 @@ describe("which models can run a turn", () => {
       driverKind: "grokAgent",
       models: { default: "grok-4.7", options: [
         { id: "grok-4.7", label: "Grok 4.7" },
-        { id: "dwarfstar::qwen", label: "DwarfStar: Qwen", custom: true, local: true },
+        { id: "demoloop::demo-chat", label: "Demo server: Demo Chat", custom: true, local: true },
       ] },
     }, { authenticated: false });
     expect(modelUsable(grok, "grok-4.7", solo)).toBe(false);
-    expect(modelUsable(grok, "dwarfstar::qwen", solo)).toBe(true);
+    expect(modelUsable(grok, "demoloop::demo-chat", solo)).toBe(true);
     const gemini = engine("gemini", { driverKind: "geminiAgent", models: { default: "gemini-pro", options: [
       { id: "gemini-pro", label: "Gemini Pro" },
-      { id: "dwarfstar::qwen", label: "DwarfStar: Qwen", custom: true, local: true },
+      { id: "demoloop::demo-chat", label: "Demo server: Demo Chat", custom: true, local: true },
     ] } });
     // Gemini keeps its own endpoint: it cannot run a local model
-    expect(modelUsable(gemini, "dwarfstar::qwen", solo)).toBe(false);
+    expect(modelUsable(gemini, "demoloop::demo-chat", solo)).toBe(false);
   });
 
   it("keeps an API endpoint's manual models while hiding the organization's loopback rows", () => {

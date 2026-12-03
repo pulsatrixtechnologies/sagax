@@ -12,44 +12,44 @@ import { executeLocalModel, modelDetailsFromPayload, modelIdsFromPayload, normal
 import { LOCAL_MEDIA_PATHS, LOCAL_MODEL_PATHS } from "./local-models.mjs";
 
 test("a non-allowlisted path and a non-loopback base are refused before any fetch", async () => {
-  assert.equal(normalizeLoopbackBase("http://10.0.0.8:8002/v1"), null);
-  assert.equal(normalizeLoopbackBase("https://127.0.0.1:8002/v1"), null);
-  assert.equal(normalizeLoopbackBase("http://[::1]:8002/v1"), null);
-  assert.equal(normalizeLoopbackBase("http://127.0.0.1:8002/v1/models"), null);
-  assert.equal(normalizeLoopbackBase("http://127.0.0.1:8002/v1"), "http://127.0.0.1:8002/v1");
-  assert.equal(normalizeLoopbackBase("http://localhost:9338/v1/"), "http://localhost:9338/v1");
+  assert.equal(normalizeLoopbackBase("http://10.0.0.8:4100/v1"), null);
+  assert.equal(normalizeLoopbackBase("https://127.0.0.1:4100/v1"), null);
+  assert.equal(normalizeLoopbackBase("http://[::1]:4100/v1"), null);
+  assert.equal(normalizeLoopbackBase("http://127.0.0.1:4100/v1/models"), null);
+  assert.equal(normalizeLoopbackBase("http://127.0.0.1:4100/v1"), "http://127.0.0.1:4100/v1");
+  assert.equal(normalizeLoopbackBase("http://localhost:4103/v1/"), "http://localhost:4103/v1");
 
   let fetched = false;
   const fetchImpl = () => { fetched = true; throw new Error("fetched"); };
-  const chat = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}" };
+  const chat = { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/chat/completions", json: "{}" };
   // /messages needs a base the desktop probed as speaking it; anything else is refused before a fetch.
   const messages = { ...chat, http_path: "/messages" };
-  await assert.rejects(() => executeLocalModel(messages, () => "http://127.0.0.1:8002/v1", fetchImpl));
-  await assert.rejects(() => executeLocalModel(messages, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => false));
-  await assert.rejects(() => executeLocalModel(messages, () => "http://10.0.0.8:8002/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel({ ...messages, http_method: "GET" }, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel({ ...messages, endpoint: "not-a-desk" }, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel({ ...messages, json: "x".repeat(1_000_001) }, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel(chat, () => "http://10.0.0.8:8002/v1", fetchImpl));
-  await assert.rejects(() => executeLocalModel({ ...chat, url: "http://10.0.0.8/v1" }, () => "http://127.0.0.1:8002/v1", fetchImpl));
+  await assert.rejects(() => executeLocalModel(messages, () => "http://127.0.0.1:4100/v1", fetchImpl));
+  await assert.rejects(() => executeLocalModel(messages, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => false));
+  await assert.rejects(() => executeLocalModel(messages, () => "http://10.0.0.8:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel({ ...messages, http_method: "GET" }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel({ ...messages, endpoint: "not-a-desk" }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel({ ...messages, json: "x".repeat(1_000_001) }, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel(chat, () => "http://10.0.0.8:4100/v1", fetchImpl));
+  await assert.rejects(() => executeLocalModel({ ...chat, url: "http://10.0.0.8/v1" }, () => "http://127.0.0.1:4100/v1", fetchImpl));
   await assert.rejects(() => executeLocalModel({ ...chat, http_method: "GET", http_path: "/models" }, () => null, fetchImpl));
   assert.equal(fetched, false);
 
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/messages" }), true);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/embeddings" }), false);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/messages", url: "http://127.0.0.1:8002/v1" }), false);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", url: "http://127.0.0.1:8002/v1" }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/messages" }), true);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/embeddings" }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/messages", url: "http://127.0.0.1:4100/v1" }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/chat/completions", url: "http://127.0.0.1:4100/v1" }), false);
   assert.equal(validBridgeOperation({ action: "local_model", endpoint: "not-a-desk", http_method: "GET", http_path: "/models" }), false);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "GET", http_path: "/models" }), true);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "GET", http_path: "/models" }), true);
 });
 
-// The shape `curl http://127.0.0.1:8002/v1/models` returns from DwarfStar (ds4.c).
-const ds4Row = id => ({
-  id, object: "model", created: 1767225600, owned_by: "ds4.c", name: "Qwen3.8 Flash Next", context_length: 262144,
+// An OpenAI-compatible catalog can give several ids the same display name.
+const demoModelRow = id => ({
+  id, object: "model", created: 1767225600, owned_by: "demo", name: "Demo Chat", context_length: 262144,
   top_provider: { context_length: 262144, max_completion_tokens: 262144, is_moderated: false },
   supported_parameters: ["tools", "tool_choice", "max_tokens", "temperature", "top_p", "stream", "reasoning_effort"],
 });
-const DS4_MODELS = { object: "list", data: [ds4Row("qwen3.8-flash-next"), ds4Row("qwen3.8-flash-next-chat"), { id: "nomic-embed-text", name: "Embed" }] };
+const DEMO_MODELS = { object: "list", data: [demoModelRow("demo-chat"), demoModelRow("demo-chat-compact"), { id: "demo-embed-text", name: "Embed" }] };
 
 const GATEWAY_MODELS = { object: "list", data: [
   { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages", "future.thing"], ready: true },
@@ -69,11 +69,11 @@ test("a gateway's capabilities and ready flag are kept, unknown strings dropped"
   assert.deepEqual(modelDetailsFromPayload(many)[0].capabilities, ["messages"]);
 });
 
-test("the DwarfStar /v1/models shape yields ids, names and context windows", async () => {
-  assert.deepEqual(modelIdsFromPayload(DS4_MODELS), ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
-  assert.deepEqual(modelDetailsFromPayload(DS4_MODELS), [
-    { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next", contextLength: 262144 },
-    { id: "qwen3.8-flash-next-chat", name: "Qwen3.8 Flash Next", contextLength: 262144 },
+test("the demo /v1/models payload yields ids, names and context windows", async () => {
+  assert.deepEqual(modelIdsFromPayload(DEMO_MODELS), ["demo-chat", "demo-chat-compact"]);
+  assert.deepEqual(modelDetailsFromPayload(DEMO_MODELS), [
+    { id: "demo-chat", name: "Demo Chat", contextLength: 262144 },
+    { id: "demo-chat-compact", name: "Demo Chat", contextLength: 262144 },
   ]);
   // No name, a name equal to the id, a nonsense window: only what is useful stays.
   assert.deepEqual(modelDetailsFromPayload({ data: [{ id: "a" }, { id: "b", name: "b", context_length: -5 }, { id: "c", top_provider: { context_length: 4096 } }] }),
@@ -83,33 +83,33 @@ test("the DwarfStar /v1/models shape yields ids, names and context windows", asy
   const urls = [];
   const fetchImpl = async (url, init) => {
     urls.push({ url, method: init.method, redirect: init.redirect });
-    return new Response(JSON.stringify(DS4_MODELS), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(DEMO_MODELS), { status: 200, headers: { "content-type": "application/json" } });
   };
-  const probed = await probeLoopbackCatalog("http://127.0.0.1:8002/v1", fetchImpl);
-  assert.deepEqual(probed.models, ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
-  assert.equal(probed.details[0].name, "Qwen3.8 Flash Next");
+  const probed = await probeLoopbackCatalog("http://127.0.0.1:4100/v1", fetchImpl);
+  assert.deepEqual(probed.models, ["demo-chat", "demo-chat-compact"]);
+  assert.equal(probed.details[0].name, "Demo Chat");
   // The catalog probe also asks /v1/messages once (no body that runs a model).
   assert.deepEqual(urls, [
-    { url: "http://127.0.0.1:8002/v1/models", method: "GET", redirect: "error" },
-    { url: "http://127.0.0.1:8002/v1/messages", method: "POST", redirect: "error" },
+    { url: "http://127.0.0.1:4100/v1/models", method: "GET", redirect: "error" },
+    { url: "http://127.0.0.1:4100/v1/messages", method: "POST", redirect: "error" },
   ]);
   assert.equal(probed.anthropic, true);
-  assert.deepEqual(await probeLoopbackModels("http://127.0.0.1:8002/v1", fetchImpl), ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
+  assert.deepEqual(await probeLoopbackModels("http://127.0.0.1:4100/v1", fetchImpl), ["demo-chat", "demo-chat-compact"]);
   assert.equal(probed.status, "answered");
   // An invalid loopback base is the only null: a reachable base always carries
   // a status for the Settings panel.
-  assert.equal(await probeLoopbackCatalog("http://10.0.0.8:8002/v1", fetchImpl), null);
-  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:8002/v1", async () => new Response("down", { status: 503 }))).status, "offline");
-  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:8002/v1", async () => { throw new Error("ECONNREFUSED"); })).status, "offline");
+  assert.equal(await probeLoopbackCatalog("http://10.0.0.8:4100/v1", fetchImpl), null);
+  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:4100/v1", async () => new Response("down", { status: 503 }))).status, "offline");
+  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:4100/v1", async () => { throw new Error("ECONNREFUSED"); })).status, "offline");
   // A server that is up but wants an API key reads as "needs_key", not dropped as "offline".
   for (const code of [401, 403]) {
-    const needsKey = await probeLoopbackCatalog("http://127.0.0.1:8002/v1", async () => new Response("unauthorized", { status: code }));
+    const needsKey = await probeLoopbackCatalog("http://127.0.0.1:4100/v1", async () => new Response("unauthorized", { status: code }));
     assert.equal(needsKey.status, "needs_key", `status ${code}`);
     assert.deepEqual(needsKey.models, []);
-    assert.equal(await probeLoopbackModels("http://127.0.0.1:8002/v1", async () => new Response("no", { status: code })), null);
+    assert.equal(await probeLoopbackModels("http://127.0.0.1:4100/v1", async () => new Response("no", { status: code })), null);
   }
   // A 200 with no usable model is "empty", never "answered".
-  const empty = await probeLoopbackCatalog("http://127.0.0.1:8002/v1", async () => new Response(JSON.stringify({ data: [{ id: "nomic-embed-text" }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  const empty = await probeLoopbackCatalog("http://127.0.0.1:4100/v1", async () => new Response(JSON.stringify({ data: [{ id: "demo-embed-text" }] }), { status: 200, headers: { "content-type": "application/json" } }));
   assert.equal(empty.status, "empty");
   assert.deepEqual(empty.models, []);
 });
@@ -122,7 +122,7 @@ test("the bridge publishes names, falls back for an older server, and probes aga
     modelProbes++;
     if (!modelServerUp || req.url !== "/v1/models") { res.statusCode = 503; return res.end("down"); }
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(DS4_MODELS));
+    res.end(JSON.stringify(DEMO_MODELS));
   });
   await new Promise(resolve => modelServer.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${modelServer.address().port}/v1`;
@@ -134,7 +134,7 @@ test("the bridge publishes names, falls back for an older server, and probes aga
     if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
     if (req.url === "/api/me/preferences") return send({ preferences: {} });
     if (req.url === "/api/desktop-bridge/connect") return send({ ok: true });
-    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "desk8002", label: "DwarfStar", baseUrl: base }] });
+    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "deskdemo", label: "Demo server", baseUrl: base }] });
     if (req.url.endsWith("/local-models")) {
       const parsed = JSON.parse(body);
       publishes.push(parsed);
@@ -157,15 +157,15 @@ test("the bridge publishes names, falls back for an older server, and probes aga
     for (let tries = 0; tries < 100 && publishes.length === 0; tries++) await new Promise(resolve => setTimeout(resolve, 20));
     // Down at launch: nothing published as a model, but the panel learns the
     // server did not answer. The failure itself is not remembered for probing.
-    assert.deepEqual(publishes[0], { endpoints: [], probes: [{ id: "desk8002", status: "offline" }] });
+    assert.deepEqual(publishes[0], { endpoints: [], probes: [{ id: "deskdemo", status: "offline" }] });
     await new Promise(resolve => setTimeout(resolve, 350));
     modelServerUp = true;
     await bridge.refreshLocalModels();
     const withDetails = publishes.find(row => row.endpoints[0]?.details);
-    assert.deepEqual(withDetails.endpoints[0].models, ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
-    assert.deepEqual(withDetails.endpoints[0].details[0], { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next", contextLength: 262144 });
+    assert.deepEqual(withDetails.endpoints[0].models, ["demo-chat", "demo-chat-compact"]);
+    assert.deepEqual(withDetails.endpoints[0].details[0], { id: "demo-chat", name: "Demo Chat", contextLength: 262144 });
     const plain = publishes.at(-1);
-    assert.deepEqual(plain, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"] }] });
+    assert.deepEqual(plain, { endpoints: [{ id: "deskdemo", label: "Demo server", models: ["demo-chat", "demo-chat-compact"] }] });
     assert.equal(JSON.stringify(publishes).includes(base), false, "the server never receives the loopback URL");
     // Reopening at once reuses the fresh answer.
     const probes = modelProbes;
@@ -183,7 +183,7 @@ test("the bridge probes its endpoints at once, so a slow one never holds back th
     setTimeout(() => {
       if (req.url !== "/v1/models") { res.statusCode = 404; return res.end("no"); }
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(DS4_MODELS));
+      res.end(JSON.stringify(DEMO_MODELS));
     }, 600);
   });
   const servers = [slowServer(), slowServer(), slowServer()];
@@ -231,26 +231,26 @@ test("the bridge forwards /v1/messages to an allowed loopback base and nothing e
     seen.push({ url, method: init.method, redirect: init.redirect, headers: init.headers, body: init.body });
     return new Response('{"type":"message"}', { status: 200, headers: { "content-type": "application/json" } });
   };
-  const operation = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/messages", json: '{"model":"m","max_tokens":1,"messages":[]}', timeout_seconds: 240 };
-  const result = await executeLocalModel(operation, () => "http://127.0.0.1:8002/v1", fetchImpl, undefined, endpoint => endpoint === "desk8002");
+  const operation = { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/messages", json: '{"model":"m","max_tokens":1,"messages":[]}', timeout_seconds: 240 };
+  const result = await executeLocalModel(operation, () => "http://127.0.0.1:4100/v1", fetchImpl, undefined, endpoint => endpoint === "deskdemo");
   assert.equal(result.localModel.status, 200);
   assert.equal(result.localModel.body, '{"type":"message"}');
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].url, "http://127.0.0.1:8002/v1/messages");
+  assert.equal(seen[0].url, "http://127.0.0.1:4100/v1/messages");
   assert.equal(seen[0].redirect, "error");
   assert.equal(seen[0].headers.Authorization, "Bearer local");
   assert.equal(seen[0].headers["x-api-key"], "local");
   // localhost is loopback too; another host or a base outside /v1 is not.
   await executeLocalModel(operation, () => "http://localhost:11434/v1", fetchImpl, undefined, () => true);
   assert.equal(seen[1].url, "http://localhost:11434/v1/messages");
-  await assert.rejects(() => executeLocalModel(operation, () => "http://192.168.1.5:8002/v1", fetchImpl, undefined, () => true));
-  await assert.rejects(() => executeLocalModel(operation, () => "http://127.0.0.1:8002/other", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel(operation, () => "http://192.168.1.5:4100/v1", fetchImpl, undefined, () => true));
+  await assert.rejects(() => executeLocalModel(operation, () => "http://127.0.0.1:4100/other", fetchImpl, undefined, () => true));
   assert.equal(seen.length, 2);
 });
 
 // ── the media paths of the person's local servers (D-20261129-059, #5742 lot 2) ──
 
-const media = (http_path, extra = {}) => ({ action: "local_model", endpoint: "desk8002", http_method: LOCAL_MEDIA_PATHS[http_path].method, http_path, timeout_seconds: 60, ...extra });
+const media = (http_path, extra = {}) => ({ action: "local_model", endpoint: "deskdemo", http_method: LOCAL_MEDIA_PATHS[http_path].method, http_path, timeout_seconds: 60, ...extra });
 const multipart = (boundary, audio) => Buffer.concat([
   Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\nvoice-1\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
   audio,
@@ -264,7 +264,7 @@ test("each media path goes only to a published loopback base, with its one metho
     seen.push({ url, method: init.method, redirect: init.redirect, headers: init.headers });
     return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
   };
-  const loopback = () => "http://127.0.0.1:8002/v1";
+  const loopback = () => "http://127.0.0.1:4100/v1";
   const ops = [
     media("/images/generations", { json: '{"prompt":"a lighthouse","size":"512x512"}' }),
     media("/audio/speech", { json: '{"input":"Bonjour","voice":"default","response_format":"wav"}' }),
@@ -274,8 +274,8 @@ test("each media path goes only to a published loopback base, with its one metho
   for (const op of ops) {
     // Not published, not loopback, not under /v1: refused before any fetch.
     await assert.rejects(() => executeLocalModel(op, () => null, fetchImpl), /refused/);
-    await assert.rejects(() => executeLocalModel(op, () => "http://10.0.0.8:8002/v1", fetchImpl), /refused/);
-    await assert.rejects(() => executeLocalModel(op, () => "http://127.0.0.1:8002/other", fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel(op, () => "http://10.0.0.8:4100/v1", fetchImpl), /refused/);
+    await assert.rejects(() => executeLocalModel(op, () => "http://127.0.0.1:4100/other", fetchImpl), /refused/);
     await assert.rejects(() => executeLocalModel({ ...op, endpoint: "not-a-desk" }, loopback, fetchImpl), /refused/);
     await assert.rejects(() => executeLocalModel({ ...op, url: "http://10.0.0.8/v1" }, loopback, fetchImpl), /refused/);
     // The other method is refused: /voices is a GET, the others are POSTs.
@@ -284,10 +284,10 @@ test("each media path goes only to a published loopback base, with its one metho
   assert.equal(seen.length, 0);
   for (const op of ops) await executeLocalModel(op, loopback, fetchImpl, undefined, undefined, () => "sk-gateway");
   assert.deepEqual(seen.map((row) => `${row.method} ${row.url}`), [
-    "POST http://127.0.0.1:8002/v1/images/generations",
-    "POST http://127.0.0.1:8002/v1/audio/speech",
-    "POST http://127.0.0.1:8002/v1/audio/transcriptions",
-    "GET http://127.0.0.1:8002/v1/voices",
+    "POST http://127.0.0.1:4100/v1/images/generations",
+    "POST http://127.0.0.1:4100/v1/audio/speech",
+    "POST http://127.0.0.1:4100/v1/audio/transcriptions",
+    "GET http://127.0.0.1:4100/v1/voices",
   ]);
   assert.ok(seen.every((row) => row.redirect === "error" && row.headers.Authorization === "Bearer sk-gateway" && !("x-api-key" in row.headers)));
   assert.equal(seen[0].headers["content-type"], "application/json");
@@ -297,7 +297,7 @@ test("each media path goes only to a published loopback base, with its one metho
   const before = seen.length;
   const audio = { body_base64: multipart("b0und", everyByte).toString("base64"), content_type: "multipart/form-data; boundary=b0und" };
   await assert.rejects(() => executeLocalModel({ ...ops[0], ...audio }, loopback, fetchImpl), /refused/);
-  await assert.rejects(() => executeLocalModel({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}", ...audio }, loopback, fetchImpl), /refused/);
+  await assert.rejects(() => executeLocalModel({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/chat/completions", json: "{}", ...audio }, loopback, fetchImpl), /refused/);
   await assert.rejects(() => executeLocalModel({ ...ops[2], json: "{}" }, loopback, fetchImpl), /refused/);
   await assert.rejects(() => executeLocalModel({ ...ops[3], json: "{}" }, loopback, fetchImpl), /refused/);
   await assert.rejects(() => executeLocalModel({ ...ops[2], content_type: "application/json" }, loopback, fetchImpl), /refused/);
@@ -358,7 +358,7 @@ test("each media path keeps its caps: 3 MB of audio out; 12 MB of image, 8 MB of
     fetched++;
     return new Response(Buffer.alloc(bytes, 0x61), { status: 200, headers: { "content-type": type } });
   };
-  const loopback = () => "http://127.0.0.1:8002/v1";
+  const loopback = () => "http://127.0.0.1:4100/v1";
   const audio = Buffer.alloc(3_000_000, 1);
   const transcription = (bytes) => media("/audio/transcriptions", { body_base64: bytes.toString("base64"), content_type: "multipart/form-data; boundary=b" });
   await assert.rejects(() => executeLocalModel(transcription(Buffer.alloc(3_000_001, 1)), loopback, sized(10, "application/json")), /refused/);
@@ -373,7 +373,7 @@ test("each media path keeps its caps: 3 MB of audio out; 12 MB of image, 8 MB of
   await assert.rejects(() => executeLocalModel(media("/audio/speech", { json: "{}" }), loopback, sized(8_000_001, "application/octet-stream")), /too large/);
   await assert.rejects(() => executeLocalModel(media("/voices"), loopback, sized(1_000_001, "application/json")), /too large/);
   // The chat paths keep theirs, and never answer in base64.
-  const chat = { action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions", json: "{}" };
+  const chat = { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/chat/completions", json: "{}" };
   const binary = await executeLocalModel(chat, loopback, sized(10, "application/octet-stream"));
   assert.equal(binary.localModel.body, "aaaaaaaaaa");
   await assert.rejects(() => executeLocalModel(chat, loopback, sized(1_500_001, "application/json")), /too large/);
@@ -381,23 +381,23 @@ test("each media path keeps its caps: 3 MB of audio out; 12 MB of image, 8 MB of
 
 test("the bridge's checks take the media fields for a local model only, and both lists match the server's", async () => {
   const audio = { body_base64: "AAAA", content_type: "multipart/form-data; boundary=b" };
-  for (const http_path of LOCAL_MODEL_PATHS) assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path }), true, http_path);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", ...audio }), true);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/images/edits" }), false);
+  for (const http_path of LOCAL_MODEL_PATHS) assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path }), true, http_path);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/transcriptions", ...audio }), true);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/images/edits" }), false);
   assert.equal(validBridgeOperation({ action: "write_file", path: "~/x", ...audio }), false);
   assert.equal(validBridgeOperation({ action: "run_command", command: "ls", content_type: "text/plain" }), false);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", body_base64: "A".repeat(4_000_004), content_type: audio.content_type }), false);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", body_base64: 7 }), false);
-  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", content_type: "x".repeat(201) }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/transcriptions", body_base64: "A".repeat(4_000_004), content_type: audio.content_type }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/transcriptions", body_base64: 7 }), false);
+  assert.equal(validBridgeOperation({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/transcriptions", content_type: "x".repeat(201) }), false);
   // The server's schema (server/desktop/desktop-bridge.ts) carries exactly these paths.
   const { desktopBridgeOperation } = await import("../server/desktop/desktop-bridge.ts");
   assert.deepEqual([...desktopBridgeOperation.shape.http_path.unwrap().options].sort(), [...LOCAL_MODEL_PATHS].sort());
-  assert.equal(desktopBridgeOperation.safeParse({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/audio/transcriptions", ...audio }).success, true);
+  assert.equal(desktopBridgeOperation.safeParse({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/audio/transcriptions", ...audio }).success, true);
 });
 
 test("the Anthropic probe posts an empty object, a yes cached for 10 minutes, a no for a minute, and failures are not cached", async () => {
   resetAnthropicProbeCache();
-  const base = "http://127.0.0.1:8002/v1";
+  const base = "http://127.0.0.1:4100/v1";
   let clock = 1000;
   const now = () => clock;
   const calls = [];
@@ -431,13 +431,13 @@ test("the Anthropic probe posts an empty object, a yes cached for 10 minutes, a 
   // Not a loopback base: no request at all.
   resetAnthropicProbeCache();
   const before = calls.length;
-  assert.equal(await probeAnthropicMessages("http://10.0.0.8:8002/v1", answer(200), now), false);
+  assert.equal(await probeAnthropicMessages("http://10.0.0.8:4100/v1", answer(200), now), false);
   assert.equal(calls.length, before);
 });
 
 test("the Anthropic probe never sends a catalog model to a generation, and a 404 is a no", async () => {
   resetAnthropicProbeCache();
-  const base = "http://127.0.0.1:8002/v1";
+  const base = "http://127.0.0.1:4100/v1";
   const now = () => 1000;
   const seen = [];
   const catalog = async (url, init) => {
@@ -474,7 +474,7 @@ test("the Anthropic probe never sends a catalog model to a generation, and a 404
 
 test("a busy server keeps its last Anthropic answer: a timeout or a 5xx is not a no", async () => {
   resetAnthropicProbeCache();
-  const base = "http://127.0.0.1:8002/v1";
+  const base = "http://127.0.0.1:4100/v1";
   let clock = 1000;
   const now = () => clock;
   const timeout = async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); };
@@ -500,8 +500,8 @@ test("a busy server keeps its last Anthropic answer: a timeout or a 5xx is not a
 
 test("a server that stops answering /models forgets its Anthropic answer", async () => {
   resetAnthropicProbeCache();
-  const base = "http://127.0.0.1:8002/v1";
-  const models = { data: [{ id: "qwen3" }] };
+  const base = "http://127.0.0.1:4100/v1";
+  const models = { data: [{ id: "demo-chat" }] };
   let up = true;
   let messages = 200;
   const server = async url => {
@@ -528,9 +528,9 @@ test("the oMLX seed points at 127.0.0.1:8000", () => {
 });
 
 test("the probe uses the per-endpoint key, so a key-required server flips from needs_key to answered", async () => {
-  const base = "http://127.0.0.1:8000/v1";
-  const models = { data: [{ id: "ornith-122b" }] };
-  // oMLX/Ornith: 401 to the anonymous bearer, a catalog to the right key.
+  const base = "http://127.0.0.1:4101/v1";
+  const models = { data: [{ id: "demo-long-chat" }] };
+  // Demo studio: 401 to the anonymous bearer, a catalog to the right key.
   const serverFor = (right) => async (url, init) => {
     const auth = init.headers?.Authorization ?? init.headers?.authorization;
     if (auth !== `Bearer ${right}`) return new Response("API key required", { status: 401 });
@@ -540,20 +540,20 @@ test("the probe uses the per-endpoint key, so a key-required server flips from n
   };
   // No key: reachable but reads as needs_key, and nothing is selectable.
   resetAnthropicProbeCache();
-  const anon = await probeLoopbackCatalog(base, serverFor("sk-ornith"));
+  const anon = await probeLoopbackCatalog(base, serverFor("sk-demo-fixture"));
   assert.equal(anon.status, "needs_key");
   assert.deepEqual(anon.models, []);
   // A wrong key stays needs_key.
   resetAnthropicProbeCache();
-  const wrong = await probeLoopbackCatalog(base, serverFor("sk-ornith"), "sk-wrong");
+  const wrong = await probeLoopbackCatalog(base, serverFor("sk-demo-fixture"), "sk-wrong");
   assert.equal(wrong.status, "needs_key");
   assert.deepEqual(wrong.models, []);
   // The right key: answered, the model becomes selectable, and the Anthropic
   // probe went out with the key too.
   resetAnthropicProbeCache();
-  const ok = await probeLoopbackCatalog(base, serverFor("sk-ornith"), "sk-ornith");
+  const ok = await probeLoopbackCatalog(base, serverFor("sk-demo-fixture"), "sk-demo-fixture");
   assert.equal(ok.status, "answered");
-  assert.deepEqual(ok.models, ["ornith-122b"]);
+  assert.deepEqual(ok.models, ["demo-long-chat"]);
   assert.equal(ok.anthropic, true);
   resetAnthropicProbeCache();
 });
@@ -561,30 +561,30 @@ test("the probe uses the per-endpoint key, so a key-required server flips from n
 test("executeLocalModel sends the per-endpoint key as the bearer; no key keeps the anonymous 'local' path", async () => {
   const seen = [];
   const fetchImpl = async (_url, init) => { seen.push(init.headers); return new Response("{}", { status: 200, headers: { "content-type": "application/json" } }); };
-  const op = { action: "local_model", endpoint: "desk8000", http_method: "POST", http_path: "/messages", json: "{}", timeout_seconds: 60 };
+  const op = { action: "local_model", endpoint: "deskstudio", http_method: "POST", http_path: "/messages", json: "{}", timeout_seconds: 60 };
   // With a key: Authorization and x-api-key both carry it.
-  await executeLocalModel(op, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true, () => "sk-ornith");
-  assert.equal(seen[0].Authorization, "Bearer sk-ornith");
-  assert.equal(seen[0]["x-api-key"], "sk-ornith");
+  await executeLocalModel(op, () => "http://127.0.0.1:4101/v1", fetchImpl, undefined, () => true, () => "sk-demo-fixture");
+  assert.equal(seen[0].Authorization, "Bearer sk-demo-fixture");
+  assert.equal(seen[0]["x-api-key"], "sk-demo-fixture");
   // No key resolver, or a null key: the anonymous path, unchanged ("local").
-  await executeLocalModel(op, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true);
+  await executeLocalModel(op, () => "http://127.0.0.1:4101/v1", fetchImpl, undefined, () => true);
   assert.equal(seen[1].Authorization, "Bearer local");
   assert.equal(seen[1]["x-api-key"], "local");
-  await executeLocalModel(op, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true, () => null);
+  await executeLocalModel(op, () => "http://127.0.0.1:4101/v1", fetchImpl, undefined, () => true, () => null);
   assert.equal(seen[2].Authorization, "Bearer local");
   // The real store is async: an async resolver is awaited.
-  await executeLocalModel({ ...op, http_path: "/chat/completions" }, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true, async () => "sk-async");
+  await executeLocalModel({ ...op, http_path: "/chat/completions" }, () => "http://127.0.0.1:4101/v1", fetchImpl, undefined, () => true, async () => "sk-async");
   assert.equal(seen[3].Authorization, "Bearer sk-async");
 });
 
 test("the bridge authenticates a key-required server with the desktop key, and never sends the key to the org", async () => {
-  const KEY = "sk-ornith-secret";
+  const KEY = "sk-demo-fixture-secret";
   const modelServer = http.createServer((req, res) => {
     if (req.headers.authorization !== `Bearer ${KEY}`) { res.statusCode = 401; return res.end("API key required"); }
     if (req.url === "/v1/messages") { res.statusCode = 400; return res.end("{}"); }
     if (req.url !== "/v1/models") { res.statusCode = 404; return res.end("no"); }
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ data: [{ id: "ornith-122b" }] }));
+    res.end(JSON.stringify({ data: [{ id: "demo-long-chat" }] }));
   });
   await new Promise((resolve) => modelServer.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${modelServer.address().port}/v1`;
@@ -596,7 +596,7 @@ test("the bridge authenticates a key-required server with the desktop key, and n
     if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
     if (req.url === "/api/me/preferences") return send({ preferences: {} });
     if (req.url === "/api/desktop-bridge/connect") return send({ ok: true });
-    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "desk8000", label: "oMLX", baseUrl: base }] });
+    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "deskstudio", label: "Demo studio", baseUrl: base }] });
     if (req.url.endsWith("/local-models")) { publishes.push(JSON.parse(body)); return send({ ok: true }); }
     if (req.url.endsWith("/poll")) { await new Promise((resolve) => setTimeout(resolve, 200)); return send({ job: null }); }
     res.statusCode = 404; send({});
@@ -614,8 +614,8 @@ test("the bridge authenticates a key-required server with the desktop key, and n
     bridge.sync();
     for (let tries = 0; tries < 200 && !publishes.some((row) => row.endpoints.length); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
     const answered = publishes.find((row) => row.endpoints.length);
-    assert.deepEqual(answered.endpoints[0].models, ["ornith-122b"]);
-    assert.deepEqual(answered.probes.find((row) => row.id === "desk8000"), { id: "desk8000", status: "answered" });
+    assert.deepEqual(answered.endpoints[0].models, ["demo-long-chat"]);
+    assert.deepEqual(answered.probes.find((row) => row.id === "deskstudio"), { id: "deskstudio", status: "answered" });
     // The key never rides the org-bound payload.
     assert.equal(JSON.stringify(publishes).includes(KEY), false, "the key must never reach the organization server");
   } finally {
@@ -626,13 +626,13 @@ test("the bridge authenticates a key-required server with the desktop key, and n
 });
 
 test("the catalog probe reports whether the server speaks the Anthropic protocol", async () => {
-  const models = { data: [{ id: "qwen3" }] };
+  const models = { data: [{ id: "demo-chat" }] };
   const server = status => async url => String(url).endsWith("/messages")
     ? new Response("{}", { status })
     : new Response(JSON.stringify(models), { status: 200, headers: { "content-type": "application/json" } });
   resetAnthropicProbeCache();
-  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:8002/v1", server(400))).anthropic, true);
+  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:4100/v1", server(400))).anthropic, true);
   resetAnthropicProbeCache();
-  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:8002/v1", server(404))).anthropic, false);
+  assert.equal((await probeLoopbackCatalog("http://127.0.0.1:4100/v1", server(404))).anthropic, false);
   resetAnthropicProbeCache();
 });

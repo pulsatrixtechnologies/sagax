@@ -2253,7 +2253,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const previousFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string | URL) => {
       if (String(url).includes(":8888")) {
-        return new Response(JSON.stringify({ data: [{ id: "orcarouter/Qwen3.8-27B-Uncensored-GGUF" }] }), { status: 200 });
+        return new Response(JSON.stringify({ data: [{ id: "example/demo-remote-chat" }] }), { status: 200 });
       }
       return new Response("nope", { status: 500 });
     }) as typeof fetch;
@@ -2265,12 +2265,12 @@ describe("ClaudeDriver turns (fake CLI)", () => {
       await instance.adapter.sendTurn({
         threadId: "t-leftover-local",
         text: "hi",
-        model: "orcarouter/Qwen3.8-27B-Uncensored-GGUF",
+        model: "example/demo-remote-chat",
       });
       await recorder.until((e) => e.type === "turn.completed");
 
       const seen = JSON.parse(readFileSync(dump, "utf8"));
-      expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("orcarouter/Qwen3.8-27B-Uncensored-GGUF");
+      expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("example/demo-remote-chat");
       expect(seen.env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:8888");
       expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBe("unsloth-secret");
       expect(seen.env.ANTHROPIC_API_KEY).toBe("unsloth-secret");

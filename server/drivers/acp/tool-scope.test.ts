@@ -303,24 +303,24 @@ it("runs an offered Grok model on an organization turn despite a launch campaign
 
 it("runs a local model on Grok through the [model.x] block it declares, accepted without a notice", async () => {
   const store = join(mkdtempSync(join(tmpdir(), "omb-grok-local-")), "models.json"); directories.push(dirname(store));
-  upsertDesktopInjectHost({ id: "desk8a1ada8002", label: "DwarfStar", baseUrl: "http://127.0.0.1:45999/d/desk8a1ada8002/v1" });
+  upsertDesktopInjectHost({ id: "desk8a1adademo", label: "Demo server", baseUrl: "http://127.0.0.1:4100/d/desk8a1adademo/v1" });
   try {
     const f = await fixture(GrokAgentDriver, {
       FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.6", FAKE_ACP_SESSION_MODEL_STORE: store, FAKE_ACP_GROK_CONFIG_MODELS: "1", FAKE_ACP_DUMP_PROMPT: "1",
     });
     const home = dirname(f.dump);
     launchCampaign(home);
-    const { turnId } = await f.instance.adapter.sendTurn({ threadId: "local", text: "test", model: "desk8a1ada8002::qwen3.8-flash-next", withholdHostTools: true });
+    const { turnId } = await f.instance.adapter.sendTurn({ threadId: "local", text: "test", model: "desk8a1adademo::demo-chat.v2", withholdHostTools: true });
     await f.recorder.until(event => event.type === "turn.completed" && event.turnId === turnId);
     const config = readFileSync(join(home, ".grok", "config.toml"), "utf8");
-    expect(config).toContain('[model."desk8a1ada8002-qwen3.8-flash-next"]');
-    expect(config).toContain('model = "qwen3.8-flash-next"');
+    expect(config).toContain('[model."desk8a1adademo-demo-chat.v2"]');
+    expect(config).toContain('model = "demo-chat.v2"');
     // the desktop link: the server's loopback proxy for that computer
-    expect(config).toContain('base_url = "http://127.0.0.1:45999/d/desk8a1ada8002/v1"');
+    expect(config).toContain('base_url = "http://127.0.0.1:4100/d/desk8a1adademo/v1"');
     const argv = JSON.parse(readFileSync(f.dump, "utf8")).argv as string[];
-    expect(argv[argv.indexOf("-m") + 1]).toBe("desk8a1ada8002-qwen3.8-flash-next");
-    expect(JSON.parse(readFileSync(`${f.dump}.session.json`, "utf8"))._meta.agentProfile.model).toBe("desk8a1ada8002-qwen3.8-flash-next");
-    expect(JSON.parse(readFileSync(store, "utf8"))["fake-acp-session"]).toBe("desk8a1ada8002-qwen3.8-flash-next");
+    expect(argv[argv.indexOf("-m") + 1]).toBe("desk8a1adademo-demo-chat.v2");
+    expect(JSON.parse(readFileSync(`${f.dump}.session.json`, "utf8"))._meta.agentProfile.model).toBe("desk8a1adademo-demo-chat.v2");
+    expect(JSON.parse(readFileSync(store, "utf8"))["fake-acp-session"]).toBe("desk8a1adademo-demo-chat.v2");
     expect(f.recorder.events.find(event => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
     expect(f.recorder.events.filter(event => event.type === "runtime.notice")).toEqual([]);
   } finally {

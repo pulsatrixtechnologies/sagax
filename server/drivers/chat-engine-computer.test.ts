@@ -62,7 +62,7 @@ describe("chat engines with the browser and the computer", () => {
 
   it("carries images only over HTTPS, or HTTP on loopback", () => {
     expect(imageTransportAllowed("https://api.x.ai/v1")).toBe(true);
-    expect(imageTransportAllowed("http://127.0.0.1:8000/v1")).toBe(true);
+    expect(imageTransportAllowed("http://127.0.0.1:4101/v1")).toBe(true);
     expect(imageTransportAllowed("http://api.example.com/v1")).toBe(false);
     expect(imageTransportAllowed("not a url")).toBe(false);
   });

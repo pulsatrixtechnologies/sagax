@@ -1111,7 +1111,7 @@ describe("PiDriver turns (fake CLI)", () => {
   it("words a local model's failure plainly, with the server's own reason", async () => {
     const home = mkdtempSync(join(tmpdir(), "omb-pi-local-error-"));
     await create("turn-error", { HOME: home, FAKE_PI_ERROR: "503 This local model is unavailable. The computer is offline, or it is not shared with you." });
-    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-local-error", text: "test", model: encodeInjectId("omlx", "Qwen3.8-27B") });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-local-error", text: "test", model: encodeInjectId("omlx", "Demo-Medium-Chat") });
     await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
     const error = recorder.events.find((e) => e.type === "runtime.error" && e.turnId === turnId) as { message: string };
     expect(error.message).toMatch(/^The local model is not answering: .*try again\. \(the local server said: "This local model is unavailable"\)$/);
@@ -1122,11 +1122,11 @@ describe("PiDriver turns (fake CLI)", () => {
     const home = mkdtempSync(join(tmpdir(), "omb-pi-local-refused-"));
     await create(undefined, { HOME: home, FAKE_PI_SET_MODEL_REFUSE: "1" });
     // the turn fails before its prompt is sent, so sendTurn itself rejects
-    await instance.adapter.sendTurn({ threadId: "t-local-refused", text: "test", model: encodeInjectId("omlx", "Qwen3.8-27B") }).catch(() => undefined);
+    await instance.adapter.sendTurn({ threadId: "t-local-refused", text: "test", model: encodeInjectId("omlx", "Demo-Medium-Chat") }).catch(() => undefined);
     const done = await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-local-refused");
     expect(done).toMatchObject({ ok: false });
     const error = recorder.events.find((e) => e.type === "runtime.error" && e.threadId === "t-local-refused") as { message: string };
-    expect(error.message).toMatch(/^pi could not switch to the local model Qwen3\.8-27B, so it did not answer on another model\./);
+    expect(error.message).toMatch(/^pi could not switch to the local model Demo-Medium-Chat, so it did not answer on another model\./);
     expect(recorder.events.some((e) => e.type === "item.completed" && e.threadId === "t-local-refused")).toBe(false);
   });
 
@@ -1147,12 +1147,12 @@ describe("PiDriver turns (fake CLI)", () => {
     const payerHome = join(home, "principals", "pr_test", "piAgent-key");
     await create(undefined, { HOME: home });
     const { turnId } = await instance.adapter.sendTurn({
-      threadId: "t-payer-home", text: "hi", model: encodeInjectId("omlx", "Qwen3.8-27B"),
+      threadId: "t-payer-home", text: "hi", model: encodeInjectId("omlx", "Demo-Medium-Chat"),
       access: { via: "speaker-key", identity: "speaker-key:pr_test:key", engineHome: payerHome, environment: {} },
     });
     await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
     const written = JSON.parse(readFileSync(join(payerHome, "models.json"), "utf8")) as { providers: Record<string, { models: Array<{ id: string }> }> };
-    expect(written.providers.omlx!.models.some((m) => m.id === "Qwen3.8-27B")).toBe(true);
+    expect(written.providers.omlx!.models.some((m) => m.id === "Demo-Medium-Chat")).toBe(true);
   });
 
   it("opens a new session rather than resume another person's (#1276)", async () => {
@@ -1616,7 +1616,7 @@ describe("PiDriver turns (fake CLI)", () => {
     const { turnId } = await instance.adapter.sendTurn({
       threadId: "t-inject",
       text: "hi",
-      model: encodeInjectId("omlx", "MiniMax-M3-4bit"),
+      model: encodeInjectId("omlx", "Demo-Compact-Chat"),
     });
     await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
     const dumps = readFileSync(dump, "utf8")
@@ -1624,14 +1624,14 @@ describe("PiDriver turns (fake CLI)", () => {
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line) as { setModel?: { provider: string; modelId: string } });
-    expect(dumps.some((row) => row.setModel?.provider === "omlx" && row.setModel?.modelId === "MiniMax-M3-4bit")).toBe(
+    expect(dumps.some((row) => row.setModel?.provider === "omlx" && row.setModel?.modelId === "Demo-Compact-Chat")).toBe(
       true,
     );
     const written = JSON.parse(readFileSync(join(home, ".pi", "agent", "models.json"), "utf8")) as {
       providers: { omlx: { baseUrl: string; models: Array<{ id: string }> } };
     };
     expect(written.providers.omlx.baseUrl).toBe("http://127.0.0.1:8080/v1");
-    expect(written.providers.omlx.models.some((m) => m.id === "MiniMax-M3-4bit")).toBe(true);
+    expect(written.providers.omlx.models.some((m) => m.id === "Demo-Compact-Chat")).toBe(true);
   });
 });
 
@@ -1639,15 +1639,15 @@ describe("splitPiModel", () => {
   it("splits native provider/model composites, including slashes in the model id", () => {
     expect(splitPiModel("ollama-cloud/glm-5.2")).toEqual({ provider: "ollama-cloud", modelId: "glm-5.2" });
     expect(splitPiModel("openai/gpt-4o")).toEqual({ provider: "openai", modelId: "gpt-4o" });
-    expect(splitPiModel("openrouter/qwen/qwen3-coder-next")).toEqual({
+    expect(splitPiModel("openrouter/example/demo-code")).toEqual({
       provider: "openrouter",
-      modelId: "qwen/qwen3-coder-next",
+      modelId: "example/demo-code",
     });
   });
 
   it("splits live-host inject ids on ::, not /", () => {
-    expect(splitPiModel("omlx::MiniMax-M3-4bit")).toEqual({ provider: "omlx", modelId: "MiniMax-M3-4bit" });
-    expect(splitPiModel("ollama::llama3.1:70b")).toEqual({ provider: "ollama", modelId: "llama3.1:70b" });
+    expect(splitPiModel("omlx::Demo-Compact-Chat")).toEqual({ provider: "omlx", modelId: "Demo-Compact-Chat" });
+    expect(splitPiModel("ollama::demo-chat:large")).toEqual({ provider: "ollama", modelId: "demo-chat:large" });
     expect(splitPiModel("unsloth::unsloth/gemma-4-26B-A4B-it-GGUF")).toEqual({
       provider: "unsloth",
       modelId: "unsloth/gemma-4-26B-A4B-it-GGUF",
@@ -1663,15 +1663,15 @@ describe("splitPiModel", () => {
 describe("preferPiInjectRows", () => {
   it("drops host/model rows when the same live host::model is present", () => {
     const catalog = preferPiInjectRows({
-      default: "omlx/MiniMax-M3-4bit",
+      default: "omlx/Demo-Compact-Chat",
       options: [
-        { id: "omlx/MiniMax-M3-4bit", label: "MiniMax-M3-4bit", custom: true },
+        { id: "omlx/Demo-Compact-Chat", label: "Demo-Compact-Chat", custom: true },
         { id: "openai/gpt-4o", label: "GPT-4o", custom: true },
-        { id: "omlx::MiniMax-M3-4bit", label: "MiniMax-M3-4bit (oMLX)", custom: true, loaded: true },
+        { id: "omlx::Demo-Compact-Chat", label: "Demo-Compact-Chat (oMLX)", custom: true, loaded: true },
       ],
     });
-    expect(catalog.options.map((o) => o.id)).toEqual(["openai/gpt-4o", "omlx::MiniMax-M3-4bit"]);
-    expect(catalog.default).toBe("omlx::MiniMax-M3-4bit");
+    expect(catalog.options.map((o) => o.id)).toEqual(["openai/gpt-4o", "omlx::Demo-Compact-Chat"]);
+    expect(catalog.default).toBe("omlx::Demo-Compact-Chat");
   });
 
   it("leaves the catalog alone when there are no inject rows", () => {
@@ -1701,8 +1701,8 @@ describe("ensurePiInjectModel", () => {
         },
       }),
     );
-    const split = ensurePiInjectModel("omlx::MiniMax-M3-4bit", { HOME: home });
-    expect(split).toEqual({ provider: "omlx", modelId: "MiniMax-M3-4bit" });
+    const split = ensurePiInjectModel("omlx::Demo-Compact-Chat", { HOME: home });
+    expect(split).toEqual({ provider: "omlx", modelId: "Demo-Compact-Chat" });
     const written = JSON.parse(readFileSync(join(home, ".pi", "agent", "models.json"), "utf8")) as {
       providers: {
         omlx: {
@@ -1716,17 +1716,17 @@ describe("ensurePiInjectModel", () => {
     expect(written.providers.omlx.baseUrl).toBe("http://127.0.0.1:8080/v1");
     expect(written.providers.omlx.api).toBe("openai-completions");
     expect(written.providers.omlx.apiKey).toBe("omlx");
-    expect(written.providers.omlx.models.map((m) => m.id)).toEqual(["keep-me", "MiniMax-M3-4bit"]);
+    expect(written.providers.omlx.models.map((m) => m.id)).toEqual(["keep-me", "Demo-Compact-Chat"]);
     expect(written.providers.omlx.models[0]).toMatchObject({ id: "keep-me", contextWindow: 8192 });
   });
 
   it("writes Unsloth's studio token, not the placeholder", () => {
     const home = mkdtempSync(join(tmpdir(), "omb-pi-unsloth-"));
-    const split = ensurePiInjectModel("unsloth::Qwen3.8-27B", {
+    const split = ensurePiInjectModel("unsloth::Demo-Medium-Chat", {
       HOME: home,
       UNSLOTH_STUDIO_AUTH_TOKEN: "unsloth-secret",
     });
-    expect(split).toEqual({ provider: "unsloth", modelId: "Qwen3.8-27B" });
+    expect(split).toEqual({ provider: "unsloth", modelId: "Demo-Medium-Chat" });
     const written = JSON.parse(readFileSync(join(home, ".pi", "agent", "models.json"), "utf8")) as {
       providers: { unsloth: { apiKey: string; baseUrl: string } };
     };
@@ -1745,9 +1745,9 @@ describe("ensurePiInjectModel", () => {
     mkdirSync(join(home, ".pi", "agent"), { recursive: true });
     const path = join(home, ".pi", "agent", "models.json");
     writeFileSync(path, "not json");
-    expect(ensurePiInjectModel("omlx::MiniMax-M3-4bit", { HOME: home })).toEqual({
+    expect(ensurePiInjectModel("omlx::Demo-Compact-Chat", { HOME: home })).toEqual({
       provider: "omlx",
-      modelId: "MiniMax-M3-4bit",
+      modelId: "Demo-Compact-Chat",
     });
     expect(readFileSync(path, "utf8")).toBe("not json");
   });
@@ -1760,19 +1760,19 @@ describe("applyPiLocalCatalog", () => {
         default: "openai/gpt-4o",
         options: [
           { id: "openai/gpt-4o", label: "GPT-4o", custom: true },
-          { id: "omlx/MiniMax-M3-4bit", label: "MiniMax-M3-4bit", custom: true },
+          { id: "omlx/Demo-Compact-Chat", label: "Demo-Compact-Chat", custom: true },
         ],
       },
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
       async (url) => {
         if (String(url).includes(":8080")) {
-          return new Response(JSON.stringify({ data: [{ id: "MiniMax-M3-4bit" }] }), { status: 200 });
+          return new Response(JSON.stringify({ data: [{ id: "Demo-Compact-Chat" }] }), { status: 200 });
         }
         return new Response("nope", { status: 500 });
       },
     );
-    expect(catalog.options.some((o) => o.id === "omlx::MiniMax-M3-4bit")).toBe(true);
-    expect(catalog.options.some((o) => o.id === "omlx/MiniMax-M3-4bit")).toBe(false);
+    expect(catalog.options.some((o) => o.id === "omlx::Demo-Compact-Chat")).toBe(true);
+    expect(catalog.options.some((o) => o.id === "omlx/Demo-Compact-Chat")).toBe(false);
     expect(catalog.options.some((o) => o.id === "openai/gpt-4o")).toBe(true);
   });
 });

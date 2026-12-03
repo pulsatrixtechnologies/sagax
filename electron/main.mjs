@@ -38,7 +38,7 @@ import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials,
 import { flushSessionCookies } from "./session-persistence.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
-import { bootFailureMessage, listeningSignal, pollServerIdentity, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
+import { authorizeDesktopServerBoot, bootFailureMessage, listeningSignal, pollServerIdentity, syncDesktopMutationToken, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
 import { createServerSupervisor } from "./server-supervisor.mjs";
 import { createBootUiHandler } from "./boot-ui.mjs";
 import { forwardBootUiRequest } from "./boot-ui-forward.mjs";
@@ -1782,18 +1782,6 @@ async function runCompanyBackup(kind, input, scheduled = null) {
   }
 }
 
-function syncDesktopMutationToken(proc) {
-  try {
-    proc.postMessage({
-      type: "openmausbot:desktop-mutation-token",
-      token: desktopMutationToken,
-      companionToken: companionMutationToken,
-    });
-  } catch (error) {
-    slog(`desktop mutation capability sync failed: ${error?.message ?? error}`);
-  }
-}
-
 /** The page that embeds a YouTube player whose request carries no referrer:
  * the window that sent it, else the main window (a request passed on by
  * bundled-ui.cjs on an organization server; every window of the default
@@ -1948,7 +1936,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
       portOpen = true;
       slog(`port ${port} open, the server is loading`);
       installBootUi(port);
-      resolvePortOpen({ outcome: "ready" });
+      resolvePortOpen({ outcome: "ready", earlyListener: true });
       return;
     }
     try {
@@ -1963,7 +1951,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   proc.once("spawn", () => {
     slog(`spawned pid=${proc.pid}`);
     if (!serverSupervisor.isCurrent(proc)) return;
-    syncDesktopMutationToken(proc);
+    syncDesktopMutationToken(proc, { token: desktopMutationToken, companionToken: companionMutationToken }, (line) => slog(line));
     syncPhoneSecretKey(proc);
     localComputerGrant.attach(proc);
   });
@@ -2004,7 +1992,19 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   // Main's own time-boxed calls to the server (refreshSharedComputersAllowed)
   // wait for this, not for the open port.
   localServerAnswering = probe.then(() => undefined, () => undefined);
-  const identity = await Promise.race([portOpened, probe]);
+  // The window signs in locally only once the child holds this app's mutation
+  // capability, so the boot confirms it before calling itself good
+  // (electron/server-boot-probe.mjs, authorizeDesktopServerBoot): the capability
+  // is re-sent the moment the child can read a message, and a refusal either
+  // fails the boot, where the health answer proved the child listens, or is
+  // logged, where the early listener opened the window while the server loads.
+  const answered = await Promise.race([portOpened, probe]);
+  const identity = await authorizeDesktopServerBoot({
+    proc, port, probe, identity: answered, log: (line) => slog(line),
+    capability: { token: desktopMutationToken, companionToken: companionMutationToken },
+    isCurrent: () => serverSupervisor.isCurrent(proc),
+    shuttingDown: () => desktopShutdownStarted,
+  });
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
   slog(bootFailureMessage(port, identity));
   const stopped = await stopUtilityServer(proc);

@@ -1,14 +1,251 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import {
   BOOT_PROBE_FAST_INTERVAL_MS,
   BOOT_PROBE_FAST_WINDOW_MS,
   BOOT_PROBE_INTERVAL_MS,
+  DESKTOP_AUTH_RETRY_INTERVAL_MS,
+  authorizeDesktopServerBoot,
   bootFailureMessage,
+  confirmDesktopAuthorization,
   listeningSignal,
   pollServerIdentity,
+  syncDesktopMutationToken,
 } from "./server-boot-probe.mjs";
+
+const token = "a".repeat(43);
+const companionToken = "b".repeat(43);
+const ownerCapability = { token, companionToken, timeoutMs: 30 };
+const pair = { token, companionToken };
+const ownerAccepted = { type: "openmausbot:desktop-mutation-token-accepted" };
+
+test("the post made when the child spawns carries both capabilities", () => {
+  const child = new EventEmitter();
+  const sent = [];
+  child.postMessage = (message) => sent.push(message);
+  syncDesktopMutationToken(child, pair);
+  assert.deepEqual(sent, [{ type: "openmausbot:desktop-mutation-token", token, companionToken }]);
+});
+
+test("a child that cannot take the spawn-time post is said so, and says nothing more", () => {
+  const closed = new EventEmitter();
+  closed.postMessage = () => { throw new Error("closed pipe"); };
+  const lines = [];
+  syncDesktopMutationToken(closed, pair, (line) => lines.push(line));
+  assert.match(lines.join("\n"), /desktop mutation capability sync failed/);
+});
+
+test("a health-ready boot that never confirms its capability comes back broken", async () => {
+  const asked = [];
+  const identity = await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready", waitedMs: 1200 },
+    capability: pair,
+    isCurrent: () => true,
+    confirm: async (_proc, capability) => { asked.push(capability.token); return false; },
+  });
+  assert.deepEqual(asked, [token], "the capability is re-sent once the server answers health");
+  assert.equal(identity.outcome, "owner-auth-unavailable");
+});
+
+test("a confirmed capability leaves a health-ready boot ready, and a shutdown is not a refusal", async () => {
+  const confirmed = await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready" },
+    capability: pair,
+    isCurrent: () => true,
+    confirm: async () => true,
+  });
+  assert.equal(confirmed.outcome, "ready");
+
+  let asked = 0;
+  const quitting = await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready" },
+    capability: pair,
+    isCurrent: () => true,
+    shuttingDown: () => true,
+    confirm: async () => { asked += 1; return false; },
+  });
+  assert.equal(asked, 1);
+  assert.equal(quitting.outcome, "ready", "an app on its way out does not fail its boot over an acknowledgement");
+
+  const gone = await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "foreign-owner" },
+    capability: pair,
+    isCurrent: () => true,
+    confirm: async () => { asked += 1; return true; },
+  });
+  assert.equal(gone.outcome, "foreign-owner");
+  assert.equal(asked, 1, "a boot that never got ready asks for nothing");
+});
+
+// The early-listener ask runs in the background, and its repeat is a timer the
+// tests hand themselves: `isCurrent` stands for the child still being the current
+// server, which the supervisor drops the moment it exits. Drain the settled
+// promises, then the background ask has run as far as the fake child lets it.
+async function drain() {
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+test("the early-listener boot opens the window now and confirms the capability once health lands", async () => {
+  let resolveProbe;
+  const probe = new Promise((resolve) => { resolveProbe = resolve; });
+  const asked = [];
+  const lines = [];
+  let current = true;
+  const identity = await authorizeDesktopServerBoot({
+    proc: {}, port: 8799, probe,
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => current,
+    log: (line) => lines.push(line),
+    sleep: async () => { current = false; },
+    confirm: async () => { asked.push("asked"); return false; },
+  });
+  assert.equal(identity.outcome, "ready", "the window is not held back while the server loads");
+  assert.deepEqual(asked, [], "and nothing is asked before the child can read a message");
+
+  resolveProbe({ outcome: "ready" });
+  await drain();
+  assert.deepEqual(asked, ["asked"], "the capability goes as soon as the server reports ready");
+  assert.match(lines.join("\n"), /has not confirmed desktop authorization/);
+});
+
+test("an early-listener boot whose server never answers health still gets the capability", async () => {
+  const asked = [];
+  const sleeps = [];
+  let current = true;
+  const identity = await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "timeout", waitedMs: 60_000 }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    // A health timeout is a slow boot, not a child that cannot read: the ask goes
+    // anyway, and comes back on its interval until the child stops being current.
+    isCurrent: () => current,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      if (sleeps.length === 2) current = false;
+    },
+    confirm: async (_proc, capability) => { asked.push(capability.token); return false; },
+  });
+  assert.equal(identity.outcome, "ready", "a slow boot still opens its window");
+  await drain();
+  assert.deepEqual(asked, [token, token], "the capability is asked, and asked again, while the child lives");
+  assert.deepEqual(sleeps, [DESKTOP_AUTH_RETRY_INTERVAL_MS, DESKTOP_AUTH_RETRY_INTERVAL_MS]);
+  assert.equal(current, false, "and the ask stops with the child, without waiting for an answer");
+});
+
+test("the early-listener ask repeats until the child answers, and the refusal is said once", async () => {
+  const asked = [];
+  const lines = [];
+  await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "timeout", waitedMs: 60_000 }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    log: (line) => lines.push(line),
+    sleep: async () => {},
+    confirm: async () => {
+      asked.push("asked");
+      return asked.length === 3;
+    },
+  });
+  await drain();
+  assert.equal(asked.length, 3, "the ask stops the moment the server says it took the capability");
+  assert.equal(lines.filter((line) => /has not confirmed desktop authorization/.test(line)).length, 1, "one line, not one per repeat");
+});
+
+test("the early-listener ask stops when the app quits, or when the probe saw the child exit", async () => {
+  const quitting = [];
+  let appQuitting = false;
+  await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    shuttingDown: () => appQuitting,
+    sleep: async () => { appQuitting = true; },
+    confirm: async () => { quitting.push("asked"); return false; },
+  });
+  const gone = [];
+  await authorizeDesktopServerBoot({
+    proc: {}, port: 8799,
+    probe: Promise.resolve({ outcome: "exited" }),
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    sleep: async () => {},
+    confirm: async () => { gone.push("asked"); return false; },
+  });
+  await drain();
+  assert.deepEqual(quitting, ["asked"], "an app on its way out stops asking");
+  assert.deepEqual(gone, [], "and a child that is gone is not asked at all");
+});
+
+test("re-sends the capability pair and waits for the child's acknowledgement", async () => {
+  const child = new EventEmitter();
+  const sent = [];
+  child.postMessage = (message) => {
+    sent.push(message);
+    child.emit("message", ownerAccepted);
+  };
+
+  assert.equal(await confirmDesktopAuthorization(child, ownerCapability), true);
+  assert.deepEqual(sent, [{
+    type: "openmausbot:desktop-mutation-token",
+    token: ownerCapability.token,
+    companionToken: ownerCapability.companionToken,
+  }]);
+  assert.equal(child.listenerCount("message"), 0);
+  assert.equal(child.listenerCount("exit"), 0);
+});
+
+test("the acknowledgement listener is on the child before its credential is sent", async () => {
+  const child = new EventEmitter();
+  const listeningBeforeSend = [];
+  child.postMessage = () => listeningBeforeSend.push(child.listenerCount("message"));
+  await confirmDesktopAuthorization(child, ownerCapability);
+  assert.deepEqual(listeningBeforeSend, [1]);
+});
+
+test("another child's answer or an unrelated message confirms nothing", async () => {
+  const child = new EventEmitter();
+  const other = new EventEmitter();
+  child.postMessage = () => {
+    other.emit("message", ownerAccepted);
+    child.emit("message", { type: "health-ready" });
+  };
+
+  assert.equal(await confirmDesktopAuthorization(child, ownerCapability), false);
+  child.emit("message", ownerAccepted);
+  assert.equal(child.listenerCount("message"), 0);
+  assert.equal(child.listenerCount("exit"), 0);
+});
+
+test("a child that exits, or cannot receive its credential, fails closed", async () => {
+  const exited = new EventEmitter();
+  exited.postMessage = () => exited.emit("exit", 1);
+  const disconnected = new EventEmitter();
+  disconnected.postMessage = () => { throw new Error("closed pipe"); };
+
+  for (const child of [exited, disconnected]) {
+    assert.equal(await confirmDesktopAuthorization(child, ownerCapability), false);
+    assert.equal(child.listenerCount("message"), 0);
+    assert.equal(child.listenerCount("exit"), 0);
+  }
+  assert.match(bootFailureMessage(8799, { outcome: "owner-auth-unavailable" }), /could not confirm desktop authorization/);
+});
 
 const OUR_BODY = () => ({ app: "openmausbot", pid: 4242, static: true });
 

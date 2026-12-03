@@ -158,11 +158,14 @@ describe("Handoffs", () => {
   const setup = (order: string[], record?: HandedState, now?: () => number) => {
     const records = new Map<string, HandedState>(record ? [["claude", record]] : []);
     const replies = new Map<string, string[]>();
+    /** The records as each persist call put them on disk. */
+    const persisted: Array<HandedState | undefined> = [];
     const handoffs = new Handoffs({
       order: () => order,
       read: (_bot, _thread, instance) => records.get(instance),
       write: (_bot, _thread, instance, state) => { records.set(instance, state); },
       replies: (_thread, turnId) => replies.get(turnId) ?? [],
+      persist: () => { persisted.push(structuredClone(records.get("claude"))); },
     }, now);
     let n = 0;
     const event = (e: Record<string, unknown>) => handoffs.onEvent({
@@ -176,7 +179,7 @@ describe("Handoffs", () => {
       handoffs.dispatching("t", "claim");
       handoffs.bindTurn("t", "claim", "turn");
     };
-    return { records, replies, handoffs, event, start };
+    return { records, replies, persisted, handoffs, event, start };
   };
   const output = { type: "content.delta", streamKind: "assistant_text", delta: "hi" };
 
@@ -400,6 +403,31 @@ describe("Handoffs", () => {
     f.event({ type: "session.started", sessionId: "new" });
     f.event(output);
     expect(f.records.get("claude")).toMatchObject({ session: "new", config: "c2", through: "m4" });
+  });
+
+  // A crash (SIGKILL) keeps only what is on disk: the cursor, written when
+  // the session started, and this record. Without the record the restart
+  // refused the cursor as stale and the cut turn ran again in a new session.
+  it("puts a new session's first record on disk at once, and leaves its later turns to the deferred save", () => {
+    const f = setup(ids(3));
+    f.start({ carried: ["m0"], started: { sent: ["m0"] } });
+    f.event({ type: "session.started", sessionId: "s" });
+    expect(f.persisted).toEqual([]);
+    f.event(output);
+    expect(f.persisted).toEqual([{ session: "s", config: "c", through: "m0", ids: [] }]);
+    f.event({ type: "turn.completed", ok: true });
+    f.start({ resumeCursor: "s", carried: ["m1"] });
+    f.event({ type: "session.started", sessionId: "s" });
+    f.event(output);
+    f.event({ type: "turn.completed", ok: true });
+    expect(f.records.get("claude")).toEqual({ session: "s", config: "c", through: "m1", ids: [] });
+    expect(f.persisted).toHaveLength(1);
+    // a rebuilt replacement is a new session: its first record goes at once too
+    f.start({ resumeCursor: "s", carried: ["m2"], recovery: { sent: ["m0", "m1", "m2"] } });
+    f.event({ type: "session.started", sessionId: "rebuilt", rebuilt: true });
+    f.event(output);
+    expect(f.persisted.at(-1)).toEqual({ session: "rebuilt", config: "c", through: "m2", ids: [] });
+    expect(f.persisted).toHaveLength(2);
   });
 
   it("keeps the last effort a session's thread was sent until a turn sends another", () => {

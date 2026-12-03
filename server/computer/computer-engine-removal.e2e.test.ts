@@ -392,10 +392,12 @@ describe("removing the Computer engine", () => {
 
   it("keeps a bot on Auto when the engine it moves to can't use a computer, and says so", async () => {
     const { server } = fresh();
-    // An OpenAI-compatible endpoint with tools off: it answers, but has no computer.
+    // A cloud OpenAI-compatible endpoint with tools off: it answers, but has
+    // no computer. Never a server on this machine: a local-only engine is
+    // never the one a bot is moved to by itself (D-20261119-027), only a hand pick.
     const chat = {
       driver: "openai-compat", displayName: "Chat Only",
-      config: { url: "http://127.0.0.1:9/v1", key: "sk-verification-fixture", tools: false, model: "chat-model" },
+      config: { url: "https://chat.fixture.invalid/v1", key: "sk-verification-fixture", tools: false, model: "chat-model" },
     };
     server.editConfig(config => Object.assign(config, { box: { token: "box_verification_fixture" }, instances: { chat } }));
     await server.start();

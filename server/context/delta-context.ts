@@ -211,6 +211,8 @@ export interface HandoffStore {
   write(botId: string, threadId: string, instanceId: string, state: HandedState): void;
   /** the stored replies a provider turn produced itself */
   replies(threadId: string, turnId: string): string[];
+  /** Puts the records on disk now, not with the deferred bookkeeping save. */
+  persist?(): void;
 }
 
 /** What one direct turn puts in front of a strict-resume provider. */
@@ -470,6 +472,12 @@ export class Handoffs {
       { session, config: pending.config, ...(pending.effort === undefined ? {} : { effort: pending.effort }),
         ...(start.omitted === undefined ? {} : { omitted: start.omitted }), ids: [] },
       this.store.order(threadId), start.sent));
+    // The session's cursor went to disk when it started, beside the record
+    // that trusts nothing yet ({ ids: [] }). A crash (SIGKILL) before the
+    // deferred save left that pair, so the turn's rerun found the record
+    // stale and opened a new session instead of resuming the one it was cut
+    // in. The record a restart resumes on is written now, once per session.
+    this.store.persist?.();
   }
 
   private add(threadId: string, pending: PendingHandoff, received: readonly string[]): void {

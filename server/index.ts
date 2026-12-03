@@ -20339,7 +20339,9 @@ const handoffs = new Handoffs({
   read: (botId, threadId, instanceId) => store.taskByThread(botId, threadId)?.handedMessages?.[instanceId],
   write: (botId, threadId, instanceId, state) => store.setHandedMessages(botId, threadId, instanceId, state),
   replies: (threadId, turnId) => store.activePath(threadId)
-    .filter((m) => m.role === "bot" && m.kind === "text" && !m.from && m.turnId === turnId).map((m) => m.id)
+    .filter((m) => m.role === "bot" && m.kind === "text" && !m.from && m.turnId === turnId).map((m) => m.id),
+  // a new session's first record goes to disk like its cursor (#5402)
+  persist: () => store.persistEngineSessions(),
 });
 
 /** Whether another bot awaits the result of the turn in flight on this

@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, gzipSync, zstdCompressSync } from "node:zlib";
 import { Header } from "tar";
 import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
@@ -107,6 +107,14 @@ function encryptedPayload(root: string, plaintext: Buffer): string {
   const path = join(root, "malicious.ombbackup");
   writeFileSync(path, Buffer.concat([header, cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]));
   return path;
+}
+function decryptExportedPayload(archive: Buffer): Buffer {
+  const header = archive.subarray(0, 44);
+  const key = scryptSync(PASSWORD, header.subarray(16, 32), 32, { N: 131_072, r: 8, p: 1, maxmem: 256 * 1024 ** 2 });
+  const decipher = createDecipheriv("aes-256-gcm", key, header.subarray(32, 44));
+  decipher.setAAD(header);
+  decipher.setAuthTag(archive.subarray(-16));
+  return Buffer.concat([decipher.update(archive.subarray(44, -16)), decipher.final()]);
 }
 function tarEntry(path: string, type: "File" | "Directory" | "SymbolicLink" | "Link" | "FIFO" = "File", content = "", size = Buffer.byteLength(content)): Buffer {
   const header = new Header({ path, type, size, mode: 0o600, ...(type === "Link" || type === "SymbolicLink" ? { linkpath: "/outside" } : {}) });
@@ -492,10 +500,24 @@ describe("encrypted full workspace backups", () => {
     expect(new SessionRegistry({ file: join(target, "sessions.json") }).list()).toEqual([]);
   });
 
-  it("never lets tar decompress a payload: zstd is refused like gzip", async () => {
-    const root = directory();
-    const archive = encryptedPayload(root, Buffer.concat([Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), Buffer.alloc(1020)]));
-    await expect(stageWorkspaceBackup(directory(), archive, { password: PASSWORD })).rejects.toThrow(/Compressed payloads are not supported/);
+  it("accepts a plain backup and rejects the same payload compressed with gzip, zstd or Brotli", async () => {
+    const source = directory();
+    const target = directory();
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const payload = decryptExportedPayload(readFileSync(exported.path));
+    const plain = await stageWorkspaceBackup(target, encryptedPayload(source, payload), { password: PASSWORD });
+    removeWorkspaceBackupJob(target, plain.id);
+
+    const formats = [
+      ["gzip", gzipSync, /Compressed payloads are not supported/],
+      ["zstd", zstdCompressSync, /Compressed payloads are not supported/],
+      ["Brotli", brotliCompressSync, /archive|checksum/i],
+    ] as const;
+    for (const [name, compress, error] of formats) {
+      const archive = encryptedPayload(source, compress(payload));
+      await expect(stageWorkspaceBackup(target, archive, { password: PASSWORD }), name).rejects.toThrow(error);
+      expect(readdirSync(join(target, ".backups")), name).toEqual([]);
+    }
   });
 
   it("leaves a confidential thread's Data folder out of the backup and keeps every other sheet", async () => {
@@ -915,11 +937,7 @@ describe("encrypted full workspace backups", () => {
     // the archive: ciphertext, then every byte of its plaintext
     const archive = readFileSync(exported.path);
     expect(archive.includes(MARKER)).toBe(false);
-    const header = archive.subarray(0, 44);
-    const decipher = createDecipheriv("aes-256-gcm", scryptSync(PASSWORD, header.subarray(16, 32), 32, { N: 131_072, r: 8, p: 1, maxmem: 256 * 1024 ** 2 }), header.subarray(32, 44));
-    decipher.setAAD(header);
-    decipher.setAuthTag(archive.subarray(archive.length - 16));
-    const plaintext = Buffer.concat([decipher.update(archive.subarray(44, archive.length - 16)), decipher.final()]);
+    const plaintext = decryptExportedPayload(archive);
     expect(plaintext.length).toBeGreaterThan(0);
     for (let i = 1; i <= n; i++) expect(plaintext.includes(`${MARKER}_${i}_END`), `${MARKER}_${i}_END`).toBe(false);
     expect(plaintext.includes(MARKER)).toBe(false);
@@ -1014,11 +1032,7 @@ describe("encrypted full workspace backups", () => {
     const MARKER = "FAKESECRETDONOTUSE";
     const archive = readFileSync(exported.path);
     expect(archive.includes(MARKER)).toBe(false);
-    const header = archive.subarray(0, 44);
-    const decipher = createDecipheriv("aes-256-gcm", scryptSync(PASSWORD, header.subarray(16, 32), 32, { N: 131_072, r: 8, p: 1, maxmem: 256 * 1024 ** 2 }), header.subarray(32, 44));
-    decipher.setAAD(header);
-    decipher.setAuthTag(archive.subarray(archive.length - 16));
-    const plaintext = Buffer.concat([decipher.update(archive.subarray(44, archive.length - 16)), decipher.final()]).toString("latin1");
+    const plaintext = decryptExportedPayload(archive).toString("latin1");
     const left = Array.from({ length: n }, (_, i) => `${MARKER}${String(i + 1).padStart(3, "0")}`).filter((marker) => plaintext.includes(marker));
     expect(left).toEqual([]);
     // what is not a secret travels

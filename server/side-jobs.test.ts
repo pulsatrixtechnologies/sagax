@@ -236,6 +236,68 @@ describe("who writes a small job", () => {
     await jobs.text("memory", "pi")!.generateText("p", { signal: controller.signal });
     expect(claude.calls[0]!.options?.signal).toBe(controller.signal);
   });
+
+  it("names the bot's own model on memory and skill-review, never the server's first row (#5928)", async () => {
+    const { jobs, state, openrouter } = setup();
+    // Third model on a shared local-format server: the catalog default would be demo-fast.
+    state.bots.set("openrouter", {
+      id: "openrouter",
+      name: "Bot openrouter",
+      modelSelection: { instanceId: "openrouter", model: "demo-large" },
+    });
+    await jobs.text("memory", "openrouter")!.generateText("capture");
+    await jobs.text("skill-review", "openrouter")!.generateText("review");
+    expect(openrouter.calls.map((call) => call.options?.model)).toEqual(["demo-large", "demo-large"]);
+  });
+
+  it("prefers the chosen fast model on the same engine for those background calls", async () => {
+    const { jobs, state, openrouter } = setup();
+    state.bots.set("openrouter", {
+      id: "openrouter",
+      name: "Bot openrouter",
+      modelSelection: {
+        instanceId: "openrouter",
+        model: "demo-large",
+        fast: { instanceId: "openrouter", model: "demo-fast" },
+      },
+    });
+    await jobs.text("memory", "openrouter")!.generateText("capture");
+    expect(openrouter.calls[0]!.options?.model).toBe("demo-fast");
+  });
+
+  it("marks the after-turn helpers as background and the waiting summary as not (#5928)", async () => {
+    const { jobs, claude, openrouter } = setup();
+    await jobs.text("memory", "openrouter")!.generateText("capture");
+    await jobs.text("skill-review", "openrouter")!.generateText("review");
+    // The helper instance writing for an engine that has no one-off call of
+    // its own is an after-turn helper too.
+    await jobs.text("memory", "pi")!.generateText("capture");
+    // A turn is waiting on the summary: it never asks to go last.
+    await jobs.text("compaction", "openrouter")!.generateText("fold this");
+    expect(openrouter.calls.map((call) => call.options?.background)).toEqual([true, true, undefined]);
+    expect(claude.calls.map((call) => call.options?.background)).toEqual([true]);
+  });
+
+  it("sends no background mark for a summary the helper writes, and still books it (#5928)", async () => {
+    const { jobs, state, claude } = setup();
+    // Pi has no one-off call of its own: the helper instance writes the
+    // summary, and a turn is waiting for it just as it would on Claude's own
+    // engine. Booking stays; the mark that asks to go last does not.
+    const summary = jobs.text("compaction", "pi")!;
+    expect(summary.via).toBe("helper");
+    await summary.generateText("fold this");
+    expect(claude.calls).toHaveLength(1);
+    expect(claude.calls[0]!.options).not.toHaveProperty("background");
+    expect(state.booked.map((entry) => entry.row)).toEqual([
+      expect.objectContaining({
+        botId: "pi",
+        instanceId: "claude",
+        driverKind: "claudeAgent",
+        threadId: expect.stringMatching(/^compaction-/),
+        trigger: { kind: "helper", botId: "pi", job: "compaction" },
+      }),
+    ]);
+  });
 });
 
 describe("the account a bot's own engine signs in with (#3519)", () => {

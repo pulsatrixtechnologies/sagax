@@ -71,7 +71,10 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     // with another 1.5 s per mount on every turn is not worth it.
     await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, budgetMs)));
     for (const { name, spec } of pending) {
-      if (host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
+      // kept, or refused by this person's own environment (not up yet, busy):
+      // mount it, its first call starts the environment (#3181).
+      if (host.stdioRelay.hasKept(principalId, input.botId, name, spec)
+        || host.stdioRelay.environmentRefused?.(principalId, name, spec)) {
         integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
       } else if (!host.stdioRelay.startFailed(principalId, name, spec)) {
         starting.push(name);

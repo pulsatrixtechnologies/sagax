@@ -2,7 +2,7 @@
 // call it, every request is signed over method, path and body, replays are
 // refused, and the only addressable thing is a per-person sandbox key.
 import { createServer, request, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SANDBOXD_AUTH_HEADER, SandboxdVerifier, signSandboxdRequest } from "./sandbox/sandboxd-auth.ts";
@@ -189,6 +189,24 @@ describe("sandboxd MCP server stream (a person's own command)", () => {
     const relay = docker.execs.at(-1)!;
     expect(relay.name).toBe(`sagax-user-${sandboxKey}`);
     expect(relay.exec).toMatchObject({ Cmd: ["npx", "-y", "server-github"], User: "1000:1000", Env: ["GITHUB_TOKEN=t"], WorkingDir: "/workspace" });
+  });
+
+  it("lets go of the socket when the command's own side ends, even if the client stays half open", async () => {
+    // The person's server command exits. The relay on the other end can be
+    // gone already, or leave its read half open with bytes nobody reads: only
+    // the provisioner can finish this connection, because a switched socket has
+    // no keep-alive timeout to reap it. Left half open it kept the
+    // environment's stdio slot, the touch timer that stops the environment from
+    // idling out, and the provisioner's own close() forever.
+    const open = new Set<Socket>();
+    server.on("connection", (sock) => { open.add(sock); sock.on("close", () => open.delete(sock)); });
+    const stream = await sandboxdClient(base, () => KEY).stdioStream(sandboxKey, { argv: ["npx", "-y", "server-github"] });
+    stream.on("error", () => undefined);
+    await new Promise<void>((resolve) => stream.once("data", () => resolve()));
+    (stream as unknown as Socket).allowHalfOpen = true;
+    docker.streams.at(-1)!.push(null);
+    await expect.poll(() => open.size, { timeout: 5_000 }).toBe(0);
+    stream.destroy();
   });
 
   it("refuses a command that does not match the signed digest", async () => {

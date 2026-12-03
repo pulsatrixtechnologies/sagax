@@ -55,11 +55,27 @@ describe("packaged native modules", () => {
     expect(() => execFileSync(process.execPath, [join(checkout, "scripts", "build-npm-package.mjs")], { stdio: "pipe" })).toThrow(/@duckdb\/node-api/);
   });
 
+  it("routes microphone buffers through mono input selection", () => {
+    const text = readFileSync(join(root, "electron", "resources", "speech-helper.swift"), "utf8");
+    expect(text).toContain("request.append(recognitionInput(buffer, monoFormat: monoFormat))");
+  });
+
+  it.skipIf(process.platform !== "darwin")("follows the active microphone across PCM buffers", () => {
+    const helper = readFileSync(join(root, "electron", "resources", "speech-helper.swift"), "utf8");
+    const fixture = readFileSync(join(root, "scripts", "testing", "fixtures", "speech-input.swift"), "utf8");
+    execFileSync("swift", ["-D", "SPEECH_INPUT_TEST", "-"], { input: helper + "\n" + fixture, timeout: 45_000 });
+  });
+
   it("stages the native tree in the Podman image where the server looks for it", () => {
     const text = readFileSync(join(root, "deploy", "podman", "Containerfile"), "utf8");
     expect(text.indexOf("scripts/prepare-duckdb.mjs")).toBeGreaterThan(text.indexOf("COPY . ."));
     expect(text).toMatch(/^COPY --from=build \S+ \/src\/dist-native\/duckdb\/linux-x64 \.\/duckdb$/m);
     expect(text).toMatch(/^WORKDIR \/app$/m);
     expect(text).toMatch(/\bSAGAX_DUCKDB_DIR=\/app\/duckdb\b/);
+  });
+
+  it("ships the bundled skills folder in the Podman image", () => {
+    const text = readFileSync(join(root, "deploy", "podman", "Containerfile"), "utf8");
+    expect(text).toMatch(/^COPY --from=build \S+ \/src\/skills \.\/skills$/m);
   });
 });

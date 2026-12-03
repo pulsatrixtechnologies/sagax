@@ -23,6 +23,7 @@ import { reservedSlotAdmission, wakeKind } from "./runtime/hold.ts";
 import { externalRuntimeRunId } from "./external-runtime.ts";
 import { handedOutChanges } from "./team-work/frames.ts";
 import type { Assignment, EndResult, Mode, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
+import { address, ancestorOf, hostFirstTurn, kindOf, legacyOrigin, runtimeOrigin, sameSpeaker } from "./runtime-coordinator-address.ts";
 
 /** A teammate's work as one short title: the brief's first line, without
  * markdown marks (2026-11-06, the sub-agent list under a run). */
@@ -60,42 +61,6 @@ const TURN_STALL_MS = 24 * 60 * 60_000;
  * (first at the first tick after the store opens). */
 const PRUNE_AFTER_MS = 30 * 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 24 * 60 * 60_000;
-
-const address = (a: Assignment): RoomAddress => {
-  const { groupId, threadId } = a.assignee.destination;
-  return { threadId, botId: a.assignee.botId, ...(groupId !== undefined ? { groupId } : {}) };
-};
-
-const sameSpeaker = (a: Assignment, source: RoomAddress): boolean =>
-  a.assignee.destination.groupId === source.groupId && a.assignee.destination.threadId === source.threadId && a.assignee.botId === source.botId;
-
-/** Work cannot go back up its own tree: a direct ancestor, or the same bot
- * in the same room. */
-const ancestorOf = (ancestor: RoomAddress, target: RoomAddress): boolean =>
-  ancestor.botId === target.botId && (!ancestor.groupId || !target.groupId || ancestor.groupId === target.groupId);
-
-/** Same-room work is an "assignment"; anything else is "work" (a root too). */
-const kindOf = (groupId: string | undefined, parent: Assignment | undefined): HandoffView["kind"] =>
-  groupId !== undefined && parent?.assignee.destination.groupId === groupId ? "assignment" : "work";
-
-/** The tree's origin as the legacy view shows it: a person's quoted request
- * is the user's; an empty quote is no origin; anything else is outside. */
-function legacyOrigin(origin: Origin): WorkOrigin | undefined {
-  if (origin.kind !== "person") return { kind: "outside" };
-  return origin.quote ? { kind: "user", request: origin.quote } : undefined;
-}
-
-/** The root's first turn is the host's own (begin(), executions 1): the
- * legacy "source". Any later turn of a root is one the runtime dispatched
- * (a resume, a rerun), and the host must read it as running. */
-const hostFirstTurn = (a: Assignment): boolean => !a.parentId && a.status === "running" && a.executions === 1;
-
-/** The legacy origin of a requesting turn as the runtime records it. */
-function runtimeOrigin(origin: WorkOrigin | undefined, source: RoomAddress): Origin {
-  return origin?.kind === "user"
-    ? { kind: "person", source: "chat", ref: source.threadId, quote: origin.request }
-    : { kind: "outside", source: "chat", ref: source.threadId };
-}
 
 /** The question a turn ended on, when its last non-empty line opens with
  * `NEEDS INPUT:`; undefined otherwise, or when nothing follows the marker. */

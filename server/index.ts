@@ -714,7 +714,6 @@ import {
   sectionContextKey,
   sectionContextLabel,
   sectionContextSystemPrompt,
-  parseTeamDataKey,
   teamDataKey,
   writeSectionContext,
   writeTeamDefaults
@@ -859,8 +858,8 @@ import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts"
 import { profileRevision, profileSnapshot } from "./profiles/profile-revision.ts";
 import { flushAllProfileHistory, flushProfileHistory, readHistory, recordProfileChange } from "./profiles/profile-versions.ts";
 import { BOT_PACKAGE_MAX_SKILLS, isBotPackage, packageSummary, parsePackageDocument } from "./bots/bot-package.ts";
-import { TeamMemory, type TeamMemoryEntry } from "./memory/team-memory.ts";
-import { teamMemoryScope, teamMemoryWording, UNCLAIMED_MEMORY_KEY, type TeamMemoryScope } from "./memory/team-memory-scope.ts";
+import { TeamMemory } from "./memory/team-memory.ts";
+import { UNCLAIMED_MEMORY_KEY } from "./memory/team-memory-scope.ts";
 import { teamMemoryReviewRefusal } from "./memory/team-memory-review.ts";
 import { teamMemoryCardSettled, teamMemoryLateAnswer } from "./memory/team-memory-cards.ts";
 import { isTeamMemorySharing, storedTeamMemorySharing, teamMemorySharingOf } from "../shared/team-memory-sharing.ts";
@@ -1035,8 +1034,6 @@ import {
   isGeneralName,
   migrationOwner,
   SectionChannels,
-  type SectionOwnerEvidence,
-  type SectionRecord,
   validSectionName,
   UNCLAIMED_OWNER,
 } from "./rooms/section-channels.ts";
@@ -1085,7 +1082,7 @@ import type { ProviderAccountsView } from "../shared/provider-accounts.ts";
 import { createProviderAccountsFailureLog, ProviderAccounts, type ProviderAccountOwner } from "./engines/provider-accounts.ts";
 import { createProviderAccountsRoutes, providerCatalogFor } from "./routes/provider-accounts.ts";
 import type { ProviderCatalog } from "../shared/provider-catalog.ts";
-import type { EffortLevel } from "../shared/model-selection.ts";
+import { backgroundTextModel, type EffortLevel } from "../shared/model-selection.ts";
 import { cleanHarnessDefaults } from "../shared/harness-matrix.ts";
 import { cleanContextDefaults, contextSizeForTurn } from "../shared/context-size.ts";
 import { createHarnessChoice, harnessChoices } from "./models/resolve-harness.ts";
@@ -2445,6 +2442,7 @@ import { createClaimManagedBoatMutation } from "./index-leaves/claimManagedBoatM
 import { createClaimBotComputerLifecycle } from "./index-leaves/claimBotComputerLifecycle.ts";
 import { createClaimManagedVpsMutation } from "./index-leaves/claimManagedVpsMutation.ts";
 import { createResolveSectionId } from "./index-leaves/resolveSectionId.ts";
+import { createTeamMemoryScope } from "./index-leaves/teamMemoryScope.ts";
 
 // #1388: shared host bag for index-leaves / runtime-events factories.
 // getHost runs per call (after module init), never at create*() time.
@@ -8533,6 +8531,8 @@ const drainTurnsBeforeShutdown = createDrainTurnsBeforeShutdown(getLeafHost);
 const noteTurnsCutByShutdown = createNoteTurnsCutByShutdown(getLeafHost);
 const resumeTurnsCutByRestart = createResumeTurnsCutByRestart(getLeafHost);
 const resumeHeldSteersAfterCrash = createResumeHeldSteersAfterCrash(getLeafHost);
+// Team storage and team memory scoping (#2045, #4460): server/index-leaves/teamMemoryScope.ts.
+const { sectionMigrationOwner, sectionOwnerEvidence, orgSectionNames, teamStorageKeyFor, teamStorageKeyForAuth, teamMemoryPersonScoped, teamMemoryUnclaimedReader, scopeTeamMemoryToPeople, teamMemoryKeyFor, teamMemoryKeyForAuth, teamMemoryPromptFor, teamMemoryToolPrompt } = createTeamMemoryScope(getLeafHost);
 // #1388: functions the split dropped, restored verbatim from the pre-split server/index.ts.
 export const pendingAgentReplyWakes = new Map<string, { botId: string; agentName: string; speaker?: TurnSpeaker }>();
 function browserSessionSpec(binaryPath: string, session: string, profile: string | undefined) {
@@ -18644,19 +18644,21 @@ function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instanc
 function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
   return instance.generateText ? { generateText: botOneShotText(bot, instance, instance.generateText.bind(instance)) } : instance;
 }
-function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens">) => Promise<string> } | null {
+function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
   const instance = bot ? registry.get(bot.modelSelection.instanceId) : undefined;
   if (!bot || !instance || policyModelRefusal(instance) || instance.adapter.capabilities.agentsMcp !== true) return null;
   const own = (instance.generateText ?? instance.generateMemoryText)?.bind(instance);
   if (!own) return null;
   const generate = botOneShotText(bot, instance, own);
+  // Memory capture, skill review and soul sort name the bot's model, never the server's first /models row, and yield to interactive turns on a local queue; a page's model and a session summary answer a request that is waiting, so they never mark themselves (#5928).
+  const defaultModel = backgroundTextModel(bot.modelSelection);
   return {
     generateText: async (prompt, options) => {
       // a workspace at its spend limit runs no review
       assertWithinBudget(cfg, DATA_DIR);
       const threadId = `${purpose}-${randomUUID()}`;
-      return generate(prompt, { ...options, onUsage: (usage) => bookTurnUsage({
+      return generate(prompt, { ...options, ...(purpose === "skill-review" || purpose === "soul-sort" ? { background: true } : {}), model: options?.model ?? defaultModel, onUsage: (usage) => bookTurnUsage({
         botId: bot.id,
         botName: bot.name,
         threadId,
@@ -18684,10 +18686,8 @@ const soulSorter = createSoulSorter({
   classifier: (botId) => {
     const engine = botTextEngine(botId, "soul-sort");
     if (!engine) return null;
-    // the bot's fast model when it is on the same engine as the bot
-    const selection = store.bot(botId)?.modelSelection;
-    const fast = selection?.fast && selection.fast.instanceId === selection.instanceId ? selection.fast.model : undefined;
-    return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000, ...(fast ? { model: fast } : {}) });
+    // botTextEngine already named it: the fast model on the bot's engine, else its own.
+    return (prompt, signal) => engine.generateText(prompt, { noThinking: true, signal, maxTokens: 2_000 });
   },
   botName: (botId) => store.bot(botId)?.name ?? "",
   writers: soulSortWriters({ memoryOn: (botId) => store.bot(botId)?.memoryEnabled !== false }),
@@ -19630,6 +19630,9 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get pendingApprovalExpiresAt() { return pendingApprovalExpiresAt; },
   get pendingCommandRules() { return pendingCommandRules; },
   get pendingExpireDaysForThread() { return pendingExpireDaysForThread; },
+  // turn.completed reads when this bot's react_to_message last landed, so an
+  // earlier turn's chip does not pass for this turn's answer (server/turns/silent-turn.ts)
+  get placedBotReactions() { return placedBotReactions; },
   get personAttention() { return personAttention; },
   get personAttentionDeps() { return personAttentionDeps; },
   get perspicaxDirectory() { return perspicaxDirectory; },
@@ -30543,175 +30546,6 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
   };
   ROUTES.push(createMeEnginesRoutes(meEnginesDeps));
   myEngineAccess = (principalId, entry) => myEngineAccessOf(meEnginesDeps, principalId, entry);
-}
-
-/** #2045 isolation: what each person keeps in their own synced
- * preferences, read for evidence of who owns a team. */
-function sectionPreferenceOwners(name: string, key: "sagax.sidebarSections.v1" | "openmausbot.sidebarSectionOrder.v1"): string[] {
-  const owners: string[] = [];
-  for (const person of principals.list()) {
-    let raw: string | undefined;
-    try { raw = userPreferenceStore.get(person.id).preferences[key]; } catch { continue; }
-    if (!raw) continue;
-    try {
-      const value: unknown = JSON.parse(raw);
-      const found = key === "sagax.sidebarSections.v1"
-        ? Array.isArray((value as { sections?: unknown })?.sections) && ((value as { sections: Array<{ name?: unknown; items?: unknown }> }).sections)
-          .some((section) => typeof section?.name === "string" && section.name.trim() === name
-            // a section the old seed copied from someone else's room holds only
-            // that room: it is no evidence (personal-sections.ts, #2045)
-            && (!Array.isArray(section.items) || section.items.length === 0 || section.items.some((item) => ownsSectionItem(person.id, item))))
-        : Array.isArray(value) && value.includes(`section:${name}`);
-      if (found) owners.push(person.id);
-    } catch { /* not JSON: no evidence */ }
-  }
-  return owners;
-}
-function ownsSectionItem(principalId: string, item: unknown): boolean {
-  if (typeof item !== "string") return false;
-  const me = principalId.trim().toLowerCase();
-  if (item.startsWith("bot:")) {
-    const bot = store.bot(item.slice(4));
-    return Boolean(bot) && effectiveBotOwner(bot!).trim().toLowerCase() === me;
-  }
-  if (item.startsWith("group:")) {
-    const group = store.groups.find((candidate) => candidate.id === item.slice(6));
-    return Boolean(group) && (groupOwnerId(group!) ?? "").trim().toLowerCase() === me;
-  }
-  return false;
-}
-const single = (owners: Iterable<string>): string | null => {
-  const distinct = [...new Set([...owners].map((owner) => owner.trim()))];
-  return distinct.length === 1 ? distinct[0]! : null;
-};
-/** #2045 isolation: who owns a team name that has no record yet: the owner
- * of most of its bots; else its creator in the audit log; else the one
- * person who keeps it in their own sections, then in their own sidebar
- * order. Nobody (null): the record is unclaimed and nobody lists it. Never
- * the first admin, which listed every other person's empty team for them. */
-function sectionMigrationOwner(name: string): string | null {
-  const bots = store.bots.filter((bot) => sectionKey(bot.section) === name).map((bot) => ({ ownerPrincipalId: effectiveBotOwner(bot), createdAt: typeof bot.createdAt === "number" ? bot.createdAt : 0 }));
-  return migrationOwner(bots)
-    ?? single(sectionChannels?.creatorsOfName(name) ?? [])
-    ?? single(sectionPreferenceOwners(name, "sagax.sidebarSections.v1"))
-    ?? single(sectionPreferenceOwners(name, "openmausbot.sidebarSectionOrder.v1"));
-}
-/** #2045 isolation: the evidence verifyOwners weighs, once at boot. The
- * creators are kept with the records (#3545), never read from the log here. */
-function sectionOwnerEvidence(channels: SectionChannels): SectionOwnerEvidence {
-  const lower = (value: string | null | undefined) => (value ?? "").trim().toLowerCase();
-  const holds = (record: SectionRecord, item: { section?: string; sectionId?: string }, owner: string | null | undefined) =>
-    item.sectionId ? item.sectionId === record.id : sectionKey(item.section) === record.name && lower(owner) === lower(record.ownerPrincipalId);
-  return {
-    inUse: (record) => store.bots.some((bot) => holds(record, bot, effectiveBotOwner(bot))) || store.groups.some((group) => holds(record, group, groupOwnerId(group))),
-    creatorOf: (record) => channels.creatorOf(record.id),
-    personalOwners: (name) => sectionPreferenceOwners(name, "sagax.sidebarSections.v1"),
-    orderOwners: (name) => sectionPreferenceOwners(name, "openmausbot.sidebarSectionOrder.v1"),
-  };
-}
-/** Sections are personal (section-channels.ts header): once, every legacy
- * shared section becomes the bot grants it stood for, so nobody loses a bot
- * they opened through it. A grant already as high is kept as it is; the
- * records stay on disk. */
-/** The store's section names, every one with its record. */
-function orgSectionNames(): string[] {
-  const names = store.sections;
-  sectionChannels?.migrate(names, sectionMigrationOwner);
-  return names;
-}
-/** #2045: team instructions / memory storage key for a display name. */
-function teamStorageKeyFor(sectionName: string | null | undefined, ownerPrincipalId?: string | null): string {
-  const name = sectionContextKey(sectionName);
-  if (!name) return "";
-  if (!sectionChannels || !ownerPrincipalId?.trim()) return name;
-  const record = sectionChannels.byNameForOwner(name, ownerPrincipalId);
-  return record ? teamDataKey(record.ownerPrincipalId, record.id) : name;
-}
-
-function teamStorageKeyForAuth(auth: RequestAuth, sectionName: string): string {
-  const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-  return teamStorageKeyFor(sectionName, owner);
-}
-
-/** #4460: a server several people use (teamMemoryShared: an organization
- * server, or a workspace with members) keeps no team memory between people:
- * each person's bots read that person's own
- * (server/memory/team-memory-scope.ts). Shared memory is the organization
- * console's teams; a workspace with no console keeps none. */
-function teamMemoryPersonScoped(): boolean {
-  return teamMemoryShared();
-}
-/** #4460: the person a team memory prompt names, their organization teams
- * by name, and whether a console keeps team memory. */
-function teamMemoryPerson(principalId: string): { name: string; teams: string[]; console: boolean } {
-  const person = principals.byId(principalId);
-  const name = person?.name?.trim() || person?.login?.trim() || person?.email?.trim() || "this person";
-  const teams = (person?.teams ?? []).map((team) => orgTeams.name(team.id) ?? team.id);
-  return { name, teams, console: IDENTITY.kind === "perspicax" };
-}
-/** #4460: who reads the entries kept aside when they left a shared memory
- * with no known author: they were the whole server's, so its admins. */
-function teamMemoryUnclaimedReader(auth: RequestAuth): boolean {
-  if (auth.kind === "loopback") return auth.trust !== "service";
-  return auth.scopes.includes("admin") && (IDENTITY.kind !== "perspicax" || orgAdminCaller(auth));
-}
-/** #4460: shared keys left from before (a section, General) move to their
- * authors' own memory on an organization server. */
-function scopeTeamMemoryToPeople(): void {
-  if (!teamMemoryPersonScoped() || !teamMemory.hasSharedKeys()) return;
-  const authorOf = (key: string, entry: TeamMemoryEntry): string | null => {
-    const bot = entry.source.botId ? store.bot(entry.source.botId) : undefined;
-    if (bot) return effectiveBotOwner(bot);
-    const team = parseTeamDataKey(key);
-    if (team && team.ownerPrincipalId !== UNCLAIMED_OWNER) return team.ownerPrincipalId;
-    if (!key || !sectionChannels) return null;
-    const records = sectionChannels.list().filter((record) => record.name === key && record.ownerPrincipalId !== UNCLAIMED_OWNER);
-    return records.length === 1 ? records[0]!.ownerPrincipalId : null;
-  };
-  const labelOf = (key: string) => {
-    const team = parseTeamDataKey(key);
-    const record = team && sectionChannels ? sectionChannels.byId(team.sectionId) : null;
-    return record?.name ?? sectionContextLabel(key);
-  };
-  try {
-    const { moved, unclaimed } = teamMemory.scopeToPeople(authorOf, labelOf);
-    if (moved.length || unclaimed) {
-      const people = new Set(moved.map((row) => row.person)).size;
-      console.log(`team memory: ${moved.length} shared entr${moved.length === 1 ? "y" : "ies"} moved to ${people} author(s)' own memory; ${unclaimed} without a known author listed for the admins, read by no bot`);
-    }
-  } catch (error) {
-    console.error(`[team-memory] Could not move shared team memory to its authors: ${(error as Error).message}`);
-  }
-}
-/** #4460: the team memory a bot reads and writes (server/memory/team-memory-scope.ts). */
-function teamMemoryForBot(bot: { section?: string; sectionId?: string; ownerUserId?: unknown } | null | undefined): TeamMemoryScope {
-  scopeTeamMemoryToPeople();
-  const owner = bot ? effectiveBotOwner(bot) : "";
-  return teamMemoryScope({ personScoped: teamMemoryPersonScoped(), owner, section: () => teamStorageForBot(bot), person: () => teamMemoryPerson(owner) });
-}
-/** #4460: the team memory key of a section name for this owner. */
-function teamMemoryKeyFor(sectionName: string | null | undefined, ownerPrincipalId?: string | null): string {
-  scopeTeamMemoryToPeople();
-  return teamMemoryScope({ personScoped: teamMemoryPersonScoped(), owner: ownerPrincipalId ?? "", section: () => ({ key: teamStorageKeyFor(sectionName, ownerPrincipalId), label: "" }) }).key;
-}
-function teamMemoryKeyForAuth(auth: RequestAuth, sectionName: string): string {
-  // #4460: an admin reads and manages the entries kept aside (no known author)
-  if (teamMemoryPersonScoped() && sectionName === UNCLAIMED_MEMORY_KEY && teamMemoryUnclaimedReader(auth)) {
-    scopeTeamMemoryToPeople();
-    return UNCLAIMED_MEMORY_KEY;
-  }
-  const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-  return teamMemoryKeyFor(sectionName, owner);
-}
-/** #4460: a bot's team memory block, with where its entries come from. */
-function teamMemoryPromptFor(bot: { section?: string; sectionId?: string; ownerUserId?: unknown } | null | undefined): string {
-  const scope = teamMemoryForBot(bot);
-  return teamMemory.systemPrompt(scope.key, scope.label, scope.person);
-}
-/** #4460: the save_team_memory instruction, worded for this server's
- * mode (team-memory-scope.ts teamMemoryWording). */
-function teamMemoryToolPrompt(): string {
-  return teamMemoryWording(teamMemoryPersonScoped()).prompt;
 }
 
 /** I2: the caller's team model and computer. */

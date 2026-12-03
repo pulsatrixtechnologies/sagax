@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, type VerificationLaunchOptions } from "../scripts/control-omb.ts";
 import { request } from "../scripts/mcp-server.ts";
+import { localModelFailureWords } from "../shared/local-model-failure-words.ts";
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
@@ -1233,21 +1234,30 @@ it("continues a teammate's step cap in place and stops it once it makes no progr
   } finally { await close(); }
 }), 90_000);
 
-// A usage limit is the provider's to state: the Chief hears it as said.
+// A server on the person's own network has no usage limit of its own: its 429
+// is its busy queue, and the turn says the one sentence decided for that case
+// with that server's own reason behind it (#1251, #5933, #5934). The Chief's wake
+// hears that same verdict, so it carries what the server actually said rather
+// than a status nobody reads.
 it("tells the Chief a teammate's provider refused the turn, in the provider's words", () => fixture(async f => {
   const close = await onLoopbackEngine(f, res => {
     res.writeHead(429, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: { message: "Rate limit reached for loop-model: 30 requests per minute" } }));
   });
+  const said = "Rate limit reached for loop-model: 30 requests per minute";
   try {
     await f.start();
     expect((await f.wait()).status).toBe("settled");
     const child = f.nodes().find((node: any) => node.botId === f.lead.id);
     expect(child.status).toBe("failed");
-    expect(child.result).toContain("429");
-    expect(child.result).toContain("Rate limit reached for loop-model: 30 requests per minute");
+    expect(child.result).toContain(localModelFailureWords("busy", said));
+    // A busy local queue is not a limit: nothing here reads as one to the Chief.
+    expect(child.result).not.toContain("Limit reached");
+    // The wake quotes the teammate's line as data, so its quotes are escaped;
+    // what reaches the Chief is still that sentence and that server's reason.
     const resumed = f.evidence().find((turn: any) => turn.botId === f.chief.id && turn.resumed);
-    expect(resumed.prompt.message.content).toContain("Rate limit reached for loop-model");
+    expect(resumed.prompt.message.content).toContain(localModelFailureWords("busy"));
+    expect(resumed.prompt.message.content).toContain(said);
   } finally { await close(); }
 }), 45_000);
 

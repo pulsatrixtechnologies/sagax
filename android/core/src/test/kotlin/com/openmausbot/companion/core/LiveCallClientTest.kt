@@ -79,6 +79,22 @@ class LiveCallClientTest {
     }
 
     @Test
+    fun distinguishesBillingFromATemporaryRateLimit() = runBlocking {
+        server.enqueue(json(429, """{"error":"Billing action required","code":"insufficient_quota","retryable":false}"""))
+        val refusal = assertIs<LiveCallStart.NonRetryable>(client.startLiveCall("bot-1", "t1", "v=0"))
+        assertEquals("insufficient_quota", refusal.code)
+        assertEquals("Billing action required", refusal.message)
+
+        server.enqueue(json(429, """{"error":"Older billing notice","retryable":false}"""))
+        val older = assertIs<LiveCallStart.NonRetryable>(client.startLiveCall("bot-1", "t1", "v=0"))
+        assertNull(older.code)
+        assertEquals("Older billing notice", older.message)
+
+        server.enqueue(json(429, """{"error":"Temporarily limited"}"""))
+        assertEquals(429, assertFailsWith<APIError.Status> { client.startLiveCall("bot-1", "t1", "v=0") }.code)
+    }
+
+    @Test
     fun otherRefusalsThrowWithTheServersWords() = runBlocking {
         server.enqueue(json(409, """{"error":"Some other conflict."}"""))
         val conflict = assertFailsWith<APIError.Status> { client.startLiveCall("bot-1", "t1", "v=0") }

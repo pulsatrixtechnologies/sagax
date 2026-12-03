@@ -46,6 +46,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { backgroundTextModel } from "../shared/model-selection.ts";
 import { helperModelAllowed } from "../shared/wire.ts";
 import type { ProviderAdapter, ProviderInstance, TextGenerationOptions } from "./contracts.ts";
 import type { UsageRow, UsageTrigger } from "./usage/usage-ledger.ts";
@@ -95,7 +96,10 @@ export type SideJobInstance = Pick<ProviderInstance, "instanceId" | "driverKind"
 export interface SideJobBot {
   id: string;
   name: string;
-  modelSelection: { instanceId: string };
+  /** The bot's engine and model. `model` is required for the own-engine
+   * path to name that model on a background call; absent keeps the
+   * driver's catalog default (tests that only name an instance). */
+  modelSelection: { instanceId: string; model?: string; fast?: { instanceId: string; model: string } };
   /** The bot's own switch (WireBot.helperModel): only absent or true lets
    * the helper model write for it. */
   helperModel?: boolean;
@@ -166,6 +170,13 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const threadId = `${job}-${randomUUID()}`;
       return call(prompt, {
         ...options,
+        // Memory upkeep and the skill review run after a turn, so they ask a
+        // local queue to serve interactive turns first. The helper can write a
+        // summary too, for an engine that has no one-off call of its own, and
+        // a turn is waiting on that one just as it waits on a summary written
+        // by the bot's own engine: never marked, same rule both ways (#5928).
+        // The booking is unchanged, helper or not.
+        ...(job === "compaction" ? {} : { background: true }),
         ...(model ? { model } : {}),
         onUsage: (usage) => deps.book({
           botId: bot.id,
@@ -242,10 +253,29 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const unsigned = ownCall(job, own);
       const call = unsigned && deps.signIn ? deps.signIn(bot.id, own, unsigned) : unsigned;
       if (call) {
+        // Name the bot's own model (or its fast model on the same engine),
+        // never the server's first /models row (#5928).
+        const model = bot.modelSelection.model
+          ? backgroundTextModel({
+            instanceId: bot.modelSelection.instanceId,
+            model: bot.modelSelection.model,
+            ...(bot.modelSelection.fast ? { fast: bot.modelSelection.fast } : {}),
+          })
+          : undefined;
         // The summary is part of a turn that already passed the spend limit,
         // and is not booked on its own (docs/verification/context-compaction.md).
-        if (job === "compaction") return { via: "engine", generateText: call };
-        return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }) };
+        // The summary is never marked background: a turn is waiting on it, and
+        // a local queue that serves interactive work first would put that turn
+        // behind its own summary (#5928).
+        if (job === "compaction") {
+          return {
+            via: "engine",
+            generateText: model
+              ? (prompt, options) => call(prompt, { ...options, model })
+              : call,
+          };
+        }
+        return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }, model) };
       }
       // The bot's own switch, read closed: unless it is absent or a strict
       // true, the helper never writes this bot's jobs, and the answer is the
@@ -253,6 +283,10 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       if (!helperModelAllowed(bot)) return null;
       const helper = usableHelper();
       if (!helper) return null;
+      // The helper's summary is booked as its other jobs are, and carries no
+      // background mark: the turn that waits for it waits the same way here as
+      // on a bot's own engine, so a local queue never puts that turn behind its
+      // own summary.
       return { via: "helper", generateText: booked(job, bot, helper.instance, helper.call, { kind: "helper", botId: bot.id, job }, helper.model) };
     },
   };

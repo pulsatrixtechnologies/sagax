@@ -51,3 +51,12 @@ export interface ModelSelection {
    * Auto; picking a model in the engine list clears it. */
   mode?: "fast" | "expert" | "heavy";
 }
+
+/** Model a short background text call uses on the bot's engine (memory
+ * capture, skill review, soul sort): the chosen fast model when it is on
+ * the same engine, else the bot's own model. Never the engine catalog's
+ * first row. */
+export function backgroundTextModel(selection: Pick<ModelSelection, "instanceId" | "model" | "fast">): string {
+  if (selection.fast && selection.fast.instanceId === selection.instanceId) return selection.fast.model;
+  return selection.model;
+}

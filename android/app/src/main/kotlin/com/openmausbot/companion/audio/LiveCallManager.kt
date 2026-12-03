@@ -256,6 +256,7 @@ class LiveCallManager internal constructor(
             return
         }
         when (started) {
+            is LiveCallStart.NonRetryable -> settle(started.message, canRetry = false, noticeCode = started.code)
             // Only the computer can take a key: no Try again.
             is LiveCallStart.NeedsKey -> settle(LiveCallRules.NEEDS_KEY_MESSAGE, canRetry = false)
             is LiveCallStart.Busy -> if (started.activeCall.callId == lastCallId) {
@@ -453,9 +454,9 @@ class LiveCallManager internal constructor(
     }
 
     /** The attempt is over before media flowed; keep the bar up with the reason. A failed start offers Try again unless [canRetry] says otherwise. */
-    private fun settle(notice: String, canRetry: Boolean = true) {
+    private fun settle(notice: String, canRetry: Boolean = true, noticeCode: String? = null) {
         releaseMedia(tellOpenAi = false)
-        _state.update { it.copy(phase = LiveCallPhase.ENDED, notice = notice, canRetry = canRetry, caption = "", heard = "") }
+        _state.update { it.copy(phase = LiveCallPhase.ENDED, notice = notice, noticeCode = noticeCode, canRetry = canRetry, caption = "", heard = "") }
     }
 
     /**

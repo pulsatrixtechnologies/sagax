@@ -23,5 +23,6 @@
     <string name="mobile_group_tab_computer">Ordinateur</string>
     <string name="mobile_group_owner_only">Seul le propriétaire du groupe peut modifier ces réglages.</string>
     <string name="mobile_group_leave">Quitter le groupe</string>
+    <string name="live_call_billing_credit">Crédit épuisé. Ajoute des fonds ou relève ta limite de facturation OpenAI.</string>
 </resources>
 

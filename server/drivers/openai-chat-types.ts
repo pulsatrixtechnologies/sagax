@@ -112,9 +112,15 @@ export interface RuntimeOptions<Config> {
   nudgeAnnouncedAction?: boolean;
   /** A model on this machine or network: read a tool call it wrote as text,
    * stop it repeating itself, send it back to fix a failed call instead of
-   * ending the turn on it, and end its reply on its chat template's end
-   * markers (CHAT_STOP_SEQUENCES). Hosted models stay unchanged. */
+   * ending the turn on it, end its reply on its chat template's end markers
+   * (CHAT_STOP_SEQUENCES), and watch its wait from the first byte of the
+   * answer, inside `localFirstByteTimeoutMs` before that byte (#5915). Hosted
+   * models stay unchanged. */
   localModel?: boolean;
+  /** How long a local server may take to start its answer: its own queue and a
+   * cold prompt run inside this bound, while `timeoutMs` only watches the
+   * answer itself (#5915). Only read when `localModel` is set. */
+  localFirstByteTimeoutMs?: number;
   /** GET /models keep-alive for HTTP grok voice calls. Off for other
    * OpenAI-compatible hosts: they did not opt into that ping. */
   warmSession?: boolean;

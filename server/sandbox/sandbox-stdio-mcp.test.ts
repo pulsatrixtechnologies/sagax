@@ -299,12 +299,52 @@ describe("SandboxStdioRelay", () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(relay.startFailed("pr_a", "tools", spec)).toBe(false);
     expect(relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(false);
+    // the refusal is the environment's, so the turn that asked still mounts it
+    expect(relay.environmentRefused("pr_a", "tools", spec)).toBe(true);
     expect(failures).toEqual([]);
     refuse = undefined;
     relay.warm({ ...base, threadId: "t-2" });
     await expect.poll(() => relay.hasKept("pr_a", "bot-1", "tools", spec)).toBe(true);
     expect(opens).toBe(2);
     expect(failures).toEqual([]);
+    // an answer, or a fresh start, takes the refusal back
+    expect(relay.environmentRefused("pr_a", "tools", spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("an environment that cannot open the command at all is still a mount for this turn (#3181)", async () => {
+    // The person's environment is not up yet (the provisioner has no such
+    // environment): the MCP server never got a chance to answer, so a turn
+    // mounts the server and its first call starts the environment.
+    let open = false;
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        if (!open) throw new Error("the provisioner answered 404");
+        return fakeServer([]);
+      },
+    });
+    relay.warm({ ...base });
+    expect(await relay.waitKept("pr_a", "bot-1", "tools", spec, 1_500)).toBe(false);
+    expect(relay.startFailed("pr_a", "tools", spec)).toBe(false);
+    expect(relay.environmentRefused("pr_a", "tools", spec)).toBe(true);
+    open = true;
+    relay.warm({ ...base, threadId: "t-2" });
+    expect(await relay.waitKept("pr_a", "bot-1", "tools", spec, 1_500)).toBe(true);
+    expect(relay.environmentRefused("pr_a", "tools", spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("a server that dies before its first answer is never a mount, refusal or not (#3181)", async () => {
+    const relay = new SandboxStdioRelay({
+      open: async () => {
+        const stream = new Duplex({ read() {}, write(_chunk, _encoding, callback) { callback(); } });
+        setTimeout(() => stream.destroy(), 1);
+        return stream;
+      },
+    });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.startFailed("pr_a", "tools", spec)).toBe(true);
+    expect(relay.environmentRefused("pr_a", "tools", spec)).toBe(false);
     relay.stop();
   });
 

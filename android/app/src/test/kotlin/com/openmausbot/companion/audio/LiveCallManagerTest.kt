@@ -151,6 +151,21 @@ class LiveCallManagerTest {
     }
 
     @Test
+    fun `a billing refusal ends the call without offering retry`() = runTest {
+        val f = Fixture(this)
+        f.api.answer = { LiveCallStart.NonRetryable("Billing action required", "insufficient_quota") }
+        f.manager.start("b1", "t1", "Ada", grant)
+        runCurrent()
+        val state = f.manager.state.value
+        assertEquals(LiveCallPhase.ENDED, state.phase)
+        assertEquals("insufficient_quota", state.noticeCode)
+        assertFalse(state.canRetry)
+        f.manager.retry(grant)
+        runCurrent()
+        assertEquals(1, f.api.starts.size)
+    }
+
+    @Test
     fun `needsKey and a busy line end the attempt with the phone wording and no Try again`() = runTest {
         val f = Fixture(this)
         f.api.answer = { LiveCallStart.NeedsKey("Add an OpenAI API key to use Live calls.") }

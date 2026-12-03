@@ -1322,7 +1322,7 @@ import { runClaudeArtifact } from "./claude-artifacts/runner.ts";
 import { ArtifactSummaryCache, listClaudeArtifactComments, threadWantsClaude } from "./claude-artifacts/service.ts";
 import { TrackedArtifactStore } from "./claude-artifacts/tracked.ts";
 import { CLAUDE_ARTIFACT_COMMENTS_ROUTINE, claudeArtifactCommentsNote } from "./claude-artifacts/comments-routine.ts";
-import { claudeArtifactCopyPrompt } from "../shared/claude-chat-blocks.ts";
+import { claudeArtifactCopyPrompt, claudeArtifactSagaxCopyPrompt } from "../shared/claude-chat-blocks.ts";
 import { createBotTaskInternalRoutes, createBotTaskRoutes } from "./routes/bot-task-list.ts";
 import { createBotTaskStore } from "./bots/bot-task-list.ts";
 import { botTasksFrameAllowed, sameBotTaskOwner } from "../shared/bot-task-list.ts";
@@ -6465,6 +6465,7 @@ bindLeafHost({
   get mountPluginMcp() { return mountPluginMcp; },
   get ownPageContext() { return ownPageContext; },
   get publishedPageViewer() { return publishedPageViewer; },
+  get pageOwnerActive() { return pageOwnerActive; },
   get PAGES_ORIGIN() { return PAGES_ORIGIN; },
   get pagesSeparation() { return pagesSeparation; },
   get publishedPageOptions() { return publishedPageOptions; },
@@ -13086,11 +13087,7 @@ ROUTES.push(createPageDataRoutes({
   reader: (auth) => pageReaderFor(auth),
   botAct: (auth) => auth.kind === "session" && isBotActSession(auth.session),
   teamsOf: (principalId) => IDENTITY.kind === "perspicax" ? (principals.byId(principalId)?.teams ?? []).map((team) => team.id) : [],
-  ownerActive: (page) => {
-    if (IDENTITY.kind !== "perspicax" || !page.ownerId) return true;
-    const person = principals.byId(page.ownerId);
-    return Boolean(person && person.disabledAt === undefined && !person.consoleDisabled);
-  },
+  ownerActive: pageOwnerActive,
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
   sources: pageSources,
   // the organization's Deny and Ask first for one call a page makes (a data
@@ -13199,12 +13196,18 @@ ROUTES.push(createPublishedPageRoutes({
       ...(page.ownerId ? { audience: [page.ownerId] } : {})
     });
   },
-  ownerActive: (page) => {
-    if (IDENTITY.kind !== "perspicax" || !page.ownerId) return true;
-    const person = principals.byId(page.ownerId);
-    return Boolean(person && person.disabledAt === undefined && !person.consoleDisabled);
-  }
+  ownerActive: pageOwnerActive
 }));
+
+function pageOwnerActive(page: { ownerId?: string; botId: string; threadId: string; conversationOnly?: true }): boolean {
+  const bot = page.conversationOnly ? store.bot(page.botId) : undefined;
+  if (page.conversationOnly && (!bot || !store.taskByThread(bot.id, page.threadId))) return false;
+  if (IDENTITY.kind !== "perspicax") return true;
+  if (!page.ownerId) return !page.conversationOnly;
+  const person = principals.byId(page.ownerId);
+  if (!person || person.disabledAt !== undefined || person.consoleDisabled) return false;
+  return !bot || botThreadReadable(bot, page.threadId, page.ownerId);
+}
 
 /** The signed-in reader behind an API call (annotations on a page): a person
  * of the organization who is not disabled, or this computer's owner on a
@@ -32272,7 +32275,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   principalId: claudeArtifactPrincipal,
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
-  copy: async (auth, botId, threadId, url) => {
+  copy: async (auth, botId, threadId, url, destination) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
     const viewerId = channelFilterViewerId(auth);
@@ -32280,10 +32283,18 @@ ROUTES.push(createClaudeArtifactRoutes({
     if (viewerId && !(viewer && canOnBot(viewer, "bot.use", botFacts(bot)))) return { status: 403, error: "not your bot" };
     const thread = threadId ?? botMainThread(botId);
     if (!thread) return { status: 404, error: "no conversation" };
+    if (destination === "sagax") {
+      if (!store.taskByThread(botId, thread) || !botThreadReadable(bot, thread, viewerId, "thread.post") || store.groupByThread(thread)) {
+        return { status: 404, error: "no such conversation" };
+      }
+      if (store.isConfidentialThread(thread)) return { status: 409, error: "Pages are not available in confidential conversations." };
+    }
     try {
       await acceptDirectSend({
         botId, threadId: thread,
-        text: claudeArtifactCopyPrompt(url),
+        text: destination === "sagax"
+          ? claudeArtifactSagaxCopyPrompt(url, languageOfRequest(auth))
+          : claudeArtifactCopyPrompt(url),
         sendId: randomUUID().replaceAll("-", ""),
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),

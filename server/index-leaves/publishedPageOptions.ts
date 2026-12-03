@@ -18,12 +18,7 @@ function publishedPageOptions() {
       const personName = (person ? personDisplayName(person) : host.cfg.profile?.name?.trim()) || "Sagax";
       return { botName, personName };
     },
-    // nothing of a disabled or deleted person is served
-    ownerActive: (page) => {
-      if (host.IDENTITY.kind !== "perspicax" || !page.ownerId) return true;
-      const person = host.principals.byId(page.ownerId);
-      return Boolean(person && person.disabledAt === undefined && !person.consoleDisabled);
-    },
+    ownerActive: host.pageOwnerActive,
     viewerActive: (viewer) => {
       if (host.IDENTITY.kind !== "perspicax" || !viewer?.principalId) return true;
       const person = host.principals.byId(viewer.principalId);

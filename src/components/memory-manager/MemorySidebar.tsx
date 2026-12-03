@@ -200,7 +200,8 @@ function FolderMenu({ name, menu, open, onOpenChange }: { name: string; menu: Me
   );
 }
 
-function RenameField({ name, onSubmit, onCancel }: { name: string; onSubmit: (next: string) => void; onCancel: () => void }) {
+/** A folder's name as a field: Enter renames, Escape or a click elsewhere gives up. */
+export function RenameField({ name, onSubmit, onCancel }: { name: string; onSubmit: (next: string) => void; onCancel: () => void }) {
   const [value, setValue] = useState(name);
   return (
     <input

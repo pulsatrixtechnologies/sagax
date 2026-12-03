@@ -8,7 +8,7 @@
 // Edit on the right. Edit keeps the page: the
 // title, the tags and the Markdown editor in place of the body.
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, ChevronLeft, MoreHorizontal, Network, Pencil, Pin, PinOff, FolderInput, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, MoreHorizontal, Network, Pencil, Pin, PinOff, FolderInput, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -17,7 +17,8 @@ import type { JournalFacts, PageLink, PageRow, PageTier } from "@/lib/memory-pag
 import { ChatMarkdown } from "../ChatMarkdown";
 import { MarkdownEditor } from "../markdown/MarkdownEditor";
 import { MemoryJsonTree } from "./MemoryJsonTree";
-import { AuthorBadge, FIELD, fullDate, GHOST_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON, relLabel, SECTION_LABEL, Swatch, TagChip } from "./memory-ui";
+import { noteFacts, NoteLinkList, useNoteDraft, type NoteSave } from "./memory-note-parts";
+import { FIELD, GHOST_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON, SECTION_LABEL, Swatch, TagChip } from "./memory-ui";
 import { MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, MENU_FIT_ROW } from "@/components/menu-look";
 
 /** [[Title]] and [[Title|alias]] read as their words (LINKS and BACKLINKS list the notes). */
@@ -38,11 +39,7 @@ export function ReadBody({ body, bodyKind }: { body: string; bodyKind: "markdown
   );
 }
 
-export interface NoteSave {
-  title: string;
-  body: string;
-  tags: string[];
-}
+export type { NoteSave } from "./memory-note-parts";
 
 export function MemoryNoteView({
   entry,
@@ -96,18 +93,9 @@ export function MemoryNoteView({
   onEditPage?: () => void;
 }) {
   const panel = variant === "panel";
-  const [editing, setEditing] = useState(Boolean(startEditing && detail.mayEdit));
-  const [draft, setDraft] = useState(detail.body);
-  const [draftTitle, setDraftTitle] = useState(detail.title);
-  const [draftTags, setDraftTags] = useState(detail.tags.join(", "));
+  const { editing, setEditing, draft, setDraft, draftTitle, setDraftTitle, draftTags, setDraftTags, save, cancel } = useNoteDraft(detail, onSave, startEditing);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setDraft(detail.body);
-    setDraftTitle(detail.title);
-    setDraftTags(detail.tags.join(", "));
-  }, [detail]);
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -116,61 +104,8 @@ export function MemoryNoteView({
     return () => document.removeEventListener("pointerdown", close);
   }, [moreOpen]);
 
-  const isPx = entry.source.kind === "perspicax";
-  const author = detail.author ?? entry.row.author;
-  const updatedAt = detail.updatedAt ?? entry.row.updatedAt;
-  const createdAt = detail.createdAt ?? entry.row.createdAt ?? facts?.createdAt;
-  const changed = relLabel(updatedAt);
-  const where = [tier?.name, entry.folderPath].filter(Boolean).join(" / ");
-  const line = [
-    where,
-    changed ? (author ? t("memoryManager.note.changedBy", { when: changed, who: author }) : t("memoryManager.note.changed", { when: changed })) : "",
-  ].filter(Boolean).join(" · ");
-  const versions = detail.versions ?? (facts ? facts.versions : null);
-  const mode = !detail.mayEdit
-    ? t("memoryManager.note.modeRead")
-    : detail.editMode === "review" ? t("memoryManager.note.modeReview") : t("memoryManager.note.modeDirect");
-  const provenance = detail.provenance?.length
-    ? detail.provenance.map((item) => (item.kind === "console" ? t("memoryManager.note.provConsole") : item.kind === "ticket" ? t("memoryManager.note.provTicket", { ref: item.reference }) : `${item.kind} : ${item.reference}`)).join(" · ")
-    : undefined;
-  // #4460: an entry moved out of a former shared memory says which one
-  const origin = detail.origin ?? (entry.source.kind === "bot"
-    ? t("memoryManager.note.originBot", { bot: entry.source.name })
-    : entry.source.kind === "team"
-      ? detail.movedFrom ? t("memoryManager.note.originMoved", { from: detail.movedFrom }) : t("memoryManager.note.originTeam")
-      : undefined);
-  const lastVia = facts?.rows.at(-1)?.threadTitle;
-
-  const save = async () => {
-    const ok = await onSave({ title: draftTitle.trim() || detail.title, body: draft, tags: draftTags.split(",").map((tag) => tag.trim()).filter(Boolean) });
-    if (ok) setEditing(false);
-  };
-
-  const linkList = (links: PageLink[], data: string) => (
-    <ul className="flex flex-col gap-1" {...{ [data]: "" }}>
-      {links.map((link) => (
-        <li key={link.key}>
-          <button type="button" className="inline-flex max-w-full items-center gap-1.5 rounded-md text-left text-[13px] text-ink hover:underline" onClick={() => onOpenLink(link.key)}>
-            <Swatch color={linkColor(link.key) ?? "var(--color-ink-tertiary)"} />
-            <span className="truncate font-medium">{link.title}</span>
-            <ArrowUpRight size={12} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-          </button>
-          {link.context && <p className="ml-3.5 mt-0.5 truncate text-[12px] text-ink-secondary">{link.context}</p>}
-        </li>
-      ))}
-    </ul>
-  );
-
-  const props: Array<[string, React.ReactNode]> = [
-    [t("memoryManager.note.propTier"), <span className="inline-flex items-center gap-1.5">{tier && <Swatch color={tier.color} />}{tier?.name}{` · ${mode}`}</span>],
-    [t("memoryManager.note.propAuthor"), author ? <AuthorBadge name={author} /> : t("memoryManager.note.unknown")],
-  ];
-  if (createdAt) props.push([t("memoryManager.note.propCreated"), fullDate(createdAt)]);
-  if (updatedAt) props.push([t("memoryManager.note.propChanged"), <span title={fullDate(updatedAt)}>{changed}</span>]);
-  if (provenance || lastVia) props.push([t("memoryManager.note.propProvenance"), provenance ?? lastVia]);
-  if (origin) props.push([t("memoryManager.note.propSource"), origin]);
-  if (versions != null) props.push([t("memoryManager.note.propVersions"), t("memoryManager.note.versions", { n: versions })]);
-  if (entry.row.path) props.push([t("memoryManager.note.propFile"), <code className="text-[12px]">{entry.row.path}</code>]);
+  const { isPx, line, props } = noteFacts({ entry, detail, tier, facts });
+  const linkList = (links: PageLink[], data: `data-${string}`) => <NoteLinkList links={links} data={data} onOpenLink={onOpenLink} linkColor={linkColor} />;
 
   return (
     <article className={"relative flex w-full min-w-0 flex-col gap-4 pb-6"} {...(panel ? { "data-memory-preview": "" } : { "data-memory-note": "" })} data-memory-note-key={entry.key}>
@@ -181,7 +116,7 @@ export function MemoryNoteView({
         <div className="relative flex shrink-0 items-center gap-1.5" data-memory-note-toolbar="">
           {editing ? (
             <>
-              <button type="button" className={GHOST_BUTTON} onClick={() => { setEditing(false); setDraft(detail.body); setDraftTitle(detail.title); setDraftTags(detail.tags.join(", ")); }}>{t("common.cancel")}</button>
+              <button type="button" className={GHOST_BUTTON} onClick={cancel}>{t("common.cancel")}</button>
               <button type="button" className={PRIMARY_BUTTON} disabled={busy} onClick={() => void save()} data-memory-note-save="">{t("common.save")}</button>
             </>
           ) : (

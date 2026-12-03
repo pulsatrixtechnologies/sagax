@@ -1,26 +1,15 @@
-import type { Place, TrashRow } from "./memory-manager-types";
-import { useMemoryRows } from "./useMemoryRows";
-import { useMemoryManagerLoad } from "./useMemoryManagerLoad";
-import { useMemoryManagerActions } from "./useMemoryManagerActions";
-import { useMemoryExplorer } from "./useMemoryExplorer";
-import { useMemoryManagerDerived } from "./useMemoryManagerDerived";
-import { memoryScopeKey, readMemoryScope, writeMemoryScope, type MemoryView } from "./memory-manager-scope";
-import { readPins } from "./memory-manager-helpers";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Brain, Check, CircleCheck, FileText, FolderInput, Gauge, Network, Plus, RefreshCw, Tag, Trash2, X } from "lucide-react";
+import { useMemoryManagerState } from "./useMemoryManagerState";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Brain, CircleCheck, FileText, FolderInput, Gauge, Network, Plus, RefreshCw, Tag, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { isMacPlatform } from "@/lib/keyboard-shortcuts";
-import type { MemoryJournalRow } from "@/lib/memory";
 import { useStore } from "@/state/store";
-import type { MemoryBrowse, MemoryManagerSource, MemoryNoteDetail, MemoryNoteRow, MemoryVocabulary } from "@/lib/memory-manager";
-import { canDecideRow, type PageRow } from "@/lib/memory-page";
-import type { LinkBot } from "@/lib/memory-folders";
+import { canDecideRow } from "@/lib/memory-page";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { usePageHost } from "../page-host";
 import { PAGE_ACTION_BUTTON, PAGE_HEADER_BUTTON, PAGE_MENU, PAGE_MENU_ITEM, PageHeader, PageSegment, PageTopStrip, useDismissMenus } from "../content-page";
 import { MENU_FIT_ROW } from "../menu-look";
-import { fetchCollections, MemoryCollections, type CollectionItem, type CollectionSummary } from "./MemoryCollections";
+import { fetchCollections, MemoryCollections } from "./MemoryCollections";
 import { MemoryMapView } from "./MemoryMapView";
 import { MemoryNotesList } from "./MemoryNotesList";
 import { MemoryQualityView } from "./MemoryQualityView";
@@ -28,6 +17,7 @@ import { RightRailStrip, useRightRailOpen } from "@/components/RightRail";
 import { MemorySidebar } from "./MemorySidebar";
 import { MemoryTagsView } from "./MemoryTagsView";
 import { MemoryManagerReading } from "./MemoryManagerReading";
+import { MemoryNotices } from "./memory-ui";
 
 // Tools > Memory: a full page of the main column (Automations / Team map
 // family), shaped like the Perspicax console's Memory (1.9.20, JC
@@ -45,114 +35,42 @@ import { MemoryManagerReading } from "./MemoryManagerReading";
 
 export { memoryScopeKey, readMemoryScope, writeMemoryScope } from "./memory-manager-scope";
 
-type View = MemoryView;
-
-type Screen =
-  | { kind: "list" }
-  | { kind: "note"; key: string; edit?: boolean }
-  | { kind: "create" }
-  | { kind: "move"; keys: string[] };
-
-interface Notice {
-  text: string;
-  undo?: () => Promise<void>;
-}
-
 /** Full-page Memory (main column). */
 export function MemoryManagerPanel() {
-  const { state, dispatch } = useStore();
-  const linkBots = state.bots as unknown as LinkBot[];
-  const linkRoutines = state.routines;
+  const { dispatch } = useStore();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const close = useCallback(() => dispatch({ type: "toggleMemoryManager", open: false }), [dispatch]);
   // #4420, #4470: opened from the bot's profile page, Memory is drawn in
   // that page's modal: no window strip, and its own close closes the modal.
   const host = usePageHost();
-  const mac = useMemo(() => isMacPlatform(), []);
-
-  const scopeKey = memoryScopeKey(state.config?.viewer?.principalId);
-  const [initialScope] = useState(() => readMemoryScope(scopeKey));
-  const [view, setView] = useState<View>(initialScope.view);
-  const [place, setPlace] = useState<Place>(initialScope.place);
-  const scopeKeyRef = useRef(scopeKey);
-  useEffect(() => {
-    if (scopeKeyRef.current === scopeKey) return;
-    scopeKeyRef.current = scopeKey;
-    const mine = readMemoryScope(scopeKey);
-    setView(mine.view);
-    setPlace(mine.place);
-  }, [scopeKey]);
-  useEffect(() => { writeMemoryScope(scopeKeyRef.current, view, place); }, [view, place]);
-  const [screen, setScreen] = useState<Screen>({ kind: "list" });
-  const [sources, setSources] = useState<MemoryManagerSource[] | null>(null);
-  const [overviews, setOverviews] = useState<Record<string, MemoryBrowse>>({});
-  const [overviewsReady, setOverviewsReady] = useState(false);
-  const [journals, setJournals] = useState<Record<string, MemoryJournalRow[]>>({});
-  const [bodies, setBodies] = useState<Record<string, string>>({});
-  const [archivedRaw, setArchivedRaw] = useState<MemoryNoteRow[]>([]);
-  const [vocabulary, setVocabulary] = useState<MemoryVocabulary | null>(null);
-  const [trashRaw, setTrashRaw] = useState<TrashRow[]>([]);
-  const [pxReason, setPxReason] = useState<string | undefined>();
-  const [note, setNote] = useState<MemoryNoteDetail | null>(null);
-  const [noteEntry, setNoteEntry] = useState<PageRow | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [pins, setPins] = useState<string[]>(() => (typeof window === "undefined" ? [] : readPins()));
-  const [createTarget, setCreateTarget] = useState("");
-  const [createFolder, setCreateFolder] = useState("");
-  const [createTitle, setCreateTitle] = useState("");
-  const [createBody, setCreateBody] = useState("");
-  const [newFolder, setNewFolder] = useState(false);
-  const [moveTopic, setMoveTopic] = useState("notes");
-  const [moveScope, setMoveScope] = useState("me");
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [switcherQuery, setSwitcherQuery] = useState("");
-  const [listQuery, setListQuery] = useState<string | undefined>();
-  const [mapFocus, setMapFocus] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ entry: PageRow; detail: MemoryNoteDetail | null } | null>(null);
-  const [collections, setCollections] = useState<CollectionSummary[]>([]);
-  const [importOpen, setImportOpen] = useState(false);
-  const [collectionItems, setCollectionItems] = useState<Record<string, CollectionItem[]>>({});
-  const [openCollection, setOpenCollection] = useState<{ id: string; title: string } | null>(null);
   const [explorerOpen, setExplorerOpen] = useRightRailOpen();
-  const listScrollRef = useRef<HTMLDivElement | null>(null);
-  const listScrollTop = useRef(0);
-  const switcherRef = useRef<HTMLInputElement | null>(null);
-  const menuRef = useRef<HTMLDetailsElement | null>(null);
-  useDismissMenus([menuRef]);
-  const bodiesRequested = useRef(new Set<string>());
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-
-  const { loadSources, refresh } = useMemoryManagerLoad({
-    setSources, setOverviews, setOverviewsReady, setJournals, setArchivedRaw, setVocabulary,
-    setTrashRaw, setCollections, setPxReason, setError, bodiesRequested,
-  }, sources);
-  useEffect(() => { void loadSources(); }, [loadSources]);
-
-  const { pxSource, pxTiers, botSources, teamSources, meTier, tiers, tierByKey, pxTierKey, factsByBot, rows, rowByKey, archivedRows, pxTrashRows, trashRows, counts, placeRows, reviewRows } = useMemoryRows({ sources, overviews, journals, bodies, archivedRaw, trashRaw, pins, place, openCollection, collections, collectionItems, overviewsReady, setBodies, bodiesRequested, mounted, setCollectionItems, setOpenCollection });
-
+  const memory = useMemoryManagerState({ onSwitcher: () => setExplorerOpen(true) });
   const {
+    mac, view, setView, place, screen, setScreen, bodies, vocabulary, note, setNote, noteEntry, busy, error, notice, setNotice,
+    pins, createTarget, setCreateTarget, createFolder, setCreateFolder, createTitle, setCreateTitle, newFolder,
+    moveTopic, setMoveTopic, moveScope, setMoveScope, renaming, setRenaming, setSwitcherOpen, listQuery, setListQuery,
+    mapFocus, setMapFocus, preview, setPreview, collections, setCollections, importOpen, setImportOpen, setCollectionItems,
+    openCollection, setOpenCollection, refresh,
+    pxSource, pxTiers, botSources, meTier, tiers, tierByKey, factsByBot, rowByKey, archivedRows, pxTrashRows, trashRows, counts, placeRows,
     goPlace, openPreview, previewKey, openNote, openKey, togglePin, saveNote,
     deleteKeys, decideKeys, restoreKeys, emptyTrash, targets, defaultTarget, startCreate, createNote, startMove,
-    runMove, renamePxFolder, deletePxFolder, deleteBotFolder, folderMenu, linkTitle, reorder, collect
-  } = useMemoryManagerActions({
-    sources, overviews, pxSource, pxTiers, botSources, teamSources, meTier, rows, rowByKey,
-    archivedRows, trashRows, pxTrashRows, reviewRows, place, screen, note, noteEntry, createTarget, createFolder,
-    createTitle, createBody, moveTopic, moveScope, collections, pxTierKey, refresh,
-    setPlace, setScreen, setView, setPreview, setNote, setNoteEntry, setBusy, setError, setNotice,
-    setPins, setBodies, setCreateTarget, setCreateFolder, setCreateTitle, setCreateBody, setNewFolder,
-    setMoveTopic, setMoveScope, setListQuery, setCollectionItems, setCollections,
-  });
+    runMove, reorder, collect,
+    lists, tidy, explorerTiers, switcher, explorerLoading, explorerFooter,
+    listTitle, listLine, templates, fromTemplate, canNewHere, noteTier, noteLinks, previewLinks,
+    scoped, scopeRows, scopeTiers, stats, scopeJournal, scopeReview, quality, active, writes, scopeLabel,
+    importDestinations, importWriters, loading, createTargetRow,
+  } = memory;
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const listScrollTop = useRef(0);
+  const menuRef = useRef<HTMLDetailsElement | null>(null);
+  useDismissMenus([menuRef]);
 
   useEffect(() => {
     if (!preview) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) setPreview(null); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [preview]);
+  }, [preview, setPreview]);
   const readingPage = screen.kind === "note" && !preview;
   useEffect(() => {
     if (!readingPage) return;
@@ -165,43 +83,12 @@ export function MemoryManagerPanel() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readingPage]);
+  }, [readingPage, setScreen, setNote]);
   const listShown = screen.kind === "list" && !preview;
   useLayoutEffect(() => {
     if (listShown && listScrollRef.current) listScrollRef.current.scrollTop = listScrollTop.current;
   }, [listShown]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.shiftKey || event.altKey || !(mac ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "o") return;
-      event.preventDefault();
-      setView("notes");
-      setExplorerOpen(true);
-      setSwitcherOpen(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mac, setExplorerOpen]);
-  useEffect(() => {
-    if (switcherOpen) requestAnimationFrame(() => switcherRef.current?.focus());
-    else setSwitcherQuery("");
-  }, [switcherOpen]);
-
-  const { lists, tidy, explorerTiers, switcher, explorerLoading, explorerFooter } = useMemoryExplorer({
-    sources, overviews, overviewsReady, pxSource, pxTiers, botSources, teamSources, meTier, tiers, tierByKey,
-    rows, counts, archivedRows, trashRows, collections, place, pins, targets, switcherOpen, switcherQuery,
-    switcherRef, linkBots, linkRoutines, pxReason, goPlace, startCreate, setRenaming, setImportOpen,
-    setSwitcherOpen, setSwitcherQuery, openNote, renamePxFolder, deletePxFolder, deleteBotFolder, folderMenu, linkTitle,
-  });
-  const {
-    listTitle, listLine, templates, fromTemplate, canNewHere, noteTier, noteLinks, previewLinks,
-    scoped, scopeRows, scopeTiers, stats, scopeJournal, scopeReview, quality, active, writes, scopeLabel,
-    importDestinations, importWriters, loading, createTargetRow,
-  } = useMemoryManagerDerived({
-    place, tiers, tierByKey, rows, botSources, rowByKey, defaultTarget, startCreate, setError,
-    note, noteEntry, preview, bodies, placeRows, vocabulary, journals, pxSource, pxTiers,
-    archivedRows, counts, openCollection, targets, sources, overviewsReady, createTarget,
-  });
 
   // ---- render ----------------------------------------------------------------------------
 
@@ -278,25 +165,7 @@ export function MemoryManagerPanel() {
                 </span>
               )}
         </>}
-        below={(error || notice) && (
-          <div className="mt-3 space-y-2" style={noDragStyle}>
-            {error && <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{error}</p>}
-            {notice && (
-              <div className="flex items-center gap-2 rounded-xl bg-raised px-3 py-2 text-[12.5px] text-ink" data-memory-notice="">
-                <Check size={14} className="shrink-0 text-success" aria-hidden="true" />
-                <span className="min-w-0 flex-1">{notice.text}</span>
-                {notice.undo && (
-                  <button type="button" className="text-accent-text hover:underline" onClick={() => void notice.undo?.().then(() => setNotice(null))}>
-                    {t("common.undo")}
-                  </button>
-                )}
-                <button type="button" aria-label={t("common.close")} onClick={() => setNotice(null)} className="text-ink-tertiary hover:text-ink">
-                  <X size={13} />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        below={<MemoryNotices error={error} notice={notice} onDismiss={() => setNotice(null)} style={noDragStyle} />}
       />
 
       <div data-memory-row="" className="relative flex min-h-0 min-w-0 flex-1">

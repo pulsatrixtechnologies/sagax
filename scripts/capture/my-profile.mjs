@@ -61,6 +61,32 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
+  memory: {
+    page: "memory-manager.html",
+    ready: '[data-gallery-ready="1"]',
+    shots: [
+      { name: "memory", query: "profile=1&view=notes" },
+      { name: "memory-bulk", query: "profile=1&view=bulk" },
+      { name: "memory-menu-new", query: "profile=1&view=new", menu: "[data-memory-notes]:not([hidden]) [data-memory-new] > [role=menu]" },
+      { name: "memory-menu-sources", query: "profile=1&view=sources", menu: "[data-memory-notes]:not([hidden]) [data-memory-sources-menu] > [role=menu]" },
+      { name: "memory-menu-folder", query: "profile=1&view=folder", menu: "[data-memory-notes]:not([hidden]) [data-memory-sources-menu] > [role=menu]" },
+      { name: "memory-menu-more", query: "profile=1&view=more", menu: "[data-memory-notes]:not([hidden]) [data-memory-menu] > [role=menu]" },
+      { name: "memory-row-menu", query: "profile=1&view=row-menu", menu: "[data-anchored-menu]" },
+      { name: "memory-review", query: "profile=1&view=review" },
+      { name: "memory-trash", query: "profile=1&view=trash" },
+      { name: "memory-collections", query: "profile=1&view=collections" },
+      { name: "memory-search-empty", query: "profile=1&view=search" },
+      { name: "memory-note", query: "profile=1&view=note" },
+      { name: "memory-note-menu-more", query: "profile=1&view=note-more", menu: "[data-memory-note-menu] > [role=menu]" },
+      { name: "memory-note-edit", query: "profile=1&view=note-edit" },
+      { name: "memory-note-proposal", query: "profile=1&view=proposal" },
+      { name: "memory-note-gone", query: "profile=1&view=gone" },
+      { name: "memory-map", query: "profile=1&view=map" },
+      { name: "memory-tags", query: "profile=1&view=tags" },
+      { name: "memory-quality", query: "profile=1&view=quality" },
+    ],
+  },
 };
 
 async function waitForServer(url, ms = 180_000) {
@@ -120,7 +146,11 @@ try {
             const name = `${prefix}-${shot.name}-${viewport.width}-${skin.label}-${lang}`;
             // a shot of one long view asks for its own height
             await page.setViewportSize({ width: viewport.width, height: shot.height ?? gallery.height ?? viewport.height });
-            await page.goto(`http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`, { waitUntil: "load" });
+            // the dev server reloads a page while it optimizes a dependency it meets for the first time: ask again
+            const url = `http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`;
+            for (let attempt = 0; ; attempt += 1) {
+              try { await page.goto(url, { waitUntil: "load" }); break; } catch (error) { if (attempt >= 2) throw error; await page.waitForTimeout(1500); }
+            }
             await page.waitForSelector(gallery.ready, { timeout: 60_000 });
             if (shot.click) await page.locator(shot.click).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});

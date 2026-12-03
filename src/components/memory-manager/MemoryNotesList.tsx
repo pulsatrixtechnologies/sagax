@@ -5,30 +5,16 @@
 // box, the title, a line of the text (a JSON body in words), the tier's
 // swatch and name, the folder, the tags, the links, then the author and
 // when it changed. Ticked rows bring the bar of the bulk actions.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookOpen, Check, FileStack, FolderInput, GripVertical, Link2, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "../menu-look";
 import { t } from "@/lib/i18n";
-import {
-  applyFilters,
-  applyListView,
-  facetCounts,
-  filterCount,
-  LIST_VIEWS,
-  matchesQuery,
-  NO_FILTERS,
-  parseMemoryQuery,
-  sortPageRows,
-  type AgeFilter,
-  type ListFilters,
-  type ListSort,
-  type ListView,
-  type PageRow,
-  type PageTier,
-} from "@/lib/memory-page";
+import { LIST_VIEWS, type ListSort, type ListView, type PageRow, type PageTier } from "@/lib/memory-page";
+import { listViewLabels, MemoryListFilters } from "./MemoryListFilters";
 import { AuthorBadge, excerptLabel, FIELD, GHOST_BUTTON, MiniSegment, OUTLINE_BUTTON, PRIMARY_BUTTON, relLabel, Swatch, TagChip } from "./memory-ui";
+import { useMemoryList } from "./useMemoryList";
 
 export interface ListTemplate {
   key: string;
@@ -101,83 +87,20 @@ export function MemoryNotesList({
   collections?: Array<{ id: string; title: string }>;
   onAddToCollection?: (keys: string[], collection: string) => void;
 }) {
-  const [dragKey, setDragKey] = useState<string | null>(null);
-  const [overKey, setOverKey] = useState<string | null>(null);
   const [collectionOpen, setCollectionOpen] = useState(false);
-  const [view, setView] = useState<ListView>("active");
-  const [query, setQuery] = useState(initialQuery ?? "");
-  const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
-  const [sort, setSort] = useState<ListSort>("updated");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [templateOpen, setTemplateOpen] = useState(false);
   const filterRef = useRef<HTMLDetailsElement | null>(null);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (clickTimer.current) clearTimeout(clickTimer.current); }, []);
-  useEffect(() => { if (initialQuery != null) setQuery(initialQuery); }, [initialQuery]);
-
-  const now = Date.now();
-  const tierName = useMemo(() => new Map(tiers.map((tier) => [tier.key, tier.name])), [tiers]);
-  const tierColor = useMemo(() => new Map(tiers.map((tier) => [tier.key, tier.color])), [tiers]);
-  const inView = useMemo(() => (fixedView ? rows : applyListView(rows, view, archived, now)), [rows, view, archived, fixedView, now]);
-  const parsed = useMemo(() => parseMemoryQuery(query), [query]);
-  const shown = useMemo(() => {
-    const searched = inView.filter((entry) => matchesQuery(entry, parsed, tierName.get(entry.tier) ?? "", bodies[entry.key]));
-    return sortPageRows(applyFilters(searched, filters, now), sort);
-  }, [inView, parsed, tierName, bodies, filters, sort, now]);
-  const visibleKeys = useMemo(() => new Set(shown.map((entry) => entry.key)), [shown]);
-  const selected = shown.filter((entry) => picked.has(entry.key));
-  const selectable = shown.filter(canSelect);
-  const allOn = selectable.length > 0 && selectable.every((entry) => picked.has(entry.key));
-  useEffect(() => {
-    setPicked((current) => {
-      const next = new Set([...current].filter((key) => visibleKeys.has(key)));
-      return next.size === current.size ? current : next;
-    });
-  }, [visibleKeys]);
-
-  const tierFacet = facetCounts(inView, (entry) => [entry.tier]);
-  const tagFacet = facetCounts(inView, (entry) => entry.row.tags ?? []).slice(0, 24);
-  const authorFacet = facetCounts(inView, (entry) => (entry.row.author ? [entry.row.author] : []));
-  const active = filterCount(filters);
-  const toggleIn = (field: "tiers" | "tags" | "authors", value: string) => setFilters((current) => ({
-    ...current,
-    [field]: current[field].includes(value) ? current[field].filter((entry) => entry !== value) : [...current[field], value],
-  }));
-
-  const toggle = (key: string) => setPicked((current) => {
-    const next = new Set(current);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return next;
-  });
-  const toggleAll = () => setPicked(allOn ? new Set() : new Set(selectable.map((entry) => entry.key)));
-  const keys = selected.map((entry) => entry.key);
-  // The console's rule: Manual order, one Perspicax folder, nothing archived, more than one note.
-  const canReorder = Boolean(onReorder) && sort === "manual" && shown.length > 1 && !query.trim() && active === 0
-    && shown.every((entry) => entry.source.kind === "perspicax" && !entry.row.archived && entry.row.scope === shown[0]!.row.scope && entry.row.folder === shown[0]!.row.folder);
-  const dropOn = (target: string) => {
-    if (!dragKey || dragKey === target || !onReorder) return;
-    const moving = shown.find((entry) => entry.key === dragKey);
-    if (!moving) return;
-    const rest = shown.filter((entry) => entry.key !== dragKey);
-    const at = rest.findIndex((entry) => entry.key === target);
-    rest.splice(at < 0 ? rest.length : at, 0, moving);
-    void onReorder(rest.map((entry) => entry.row.id));
-  };
+  const list = useMemoryList({ rows, archived, tiers, bodies, fixedView, canSelect, initialQuery, onReorder });
+  const {
+    view, setView, query, setQuery, sort, setSort, picked, now, tierName, tierColor, inView, shown, selected, selectable, allOn,
+    active, toggle, toggleAll, clearPicked, keys, canReorder, dragKey, overKey, dragProps,
+  } = list;
   const movable = onMove && selected.length > 0 && selected.every((entry) => entry.source.kind === "perspicax");
   const decidable = !!onDecide && !!canDecide && selected.length > 0 && selected.every((entry) => canDecide(entry));
 
-  const viewLabel: Record<ListView, string> = {
-    active: t("memoryManager.view.active"),
-    all: t("memoryManager.view.all"),
-    archived: t("memoryManager.view.archived"),
-    stale: t("memoryManager.view.stale"),
-  };
-  const ageLabel: Record<Exclude<AgeFilter, "">, string> = {
-    week: t("memoryManager.filter.ageWeek"),
-    month: t("memoryManager.filter.ageMonth"),
-    old: t("memoryManager.filter.ageOld"),
-  };
+  const viewLabel = listViewLabels();
 
   return (
     <section className="flex min-w-0 flex-col rounded-xl border border-hairline/50 bg-panel px-5 pb-6 pt-4" aria-label={title} data-memory-list="">
@@ -237,55 +160,7 @@ export function MemoryNotesList({
             {active > 0 && <span className="min-w-[18px] rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-[18px] text-accent-ink">{active}</span>}
           </summary>
           <div className="absolute left-0 top-full z-30 mt-1.5 flex w-[280px] flex-col gap-3 rounded-xl border-[0.5px] border-border bg-elevated p-3 popover-surface">
-            {tierFacet.length > 1 && (
-              <fieldset>
-                <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("memoryManager.tier")}</legend>
-                <div className="max-h-40 overflow-y-auto">
-                {tierFacet.map((facet) => (
-                  <label key={facet.value} className="flex items-center gap-2 py-0.5 text-[13px] text-ink">
-                    <input type="checkbox" checked={filters.tiers.includes(facet.value)} onChange={() => toggleIn("tiers", facet.value)} />
-                    <Swatch color={tierColor.get(facet.value) ?? "var(--color-ink-tertiary)"} />
-                    <span className="min-w-0 flex-1 truncate">{tierName.get(facet.value) ?? ""}</span>
-                    <span className="text-[11px] tabular-nums text-ink-tertiary">{facet.count}</span>
-                  </label>
-                ))}
-                </div>
-              </fieldset>
-            )}
-            {tagFacet.length > 0 && (
-              <fieldset>
-                <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("memoryManager.tags")}</legend>
-                <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-                  {tagFacet.map((facet) => (
-                    <button key={facet.value} type="button" aria-pressed={filters.tags.includes(facet.value)} onClick={() => toggleIn("tags", facet.value)} className={cn("rounded-full px-2 py-px text-[11px]", filters.tags.includes(facet.value) ? "bg-accent text-accent-ink" : "bg-raised text-ink")}>
-                      {facet.value} <span className="tabular-nums opacity-70">{facet.count}</span>
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {authorFacet.length > 0 && (
-              <fieldset>
-                <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("memoryManager.author")}</legend>
-                <div className="max-h-40 overflow-y-auto">
-                {authorFacet.map((facet) => (
-                  <label key={facet.value} className="flex items-center gap-2 py-0.5 text-[13px] text-ink">
-                    <input type="checkbox" checked={filters.authors.includes(facet.value)} onChange={() => toggleIn("authors", facet.value)} />
-                    <span className="min-w-0 flex-1 truncate">{facet.value}</span>
-                    <span className="text-[11px] tabular-nums text-ink-tertiary">{facet.count}</span>
-                  </label>
-                ))}
-              </div>
-              </fieldset>
-            )}
-            <label className="block">
-              <span className="mb-1 block text-[12px] font-medium text-ink-secondary">{t("memoryManager.filter.changed")}</span>
-              <select value={filters.age} onChange={(event) => setFilters((current) => ({ ...current, age: event.target.value as AgeFilter }))} className={FIELD}>
-                <option value="">{t("memoryManager.filter.ageAny")}</option>
-                {(Object.keys(ageLabel) as Array<keyof typeof ageLabel>).map((age) => <option key={age} value={age}>{ageLabel[age]}</option>)}
-              </select>
-            </label>
-            {active > 0 && <button type="button" className="self-start text-[12px] text-accent-text hover:underline" onClick={() => setFilters(NO_FILTERS)}>{t("memoryManager.filter.clear")}</button>}
+            <MemoryListFilters list={list} />
           </div>
         </details>
         <div className="ml-auto flex items-center gap-2">
@@ -330,10 +205,10 @@ export function MemoryNotesList({
           )}
           {decidable && (
             <>
-              <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] shadow-[inset_0_0_0_1px_currentColor] hover:bg-ink/10" onClick={() => { onDecide?.(keys, "approve"); setPicked(new Set()); }} disabled={busy} data-memory-bulk-approve="">
+              <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] shadow-[inset_0_0_0_1px_currentColor] hover:bg-ink/10" onClick={() => { onDecide?.(keys, "approve"); clearPicked(); }} disabled={busy} data-memory-bulk-approve="">
                 <Check size={14} aria-hidden="true" />{t("memoryManager.reviewApprove")}
               </button>
-              <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] shadow-[inset_0_0_0_1px_currentColor] hover:bg-ink/10" onClick={() => { onDecide?.(keys, "deny"); setPicked(new Set()); }} disabled={busy} data-memory-bulk-deny="">
+              <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] shadow-[inset_0_0_0_1px_currentColor] hover:bg-ink/10" onClick={() => { onDecide?.(keys, "deny"); clearPicked(); }} disabled={busy} data-memory-bulk-deny="">
                 <X size={14} aria-hidden="true" />{t("memoryManager.reviewDeny")}
               </button>
             </>
@@ -348,7 +223,7 @@ export function MemoryNotesList({
               <Trash2 size={14} aria-hidden="true" />{t("memoryManager.delete")}
             </button>
           )}
-          <button type="button" className="grid size-7 place-items-center rounded-full hover:bg-ink/10" onClick={() => setPicked(new Set())} aria-label={t("memoryManager.bulkClear")} title={t("memoryManager.bulkClear")}>
+          <button type="button" className="grid size-7 place-items-center rounded-full hover:bg-ink/10" onClick={() => clearPicked()} aria-label={t("memoryManager.bulkClear")} title={t("memoryManager.bulkClear")}>
             <X size={14} aria-hidden="true" />
           </button>
         </div>
@@ -376,11 +251,7 @@ export function MemoryNotesList({
               className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-lg border-b border-hairline/40 px-2.5 py-3 hover:bg-hover", on && "bg-accent/10", canReorder && overKey === entry.key && dragKey !== entry.key && "shadow-[inset_0_2px_0_var(--color-accent)]", dragKey === entry.key && "opacity-50")}
               data-memory-note-row={row.id}
               data-memory-row-key={entry.key}
-              draggable={canReorder}
-              onDragStart={canReorder ? (event) => { setDragKey(entry.key); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", row.title); } : undefined}
-              onDragOver={canReorder ? (event) => { event.preventDefault(); setOverKey(entry.key); } : undefined}
-              onDrop={canReorder ? (event) => { event.preventDefault(); dropOn(entry.key); setDragKey(null); setOverKey(null); } : undefined}
-              onDragEnd={canReorder ? () => { setDragKey(null); setOverKey(null); } : undefined}
+              {...dragProps(entry)}
             >
               {canSelect(entry)
                 ? <input type="checkbox" checked={on} onChange={() => toggle(entry.key)} className="mt-[3px]" aria-label={t("memoryManager.selectNote", { title: row.title })} />

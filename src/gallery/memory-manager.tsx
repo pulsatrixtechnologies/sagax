@@ -16,16 +16,22 @@
  * own-preview / own-move (#4460): a server several people use: the viewer's
  * own memory, an entry moved out of a former shared memory in the preview
  * (where it came from), then its Move to a team of the console.
+ * ?profile=1 (#6183): Memory inside My profile's frame, the switch on (features.profilePage), for the captures beside
+ * the approved mock-up (scripts/capture/my-profile.mjs). Its views: notes; bulk (a row ticked); sources, more, new,
+ * row-menu (that menu open); folder (a folder shown, the chip's menu open on what it allows); review (the proposals);
+ * note (a row pressed: the note's page), note-more (its "⋯"), note-edit, proposal (a proposal's page); trash,
+ * collections, search (a search with no match), gone (a note that is no longer there); map, tags, quality.
  */
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useMemo, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { MemoryManagerPanel } from "../components/memory-manager/MemoryManagerPanel";
+import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { PanelSlotProvider } from "../components/panel-slot";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
-import { BotEditorStore, initialState } from "../state/store";
+import { BotEditorStore, initialState, reducer, type AppState } from "../state/store";
 import "../styles.css";
 
 Object.assign(globalThis, { __APP_VERSION__: "0.8.34", __BASE_VERSION__: "0.26.0" });
@@ -35,8 +41,11 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 const view = params.get("view") ?? "notes";
+const profile = params.get("profile") === "1";
 // The page keeps its tab and scope across reloads: the gallery starts clean.
 try { window.localStorage.removeItem("sagax.memory.scope"); } catch { /* no storage */ }
+// My profile: one pinned note, as the mock-up shows one.
+if (profile) try { window.localStorage.setItem("sagax.memory.pins", JSON.stringify(["perspicax|me/n1"])); } catch { /* no storage */ }
 const width = Number(params.get("width") ?? 1440);
 const height = Number(params.get("height") ?? 900);
 
@@ -237,6 +246,11 @@ function vaultZip(): File {
   return new File([...parts, ...central, end.buf] as BlobPart[], "Field Notes.zip", { type: "application/zip" });
 }
 
+/** My profile's captures: the first team entry is a plain term of the lab. */
+function teamEntries<Entry extends { id: string; name: string; detail: string }>(entries: Entry[]): Entry[] {
+  return profile ? entries.map((entry) => (entry.id === "tm1" ? { ...entry, name: "NAS", detail: "The lab's network storage, backed up every Friday." } : entry)) : entries;
+}
+
 const originalFetch = window.fetch.bind(window);
 window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -287,12 +301,12 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     return json({
       section: "",
       label: "General",
-      entries: [
+      entries: teamEntries([
         { id: "tm1", kind: "term", name: "OMB", detail: "Open MAUS Bot, the old name of the app.", aliases: [], status: "accepted", source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 50 * D }, updatedAt: now - 10 * D, ...(own ? { movedFrom: "General" } : {}) },
         { id: "tm2", kind: "place", name: "Lab", detail: "The shared lab on the second floor.", aliases: [], status: "accepted", source: { botId: "nova", botName: "Nova", threadId: "t", at: now - 70 * D }, updatedAt: now - 30 * D },
         ...(decided.has("tm3") ? [] : [{ id: "tm3", kind: "decision", name: "Friday backups", detail: "Back up every Friday at 18:00.", aliases: [], status: "accepted", source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 2 * D }, updatedAt: now - 2 * D }]),
         { id: "tm4", kind: "person", name: "Front desk", detail: "Answers ext 100 on weekdays.", aliases: [], status: "accepted", source: { botId: "nova", botName: "Nova", threadId: "t", at: now - 15 * D }, updatedAt: now - 15 * D },
-      ],
+      ]),
     });
   }
   if (url.includes("/api/me/memory/tree")) return json(PX);
@@ -475,8 +489,100 @@ function Shell() {
   );
 }
 
+const profileStart: AppState = {
+  ...initialState,
+  config: { features: { profilePage: true }, profile: { name: "Sam Rivera", email: "sam@example.com" } } as unknown as AppState["config"],
+  activeView: "memory",
+  memoryManagerOpen: true,
+  profileView: { view: "memory", nonce: 1 },
+  bots: store.state.bots as unknown as AppState["bots"],
+  routines: store.state.routines as unknown as AppState["routines"],
+};
+
+/** Memory inside My profile's frame, on a store that follows the views (the tabs and a note are the profile's views). */
+function ProfileShell() {
+  const [state, dispatch] = useReducer(reducer, profileStart);
+  const [ready, setReady] = useState(false);
+  const value = useMemo(() => ({ state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }), [state]);
+  useEffect(() => {
+    let cancelled = false;
+    const waitFor = async (selector: string, ms = 8_000) => {
+      const start = Date.now();
+      while (!cancelled && Date.now() - start < ms) {
+        if (document.querySelector(selector)) return true;
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      return false;
+    };
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
+    const open = (selector: string) => document.querySelector(selector)?.setAttribute("open", "");
+    const segment = (label: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("[data-memory-views] button")].find((button) => label.test(button.textContent ?? ""))?.click();
+    const row = (key: string) => `[data-memory-notes]:not([hidden]) [data-memory-row-key="${key}"]`;
+    void (async () => {
+      await waitFor('[data-memory-note-row="o1"]');
+      // let the bodies arrive (excerpts, links)
+      await pause(700);
+      if (cancelled) return;
+      if (view === "bulk") click(`${row("perspicax|me/n1")} [data-memory-row-pick]`);
+      if (view === "sources") open("[data-memory-notes]:not([hidden]) [data-memory-sources-menu]");
+      if (view === "more") open("[data-memory-notes]:not([hidden]) [data-memory-menu]");
+      if (view === "new") open("[data-memory-notes]:not([hidden]) [data-memory-new]");
+      if (view === "row-menu") click(`${row("perspicax|me/n1")} [data-memory-row-more]`);
+      if (view === "folder") {
+        click('[data-memory-notes]:not([hidden]) [data-memory-folder="org/network"]');
+        await pause(300);
+        open("[data-memory-notes]:not([hidden]) [data-memory-sources-menu]");
+      }
+      if (view === "review" || view === "proposal") {
+        click('[data-memory-notes]:not([hidden]) [data-memory-nav="review"]');
+        await waitFor("[data-memory-notes]:not([hidden]) [data-memory-row-approve]");
+        if (view === "proposal") { click(`${row("perspicax-review|rv1")} [data-memory-row-open]`); await waitFor("[data-memory-note]"); }
+      }
+      if (view === "trash") { click('[data-memory-notes]:not([hidden]) [data-memory-nav="trash"]'); await waitFor('[data-memory-nav-view="trash"]'); }
+      if (view === "collections") { click('[data-memory-notes]:not([hidden]) [data-memory-nav="collections"]'); await waitFor("[data-memory-collection-row]"); }
+      if (view === "search") {
+        const field = document.querySelector<HTMLInputElement>("[data-memory-notes]:not([hidden]) [data-memory-search]");
+        if (field) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "tag:nothing-like-this");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }
+      if (view === "note" || view === "note-more" || view === "note-edit") {
+        click(`${row("perspicax|org/o1")} [data-memory-row-open]`);
+        await waitFor("[data-memory-note]");
+        await pause(300);
+        if (view === "note-more") open("[data-memory-note-menu]");
+        if (view === "note-edit") { click("[data-memory-note-edit]"); await waitFor("[data-memory-rename]"); }
+      }
+      if (view === "gone") { dispatch({ type: "showProfile", view: "memory-note" }); await waitFor("[data-memory-note-gone]"); }
+      if (view === "map") { segment(/Map|Carte/); await waitFor("[data-memory-map]"); await pause(900); }
+      if (view === "tags") { segment(/Tags|Étiquettes/); await waitFor("[data-memory-tags-view]"); }
+      if (view === "quality") { segment(/Quality|Qualité/); await waitFor("[data-memory-quality-view]"); }
+      await pause(200);
+      if (!cancelled) setReady(true);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  return (
+    <div className="flex h-screen bg-app text-ink" data-gallery-ready={ready ? "1" : "0"} data-gallery-my-profile={view}>
+      <BotEditorStore value={value as never}>
+        <ConfirmProvider>
+        <PanelSlotProvider slot={null}>
+          {/* the app's content frame, so a skin's card treatment shows as in the app */}
+          <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
+            <MyProfileHost organization onRoutinesBack={() => {}} onOpenRoom={() => {}} />
+          </div>
+        </PanelSlotProvider>
+        </ConfirmProvider>
+      </BotEditorStore>
+    </div>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Shell />
+    {profile ? <ProfileShell /> : <Shell />}
   </StrictMode>,
 );

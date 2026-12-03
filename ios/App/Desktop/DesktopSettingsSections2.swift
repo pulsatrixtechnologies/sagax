@@ -360,6 +360,15 @@ struct DesktopAppearanceSettings: View {
                     }
                 }
             }
+            // the bot panel's head (BotPanel.swift), centred until the person picks Left
+            DesktopCompactRow(Text("Bot panel header"), identifier: "botPanelHeadAlign") {
+                DesktopPillSelect(
+                    options: BotPanelHeadAlign.allCases.map { ($0, AppStrings.localized($0.label)) },
+                    selection: prefs.botPanelHeadAlign,
+                    label: Text("Choose how the bot panel's header is aligned"),
+                    identifier: "desktop-settings.bot-panel-head-align"
+                ) { prefs.setBotPanelHeadAlign(session, $0) }
+            }
             DesktopCompactRow(Text("Show suggestions"), identifier: "showSuggestions") {
                 DesktopSwitch(isOn: prefs.showSuggestions, label: Text("Show the Suggestions card in the bot panel"), identifier: "desktop-settings.show-suggestions") {
                     prefs.setShowSuggestions(session, !prefs.showSuggestions)

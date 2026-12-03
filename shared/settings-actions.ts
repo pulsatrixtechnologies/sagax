@@ -417,8 +417,7 @@ add({
 });
 // #4527 lot E: the tools a bot stopped listing up front for this person
 // (server/tools/tool-keep-person.ts): "Bring all back", or one tool kept
-// listed always. The person's own list only; it shows at the bot's next
-// conversation.
+// listed always. The person's own list only; it shows at the bot's next conversation.
 add({
   key: "bot.toolsLeftOut", family: "bot", target: "bot", value: "object",
   label: "Tools the bot stopped listing up front because it never uses them (each one is still found by search when needed): get lists them and the ones kept listed always; set {bringAllBack: true} brings every one back, {tool: <server>/<tool>, alwaysListed: true|false} keeps one listed always or gives it back to the rule. Takes effect at the bot's next conversation",
@@ -915,6 +914,7 @@ pref("appearance.showThreads", "appearance", "omb-show-threads", "boolean", "Sho
 pref("appearance.showSuggestions", "appearance", "sagax.showSuggestions.v1", "boolean", "Show the Suggestions card in the bot panel", "Settings > General > Appearance");
 pref("appearance.showAllHistory", "appearance", "sagax.showAllHistory.v1", "boolean", "Show the All history row in the bot panel", "Settings > General > Appearance");
 pref("appearance.showPermissions", "appearance", "sagax.showPermissions.v1", "boolean", "Show the Permissions section in the bot panel", "Settings > General > Appearance");
+pref("appearance.botPanelHeadAlign", "appearance", "sagax.botPanelHeadAlign.v1", "enum:center|left", "Bot panel header (center: the mascot, the name and title and the tabs centred, the default; left: the same on the panel's left edge)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.threadsLocation", "appearance", "omb-threads-location", "string", "Threads location", "Settings > General > Appearance");
 pref("appearance.backgroundEffect", "appearance", "sagax-background-effect", "string", "Background effect", "Settings > General > Appearance > More appearance > Background");
 pref("appearance.glyphRipple", "appearance", "sagax-glyph-ripple", "boolean", "Glyph ripple", "Settings > General > Appearance > More appearance > Background");

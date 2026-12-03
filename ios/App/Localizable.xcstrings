@@ -16608,6 +16608,22 @@
         }
       }
     },
+    "Bot panel header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot panel header"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En-tête du panneau du bot"
+          }
+        }
+      }
+    },
     "Bot phone": {
       "localizations": {
         "en": {
@@ -18690,6 +18706,22 @@
         }
       }
     },
+    "Centered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Centered"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Centré"
+          }
+        }
+      }
+    },
     "Centre force": {
       "localizations": {
         "fr": {
@@ -20466,6 +20498,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolha quanto cada bot pode fazer ao mesmo tempo."
+          }
+        }
+      }
+    },
+    "Choose how the bot panel's header is aligned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose how the bot panel's header is aligned"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir l'alignement de l'en-tête du panneau du bot"
           }
         }
       }
@@ -43678,6 +43726,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deixá-las em pausa"
+          }
+        }
+      }
+    },
+    "Left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À gauche"
           }
         }
       }

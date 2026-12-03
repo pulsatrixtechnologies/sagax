@@ -1,6 +1,8 @@
 // The bot's name and its title (label): stacked on two lines in the docked
 // panel head (M-20261130-140 / #5985), large name then smaller secondary
-// title, left-aligned under the avatar that overlaps the banner. The oneLine
+// title, under the avatar that overlaps the banner: centred, or on the left
+// edge when the person chose a left-aligned head
+// (src/lib/bot-panel-head-align.ts, D-20261203-018). The oneLine
 // form keeps "Name · Title" for callers that still want the chat pill's
 // joined line (#4151). Both stay editable where they show: a hover or focus
 // shows the pencil, a click opens the field; nothing is highlighted at rest.
@@ -21,6 +23,7 @@ export function BotNameTitleStack({
   renameRequest = 0,
   onContextMenu,
   oneLine = false,
+  align = "center",
   className,
 }: {
   name: string;
@@ -31,6 +34,8 @@ export function BotNameTitleStack({
   onContextMenu?: (event: MouseEvent) => void;
   /** The bot panel's head: "Name · Title" on one line (#4151). */
   oneLine?: boolean;
+  /** The stacked form's alignment: centred (the default) or on the left edge. */
+  align?: "center" | "left";
   className?: string;
 }) {
   // a name stored with its title glued on shows on two lines too
@@ -62,7 +67,8 @@ export function BotNameTitleStack({
   return (
     <div
       data-bot-name-title=""
-      className={cn("mt-5 flex w-full min-w-0 max-w-full flex-col items-start text-left", className)}
+      data-bot-name-align={align}
+      className={cn("mt-5 flex w-full min-w-0 max-w-full flex-col", align === "left" ? "items-start text-left" : "items-center text-center", className)}
       // the bot's menu on the name too, as on the mascot
       onContextMenu={onContextMenu}
     >
@@ -77,7 +83,7 @@ export function BotNameTitleStack({
         className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-medium leading-7 text-ink"
       />
       {shownTitle && (
-        <div data-bot-title-line="" className="mt-0.5 flex min-w-0 max-w-full justify-start">
+        <div data-bot-title-line="" className={cn("mt-0.5 flex min-w-0 max-w-full", align === "left" ? "justify-start" : "justify-center")}>
           <InlineEditableText
             value={shownTitle}
             maxLength={BOT_PROFILE_LIMITS.title}

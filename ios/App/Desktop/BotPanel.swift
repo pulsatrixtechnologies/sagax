@@ -20,6 +20,10 @@
 // 13/20 at y 299 (px 6, py 4, radius 6, selected `elevated-hover`), the body
 // from y 347, 16 pt in. Everything below the top bar scrolls as one column.
 //
+// The head (mascot, name, label, tabs) is centred, or on the leading edge
+// when the person chose Left in Settings > Appearance > Sidebar > "Bot panel
+// header" (`BotPanelHeadAlign`, the desktop's `sagax.botPanelHeadAlign.v1`).
+//
 // Each sub-tree is type-erased (`AnyView`): a deep SwiftUI type overflowed
 // the iPad's main-thread stack once (I1, build 6).
 import SwiftUI
@@ -27,6 +31,14 @@ import UIKit
 import CompanionCore
 
 typealias BotPanelTab = DesktopPanelTab
+
+/// How the person's choice lays the bot panel's head out: one alignment for
+/// the mascot, the name and its label, and the tabs.
+extension BotPanelHeadAlign {
+    var horizontal: HorizontalAlignment { self == .left ? .leading : .center }
+    var frame: Alignment { self == .left ? .leading : .center }
+    var text: TextAlignment { self == .left ? .leading : .center }
+}
 
 extension DesktopPanelTab: Identifiable {
     public var id: String { rawValue }
@@ -55,6 +67,7 @@ private struct BotPanelContent: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     let bot: Bot
     let docked: Bool
 
@@ -84,7 +97,7 @@ private struct BotPanelContent: View {
             ScrollView {
                 VStack(spacing: 0) {
                     AnyView(
-                        BotPanelIdentity(bot: current, editing: $inlineEditing)
+                        BotPanelIdentity(bot: current, align: prefs.botPanelHeadAlign, editing: $inlineEditing)
                             .contextMenu { actionsMenu }
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("bot-panel.identity")
@@ -278,7 +291,8 @@ private struct BotPanelContent: View {
     // MARK: Tabs
 
     private var tabRow: some View {
-        HStack(spacing: 2) {
+        let align = prefs.botPanelHeadAlign
+        return HStack(spacing: 2) {
             ForEach(tabs) { item in
                 let selected = tab == item
                 Button { choose(item) } label: {
@@ -296,7 +310,9 @@ private struct BotPanelContent: View {
                 .accessibilityIdentifier("desktop-panel-tab.\(item.rawValue)")
             }
         }
-        .frame(maxWidth: .infinity)
+        // Left: the first tab's pill starts on the mascot's edge (16 pt in)
+        .padding(.horizontal, align == .left ? 16 : 0)
+        .frame(maxWidth: .infinity, alignment: align.frame)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Bot panel"))
     }
@@ -329,11 +345,13 @@ enum DesktopInspectorButton {
 /// The 92 pt mascot (the Edit avatar button, 92x99 at y 76), then the
 /// name (17/24 medium) and the label (12.5/16, "Add a label" when empty),
 /// each edited where it shows. The description lives in Edit persona.
+/// `align` puts the three on the panel's middle or on its leading edge.
 private struct BotPanelIdentity: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     let bot: Bot
+    let align: BotPanelHeadAlign
     @Binding var editing: Bool
 
     @StateObject private var owlHandle = OwlMascotHandle()
@@ -342,7 +360,10 @@ private struct BotPanelIdentity: View {
     private enum Field { case name, label }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // Left: the text of the name and the label starts on the mascot's
+        // edge; their buttons keep the 6 pt of hover ground around it
+        let textInset: CGFloat = align == .left ? -6 : 0
+        VStack(alignment: align.horizontal, spacing: 0) {
             ZStack(alignment: .topTrailing) {
                 Button {
                     // the desktop's avatar click: Edit bot on Appearance
@@ -379,16 +400,18 @@ private struct BotPanelIdentity: View {
             // the name 20 pt under the avatar button (reference: button
             // bottom 175, name button 195)
             PanelInlineText(value: bot.name, placeholder: nil, label: "Edit name", size: 17, lineHeight: 24, weight: .medium,
-                            limit: 100, required: true, isEditing: binding(.name)) { save(name: $0) }
+                            limit: 100, required: true, alignment: align.text, isEditing: binding(.name)) { save(name: $0) }
                 .padding(.top, 20)
+                .padding(.leading, textInset)
                 .accessibilityIdentifier("desktop-panel-name")
             PanelInlineText(value: bot.title, placeholder: "Add a label", label: "Edit label", size: 12.5, lineHeight: 16,
-                            muted: true, limit: 200, isEditing: binding(.label)) { save(title: $0) }
+                            muted: true, limit: 200, alignment: align.text, isEditing: binding(.label)) { save(title: $0) }
                 .padding(.top, 2)
+                .padding(.leading, textInset)
                 .accessibilityIdentifier("desktop-panel-title")
         }
         .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: align.frame)
         .onValueChange(of: model.avatarMove) { move in
             if let move { owlHandle.flourish(move) }
         }

@@ -258,6 +258,13 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   complète du panneau ; la page Routines garde sa ligne du dernier résultat.
   Captures : `node scripts/capture/bot-panel-head.mjs` (galerie
   `src/gallery/bot-panel-head.html`).
+- **Alignement de l'en-tête (D-20261203-018)** : tout l'en-tête du panneau du bot
+  (mascotte, nom et titre, ligne de confidentialité, sélecteur Activité /
+  Bibliothèque) est centré par défaut. Réglages > Apparence > Barre latérale >
+  « En-tête du panneau du bot » offre Centré ou À gauche ; À gauche garde
+  l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
+  bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
+  `sagax.botPanelHeadAlign.v1`) ; l'app native lit la même clé.
 - **Bibliothèque** : groupes datés (Épinglés, Cette semaine, Plus ancien), chaque groupe
   une carte de rangées fines (icône de type, nom du fichier ou de la page). Vide : une
   icône de dossier et une phrase qui dit ce qui apparaîtra ici.

@@ -339,6 +339,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Show the Suggestions card in the bot panel | Settings > General > Appearance | `sagax_settings` get, set `appearance.showSuggestions` | simple |
 | Show the All history row in the bot panel | Settings > General > Appearance | `sagax_settings` get, set `appearance.showAllHistory` | simple |
 | Show the Permissions section in the bot panel | Settings > General > Appearance | `sagax_settings` get, set `appearance.showPermissions` | simple |
+| Bot panel header (center: the mascot, the name and title and the tabs centred, the default; left: the same on the panel's left edge) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.botPanelHeadAlign` | simple |
 | Threads location | Settings > General > Appearance | `sagax_settings` get, set `appearance.threadsLocation` | simple |
 | Background effect | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.backgroundEffect` | simple |
 | Glyph ripple | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.glyphRipple` | simple |

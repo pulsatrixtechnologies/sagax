@@ -69,7 +69,8 @@ describe("group panel header matches the bot panel header", () => {
     // the bot panel draws the name under the Grok-sized mascot (#2196), the
     // title stacked under it (#2394): the row lives in BotNameTitleStack
     expect(botPanel).toMatch(/<BotNameTitleStack/);
-    expect(read("./bot-settings/BotNameTitleStack.tsx")).toMatch(/mt-5 flex w-full min-w-0 max-w-full flex-col items-start text-left/);
+    // centred like the group's own title row, unless the person chose a left-aligned bot panel head
+    expect(read("./bot-settings/BotNameTitleStack.tsx")).toMatch(/"mt-5 flex w-full min-w-0 max-w-full flex-col", align === "left" \? "items-start text-left" : "items-center text-center"/);
   });
 
   it("gives the subtitle the bot label's typography", () => {

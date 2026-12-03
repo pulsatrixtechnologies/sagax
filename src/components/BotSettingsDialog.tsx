@@ -63,6 +63,7 @@ import { botAvatarProfile } from "../../shared/bot-avatar";
 import { mascotDominantColor } from "@/lib/mascot-dominant";
 import { profileBannerColors } from "@/lib/profile-banner";
 import { useReducedMotion } from "@/components/skin-fx/skin-fx";
+import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
  * pill reopens the panel it closed. */
@@ -250,6 +251,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const shareShown = canEditBotField(state.config, bot, "visibility") || viewerOwnsBot(bot, viewerId);
   const [shareOpen, setShareOpen] = useState(false);
   const reduceMotion = useReducedMotion();
+  // the whole head, centred (the default) or on the left edge: the person's
+  // own choice in Settings > Appearance > Sidebar [D-20261203-018]
+  const headAlign = useBotPanelHeadAlign();
   const bannerPalette = mascotColorGroup(bot.color);
   const bannerAccent = bannerPalette === "neutral" ? "#8e949e" : (MAUS_COLORS[bot.color] ?? MAUS_COLORS.green);
   const avatarProfile = botAvatarProfile(bot);
@@ -392,7 +396,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
           <>
               {/* Colour banner with the avatar overlapping its lower edge
                   (M-20261130-140); name wraps, title is the one-line
-                  description, then Private to you. */}
+                  description, then Private to you. The mascot, the name
+                  stack and that line share one alignment (headAlign). */}
               <div data-bot-panel-banner-block="" className="relative shrink-0">
                 <BotProfileBanner
                   bot={bot}
@@ -405,11 +410,12 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   heightClass="h-[96px]"
                 />
               </div>
-              <div data-bot-panel-head="" className="-mt-8 flex shrink-0 flex-col items-start px-3 max-lg:px-2">
+              <div data-bot-panel-head="" data-bot-panel-head-align={headAlign} className={cn("-mt-8 flex shrink-0 flex-col px-3 max-lg:px-2", headAlign === "left" ? "items-start" : "items-center")}>
                 <BotProfileAvatarCard
                   bot={bot}
                   size={BOT_PANEL_AVATAR_SIZE}
                   fillBox
+                  align={headAlign}
                   activeState={derived.activeState}
                   mascotMotion={derived.mascotMotion}
                   onPatch={derived.patch}
@@ -417,6 +423,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 />
                 <BotNameTitleStack
                   className="mt-[9px]"
+                  align={headAlign}
                   name={bot.name}
                   title={bot.title}
                   onSaveName={canEditBotField(state.config, bot, "name") ? (name) => derived.patch({ name }) : undefined}
@@ -432,8 +439,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
               </div>
               {/* The tabs; once scrolled to the top they move into the top bar.
                   16px under the name and 10px over the content, as the
-                  reference's panel (#4151 / #5985 left-aligned). Full width cards below. */}
-              <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex justify-start px-3 pb-2.5 pt-4 max-lg:px-2", showCompact && "invisible")}>
+                  reference's panel (#4151), aligned as the head above
+                  (#5985 left, D-20261203-018 centred). Full width cards below. */}
+              <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex px-3 pb-2.5 pt-4 max-lg:px-2", headAlign === "left" ? "justify-start" : "justify-center", showCompact && "invisible")}>
                 {tabList(false)}
               </div>
 

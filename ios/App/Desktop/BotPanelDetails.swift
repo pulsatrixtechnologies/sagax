@@ -41,6 +41,8 @@ struct PanelInlineText: View {
     var muted = false
     var limit = 200
     var required = false
+    /// Where the open field writes: centred, or leading in a left-aligned head.
+    var alignment: TextAlignment = .center
     @Binding var isEditing: Bool
     let onSave: (String) -> Void
 
@@ -97,7 +99,7 @@ struct PanelInlineText: View {
         TextField("", text: $draft, prompt: placeholder.map { Text($0).foregroundColor(theme.inkSecondary) })
             .font(theme.font(size, weight))
             .foregroundStyle(theme.ink)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(alignment)
             .tint(theme.focus)
             .focused($focused)
             .submitLabel(.done)

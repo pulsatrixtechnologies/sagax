@@ -301,6 +301,18 @@ describe("Settings → Appearance", () => {
     expect(fixture.dispatch).not.toHaveBeenCalled();
   });
 
+  it("offers the bot panel header's alignment, Centered until the person picks Left (D-20261203-018)", () => {
+    const html = render();
+    expect(html).toContain("Bot panel header");
+    const pill = /aria-label="Choose how the bot panel(?:'|&#x27;)s header is aligned"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+    expect(pill).toContain(">Centered<");
+    expect(pill).not.toContain(">Left<");
+    setLocale("fr");
+    const french = render();
+    expect(french).toContain("En-tête du panneau du bot");
+    expect(french).toContain(">Centré<");
+  });
+
   it("does not offer the retired unconfigured providers toggle", () => {
     const html = render();
     expect(html).not.toContain('aria-label="Show unconfigured providers"');

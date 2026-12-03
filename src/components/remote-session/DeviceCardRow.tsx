@@ -11,7 +11,8 @@ import type { LucideIcon } from "lucide-react";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { RowMenu, type DeviceCardAccess } from "./ComputerTableRow";
+import { RowMenu } from "@/components/content-page";
+import type { DeviceCardAccess } from "./ComputerTableRow";
 
 export function DeviceCardRow({ kind, icon: Icon, title, sub, line, online, dim, aside, access, menu, rowData, children }: {
   kind: string;

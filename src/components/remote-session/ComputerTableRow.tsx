@@ -6,21 +6,17 @@
 // Ask every time, Never allow) and a "..." menu. Under 44rem of page width the
 // row is two lines: name, access and menu, then one muted line with the type,
 // the status and the chips' words. A computer not seen for 14 days is dimmed.
-import { useRef, useState, type ReactNode } from "react";
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 
-import { PAGE_MENU } from "@/components/content-page";
-import { MENU_FIT_ROW } from "@/components/menu-look";
+import { RowMenu, type RowMenuSpec } from "@/components/content-page";
 import { PillSelect } from "@/components/SettingsPrimitives";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 
 export type DeviceCardAccess = "always" | "ask" | "never";
 
-export const DEVICE_ICON_BUTTON = "flex size-7 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-40";
-
-/** `data-<kind>-access`, `data-<kind>-more`: the hooks tests and QA select on. */
+/** `data-<kind>-access`, `-sub`, `-line`, `-meta`: the hooks tests and QA select on (the "..." menu's `data-<kind>-more` is RowMenu's). */
 function data(kind: string, part: string, value = ""): Record<string, string> {
   return { [`data-${kind}-${part}`]: value };
 }
@@ -48,26 +44,6 @@ export function ComputerTableHead() {
   );
 }
 
-/** The "..." button of a row and its menu: the items get a close function. */
-export function RowMenu({ kind, menu }: { kind: string; menu: { name: string; items: (close: () => void) => ReactNode } }) {
-  const [open, setOpen] = useState(false);
-  const menuRoot = useRef<HTMLDivElement>(null);
-  usePopoverDismiss(open, menuRoot, () => setOpen(false));
-  return (
-    <div ref={menuRoot} className="relative">
-      <button type="button" {...data(kind, "more")} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
-        onClick={() => setOpen((value) => !value)} className={DEVICE_ICON_BUTTON}>
-        <MoreHorizontal size={16} aria-hidden="true" />
-      </button>
-      {open && (
-        <div role="menu" className={cn(PAGE_MENU, MENU_FIT_ROW)}>
-          {menu.items(() => setOpen(false))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function ComputerTableRow({ kind, icon: Icon, title, sub, type, presence, folded, foldedTitle, meta, online, dim, access, menu, rowData, children }: {
   /** "my-device" or "unattended-host". */
   kind: string;
@@ -89,8 +65,8 @@ export function ComputerTableRow({ kind, icon: Icon, title, sub, type, presence,
   /** Not seen for 14 days: dimmed. */
   dim?: boolean;
   access?: { value: DeviceCardAccess; name: string; disabled?: boolean; onChange: (next: DeviceCardAccess) => void };
-  /** The "..." menu: its items get a close function. */
-  menu?: { name: string; items: (close: () => void) => ReactNode };
+  /** The "..." menu: its items get a close function (RowMenu, content-page.tsx). */
+  menu?: RowMenuSpec;
   rowData?: Record<string, string | undefined>;
   /** Below the main line: error, tags, dialogs. */
   children?: ReactNode;

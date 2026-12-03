@@ -19,7 +19,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CIRCLE_BUTTON, CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON } from "./circle-button";
-import { BotHeaderPill, CHAT_PILL_AVATAR_PX, CHAT_PILL_CLASS, CHAT_PILL_GROUP_CLASS, CHAT_PILL_TEXT_CLASS, PillName } from "../components/BotHeaderPill";
+import { BotHeaderPill, CHAT_PILL_AVATAR_PX, CHAT_PILL_CLASS, CHAT_PILL_GROUP_CLASS, CHAT_PILL_HOVER, CHAT_PILL_TEXT_CLASS, PillName } from "../components/BotHeaderPill";
+import { ProfileFrame } from "../components/my-profile/ProfileFrame";
+import { BotEditorStore, initialState, type AppState } from "../state/store";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const styles = read("../styles.css");
@@ -133,5 +135,50 @@ describe("the chat pill, as the reference measures it (#4163)", () => {
     expect(sources.group).toContain("cn(CHAT_PILL_CLASS, CHAT_PILL_HOVER)");
     expect(sources.group).toContain("cn(CHAT_PILL_CLASS, CHAT_PILL_GROUP_CLASS)");
     expect(sources.exchange).not.toMatch(/style=\{\{ color: mausInk\(bot\.color\) \}\}/);
+  });
+});
+
+// My profile's frame (#6131; M-20261201-011, M-20261201-012): its top bar is the chat's, with the same round controls
+// and the same pill. The pill shows the person's photo and name only, never the view's title.
+describe("My profile's top bar, the chat's own", () => {
+  const frame = (props: Partial<Parameters<typeof ProfileFrame>[0]> = {}) => {
+    const state = { ...initialState, config: { ...initialState.config, profile: { name: "Sam Rivera", email: "sam@example.com" } } } as unknown as AppState;
+    const value = { state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+    const body = createElement(ProfileFrame, { view: "routines", label: "Routines", backToProfile: true, onBack: () => {}, onProfile: () => {}, onClose: () => {}, children: createElement("p", null, "body"), ...props });
+    return renderToStaticMarkup(createElement(BotEditorStore, { value, children: body }));
+  };
+
+  it("draws the chat's bar: a round back at the left, the pill in the middle, the round close at the right", () => {
+    const html = frame();
+    expect(html).toContain('data-chat-header-bar=""');
+    const back = /<button[^>]*data-profile-frame-back=""[^>]*>/.exec(html)?.[0] ?? "";
+    expect(back).toContain('aria-label="My profile"');
+    for (const name of classes(CIRCLE_BUTTON)) expect(back).toContain(name);
+    expect(html).toMatch(/data-profile-frame-back=""[^>]*>[^]*?<svg[^>]*width="18"[^>]*stroke-width="1.75"[^>]*lucide-chevron-left/);
+    expect(html).toMatch(/data-window-close=""/);
+    expect(html.indexOf("data-profile-frame-back")).toBeLessThan(html.indexOf("data-profile-frame-pill"));
+    expect(html.indexOf("data-profile-frame-pill")).toBeLessThan(html.indexOf("data-window-close"));
+  });
+
+  it("the pill is the chat pill: 40px, its 24px face, and the person's name alone, never the view's title", () => {
+    const html = frame();
+    const pill = /<button[^>]*data-profile-frame-pill=""[^>]*>[^]*?<\/button>/.exec(html)?.[0] ?? "";
+    for (const name of [...classes(CHAT_PILL_CLASS), ...classes(CHAT_PILL_HOVER)]) expect(pill).toContain(name);
+    expect(pill).toMatch(new RegExp(`width:${CHAT_PILL_AVATAR_PX}px;height:${CHAT_PILL_AVATAR_PX}px|width="${CHAT_PILL_AVATAR_PX}"`));
+    expect(pill.replace(/<[^>]+>/g, "")).toBe("SRSam Rivera");
+    expect(pill).not.toContain("Routines");
+    expect(pill).not.toContain("data-bot-header-label");
+    expect(pill).toContain('title="Open my profile"');
+    const source = read("../components/my-profile/ProfileFrame.tsx");
+    expect(source).toContain("<PillName name={name} />");
+    expect(source).toContain("size={CHAT_PILL_AVATAR_PX}");
+  });
+
+  it("back says where it goes; the profile itself draws its banner instead of the bar", () => {
+    expect(frame({ backToProfile: false })).toMatch(/data-profile-frame-back=""[^>]*aria-label="Back"/);
+    const root = frame({ banner: createElement("div", { "data-demo-banner": "" }) });
+    expect(root).toContain('data-demo-banner=""');
+    expect(root).not.toContain("data-chat-header-bar");
+    expect(root).not.toContain("data-profile-frame-pill");
   });
 });

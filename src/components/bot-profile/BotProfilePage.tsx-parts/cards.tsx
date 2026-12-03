@@ -1,7 +1,8 @@
 // The page's cards and rows (#2271, split from BotProfilePage for #1383):
-// the grey-label card, its rows, a locked section's note, a tab's block,
-// and the General tab's Channels and Access cards.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+// a locked section's note, a tab's block, and the General tab's Channels and
+// Access cards. The grey-label card and its rows (ProfileCard, CardRow) are
+// shared with My profile: src/components/profile-card.tsx.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BellRing, KeyRound, Lock, Mail, MessageCircle, Plug, ServerCog, Trash2 } from "lucide-react";
 
 import { useStore, type Bot, type BotSettingsSection } from "@/state/store";
@@ -32,7 +33,7 @@ import { BotEmailAddress } from "../../bot-settings/BotEmailAddress";
 import { BotReachMe } from "../../bot-settings/BotReachMe";
 import { AddMenu } from "./AddMenu";
 import { BotPageModal } from "../BotPageModal";
-import { useRepeatsModalTitle } from "../modal-title";
+import { CardRow, ProfileCard } from "../../profile-card";
 
 const ENTRY = new Map(BOT_SECTIONS.map((entry) => [entry.id, entry]));
 
@@ -71,32 +72,6 @@ export function Note({ children }: { children: ReactNode }) {
   );
 }
 
-/** One row of a card: icon, name, state under it, an action on the right,
- * and what the action unfolds under the row. */
-export function CardRow({ icon, label, state, action, children, rowId }: {
-  icon: ReactNode;
-  label: string;
-  state?: ReactNode;
-  action?: ReactNode;
-  children?: ReactNode;
-  rowId: string;
-}) {
-  return (
-    <div data-bot-profile-row={rowId} className="flex flex-col">
-      {/* every two-line row is 56 high, with or without an action (#3399) */}
-      <div className={cn("flex items-center gap-3 px-4", action || (state !== undefined && state !== null) ? "min-h-[56px] py-2.5" : "min-h-[44px] py-2")}>
-        <span className="flex size-5 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-5" aria-hidden="true">{icon}</span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[14px] leading-5 text-ink">{label}</span>
-          {state !== undefined && state !== null && <span data-bot-profile-state="" className="truncate text-[12px] leading-4 text-ink-secondary">{state}</span>}
-        </div>
-        {action}
-      </div>
-      {children && <div className="px-4 pb-3 pt-1">{children}</div>}
-    </div>
-  );
-}
-
 /** A section of a tab's page: the same body as the bot panel's, whose
  * cards carry their own grey labels (the page adds no heading of its own).
  * A section this viewer may only read says so in its body (a Note). */
@@ -111,32 +86,6 @@ export function Block({ id, locked, children }: { id: PersonaCategory; locked: b
       className="flex min-w-0 flex-col gap-6"
     >
       {children}
-    </section>
-  );
-}
-
-/** A card of the page: a grey label (and its accessory) over a borderless
- * surface a step lighter than the page (Grok Bot). */
-export function ProfileCard({ title, groupId, accessory, children }: {
-  title: string;
-  groupId: string;
-  accessory?: ReactNode;
-  children: ReactNode;
-}) {
-  const headingId = useId();
-  const repeated = useRepeatsModalTitle(title);
-  return (
-    <section aria-labelledby={headingId} data-settings-group={groupId} className="flex flex-col gap-2">
-      {/* the grey label on the page's left edge, 12px in, with the name and the tabs (#4420);
-          a label that repeats the modal's title is kept for screen readers only */}
-      {(!repeated || accessory) && (
-      <div className="flex min-w-0 items-center gap-1.5 px-3">
-        <h3 id={headingId} className={cn("shrink-0 text-[13px] font-normal leading-[18px] text-ink-secondary", repeated && "sr-only")}>{title}</h3>
-        {accessory}
-      </div>
-      )}
-      {repeated && !accessory && <h3 id={headingId} className="sr-only">{title}</h3>}
-      <div className="flex flex-col rounded-2xl bg-card py-1">{children}</div>
     </section>
   );
 }

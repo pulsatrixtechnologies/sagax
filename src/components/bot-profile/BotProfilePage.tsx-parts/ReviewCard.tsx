@@ -11,7 +11,7 @@ import { MessageSquare, Sparkles } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { PILL } from "../../SettingsPrimitives";
-import { CardRow, ProfileCard } from "./cards";
+import { CardRow, ProfileCard } from "../../profile-card";
 
 export interface ReviewEntry {
   id: string;

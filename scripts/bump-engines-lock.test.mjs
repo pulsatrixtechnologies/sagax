@@ -135,21 +135,48 @@ describe("applying a downloaded artifact (--apply)", () => {
 
   it("takes each bump only when it fits the lock in the checkout", () => {
     expect(bumpsFromPlan(lock, { bumps: [bump] })).toEqual([expect.objectContaining({ id: "claude", from: claude.version, to: "99.0.0", integrity: INTEGRITY })]);
+    // #5959 point 3: a refused entry is named by its index, with a
+    // fixed reason. The whole message is that: nothing the plan wrote.
     const refused = [
-      [{ ...bump, id: "nope" }, /not an engine of this lock/],
-      [{ ...bump, package: "@evil/claude-code" }, /the plan names @evil\/claude-code/],
-      [{ ...bump, from: "0.0.1" }, /download a newer artifact/],
-      [{ ...bump, to: claude.version }, /not a stable release newer/],
+      [{ ...bump, id: "nope" }, /^plan entry 0: not an engine of this lock$/],
+      [{ ...bump, package: "@evil/claude-code" }, /^plan entry 0: its package is not this lock's$/],
+      [{ ...bump, from: "0.0.1" }, /^plan entry 0: it does not move from this lock's version; download a newer artifact$/],
+      [{ ...bump, to: claude.version }, /^plan entry 0: its version is not a stable release newer than this lock's$/],
       [{ ...bump, to: "99.0.0-beta.1" }, /not a stable release newer/],
       [{ ...bump, to: "99.0.0\n" }, /not a stable release newer/],
       [{ ...bump, to: 99 }, /not a stable release newer/],
-      [{ ...bump, integrity: "sha1-abc" }, /no sha512 integrity/],
+      [{ ...bump, integrity: "sha1-abc" }, /^plan entry 0: its release has no sha512 integrity$/],
     ];
     for (const [entry, why] of refused) expect(() => bumpsFromPlan(lock, { bumps: [entry] })).toThrow(why);
-    expect(() => bumpsFromPlan(lock, { bumps: [bump, bump] })).toThrow(/named twice/);
+    expect(() => bumpsFromPlan(lock, { bumps: [bump, bump] })).toThrow(/^plan entry 1: its engine is named twice in the plan$/);
     expect(() => bumpsFromPlan(lock, {})).toThrow(/no bumps list/);
     const grok = lock.engines.find((engine) => engine.id === "grok");
     expect(() => bumpsFromPlan(lock, { bumps: [{ ...bump, id: "grok", from: grok.version }] })).toThrow(/not an npm engine/);
+  });
+
+  it("keeps a refused entry's plan text out of the terminal", () => {
+    // the plan is a download from a job that ran third-party releases: what it
+    // holds may be anything one of them printed, escape codes included
+    const junk = ["99.0.0", String.fromCharCode(27), "[2J", String.fromCharCode(10), "pwned", String.fromCharCode(0xfffd)].join("");
+    for (const entry of [
+      { ...bump, id: junk },
+      { ...bump, package: junk },
+      { ...bump, from: junk },
+      { ...bump, to: junk },
+      { ...bump, integrity: junk },
+    ]) {
+      let message = "";
+      try {
+        bumpsFromPlan(lock, { bumps: [bump, entry] });
+      } catch (error) {
+        message = error.message;
+      }
+      expect(message).toMatch(/^plan entry 1: /);
+      expect(message).not.toContain(junk);
+      // no control character the plan carried reaches the terminal
+      const controls = [...message].filter((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
+      expect(controls).toEqual([]);
+    }
   });
 
   /** A checkout's lock and doc, and a downloaded artifact holding `plan`. */

@@ -543,6 +543,36 @@ describe("engines lock bump (M-20261124-042, #5699)", () => {
     expect(steps.find((step) => step.run)?.env).toMatchObject({ TITLE: "Engines lock: versions to bump" });
     // rows are kept only when shaped as an id, a package and two versions
     expect(run).toContain("select((.id | isid) and (.package | ispkg) and (.from | isver) and (.to | isver))");
+    // and none of them may hold a newline, which test()'s $ lets through
+    for (const shape of ["isid", "ispkg", "isver"]) {
+      expect(run, `${shape} rejects a newline before its shape`).toContain(`def ${shape}: isline and test(`);
+    }
+    expect(run).toContain('def isline: type == "string" and (index("\\n") == null);');
+  });
+
+  // #5959 point 2: a plan value holding a newline would break the
+  // row or the bullet it is written into, and test()'s $ also matches before a
+  // final newline, so the shape alone lets one through.
+  const hasJq = spawnSync("jq", ["--version"]).status === 0;
+  it.runIf(hasJq)("keeps no plan value that holds a newline (#5959 point 2)", () => {
+    const run = (bump.jobs.report.steps as Step[]).map((step) => step.run ?? "").join("\n");
+    const programs = [...run.matchAll(/jq -r[^\n]*'([\s\S]*?)'/g)].map((match) => match[1]!);
+    expect(programs).toHaveLength(2);
+    const ask = (program: string, newline: boolean) => {
+      const plan = {
+        bumps: [{ id: "claude", package: "@acme/claude-code", from: "1.0.0", to: newline ? "1.0.1\n" : "1.0.1" }],
+        refused: [{ id: "codex", to: newline ? "2.0.0\n" : "2.0.0" }],
+      };
+      const out = spawnSync("jq", ["-r", "--arg", "group", "others", "--arg", "matrix", "green", program], {
+        input: JSON.stringify(plan), encoding: "utf8", timeout: 5_000,
+      });
+      expect(out.stderr).toBe("");
+      return out.stdout;
+    };
+    for (const program of programs) {
+      expect(ask(program, false).trim(), "a shaped value is kept").not.toBe("");
+      expect(ask(program, true), "the same value with a newline is dropped").toBe("");
+    }
   });
 
   it("pushes nothing and opens no pull request", () => {

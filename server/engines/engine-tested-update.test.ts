@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FIRST_PASS_DELAY_MS,
   PASS_INTERVAL_MS,
+  REGISTRY_BACKOFF_MS,
+  REGISTRY_BACKOFF_MAX_MS,
   memoryAttempts,
+  memoryRegistryBackoff,
+  registryBackoffMs,
   recoverInterruptedUpdates,
   runEngineUpdatePass,
   startEngineTestedUpdates,
@@ -32,6 +36,9 @@ const TESTED: TestedEngine = {
 };
 const TARGET: EngineUpdateTarget = { instanceId: "claude-acme", driverKind: "claudeAgent", cli: "claude" };
 const BROKEN = new Error("Error: Cannot find module '@anthropic-ai/claude-code'; at Object.<anonymous>");
+/** npm never reached the package registry: offline, a name that does not
+ * resolve, a registry that hangs or answers 5xx. Nothing about the version. */
+const REGISTRY_DOWN = "npm could not install @anthropic-ai/claude-code on this server.\nnpm error code ENOTFOUND\nnpm error network request failed";
 
 interface Script {
   /** What each probe answers, in order; the last answer repeats. */
@@ -57,6 +64,11 @@ interface Script {
   models?: (ModelAnswer)[];
   /** The accounts that are the person's own; absent: every one. */
   own?: string[];
+  /** The clock the pass reads; its own `Date.now` unless this is set. */
+  now?: () => number;
+  /** False: this pass has no registry backoff of its own, so a registry it
+   * cannot reach is asked again at once (#5959 point 1). */
+  backoff?: boolean;
   /** A copy an update kept aside before the app stopped (recovery). */
   leftover?: boolean;
   /** Whether the copy in place is there (recovery); true by default. */
@@ -77,6 +89,7 @@ function fixture(script: Script = {}) {
   const slots: string[] = [];
   const inFlight = new Set<string>();
   const attempts = memoryAttempts();
+  const backoff = memoryRegistryBackoff();
   const recorded: Array<{ version: string; from: string; status: string }> = [];
   const modelAccounts: string[] = [];
   const leftover = { restored: 0, discarded: 0 };
@@ -163,6 +176,10 @@ function fixture(script: Script = {}) {
       settled.push([...instanceIds]);
     },
     pinned: () => script.pinned ?? false,
+    // the pass keeps one backoff across its own passes; a fixture gives it the
+    // same one, so several passes here read one streak of failures
+    ...(script.backoff === false ? {} : { registryBackoff: backoff }),
+    ...(script.now ? { now: script.now } : {}),
     settingsBusy: () => script.settingsBusy ?? false,
     tested: () => (script.tested === undefined ? TESTED : script.tested),
     find: (bin) => [`/app/${bin}`],
@@ -185,7 +202,7 @@ function fixture(script: Script = {}) {
       logs.push(line);
     },
   };
-  return { deps, installs, logs, slots, inFlight, attempts, recorded, modelAccounts, leftover, refreshed, heldDuringInstall, changing, heldAt, copy, failed, settled };
+  return { deps, installs, logs, slots, inFlight, attempts, backoff, recorded, modelAccounts, leftover, refreshed, heldDuringInstall, changing, heldAt, copy, failed, settled };
 }
 
 describe("the version inside a --version line", () => {
@@ -413,22 +430,78 @@ describe("an idle pass", () => {
     expect(triedHere(f.attempts.last(TESTED), "2.1.330")).toBe(false);
   });
 
-  it("asks npm again at the next pass when the network was down (review 3, point 2)", async () => {
+  it("asks npm again once the registry answers, and not before (review 3, point 2; #5959 point 1)", async () => {
     // a wake before the Wi-Fi is back: the registry cannot be reached
+    let clock = 0;
     const f = fixture({
-      installErrors: ["npm could not install @anthropic-ai/claude-code on this server.\nnpm error code ENOTFOUND\nnpm error network request failed", null],
-      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+      now: () => clock,
+      models: ["answered"],
+      installErrors: [REGISTRY_DOWN, REGISTRY_DOWN, null],
+      probes: [
+        "2.1.300 (Claude Code)", "2.1.300 (Claude Code)",
+        "2.1.300 (Claude Code)", "2.1.300 (Claude Code)",
+        "2.1.300 (Claude Code)", "2.1.318 (Claude Code)",
+      ],
     });
     const first = await runEngineUpdatePass(f.deps);
     expect(first.map((report) => [report.status, report.retry])).toEqual([["install-failed", true]]);
-    // not kept as tried
+    // not kept as tried: the tested version is asked for again
     expect(f.recorded).toEqual([]);
     expect(triedHere(f.attempts.last(TESTED), "2.1.318")).toBe(false);
-    expect(f.logs.join("\n")).toContain("will be tried again at the next pass");
-    // the network is back an hour later: npm is asked again
-    const second = await runEngineUpdatePass(f.deps);
-    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.318"]);
-    expect(second.map((report) => report.status)).toEqual(["updated"]);
+    expect(f.logs.join("\n")).toContain("will be tried again when the package registry answers");
+    expect(f.logs.join("\n")).toContain("the package registry did not answer; it is asked again in 6 hours");
+    // the next pass, half an hour later, leaves the engine entirely alone: no
+    // version probe, no model call on the person's own account, no hold on its
+    // instances, and npm is not asked at all
+    const spent = [f.slots.length, f.installs.length, f.modelAccounts.length];
+    expect(spent).toEqual([4, 1, 1]);
+    clock = 30 * 60_000;
+    expect(await runEngineUpdatePass(f.deps)).toEqual([]);
+    expect([f.slots.length, f.installs.length, f.modelAccounts.length]).toEqual(spent);
+    expect(f.changing.size).toBe(0);
+    // six hours in, the wait is over: npm is asked again, and cannot answer
+    // again, which doubles the wait
+    clock = REGISTRY_BACKOFF_MS;
+    expect((await runEngineUpdatePass(f.deps)).map((report) => report.retry)).toEqual([true]);
+    expect(f.installs).toHaveLength(2);
+    expect(f.logs.join("\n")).toContain("it is asked again in 12 hours");
+    // the passes inside the doubled wait leave it alone as well
+    clock = REGISTRY_BACKOFF_MS + 90 * 60_000;
+    expect(await runEngineUpdatePass(f.deps)).toEqual([]);
+    expect(f.installs).toHaveLength(2);
+    // eighteen hours in, the network is back: the tested version is installed
+    clock = 3 * REGISTRY_BACKOFF_MS;
+    const done = await runEngineUpdatePass(f.deps);
+    expect(done.map((report) => report.status)).toEqual(["updated"]);
+    expect(f.installs.map((install) => install.version)).toEqual(["2.1.318", "2.1.318", "2.1.318"]);
+    // an engine answered: the streak is over, and the next failure is waited
+    // out for the plain window again
+    expect(f.backoff.wait(TESTED, 3 * REGISTRY_BACKOFF_MS)).toBe(0);
+  });
+
+  it("doubles the wait with each failure, to the cap (#5959 point 1)", () => {
+    expect(registryBackoffMs(0)).toBe(0);
+    expect(registryBackoffMs(1)).toBe(REGISTRY_BACKOFF_MS);
+    expect(registryBackoffMs(2)).toBe(2 * REGISTRY_BACKOFF_MS);
+    expect(registryBackoffMs(3)).toBe(4 * REGISTRY_BACKOFF_MS);
+    // a day of waiting is as long as this gets, however long the registry
+    // stays unreachable: a day is also the most a person waits for a version
+    // this release was tested with
+    expect(registryBackoffMs(4)).toBe(REGISTRY_BACKOFF_MAX_MS);
+    expect(registryBackoffMs(5)).toBe(REGISTRY_BACKOFF_MAX_MS);
+    expect(registryBackoffMs(40)).toBe(REGISTRY_BACKOFF_MAX_MS);
+  });
+
+  it("lets a pass with no backoff of its own ask again at once", async () => {
+    // the bare pass the host tests run: nothing remembers the failure
+    const f = fixture({
+      backoff: false,
+      installErrors: [REGISTRY_DOWN, null],
+      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+    });
+    expect((await runEngineUpdatePass(f.deps)).map((report) => report.retry)).toEqual([true]);
+    expect((await runEngineUpdatePass(f.deps)).map((report) => report.status)).toEqual(["updated"]);
+    expect(f.installs).toHaveLength(2);
   });
 
   it("keeps a version npm does not have as tried", async () => {
@@ -656,6 +729,65 @@ describe("the periodic pass", () => {
     // one install on the first pass; the tested version is in place, so the
     // second pass has nothing left to do
     expect(runs).toEqual([1, 1, 1]);
+  });
+
+  // #5959 point 1: an hourly pass that cannot reach the package
+  // registry costs a model probe and holds the engine's instances for as long
+  // as npm takes to time out. The service keeps one wait across its own passes,
+  // so a registry that stays unreachable is asked again hours later, and less
+  // and less often.
+  it("waits a registry out across its own passes, and doubles the wait", async () => {
+    vi.useFakeTimers();
+    const f = fixture({
+      installErrors: [REGISTRY_DOWN, REGISTRY_DOWN, null],
+      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+    });
+    const service = startEngineTestedUpdates({ ...f.deps, random: () => 0 });
+    try {
+      await vi.advanceTimersByTimeAsync(FIRST_PASS_DELAY_MS);
+      expect(f.installs).toHaveLength(1);
+      expect(f.backoff.wait(TESTED, Date.now())).toBe(REGISTRY_BACKOFF_MS);
+      // the hourly passes inside the window ask npm no more: the engine is
+      // never held, probed or spent
+      for (let hour = 1; hour <= 5; hour += 1) {
+        await vi.advanceTimersByTimeAsync(PASS_INTERVAL_MS);
+        expect(f.installs, `the pass an hour into wait ${hour}`).toHaveLength(1);
+      }
+      // the window is over: asked again, and it cannot answer again
+      await vi.advanceTimersByTimeAsync(PASS_INTERVAL_MS);
+      expect(f.installs).toHaveLength(2);
+      expect(f.backoff.wait(TESTED, Date.now())).toBe(2 * REGISTRY_BACKOFF_MS);
+    } finally {
+      service.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  // the shape the host really starts it with: no backoff handed in, so the
+  // service's own memory is the only thing that can hold the registry out
+  it("remembers a registry failure across its passes when given no backoff", async () => {
+    vi.useFakeTimers();
+    const f = fixture({
+      backoff: false,
+      installErrors: [REGISTRY_DOWN, null],
+      probes: ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.300 (Claude Code)", "2.1.318 (Claude Code)"],
+    });
+    const service = startEngineTestedUpdates({ ...f.deps, random: () => 0 });
+    try {
+      await vi.advanceTimersByTimeAsync(FIRST_PASS_DELAY_MS);
+      expect(f.installs).toHaveLength(1);
+      // the hourly passes inside the window ask npm no more
+      for (let hour = 1; hour <= 5; hour += 1) {
+        await vi.advanceTimersByTimeAsync(PASS_INTERVAL_MS);
+        expect(f.installs, `the pass an hour into wait ${hour}`).toHaveLength(1);
+      }
+      // the window is over: asked again, and this time it answers
+      await vi.advanceTimersByTimeAsync(PASS_INTERVAL_MS);
+      expect(f.installs).toHaveLength(2);
+    } finally {
+      service.stop();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the server standing when a pass throws", async () => {

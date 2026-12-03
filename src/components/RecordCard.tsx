@@ -149,13 +149,18 @@ export function RecordProductMark({ product, iconUrl, className = MARK }: { prod
   return <ServiceIcon key={logo ?? ""} card={{ logo, domain: null, label: product?.name || "?" }} className={cn(className, "text-[10px] leading-none")} />;
 }
 
-const BUTTON_BASE = "inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] leading-5 hover:bg-popover-hover focus-visible:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
+const BUTTON_INTERACTION = "hover:bg-popover-hover focus-visible:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
+const BUTTON_BASE = `inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] leading-5 ${BUTTON_INTERACTION}`;
 const BUTTON = cn(BUTTON_BASE, "text-popover-ink");
 // the primary action wears the popover's accent, in both themes
 const BUTTON_PRIMARY = cn(BUTTON_BASE, "text-popover-accent");
 const ICON_BUTTON = "inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-popover-ink-secondary hover:bg-popover-hover hover:text-popover-ink focus-visible:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 // the opened card's actions: 32px controls, 14px words
 const ROOMY_BUTTON = "h-8 gap-2 px-2.5 text-[14px]";
+// Keep the explicit line height alongside the font size without merging them.
+const ROOMY_ACTION_STYLE = `items-center whitespace-nowrap rounded-lg leading-5 ${BUTTON_INTERACTION}`;
+const ROOMY_OPEN_ACTION = `inline-flex ${ROOMY_ACTION_STYLE} text-popover-accent ${ROOMY_BUTTON} min-w-0 shrink`;
+const ROOMY_ASK_ACTION = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} text-popover-ink ${ROOMY_BUTTON}`;
 const ROOMY_ICON_BUTTON = "size-8";
 // a field's picker in the opened card's body: the value at the body's size, a soft hover. A 28px control on
 // the row's 22px line (-3px above and under), moved 8px back by its place and never by a margin across: a
@@ -654,7 +659,9 @@ function Notes({ card, now, lang, description, above, pinned, stacked }: { card:
                   {(index < items.length - 1 || others > 0) && <span className="absolute inset-y-[15px] start-1/2 w-px -translate-x-1/2 bg-popover-hairline" />}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className={cn("flex flex-wrap items-baseline gap-x-1.5 text-[12px] text-popover-ink-secondary", pinned ? "leading-5" : "leading-4", roomy && "gap-x-2 text-[13px]")}>
+                  <div className={roomy
+                    ? "flex flex-wrap items-baseline text-popover-ink-secondary leading-5 gap-x-2 text-[13px]"
+                    : cn("flex flex-wrap items-baseline gap-x-1.5 text-[12px] text-popover-ink-secondary", pinned ? "leading-5" : "leading-4")}>
                     {item.author && <span dir="auto" className="min-w-0 truncate font-medium text-popover-ink">{item.author}</span>}
                     {item.at && <time dateTime={item.at} title={formatFull(item.at, lang, card.tz)}>{formatAbsolute(item.at, now, lang, card.tz)}</time>}
                     {item.tag && <span dir="auto" className="max-w-[8rem] truncate rounded bg-popover-field px-1 text-[11px] leading-4 text-popover-ink" data-record-note-tag>{item.tag}</span>}
@@ -908,13 +915,13 @@ function Actions({ card, read, copy, onAsk, split, roomy, loading }: { card: Car
     <div className={cn("flex shrink-0 flex-nowrap items-center gap-x-0.5 border-t border-popover-hairline px-1.5 py-1", roomy && "gap-x-1 px-4 py-2.5")} data-record-actions>
       {openUrl && (
         // plain words (M-20261119-084): the product's long name is no part of the action
-        <button type="button" tabIndex={tab} className={cn(BUTTON_PRIMARY, roomy && ROOMY_BUTTON, "min-w-0 shrink")} onClick={() => { void openExternalLink(openUrl); }} {...first} data-record-open>
+        <button type="button" tabIndex={tab} className={roomy ? ROOMY_OPEN_ACTION : cn(BUTTON_PRIMARY, "min-w-0 shrink")} onClick={() => { void openExternalLink(openUrl); }} {...first} data-record-open>
           <span className="truncate">{t("recordCard.openWeb")}</span>
         </button>
       )}
       {onAsk && (
         // the label stays for the wide card; narrow, or the hovered left-pane-only card, an icon with its tooltip
-        <button type="button" tabIndex={tab} className={cn(BUTTON, "px-1.5", roomy && ROOMY_BUTTON)} onClick={onAsk} aria-label={t("recordCard.ask")} title={t("recordCard.askTitle")} data-record-ask {...(openUrl ? {} : first)}>
+        <button type="button" tabIndex={tab} className={roomy ? ROOMY_ASK_ACTION : cn(BUTTON, "px-1.5")} onClick={onAsk} aria-label={t("recordCard.ask")} title={t("recordCard.askTitle")} data-record-ask {...(openUrl ? {} : first)}>
           <MessageSquareText size={icon} aria-hidden="true" className="shrink-0" />
           <span className={split || roomy ? "@max-[34rem]:hidden" : "hidden"}>{t("recordCard.ask")}</span>
         </button>

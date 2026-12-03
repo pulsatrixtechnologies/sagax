@@ -13,6 +13,7 @@
 // answered at every level. Questions never come through here: a bot's
 // question always reaches a human.
 
+import { bareMcpToolName } from "../../shared/mcp-tool-name.ts";
 import { supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { outboundMailNeedsDraftCard } from "../../shared/email-draft-send.ts";
 import { isOutboundTool } from "../../shared/outbound.ts";
@@ -144,7 +145,14 @@ export function isSagaxPeerSend(name: string | undefined): boolean {
 }
 
 function bareToolName(tool: string): string {
-  return tool.replace(/^mcp__[^_]+__/, "").toLowerCase();
+  return bareMcpToolName(tool).toLowerCase();
+}
+
+/** True when the tool is a question for a person (AskUserQuestion, ask_user,
+ * from any MCP server, whatever the server is called). Every layer that must
+ * keep such a question out of a rule or an auto-approval uses this one test. */
+export function asksAPerson(tool: string | undefined): boolean {
+  return tool !== undefined && ASKS_A_PERSON.has(bareToolName(tool.trim()));
 }
 
 /** Why a permission request landed where it did — the decision log's "which

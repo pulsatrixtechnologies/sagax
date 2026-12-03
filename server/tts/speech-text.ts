@@ -19,6 +19,7 @@
 
 import { withoutRecordLinks } from "../../shared/record-cards.ts";
 import { stripSpokenIdentifiers } from "../../shared/spoken-identifiers.ts";
+import { bareMcpToolName } from "../../shared/mcp-tool-name.ts";
 
 /** A fenced block becomes a mention of itself, with its language if known. */
 function describeCodeBlock(fence: string): string {
@@ -281,7 +282,7 @@ function graphemeCut(text: string, maxChars: number): number {
 /** A tool-activity chip as a spoken progress line ("reading core.ts").
  * Returns null for chips not worth interrupting the ear for. */
 export function narrateTool(toolName: string): string | null {
-  const name = toolName.replace(/^mcp__[^_]+__/, "").trim();
+  const name = bareMcpToolName(toolName).trim();
   if (!name) return null;
   // the harness writes these as chips too; they are already spoken elsewhere
   if (/^(auto-approved|error):/i.test(name)) return null;

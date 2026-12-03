@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth, withOfflineAccess } from "./mcp-oauth-discovery.ts";
@@ -174,6 +175,10 @@ export function resolveVaultKey(dataDir: string, env: NodeJS.ProcessEnv = proces
   // mcp-oauth.key.invalid-<ms> and a new key is made, as on a first run.
   try {
     const existing = readFileSync(file, "utf8").trim();
+    // Security: this one key unseals every saved sign-in, the vault and the
+    // GitHub account. A key file left loose is put back owner-only here, not
+    // only when the next write happens to make a new inode.
+    tightenOwnerOnlyFile(file);
     if (HEX_KEY.test(existing)) return { kind: "key", key: Buffer.from(existing, "hex") };
     if (existing) {
       try {
@@ -232,6 +237,9 @@ export class McpOAuthVault {
       this.unreadable = "The sign-in store could not be read.";
       return null;
     }
+    // Security: same rule as the key file: a store loosened on disk is put
+    // back owner-only the moment it is read.
+    tightenOwnerOnlyFile(this.file);
     try {
       const envelope = JSON.parse(raw) as { v?: unknown; iv?: unknown; tag?: unknown; data?: unknown };
       if (envelope.v !== 1 || typeof envelope.iv !== "string" || typeof envelope.tag !== "string" || typeof envelope.data !== "string") {

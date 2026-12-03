@@ -10,6 +10,7 @@ import { realpathSync } from "node:fs";
 import {
   autoVerdict,
 } from "../approvals/auto-approve.ts";
+import { asksAPerson } from "../approvals/auto-approve.ts";
 import { memberAutoApprovalAllowed } from "../approvals/member-auto-approval.ts";
 import { watchReadCovered } from "../proactive/proactive-ask.ts";
 import {
@@ -604,7 +605,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // layer: its card offers Always allow like every other one (situation
       // "origin", so only a rule saved from such a card answers it)
       const ownerLayer = Boolean(permission && asker && event.requestId && !personAnswered && !strictCard
-        && !/^(?:mcp__[^_]+__)?(?:askuserquestion|ask_user)$/i.test(ownerTool) && host.memberOwnScopeTool(ownerTool) !== "conversation");
+        && !asksAPerson(ownerTool) && host.memberOwnScopeTool(ownerTool) !== "conversation");
       // 2026-10-21 (review of #938): what a rule reads of this call, the
       // engine's shell line included when it reports one beside no input
       // (Codex, the ACP engines): never an empty scope
@@ -688,7 +689,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // still holds the right and no security key of theirs protects the
       // call. Never a guest's turn or someone else's environment.
       const strictCall = strictCard && permission && asker && event.requestId && !guestDriven && !foreignDestination
-        && !/^(?:mcp__[^_]+__)?(?:askuserquestion|ask_user)$/i.test(ownerTool)
+        && !asksAPerson(ownerTool)
         ? { botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}) }
         : null;
       // 2026-10-20 (security review): never on a turn that is not the

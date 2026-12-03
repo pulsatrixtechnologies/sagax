@@ -130,8 +130,9 @@ export function limitServingPool(input: {
  * `modelScope`: extra-usage credits with Claude's limitScope "model"
  * (D-20261130-040). Try other models of the same account in catalog order,
  * skipping every model already refused on this message; then only the
- * person's own same-provider accounts. Never the organization's default or
- * another provider: with nothing left, the host shows the credit line. */
+ * person's own same-provider accounts, and those same models stay skipped
+ * there (#6015). Never the organization's default or another provider: with
+ * nothing left, the host shows the credit line. */
 export function pickLimitBackup(input: {
   from: LimitEngine;
   preferred: ReadonlyArray<{ instanceId: string; model?: string }>;
@@ -154,12 +155,31 @@ export function pickLimitBackup(input: {
 }): ModelSelection | null {
   const skip = new Set(input.skip ?? []);
   const modelScopeOnly = Boolean(input.modelScope);
+  /** Every model this message already met a refusal on, on whichever of the
+   * person's accounts it ran (2026-12-03, #6015): the list travels with the
+   * move, so a model that refused once is never tried again on the next
+   * account (one wasted resend, and with three or more models the resend cap
+   * could be used up before a model nobody tried yet got its turn). */
+  const refusedModels = new Set<string>(
+    input.modelScope ? [input.modelScope.refusedModel, ...(input.modelScope.alsoSkip ?? [])] : [],
+  );
+  const hasUntriedModel = (candidate: LimitCandidate) => candidate.models.some((model) => !refusedModels.has(model));
   const usable = (candidate: LimitCandidate) => !skip.has(candidate.instanceId) && !input.blocked(candidate.instanceId) &&
     limitBackupAllowed(input.from, candidate, input.config(candidate.instanceId)) && candidate.models.length > 0 &&
+    (!modelScopeOnly || hasUntriedModel(candidate)) &&
     (!input.sameProviderOnly && !modelScopeOnly || sameProvider(input.from, candidate)) &&
     (!modelScopeOnly || personOwnAccount(candidate));
-  const modelOf = (candidate: LimitCandidate, wanted?: string) => wanted && candidate.models.includes(wanted) ? wanted
-    : candidate.defaultModel && candidate.models.includes(candidate.defaultModel) ? candidate.defaultModel : candidate.models[0]!;
+  /** The model to run on `candidate`. With `modelScope`, its first model this
+   * message has not met yet, in its catalog order: that account's default may
+   * well be one another account already refused (2026-12-03, #6015). */
+  const modelOf = (candidate: LimitCandidate, wanted?: string): string => {
+    if (!modelScopeOnly) return wanted && candidate.models.includes(wanted) ? wanted
+      : candidate.defaultModel && candidate.models.includes(candidate.defaultModel) ? candidate.defaultModel : candidate.models[0]!;
+    // Catalog order on that account too, never its default: the default may be
+    // a model another account already refused (2026-12-03, #6015).
+    return wanted && candidate.models.includes(wanted) && !refusedModels.has(wanted) ? wanted
+      : candidate.models.find((model) => !refusedModels.has(model))!;
+  };
   const selectionOf = (candidate: LimitCandidate, wanted?: string): ModelSelection =>
     ({ instanceId: candidate.instanceId, model: modelOf(candidate, wanted) });
   const headroom = (instanceId: string): number => {
@@ -178,14 +198,15 @@ export function pickLimitBackup(input: {
   };
   /** Next model of the same instance, in catalog order, never a refused one.
    * Do not prefer the engine default: nothing says which model the plan
-   * includes, so try each candidate once until one answers. */
+   * includes, so try each candidate once until one answers. The person's plan
+   * report names the windows it tracks per model (`PlanModelUsage`), never the
+   * models the plan includes, and never an order of them: the catalog order
+   * stands until a provider says what its plan covers (2026-12-03, #6015). */
   const sameInstanceModel = (): ModelSelection | null => {
-    const scope = input.modelScope;
-    if (!scope) return null;
-    const refused = new Set([scope.refusedModel, ...(scope.alsoSkip ?? [])]);
+    if (!input.modelScope) return null;
     const own = input.candidates.find((candidate) => candidate.instanceId === input.from.instanceId);
     if (!own || skip.has(own.instanceId) || input.blocked(own.instanceId)) return null;
-    const next = own.models.find((model) => !refused.has(model));
+    const next = own.models.find((model) => !refusedModels.has(model));
     return next ? { instanceId: own.instanceId, model: next } : null;
   };
   const pickPool = (preferSame: boolean): ModelSelection | null => {
@@ -230,10 +251,25 @@ export interface LimitFailover {
    * turns again, even answering one on another model, says nothing of
    * `from`'s own limit, which holds until `resetsAt` (2026-11-02). */
   modelOnly?: true;
-  /** Models already refused on this message while moving within the same
-   * account (D-20261130-040): each is tried at most once, then the credit line. */
+  /** Models already refused on this message while moving between the
+   * person's own accounts (D-20261130-040): each is tried at most once, on
+   * every account, then the credit line (#6015). */
   skippedModels?: string[];
   at: number;
+}
+
+/** Every model this message already met a refusal on, on whichever of the
+ * person's own accounts it ran (2026-12-03, #6015): the failover row keeps
+ * them across accounts (`skippedModels`), and the model that row moved off is
+ * named too, which an Auto conversation's move never records.
+ * `pickLimitBackup` skips the whole list on every account it moves to, so a
+ * model refused once is never tried again on the person's next one: no wasted
+ * resend, and every model nobody tried yet gets its turn before the credit
+ * line. `running` is the model refused here, named by the caller as
+ * `modelScope.refusedModel`. */
+export function modelsRefusedOnMessage(row: LimitFailover | null | undefined, running: ModelSelection): string[] {
+  if (!row) return [];
+  return [...new Set([...(row.skippedModels ?? []), row.from.model].filter((model) => model !== running.model))];
 }
 
 /** Something to start again once a limit resets, when nothing could take over. */

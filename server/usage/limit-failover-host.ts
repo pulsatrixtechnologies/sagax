@@ -11,7 +11,7 @@ import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineUsageLimit } from "../routines/routine-limit-words.ts";
 import { pickAccountByRule } from "./account-strategy.ts";
-import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type LimitCandidate, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
+import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type LimitCandidate, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -540,9 +540,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     // D-20261130-040: silent same-account move is for extra-usage credits with
     // model scope only, never a weekly model-window limit alone.
     const extraUsageMove = Boolean(credits && modelOnly);
-    const alsoSkip = extraUsageMove && home && home.from.instanceId === dispatch.engine.instanceId
-      ? [...new Set([...(home.skippedModels ?? []), home.from.model, home.to.model].filter((model) => model !== dispatch.selection.model))]
-      : [];
+    // Every model this message already refused, on whichever of the person's
+    // accounts it ran: the pick skips them on every account (#6015).
+    const alsoSkip = extraUsageMove ? modelsRefusedOnMessage(home, dispatch.selection) : [];
     const backup = await pick(dispatch.botId, threadId, dispatch.speaker, dispatch.engine, dispatch.payer, ownModelHolds(home),
       extraUsageMove ? {
         modelScope: {

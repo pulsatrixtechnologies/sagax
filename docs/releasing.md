@@ -82,8 +82,13 @@ A nightly job of the maintainers makes the pull request on its own, with no
 model and no person (M-20261203-034): it takes the newest successful run of
 the workflow on `main`, downloads both artifacts, leaves out what `main` or
 another open pull request already has, applies the rest with `--apply
---verify` on a branch from `main`, runs the engine lock tests and the tests of
-each driver whose engine moved, pushes through the pre-push gate and opens or
+--verify` on a branch from `main`, captures again the native tool inventory of
+each npm engine whose inventory is on another version than the lock
+(`scripts/capture/engine-native-tools.ts`, no account and no model call; a new
+tool still needs its classification, which `server/drivers/engine-tools.test.ts`
+asks for), moves the pins that the engine lock tests name literally, runs those
+tests and the tests of each driver whose engine moved, pushes through the
+pre-push gate and opens or
 updates one pull request on the branch `chore/engines-lock-bump` (its body is
 the `--summary` file, "Refs #5967"). An engine that fails a check is left out
 with its reason in the body; the others still move. Nothing to move: it does

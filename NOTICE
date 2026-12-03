@@ -1,6 +1,7 @@
 Sagax
 Copyright 2026 Pulsatrix Technologies inc.
-Licensed under the Apache License, Version 2.0 (see LICENSE).
+Licensed under the Apache License, Version 2.0 (see LICENSE), except the
+directories that carry their own LICENSE file, as LICENSING.md lists them.
 
 This product includes software originally published as OpenMausBot:
 
@@ -19,7 +20,8 @@ desktop bridge, voice mode, the desktop mascot and many other features were
 added; the interface was redesigned; the source-available enterprise/
 directory was removed and none of its source or license check is included;
 files across the tree were modified. These changes are licensed under the
-Apache License, Version 2.0, like the rest of Sagax.
+Apache License, Version 2.0, except those in the directories that carry their
+own LICENSE file, as LICENSING.md lists them.
 
 Prompt-cache keep-warm (server/cache-keepwarm.ts and
 server/drivers/claude-keepwarm.ts) ports the design of Cache Tax,
@@ -64,11 +66,6 @@ under the MIT License. Its cache and refresh logic is adapted from OpenCode,
 https://github.com/anomalyco/opencode, Copyright (c) 2025 opencode, used under
 the MIT License. The full license texts are in third_party/models-dev/LICENSE
 and third_party/opencode/LICENSE.
-
-Prompt-cache keep-warm (server/cache-keepwarm.ts and
-server/drivers/claude-keepwarm.ts) ports the design of Cache Tax,
-https://github.com/karanb192/claude-code-mods, Copyright (c) 2026 Karan
-Bansal, used under the MIT License (third_party/cache-tax/LICENSE).
 
 Selected provider icon paths are from Simple Icons, used under CC0 1.0.
 The Cohere provider icon path is from Lobe Icons, Copyright 2023 LobeHub,

@@ -298,11 +298,16 @@ issue. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Contribution licensing
 
-- Sagax is owned by Pulsatrix Technologies inc. and licensed under the
-  [Apache License 2.0](LICENSE), like the original OpenMausBot project it is based on. See
-  [LICENSING.md](LICENSING.md).
-- **Your contribution is accepted under the same license** (Apache License 2.0, section 5) as the
-  rest of Sagax. Submit only code you wrote or have the right to contribute.
+- Sagax is owned by Pulsatrix Technologies inc. Its core is licensed under the
+  [Apache License 2.0](LICENSE). The business features (`business/`) and the Apple apps (`ios/`)
+  are licensed under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
+  Permission 1.0. See [LICENSING.md](LICENSING.md).
+- **Your contribution is accepted under the license of the directory it changes**: the Apache
+  License 2.0 (section 5) for the core, and the contributor agreement for `business/` and `ios/`.
+  Submit only code you wrote or have the right to contribute.
+- `business/` holds only code written for Sagax by Pulsatrix Technologies inc. or under the
+  contributor agreement: never code from the original project or another outside source. The
+  core never imports `business/`.
 - Outside contributions also need the signed contributor agreement in [CLA.md](CLA.md) before they
   are merged. Ask a maintainer for it before you open a PR.
 - The cloud seam and the licensing files have code owners; a maintainer review is required there.

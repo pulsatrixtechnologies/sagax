@@ -16,7 +16,7 @@ import type { MessageReaction } from "../../../shared/reactions";
 import type { AutoModelRecord } from "../../../shared/auto-model";
 import type { AccountPick } from "../../../shared/account-switch";
 import type { PanelTab } from "@/components/bot-settings/panel-tabs";
-import type { BusySendRequest, ParallelTaskRef, TaskParallelOf } from "../../../shared/parallel-tasks";
+import type { ParallelTaskRef, TaskParallelOf } from "../../../shared/parallel-tasks";
 import type { ToolScope } from "../../../shared/tool-scope";
 import type { AchievementCategory } from "../../../shared/achievements";
 import type { ViewerCapabilities } from "../../../shared/viewer-capabilities";
@@ -45,6 +45,7 @@ import { type BotRole } from "@/lib/bot-roles";
 import type { OnboardingStatus } from "@/lib/onboarding";
 import { type ThreadPage } from "@/lib/thread-page-cache";
 import { INITIAL_PROFILE_VIEW, type ProfileAction, type ProfileViewState } from "./profile-view";
+import type { SendAction, SendGroupAction } from "./send-actions";
 
 export const MAX_ROUTINE_RUNS = 2_000;
 export const ACTIVE_ROUTINE_RUN_STATUSES = new Set<RoutineRun["status"]>(["queued", "running", "waiting"]);
@@ -1682,18 +1683,7 @@ export type Action =
   | { type: "nudgePerson"; principalId: string; threadId?: string }
   /** Nudge the other people of a group chat (POST /api/nudges). */
   | { type: "nudgeGroup"; groupId: string }
-  | {
-      type: "sendGroup";
-      groupId: string;
-      text: string;
-      sendId?: string;
-      replyToId?: string;
-      threadId?: string;
-      mode?: "chat" | "goal";
-      onError?: () => void;
-      /** the server accepted the message or queued it durably */
-      onSent?: () => void;
-    }
+  | SendGroupAction
   | {
       type: "patchGroup";
       groupId: string;
@@ -1723,29 +1713,7 @@ export type Action =
   | { type: "liveCallLookup"; call: LiveCallState | null; since: number; seq: number }
   | { type: "profileSaved"; profile: Partial<NonNullable<ConfigStatus["profile"]>> }
   | { type: "select"; id: string }
-  | {
-      type: "send";
-      botId: string;
-      text: string;
-      sendId?: string;
-      replyToId?: string;
-      threadId?: string;
-      /** said on a voice call (Message.voiceCall): the turn is a phone turn */
-      voiceCall?: VoiceCallMark;
-      /** while the conversation works: join, run in parallel or wait
-       * (shared/parallel-tasks.ts); absent = join (the server default) */
-      busyMode?: BusySendRequest;
-      /** A 1:1 /goal. The team path uses sendGroup. */
-      mode?: "chat" | "goal";
-      /** The Data result the person is viewing, for the model only; never part of the text. */
-      dataContext?: import("../../../shared/data-context").DataContext;
-      /** Visible roles (2026-11-05): the Perspicax role the person picked in
-       * the composer for this thread's next turn ("" = Moi); absent: none. */
-      perspicaxRole?: string;
-      onError?: () => void;
-      /** the server took the message (its receipt came back, passed on) */
-      onSent?: (receipt?: unknown) => void;
-    }
+  | SendAction
   | { type: "stopParallelTask"; botId: string; threadId: string }
   | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason }
   | { type: "consumePendingQueued"; threadId: string; queueId: string }

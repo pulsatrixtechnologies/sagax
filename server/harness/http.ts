@@ -3,6 +3,7 @@
 // route module can import them directly.
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import { SEND_BODY_MAX_BYTES } from "../../shared/send-body-limit.ts";
 import { sendTunnelJson } from "./tunnel-gzip.ts";
 
 export { gzipTunnelReplies } from "./tunnel-gzip.ts";
@@ -81,15 +82,17 @@ export async function safeParseYielding<T>(
   return schema.safeParse(value);
 }
 
-export function readBody(req: IncomingMessage, limit = 1_000_000): Promise<any> {
+/** A JSON body read whole, at most `limit` bytes (a send's default is the
+ * shared send ceiling, shared/send-body-limit.ts). Over it: 413 `body_too_large`. */
+export function readBody(req: IncomingMessage, limit = SEND_BODY_MAX_BYTES): Promise<any> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let bytes = 0;
     let done = false;
-    const fail = (status: number, msg: string) => {
+    const fail = (status: number, msg: string, code?: string) => {
       if (done) return;
       done = true;
-      const err = Object.assign(new Error(msg), { status });
+      const err = Object.assign(new Error(msg), { status, ...(code ? { code } : {}) });
       reject(err);
     };
     req.on("data", (c) => {
@@ -99,7 +102,10 @@ export function readBody(req: IncomingMessage, limit = 1_000_000): Promise<any> 
         // Keep draining the socket, but stop retaining attacker-controlled
         // bytes. Destroying the request here prevents the caller from
         // receiving the useful 413 response.
-        return fail(413, "body too large");
+        // The code, not the sentence, is what the app words in the reader's
+        // language (#5954: a pasted log past this ceiling came back as this
+        // English phrase, in a French app, naming no limit and no way out).
+        return fail(413, "body too large", "body_too_large");
       }
       chunks.push(typeof c === "string" ? Buffer.from(c) : c);
     });

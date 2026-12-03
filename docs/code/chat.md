@@ -6,6 +6,32 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## What one send can carry (2026-12-02, #5954)
+
+- A chat send is one JSON POST, and a send route reads that body whole: at most
+  `SEND_BODY_MAX_BYTES` (1,000,000 bytes) in `shared/send-body-limit.ts`, which is
+  also the default limit of `readBody` (`server/harness/http.ts`). Past it the
+  route answers 413 with the code `body_too_large`; `server/request/request-error.ts`
+  lists the codes a client may see, and `src/lib/server-error-text.ts` words the
+  request-size refusal in the reader's language (`serverError.bodyTooLarge`).
+  The same code applies to other routes that use `readBody`.
+- Text folded into the words (a paste chip, a dropped text file with no disk
+  path) may take `INLINE_TEXT_MAX_BYTES`: half the body, in whole KiB, because
+  JSON escapes each newline (a wall of short lines weighs about twice what it
+  is) and the same body still carries the words typed with it. The composer's
+  test is `pastedTextNeedsFile`; past it `pastedTextFile` hands the text to the
+  durable upload a picked file already takes (`src/lib/attachment-uploads.ts`),
+  so a 35,000-line log travels as `<attached-file path=... name="pasted text.txt" />`,
+  the bot opens all of it, and the request stays small. Under the ceiling a
+  paste still folds into `<pasted-text>` as before. Tests:
+  `shared/send-body-limit.test.ts`, `server/composer-attachments.test.ts`.
+- A refused send puts the words back in the box and says why there, in the
+  composer's own notice line (`useComposerSend`). For `body_too_large`, that notice
+  suggests attaching long text as a file. A new send clears the notice.
+  `send` and `sendGroup` hand `(reason, failure)` to `onError` and show the
+  transcript notice only when the caller leaves the refusal unhandled. Tests:
+  `src/state/send-refusal.test.ts`, `src/components/send-key.test.ts`.
+
 ## Cards a bot writes: one question per control (#4490, 2026-11-16)
 
 - `shared/card-rules.ts` reads every card a bot asks: ask_choice (`shared/options-card.ts`

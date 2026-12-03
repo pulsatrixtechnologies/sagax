@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type Set
 import { track } from "@/lib/analytics";
 import { currentOpenPage } from "@/lib/open-page";
 import { takePageCiteDraft } from "@/lib/page-cite-draft";
-import type { Action, AppState, Bot, Group, Message } from "@/state/store";
+import { ApiError, type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
 import { reportAchievement } from "@/lib/achievements";
@@ -27,6 +27,8 @@ import {
   withPageContext,
   intakeFiles,
   isLongPaste,
+  pastedTextFile,
+  pastedTextNeedsFile,
   pasteAttachment,
   snapshotClipboardImages,
   type Attachment,
@@ -161,16 +163,37 @@ export function useComposerSend({
     // continue in the draft without another click
     refocusInput();
   };
+  // #5954: a wall of text past what one request can carry takes the same
+  // durable upload a picked file takes, so the bot opens all of it and the
+  // send stays small. The chip carries its progress, and on a failed upload
+  // its reason with a Retry. When no upload can start at all (a type the
+  // server would refuse, text past the file ceiling), the words stay in the
+  // box as a paste chip: nothing is lost, and a refusal then explains itself.
+  const attachPastedText = async (pasted: string) => {
+    try {
+      if (await uploadFile(pastedTextFile(pasted)) === "handled") return;
+    } catch {
+      /* the file ceiling: keep the words as a paste chip below */
+    }
+    editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
+  };
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();
+  const showSendRefusal = (reason: string, failure: unknown) => {
+    setAttachmentNotice(failure instanceof ApiError && failure.body?.code === "body_too_large"
+      ? t("composer.error.bodyTooLarge")
+      : reason);
+    return true;
+  };
   const retryFailedSend = (failed: FailedComposerSend) => {
     const failedMode = failed.channelMode ?? "chat";
     if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
       dispatch({ type: "error", message: t("composer.error.noImages") });
       return;
     }
+    setAttachmentNotice(null);
     forgetFailedComposerSend(draftId, failed.id);
     const retry = {
       sendId: failed.sendId,
@@ -178,7 +201,7 @@ export function useComposerSend({
       replyToId: failed.replyToId,
       threadId: failed.threadId,
       onSent: () => forgetAttachmentUploads(failed.attachmentIds ?? []),
-      onError: () => {
+      onError: (reason: string, failure?: unknown) => {
         rememberFailedComposerSend(draftId, {
           sendId: failed.sendId,
           text: failed.text,
@@ -188,6 +211,7 @@ export function useComposerSend({
           channelMode: failed.channelMode,
           attachmentIds: failed.attachmentIds,
         });
+        return showSendRefusal(reason, failure);
       },
     };
     if (group) {
@@ -342,10 +366,15 @@ export function useComposerSend({
       channelMode: group ? effectiveChannelMode : undefined,
     };
     const onSent = () => forgetAttachmentUploads(sentDraft.attachments.map((attachment) => attachment.id));
-    const onError = () => {
+    // A refused send puts the words back and says why, in the box they came
+    // back to (#5954: the only trace was a line at the top of the transcript,
+    // gone in six seconds, while the person was looking at the composer).
+    const onError = (reason: string, failure?: unknown) => {
       takenCite?.restore();
       restoreDraft(sentDraft);
+      return showSendRefusal(reason, failure);
     };
+    setAttachmentNotice(null);
     if (group) {
       dispatch({
         type: "sendGroup",
@@ -356,7 +385,7 @@ export function useComposerSend({
         threadId,
         mode: effectiveChannelMode,
         onSent,
-        onError: () => restoreDraft(sentDraft),
+        onError,
       });
       track("message_sent", { room: true, mode: effectiveChannelMode, queued: busy });
     } else if (bot) {
@@ -394,7 +423,8 @@ export function useComposerSend({
   /**
    * Handles clipboard paste events in the composer textarea: converts pasted clipboard
    * images into uploaded attachments (if supported by the responder) and converts oversized
-   * text into draft attachment chips.
+   * text into draft attachment chips, or into a file upload when the text is too big to
+   * ride inside one request (#5954).
    *
    * @param e - Clipboard event from the composer textarea.
    */
@@ -477,6 +507,10 @@ export function useComposerSend({
     if (start !== end) {
       editText(`${text.slice(0, start)}${text.slice(end)}`);
       setCaret(start);
+    }
+    if (pastedTextNeedsFile(pasted)) {
+      void attachPastedText(pasted);
+      return;
     }
     editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };

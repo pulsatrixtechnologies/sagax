@@ -202,8 +202,8 @@ export function dispatchBotsEffects(action: Action, env: DispatchEnv): void {
               if (threadId) {
                 rawDispatch({ type: "optimisticMessageRemoved", threadId, sendId });
               }
-              showError(error);
-              action.onError?.();
+              // #5954: the room's composer gets the same line as a bot's.
+              if (action.onError?.(readableError(error), error) !== true) showError(error);
             });
           break;
         }

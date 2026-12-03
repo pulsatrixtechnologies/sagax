@@ -1,5 +1,7 @@
 import { isCitationAttachment, serializeCitation, type CitationAttachment } from "./citations.ts";
 import { formatFileBytes } from "../../shared/format-bytes.ts";
+import { INLINE_DROP_LIMIT } from "./composer-pasted-text.ts";
+export { appendPastedText, INLINE_DROP_LIMIT, PASTED_TEXT_NAME, pastedTextFile, pastedTextNeedsFile } from "./composer-pasted-text.ts";
 export { dataContextFor, withPageContext, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 // What is attached to the next message: text too long for the input or a
@@ -695,15 +697,6 @@ export function pasteAttachment(text: string): PasteAttachment {
   // composer, and encoding half a megabyte each time would be felt
   return { kind: "paste", id, text, size: byteLength(text), lines: countLines(text) };
 }
-
-/** Move a pasted attachment into the editable composer draft without
- * running the text back through the paste threshold. */
-export function appendPastedText(text: string, pasted: string): string {
-  if (!text) return pasted;
-  return `${text}${text.endsWith("\n") ? "" : "\n\n"}${pasted}`;
-}
-
-export const INLINE_DROP_LIMIT = 512 * 1024;
 
 export type DroppedFile = Pick<File, "name" | "size" | "type" | "text"> &
   Partial<Pick<File, "arrayBuffer">>;

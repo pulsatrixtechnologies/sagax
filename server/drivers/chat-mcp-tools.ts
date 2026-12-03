@@ -215,18 +215,18 @@ export class ChatMcpClient {
     this.child.stdout.on("data", (chunk: string) => this.onData(chunk));
     this.child.stderr.on("data", stderr.write);
     this.child.on("error", () => this.fail(new Error("MCP server could not start; check its command and installation")));
-    // "close" follows the last of its output, so what it said on the way out
-    // is read first; a helper still holding stderr doesn't hold this up.
     this.child.on("exit", () => {
       const message = "MCP server exited before the session closed.";
-      this.child.once("close", () => {
+      const failOnExit = () => {
         if (this.closed) return;
+        this.child.stderr.off("data", stderr.write);
         const tail = stderr.finish();
         const whole = stderr.truncated ? tail.slice(tail.indexOf("\n") + 1 || tail.length) : tail;
         const line = whole.split("\n").map((entry) => entry.trim()).filter(Boolean).at(-1);
         this.fail(new Error(line ? `${message} It last said: ${line.slice(0, STDERR_LINE_CHARS)}` : message));
-      });
-      setTimeout(() => this.fail(new Error(message)), 200).unref();
+      };
+      this.child.once("close", failOnExit);
+      setTimeout(failOnExit, 200).unref(); // A helper can keep stderr open after exit.
     });
     this.child.stdin.on("error", () => this.fail(new Error("MCP server input closed")));
   }

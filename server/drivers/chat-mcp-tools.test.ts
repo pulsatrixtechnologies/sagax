@@ -591,6 +591,19 @@ describe("Chat MCP session", () => {
     expect(alive(f.read().pid)).toBe(false);
   });
 
+  it("keeps the last masked stderr line when a helper holds the pipe open after exit", async () => {
+    const probe = fixture(`if (message.method === "tools/list") {
+      const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { stdio: ["ignore", "ignore", process.stderr] });
+      helper.once("spawn", () => {
+        process.stderr.write("earlier line\\ndemo-bin failed with " + process.env.DEMO_VALUE, () => process.exit(127));
+      });
+      return;
+    }`);
+    probe.server.env.DEMO_VALUE = "fixture-private-value";
+    await expect(mountChatTools({ agents: probe.server } as SendTurnInput["integrations"], probe.controller.signal))
+      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. It last said: demo-bin failed with \[redacted\]$/);
+  });
+
   it("masks a configured value crossing the stderr tail cut during startup", async () => {
     const secret = "fixture=private-prefix-".repeat(200) + "\nprivate-example-suffix";
     const probe = fixture(`if (message.method === "tools/list") {

@@ -27,6 +27,8 @@ import {
   withPageContext,
   intakeFiles,
   isLongPaste,
+  pastedTextFile,
+  pastedTextNeedsFile,
   pasteAttachment,
   snapshotClipboardImages,
   type Attachment,
@@ -160,6 +162,20 @@ export function useComposerSend({
     // the file dialog leaves focus on the paperclip button; typing should
     // continue in the draft without another click
     refocusInput();
+  };
+  // #5954: a wall of text past what one request can carry takes the same
+  // durable upload a picked file takes, so the bot opens all of it and the
+  // send stays small. The chip carries its progress, and on a failed upload
+  // its reason with a Retry. When no upload can start at all (a type the
+  // server would refuse, text past the file ceiling), the words stay in the
+  // box as a paste chip: nothing is lost, and a refusal then explains itself.
+  const attachPastedText = async (pasted: string) => {
+    try {
+      if (await uploadFile(pastedTextFile(pasted)) === "handled") return;
+    } catch {
+      /* the file ceiling: keep the words as a paste chip below */
+    }
+    editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
@@ -342,9 +358,13 @@ export function useComposerSend({
       channelMode: group ? effectiveChannelMode : undefined,
     };
     const onSent = () => forgetAttachmentUploads(sentDraft.attachments.map((attachment) => attachment.id));
-    const onError = () => {
+    // A refused send puts the words back and says why, in the box they came
+    // back to (#5954: the only trace was a line at the top of the transcript,
+    // gone in six seconds, while the person was looking at the composer).
+    const onError = (reason?: string) => {
       takenCite?.restore();
       restoreDraft(sentDraft);
+      if (reason) setAttachmentNotice(reason);
     };
     if (group) {
       dispatch({
@@ -356,7 +376,7 @@ export function useComposerSend({
         threadId,
         mode: effectiveChannelMode,
         onSent,
-        onError: () => restoreDraft(sentDraft),
+        onError,
       });
       track("message_sent", { room: true, mode: effectiveChannelMode, queued: busy });
     } else if (bot) {
@@ -394,7 +414,8 @@ export function useComposerSend({
   /**
    * Handles clipboard paste events in the composer textarea: converts pasted clipboard
    * images into uploaded attachments (if supported by the responder) and converts oversized
-   * text into draft attachment chips.
+   * text into draft attachment chips, or into a file upload when the text is too big to
+   * ride inside one request (#5954).
    *
    * @param e - Clipboard event from the composer textarea.
    */
@@ -477,6 +498,10 @@ export function useComposerSend({
     if (start !== end) {
       editText(`${text.slice(0, start)}${text.slice(end)}`);
       setCaret(start);
+    }
+    if (pastedTextNeedsFile(pasted)) {
+      void attachPastedText(pasted);
+      return;
     }
     editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };

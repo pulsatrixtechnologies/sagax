@@ -92,7 +92,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               .then((threadId) => dispatch({ ...rest, threadId }))
               .catch((error) => {
                 showError(error);
-                action.onError?.();
+                action.onError?.(readableError(error), error);
               });
             break;
           }
@@ -147,8 +147,10 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               if (threadId) {
                 rawDispatch({ type: "optimisticMessageRemoved", threadId, sendId });
               }
+              // #5954: the caller owns the retry, so it gets the line it shows
+              // where the words came back, and the failure behind it.
               showError(error);
-              action.onError?.();
+              action.onError?.(readableError(error), error);
             })
             .finally(() => finishSend(sendId));
           break;

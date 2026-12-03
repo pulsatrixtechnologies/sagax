@@ -25,6 +25,9 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   agent_archived: "serverError.agentArchived",
   already_installed: "serverError.alreadyInstalled",
   bcc_in_room: "serverError.bccInRoom",
+  // server/harness/http.ts readBody: the body passed the route's ceiling. A
+  // chat send carrying a pasted wall of text is how a person reaches it (#5954).
+  body_too_large: "serverError.bodyTooLarge",
   bots_read_only: "serverError.botsReadOnly",
   bulk_mixed: "serverError.bulkMixed",
   callback_origin: "serverError.callbackOrigin",

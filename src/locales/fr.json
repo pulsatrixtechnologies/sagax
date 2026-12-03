@@ -12603,6 +12603,7 @@
   "serverError.agentArchived": "Cet agent a été archivé.",
   "serverError.alreadyInstalled": "Ce module est déjà installé. Désinstalle-le d'abord pour le réinstaller.",
   "serverError.bccInRoom": "Cci n'est pas disponible dans un salon : tout le monde y verrait les destinataires cachés.",
+  "serverError.bodyTooLarge": "Ce message est trop volumineux pour un seul envoi. Joins un long texte comme fichier, ou envoie-le en plusieurs parties.",
   "serverError.botsReadOnly": "Tu ne peux pas créer de bots sur ce serveur.",
   "serverError.bulkMixed": "Un Toujours permettre groupé ne s'applique qu'à la même action sur des cibles du même type, chaque carte avec son propre Toujours permettre.",
   "serverError.callbackOrigin": "L'adresse de rappel sert seulement à la connexion d'un téléphone jumelé, en https.",

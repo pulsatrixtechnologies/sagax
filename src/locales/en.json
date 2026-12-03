@@ -12607,6 +12607,7 @@
   "serverError.agentArchived": "This agent was archived.",
   "serverError.alreadyInstalled": "This plugin is already installed. Uninstall it first to install it again.",
   "serverError.bccInRoom": "Bcc is not available in a room: everyone in it would see the hidden recipients.",
+  "serverError.bodyTooLarge": "This message is too large to send in one request. Attach long text as a file, or send it in parts.",
   "serverError.botsReadOnly": "You cannot create bots on this server.",
   "serverError.bulkMixed": "A bulk Always allow takes the same action on targets of the same type only, each card with its own Always allow.",
   "serverError.callbackOrigin": "The callback address is only for a paired phone's sign-in, as an https address.",

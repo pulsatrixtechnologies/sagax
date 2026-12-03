@@ -55,6 +55,17 @@ describe("answerRequestError (#3216)", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  // #5954: readBody's ceiling. A chat send that folded a pasted log into its
+  // words reaches it; the app words this refusal in the reader's language.
+  it("names the body ceiling by code, not only in English", async () => {
+    const { port } = await serve(async () => {
+      throw Object.assign(new Error("body too large"), { status: 413, code: "body_too_large" });
+    }, vi.fn());
+    const reply = await get(port, "/api/bots/ada/messages");
+    expect(reply.status).toBe(413);
+    expect(JSON.parse(reply.body)).toEqual({ error: "body too large", code: "body_too_large" });
+  });
+
   it("keeps an unknown code out of the reply", async () => {
     const { port } = await serve(async () => {
       throw Object.assign(new Error("boom"), { code: "ENOENT" });

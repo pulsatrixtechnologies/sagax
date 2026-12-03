@@ -1690,7 +1690,9 @@ export type Action =
       replyToId?: string;
       threadId?: string;
       mode?: "chat" | "goal";
-      onError?: () => void;
+      /** the send was refused: the sentence to show where the words came back,
+       * and the failure behind it (`editMessage` passes the same pair, #3142) */
+      onError?: (reason: string, failure?: unknown) => void;
       /** the server accepted the message or queued it durably */
       onSent?: () => void;
     }
@@ -1742,7 +1744,9 @@ export type Action =
       /** Visible roles (2026-11-05): the Perspicax role the person picked in
        * the composer for this thread's next turn ("" = Moi); absent: none. */
       perspicaxRole?: string;
-      onError?: () => void;
+      /** the send was refused: the sentence to show where the words came back,
+       * and the failure behind it (as `editMessage` does, #3142) */
+      onError?: (reason: string, failure?: unknown) => void;
       /** the server took the message (its receipt came back, passed on) */
       onSent?: (receipt?: unknown) => void;
     }

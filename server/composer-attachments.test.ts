@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  PASTED_TEXT_NAME,
   PASTE_CHARS,
   PASTE_LINES,
   attachmentsFromDroppedFiles,
@@ -9,9 +10,13 @@ import {
   fileAttachment,
   isAttachment,
   isLongPaste,
+  optimisticFileAttachment,
+  pastedTextFile,
+  pastedTextNeedsFile,
   pasteAttachment,
   pasteSummary,
 } from "../src/lib/composer-attachments.ts";
+import { SEND_BODY_MAX_BYTES, jsonTextBytes } from "../shared/send-body-limit.ts";
 
 describe("composer paste attachments", () => {
   it("classifies long character and line pastes without changing short text", () => {
@@ -91,5 +96,32 @@ describe("composer paste attachments", () => {
     expect(isAttachment({ kind: "paste", id: "a", text: "missing size" })).toBe(false);
     expect(isAttachment({ kind: "file", id: "a", text: "wrong kind", size: 2 })).toBe(false);
     expect(isAttachment({ kind: "file", id: "f", name: "empty", path: "", size: 0 })).toBe(false);
+  });
+
+  // #5954: the desktop app folded a 35,000-line paste into the words of one
+  // send; the route reads at most SEND_BODY_MAX_BYTES and refused the request,
+  // and the draft came back with no explanation.
+  it("keeps a pasted log too big for one request out of the words, and uploads it as a file", () => {
+    const pasted = "2026-12-02 07:14:22 INFO worker-3 handled a request in 12ms\n".repeat(35_000);
+    const typed = "look at this";
+    // folded into the words, this message is one the send route refuses
+    expect(pastedTextNeedsFile(pasted)).toBe(true);
+    expect(jsonTextBytes(composeMessage(typed, [pasteAttachment(pasted)])))
+      .toBeGreaterThan(SEND_BODY_MAX_BYTES);
+    // the same text now takes the durable upload a picked file takes, so the
+    // send carries a path and the bot opens the whole file
+    const file = pastedTextFile(pasted);
+    expect({ name: file.name, type: file.type, size: file.size })
+      .toEqual({ name: PASTED_TEXT_NAME, type: "text/plain", size: byteLength(pasted) });
+    const chip = optimisticFileAttachment(file);
+    expect(chip).toMatchObject({ kind: "file", name: PASTED_TEXT_NAME, size: file.size, uploading: true });
+    const sent = composeMessage(typed, [chip!]);
+    expect(sent).toContain(`name="${PASTED_TEXT_NAME}"`);
+    expect(jsonTextBytes(sent)).toBeLessThan(SEND_BODY_MAX_BYTES);
+    // the ceiling is about size alone: a smaller wall of text still folds
+    // into the words as a paste chip, exactly as before
+    const shortLog = "line of a log\n".repeat(400);
+    expect(isLongPaste(shortLog)).toBe(true);
+    expect(pastedTextNeedsFile(shortLog)).toBe(false);
   });
 });

@@ -12,6 +12,9 @@ import { json } from "../harness/http.ts";
 
 /** Error codes the client is allowed to see by name. */
 const CLIENT_CODES = new Set([
+  // server/harness/http.ts readBody: the body passed the route's ceiling
+  // (#5954: a chat send with a 35,000-line paste folded into its words).
+  "body_too_large",
   "guarded_busy",
   "guarded_branch",
   "guarded_permissions",

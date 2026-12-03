@@ -1892,7 +1892,18 @@ describe("harness HTTP API", () => {
       body: JSON.stringify({ profile: { name: "x".repeat(1_000_001) } }),
     });
     expect(oversized.status).toBe(413);
-    expect(await oversized.json()).toEqual({ error: "body too large" });
+    expect(await oversized.json()).toEqual({ error: "body too large", code: "body_too_large" });
+
+    // #5954: the same ceiling, reached by a chat send that folded a 35,000-line
+    // paste into its words. The route answers before it looks the bot up.
+    const pastedLog = "2026-12-02 07:14:22 INFO worker-3 handled a request in 12ms\n".repeat(35_000);
+    const pastedSend = await fetch(`${BASE}/api/bots/ada/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: `look\n\n<pasted-text index="1">\n${pastedLog}\n</pasted-text>` }),
+    });
+    expect(pastedSend.status).toBe(413);
+    expect(await pastedSend.json()).toEqual({ error: "body too large", code: "body_too_large" });
 
     expect((await fetch(`${BASE}/api/health`)).status).toBe(200);
   });

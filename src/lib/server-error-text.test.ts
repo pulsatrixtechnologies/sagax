@@ -14,6 +14,9 @@ const CASES: Array<[code: string, en: string, fr: string]> = [
   // #4471: the gate's refusal of a route no list names, and a bot that is not the person's
   ["admin_route", "Only an administrator can do this on this server. Ask an administrator if you need it.", "Seul un administrateur peut faire ça sur ce serveur. Demande-le à un administrateur si tu en as besoin."],
   ["bot_owner_only", "Only this bot's owner, or someone who may edit it, can do this.", "Seul le propriétaire de ce bot, ou une personne qui peut le modifier, peut faire ça."],
+  // #5954: the send route's ceiling, which a pasted log used to hit as the
+  // server's own English phrase, in a French app, naming neither limit nor way out.
+  ["body_too_large", "This message is too large to send in one request. Attach long text as a file, or send it in parts.", "Ce message est trop volumineux pour un seul envoi. Joins un long texte comme fichier, ou envoie-le en plusieurs parties."],
 ];
 
 describe("server refusals, in the app's language", () => {

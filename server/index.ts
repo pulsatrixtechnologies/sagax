@@ -2405,7 +2405,8 @@ import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
 import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
 import { teammateNames, waitingOnCard } from "./approvals/waiting-on.ts";
-import { cardAnswerIds, createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
+import { createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
+import { agentApiMessages } from "./index-leaves/agentApiMessages.ts";
 import { createLocateChannelMessage } from "./index-leaves/locateChannelMessage.ts";
 import { createBotSkillsRefusal } from "./index-leaves/botSkillsRefusal.ts";
 import { createTerminalAnswerExtras } from "./index-leaves/terminalAnswerExtras.ts";
@@ -10600,8 +10601,11 @@ const directTurnGenerationByThread = new Map<string, string>();
 // replaces it; unknown control-plane continuations deliberately lose proof.
 const directRequestOwners = new Map<string, {
   generation: string; messageId?: string; generations: Set<string>; turnId: string | null; stopped?: boolean;
+  /** #6089: the delegation's request line this turn answers, where a
+   * refused sign-in's cause is kept for await_turn. */
   delegatedMessageId?: string;
-  /** Routine or webhook that started this request (server/cloud-lending.ts). */
+  /** Set when a routine run or a webhook started this request (lending
+   * provenance on a Cloud home: server/cloud-lending.ts). */
   automation?: RoutineRunTrigger;
   /** Where this request's work started (turnOrigin), settled once when it
    * was admitted. */
@@ -35092,11 +35096,13 @@ const agentApi = createAgentApi({
     delete: (key) => dropCommandReceipt("agent.send_prompt", key),
   },
   hasCancelledUnidentifiedPrompt: (agentId, threadId) => cancelledChatFollowup("bot", agentId, threadId, null),
-  // #2858: a pending receipt can find the durable queue entry before its line exists.
+  // #2858: a queued send (busyMode after) has no line until its turn; its
+  // chat_followups row is what a pending receipt finds after a restart.
   queuedPrompts: (threadId) => chatFollowups("bot")
     .filter((row) => row.threadId === threadId && (row.status === "pending" || row.status === "dispatching" || row.status === "interrupted"))
     .map((row) => {
       const payload = row.payload as { text?: unknown; queuedAt?: unknown; peerAsk?: { botId?: string } } | undefined;
+      // a row without queuedAt reads as queued at 0: never newer than a receipt
       return { id: row.id, text: String(payload?.text ?? ""), queuedAt: typeof payload?.queuedAt === "number" ? payload.queuedAt : 0, peerBotId: payload?.peerAsk?.botId };
     }),
   secret: agentApiSecret(),
@@ -35582,39 +35588,7 @@ const agentApi = createAgentApi({
       : personAgentThreads(caller.id, agent);
     return tasks.map((task) => ({ threadId: task.threadId, title: task.title, hidden: task.hidden === true }));
   },
-  messages(threadId) {
-    const rows = store.messagesFor(threadId);
-    // #2922: only an answer to a card from this turn continues its prompt.
-    const cardIds = cardAnswerIds(rows);
-    return rows.map((message) => ({
-      id: message.id,
-      role: message.role,
-      kind: message.kind,
-      text: message.text,
-      at: message.at,
-      ...(message.queueId ? { queueId: message.queueId } : {}),
-      requestSignInFailure: message.requestSignInFailure,
-      roomRequest: message.roomRequest,
-      peerBotId: message.peerAsk?.botId,
-      ...(message.role === "user" && message.replyToId && cardIds.has(message.id) ? { replyToId: message.replyToId } : {}),
-      // #3007: an answered question card; the reply is what follows it
-      ...(message.kind === "options" && message.card?.requestId && isPersistentQuestionCard(message.card)
-        ? { question: { answered: Boolean(message.card.answered && message.card.answered !== "unavailable"), late: String(message.card.requestId).startsWith("ask-choice-") } }
-        : {}),
-      sender: message.from?.name ?? message.peerAsk?.name ?? message.sender?.name ?? null,
-      tool: message.tool ? { name: message.tool.name, ok: message.tool.ok } : null,
-      attachments: [
-        ...(message.attachments ?? []).map((file) => ({
-          name: file.kind === "file" ? file.name : undefined, path: file.path,
-          ...(file.kind === "image" && dirname(file.path) === ATTACHMENTS_DIR ? { image: true } : {}),
-        })),
-        // #3203: a composer image travels as a tag in the person's text
-        ...(message.role === "user" ? messageAttachmentTags(message.text ?? "") : [])
-          .filter((tag) => tag.kind === "image" && dirname(tag.path) === ATTACHMENTS_DIR)
-          .map((tag) => ({ name: tag.name, path: tag.path, image: true, inline: true })),
-      ],
-    }));
-  },
+  messages: (threadId) => agentApiMessages(store.messagesFor(threadId)),
   // #3203: the handler has checked the caller reads a conversation with it
   async attachmentImage(name) {
     const stored = readAttachment(name);
@@ -35638,7 +35612,8 @@ const agentApi = createAgentApi({
   language: (caller) => languageOfPerson(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
   // #3515: the times a routine run's line says, in the person's zone
   timeZone: (caller) => readerTimeZone(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
-  // #2922: cards that block this turn or its handoffs, filtered for this caller
+  // #2922: the cards an awaited turn (since its handle's time) is blocked
+  // on, its handed-off threads included, filtered for this caller
   // (server/index-leaves/agentPendingApproval.ts, isolation between persons).
   pendingApproval(caller, agentId, threadId, since, anchorId) {
     return agentPendingForCaller(caller, agentId, threadId, since, anchorId);

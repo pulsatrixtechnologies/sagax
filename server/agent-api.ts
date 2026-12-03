@@ -5,6 +5,8 @@ import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shar
 import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
 import { isTurnPrompt, legacyDelegationAnchor, turnAnchorIndex } from "./turns/turn-anchor.ts";
+import { b64, HANDLE_TTL_MS, handleLifetime, signHandle, unb64, verifyHandle, type HandleBody } from "./turns/turn-handle.ts";
+export { HANDLE_TTL_MS, handleExpiresAt, handleLifetime, signHandle, signTurnHandle, verifyHandle, type VerifyHandleResult } from "./turns/turn-handle.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
 import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
@@ -52,7 +54,7 @@ import { modelKey } from "../shared/offered-models.ts";
 // drawn like a bot-to-bot one and silent for the person
 // (shared/agent-conversation.ts); the turn still runs as the person.
 import type { GuardDecision, GuardPolicy, GuardTarget, ToolGuardMode } from "./tools/tool-guard.ts";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { parseWakePriority, planPriorityWake, releasePriorityNow, wakeSenderId, type PriorityDelivery } from "./proactive/priority-wake.ts";
 import { TEMP_AGENT_IDLE_HOURS_MAX } from "./temporary-agents.ts";
@@ -245,8 +247,6 @@ export type CreateAgentInput =
     /** The engine and model; absent, the person's own default, as in the app. */
     selection?: { instanceId?: string; model?: string; effort?: string; auto?: boolean };
   };
-/** How long a turn handle stays valid. */
-export const HANDLE_TTL_MS = 7 * 24 * 3_600_000;
 const POLL_MS = 400;
 /** Idle looks in a row that end a wait with no words (a turn that said nothing or failed). */
 const IDLE_LOOKS_DONE = 3;
@@ -454,7 +454,10 @@ export interface StoredMessage {
   tool?: { name?: string; ok?: boolean; output?: string; limitFailover?: LimitFailoverLine } | null;
   /** false: the row ended a failed turn (a limit's words an engine said too). */
   turnSucceeded?: boolean;
+  /** #6089: the cause of a sign-in refusal the composer reported for this
+   * prompt (the chat holds no row for it, #2013). */
   requestSignInFailure?: string;
+  /** A handed-over request (phase request): a delegation's anchor. */
   roomRequest?: { id: string; phase: "request" | "result" };
   /** image: an attached image the agent API can hand over
    * (read_transcript_attachment, #3203); inline: carried by a tag in the
@@ -463,6 +466,7 @@ export interface StoredMessage {
   /** A send that waited in the server queue: the id its 202 answered
    * (the handle's anchor), stored on the line when its own turn starts. */
   queueId?: string;
+  /** The bot that sent this prompt (send_prompt or a delegation). */
   peerBotId?: string;
   /** #2922: a person's line that answers a card (the card message's id):
    * part of the turn it unblocked, not a new prompt. */
@@ -669,6 +673,7 @@ export interface AgentApiDeps {
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
   /** The live state of one conversation. */
   turnState(agentId: string, threadId: string): TurnState;
+  /** #6089: the bot that opened the conversation, and its delegation. */
   threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string } | undefined;
   /** #2922: the cards the turn waits on (child threads included), filtered
    * for this caller. Absent: await_turn reads turnState only. */
@@ -688,9 +693,12 @@ export interface AgentApiDeps {
   /** #2858: the prompts still waiting in this conversation's queue
    * (chat_followups rows not yet settled), with the id a queued send's handle
    * is anchored on. They survive a restart; a pending send_prompt receipt
-   * checks them as well as the transcript. Only an item queued at or after
-   * the receipt's issued_at can be that send. */
+   * checks them as well as the transcript. queuedAt is when the item was
+   * queued (payload.queuedAt): only an item queued at or after the receipt's
+   * issued_at can be that send. peerBotId: the bot that sent it. */
   queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number; peerBotId?: string }>;
+  /** #6089: a bot's queued prompt with no send id was cancelled here (its
+   * sender is no longer known). */
   hasCancelledUnidentifiedPrompt?(agentId: string, threadId: string): boolean;
   /** Put the prompt (and the staged files) into the conversation and start or
    * queue its turn. messageId is the stored prompt's id, when known. */
@@ -809,7 +817,7 @@ export interface TurnResult {
 export { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR };
 
 /** #2922: a card a little older than the handle (the prompt line's own
- * clock) is still this turn's, like turnAnchorIndex's tolerance. */
+ * clock) is still this turn's. */
 const ANCHOR_SLACK_MS = 1_000;
 
 /** #2922: a card under model review: wait this long before looking again. */
@@ -872,9 +880,6 @@ interface CursorKey {
   id: string;
 }
 
-const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
-const unb64 = (text: string) => Buffer.from(text, "base64url").toString("utf8");
-
 export function encodeCursor(key: CursorKey): string {
   return `c1.${b64(`${key.at}\n${key.threadId}\n${key.id}`)}`;
 }
@@ -893,51 +898,7 @@ function compareKeys(a: CursorKey, b: CursorKey): number {
   return a.at - b.at || (a.threadId < b.threadId ? -1 : a.threadId > b.threadId ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-/** The claims inside a turn handle. Decision (audit 2026-10-29, B8): the
- * handle is opaque by contract. It is HMAC signed (never forged) and stays
- * base64url readable, because nothing in it is secret (the agent, the
- * conversation, the caller's own key) and a readable body costs nothing; but
- * its layout is not an interface and may change. Every value a caller needs
- * comes back as a result field: agent_id, thread_id and expires_at. */
-interface HandleBody {
-  /** agent id */
-  a: string;
-  /** conversation */
-  t: string;
-  /** the prompt's message id, when it was stored at once */
-  m: string | null;
-  /** issued at (ms): a queued prompt's turn is what follows it */
-  i: number;
-  /** caller key: a handle answers only the caller it was given to */
-  c: string;
-}
-
 const callerKey = (caller: AgentCaller) => `${caller.kind}:${caller.id}`;
-
-export function signHandle(secret: Buffer, body: HandleBody): string {
-  const payload = b64(JSON.stringify(body));
-  const mac = createHmac("sha256", secret).update(payload).digest("base64url").slice(0, 32);
-  return `turn_${payload}.${mac}`;
-}
-
-/** The same handle send_prompt returns, for a one-way send whose prompt is
- * stored when its turn starts (messageId null until then). */
-export function signTurnHandle(secret: Buffer, input: {
-  agentId: string;
-  threadId: string;
-  messageId: string | null;
-  issuedAt: number;
-  callerId: string;
-  callerKind: "bot" | "person";
-}): string {
-  return signHandle(secret, {
-    a: input.agentId,
-    t: input.threadId,
-    m: input.messageId,
-    i: input.issuedAt,
-    c: `${input.callerKind}:${input.callerId}`,
-  });
-}
 
 /** Why await_turn refused a handle. verifyHandle yields format, signature or
  * age; await_turn adds other_agent and other_caller after a valid body. */
@@ -953,12 +914,6 @@ export const BAD_HANDLE_CODE: Record<BadHandleReason, string> = {
   other_agent: "handle_agent_mismatch",
   other_caller: "handle_session_mismatch",
 };
-
-export type VerifyHandleResult =
-  | { ok: true; body: HandleBody }
-  /** age: the signature held, so the body is authentic and comes back. */
-  | { ok: false; reason: "age"; body: HandleBody }
-  | { ok: false; reason: "signature" | "format" };
 
 const BAD_HANDLE_HINT =
   "Call read_latest_page with the agent_id and the thread_id send_prompt returned (it needs no handle), or await_turn without a handle.";
@@ -981,40 +936,6 @@ export function badHandleRefusal(reason: BadHandleReason, threadId?: string | nu
     ...named,
     hint: BAD_HANDLE_HINT,
   });
-}
-
-/** When a handle stops being valid (ms since the epoch). */
-export const handleExpiresAt = (issuedAt: number): number => issuedAt + HANDLE_TTL_MS;
-
-/** The lifetime fields every answer that carries a handle publishes (#1896):
- * `expires_at` (unix ms, the contract since 0.8.24), the same instant as an
- * ISO 8601 string, and the handle's whole lifetime in ms. */
-export function handleLifetime(issuedAt: number): { expires_at: number; expires_at_iso: string; ttl_ms: number } {
-  const expiresAt = handleExpiresAt(issuedAt);
-  return { expires_at: expiresAt, expires_at_iso: new Date(expiresAt).toISOString(), ttl_ms: HANDLE_TTL_MS };
-}
-
-export function verifyHandle(secret: Buffer, handle: string, now: number): VerifyHandleResult {
-  if (typeof handle !== "string" || !handle.startsWith("turn_") || handle.length > 1_200) {
-    return { ok: false, reason: "format" };
-  }
-  const [payload, mac] = handle.slice(5).split(".");
-  if (!payload || !mac) return { ok: false, reason: "format" };
-  const expected = createHmac("sha256", secret).update(payload).digest("base64url").slice(0, 32);
-  const given = Buffer.from(mac);
-  if (given.length !== expected.length || !timingSafeEqual(given, Buffer.from(expected))) {
-    return { ok: false, reason: "signature" };
-  }
-  try {
-    const body = JSON.parse(unb64(payload)) as HandleBody;
-    if (typeof body.a !== "string" || typeof body.t !== "string" || typeof body.i !== "number" || typeof body.c !== "string") {
-      return { ok: false, reason: "format" };
-    }
-    if (now - body.i > HANDLE_TTL_MS) return { ok: false, reason: "age", body };
-    return { ok: true, body };
-  } catch {
-    return { ok: false, reason: "format" };
-  }
 }
 
 // ── rate limits ───────────────────────────────────────────────────────
@@ -1193,13 +1114,15 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   let restartAt: number | null = null;
   let run: string[] = [];
   let lastRun: string[] = [];
-  // #3008: a failed-turn row overrides earlier progress text.
+  // #3008: the turn's last word is a failed-turn row (the engine died, a
+  // provider refused): the turn failed, even with words before it.
   let failed: string | null = null;
   // M-20261129-059: the turn's last word is a Stopped row (a Stop): it ended
   // without its answer for that reason, never "finished without text".
   let stopped = false;
-  // #3007: an answered card still awaits the late user line ("answer") or the bot's response ("text").
-  // Either keeps the turn open.
+  // #3007: an answered question card this turn has not answered yet: the
+  // person's line still to come ("answer", a late question) or the bot's
+  // words after it ("text"). Until then the turn is not finished.
   let followUp: "answer" | "text" | null = null;
   // #3056: the time of an ask_choice answer line with no bot row after it
   // yet: the answer's own turn may not have started.
@@ -1281,9 +1204,11 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
     }
   }
   const joined = followUp ? "" : (run.length ? run : lastRun).join("\n\n");
-  // An activity row repeating the reply is not an additional failure.
+  // a row that only repeats the reply (flagged after it answered) is no failure
   if (failed !== null && joined && failedTurnRepeatsReply(failed, [joined])) failed = null;
-  // A refused request records its terminal cause on its own prompt (#2013).
+  // #6089: a sign-in refusal the composer reports writes no row (#2013); its
+  // cause is kept on the prompt, so the turn never ends silent here either
+  // (M-20261129-059).
   failed = messages[start]!.requestSignInFailure ?? failed;
   return {
     reply: clipEntry(joined, REPLY_MAX_CHARS),
@@ -1889,29 +1814,42 @@ function createAgentApiHandlers(env: {
           return own ? badHandleRefusal("other_agent", body.t, body.a) : badHandleRefusal("other_agent");
         }
         const reason: BadHandleReason | null = !verified.ok ? "age" : body.c !== callerKey(caller) ? "other_caller" : null;
-        // Recovery from a changed caller or expired handle requires access to the thread.
-        if (reason && !deps.threads(caller, agentId).some(thread => thread.threadId === body.t)) return badHandleRefusal(reason);
+        // The caller key is the person's principal id (or the bot id), never
+        // the MCP session or AI client: a person who reconnects after an idle
+        // gap (new session, same person) matches and is answered below (#1896).
+        // The handle is authentic (its signature held). A conversation of the
+        // caller's own (deps.threads) is one it may read anyway with
+        // read_latest_page: naming it, or answering from it, discloses nothing.
+        const own = () => deps.threads(caller, agentId).some((thread) => thread.threadId === body.t);
+        if (reason && !own()) return badHandleRefusal(reason);
+        // #6089: an older bot handle named no prompt. It waits the delegation
+        // its sender opened the conversation with; when that sender sent another
+        // prompt there, it is read from thread_id as a handle the server can no
+        // longer resolve (a rotated key answers the same: bad_handle).
+        let recovered: BadHandleReason | null = reason;
         if (!body.m && body.c.startsWith("bot:")) {
           const anchor = legacyDelegationAnchor(deps, body.a, body.t, body.c.slice(4));
-          if (anchor && "ambiguous" in anchor) return refuse(409, "ambiguous_handle",
-            "This older handle could refer to the delegation or another queued prompt. Use read_latest_page to inspect the conversation.", {
-              agent_id: body.a, thread_id: body.t,
-            });
-          if (anchor) body = { ...body, m: anchor.id };
+          if (anchor) body = { ...body, m: anchor };
+          else if (anchor === null) recovered ??= "format";
         }
-        if (!reason) return ok({ ...resultBody(await waitTurn(body, args.handle, timeoutMs!, signal, after, caller)), ...handleLifetime(body.i) });
-        // Expired, or issued to another session of a caller who may read the
-        // conversation: answer that turn as read_latest_page would, without a
-        // handle (a new one would anchor at the wrong time).
+        if (recovered && !reason && !own()) return badHandleRefusal(recovered);
+        if (!recovered) return ok({ ...resultBody(await waitTurn(body, args.handle, timeoutMs!, signal, after, caller)), ...handleLifetime(body.i) });
+        // Expired, issued to another session, or an older handle the server
+        // cannot tie to one prompt, of a caller who may read the conversation:
+        // answer that turn as read_latest_page would, without a handle (a new
+        // one would anchor at the wrong time).
         const result = await waitTurn(body, "", timeoutMs!, signal, after, caller);
+        const why = recovered === "age" ? "The handle expired" : recovered === "other_caller" ? "The handle was issued to another session"
+          : "The handle is an older one that names no prompt, and its sender sent another prompt here";
         return ok({
           ...resultBody(result),
           handle: null,
-          recovered_from: BAD_HANDLE_CODE[reason],
-          note: `${reason === "age" ? "The handle expired" : "The handle was issued to another session"}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
+          recovered_from: BAD_HANDLE_CODE[recovered],
+          note: `${why}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
         });
       }
-      // No handle: use the latest user prompt in the caller's own conversations.
+      // No handle: the in-flight turn of the caller's newest conversation
+      // with this agent, else its last message.
       const threads = deps.threads(caller, agentId);
       const entries = collectEntries(deps, threads, deps.language?.(caller), deps.timeZone?.(caller));
       const lastUser = [...entries].reverse().find((entry) => entry.role === "user");
@@ -1919,6 +1857,8 @@ function createAgentApiHandlers(env: {
       if (!threadId) return ok({ agent_id: agentId, finished: true, status: "idle", reply: "", note: "You have no conversation with this agent yet." });
       const body: HandleBody = { a: agentId, t: threadId, m: lastUser?.id ?? null, i: lastUser?.at ?? now(), c: callerKey(caller) };
       const handle = signHandle(deps.secret, body);
+      // #3217: a turn a restart cut is read through the wait, never as idle;
+      // #6089: so is a turn that failed, so its cause is said
       const read = turnReply(deps.messages(threadId), { id: body.m, at: body.i }, deps.language?.(caller));
       if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && read.failed === null) {
         const last = [...entries].reverse().find((entry) => entry.thread_id === threadId && entry.role === "agent" && entry.kind === "text");

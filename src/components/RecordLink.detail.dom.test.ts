@@ -411,6 +411,36 @@ describe("the ticket window through its chip", () => {
     expect(card()!.querySelector("[data-record-sheet]")).toBeNull();
   });
 
+  it("inserts a chosen attachment at the caret and saves its Markdown with the note", async () => {
+    const url = "/api/v1/pulsabot/people/me/products/nimbus_desk/records/ticket/481516/detail?section=download&field=78";
+    const base = detail;
+    detail = (request, method, body) => {
+      if (method === "POST") {
+        const action = JSON.parse(body!).action;
+        return json(action === "attachment.add" ? { updated: true, document: { id: "78", name: "screen.png", url } } : { updated: true });
+      }
+      return base(request, method, body);
+    };
+    await open();
+    await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
+    await typeNote("**Keep this text.**");
+    const input = document.querySelector<HTMLInputElement>("[data-record-sheet] [data-markdown-editor] input[type=file]")!;
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array([0])], "screen.png", { type: "image/png" }));
+    await act(async () => {
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    const expected = `![screen.png](${url})\n\n**Keep this text.**`;
+    expect(markdownText(sheetEditor())).toBe(expected);
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-record-sheet-save]")!.click());
+    expect(writes()).toEqual([
+      { action: "attachment.add", set: { name: "screen.png", content_type: "image/png", base64: "AA==" } },
+      { action: "note.add", set: { kind: "discussion", text: expected } },
+    ]);
+  });
+
   it("asks before dropping a changed note, from Escape, Cancel and the cross, and leaves at once when nothing changed", async () => {
     detail = ((base) => (url, method, body) => method === "POST" ? json({ updated: true }) : base(url, method, body))(detail);
     await open();

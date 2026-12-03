@@ -191,7 +191,7 @@ function NoteSheet({ detail, edit, initial = "discussion", onDone }: {
         </div>
       ) : undefined}
     >
-      <RecordSheetEditor value={text} onChange={setText} placeholder={placeholder} readOnly={written.note} />
+      <RecordSheetEditor detail={detail} value={text} onChange={setText} placeholder={placeholder} readOnly={written.note} />
     </RecordSheet>
   );
 }

@@ -24,6 +24,7 @@ import {
   Eye,
   Heading,
   Italic,
+  ImagePlus,
   Link,
   List,
   Maximize2,
@@ -222,6 +223,12 @@ export interface MarkdownEditorProps {
    * shows (under the text, so nothing jumps) on focus, in full screen or in
    * Preview. Routine instructions in "Edit routine". */
   toolbarOnFocus?: boolean;
+  renderPreview?: (value: string) => ReactNode;
+  images?: {
+    accept: string;
+    label: string;
+    upload: (files: File[], space: number) => Promise<string>;
+  };
 }
 
 export function MarkdownEditor({
@@ -249,6 +256,8 @@ export function MarkdownEditor({
   compact = false,
   expandable = false,
   toolbarOnFocus = false,
+  renderPreview,
+  images,
 }: MarkdownEditorProps) {
   const advanced = useAdvancedMode() && !compact;
   const plain = useSettingsSurface() === "plain";
@@ -263,6 +272,9 @@ export function MarkdownEditor({
   const shell = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const uploadInFlight = useRef(false);
+  const [uploading, setUploading] = useState(false);
   const statusId = useId();
   const countVisible = showCount && (!compact || editing || full);
 
@@ -285,10 +297,8 @@ export function MarkdownEditor({
   };
 
   const actions = advanced || more ? ALL_ACTIONS : SIMPLE_ACTIONS;
-  const editable = !disabled && !readOnly;
-  const run = (action: MarkdownAction) => {
-    const edit = MARKDOWN_ACTIONS[action].edit();
-    if (mode === "preview") changeView("write");
+  const editable = !disabled && !readOnly && !uploading;
+  const apply = (edit: MarkdownEditFn) => {
     if (handle.current) {
       handle.current.run(edit);
       return;
@@ -304,6 +314,38 @@ export function MarkdownEditor({
       field.focus();
       field.setSelectionRange(result.from, result.to);
     });
+  };
+
+  const run = (action: MarkdownAction) => {
+    if (mode === "preview") changeView("write");
+    apply(MARKDOWN_ACTIONS[action].edit());
+  };
+
+  const insertImages = async (files: File[]) => {
+    if (!files.length || !images || !editable || uploadInFlight.current) return;
+    const selected = handle.current?.selection();
+    const doc = selected?.doc ?? textarea.current?.value ?? value;
+    const from = selected?.to ?? textarea.current?.selectionEnd ?? doc.length;
+    const before = doc.slice(0, from);
+    const after = doc.slice(from);
+    const prefix = before && !before.endsWith("\n\n") ? before.endsWith("\n") ? "\n" : "\n\n" : "";
+    const suffix = after && !after.startsWith("\n\n") ? after.startsWith("\n") ? "\n" : "\n\n" : "";
+    uploadInFlight.current = true;
+    shell.current?.focus();
+    setUploading(true);
+    try {
+      const markdown = await images.upload(files, (maxLength ?? Infinity) - doc.length - prefix.length - suffix.length);
+      if (!markdown) return;
+      const caret = from + prefix.length + markdown.length + suffix.length;
+      apply(() => ({ doc: before + prefix + markdown + suffix + after, from: caret, to: caret }));
+    } finally {
+      uploadInFlight.current = false;
+      setUploading(false);
+      requestAnimationFrame(() => {
+        if (handle.current) handle.current.focus();
+        else textarea.current?.focus();
+      });
+    }
   };
 
   // Escape leaves the editor: focus moves to the editor's frame (one Tab
@@ -357,7 +399,27 @@ export function MarkdownEditor({
   const toolIcon = compact ? 13 : 14;
 
   const writing = (
-    <div className="markdown-editor-surface min-w-0" style={shellStyle}>
+    <div
+      className="markdown-editor-surface min-w-0"
+      style={shellStyle}
+      inert={uploading}
+      onPasteCapture={images ? (event) => {
+        const files = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
+        if (!files.length || !editable) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void insertImages(files);
+      } : undefined}
+      onDragOver={images ? (event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      } : undefined}
+      onDropCapture={images ? (event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void insertImages([...event.dataTransfer.files]);
+      } : undefined}
+    >
       {Core ? (
         <Core
           value={value}
@@ -417,7 +479,7 @@ export function MarkdownEditor({
       tabIndex={0}
       data-markdown-preview=""
     >
-      {value.trim() ? <ChatMarkdown text={value} /> : <p className="text-ink-tertiary">{t("markdownEditor.previewEmpty")}</p>}
+      {value.trim() ? (renderPreview ? renderPreview(value) : <ChatMarkdown text={value} />) : <p className="text-ink-tertiary">{t("markdownEditor.previewEmpty")}</p>}
     </div>
   );
 
@@ -428,6 +490,7 @@ export function MarkdownEditor({
       <button
         type="button"
         aria-pressed={active}
+        disabled={uploading}
         title={label}
         onClick={() => changeView(target)}
         className={cn(
@@ -508,11 +571,25 @@ export function MarkdownEditor({
               aria-expanded={more}
               title={more ? t("markdownEditor.fewer") : t("markdownEditor.more")}
               tabIndex={-1}
+              disabled={uploading}
               onClick={() => setMore((open) => !open)}
               className={toolBtn}
             >
               <Ellipsis size={toolIcon} aria-hidden="true" />
             </button>
+          )}
+          {images && mode !== "preview" && (
+            <>
+              <input ref={imageInput} type="file" accept={images.accept} multiple hidden tabIndex={-1} onChange={(event) => {
+                const files = [...(event.currentTarget.files ?? [])];
+                event.currentTarget.value = "";
+                void insertImages(files);
+              }} />
+              <button type="button" data-md-tool="image" tabIndex={-1} className={toolBtn} title={images.label} aria-label={images.label}
+                disabled={!editable} onMouseDown={(event) => event.preventDefault()} onClick={() => imageInput.current?.click()}>
+                <ImagePlus size={toolIcon} aria-hidden="true" />
+              </button>
+            </>
           )}
         </div>
         <div role="group" aria-label={t("markdownEditor.viewLabel")} className="flex items-center gap-0.5">
@@ -530,6 +607,7 @@ export function MarkdownEditor({
               aria-pressed={full}
               title={full ? t("markdownEditor.exitFull") : t("markdownEditor.full")}
               aria-label={full ? t("markdownEditor.exitFull") : t("markdownEditor.full")}
+              disabled={uploading}
               onClick={() => setFull((open) => !open)}
               className={toolBtn}
             >

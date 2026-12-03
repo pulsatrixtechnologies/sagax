@@ -9567,6 +9567,8 @@
   "sidebar.account.switchOrganization": "Changer d'organisation",
   "sidebar.account.switchAccount": "Changer de compte",
   "sidebar.account.tools": "Outils",
+  "myProfile.title": "Mon profil",
+  "myProfile.open": "Ouvrir Mon profil",
   "sidebar.account.addOrganization": "Ajouter une organisation",
   "sidebar.account.solo": "Cet ordinateur (solo)",
   "sidebar.account.personal": "Personnel",

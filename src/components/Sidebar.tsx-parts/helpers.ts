@@ -40,6 +40,7 @@ export const COMPOSE_DISMISS = new Set([
   "showTeamMap",
   "showRoutines",
   "showAchievements",
+  "showProfile",
   "switchTask",
   "switchGroupTask",
   "newTask",

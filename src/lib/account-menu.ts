@@ -4,7 +4,9 @@
 //   Get Sagax on mobile    (only once there is a public link to send)
 //   Help ›                 (Keyboard shortcuts, Release notes, Check for updates, About)
 //   Settings
-//   Tools ›                (Automations, Memory, Team map, Remote sessions, Achievements)
+//   Tools ›                (Automations, Memory, Team map, Remote sessions, Achievements);
+//                          My profile, one row in its place, while that switch
+//                          is on (#6129, src/components/tools-menu.tsx)
 //   ──────────
 //   Switch organization ›  (this computer and the saved organization servers)
 //   Switch account ›       (a business session: the account in use, then any

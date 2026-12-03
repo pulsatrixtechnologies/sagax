@@ -35,19 +35,15 @@ import {
   ArrowDownToLine,
   ArrowLeftRight,
   BookOpen,
-  Brain,
   Building2,
   CalendarClock,
   Check,
-  CalendarDays,
   Gauge,
   Info,
   Keyboard,
   Laptop,
   Loader2,
   LogOut,
-  Monitor as MonitorIcon,
-  Network,
   Plus,
   RefreshCw,
   ScrollText,
@@ -55,7 +51,6 @@ import {
   ShieldCheck,
   Smartphone,
   Trophy,
-  Wrench,
 } from "lucide-react";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -65,6 +60,9 @@ import { waitingOnPersonCount } from "@/lib/bot-unread";
 
 import { InitialsAvatar } from "./Avatar";
 import { SidebarPopoverMenu, type SidebarMenuItem, type SidebarSubmenuEntry } from "./SidebarPopoverMenu";
+import { toolsMenuItem, type ToolsHandlers, type ToolsInput } from "./tools-menu";
+import { profilePageEnabled } from "@/lib/feature-flags";
+import { isProfilePage } from "@/lib/profile-views";
 import { useServerMode } from "./ServerModeSettings";
 import { api } from "@/state/store";
 import { accountChoices, businessAccount, SAGAX_MOBILE_URL, switchAccount, switchTargets as listSwitchTargets, usageSummary, type AccountChoice, type SwitchTarget } from "@/lib/account-menu";
@@ -266,13 +264,8 @@ export function footerMenuItems(places: SidebarMenuItem[], profileItems: Sidebar
   return [...profileItems.slice(0, at), ...places, ...profileItems.slice(at)];
 }
 
-export interface ProfileMenuHandlers {
-  onAutomations: () => void;
-  onMemory: () => void;
-  onTeamMap: () => void;
-  onRemoteSessions: () => void;
+export interface ProfileMenuHandlers extends ToolsHandlers {
   onSettings: () => void;
-  onAchievements: () => void;
   onShortcuts: () => void;
   onReleaseNotes: () => void;
   onAbout: () => void;
@@ -292,7 +285,8 @@ export interface ProfileMenuHandlers {
  * Automations came back here from the settings nav (2026-10-16) and sits
  * under Tools with Remote sessions and Achievements. Team map moved from
  * the Automations header to Tools (owner, 2026-10-27); the command palette
- * opens it too. */
+ * opens it too. While My profile is on (#6129), one My profile row stands
+ * in Tools' place (src/components/tools-menu.tsx). */
 export function profileMenuItems(input: {
   /** null: no plan reports a window, so Usage carries no percent */
   usagePercent: number | null;
@@ -310,17 +304,6 @@ export function profileMenuItems(input: {
   /** this month's cost of the person's own turns, formatted; null unknown */
   monthCost: string | null;
   mobile: boolean;
-  achievementsLabel: string | null;
-  automationsActive: boolean;
-  /** Tools > Memory page is open */
-  memoryActive?: boolean;
-  /** Team map is the page on screen */
-  teamMapActive?: boolean;
-  /** false in the remote client (it has no Team map): no Team map row. */
-  teamMap?: boolean;
-  remoteSessionsActive: boolean;
-  /** false on a solo server (no Perspicax organization): no remote sessions row. */
-  remoteSessions?: boolean;
   shortcutsTrailing?: ReactNode;
   /** Check for updates, where the desktop app answers */
   updateItem: SidebarMenuItem | null;
@@ -339,7 +322,7 @@ export function profileMenuItems(input: {
   onRenameSave?: () => void;
   onRenameCancel?: () => void;
   handlers: ProfileMenuHandlers;
-}): SidebarMenuItem[] {
+} & Omit<ToolsInput, "handlers">): SidebarMenuItem[] {
   const usage: SidebarSubmenuEntry[] = [
     // M-20261125-084, #5406: the chat bar's own usage detail, one row per
     // account (its provider and address, its two windows side by side, its
@@ -432,52 +415,7 @@ export function profileMenuItems(input: {
     }] : []),
   ];
   if (lower[0]) lower[0] = { ...lower[0], separatorBefore: true };
-  // Each row keeps the place it had on the top level. An empty list (every
-  // row hidden) leaves Tools out of the menu.
-  const tools: SidebarSubmenuEntry[] = [
-    {
-      key: "routines",
-      tourId: "nav-automations",
-      label: t("sidebar.nav.automations"),
-      icon: <CalendarDays size={18} />,
-      active: input.automationsActive,
-      onSelect: input.handlers.onAutomations,
-    },
-    {
-      key: "memory",
-      label: t("sidebar.nav.memory"),
-      icon: <Brain size={18} />,
-      active: input.memoryActive === true,
-      onSelect: input.handlers.onMemory,
-    },
-    ...(input.teamMap !== false
-      ? [{
-          key: "team-map",
-          label: t("sidebar.nav.teamMap"),
-          icon: <Network size={18} />,
-          active: input.teamMapActive === true,
-          onSelect: input.handlers.onTeamMap,
-        }]
-      : []),
-    // Remote sessions need Perspicax: not offered on a solo server.
-    ...(input.remoteSessions !== false
-      ? [{
-          key: "remote-sessions",
-          label: t("remoteSessionsAdmin.title"),
-          icon: <MonitorIcon size={18} />,
-          active: input.remoteSessionsActive,
-          onSelect: input.handlers.onRemoteSessions,
-        }]
-      : []),
-    ...(input.achievementsLabel
-      ? [{
-          key: "achievements",
-          label: input.achievementsLabel,
-          icon: <Trophy size={18} />,
-          onSelect: input.handlers.onAchievements,
-        }]
-      : []),
-  ];
+  const tools = toolsMenuItem(input);
   return [
     ...(input.hideAccountUsage ? [] : [{
       key: "usage",
@@ -517,14 +455,7 @@ export function profileMenuItems(input: {
       icon: <SettingsIcon size={18} />,
       onSelect: input.handlers.onSettings,
     },
-    ...(tools.length > 0 ? [{
-      key: "tools",
-      label: t("sidebar.account.tools"),
-      icon: <Wrench size={18} />,
-      active: tools.some((entry) => entry.active),
-      submenu: tools,
-      onSelect: () => {},
-    }] : []),
+    ...(tools ? [tools] : []),
     ...lower,
   ];
 }
@@ -768,6 +699,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     teamMap: window.ogb?.remoteClient?.active !== true,
     remoteSessionsActive: state.activeView === "remote-sessions",
     remoteSessions: perspicaxOrg !== null,
+    // My profile (#6129): one row in Tools' place while the switch is on
+    myProfile: profilePageEnabled(state.config) ? { active: isProfilePage(state.activeView), onOpen: () => dispatch({ type: "showProfile" }) } : null,
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the
     // banner below), so Help does not tell it a second time.

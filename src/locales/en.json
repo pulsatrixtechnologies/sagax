@@ -9613,6 +9613,8 @@
   "sidebar.account.switchOrganization": "Switch organization",
   "sidebar.account.switchAccount": "Switch account",
   "sidebar.account.tools": "Tools",
+  "myProfile.title": "My profile",
+  "myProfile.open": "Open My profile",
   "sidebar.account.addOrganization": "Add an organization",
   "sidebar.account.solo": "This computer (solo)",
   "sidebar.account.personal": "Personal",

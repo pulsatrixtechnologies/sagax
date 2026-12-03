@@ -5,6 +5,7 @@ import { buildTurnContext, replaysNatively } from "../turns/turn-context.ts";
 import { instanceConfigs } from "../config.ts";
 import { localOnlyEngine, selectDefaultModelSelection } from "../models/default-model-selection.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
+import { flushNativeLogs } from "./native.ts";
 
 describe("OpenAICompatDriver", () => {
   const savedUrl = process.env.OPENAI_COMPAT_URL;
@@ -1475,6 +1476,10 @@ describe("OpenAICompatDriver", () => {
 
       const item = recorder.events.find((e) => e.type === "item.completed");
       expect(item).toMatchObject({ text: "start middle end" });
+      // The answer's native log line waits for its batched write (native.ts,
+      // 250 ms): written now, so the count below is the idle limit's timer
+      // alone, which must be gone once the stream ended.
+      flushNativeLogs();
       expect(vi.getTimerCount()).toBe(0);
 
       recorder.stop();

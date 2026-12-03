@@ -314,7 +314,8 @@ function botEditorSections(root: string): KnowledgeSection[] {
 /** The account menu (the person's avatar at the bottom of the sidebar). */
 function menuSections(root: string): KnowledgeSection[] {
   const { en, fr } = locales(root);
-  const source = read(root, "src/components/SidebarProfileMenu.tsx");
+  // the Tools rows are built in tools-menu.tsx (#6129) and read with the menu
+  const source = ["src/components/SidebarProfileMenu.tsx", "src/components/tools-menu.tsx"].map((file) => read(root, file)).join("\n");
   const keys = [...new Set([...source.matchAll(/t\("((?:sidebar\.(?:menu|account|nav)|releaseNotes|achievements)\.[\w.]+)"\)/g)].map((match) => match[1]))]
     .filter((key) => !/monthCost|you$|solo$/.test(key));
   return keys.map((key) => {

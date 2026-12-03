@@ -413,6 +413,8 @@ const featureConfigSchema = z.object({
   /** Connected apps (Composio-style triggers and actions). Off until
    * explicitly enabled in Settings > Developer > Experimental. */
   connectedApps: z.boolean().optional(),
+  /** My profile in place of the Tools pages; no Settings row (profilePageEnabled). */
+  profilePage: z.boolean().optional(),
 });
 /** First-run progress. Kept in the workspace config rather than a browser so
  * it survives cleared site data and is shared by every paired client. Hint
@@ -1012,7 +1014,7 @@ export interface AppConfig extends HelperConfig {
    * seats shared by all conversations, with per-thread affinity (#1654). */
   localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; memoryGb?: number; cpus?: number };
   /** Opt-in product experiments. Every flag defaults to disabled. */
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; autoRecall?: boolean; routinesInConversation?: boolean; templates?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; roomMemoryCapture?: boolean; connectedApps?: boolean };
+  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; autoRecall?: boolean; routinesInConversation?: boolean; templates?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; roomMemoryCapture?: boolean; connectedApps?: boolean; profilePage?: boolean };
   /** First-run progress; see onboardingConfigSchema. */
   onboarding?: { completedAt?: string; version?: number; reelSeen?: boolean; hintsSeen?: string[]; launchMode?: "solo" | "server"; firstTurnAt?: string };
   /** Named browser sessions any bot can be pointed at. */
@@ -1360,53 +1362,7 @@ export function newRoutinesPaused(cfg: AppConfig): boolean {
   return cfg.routines?.newPaused ?? DEFAULT_NEW_ROUTINES_PAUSED;
 }
 
-export function showToolCallsEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.showToolCalls === true;
-}
-
-/** A routine's turns are posted in the conversation that receives its card.
- * Off by default, so scheduled work stays in a hidden thread. */
-export function routinesInConversationEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.routinesInConversation === true;
-}
-
-/** The sidebar's Templates entry. Off by default (experimental). */
-export function vpsComputerEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.vpsComputer === true;
-}
-
-export function boatComputerEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.boatComputer === true;
-}
-
-/** Settings > Decision model. Off unless explicitly enabled. The decider
- * itself is unchanged: this only shows or hides that Settings section. */
-export function decisionModelEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.decisionModel === true;
-}
-
-/** The Data window and the chat header's Data button. Off unless
- * explicitly enabled in Settings > Developer > Experimental features. */
-/** The meeting notetaker. Off by default (experimental); the server
- * enforces it: no join_meeting tool, and the meeting routes, the internal
- * route and the card's answer refuse while it is off. */
-export function meetingNotetakerEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.meetingNotetaker === true;
-}
-
-export function dataWindowEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.dataWindow === true;
-}
-
-/** Settings > General shows Routines in the conversation and Group turns.
- * Off unless explicitly enabled; display only, never their values. */
-export function routineGroupSettingsEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.routineGroupSettings === true;
-}
-
-export function templatesEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.templates === true;
-}
+export { showToolCallsEnabled, routinesInConversationEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, meetingNotetakerEnabled, dataWindowEnabled, routineGroupSettingsEnabled, templatesEnabled, profilePageEnabled } from "./config-features.ts";
 
 /** Workspace-level gate for the experimental built-in browser. A bot's own
  * switch sits under it, so either can withhold the browser. Off until the

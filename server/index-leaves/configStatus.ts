@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** configStatus (#1388). Pure move from server/index.ts. */
 import * as boat from "../computer/boat.ts";
-import { threadEventLogMaxBytes, threadEventLogRetentionDays, semanticRecallEnabled, vpsSshAlias, openCodeProviderKeys, liveSettingsFor, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, cacheKeepWarmSettings, maxConcurrentBotThreads, maxParallelTasksPerPerson, localVmMode, localVmMaxInstances, localVmIdleTimeoutMinutes, localVmResources, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillsLibraryEnabled, showToolCallsEnabled, routinesInConversationEnabled, templatesEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, dataWindowEnabled, meetingNotetakerEnabled, routineGroupSettingsEnabled, builtInBrowserEnabled, sharedComputersEnabled, claudeUserMcpEnabled, autoRecallEnabled, roomMemoryCaptureEnabled, llmThreadTitlesEnabled } from "../config.ts";
+import { threadEventLogMaxBytes, threadEventLogRetentionDays, semanticRecallEnabled, vpsSshAlias, openCodeProviderKeys, liveSettingsFor, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, cacheKeepWarmSettings, maxConcurrentBotThreads, maxParallelTasksPerPerson, localVmMode, localVmMaxInstances, localVmIdleTimeoutMinutes, localVmResources, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillsLibraryEnabled, showToolCallsEnabled, routinesInConversationEnabled, templatesEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, dataWindowEnabled, meetingNotetakerEnabled, routineGroupSettingsEnabled, profilePageEnabled, builtInBrowserEnabled, sharedComputersEnabled, claudeUserMcpEnabled, autoRecallEnabled, roomMemoryCaptureEnabled, llmThreadTitlesEnabled } from "../config.ts";
 import { describeDecider } from "../decider/index.ts";
 import { decisionRetentionDays } from "../decision-log.ts";
 import { editionStatus, workspaceMembership } from "../enterprise.ts";
@@ -115,6 +115,9 @@ function configStatus() {
       dataWindow: dataWindowEnabled(host.cfg),
       meetingNotetaker: meetingNotetakerEnabled(host.cfg),
       routineGroupSettings: routineGroupSettingsEnabled(host.cfg),
+      // My profile (#6129): no Settings row; the apps draw the Tools pages
+      // as one profile page while it is on
+      profilePage: profilePageEnabled(host.cfg),
       browser: builtInBrowserEnabled(host.cfg),
       connectedApps: host.cfg.features?.connectedApps === true,
       // Maintainer-only escape hatch, not a Settings toggle: the desktop

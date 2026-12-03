@@ -44,6 +44,7 @@ import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-to
 import { type BotRole } from "@/lib/bot-roles";
 import type { OnboardingStatus } from "@/lib/onboarding";
 import { type ThreadPage } from "@/lib/thread-page-cache";
+import { INITIAL_PROFILE_VIEW, type ProfileAction, type ProfileViewState } from "./profile-view";
 
 export const MAX_ROUTINE_RUNS = 2_000;
 export const ACTIVE_ROUTINE_RUN_STATUSES = new Set<RoutineRun["status"]>(["queued", "running", "waiting"]);
@@ -978,7 +979,7 @@ export interface ConfigStatus {
   /** UI language override; "" (or absent) follows the system language. */
   language?: string;
   /** Opt-in flags. Absent means off. */
-  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; routinesInConversation?: boolean; connectedApps?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; shareBotFiles?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; autoRecall?: boolean };
+  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; routinesInConversation?: boolean; connectedApps?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; shareBotFiles?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; autoRecall?: boolean; profilePage?: boolean };
   /** Loop guard: on by default; workspace can turn it off. */
   loopGuard?: { enabled: boolean; steerAt: number; stopAt?: number; correctiveRounds: number };
   /** First-run progress: whether the welcome tour was finished and which
@@ -1298,7 +1299,9 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "apps" | "memory";
+  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "apps" | "memory" | "profile" | "browse-bots";
+  /** My profile's view (#6129, src/lib/profile-views.ts): kept by every Tools page action, drawn only while the switch is on. */
+  profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
   orgImportStaged: OrgImportDocument | null;
   /** Org import centred window is open. */
@@ -1631,6 +1634,7 @@ export type Action =
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs" | "webhooks"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; period?: "day" | "week" | "month"; runId?: string; editRoutineId?: string }
   | { type: "showTeamMap" }
+  | ProfileAction
   /** The Code section: the list, or one run when `runId` is set. */
   | { type: "showCode"; runId?: string }
   /** The Approvals screen (src/components/approvals/ApprovalsPage.tsx). */
@@ -2612,6 +2616,7 @@ export const initialState: AppState = {
   selectedId: "",
   sidebarHiddenKeys: new Set<string>(),
   activeView: "chat",
+  profileView: INITIAL_PROFILE_VIEW,
   orgImportStaged: null,
   orgImportOpen: false,
   archivedBotsOpen: false,
@@ -2692,29 +2697,7 @@ export const initialState: AppState = {
 };
 
 // ── API client ─────────────────────────────────────────────────────────
-/** The call a `live.call` frame (or a `GET /api/live/call` answer) carries,
- * or null for a malformed one, which is ignored. A missing `call` key is
- * malformed, never "the line is free": that reading would drop a running
- * call's bar on a broken frame. */
-export function liveCallFromFrame(frame: unknown): { call: LiveCallState | null } | null {
-  if (!frame || typeof frame !== "object" || !Object.prototype.hasOwnProperty.call(frame, "call")) return null;
-  const call: unknown = Reflect.get(frame, "call");
-  if (call === null) return { call: null };
-  if (!call || typeof call !== "object") return null;
-  const record = call as Record<string, unknown>; // SAFETY: the fields read below are checked before use
-  if (typeof record.callId !== "string" || typeof record.botId !== "string" || typeof record.threadId !== "string" || typeof record.status !== "string") {
-    return null;
-  }
-  return { call: call as LiveCallState };
-}
-
-let liveCallLookups = 0;
-/** The next `GET /api/live/call` lookup's number, in request order (see
- * `liveCallLookupSeq`). Take it when the request leaves. */
-export function nextLiveCallLookup(): number {
-  liveCallLookups += 1;
-  return liveCallLookups;
-}
+export { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 
 export class ApiError extends Error {
   readonly status: number;

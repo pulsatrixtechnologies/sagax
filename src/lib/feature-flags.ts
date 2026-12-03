@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 
 export interface FeatureFlagConfig {
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; routinesInConversation?: boolean; llmThreadTitles?: boolean; templates?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; skillsLibrary?: boolean; roomMemoryCapture?: boolean; shareBotFiles?: boolean };
+  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; routinesInConversation?: boolean; llmThreadTitles?: boolean; templates?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; skillsLibrary?: boolean; roomMemoryCapture?: boolean; shareBotFiles?: boolean; profilePage?: boolean };
   browserEngine?: { kind: "engine" | "unavailable"; reason?: string; installable?: boolean; installing?: boolean; installError?: string };
 }
 
@@ -179,4 +179,13 @@ export function skillsLibraryEnabled(config: FeatureFlagConfig | null | undefine
  * server's roomMemoryCaptureEnabled. */
 export function roomMemoryCaptureEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.roomMemoryCapture === true;
+}
+
+/** My profile (#6129): the Tools menu pages drawn as one profile page, with
+ * one My profile row in the account menu in place of Tools ›. Off unless the
+ * server's config says true; there is no Settings row while the redesign
+ * lands in lots (tests and galleries turn it on through PATCH /api/config).
+ * Mirrors the server's profilePageEnabled. */
+export function profilePageEnabled(config: FeatureFlagConfig | null | undefined): boolean {
+  return config?.features?.profilePage === true;
 }

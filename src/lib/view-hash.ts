@@ -1,16 +1,22 @@
 // The addresses that open a screen of the app (`#approvals`, `#approvals?…`,
 // `#code`, `#code/<run>`, `#achievements`, `#achievements/<category>`,
-// `#new-bot`, `#edit-bot/<id>`), read at load and on every hash change of an open
-// tab. Any other hash (`#inbox`, a pairing `#code=…`) is left to its owner.
+// `#new-bot`, `#edit-bot/<id>`, and while My profile is on `#profile` and
+// `#profile/<view>`), read at load and on every hash change of an open tab.
+// Any other hash (`#inbox`, a pairing `#code=…`) is left to its owner.
+// With My profile on, `#achievements…` opens that view inside the profile and
+// `#achievements/settings` opens Edit profile: the store names the view the
+// Achievements action opened (src/state/store/reduce-profile.ts).
 import { isInboxHash } from "../../shared/approvals-inbox";
 import { ACHIEVEMENT_CATEGORIES } from "../../shared/achievements";
 import { codeHashTarget } from "@/lib/code-runs";
+import { profileHashTarget, type ProfileViewName } from "@/lib/profile-views";
 import type { AchievementsCategory } from "@/state/store";
 
 export type ViewHashAction =
   | { type: "showApprovals" }
   | { type: "showCode"; runId?: string }
   | { type: "showAchievements"; category?: AchievementsCategory }
+  | { type: "showProfile"; view: ProfileViewName }
   | { type: "openBotWizard" }
   | { type: "openPersonaEditor"; botId: string };
 
@@ -42,14 +48,32 @@ export function editBotHashTarget(hash: string): { botId: string } | null {
   }
 }
 
-/** Opens the screen the hash names; true when it named one. The Approvals
- * screen keeps its filters in the address; `#code`, `#achievements`,
- * `#new-bot` and `#edit-bot/…` clear after open so following them again works. */
-export function followViewHash(
+/** `#profile` or `#profile/<view>` opens My profile on that view, then
+ * clears; true when the hash named one. Only while the switch is on: off,
+ * the address is left alone, as any hash the app does not know. */
+export function followProfileHash(
   dispatch: (action: ViewHashAction) => void,
   loc: Pick<Location, "hash" | "pathname" | "search"> = location,
   historyApi: Pick<History, "replaceState" | "state"> | null = globalThis.history ?? null,
 ): boolean {
+  const target = profileHashTarget(loc.hash);
+  if (!target) return false;
+  dispatch({ type: "showProfile", view: target.view });
+  try { historyApi?.replaceState(historyApi.state, "", `${loc.pathname}${loc.search}`); } catch { /* ignore */ }
+  return true;
+}
+
+/** Opens the screen the hash names; true when it named one. The Approvals
+ * screen keeps its filters in the address; `#code`, `#achievements`,
+ * `#new-bot`, `#edit-bot/…` and `#profile…` clear after open so following
+ * them again works. `profilePage`: My profile's switch is on. */
+export function followViewHash(
+  dispatch: (action: ViewHashAction) => void,
+  loc: Pick<Location, "hash" | "pathname" | "search"> = location,
+  historyApi: Pick<History, "replaceState" | "state"> | null = globalThis.history ?? null,
+  profilePage = false,
+): boolean {
+  if (profilePage && followProfileHash(dispatch, loc, historyApi)) return true;
   if (isInboxHash(loc.hash)) {
     dispatch({ type: "showApprovals" });
     return true;
@@ -92,10 +116,11 @@ export function clearLeftViewHash(
   return true;
 }
 
-/** Follows the hash now and on every later change; returns the cleanup. */
-export function watchViewHash(dispatch: (action: ViewHashAction) => void): () => void {
-  followViewHash(dispatch);
-  const onHashChange = () => { followViewHash(dispatch); };
+/** Follows the hash now and on every later change; returns the cleanup.
+ * `profilePage` reads My profile's switch at each change. */
+export function watchViewHash(dispatch: (action: ViewHashAction) => void, profilePage: () => boolean = () => false): () => void {
+  followViewHash(dispatch, location, globalThis.history ?? null, profilePage());
+  const onHashChange = () => { followViewHash(dispatch, location, globalThis.history ?? null, profilePage()); };
   window.addEventListener("hashchange", onHashChange);
   return () => window.removeEventListener("hashchange", onHashChange);
 }

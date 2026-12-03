@@ -270,6 +270,27 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(opened).toBe(1);
   });
 
+  // My profile (#6129): one row in Tools' place while its switch is on
+  it("shows one My profile row in Tools' place while My profile is on, with the tour's anchor", () => {
+    let opened = 0;
+    const menu = items({ myProfile: { active: true, onOpen: () => { opened += 1; } } });
+    expect(menu.map((entry) => entry.key)).toEqual(["usage", "help", "settings", "my-profile"]);
+    const row = menu.find((entry) => entry.key === "my-profile")!;
+    expect(row).toMatchObject({ label: "My profile", tourId: "nav-automations", active: true });
+    expect(row.submenu).toBeUndefined();
+    row.onSelect();
+    expect(opened).toBe(1);
+    expect(items({ myProfile: { active: false, onOpen: noop } }).find((entry) => entry.key === "my-profile")!.active).toBe(false);
+    // off (null or absent): Tools as before
+    expect(items({ myProfile: null }).map((entry) => entry.key)).toEqual(["usage", "help", "settings", "tools"]);
+    setLocale("fr");
+    try {
+      expect(items({ myProfile: { active: false, onOpen: noop } }).find((entry) => entry.key === "my-profile")!.label).toBe("Mon profil");
+    } finally {
+      setLocale("en");
+    }
+  });
+
   it("names Tools Outils in French", () => {
     setLocale("fr");
     try {

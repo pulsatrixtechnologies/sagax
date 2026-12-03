@@ -28,6 +28,8 @@ export const SERVER_FEATURES = {
   botTaskList: ["GET /api/bots/:id/task-list", "POST /api/bots/:id/task-list"],
   /** A member's background brief of their own bot (#1428). */
   memberBackgroundBrief: ["GET /api/bots/:id/background-brief", "PUT /api/bots/:id/background-brief"],
+  /** The person's profile figures (#6132): GET /api/me/profile-summary. */
+  profileSummary: ["GET /api/me/profile-summary"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ServerFeature = keyof typeof SERVER_FEATURES;

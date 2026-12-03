@@ -1510,7 +1510,8 @@ import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, a
 import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
-import { attachDesktopTerminal, attachDesktopTunnel, createBridgeAudit, createDesktopBridgeRoutes } from "./desktop/desktop-bridge-routes.ts";
+import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
+import { createProfileSummaryRoutes } from "./routes/profile-summary.ts";
 import { DesktopTunnels, startEgressProxy, type EgressProxy } from "./desktop/desktop-egress.ts";
 import { attachedFilesInText, attachmentChunks, attachmentIsTheirs, stageTurnAttachments, stagedName, SANDBOX_ATTACHMENTS_DIR, type StagingTarget, type TurnAttachedFile } from "./attachments/attachment-staging.ts";
 import { OFFICE_IMAGE_MAX_COUNT, OFFICE_IMAGES_MAX_TOTAL_BYTES, officeKind, officeMediaFolder, officeNote, readOfficeMedia } from "./media/office-media.ts";
@@ -26458,24 +26459,34 @@ ROUTES.push(createAchievementRoutes({
   }
 }));
 ROUTES.push(createMediaWidgetRoutes());
+// the person's iPhones (push registrations), online while a stream is open
+const myPhones = (person: string) => {
+  const live = new Set(tokensOfConnectedDevices(sseClients, person));
+  return pushDevices.list(person).map((phone) => {
+    const identity = deviceIdentity(phone.deviceModel, phone.deviceName);
+    return {
+      name: identity.title || "iPhone",
+      ...(identity.subtitle ? { subtitle: identity.subtitle } : {}),
+      platform: phone.platform,
+      lastSeenAt: phone.updatedAt,
+      online: live.has(phone.token),
+    };
+  });
+};
 ROUTES.push(createDesktopBridgeRoutes({
   organization: () => IDENTITY.kind === "perspicax",
   bridges: desktopBridges, tunnels: desktopTunnels, audit: bridgeAudit,
   workplace: (person) => workplacePreference(person),
   localModels: desktopLocalModels,
-  // the person's iPhones (push registrations), online while a stream is open
-  phones: (person) => {
-    const live = new Set(tokensOfConnectedDevices(sseClients, person));
-    return pushDevices.list(person).map((phone) => {
-      const identity = deviceIdentity(phone.deviceModel, phone.deviceName);
-      return {
-        name: identity.title || "iPhone",
-        ...(identity.subtitle ? { subtitle: identity.subtitle } : {}),
-        platform: phone.platform,
-        lastSeenAt: phone.updatedAt,
-        online: live.has(phone.token),
-      };
-    });
+  phones: myPhones,
+}));
+// The numbers behind the My profile sections (server/routes/profile-summary.ts).
+ROUTES.push(createProfileSummaryRoutes({
+  organization: () => IDENTITY.kind === "perspicax",
+  memory: (auth) => memoryEntriesOf(auth),
+  devices: (auth) => {
+    const person = bridgePerson(auth, IDENTITY.kind === "perspicax");
+    return person && auth.kind === "session" ? listMyDevices(desktopBridges, myPhones, person, auth.session.id) : [];
   },
 }));
 // A personal computer hands its look to the paired phone (shared/desktop-appearance.ts).
@@ -26497,6 +26508,22 @@ ROUTES.push(createSignalSettingsRoutes({
 function botMemoryMayEdit(auth: RequestAuth, botId: string): boolean {
   const bot = store.bot(botId);
   return Boolean(bot) && ownerOrAdminOf(auth, bot!) && !callerBotsReadOnly(auth);
+}
+/** Whether this caller lists every section of a shared team memory (an admin, the local operator). */
+function teamMemoryMayListAll(auth: RequestAuth): boolean {
+  return auth.kind === "loopback"
+    ? auth.trust !== "service"
+    : auth.scopes.includes("admin") || (IDENTITY.kind === "perspicax" && orgAdminCaller(auth));
+}
+/** The team memory entries this caller lists on the Memory page: their own on a
+ * server several people use, else every section for who may see them. */
+function memoryEntriesOf(auth: RequestAuth) {
+  if (teamMemoryPersonScoped()) {
+    if (auth.kind === "loopback" && auth.trust === "service") return [];
+    return teamMemory.list(teamMemoryKeyForAuth(auth, ""));
+  }
+  if (!teamMemoryMayListAll(auth)) return [];
+  return ["", ...store.sections].flatMap((section) => teamMemory.list(section));
 }
 /** Whether GET /api/bots/<id>/memory answers this caller: the request
  * gate's bot visibility and channel checks (the "Bot visibility" and
@@ -26549,10 +26576,7 @@ ROUTES.push(createMemoryManagerRoutes({
         ? [own, { section: UNCLAIMED_MEMORY_KEY, label: "No known author", mayWrite: true, count: unclaimed.length, owner: "unclaimed" as const }]
         : [own];
     }
-    const may = auth.kind === "loopback"
-      ? auth.trust !== "service"
-      : auth.scopes.includes("admin") || (IDENTITY.kind === "perspicax" && orgAdminCaller(auth));
-    if (!may) return [];
+    if (!teamMemoryMayListAll(auth)) return [];
     const names = new Set<string>(["", ...store.sections]);
     return [...names].map((section) => {
       const entries = teamMemory.list(section);

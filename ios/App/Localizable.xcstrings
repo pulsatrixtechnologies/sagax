@@ -37940,6 +37940,28 @@
         }
       }
     },
+    "Group chats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group chats"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discussions de groupe"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversas em grupo"
+          }
+        }
+      }
+    },
     "Group colour": {
       "localizations": {
         "fr": {

@@ -3996,3 +3996,16 @@ Captures: `node scripts/capture/my-profile.mjs --out DIR` (the gallery
 fr and en, with a check that no menu leaves the page). Tests:
 `src/components/content-page.test.ts`, `src/lib/topbar-parity.test.ts`,
 `src/components/my-profile/ProfileFrame.dom.test.ts`.
+
+### 8.16 Recherche sur iPhone (#6012)
+
+- La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,
+  le bouton de fermeture et le filtre de portées à côté du champ.
+- Elle reprend de la palette iPad le champ plus grand, les libellés en casse de
+  phrase, le filet entre sections et les avatars de 28 pt. Les titres sont à
+  14 pt réguliers, sauf ceux des messages à 13 pt medium. Le rôle du bot est
+  sous son nom. Le type se lit dans l'en-tête de section et dans VoiceOver.
+  L'heure d'un message reste visible à côté de son titre.
+- Une section apparaît si elle contient des résultats. Le bandeau arrondi de
+  la palette marque l'appui et reste visible pendant l'ouverture d'un résultat
+  asynchrone. La feuille Nouvelle discussion garde sa disposition.

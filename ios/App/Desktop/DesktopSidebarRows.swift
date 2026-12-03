@@ -696,6 +696,39 @@ struct DesktopGroupAvatarStack: View {
     }
 }
 
+struct DesktopPaletteIconChip: View {
+    @Environment(\.desktopTheme) private var theme
+    let icon: DesktopIcon
+    let size: CGFloat
+
+    var body: some View {
+        DesktopIconView(icon: icon, size: size / 2)
+            .foregroundStyle(theme.inkSecondary)
+            .frame(width: size, height: size)
+            .background(theme.raisedHover, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+struct DesktopPaletteRoomAvatar: View {
+    @EnvironmentObject private var session: Session
+    let room: Room
+    let size: CGFloat
+
+    var body: some View {
+        if let peer = PeopleDirectory.shared.peer(room, session: session) {
+            PersonAvatar(initials: peer.initials, size: size, presenceId: peer.id)
+        } else {
+            let members = room.memberIds.compactMap { session.state.bot($0) }
+            if members.isEmpty {
+                DesktopPaletteIconChip(icon: .users, size: size)
+            } else {
+                DesktopGroupAvatarStack(members: members, size: size)
+            }
+        }
+    }
+}
+
 // MARK: - Threads
 
 /// The thread tree under an open bot (`BotThreadList`): unfiled threads,

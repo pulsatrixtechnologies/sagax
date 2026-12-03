@@ -168,12 +168,7 @@ struct DesktopCommandPalette: View {
     }
 
     private func iconChip(_ icon: DesktopIcon) -> some View {
-        DesktopIconView(icon: icon, size: 14)
-            .foregroundStyle(theme.inkSecondary)
-            .frame(width: 28, height: 28)
-            // raised-hover: raised equals card on the default skins
-            .background(theme.raisedHover, in: Circle())
-            .accessibilityHidden(true)
+        DesktopPaletteIconChip(icon: icon, size: 28)
     }
 
     @ViewBuilder
@@ -184,16 +179,7 @@ struct DesktopCommandPalette: View {
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
         } else if case let .chat(.room(room)) = item.action {
-            if let peer = PeopleDirectory.shared.peer(room, session: session) {
-                PersonAvatar(initials: peer.initials, size: 28, presenceId: peer.id)
-            } else {
-                let members = room.memberIds.compactMap { session.state.bot($0) }
-                if members.isEmpty {
-                    iconChip(.users)
-                } else {
-                    DesktopGroupAvatarStack(members: members, size: 28)
-                }
-            }
+            DesktopPaletteRoomAvatar(room: room, size: 28)
         } else {
             iconChip(Self.icon(item))
         }

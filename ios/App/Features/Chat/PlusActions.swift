@@ -45,6 +45,69 @@ extension ChatView {
     var plusActionList: some View {
         let actions = plusActions
         return VStack(spacing: 0) {
+            plusRows(actions)
+            plusModelRow
+        }
+    }
+
+    /// The + menu's Model row (ComposerControls.tsx `ComposerModelRow`):
+    /// the desktop folds its model chip into it at phone width, and the
+    /// iPhone has no chip (D-20261202-012). After a hairline, at the foot:
+    /// the brain, "Model", what the chip would say, a chevron; it opens
+    /// the mode menu.
+    @ViewBuilder
+    var plusModelRow: some View {
+        if case .bot = current, let label = composerModelLabel {
+            Rectangle()
+                .fill(Theme.textPrimary.opacity(0.12))
+                .frame(height: 0.5)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            Button {
+                withAnimation(.snappy(duration: 0.28)) { showingPlus = false }
+                dictation.stop()
+                composerFocused = false
+                showingModelMenu = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "brain")
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 22)
+                    Text("Model")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: 4)
+                    // #5422: the room the menu has; a long name shrinks a
+                    // little before it is cut (VoiceOver reads it whole)
+                    HStack(spacing: 4) {
+                        Text(verbatim: label)
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .truncationMode(.tail)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: PlusMenuMetrics.row)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Model: \(label)"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("plus-model")
+        }
+    }
+
+    private func plusRows(_ actions: [PlusAction]) -> some View {
+        VStack(spacing: 0) {
             ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
                 if index > 0, PlusMenuMetrics.attachmentIds.contains(actions[index - 1].id), !PlusMenuMetrics.attachmentIds.contains(action.id) {
                     Rectangle()

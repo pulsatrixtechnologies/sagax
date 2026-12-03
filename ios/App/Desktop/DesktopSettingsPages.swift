@@ -110,6 +110,9 @@ extension DesktopNewBotDefaults {
 /// Unassigned first, then the sections in the bots' order.
 struct DesktopBotModelsTable: View {
     @Environment(\.desktopTheme) private var theme
+    /// A phone (Custom > Manage models): the desktop's narrow table, each
+    /// row stacked (BotModelsSettings.tsx under 36rem).
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject private var session: Session
     @State private var instances: [Instance] = []
     @State private var editing: Bot?
@@ -143,15 +146,18 @@ struct DesktopBotModelsTable: View {
                 DesktopSettingsTextRow(Text("You have no bots yet."))
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    grid([
-                        AnyView(column(Text("Bot"))), AnyView(column(Text("Model")).padding(.leading, 8)),
-                        AnyView(column(Text("Effort")).padding(.leading, 8)), AnyView(column(Text("Account")).padding(.leading, 8)),
-                        AnyView(column(Text("Backup")).padding(.leading, 8)),
-                    ]) {
-                        Color.clear.frame(width: 20)
+                    // stacked rows name their controls themselves: no header row
+                    if sizeClass != .compact {
+                        grid([
+                            AnyView(column(Text("Bot"))), AnyView(column(Text("Model")).padding(.leading, 8)),
+                            AnyView(column(Text("Effort")).padding(.leading, 8)), AnyView(column(Text("Account")).padding(.leading, 8)),
+                            AnyView(column(Text("Backup")).padding(.leading, 8)),
+                        ]) {
+                            Color.clear.frame(width: 20)
+                        }
+                        .padding(.top, 4).padding(.bottom, 8)
+                        .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) }
                     }
-                    .padding(.top, 4).padding(.bottom, 8)
-                    .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) }
                     ForEach(groups, id: \.name) { group in
                         let ids = group.bots.map(\.id)
                         let allOn = !ids.isEmpty && ids.allSatisfy(selected.contains)
@@ -248,15 +254,43 @@ struct DesktopBotModelsTable: View {
                 Task { _ = await session.updateFallback(next, for: bot) }
             }),
         ]
-        return grid(cells) {
-            DesktopCheckbox(checked: selected.contains(bot.id), label: Text(verbatim: String(format: AppStrings.localized("Select %@"), bot.name)),
-                            identifier: "desktop-settings.bot-models.select.\(bot.id)") {
-                if selected.contains(bot.id) { selected.remove(bot.id) } else { selected.insert(bot.id) }
+        let checkbox = DesktopCheckbox(checked: selected.contains(bot.id), label: Text(verbatim: String(format: AppStrings.localized("Select %@"), bot.name)),
+                                       identifier: "desktop-settings.bot-models.select.\(bot.id)") {
+            if selected.contains(bot.id) { selected.remove(bot.id) } else { selected.insert(bot.id) }
+        }
+        return Group {
+            if sizeClass == .compact {
+                // the name on top, then the controls, each under its column's name
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        checkbox
+                        cells[0]
+                        Spacer(minLength: 0)
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        stacked(Text("Model"), cells[1])
+                        stacked(Text("Effort"), cells[2])
+                    }
+                    stacked(Text("Backup"), cells[4])
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            } else {
+                grid(cells) { checkbox }
+                    .frame(minHeight: 44)
+                    .padding(.vertical, 2)
             }
         }
-        .frame(minHeight: 44)
-        .padding(.vertical, 2)
         .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+    }
+
+    /// A stacked row's control with its column's name above it.
+    private func stacked(_ title: Text, _ cell: AnyView) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            column(title)
+            cell
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// `ownBotsForModelsPage` and `groupBotsBySidebarSection`: the person's

@@ -14,6 +14,46 @@ public enum ConnectAppKind: String, Hashable, Sendable {
     case mcp, featured, skill, plugin
 }
 
+/// The sort inside the search field (ConnectAppsView.tsx `SortControl`):
+/// the list's own order, by name, or what is on first (Yours only).
+public enum ConnectAppsSort: String, CaseIterable, Hashable, Sendable {
+    case standard, name, on
+
+    /// Discover sorts by name; Yours also puts what is on first.
+    public static func options(discover: Bool) -> [ConnectAppsSort] {
+        discover ? [.standard, .name] : [.standard, .name, .on]
+    }
+
+    /// `sortRows`: stable; the list's own order stays for `standard`.
+    public func sorted<Row>(_ rows: [Row], name: (Row) -> String, on: (Row) -> Bool) -> [Row] {
+        let indexed = Array(rows.enumerated())
+        switch self {
+        case .standard:
+            return rows
+        case .name:
+            return indexed.sorted { left, right in
+                let order = name(left.element).localizedCompare(name(right.element))
+                return order == .orderedSame ? left.offset < right.offset : order == .orderedAscending
+            }.map(\.element)
+        case .on:
+            return indexed.filter { on($0.element) }.map(\.element) + indexed.filter { !on($0.element) }.map(\.element)
+        }
+    }
+}
+
+/// The three catalog kinds, in the same order as the desktop Connect apps window.
+public enum ConnectAppsKind: CaseIterable, Hashable, Sendable {
+    case connectors, plugins, skills
+
+    public func contains(_ kind: ConnectAppKind) -> Bool {
+        switch kind {
+        case .mcp, .featured: self == .connectors
+        case .plugin: self == .plugins
+        case .skill: self == .skills
+        }
+    }
+}
+
 /// The chips: All, then the main categories in the reference order, then
 /// the ones under More.
 public enum ConnectAppCategory: String, CaseIterable, Hashable, Sendable {
@@ -464,10 +504,17 @@ public enum ConnectApps {
             return [Section(id: id, viewAll: nil, items: sorted, total: sorted.count)]
         }
         var out: [Section] = []
+        // #3047 (plugins-model.ts `mainSections`): a row Recommended for you
+        // already shows is not repeated further down; the total still
+        // counts it, so View all opens the whole category.
+        var shown = Set<String>()
         func preview(_ id: SectionID, _ viewAll: ViewAll?, _ list: [ConnectAppItem]) {
-            if !list.isEmpty { out.append(Section(id: id, viewAll: viewAll, items: Array(list.prefix(sectionPreview)), total: list.count)) }
+            let fresh = list.filter { !shown.contains($0.key) }.prefix(sectionPreview)
+            if !fresh.isEmpty { out.append(Section(id: id, viewAll: viewAll, items: Array(fresh), total: list.count)) }
         }
-        preview(.recommended, nil, visible.filter { $0.recommended && !$0.installed })
+        let recommended = visible.filter { $0.recommended && !$0.installed }
+        preview(.recommended, nil, recommended)
+        shown = Set(recommended.prefix(sectionPreview).map(\.key))
         for source in extraSources {
             preview(.source(source), .type(.source(source)), visible.filter { $0.source == source && $0.parent == nil }.sorted(by: installedThenName))
         }

@@ -8,16 +8,25 @@ final class StepsModelMenuUITests: XCTestCase {
     @MainActor
     func testTurnStepsReadAsOneLineThatOpens() {
         let app = launchPreview()
-        let line = app.buttons["step-group.preview-turn"]
-        XCTAssertTrue(line.waitForExistence(timeout: 10), "one line for the turn")
-        XCTAssertTrue(line.label.contains("6 outils"), line.label)
-        XCTAssertTrue(line.label.contains("1 échec"), line.label)
+        // #4462: the bot's words between the steps are their own bubble, so
+        // the turn reads as two lines, each named after its first message
+        // (StepRunRow) and each opening on its steps.
+        let reads = app.buttons["step-group.step-1"]
+        XCTAssertTrue(reads.waitForExistence(timeout: 10), "one line for the first stretch")
+        XCTAssertTrue(reads.label.contains("3 outils"), reads.label)
+        let fixes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'step-group.' AND label CONTAINS '1 échec'")).firstMatch
+        XCTAssertTrue(fixes.waitForExistence(timeout: 10), "one line for the second stretch, its failure counted")
+        XCTAssertTrue(fixes.label.contains("3 outils"), fixes.label)
         shot("steps-closed", app)
-        line.tap()
+        reads.tap()
         let repeated = app.buttons["step-repeat.step-1"]
         XCTAssertTrue(repeated.waitForExistence(timeout: 5), "the same step three times reads once")
         XCTAssertTrue(repeated.label.hasPrefix("A lu un fichier ×3"), repeated.label)
-        XCTAssertTrue(contains("A consulté les billets dans Acme Desk", in: app), "the MCP server is named")
+        fixes.tap()
+        // the connector step names what it read and where (its product, from the server)
+        let mcp = app.buttons["step.step-4"]
+        XCTAssertTrue(mcp.waitForExistence(timeout: 5), "the second stretch opens on its steps")
+        XCTAssertEqual(mcp.label, "A consulté « desk » dans Pulsatrix")
         shot("steps-open", app)
         repeated.tap()
         shot("steps-repeat-open", app)
@@ -39,14 +48,14 @@ final class StepsModelMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["model-provider.Claude"].exists)
         shot("model-menu-modes", app)
         let reasoning = app.buttons["model-mode-reasoning"]
-        XCTAssertTrue(reasoning.label.contains("Raisonnement"), reasoning.label)
+        XCTAssertTrue(reasoning.label.contains("Effort"), reasoning.label)
         reasoning.tap()
         shot("model-menu-reasoning", app)
         let high = app.descendants(matching: .any)["model-reasoning.high"].firstMatch
         XCTAssertTrue(high.waitForExistence(timeout: 5))
         XCTAssertTrue(high.label.contains("Élevé") || high.label.contains("Elev"), high.label)
         // dismiss the reasoning menu; the root modes stay on screen
-        if app.buttons["model-mode.auto"].exists { /* root still visible */ } else { app.tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         XCTAssertTrue(app.buttons["model-mode.auto"].waitForExistence(timeout: 5), "the mode menu stays after a cascade level")
         all.tap()
         let claude = app.descendants(matching: .any)["model-provider.Claude"].firstMatch
@@ -56,7 +65,11 @@ final class StepsModelMenuUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["model-provider.local:this-computer"].firstMatch.exists)
         shot("model-menu-providers", app)
         claude.tap()
-        let star = app.descendants(matching: .any)["model-favorite.preview.claude-opus-4-5"].firstMatch
+        // The first levels of the cascade answer to their identifier
+        // (`model-reasoning.high`, `model-provider.Claude` above); a model's
+        // row and its star, one level down in the provider's own menu, do
+        // not in a run: they are found by their words (fr).
+        let star = app.buttons["Ajouter Claude Opus 4.5 aux favoris"].firstMatch
         XCTAssertTrue(star.waitForExistence(timeout: 5))
         shot("model-menu-all", app)
         star.tap()
@@ -64,10 +77,12 @@ final class StepsModelMenuUITests: XCTestCase {
         // reopen All models: the star puts the model under Favorites at the cascade's first level
         XCTAssertTrue(all.waitForExistence(timeout: 5))
         all.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["model-row.preview/claude-opus-4-5"].firstMatch.waitForExistence(timeout: 5), "the star puts it under Favorites")
+        let unstar = app.buttons["Retirer Claude Opus 4.5 des favoris"].firstMatch
+        XCTAssertTrue(unstar.waitForExistence(timeout: 5), "the star puts it under Favorites")
+        XCTAssertTrue(app.buttons["Claude Opus 4.5"].firstMatch.exists, "the favorite row at the cascade's first level")
         shot("model-menu-favorite", app)
         // Leave the favorite as it was for the next run.
-        app.descendants(matching: .any)["model-favorite.preview.claude-opus-4-5"].firstMatch.tap()
+        unstar.tap()
     }
 
     @MainActor
@@ -94,7 +109,8 @@ final class StepsModelMenuUITests: XCTestCase {
         app.launchArguments = [
             "-store-preview", "-chat-presentation-preview", "-chat-steps-preview", "-model-menu-preview",
             "-AppleLanguages", "(fr)", "-AppleLocale", "fr_CA", "-paritySkin", "system",
-            "-companion.prefs.activityDetail", "full",
+            // the step rows show only while tool calls are shown (ToolCallsSetting)
+            "-companion.prefs.showToolCalls", "YES",
             "-companion.prefs.rosterDensity", "comfortable",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",

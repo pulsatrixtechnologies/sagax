@@ -25,6 +25,7 @@ struct VaultSettingsView: View {
     }
 
     @EnvironmentObject private var session: Session
+    @State private var loginEditor: VaultLoginEditor.Target?
     @State private var filter: Filter = .all
     @State private var items: [VaultItemPublic] = []
     @State private var purchases: [VaultPurchasePublic] = []
@@ -80,6 +81,13 @@ struct VaultSettingsView: View {
     var body: some View {
         SettingsPage(title: "Vault") {
             filterPills
+            if filter == .all || filter == .logins {
+                Button("vault.new.login") { loginEditor = .new }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("vault-new-login")
+            }
             if let error {
                 Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
             }
@@ -110,7 +118,19 @@ struct VaultSettingsView: View {
                 SettingsFooter(text: "The bot never sees a card number. Face ID shows it to you.")
             }
         }
-        .task { await load() }
+        .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+            VaultLoginEditor(target: target)
+        }
+        .task {
+            await load()
+            #if DEBUG
+            // `-paritySettingsRoute vault -parityVaultNewLogin YES`: New login open, for the captures
+            if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultNewLogin") { loginEditor = .new }
+            // `-parityVaultEditLogin YES`: the first saved login open in the same form
+            if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultEditLogin"),
+               let login = items.first(where: { $0.kind == "login" }) { loginEditor = .edit(login) }
+            #endif
+        }
     }
 
     // MARK: Filter pills (#5988: main + More)
@@ -423,7 +443,9 @@ struct VaultSettingsView: View {
             }
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { CardHairline(leadingInset: SettingsMetrics.rowInset) }
-                SettingsRow(title: LocalizedStringKey(item.name), subtitle: item.subtitle, accessory: .none, identifier: "vault-item") {}
+                SettingsRow(title: LocalizedStringKey(item.name), subtitle: item.subtitle, accessory: item.kind == "login" ? .chevron : .none, identifier: "vault-item") {
+                    if item.kind == "login" { loginEditor = .edit(item) }
+                }
                 if let field = item.revealField {
                     SettingsRow(title: field == "password" ? "Show password" : "Show key", accessory: .none, identifier: "vault-reveal-secret") {
                         Task { await reveal(item, field: field) }

@@ -287,6 +287,28 @@ extension ChatView {
         .task(id: heldSends.isEmpty) {
             if !heldSends.isEmpty { await power.load(botIds: [], threadId: nil, groupId: nil, session: session) }
         }
+        .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
+    }
+
+    /// What the + sheet's Model row reads, refreshed when the selection
+    /// changes (D-20261202-012: the phone has no chip, the row holds it).
+    var composerModelTaskKey: String {
+        guard case let .bot(bot) = current else { return "" }
+        let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+        let selection = live.currentTaskModelSelection
+        return [live.id, selection.instanceId, selection.model, selection.mode ?? "", selection.effort ?? "", selection.auto == true ? "1" : "0"].joined(separator: "|")
+    }
+
+    /// The + sheet's Model row says what the desktop's chip says
+    /// (`foldedModelRowLabel`, #5422): the mode and its effort, or the model
+    /// picked by hand. One rule with the iPad chip
+    /// (`Session.composerModelLabel`). nil: the person cannot change the model.
+    func loadComposerModelLabel() async {
+        guard case let .bot(bot) = current else { composerModelLabel = nil; return }
+        let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+        let label = await session.composerModelLabel(for: live) { await session.refreshInstancesCache() ?? [] }
+        guard !Task.isCancelled else { return }
+        composerModelLabel = label
     }
 
     /// The + at the capsule's leading end: a plain glyph, a filled disc

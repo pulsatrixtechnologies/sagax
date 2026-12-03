@@ -135,10 +135,10 @@ Effort           <level>  ›   (the levels of the model in use)
 The modes and their order are one definition shared with the Perspicax
 console, `shared/mode-menu.ts`, which imports nothing; the console keeps a
 byte-identical copy (`console/src/lib/mode-menu.ts`) pinned by its hash, and
-each side runs the same cases. The file is unchanged: the console and the
-iPhone keep its rows (Reasoning, All models) until their own lots; the
-Custom and Effort rows are the desktop's and the iPad's
-(`src/components/ModeMenu.tsx`, `ios/App/Desktop/DesktopModelMenu.swift`).
+each side runs the same cases. The file is unchanged: the console keeps its rows (Reasoning, All models)
+until its own lot; Custom and Effort are the desktop's, the iPad's and the
+iPhone's (`src/components/ModeMenu.tsx`, `ios/App/Desktop/DesktopModelMenu.swift`,
+`ios/App/Features/Chat/ModelMenuSheet.swift`, #5610).
 
 The button reads the mode's name ("Expert ⌄"), or the model the person picked
 by hand. A hovered or focused mode opens a small tooltip beside the
@@ -277,11 +277,23 @@ mode back), `server/index-leaves/autoPickForTurn.mode.test.ts`,
 `scripts/capture/mode-menu.mjs`.
 
 On iPhone and iPad, `ModelMenuSheet.swift` and `DesktopModelMenu.swift` use
-the same `ComposerModes` selection, reasoning and navigation rules. The
-server preview is scoped to the open thread. All models preserves the bot
-model and favorites above the runnable providers. `ComposerModesTests` covers
-a selection still on Build reading as Auto, mode availability and the cascade
-(#5245, #5398).
+the same `ComposerModes` selection, reasoning and navigation rules: modes,
+then Custom (favorites, providers, Manage models) and Effort as nested menus
+(#5610 / #5580). The server preview is scoped to the open thread. Custom
+preserves the bot model and favorites above the runnable providers; its
+Manage models opens the Models page (`DesktopBotModelsPage`) on both, and
+is offered by the chat's own menu alone, as on the desktop: the sheet opened
+from the Models table or a bot's profile leaves it out (`manages`). The
+Effort row's value and its hand-back rule are `ComposerModes.Reasoning`'s
+`trailing` and `picking`, read by both menus; a forced mode's disabled
+Effort says why (`model.mode.effort.imposed`). The iPhone draws no chip: as
+the desktop at phone width, its + sheet ends with a Model row that names the
+mode or the model and opens the sheet (`PlusActions.swift`, D-20261202-012).
+That row, the iPad chip and the Custom row name the choice by one rule,
+`ComposerModes.composerLabel`: a mode's name and effort, or the model picked
+by hand, an engine's default model included.
+`ComposerModesTests` covers a selection still on Build reading as Auto, mode
+availability and the cascade (#5245, #5398).
 The Heavy row (`HeavyTeamRowView.swift`, the state
 `HeavyTeamLine.swift`) draws the server's Heavy run (#5089) with the orbit
 of #5090 (the desktop's row now divides the bot's mascot instead, see "The

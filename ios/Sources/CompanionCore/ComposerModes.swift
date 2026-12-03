@@ -9,6 +9,16 @@ public enum ComposerMode: String, CaseIterable, Hashable, Sendable {
 
     /// The modes that pick a model by their own rule (everything but Auto).
     public static let forced: [ComposerMode] = [.fast, .expert, .heavy]
+
+    /// The chat bar chip's mode word (Auto, Fast, Expert, Heavy).
+    public var chipName: String {
+        switch self {
+        case .auto: return String(localized: "Auto")
+        case .fast: return String(localized: "Fast")
+        case .expert: return String(localized: "Expert")
+        case .heavy: return String(localized: "Heavy")
+        }
+    }
 }
 
 public enum ComposerModes {
@@ -18,6 +28,41 @@ public enum ComposerModes {
         guard selection.auto == true else { return nil }
         if let raw = selection.mode, let mode = ComposerMode(rawValue: raw), mode != .auto { return mode }
         return .auto
+    }
+
+    /// What the chat says of its model choice, one rule for the iPad chip,
+    /// the iPhone + sheet's Model row and the menus' Custom row: under a
+    /// mode, its name and effort (`chipLabel`); for a model picked by hand,
+    /// that model's name (`customLabel`). nil only when nothing can be named.
+    public static func composerLabel(of selection: ModelSelection, instances: [Instance]) -> String? {
+        chipLabel(of: selection) ?? customLabel(of: selection, rows: [], instances: instances)
+    }
+
+    /// The mode's words (#5609 / #5529): its name, and its effort when set;
+    /// nil for a model the person picked by hand under Custom.
+    public static func chipLabel(of selection: ModelSelection) -> String? {
+        guard let mode = mode(of: selection) else { return nil }
+        let name = mode.chipName
+        if let effort = selection.effort, !effort.isEmpty {
+            return "\(name) · \(UltracodeEffort.label(effort))"
+        }
+        return name
+    }
+
+    /// The model picked by hand, by its name: the menu's current row, else
+    /// the engine's catalog, its id until the catalog answers. A blank id is
+    /// the engine's default model. nil under a mode, and when neither a name
+    /// nor an id exists.
+    public static func customLabel(of selection: ModelSelection, rows: [ModelMenuRow], instances: [Instance]) -> String? {
+        guard selection.auto != true else { return nil }
+        let instance = instances.first { $0.instanceId == selection.instanceId }
+        let typed = selection.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = typed.isEmpty ? (instance?.models.default ?? "") : selection.model
+        let label = rows.first { $0.kind == .model && $0.current }?.label
+            ?? instance?.models.options.first { $0.id == id }?.label
+        return [label, id].lazy
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     /// The selection a mode writes: the bot's engine and fallback model stay,
@@ -214,6 +259,23 @@ extension ComposerModes {
                 next.effort = nil
             } else { next.effort = level }
             return next
+        }
+
+        /// What the Effort row shows at its end, on the iPhone sheet and the
+        /// iPad menu alike (D-20261126-017): under Auto, nothing until the
+        /// person picks a level; otherwise the level's name.
+        public func trailing(automatic: Bool) -> String? {
+            if automatic, value == nil { return nil }
+            let text = label(value, automatic: automatic)
+            return text.isEmpty ? nil : text
+        }
+
+        /// The selection a picked level writes (D-20261126-017): under Auto,
+        /// picking the checked level again hands the choice back to Auto;
+        /// any other pick holds, the recommended level included.
+        public func picking(_ level: String?, in selection: ModelSelection) -> ModelSelection {
+            let handBack = ComposerModes.mode(of: selection) == .auto && level != nil && level == value
+            return choosing(handBack ? nil : level, in: selection)
         }
     }
 

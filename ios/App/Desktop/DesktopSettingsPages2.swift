@@ -271,6 +271,7 @@ struct DesktopVaultSettings: View {
     @State private var failed = false
     @State private var filter = "all"
     @State private var managing = false
+    @State private var loginEditor: VaultLoginEditor.Target?
 
     @State private var failure: String?
 
@@ -340,6 +341,8 @@ struct DesktopVaultSettings: View {
                         DesktopSettingsTextRow(Text("Your vault is empty. Add a login here, or save one when a bot asks."))
                     }
                     ForEach(items) { item in
+                        // CredentialsSettings.tsx: a row opens the item's page, where
+                        // its secret shows, it is removed, or (a login) edited
                         Button { managing = true } label: {
                             DesktopDescribedRow(Text(verbatim: item.name), description: item.domains.isEmpty ? nil : Text(verbatim: item.domains.joined(separator: ", "))) {
                                 DesktopSettingsIconView(icon: .chevronRight, size: 14).foregroundStyle(theme.inkSecondary)
@@ -350,9 +353,18 @@ struct DesktopVaultSettings: View {
                     }
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
-                        Button("Import") { managing = true }.buttonStyle(DesktopPillButtonStyle())
-                        Button("Export") { managing = true }.buttonStyle(DesktopPillButtonStyle()).disabled(list.items.isEmpty)
-                        Button("Add an item") { managing = true }.buttonStyle(DesktopPillButtonStyle(primary: true))
+                        // CredentialsSettings.tsx "New item": only what this app
+                        // can open. An entry with no screen here is left out,
+                        // never drawn greyed and never sent to another page (the
+                        // desktop's own rule, `vaultMenuActions`): the app has no
+                        // import or export of the vault, so neither is listed.
+                        Menu {
+                            Button { loginEditor = .new } label: { Label("vault.kind.login", systemImage: "key") }
+                                .accessibilityIdentifier("desktop-settings.vault.new.login")
+                            Button { managing = true } label: { Label("vault.kind.card", systemImage: "creditcard") }
+                                .accessibilityIdentifier("desktop-settings.vault.new.card")
+                        } label: { Text("vault.new") }
+                        .buttonStyle(DesktopPillButtonStyle(primary: true))
                             .accessibilityIdentifier("desktop-settings.vault.add")
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -389,6 +401,15 @@ struct DesktopVaultSettings: View {
                 }
             }
             Color.clear.frame(height: 0)
+                .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+                    VaultLoginEditor(target: target)
+                }
+                #if DEBUG
+                // `-parityVaultNewLogin YES`: New item > Login open, for the captures
+                .task {
+                    if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultNewLogin") { loginEditor = .new }
+                }
+                #endif
                 .sheet(isPresented: $managing, onDismiss: { Task { await load() } }) {
                     NavigationStack { VaultSettingsView() }
                         .environmentObject(session)

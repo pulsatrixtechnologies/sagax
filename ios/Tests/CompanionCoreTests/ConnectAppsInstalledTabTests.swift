@@ -131,9 +131,18 @@ final class ConnectAppsInstalledTabTests: XCTestCase {
         XCTAssertTrue(desktop.contains("ForEach(tools)"), "one row per tool")
         XCTAssertTrue(desktop.contains("minHeight: 44"), "the row keeps the compact row's height")
         XCTAssertTrue(desktop.contains("connect-apps-phone-\\(tool.rawValue)"), "the row keeps its identifier")
-        // the phone keeps its list rows
+        // the window is the iPad's: the card names the iPad, never an iPhone
+        XCTAssertTrue(desktop.contains("Text(\"This iPad\")"), "the card's title")
+        XCTAssertTrue(desktop.contains("may ask this iPad for"), "the card's note")
+        XCTAssertFalse(desktop.contains("iPhone\")"), "no line of the iPad's card says iPhone")
+        let strings = try catalog()
+        for key in ["This iPad", "Turn on what your bots may ask this iPad for. You still approve each request in the app."] {
+            XCTAssertNotNil(french(strings, key), "\(key) has French words")
+        }
+        // the phone keeps its list rows and its own name
         let phone = try slice(section, from: "private var phoneBody", to: "\n    }\n")
         XCTAssertTrue(phone.contains("Toggle(isOn: binding(tool))"))
+        XCTAssertTrue(phone.contains("String(localized: \"This iPhone\")"))
         // and the Installed tab of the window draws the same section
         let page = try source("App/Features/Plugins/ConnectAppsPage.swift")
         let installed = try slice(page, from: "private var desktopInstalled", to: "// MARK: Installed: one line per thing")

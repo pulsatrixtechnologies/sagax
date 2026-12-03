@@ -60,7 +60,7 @@ struct AccessCardView: View {
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("access-choose-model")
                     .sheet(isPresented: $choosingModel) {
-                        NavigationStack { ModelMenuSheet(bot: bot, close: { choosingModel = false }) }
+                        ModelMenuSheet(bot: bot, close: { choosingModel = false })
                     }
                 }
                 if lines.signIn || lines.reconnect {

@@ -108,7 +108,7 @@ struct DesktopModelMenu: View {
                 ) {
                     cascadeRow(
                         icon: .slidersHorizontal,
-                        title: Text("Custom"),
+                        title: Text("model.mode.custom.name"),
                         trailing: pinnedLabel.map { Text(verbatim: $0) },
                         checked: pinned,
                         chevron: true
@@ -127,24 +127,18 @@ struct DesktopModelMenu: View {
                     cascadeRow(
                         icon: .gauge,
                         title: Text("Effort"),
-                        trailing: effortTrailing(mode).map { Text(verbatim: $0) },
+                        trailing: levelRow.trailing(automatic: mode == .auto).map { Text(verbatim: $0) },
                         checked: false,
                         chevron: !levelRow.disabled
                     )
                 }
                 .disabled(levelRow.disabled)
+                .modifier(EffortImposedReason(active: levelRow.disabled))
                 .accessibilityIdentifier("desktop-mode-reasoning")
             }
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 4)
-    }
-
-    /// D-20261126-017: under Auto with no level chosen, Effort shows no value.
-    private func effortTrailing(_ mode: ComposerMode?) -> String? {
-        if mode == .auto, levelRow.value == nil { return nil }
-        let text = levelRow.label(levelRow.value, automatic: mode == .auto)
-        return text.isEmpty ? nil : text
     }
 
     private func modeRow(_ candidate: ComposerMode, checked: Bool) -> some View {
@@ -203,8 +197,7 @@ struct DesktopModelMenu: View {
     }
 
     private var pinnedLabel: String? {
-        guard pinned else { return nil }
-        return sections.flatMap(\.rows).first { $0.kind == .model && $0.current }?.label ?? selection.model
+        ComposerModes.customLabel(of: selection, rows: sections.flatMap(\.rows), instances: instances)
     }
 
     private func modeTitle(_ mode: ComposerMode) -> LocalizedStringKey {
@@ -265,14 +258,8 @@ struct DesktopModelMenu: View {
     }
 
     private func setEffort(_ level: String?) {
-        // Under Auto, clicking the checked level again hands it back (D-20261126-017).
-        let chosen: String?
-        if ComposerModes.mode(of: selection) == .auto, level != nil, level == levelRow.value {
-            chosen = nil
-        } else {
-            chosen = level
-        }
-        let next = levelRow.choosing(chosen, in: selection)
+        // D-20261126-017, one rule in ComposerModes.Reasoning (M-20261130-015)
+        let next = levelRow.picking(level, in: selection)
         apply(next, updateBotDefault: true, keepOpen: true)
     }
 

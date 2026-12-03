@@ -3605,6 +3605,18 @@ final class Session: ObservableObject {
         return ComposerModes.organizationInstances(instances, mine: mine, models: models, allowed: config?.allowedEngines, ownOutside: config?.ownAccountsOutsideList == true)
     }
 
+    /// What the chat says of this bot's model choice, on the iPad chip and
+    /// the iPhone + sheet's Model row alike (`ComposerModes.composerLabel`).
+    /// A mode names itself; only a model picked by hand reads the catalog
+    /// (`catalog`: the surface's own read of the engines). nil: the person
+    /// cannot change the model, or nothing can be named.
+    func composerModelLabel(for bot: Bot, catalog: () async -> [Instance]) async -> String? {
+        guard canAdminister || canEditBotField(bot, "modelSelection") else { return nil }
+        let selection = bot.currentTaskModelSelection
+        let instances = ComposerModes.mode(of: selection) == nil ? await catalog() : []
+        return ComposerModes.composerLabel(of: selection, instances: instances)
+    }
+
     func modelInstances() async -> [Instance] {
         #if DEBUG
         // M-20261119-015: -model-accounts-preview adds a second Claude account with its own list

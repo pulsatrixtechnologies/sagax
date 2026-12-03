@@ -57,17 +57,9 @@ public enum PhoneSheetMetrics {
 
     /// The list's side margin: chips, section titles, rows.
     public static let appsMargin: Double = 21
-    /// The title starts 13 pt after the close control; the count pill sits
-    /// at the trailing margin, as tall as the control, its words 19 pt.
+    /// The title starts 13 pt after the close control.
     public static let appsTitleGap: Double = 16.7
-    public static let countSize: Double = 13.5
-    public static let countPadding: Double = 14.5
-    /// The filter chips are the Library's (`PhonePanelMetrics.chipHeight`
-    /// and the rest), their top 60 pt under the control's centre (38 pt
-    /// under a 44 pt control).
-    public static let chipsTop: Double = 38
-    /// A section's title (16 pt) and its chevron, 14 pt above the first row.
-    public static let sectionSize: Double = 11
+    /// Air above the empty Discover line.
     public static let sectionTop: Double = 22
     /// A row: a 42 pt icon (the tile's corners, 30% of its side), the name 15 pt after it, a
     /// muted line of two lines at most, the pill at the trailing margin;
@@ -82,11 +74,8 @@ public enum PhoneSheetMetrics {
     public static let pillHeight: Double = 32.7
     public static let pillPadding: Double = 12.3
     public static let pillTextSize: Double = 11
-    /// The floating search: 50 pt, 31 pt from the sides, 12 pt above the
-    /// home indicator's area; its words 17 pt.
+    /// The search under the title: 44 pt, its words 13.5 pt.
     public static let searchHeight: Double = 44
-    public static let searchMargin: Double = 17.3
-    public static let searchBottom: Double = 12
     public static let searchTextSize: Double = 13.5
 
     // MARK: A plugin's half sheet
@@ -138,49 +127,6 @@ public enum ConnectAppPill: Equatable, Sendable {
     public var acts: Bool {
         if case .status = self { return false }
         return true
-    }
-}
-
-/// One chip of the Connect apps row that scrolls sideways (#4103). All and
-/// the categories filter the catalog; the type chips narrow it to MCP
-/// servers, skills or one marketplace; the last chips open the lists that
-/// were tabs (the person's bots catalogue, their published pages, the
-/// sources). Installed is the count pill's, so it is no chip.
-public enum ConnectAppsChip: Hashable, Sendable {
-    case all
-    case category(ConnectAppCategory)
-    case type(ConnectAppTypeFilter)
-    case bots, pages, sources
-
-    /// A key that does not change with the language (accessibility ids).
-    public var key: String {
-        switch self {
-        case .all: "all"
-        case let .category(category): "category.\(category.rawValue)"
-        case .type(.any): "type.any"
-        case .type(.mcp): "type.mcp"
-        case .type(.skills): "type.skills"
-        case let .type(.source(name)): "type.source.\(name)"
-        case .bots: "bots"
-        case .pages: "pages"
-        case .sources: "sources"
-        }
-    }
-
-    /// The chips in screen order: a category only when an app is in it,
-    /// a marketplace only when there is one.
-    public static func chips(items: [ConnectAppItem], marketplaces: [String], bots: Bool, sources: Bool) -> [ConnectAppsChip] {
-        var out: [ConnectAppsChip] = [.all]
-        for category in ConnectAppCategory.order where items.contains(where: { $0.category == category }) {
-            out.append(.category(category))
-        }
-        out.append(.type(.mcp))
-        out.append(.type(.skills))
-        out += marketplaces.map { .type(.source($0)) }
-        if bots { out.append(.bots) }
-        out.append(.pages)
-        if sources { out.append(.sources) }
-        return out
     }
 }
 

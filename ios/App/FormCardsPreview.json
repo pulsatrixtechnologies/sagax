@@ -13,7 +13,8 @@
    "unread": false,
    "modelSelection": {
     "instanceId": "preview",
-    "model": "preview"
+    "model": "preview",
+    "auto": true
    },
    "createdAt": 1787000000000,
    "activeLeafId": "f-list-done",

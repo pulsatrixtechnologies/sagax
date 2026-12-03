@@ -122,7 +122,13 @@ struct DesktopComposerPill: View {
                 .onValueChange(of: proxy.size.width) { pillWidth = $0 }
         })
         .task(id: bot?.currentTaskModelSelection) { await loadModelLabel() }
-        .task { teachTask = await session.teachTaskOffered() }
+        .task {
+            teachTask = await session.teachTaskOffered()
+            #if DEBUG
+            // `-open-plus`: the + menu open, for the captures (the phone's argument)
+            if ProcessInfo.processInfo.arguments.contains("-open-plus"), bot != nil { menu = .plus }
+            #endif
+        }
         .onValueChange(of: hasText) { _ in menu = nil }
     }
 
@@ -433,35 +439,15 @@ struct DesktopComposerPill: View {
         .accessibilityIdentifier("desktop-composer-send")
     }
 
-    /// The chat bar chip (#5408 / #5529): the mode name (and effort when set),
-    /// or the model the person pinned by hand under Custom.
+    /// The chat bar chip (#5408 / #5529): the mode name (and effort when
+    /// set; Auto alone until a level is chosen, D-20261126-017), or the
+    /// model the person picked by hand under Custom. One rule with the
+    /// iPhone's Model row (`Session.composerModelLabel`).
     private func loadModelLabel() async {
-        guard let bot, session.canAdminister || session.canEditBotField(bot, "modelSelection") else { modelLabel = nil; return }
-        let selection = bot.currentTaskModelSelection
-        if let mode = ComposerModes.mode(of: selection) {
-            let name: String
-            switch mode {
-            case .auto: name = String(localized: "Auto")
-            case .fast: name = String(localized: "Fast")
-            case .expert: name = String(localized: "Expert")
-            case .heavy: name = String(localized: "Heavy")
-            }
-            // Auto alone until a level is chosen (D-20261126-017); forced modes
-            // name their imposed level when the preview has one.
-            if let effort = selection.effort, !effort.isEmpty, mode != .auto {
-                modelLabel = "\(name) · \(UltracodeEffort.label(effort))"
-            } else if mode == .auto, let effort = selection.effort, !effort.isEmpty {
-                modelLabel = "\(name) · \(UltracodeEffort.label(effort))"
-            } else {
-                modelLabel = name
-            }
-            return
-        }
-        let instances = await DesktopModelCatalog.shared.instances(session)
-        let instance = instances.first { $0.instanceId == selection.instanceId }
-        let modelId = selection.model.isEmpty ? (instance?.models.default ?? "") : selection.model
-        let label = instance?.models.options.first { $0.id == modelId }?.label ?? modelId
-        modelLabel = label.isEmpty ? nil : label
+        guard let bot else { modelLabel = nil; return }
+        let label = await session.composerModelLabel(for: bot) { await DesktopModelCatalog.shared.instances(session) }
+        guard !Task.isCancelled else { return }
+        modelLabel = label
     }
 }
 

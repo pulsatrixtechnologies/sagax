@@ -16,6 +16,76 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertNil(ComposerModes.mode(of: ModelSelection(instanceId: "claude", model: "opus", mode: "fast")))
     }
 
+    /// #5609: the chat bar chip label (mode + effort), nil for a pinned Custom model.
+    func testComposerChipLabelNamesTheModeAndEffort() {
+        XCTAssertNil(ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus")))
+        XCTAssertEqual(ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true)), "Auto")
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", effort: "high", auto: true)),
+            "Auto · High"
+        )
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", effort: "high", auto: true, mode: "expert")),
+            "Expert · High"
+        )
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true, mode: "fast")),
+            "Fast"
+        )
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true, mode: "heavy")),
+            "Heavy"
+        )
+        // Build is gone: a stored Build reads as Auto on the chip too.
+        XCTAssertEqual(
+            ComposerModes.chipLabel(of: ModelSelection(instanceId: "claude", model: "opus", auto: true, mode: "build")),
+            "Auto"
+        )
+        XCTAssertFalse(ComposerMode.allCases.contains(where: { $0.rawValue == "build" }))
+    }
+
+    /// One rule names the model choice on the iPad chip, the iPhone + sheet's
+    /// Model row and the Custom row: a model picked by hand reads as the
+    /// Custom row reads it, its engine's default included.
+    func testTheChipAndTheModelRowNameAModelPickedByHandAsTheCustomRowDoes() {
+        let instance = engine("cloud", family: "claudeAgent", email: nil, models: [("sonnet", "Sonnet Five"), ("preview", "Preview model"), ("bare", " ")])
+        let pinned = ModelSelection(instanceId: "cloud", model: "preview")
+        XCTAssertEqual(ComposerModes.composerLabel(of: pinned, instances: [instance]), "Preview model")
+        XCTAssertEqual(ComposerModes.composerLabel(of: pinned, instances: []), "preview", "the id until the catalog answers")
+        XCTAssertEqual(ComposerModes.composerLabel(of: ModelSelection(instanceId: "cloud", model: "bare"), instances: [instance]), "bare", "a blank name falls back to the id")
+        // a blank id is the engine's default model: the chip and the row stay, named after it
+        let engineDefault = ModelSelection(instanceId: "cloud", model: "  ")
+        XCTAssertEqual(ComposerModes.composerLabel(of: engineDefault, instances: [instance]), "Sonnet Five")
+        XCTAssertEqual(
+            ComposerModes.composerLabel(of: engineDefault, instances: [instance]),
+            ComposerModes.customLabel(of: engineDefault, rows: [], instances: [instance]),
+            "the same words as the Custom row"
+        )
+        // nil only when nothing can be named: no id, and no engine to ask
+        XCTAssertNil(ComposerModes.composerLabel(of: engineDefault, instances: []))
+        XCTAssertNil(ComposerModes.customLabel(of: engineDefault, rows: [], instances: []), "never an empty label")
+        // under a mode, the mode's own words; the catalog is not read
+        XCTAssertEqual(ComposerModes.composerLabel(of: ModelSelection(instanceId: "cloud", model: "sonnet", auto: true), instances: []), "Auto")
+        XCTAssertEqual(
+            ComposerModes.composerLabel(of: ModelSelection(instanceId: "cloud", model: "sonnet", effort: "high", auto: true, mode: "expert"), instances: [instance]),
+            "Expert · High"
+        )
+    }
+
+    /// The Custom row names the model picked by hand as the chip does, on
+    /// the iPhone sheet and the iPad menu alike (M-20261130-015).
+    func testTheCustomRowNamesTheModelLikeTheChip() {
+        let instance = engine("cloud", family: "claudeAgent", email: nil, models: [("sonnet", "Sonnet Five")])
+        let pinned = ModelSelection(instanceId: "cloud", model: "sonnet")
+        XCTAssertEqual(ComposerModes.customLabel(of: pinned, rows: [], instances: [instance]), "Sonnet Five", "the catalog's name, not the id")
+        let row = ModelMenuRow(key: "cloud.sonnet", kind: .model, instanceId: "cloud", modelId: "sonnet", label: "Sonnet (menu)", current: true)
+        XCTAssertEqual(ComposerModes.customLabel(of: pinned, rows: [row], instances: [instance]), "Sonnet (menu)", "the menu's current row first")
+        XCTAssertEqual(ComposerModes.customLabel(of: pinned, rows: [], instances: []), "sonnet", "the id until the catalog answers")
+        let engineDefault = ModelSelection(instanceId: "cloud", model: "")
+        XCTAssertEqual(ComposerModes.customLabel(of: engineDefault, rows: [], instances: [instance]), "Sonnet Five", "a blank model is the engine's default")
+        XCTAssertNil(ComposerModes.customLabel(of: ModelSelection(instanceId: "cloud", model: "sonnet", auto: true), rows: [], instances: [instance]))
+    }
+
     func testAModeKeepsTheBotsEngineAndAutoKeepsItsOptimize() {
         let pinned = ModelSelection(instanceId: "claude", model: "opus", effort: "high", variant: "thinking")
         let expert = ComposerModes.selection(pinned, for: .expert)
@@ -83,6 +153,38 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertEqual(build, automatic)
         selection.effort = "low"
         XCTAssertEqual(ComposerModes.reasoning(selection: selection, instances: [instance], preview: preview).value, "low")
+    }
+
+    /// D-20261126-017, one rule for the iPhone sheet and the iPad menu
+    /// (M-20261130-015): under Auto the Effort row shows no value until a
+    /// level is picked; any pick holds, the checked one picked again hands
+    /// the choice back to Auto.
+    func testTheEffortRowsValueAndPickFollowTheOneRuleOnEveryMenu() {
+        var instance = engine("coder", family: "coding", email: nil, models: [("code", "Code")])
+        instance.capabilities = InstanceCapabilities(effortLevels: ["low", "high"])
+        instance.models.options[0].defaultEffort = "high"
+        let pick = ComposerModes.Preview.Pick(instanceId: "coder", model: "code")
+        let preview = ComposerModes.Preview(modes: [:], pick: pick)
+        let auto = ModelSelection(instanceId: "coder", model: "code", auto: true)
+        let untouched = ComposerModes.reasoning(selection: auto, instances: [instance], preview: preview)
+        XCTAssertNil(untouched.trailing(automatic: true), "Auto, nothing picked: no value")
+        // the recommended level, picked under Auto, is sent and holds
+        XCTAssertEqual(untouched.picking("high", in: auto).effort, "high")
+        XCTAssertEqual(untouched.picking("low", in: auto).effort, "low")
+
+        var chosen = auto
+        chosen.effort = "low"
+        let held = ComposerModes.reasoning(selection: chosen, instances: [instance], preview: preview)
+        XCTAssertEqual(held.trailing(automatic: true), "Low")
+        // the checked level again: back to Auto
+        XCTAssertNil(held.picking("low", in: chosen).effort)
+        XCTAssertEqual(held.picking("high", in: chosen).effort, "high")
+
+        // a model picked by hand: its default shows, picking it again keeps it
+        let pinned = ModelSelection(instanceId: "coder", model: "code")
+        let manual = ComposerModes.reasoning(selection: pinned, instances: [instance], preview: nil)
+        XCTAssertEqual(manual.trailing(automatic: false), "High")
+        XCTAssertEqual(manual.picking("high", in: pinned).effort, "high")
     }
 
     func testLocalServersAndFollowRespectModelAvailability() {

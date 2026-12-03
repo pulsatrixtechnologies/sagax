@@ -50,8 +50,8 @@ public struct MyConnections: Decodable, Equatable, Sendable {
         public var ownComputer: Bool
         /// Why the mount leaves this address out of the turns right now, the
         /// server's own address check (`private_address`, `tailnet_off`,
-        /// `route_not_ready`, `computer_off`, the reasons of
-        /// `shared/capabilities.ts`). Nil: nothing blocks it, and the row says
+        /// `route_not_ready`, `computer_off`, `computer_network_off`,
+        /// `computer_outdated`, the reasons of `shared/capabilities.ts`). Nil: nothing blocks it, and the row says
         /// its sign-in state.
         public var pathState: String?
         public var id: String { name }
@@ -87,6 +87,8 @@ public struct MyConnections: Decodable, Equatable, Sendable {
             "tailnet_off": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.",
             "route_not_ready": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns.",
             "computer_off": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.",
+            "computer_network_off": "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.",
+            "computer_outdated": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer.",
         ]
 
         /// The words of a sign-in state, as the string catalog's keys.

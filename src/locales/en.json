@@ -16679,6 +16679,8 @@
   "capabilities.reason.unresolved": "This server cannot find that address: check its name.",
   "myConnections.servers.onOwnComputer": "on your own computer",
   "capabilities.reason.computerOff": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.",
+  "capabilities.reason.computerNetworkOff": "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.",
+  "capabilities.reason.computerOutdated": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer.",
   "capabilities.reason.httpsOnComputer": "A server on your own computer is reached with http://: https:// cannot work there.",
   "capabilities.reason.oauthOnComputer": "A server on your own computer signs in with a token or not at all: this server cannot open its sign-in page."
 }

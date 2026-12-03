@@ -67,6 +67,23 @@ final class MyConnectionsTests: XCTestCase {
         XCTAssertEqual(servers[1].rowLine(words), "localhost · on your own computer · ready")
     }
 
+    /// Their computer connected, and not to be asked: the row says which thing
+    /// to do (turn the option on, update the app), never "ready".
+    func testRowSaysAComputerThatRoutesNoTrafficOrRunsAnOlderApp() throws {
+        for (state, part) in [("computer_network_off", "\"Route traffic through this computer\" is off"), ("computer_outdated", "update Sagax on that computer")] {
+            let json = """
+            {"github":{"state":"none"},
+             "servers":[{"name":"local","kind":"remote","type":"http","url":"http://127.0.0.1:3000/mcp","domain":"127.0.0.1","tailnet":false,"ownComputer":true,"pathState":"\(state)","auth":"none","enabled":true,"addedAt":1,"authState":"ready"}],
+             "sandbox":true}
+            """
+            let server = try JSONDecoder().decode(MyConnections.self, from: Data(json.utf8)).servers[0]
+            let line = server.rowLine { $0 }
+            XCTAssertTrue(line.hasPrefix("127.0.0.1 · on your own computer · Its address is on your own computer"), line)
+            XCTAssertTrue(line.contains(part), line)
+            XCTAssertFalse(line.contains("ready"), line)
+        }
+    }
+
     func testNamesArgsAndEnv() {
         XCTAssertEqual(MyConnectionsRules.suggestName("https://mcp.linear.app/mcp"), "linear")
         XCTAssertEqual(MyConnectionsRules.suggestName("npx @modelcontextprotocol/server-github"), "server-github")

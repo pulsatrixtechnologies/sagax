@@ -16664,6 +16664,8 @@
   "capabilities.reason.unresolved": "Ce serveur ne trouve pas cette adresse : vérifie son nom.",
   "myConnections.servers.onOwnComputer": "sur ton propre ordinateur",
   "capabilities.reason.computerOff": "Son adresse est sur ton propre ordinateur, qui n'est pas connecté à ce serveur : tes bots n'y accèdent que par Sagax ouvert sur cet ordinateur.",
+  "capabilities.reason.computerNetworkOff": "Son adresse est sur ton propre ordinateur, où « Acheminer le trafic par cet ordinateur » est désactivé : active-le pour que tes bots y accèdent.",
+  "capabilities.reason.computerOutdated": "Son adresse est sur ton propre ordinateur, où l'application Sagax est trop ancienne pour y accéder : mets Sagax à jour sur cet ordinateur.",
   "capabilities.reason.httpsOnComputer": "Un serveur sur ton propre ordinateur se joint en http:// : https:// ne peut pas y fonctionner.",
   "capabilities.reason.oauthOnComputer": "Un serveur sur ton propre ordinateur se connecte avec un jeton ou sans connexion : ce serveur ne peut pas ouvrir sa page de connexion."
 }

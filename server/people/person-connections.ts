@@ -168,6 +168,13 @@ export const PERSONAL_MCP_TAILNET_ROUTE_REFUSAL = "That address is on your Tails
  * rather than refusing in silence; once their computer is back, the same
  * address saves and mounts. */
 export const PERSONAL_MCP_LOCAL_REFUSAL = "That address is on your own computer: your bots reach it only through Sagax running there, so start Sagax on that computer and connect it first (Settings > My connections shows it connected).";
+/** Said when their computer is connected and its option "Route traffic through
+ * this computer" is off: the option governs every connection a bot makes
+ * through their computer, this one included, and it is theirs to turn on. */
+export const PERSONAL_MCP_LOCAL_NETWORK_REFUSAL = "That address is on your own computer, and \"Route traffic through this computer\" is off: turn it on in your computer's settings in Sagax so your bots can reach it.";
+/** Said when the Sagax app on their computer is from before it could open a
+ * port of that computer for its own person: it refuses every such call. */
+export const PERSONAL_MCP_LOCAL_OUTDATED_REFUSAL = "That address is on your own computer, and the Sagax app there is too old to reach it: update Sagax on that computer.";
 
 /** Which refusal this is, as a code a screen words in its own language: the
  * capabilities row and the My connections row say *why* an address is out, so
@@ -175,7 +182,12 @@ export const PERSONAL_MCP_LOCAL_REFUSAL = "That address is on your own computer:
  * computer while that computer is away, is never labelled as an address
  * private to this server (different facts, different things for the person to
  * do). */
-export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "route_not_ready" | "computer_off";
+export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "route_not_ready" | PersonalMcpComputerRefusal;
+/** Why a port on the person's own computer is out of their turns: their
+ * computer is not connected (`computer_off`), its option "Route traffic through
+ * this computer" is off (`computer_network_off`), or the app on it is from
+ * before it could open such a port (`computer_outdated`). */
+export type PersonalMcpComputerRefusal = "computer_off" | "computer_network_off" | "computer_outdated";
 /** Why a turn left one of the person's own servers out: a refusal of the address
  * check, or `computer_only` (an address on their own computer, in a turn that
  * does not work on that computer). Said once in the turn's MCP section. */
@@ -203,12 +215,21 @@ function tailnetAnswer(tailnet: boolean | undefined, dialable: boolean | undefin
 }
 
 /** The answer for a port on that person's own computer: theirs to use while
- * their computer is connected to this server, and saved-but-unmounted at any
- * other moment. `ownComputer` is read per person from their own desktop tunnel
- * (server/desktop/desktop-tunnels.ts), so one person's computer is never
- * another person's route. */
-function ownComputerAnswer(ownComputer: boolean | undefined): PersonalMcpRefusal | null {
-  return ownComputer ? null : refusal(PERSONAL_MCP_LOCAL_REFUSAL, "computer_off");
+ * their computer is connected to this server, routes traffic for their bots and
+ * runs an app that opens such a port, and saved-but-unmounted at any other
+ * moment, with the reason. `ownComputer` is read per person from their own
+ * desktop tunnel and their own option
+ * (server/index-leaves/personalOwnComputer.ts), so one person's computer is
+ * never another person's route. */
+const OWN_COMPUTER_REFUSAL: Record<PersonalMcpComputerRefusal, string> = {
+  computer_off: PERSONAL_MCP_LOCAL_REFUSAL,
+  computer_network_off: PERSONAL_MCP_LOCAL_NETWORK_REFUSAL,
+  computer_outdated: PERSONAL_MCP_LOCAL_OUTDATED_REFUSAL,
+};
+function ownComputerAnswer(ownComputer: boolean | PersonalMcpComputerRefusal | undefined): PersonalMcpRefusal | null {
+  if (ownComputer === true) return null;
+  const reason = ownComputer || "computer_off";
+  return refusal(OWN_COMPUTER_REFUSAL[reason], reason);
 }
 
 /** What one address check answers: the path a turn takes to the address
@@ -225,8 +246,9 @@ export interface PersonalMcpAddressOptions {
   tailnet?: boolean;
   /** this launch can dial their network for them right now (asked by a mount) */
   dialable?: boolean;
-  /** this person's own computer is connected to this server (their desktop tunnel) */
-  ownComputer?: boolean;
+  /** this person's own computer can be asked for one of its ports right now
+   * (true), or why not (server/index-leaves/personalOwnComputer.ts) */
+  ownComputer?: boolean | PersonalMcpComputerRefusal;
   /** the address is a person's own saved server: `http://` goes only through
    * their node, never from the host in the clear */
   personal?: boolean;
@@ -248,8 +270,8 @@ export interface PersonalMcpAddressOptions {
  * answer: whether this launch can reach that network for them right now
  * (server/index-leaves/personalHostRefusalCached.ts). A loopback address
  * written as such is their own computer, reached through their own desktop
- * tunnel while it is connected (`ownComputer`), and refused as `computer_off`
- * otherwise.
+ * tunnel while it can be asked (`ownComputer`), and refused with the reason
+ * otherwise (`computer_off`, `computer_network_off`, `computer_outdated`).
  *
  * Every other address is dialled by the host, so whatever its DNS answers must
  * be public: an ordinary name whose DNS answers with a tailnet address, a

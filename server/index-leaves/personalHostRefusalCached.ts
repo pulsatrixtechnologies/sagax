@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** personalHostRefusalCached (#1388). Pure move from server/index.ts. */
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
+import { personalOwnComputerState } from "./personalOwnComputer.ts";
 import { personalTailnetRouteReady } from "./personalTailnetRoute.ts";
 import { personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpOwnComputer, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
@@ -87,7 +88,7 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
     allowPrivate: personalMcpPrivateAllowed(),
     tailnet,
     dialable,
-    ownComputer: onComputer && host.desktopTunnels?.connected?.(principalId) === true,
+    ownComputer: onComputer && personalOwnComputerState(host, principalId),
     personal: Boolean(principalId),
   });
   const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null };

@@ -296,6 +296,8 @@ export const MCP_LEFT_OUT_WHY: Record<PersonalMcpLeftOutReason, string> = {
   tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connect apps > Tailscale)",
   route_not_ready: "it is on their Tailscale network, and this Sagax server has no path into that network yet",
   computer_off: "it runs on their own computer, which is not connected to Sagax right now (they start Sagax on that computer)",
+  computer_network_off: "it runs on their own computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",
+  computer_outdated: "it runs on their own computer, where the Sagax app is too old to reach it (they update Sagax on that computer)",
   computer_only: "it runs on their own computer, and this turn does not work on that computer; a conversation whose Workspace is their computer reaches it",
 };
 

@@ -348,6 +348,31 @@ describe("a personal server on the person's own computer mounts only on their co
     expect(leftOut).toEqual([{ name: "lab", reason: "computer_off" }]);
   });
 
+  // The egress proxy asks their desktop for a port of its own only when this
+  // turn mounted a server of theirs on it: the mount says which ports, for this
+  // person, this thread and this bot, and says an empty list when it mounted
+  // none, so nothing stays open from the turn before.
+  it("tells the egress proxy which ports of their computer this turn mounted, and only those", async () => {
+    const said: Array<[string, string, string, number[]]> = [];
+    const egressProxy = { ownComputerPorts: (threadId: string, person: string, botId: string, ports: number[]) => { said.push([threadId, person, botId, [...ports]]); } };
+    const several = { a: { servers: { lab: remote(LOCAL_URL), notes: remote("http://localhost:4100/mcp"), plain: remote("http://[::1]/mcp"), docs: remote("https://docs.example.com/mcp") } } };
+    const byRoute: Check = async (url) => url.startsWith("https://") ? false : { route: "computer", refused: false, reason: null };
+    await mount(several, "a", byRoute, true, { egressProxy });
+    // a turn that does not work on that computer mounts none of them
+    await mount(several, "a", byRoute, false, { egressProxy });
+    // nor does one whose address check refuses them (their option is off)
+    await mount(several, "a", async (url) => url.startsWith("https://") ? false : { route: "computer", refused: true, reason: "computer_network_off" }, true, { egressProxy });
+    expect(said).toEqual([["t1", "a", "b1", [3000, 4100, 80]], ["t1", "a", "b1", []], ["t1", "a", "b1", []]]);
+  });
+
+  it("names each state of their computer the address check answers", async () => {
+    for (const reason of ["computer_off", "computer_network_off", "computer_outdated"]) {
+      const { custom, leftOut } = await mount(people, "a", async () => ({ route: "computer", refused: true, reason }), true);
+      expect(custom.lab, reason).toBeUndefined();
+      expect(leftOut, reason).toEqual([{ name: "lab", reason }]);
+    }
+  });
+
   it("asks no place at all for an address the host can dial itself", async () => {
     const both = { a: { servers: { docs: remote("https://docs.example.com/mcp") } } };
     const { custom, leftOut } = await mount(both, "a", async () => false, false);

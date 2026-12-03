@@ -46,7 +46,7 @@ async function joinTailnet(dataDir: string, principalId: string): Promise<void> 
   await service.join(scope, { computerId: `sandbox:${principalId}`, keyKind: "ephemeral" });
 }
 
-function host(dataDir: string, options: { environments?: boolean; desktopConnected?: string[] } = {}) {
+function host(dataDir: string, options: { environments?: boolean; desktopConnected?: string[]; desktopOutdated?: string[]; networkOff?: string[] } = {}) {
   const added: Array<{ principalId: string; name: string; url: string }> = [];
   return {
     added,
@@ -57,7 +57,11 @@ function host(dataDir: string, options: { environments?: boolean; desktopConnect
       DATA_DIR: dataDir,
       ...(options.environments === false ? {} : { userSandbox: {} }),
       // whose own computer is dialled through its own desktop tunnel right now
-      desktopTunnels: { connected: (principalId: string) => (options.desktopConnected ?? []).includes(principalId) },
+      desktopTunnels: {
+        connected: (principalId: string) => (options.desktopConnected ?? []).includes(principalId),
+        opensOwnMcp: (principalId: string) => (options.desktopConnected ?? []).includes(principalId) && !(options.desktopOutdated ?? []).includes(principalId),
+      },
+      workplacePreference: (principalId: string) => ({ network: (options.networkOff ?? []).includes(principalId) ? "off" : "all" }),
       reservedMcpName: () => false,
       personConnections: { add: (principalId: string, name: string, server: { url: string }) => added.push({ principalId, name, url: server.url }) },
     },
@@ -132,6 +136,22 @@ describe("addPersonalMcpServer on the person's own computer", () => {
     const { h, added } = host(dir, { desktopConnected: ["pr_ada"] });
     await expect(add(h)("pr_nimbus", { name: "lab", url: LOCAL_URL })).rejects.toMatchObject({ code: "computer_off", status: 400 });
     expect(added).toEqual([]);
+  });
+
+  // Their option "Route traffic through this computer" governs every
+  // connection a bot makes through their computer, this one included: off, the
+  // address is refused with the switch to turn, never opened around it. An app
+  // from before it could open such a port is told apart too.
+  it("says which thing to do when their computer routes no traffic, or runs an app too old", async () => {
+    const dir = tempDir();
+    const off = host(dir, { desktopConnected: ["pr_ada", "pr_nimbus"], networkOff: ["pr_ada"] });
+    await expect(add(off.h)("pr_ada", { name: "lab", url: LOCAL_URL })).rejects.toMatchObject({ code: "computer_network_off", status: 400, message: expect.stringContaining("Route traffic through this computer") });
+    // another person's option is not theirs
+    await add(off.h)("pr_nimbus", { name: "lab", url: LOCAL_URL });
+    expect(off.added.map((entry) => entry.principalId)).toEqual(["pr_nimbus"]);
+    const old = host(dir, { desktopConnected: ["pr_ada"], desktopOutdated: ["pr_ada"] });
+    await expect(add(old.h)("pr_ada", { name: "lab", url: LOCAL_URL })).rejects.toMatchObject({ code: "computer_outdated", status: 400, message: expect.stringContaining("update Sagax") });
+    expect(old.added).toEqual([]);
   });
 
   it("needs no server environment there: their tunnel carries it, not an environment", async () => {

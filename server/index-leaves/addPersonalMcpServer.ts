@@ -3,6 +3,7 @@
 import { sharedPersonalNameRefusal } from "../mcp/mcp-personal-shared-guard.ts";
 import { parsePersonalMcpInput, personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpOwnComputer, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
+import { personalOwnComputerState } from "./personalOwnComputer.ts";
 export type Host = Record<string, any>;
 
 export function createAddPersonalMcpServer(getHost: () => Host): any {
@@ -26,7 +27,7 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
     if (onOwnComputer && server.auth === "oauth") {
       throw new PersonConnectionsError("A server on your own computer signs in with a token or not at all: this server cannot probe an OAuth address that only your computer can reach.", "oauth_on_computer");
     }
-    const ownComputer = onOwnComputer && host.desktopTunnels?.connected?.(principalId) === true;
+    const ownComputer = onOwnComputer && personalOwnComputerState(host, principalId);
     const tailnet = !lab && personalMcpOnTailnet(server.url) && personalTailnetConnected({
       dataDir: host.DATA_DIR,
       organization: host.IDENTITY?.kind === "perspicax",

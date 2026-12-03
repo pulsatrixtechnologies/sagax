@@ -8448,6 +8448,50 @@
         }
       }
     },
+    "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son adresse est sur ton propre ordinateur, où « Acheminer le trafic par cet ordinateur » est désactivé : active-le pour que tes bots y accèdent."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço dele está no seu próprio computador, onde o roteamento do tráfego por este computador está desativado: ative-o para que seus bots cheguem a ele."
+          }
+        }
+      }
+    },
+    "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son adresse est sur ton propre ordinateur, où l'application Sagax est trop ancienne pour y accéder : mets Sagax à jour sur cet ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço dele está no seu próprio computador, onde o app Sagax é antigo demais para alcançá-lo: atualize o Sagax nesse computador."
+          }
+        }
+      }
+    },
     "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.": {
       "localizations": {
         "en": {

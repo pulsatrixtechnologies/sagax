@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import { parseArgsLine, parseEnvLines, personalServerError, suggestServerName, type MyConnections } from "@/lib/my-connections";
 import { SECTIONS, organizationHidesSection } from "../SettingsModal";
 import { usePersonalMcp } from "../plugins/PersonalServers";
@@ -167,13 +167,16 @@ describe("Mes connexions", () => {
 
   it("words every blocked state in French", () => {
     setLocale("fr");
-    const row = (pathState: "route_not_ready" | "tailnet_off" | "computer_off") => renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [
+    const row = (pathState: "route_not_ready" | "tailnet_off" | "computer_off" | "computer_network_off" | "computer_outdated") => renderToStaticMarkup(createElement(PersonalRows, { initial: { ...base, servers: [
       { name: "lab", kind: "remote", type: "http", url: "http://workstation.example.ts.net:9001/mcp", domain: "workstation.example.ts.net", tailnet: true, ownComputer: false, pathState, auth: "none", tokenConfigured: false, enabled: true, addedAt: 1, authState: "ready" },
     ] } }));
     expect(row("route_not_ready")).toContain("pas encore de chemin");
     expect(row("tailnet_off")).toContain("pas connecté");
     expect(row("tailnet_off")).not.toContain("pas encore de chemin");
     expect(row("computer_off")).toContain("ton propre ordinateur, qui");
+    // the option is named by the label its switch has in French
+    expect(row("computer_network_off")).toContain("« Acheminer le trafic par cet ordinateur » est désactivé");
+    expect(row("computer_outdated")).toContain("mets Sagax à jour sur cet ordinateur");
   });
 
   // A refusal of the add form is worded here from its code, so it reads in the
@@ -185,6 +188,8 @@ describe("Mes connexions", () => {
     expect(personalServerError(refusal("https_on_computer"))).toContain("https:// cannot work there");
     expect(personalServerError(refusal("oauth_on_computer"))).toContain("with a token or not at all");
     expect(personalServerError(refusal("computer_off"))).toContain("not connected to this server");
+    expect(personalServerError(refusal("computer_network_off"))).toContain(`"${t("botWorkplace.routeTraffic")}" is off`);
+    expect(personalServerError(refusal("computer_outdated"))).toContain("update Sagax on that computer");
     setLocale("fr");
     expect(personalServerError(refusal("tailnet_off"))).toContain("pas connecté");
     expect(personalServerError(refusal("private_address"))).toContain("Son adresse est privée");
@@ -192,6 +197,8 @@ describe("Mes connexions", () => {
     expect(personalServerError(refusal("no_environment"))).toContain("environnement");
     expect(personalServerError(refusal("unresolved"))).toContain("ne trouve pas cette adresse");
     expect(personalServerError(refusal("computer_off"))).toContain("ton propre ordinateur");
+    expect(personalServerError(refusal("computer_network_off"))).toContain(`« ${t("botWorkplace.routeTraffic")} » est désactivé`);
+    expect(personalServerError(refusal("computer_outdated"))).toContain("trop ancienne");
     expect(personalServerError(refusal("https_on_computer"))).toContain("se joint en http://");
     expect(personalServerError(refusal("oauth_on_computer"))).toContain("avec un jeton");
     // a code this build does not know keeps the server's own sentence

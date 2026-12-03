@@ -54,11 +54,17 @@ async function joinTailnet(dataDir: string, principalId: string): Promise<void> 
  * route's own state (`routeAttached` below), not a field of the host.
  * `desktopConnected`: whose own computer answers through its own desktop
  * tunnel right now. */
-function host(dataDir: string, checks: HostChecks = new Map(), options: { desktopConnected?: string[] } = {}) {
+function host(dataDir: string, checks: HostChecks = new Map(), options: { desktopConnected?: string[]; desktopOutdated?: string[]; networkOff?: string[] } = {}) {
   return {
     IDENTITY: { kind: "perspicax" },
     DATA_DIR: dataDir,
-    ...(options.desktopConnected ? { desktopTunnels: { connected: (principalId: string) => options.desktopConnected!.includes(principalId) } } : {}),
+    ...(options.desktopConnected ? { desktopTunnels: {
+      connected: (principalId: string) => options.desktopConnected!.includes(principalId),
+      // the app on their computer opens a port of its own for its person
+      opensOwnMcp: (principalId: string) => options.desktopConnected!.includes(principalId) && !options.desktopOutdated?.includes(principalId),
+    } } : {}),
+    // each person's own option "Route traffic through this computer"
+    workplacePreference: (principalId: string) => ({ network: options.networkOff?.includes(principalId) ? "off" : "all" }),
     personalHostChecks: checks,
   };
 }
@@ -295,5 +301,23 @@ describe("personalHostRefusalCached on the person's own computer", () => {
     expect(await check(LOCAL_URL, "pr_nimbus")).toBe(true);
     expect(reason("pr_nimbus")).toBe("computer_off");
     expect(reason("pr_ada")).toBeUndefined();
+  });
+
+  // Three facts about their computer, three things to do: start Sagax there,
+  // turn "Route traffic through this computer" on, update the app. Each is the
+  // person's own: another person's option or app changes nothing for them.
+  it("tells a computer that routes no traffic, and an app too old, from a computer that is away", async () => {
+    const checks: HostChecks = new Map();
+    const options = { desktopConnected: ["pr_ada", "pr_nimbus"], networkOff: ["pr_ada"], desktopOutdated: [] as string[] };
+    const answer = createPersonalHostAnswerCached(() => host(tempDir(), checks, options));
+    expect(await answer(LOCAL_URL, "pr_ada")).toEqual({ route: "computer", refused: true, reason: "computer_network_off" });
+    expect(await answer(LOCAL_URL, "pr_nimbus")).toEqual({ route: "computer", refused: false, reason: null });
+    // they turn the option on: the next look answers, nothing is kept
+    options.networkOff = [];
+    expect(await answer(LOCAL_URL, "pr_ada")).toEqual({ route: "computer", refused: false, reason: null });
+    options.desktopOutdated = ["pr_nimbus"];
+    expect(await answer(LOCAL_URL, "pr_nimbus")).toEqual({ route: "computer", refused: true, reason: "computer_outdated" });
+    expect(await answer(LOCAL_URL, "pr_ada")).toEqual({ route: "computer", refused: false, reason: null });
+    expect(personalHostRefusalReasonCached({ personalHostChecks: checks }, "pr_nimbus", LOCAL_URL)).toBe("computer_outdated");
   });
 });

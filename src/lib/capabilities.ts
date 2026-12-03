@@ -117,6 +117,8 @@ const REASON_KEY: Record<CapabilityReason, LocaleKey> = {
   tailnet_off: "capabilities.reason.tailnetOff",
   route_not_ready: "capabilities.reason.routeNotReady",
   computer_off: "capabilities.reason.computerOff",
+  computer_network_off: "capabilities.reason.computerNetworkOff",
+  computer_outdated: "capabilities.reason.computerOutdated",
   library_off: "capabilities.reason.libraryOff",
   not_assigned: "capabilities.reason.notAssigned",
   guard_off: "capabilities.reason.guardOff",

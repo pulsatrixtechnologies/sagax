@@ -9,7 +9,7 @@ import { personalMcpRoute } from "./personal-mcp-path.ts";
 import { migrateCapabilitiesStores } from "../capabilities/capabilities-store-migration.ts";
 import { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
 import { GithubConnect } from "../github/github-connect.ts";
-import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_LOCAL_REFUSAL, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
+import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_LOCAL_NETWORK_REFUSAL, PERSONAL_MCP_LOCAL_OUTDATED_REFUSAL, PERSONAL_MCP_LOCAL_REFUSAL, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -276,6 +276,13 @@ describe("personalMcpHostRefusal", () => {
     // their own computer away is its own reason, never a private address
     expect((await personalMcpHostRefusalDetail("http://127.0.0.1:9001/mcp", { personal: true }))?.reason).toBe("computer_off");
     expect(await personalMcpHostRefusalDetail("http://127.0.0.1:9001/mcp", { ownComputer: true, personal: true })).toBeNull();
+    // connected, and not to be asked: each state says what the person does
+    for (const state of ["computer_off", "computer_network_off", "computer_outdated"] as const) {
+      const refused = await personalMcpAddressAnswer("http://localhost:9001/mcp", { ownComputer: state, personal: true });
+      expect(refused, state).toMatchObject({ route: "computer", refusal: { reason: state } });
+    }
+    expect((await personalMcpHostRefusal("http://127.0.0.1:9001/mcp", { ownComputer: "computer_network_off", personal: true }))).toBe(PERSONAL_MCP_LOCAL_NETWORK_REFUSAL);
+    expect((await personalMcpHostRefusal("http://127.0.0.1:9001/mcp", { ownComputer: "computer_outdated", personal: true }))).toBe(PERSONAL_MCP_LOCAL_OUTDATED_REFUSAL);
     // for any caller that is not a person's own server, loopback is this host's
     expect((await personalMcpHostRefusalDetail("http://127.0.0.1:9001/mcp", { ownComputer: true }))?.reason).toBe("private_address");
     expect(await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: true })).toBeNull();

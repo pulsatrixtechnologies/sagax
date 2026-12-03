@@ -40,6 +40,11 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // deadline (personal and plugin mounts share one clock).
   const budgetMs = input.deadlineAt !== undefined ? Math.max(0, input.deadlineAt - Date.now()) : waitMs;
   const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined } }> = [];
+  // The ports of their own computer this turn mounts a server on: the only
+  // ports of that computer's loopback the egress proxy will ask their desktop
+  // for, and only for this person, this thread and this bot
+  // (server/desktop/desktop-egress.ts `ownComputerPorts`).
+  const computerPorts: number[] = [];
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
     // name the turn already has, a reserved name, no environment for a
@@ -101,6 +106,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     // bypass the proxy for `127.0.0.1` and dial its own machine. In a lab the
     // route is always the host's, and the address is dialled as written.
     let url = answer.route === "computer" ? personalMcpDialUrl(server.url) : server.url;
+    if (answer.route === "computer") computerPorts.push(Number(new URL(server.url).port || 80));
     if (answer.route === "tailnet") {
       // the key is the conversation's, the same at every turn of it: an engine
       // kept warm keeps a key that works, however many turns it lives
@@ -114,6 +120,9 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url, headers } };
   }
+  // said at every mount, an empty list included: a turn that mounts none of
+  // them leaves no port of their computer open from the turn before
+  host.egressProxy?.ownComputerPorts?.(input.threadId, principalId, input.botId, computerPorts);
   if (pending.length && host.stdioRelay) {
     // #5976: one shared deadline only (personal + plugin). No extra grace
     // after it: turn-2 relaunch no longer pays 30 s, so buying late warms

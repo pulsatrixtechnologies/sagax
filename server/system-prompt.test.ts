@@ -337,6 +337,10 @@ describe("shared sentences", () => {
     const computer = customMcpPrompt([], [], [{ name: "desk", reason: "computer_off" }, { name: "local", reason: "computer_only" }]);
     expect(computer).toContain('"desk" the user added is not available on this turn: it runs on their own computer, which is not connected');
     expect(computer).toContain('"local" the user added is not available on this turn: it runs on their own computer, and this turn does not work on that computer; a conversation whose Workspace is their computer reaches it');
+    // their computer routes no traffic for their bots, or runs an app too old
+    const states = customMcpPrompt([], [], [{ name: "desk", reason: "computer_network_off" }, { name: "old", reason: "computer_outdated" }]);
+    expect(states).toContain('"desk" the user added is not available on this turn: it runs on their own computer, where their option "Route traffic through this computer" is off');
+    expect(states).toContain('"old" the user added is not available on this turn: it runs on their own computer, where the Sagax app is too old to reach it');
     expect(customMcpPrompt([], [], [])).toBe("");
   });
 

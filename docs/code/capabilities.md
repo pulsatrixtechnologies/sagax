@@ -890,11 +890,16 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `tailnet_off` (their own network is not connected), `route_not_ready` (their
   network is up and this launch has no path into it yet). The three are three
   different things for the person to fix, so a tailnet address is never labelled
-  a private address; `computer_off` (the port is on their own computer, which is
-  not connected here) is a fourth. The route `computer` is that loopback text,
-  answered by `host.desktopTunnels.connected(person)`, their own tunnel and
-  nobody else's, afresh at every ask (a computer that came back or left is a
-  live fact) and stored like any other answer, so their rows read it; a name
+  a private address. A port on their own computer has three more, each a
+  different thing for the person to do: `computer_off` (their computer is not
+  connected here), `computer_network_off` (its option "Route traffic through
+  this computer" is off) and `computer_outdated` (the app on it is from before
+  it could open such a port). The route `computer` is that loopback text,
+  answered by `personalOwnComputerState`
+  (`server/index-leaves/personalOwnComputer.ts`) from their own tunnel and their
+  own option and nobody else's, afresh at every ask (a computer that came back
+  or left is a live fact) and stored like any other answer, so their rows read
+  it; a name
   whose DNS answers loopback is this host, never their computer, and stays
   refused as `private_address`. Such a port is mounted only in a turn whose
   network leaves from that computer: its Workspace fixed there and this server's
@@ -905,7 +910,30 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   (`server/desktop/desktop-egress.ts`): `127.0.0.1` and `localhost` sit in the
   turn's `NO_PROXY`, and a name under `.invalid`, written with its final dot,
   never resolves anywhere, so the call stays on their computer or fails; the
-  audit line carries the name, never an address. https cannot work under that
+  audit line carries the name, never an address. That name is not a way into
+  their loopback. The mount tells the egress proxy which ports of their computer
+  this turn mounted (`ownComputerPorts`, per thread, person and bot, an empty
+  list included), and the proxy asks their desktop only for one of those, with
+  that person's own credential: another port, another thread, another person's
+  key or a turn that mounted none is refused before any desktop is asked. The
+  request then carries a mark (`own: "personal-mcp"`), and the desktop side
+  (`electron/desktop-tunnel.mjs`, `ownMcpVerdict`) opens its own loopback for
+  that marked request only, straight and never through the system proxy, on
+  `127.0.0.1` then `::1`, and never on a port of the Sagax app itself
+  (`appPorts`); every other request for loopback is refused there as before.
+  The tunnel is one person's (their session and their desktop's secret), so
+  the mark never reaches another person's computer. The network option is not
+  walked around: "Route traffic through this computer" off refuses this
+  connection on both sides like any other, and "Local network only" opens it.
+  An app that reads the mark says so on the tunnel's handshake
+  (`x-sagax-tunnel-opens`); one that does not is `computer_outdated`. Their
+  server is asked under `Host: 127.0.0.1:<port>`, the address it listens on, so
+  what it names from that Host (a `Location`, the `endpoint` of an event
+  stream) is said again under the tunnel's name (`ownComputerAddress`, the
+  stream read by `sse-endpoint-rewriter.ts`): an engine dials loopback on its
+  own machine, and would otherwise follow it to the Sagax host. An engine that
+  tunnels plain http through `CONNECT` reaches the same port under the same
+  rule, with the Host it wrote. https cannot work under that
   name, so it is refused at add (`https_on_computer`), and an OAuth sign-in is
   probed from this host, so a server there uses a token or no sign-in
   (`oauth_on_computer`). The add and edit forms word a refusal from its `code` with

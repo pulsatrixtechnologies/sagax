@@ -9,7 +9,6 @@ import { withBotNotify } from "../../shared/notification.ts";
 import { composerReportsSignIn } from "../../shared/send-state.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
 import { firstSignedOut } from "../engines/engine-refusals.ts";
-import { resendOnSignedOutBackup } from "../engines/signed-out-carry-on.ts";
 import { routineReportsByStreak, routineRunRowInEveryChat } from "../../shared/routine-repeat.ts";
 import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
@@ -177,10 +176,14 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // backup exists: pass waiting and queued routine runs too (Claude
       // extra-usage often lands as waiting, never failed).
       const failureCause = host.turnFailureCause(event);
+      const verdict = host.readinessFailureClass(failureCause ?? "", { stopReason: event.stopReason });
+      const signedOut = verdict?.kind === "owner" && verdict.cause === "signed_out";
+      const accountRetry = host.limitFailover.dispatchOf?.(event.threadId)?.accountRetry;
       const usageLimitShaped = Boolean(host.limitKindOf(failureCause, event.stopReason));
       const routineForFailover = (() => {
         // A provider refusal now settles as blocked (routine reliability).
         // Keep it on the routine rerun path, never as a direct resend.
+        if (signedOut) return routineRun ?? host.routines?.runForThread(event.threadId) ?? null;
         if (!usageLimitShaped) return routineRun && ["failed", "blocked"].includes(routineRun.status) ? routineRun : null;
         const candidate = routineRun ?? host.routines?.runForThread(event.threadId);
         return candidate && ["failed", "blocked", "waiting", "queued"].includes(candidate.status) ? candidate : null;
@@ -196,6 +199,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // the same user message before an incident (server/empty-response-retry.ts).
       // #5360: an ok turn that already ran tools or announced work, then
       // settled with no final text, is the same empty shape for the person.
+      const signInHandled = limitTaken && (signedOut || Boolean(accountRetry));
       const emptyShape = {
         ok: event.ok,
         stopped,
@@ -216,7 +220,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const emptyRetried = bot && messageId && !request.stopped && request.origin?.kind === "user" && host.shouldEmptyResponseRetry({
         ok: emptyAfterWork ? false : event.ok,
         stopped,
-        limitTaken,
+        limitTaken: limitTaken || Boolean(accountRetry),
         alreadyReported: lazyClaimAlreadyReported || computerParked,
         isRoutine: Boolean(host.routines?.runForThread(event.threadId) || routineRun),
         empty: emptyAfterWork || isEngineEmptyFailure(emptyDetail),
@@ -228,7 +232,6 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       } else if (event.ok && !emptyAfterWork) {
         host.emptyResponseRetry.clear(event.threadId);
         host.signInRefusalResent.delete(event.threadId);
-        host.signedOutBackupResent.delete(event.threadId);
       }
       if (((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
         const language = personLanguageCode(host.languageOfPerson?.(host.effectiveBotOwner?.(bot) ?? host.recordedBotOwner?.(bot)));
@@ -253,7 +256,6 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // this payer (new turns and conversations start on a chosen backup),
       // and its stretch files one incident per bot, not one per refused turn.
       let signedOutAgain = false;
-      let resentToBackup = false;
       // #2013: an engine whose sign-in this turn refused is held for this
       // payer, and the composer says it with its own Connect action
       // (shared/send-state.ts engine_signed_out). Where the composer really can
@@ -263,10 +265,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // turn never ends silent (M-20261129-059) may not send a person away with
       // neither line.
       let composerSaysSignIn = false;
-      if (!event.ok && !stopped && bot) {
-        const verdict = host.readinessFailureClass(failureCause ?? "", { stopReason: event.stopReason });
+      if (!event.ok && !stopped && !limitTaken && bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
-        if (instance && verdict.kind === "owner" && verdict.cause === "signed_out") {
+        if (instance && signedOut) {
           const access = host.turnAccessByThread.get(event.threadId);
           const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
           host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });
@@ -287,23 +288,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
               : false,
           });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
-          // The owner (2026-11-18): the backup the person chose answers this
-          // very turn (a call's words included), sent again once; the turn
-          // starts there (signedOutTurnSelection) while the engine is held.
-          const request = host.directRequestOwners.get(event.threadId);
-          const messageId = request?.messageId;
-          const resendSpeaker = host.turnSpeakers.get(event.threadId);
-          if (messageId && resendOnSignedOutBackup({
-            refused: true,
-            renewHeld: signInHeld,
-            personTurn: !request?.stopped && request?.origin?.kind === "user" && !routineRun && !host.routines?.runForThread(event.threadId),
-            alreadyResent: host.signedOutBackupResent.has(event.threadId),
-            backupReady: () => Boolean(resendSpeaker && host.signedOutTurnSelection(bot, event.threadId, resendSpeaker, { probe: true })),
-          })) {
-            host.signedOutBackupResent.add(event.threadId);
-            resentToBackup = true;
-            host.resendUserMessage(bot.id, event.threadId, messageId, resendSpeaker, "signed-out-backup");
-          }
+
         }
       }
       if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
@@ -319,7 +304,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           ok: event.ok,
           stopped: stopped || cutCallTurn,
           rows: host.store.messagesFor(event.threadId),
-          handedOn: limitTaken || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked || failureAlreadyShown ||
+          handedOn: limitTaken || emptyRetried || signInHeld || lazyClaimAlreadyReported || computerParked || failureAlreadyShown ||
             emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() ||
             host.computerSelectionTurns?.get(event.threadId)?.selected === true ||
             Boolean(host.turnStops?.read(event.threadId, completedTurnId)?.handoffPath) ||
@@ -348,7 +333,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // group turns run on the room's thread — the speaking bot's task
       // tally is not the right home for a shared room's spend, so only
       // 1:1 task turns are tallied for now.
-      settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause });
+      settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause, signInHandled });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
         host.groupSpeakers.delete(event.threadId);
@@ -409,8 +394,10 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       host.clearThreadStopping(event.threadId);
       host.scheduleVoiceCallWatchdog(bot.id, event.threadId);
       host.scheduleSoloGoalRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
-      host.scheduleFinishUntilRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
-      host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn });
+      if (!turn.signInHandled) {
+        host.scheduleFinishUntilRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
+        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn });
+      }
       if (host.store.taskByThread(bot.id, event.threadId)?.activity !== "dead") {
         const question = event.ok && !stopped && host.openQuestionCard(event.threadId);
         host.store.setTaskActivity(bot.id, event.threadId, question ? "waiting-on-you" : resourceOwner?.computerParkedOn !== undefined ? "parked.computer" : "idle",
@@ -488,7 +475,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
           : host.turnTriggers.get(event.threadId) ?? { kind: "owner" }
     });
     noteLearnedTurn(host, event, { botId: bot.id, instanceId: selection.instanceId, model: selection.model }, tokens, stopped, turn.failureCause);
-    const digestSettled = completedTurnId ? host.scheduleTurnDigest({
+    const digestSettled = completedTurnId && !turn.signInHandled ? host.scheduleTurnDigest({
         botId: bot.id,
         botName: bot.name,
         threadId: event.threadId,
@@ -584,7 +571,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // A report with items for the person rang "needs you" from its card
     // (syncRoutineRunToSource): one piece of news, one push.
     // #3479: the same problem as the previous run was said by its first run.
-    if ((!routineRun || routineRunRingsDone(routineRun, host)) && !internal && !incidentsCopied && !host.computerSelectionTurns.get(event.threadId)?.selected) {
+    if (!turn.signInHandled && (!routineRun || routineRunRingsDone(routineRun, host)) && !internal && !incidentsCopied && !host.computerSelectionTurns.get(event.threadId)?.selected) {
       // the frame carries the bot's avatar so every desktop client can
       // show the notification under that bot's own face
       const completionDetail = routineRun

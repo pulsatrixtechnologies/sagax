@@ -14675,6 +14675,7 @@
   "limitFailover.exhausted": "Limits were reached on {tried}: no other engine could answer. Pick another model, add credit, or try again when a limit resets (around {time}).",
   "limitFailover.ownerExhausted": "This bot's owner hit usage limits on {tried}: no other engine could answer. Pick another model, add credit, or try again when a limit resets (around {time}).",
   "limitFailover.exhaustedNoTime": "Limits were reached on {tried}: no other engine could answer. Pick another model, add credit, or try again later.",
+  "limitFailover.reconnect": "Reconnect your account to continue.",
   "limitFailover.signedOut": "{from} is signed out, so {to} took over this turn.",
   "limitFailover.signedOutNotice": "{from} is signed out, so {to} answers meanwhile. Sign in again in Settings → Model providers and accounts to keep using {from}.",
   "limitFailover.ownerExhaustedNoTime": "This bot's owner hit usage limits on {tried}: no other engine could answer. Pick another model, add credit, or try again later.",

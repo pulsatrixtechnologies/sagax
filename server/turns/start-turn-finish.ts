@@ -191,10 +191,28 @@ let e: any = cause;
           message = `${INACTIVE_CAPABILITY_FAILED} ${failure instanceof Error ? failure.message : String(failure)}`;
         }
       } else if (inactiveCapability === "fail") message = INACTIVE_CAPABILITY_FAILED;
+      const accountRefused = e instanceof TurnAuthenticationRefusedError ||
+        (state.opts?.accountRetry && (e instanceof EngineAccessLost || e instanceof TurnNotStartedError));
+      if (accountRefused && !state.opts?.automationSource && !state.opts?.coordination && !state.opts?.commsDepth) {
+        store.setTaskActivity(state.bot.id, state.threadId, "idle");
+        directTurnBots.delete(state.threadId);
+        if (host.limitFailover.turnFailed({ threadId: state.threadId, turnId: e.turnId, cause: message,
+          stopReason: "auth_required", engine: state.instanceId })) {
+          host.limitTakeovers?.note(state.threadId, e.turnId);
+          coordinator.dropTurn(state.dispatchClaimId, "Continued after a sign-in refusal");
+          retryDelegationsWaitingOn(state.bot.id);
+          drainQueuedSends();
+          drainComputerResumes();
+          drainSecretResumes();
+          drainTeamSetupResumes();
+          drainDelegationWakes();
+          return;
+        }
+      }
       // Auto: an engine that refused to start this pick is skipped for this
       // payer, and the turn climbs the fallback chain once. A second
       // refusal is the engine's own error, below.
-      if (mayRecover && state.autoTurn) {
+      if (mayRecover && !(e instanceof TurnAuthenticationRefusedError) && !state.opts?.accountRetry && state.autoTurn) {
         const refused = { instanceId: state.instanceId, model: state.model };
         // Only a real "this model is not yours" is remembered; a network
         // blip or a rate limit is not held against the model.
@@ -233,10 +251,9 @@ let e: any = cause;
         // D-20261126-018: a backup on a provider the organization hid is a new
         // choice, skipped like one it no longer allows (the bot's own engine stays)
         (candidate.instanceId === state.instanceId || candidate.instanceId === state.bot.modelSelection.instanceId || !orgEngineHidden(candidate.instanceId)) &&
-        (!(e instanceof TurnAuthenticationRefusedError) || candidate.instanceId !== state.instanceId) &&
         (candidate.instanceId !== state.instanceId || candidate.model !== state.model));
       const backup = backups[nextIndex];
-      if (mayRecover && backup && current && (!state.opts?.cardContinuation || state.opts.coordination) &&
+      if (mayRecover && !(e instanceof TurnAuthenticationRefusedError) && !state.opts?.accountRetry && backup && current && (!state.opts?.cardContinuation || state.opts.coordination) &&
           !directRequestOwners.get(state.threadId)?.stopped && !hasQueuedSteeredMessages(state.bot.id, state.threadId) &&
           // Unchanged since this turn began: an Auto turn compares the thread's
           // own selection (Auto and its base), not the pick it ran on.
@@ -261,7 +278,7 @@ let e: any = cause;
               ...hostedModels?.resetTask(current.modelSelection, checked.selection), rewound: true
             });
             if (!landing) store.appendMessage(state.threadId, { role: "bot", kind: "activity", tool: {
-              name: `recovery: Automatic recovery: ${state.instance.displayName || state.instance.driverKind} ${e instanceof TurnAuthenticationRefusedError ? "is signed out" : "could not start"}. Trying ${target.displayName || target.driverKind} · ${checked.selection.model} once in this thread.`, ok: true
+              name: `recovery: Automatic recovery: ${state.instance.displayName || state.instance.driverKind} could not start. Trying ${target.displayName || target.driverKind} · ${checked.selection.model} once in this thread.`, ok: true
             } });
             await state.startTurn(state.bot.id, state.text, { ...state.opts, threadId: state.threadId, userMessage: state.userMessage, editedMessageId: undefined,
               automaticRecoveryAttempted: true, automaticRecoveryIndex: nextIndex + 1 });

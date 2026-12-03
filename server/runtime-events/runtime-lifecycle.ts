@@ -85,6 +85,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
       // writes the conversation's one line instead (the message held for the
       // reset, or nothing held), server/usage/limit-line.ts.
       let engineLimited = false;
+      let signInRefused = false;
       if (bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
@@ -92,6 +93,8 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         if (instance && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
           account: host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)), cause: verdict.cause,
           resetsAt: verdict.resetsAt, at: Date.now() });
+        signInRefused = Boolean(instance) && !group && !host.routines?.runForThread(event.threadId) &&
+          verdict.kind === "owner" && verdict.cause === "signed_out";
         engineLimited = Boolean(instance) && verdict.kind === "owner" && (verdict.cause === "credits"
           || (verdict.cause === "usage_limit" && host.limitFailover.refusalHoldsEngine(event.threadId, event.limitScope === "model" ? "model" : undefined)));
       }
@@ -134,6 +137,8 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
       }) : null;
       // A turn on a person's own key (slice 4) also counts: that key is dropped at once.
       if (keyRefused && keyVia(ranOn?.via) && ranOn?.payerSub && ranOn.provider) host.perspicaxDirectory?.invalidate(ranOn.payerSub, ranOn.provider);
+      // The shared failover writes the reconnect line only after the accounts are exhausted.
+      if (signInRefused) break;
       // #1533 / #1759: the person's own subscription sign-in was refused
       // (Claude, Codex, Grok) and could not be refreshed: their engine card
       // says Reconnect, and the chat shows the access card with that button,

@@ -2218,6 +2218,17 @@ describe("await_turn and a turn no engine could answer (#3530)", () => {
     expect(String(r.body.error)).toContain("Codex");
   });
 
+  it("reports a refused sign-in as interrupted with one localized reconnect line", async () => {
+    const w = world({ replyAfterPolls: 1, replyRows: () => [limitRow({ kind: "exhausted", tried: [], cause: "signed_out" }, true)] });
+    w.deps.language = () => "fr-CA";
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "Fais le rapport", mode: "async" });
+    const r = await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 5_000 });
+    expect(r.body).toMatchObject({ finished: true, status: "interrupted", interrupted: true, reason: "signed_out",
+      reply: "", error: "Reconnecte ton compte pour continuer." });
+    expect(r.body.resets_at).toBeUndefined();
+  });
+
   it("a French-speaking person in another zone than the server's reads the line in French with their clock", async () => {
     const w = world({ replyAfterPolls: 1, replyRows: () => [limitRow(exhausted, true)] });
     w.deps.language = () => "fr-CA";

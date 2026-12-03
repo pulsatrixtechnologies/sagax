@@ -41,7 +41,7 @@ export type LimitFailoverLine =
    * no other engine could take the message: credit never resets by itself,
    * so nothing is held and no time is promised. It stays an `exhausted` line
    * so apps released before it draw their own true sentence (#3577). */
-  | { kind: "exhausted"; tried: string[]; resetsAt?: number; owner?: true; cause?: "credits" }
+  | { kind: "exhausted"; tried: string[]; resetsAt?: number; owner?: true; cause?: "credits" | "signed_out" }
   /** #3315: `from` is known to be signed out for this turn's payer, so the
    * turn runs on `to`, a backup the person chose, for this turn only: the
    * conversation keeps its own model and is back on `from` once it is signed
@@ -108,6 +108,7 @@ export function limitFailoverWords(line: LimitFailoverLine): { key: string; vars
       if (line.home) return timed(line.estimated ? "limitFailover.waitingRoutineStandInNoReset" : "limitFailover.waitingRoutineStandIn", { from: line.from, home: line.home });
       return timed(line.estimated ? "limitFailover.waitingRoutineNoReset" : "limitFailover.waitingRoutine", { from: line.from });
     case "exhausted": {
+      if (line.cause === "signed_out") return { key: "limitFailover.reconnect", vars: {} };
       // #3552: out of credit, nothing held and no reset promised.
       if (line.cause === "credits") return { key: line.owner ? "limitFailover.ownerCredits" : "limitFailover.credits", vars: { engine: line.tried.filter(Boolean).join(", ") } };
       const tried = line.tried.filter(Boolean).join(", ") || "the engines tried";
@@ -127,10 +128,10 @@ export function limitFailoverWords(line: LimitFailoverLine): { key: string; vars
 /** #3530: the line kinds that leave a turn unanswered for a usage limit or
  * credit: `held` when the server keeps the message and sends it again at the
  * reset, else nothing waits. Null for any other line. */
-export function limitLineUnanswered(line: LimitFailoverLine | undefined): { held: boolean; reason: "usage_limit" | "credits"; resetsAt?: number } | null {
+export function limitLineUnanswered(line: LimitFailoverLine | undefined): { held: boolean; reason: "usage_limit" | "credits" | "signed_out"; resetsAt?: number } | null {
   if (!line) return null;
   if (line.kind === "waiting" || line.kind === "waitingRoutine") return { held: true, reason: "usage_limit", resetsAt: line.resetsAt };
-  if (line.kind === "exhausted" && line.cause === "credits") return { held: false, reason: "credits" };
+  if (line.kind === "exhausted" && line.cause) return { held: false, reason: line.cause };
   if (line.kind === "exhausted") return { held: false, reason: "usage_limit", ...(line.resetsAt !== undefined ? { resetsAt: line.resetsAt } : {}) };
   return null;
 }
@@ -191,6 +192,7 @@ export function limitFailoverText(line: LimitFailoverLine, clock: (at: number) =
       if (line.estimated) return `Limit reached on ${line.from}, which gave no reset time, and no other engine is available: this routine runs again around ${clock(line.resetsAt)}.`;
       return `Limit reached on ${line.from} and no other engine is available: this routine runs again when it resets (around ${clock(line.resetsAt)}).`;
     case "exhausted": {
+      if (line.cause === "signed_out") return "Reconnect your account to continue.";
       if (line.cause === "credits") {
         const engine = line.tried.filter(Boolean).join(", ");
         if (line.owner) return `This bot's owner is out of credit on ${engine}, so this message got no answer. Add credit with the provider, or switch engine from the model picker.`;

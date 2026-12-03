@@ -777,10 +777,9 @@ export interface TurnResult {
    * interrupted, resumed false: the person sends the request again). */
   interrupted?: boolean;
   resumed?: boolean;
-  /** #3530: what interrupted it: a server restart (#3217), a usage limit no
-   * engine could answer under, an engine out of credit, or a Stop that ended
-   * it before its answer (M-20261129-059). */
-  reason?: "restart" | "usage_limit" | "credits" | "stopped";
+  /** What interrupted it: a restart, a usage limit, exhausted credit,
+   * a refused sign-in with no account left, or a Stop before its answer. */
+  reason?: "restart" | "usage_limit" | "credits" | "signed_out" | "stopped";
   /** #3530: reason usage_limit: when the limit resets (ISO 8601, UTC). Held
    * (finished false), the server sends the message again then by itself. */
   resets_at?: string;
@@ -2400,8 +2399,8 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
     };
   };
 
-  /** #3530: a turn no engine answered under their usage limits, or out of
-   * credit: never "finished" with the line's words as its reply. Interrupted,
+  /** A turn no eligible account answered: never "finished" with the
+   * line's words as its reply. Interrupted,
    * as a restart's cut is (#3217), with the reason and the reset as data.
    * `held`: the server sends the message again at the reset (once), so the
    * turn is not finished until the resend answers, or until it should have

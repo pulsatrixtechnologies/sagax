@@ -19,6 +19,7 @@ import { soloPiTurnAccess } from "../pi-own-model-servers-access.ts";
 import { turnQueuedAt } from "./turn-trace.ts";
 import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 import { effortForTurn } from "./turn-effort.ts";
+import { personOwnAccount } from "../usage/limit-failover.ts";
 
 export function createDispatchStartTurn(host: StartTurnHost) {
   const {
@@ -93,6 +94,9 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     // (solo mode takes no extra await: its dispatch timing is unchanged; a
     // solo pi turn carries the person's own model servers, #2983)
     const turnAccess = IDENTITY.kind === "perspicax" ? await orgTurnAccess(state.threadId, state.bot, state.instance, state.speaker, state.routineModel ?? state.bot.modelSelection.model) : soloPiTurnAccess(state.instance);
+    if (state.opts?.accountRetry && IDENTITY.kind === "perspicax" && !personOwnAccount(turnAccess ?? {})) {
+      throw new host.EngineAccessLost({ reason: "no_access" });
+    }
     if (!state.warmOnly) turnTrace(state.threadId, "access");
     // An engine slash command typed by a person (or set in a routine)
     // reaches the engine verbatim (server/harness-commands.ts); a peer hop
@@ -192,7 +196,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // A warm uses the same flag so the first spoken turn's contract matches.
       ...(state.onCall ? { keepWarm: true } : {}),
       ...(state.warmOnly ? { warmOnly: true, ...warmCachePrime(Boolean(state.onCall), state.opts?.primeCache === true), ...(state.opts?.warmSignal ? { warmSignal: state.opts.warmSignal } : {}) } : {}),
-      startupRecovery: !state.warmOnly &&
+      startupRecovery: !state.warmOnly && !(state.opts?.accountRetry && state.opts?.coordination) &&
         ((state.opts?.automaticRecoveryIndex ?? 0) < botRecoveryBackups(state.liveBot ?? state.bot, cfg).length ||
           // #4410: a turn on the person's Claude account under pi waits for its first word
           (!state.opts?.automaticRecoveryAttempted && turnUsesClaudeAccount({ access: turnAccess }))),

@@ -121,6 +121,44 @@ describe("a turn its engine's limit refused", () => {
     expect(w.store.blockedUntil("server", "claude")).toBe(w.clock.now + 2 * 3_600_000);
   });
 
+  it("resends a sign-in refusal only to a personal account offering the same provider", async () => {
+    const w = world();
+    const candidates: LimitCandidate[] = [
+      { instanceId: "org", driverKind: "claudeAgent", models: ["opus"], via: "org-account" },
+      { instanceId: "other", driverKind: "piAgent", models: ["openai/gpt", "computer::opus"], via: "subscription" },
+      { instanceId: "personal", driverKind: "piAgent", models: ["openai/gpt", "anthropic/opus"], defaultModel: "openai/gpt", via: "subscription" },
+    ];
+    const spare = { instanceId: "personal", model: "anthropic/opus" };
+    const accountRetry = { selection: spare, tried: [A.instanceId] };
+    const attempts: unknown[] = [];
+    const host = createLimitFailoverHost({
+      ...w.deps,
+      candidates: async () => candidates,
+      preferred: () => candidates,
+      resend: async (_bot, _thread, messageId, _speaker, _trigger, resume) => {
+        attempts.push({ messageId, resume });
+        return true;
+      },
+    });
+    host.noteDispatch("thread", { botId: "bot", engine: { instanceId: A.instanceId, driverKind: "claudeAgent" },
+      selection: A, payer: "person", at: w.clock.now });
+    expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "401 Unauthorized" })).toBe(true);
+    await host.idle();
+    expect(attempts).toEqual([{ messageId: "m1", resume: { turnId: "turn-1",
+      accountRetry } }]);
+    expect(w.state.lines).toEqual([]);
+    expect(w.state.switches).toEqual([]);
+
+    w.state.selection = { ...A, auto: true };
+    host.noteDispatch("thread", { botId: "bot", engine: { instanceId: spare.instanceId, driverKind: "piAgent" },
+      selection: spare, payer: "person", at: w.clock.now, accountRetry });
+    expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "429 Too Many Requests; retry-after: 600" })).toBe(true);
+    await host.idle();
+    expect(attempts).toHaveLength(1);
+    expect(w.state.lines).toEqual([{ threadId: "thread", replaced: "turn-1",
+      line: { kind: "exhausted", tried: [], cause: "signed_out" } }]);
+  });
+
   it("leaves the failure as it is when a newer turn holds the thread", async () => {
     const w = world({ busy: true });
     w.dispatch();
@@ -253,7 +291,7 @@ describe("a turn its engine's limit refused", () => {
   it("does not take a failure that is not a limit, a stopped request, or someone else's turn", async () => {
     const w = world();
     w.dispatch();
-    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "401 Unauthorized" })).toBe(false);
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "Connection reset by peer" })).toBe(false);
     w.dispatch();
     w.state.request = { messageId: "m1", turnId: "turn-1", stopped: true, origin: { kind: "user" } };
     expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT })).toBe(false);
@@ -345,7 +383,8 @@ describe("a turn its engine's limit refused", () => {
     w.host.noteError("thread", "Your credit balance is too low to access the API.", undefined);
     expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: undefined, stopReason: "quota", engine: "codex" })).toBe(true);
     expect(w.state.lines.at(-1)).toEqual({ threadId: "thread", replaced: "turn-2", line: { kind: "exhausted", tried: ["Codex"], cause: "credits" } });
-    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-3", cause: "401 Unauthorized", engine: "codex" })).toBe(false);
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-3", cause: "401 Unauthorized", engine: "codex" })).toBe(true);
+    expect(w.state.lines.at(-1)).toEqual({ threadId: "thread", replaced: "turn-3", line: { kind: "exhausted", tried: [], cause: "signed_out" } });
     expect(w.state.resent).toEqual([]);
   });
 

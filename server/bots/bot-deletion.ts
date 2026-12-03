@@ -401,10 +401,11 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
  * nothing goes. `live`: every conversation a bot or room holds now, never
  * erased. Both are compared without regard to case: where case is ignored, a
  * mark for "abc" would remove the folders of a bot "ABC". `erased`: told of
- * each bot finished, as a deletion that ran to its end tells. A failed entry
- * backs off while the others run. */
+ * each bot finished. `removed` runs the deletion listeners before erasure.
+ * A failed entry backs off while the others run. */
 export async function resumeBotDeletions(owners: () => Iterable<string>, live: () => Iterable<string>,
-  eraseThreads: EraseConversations, erased: (botId: string, audience?: BotDeletionAudience) => void, finish?: FinishBotDeletion): Promise<number> {
+  eraseThreads: EraseConversations, erased: (botId: string, audience?: BotDeletionAudience) => void,
+  finish?: FinishBotDeletion, removed?: (botId: string) => void): Promise<number> {
   const keys = (ids: Iterable<string>) => new Set(Array.from(ids, storeIdKey));
   let finished = 0;
   for (const entry of pendingBotDeletions()) {
@@ -415,8 +416,7 @@ export async function resumeBotDeletions(owners: () => Iterable<string>, live: (
       if ((retry.get(entry.botId)?.after ?? 0) > Date.now()) continue;
       const held = keys(live());
       const threads = entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId)));
-      // A missing bot already left the roster. Only its completion is new.
-      if (!await eraseRemovedBot(entry.botId, threads, eraseThreads, finish, undefined, entry.temporaryBrowser)) continue;
+      if (!await eraseRemovedBot(entry.botId, threads, eraseThreads, finish, () => removed?.(entry.botId), entry.temporaryBrowser)) continue;
       erased(entry.botId, entry.audience);
       finished += 1;
     } catch (error) {

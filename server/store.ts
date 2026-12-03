@@ -476,7 +476,7 @@ export type StoreChange =
   /** #5949: after the thread.deleted of each, once per batch: a listener that walks a whole list does it once. */
   | { type: "threads.deleted"; threadIds: string[] }
   | { type: "bot"; botId: string }
-  | { type: "bot.deleted"; botId: string }
+  | { type: "bot.deleted"; botId: string; resumed?: true }
   | { type: "bot.erased"; botId: string; audience?: BotDeletionAudience }
   | { type: "group"; groupId: string }
   | { type: "group.deleted"; groupId: string }
@@ -2901,15 +2901,15 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
 
   resumeBotDeletions(finish?: FinishBotDeletion): Promise<number> {
     return resumeBotDeletions(() => this.owners().map(({ id }) => id), () => ownedConversationIds(this.owners()),
-      this.eraseConversations, (id, audience) => this.botErased(id, audience), finish);
+      this.eraseConversations, (id, audience) => this.botErased(id, audience), finish, (id) => this.botDeleted(id, [], true));
   }
 
   private botErased(botId: string, audience?: BotDeletionAudience) {
     this.emit({ type: "bot.erased", botId, ...(audience && { audience }) });
   }
 
-  private botDeleted(id: string, rooms: readonly GroupRecord[]) {
-    this.emit({ type: "bot.deleted", botId: id });
+  private botDeleted(id: string, rooms: readonly GroupRecord[], resumed?: true) {
+    this.emit({ type: "bot.deleted", botId: id, ...(resumed && { resumed }) });
     for (const g of rooms) this.emit({ type: "group", groupId: g.id });
   }
 

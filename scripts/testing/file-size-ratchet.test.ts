@@ -51,9 +51,9 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39641,
-  "server/routines/routines.ts": 6784,
-  "electron/main.mjs": 6262,
+  "server/index.ts": 39638,
+  "server/routines/routines.ts": 6771,
+  "electron/main.mjs": 6258,
   "server/store.ts": 4550,
   "server/perspicax/perspicax-mcp.ts": 3096,
   "src/components/Sidebar.tsx": 2782,
@@ -67,7 +67,7 @@ const LINES: Record<string, number> = {
   "server/encryption/content-at-rest.ts": 2050,
   "server/skills/skills.ts": 2040,
   "electron/mac-apps.mjs": 1977,
-  "server/vault/credential-vault.ts": 1906,
+  "server/vault/credential-vault.ts": 1895,
   "server/browser/browser-runtime.ts": 1897,
   "server/workspace-backup.ts": 1821,
   "shared/settings-actions.ts": 1816,
@@ -87,7 +87,7 @@ const LINES: Record<string, number> = {
   "server/computer/container-computer.ts": 1436,
   "electron/floating-bot-window.mjs": 1424,
   "electron/mac-apps.node-test.mjs": 1414,
-  "server/mcp/mcp-oauth.ts": 1405,
+  "server/mcp/mcp-oauth.ts": 1387,
   "server/proactive/proactive-wake.ts": 1347,
   "server/cli.ts": 1355,
   "server/pages/published-pages.ts": 1344,
@@ -129,7 +129,6 @@ const LINES: Record<string, number> = {
   "server/voice/live-call-controller.ts": 1028,
   "server/mcp-gate.ts": 1023,
   "src/components/AttachmentPreview.tsx": 1013,
-  "server/auth/client-allow.ts": 1008,
   "server/drivers/acp/opencode-go.ts": 1008,
   "electron/desktop-bridge.mjs":     1005,
   "shared/package-format.ts": 1002,

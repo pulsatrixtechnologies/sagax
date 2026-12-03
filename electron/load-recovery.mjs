@@ -19,6 +19,21 @@
 //   branded error page with "Try again". Never the raw answer.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const APP_ICON = path.join(path.dirname(fileURLToPath(import.meta.url)), "resources/app-icon.png");
+
+/** The app icon as a data URL for main's own pages, or null. */
+let recoveryIcon;
+export function recoveryIconDataUrl() {
+  if (recoveryIcon !== undefined) return recoveryIcon;
+  try {
+    recoveryIcon = `data:image/png;base64,${fs.readFileSync(APP_ICON).toString("base64")}`;
+  } catch {
+    recoveryIcon = null;
+  }
+  return recoveryIcon;
+}
 
 /** The waits between attempts; after the last one, the error page. */
 export const RETRY_DELAYS_MS = Object.freeze([1_000, 2_000, 4_000, 8_000, 15_000]);

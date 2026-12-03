@@ -79,20 +79,22 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     const ids = Array.from({ length: 100_000 }, (_, i) => "conversation-0123456789abcdef0123456789abcdef-" + i);
     notePendingBotDeletion("waiting", ["keep"]);
     const session = browserSessionId("large", "guest");
-    notePendingBotDeletion("large", ids, session);
+    const audience = { principals: ["ada"], visibility: "admins" } as const;
+    const savedAudience = { ...audience, principals: [...audience.principals] };
+    notePendingBotDeletion("large", ids, session, savedAudience);
     expect(readFileSync(join(DATA_DIR, "bot-deletions.json")).length).toBeLessThanOrEqual(PENDING_FILE_CAP);
-    expect(pendingBotDeletions().find((entry) => entry.botId === "large")).toEqual({ botId: "large", threadIds: ids, temporaryBrowser: session });
+    expect(pendingBotDeletions().find((entry) => entry.botId === "large")).toEqual({ botId: "large", threadIds: ids, temporaryBrowser: session, audience });
     notePendingBotDeletion("next", ["next-thread"]);
     clearPendingBotDeletion("large");
     expect(pendingBotDeletions()).toEqual([{ botId: "waiting", threadIds: ["keep"] }, { botId: "next", threadIds: ["next-thread"] }]);
-    notePendingBotDeletion("large", ids);
+    notePendingBotDeletion("large", ids, undefined, savedAudience);
     const erased: string[] = [];
     const completed = vi.fn();
     expect(await resumeBotDeletions(() => ["waiting", "next"], () => [ids[0]!], (batch) => {
       for (const id of batch) erased.push(id);
     }, completed)).toBe(1);
     expect(erased).toEqual(ids.slice(1));
-    expect(completed.mock.calls).toEqual([["large"]]);
+    expect(completed.mock.calls).toEqual([["large", audience]]);
     expect(pendingBotDeletions()).toEqual([]);
   });
 

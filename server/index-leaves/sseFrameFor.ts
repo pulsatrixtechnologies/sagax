@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** sseFrameFor (#1388). Pure move from server/index.ts. */
+import { deletionFrameFor } from "../bots/bot-deletion-audience.ts";
 import { voiceOpenerFrameAllowed } from "../voice/voice-first-sentence.ts";
 import { phoneToolsFrameAllowed } from "../../shared/phone-tools.ts";
 import { liveFramesNeedChannelFilter, sseFrameProjection } from "../rooms/channel-visibility.ts";
@@ -18,6 +19,14 @@ export function createSseFrameFor(getHost: () => Host): any {
 function sseFrameFor(   client: SseClient,   seq: number,   payload: Record<string, unknown> | null,   frame: string | null,   clientFrame: string | null, ) {
   const host = getHost();
   const { PHONE_TOOLS_FRAME } = host;
+
+  // The bot is already gone. Use its saved audience for both live and replay,
+  // and serialize only the public event, never the audience.
+  if (payload?.kind === "bot.erased") {
+    if (clientFrame === null) return null;
+    const event = deletionFrameFor(payload, client.viewer, client.viewerId, host.IDENTITY.kind === "perspicax");
+    return event && encodeSseDataFrame(host.STREAM_ID, seq, { ...event, seq });
+  }
 
   if (payload && !host.peopleDmFrameAllowed(payload, client.viewerId)) return null;
   if (payload && host.temporaryAgentFrame(payload)) return null;

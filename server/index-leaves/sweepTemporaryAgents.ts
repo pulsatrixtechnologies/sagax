@@ -42,6 +42,9 @@ async function sweep(now: number, pass: Pass) {
     return 0;
   });
   if (resumed) console.log(`[bots] finished ${resumed} bot deletion(s) a stop had interrupted`);
+  await host.store.sweepOrphanTranscripts(now).catch((error) => {
+    console.warn(`[bots] could not sweep orphan transcripts: ${error instanceof Error ? error.message : String(error)}`);
+  });
   // A copy: a purge removes bots from the list while it is walked, one bot at
   // a time (each deletion is awaited before the next starts).
   for (const bot of host.store.bots.slice()) {

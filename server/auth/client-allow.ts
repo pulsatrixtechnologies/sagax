@@ -910,7 +910,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // models, their own model servers.
   { methods: ["GET"], path: /^\/api\/me\/providers\/catalog$/ },
   { methods: ["GET"], path: /^\/api\/me\/engines\/[\w.-]+\/models$/, feature: "orgDirectory" },
-  { methods: ["GET", "POST", "PATCH", "DELETE"], path: /^\/api\/me\/pi-model-servers(?:\/sx-[a-f0-9]{10}(?:\/test)?)?$/ },
+  { methods: ["GET", "POST", "PATCH", "DELETE"], path: /^\/api\/me\/pi-model-servers(?:\/(?:(?:sx-[a-f0-9]{10}(?:\/test)?)|refresh))?$/ },
   // Their own phone call: hang up, take it over, hear the recording.
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/hangup$/ },
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/takeover$/ },

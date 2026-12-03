@@ -148,12 +148,12 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 |---|---|---|---|---|
 | Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.318 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.160.0 | Apache-2.0 |
-| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.0.1 | MIT |
-| Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.62.0 | Apache-2.0 |
-| Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.1.1 | MIT |
-| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.24.7 | Apache-2.0 |
-| OpenCode | `opencodeGo` | npm `opencode-ai` | 1.18.34 | MIT |
-| Droid | `droidAgent` | npm `@factory/cli` | 0.230.0 | Factory proprietary |
+| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.7.0 | MIT |
+| Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.72.0 | Apache-2.0 |
+| Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.8.1 | MIT |
+| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.29.2 | Apache-2.0 |
+| OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
+| Droid | `droidAgent` | npm `@factory/cli` | 1.25.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |
 | Cursor Agent | `cursorAgent` | downloads.cursor.com package, SHA-256 per architecture | 2026.10.01-e373342 | Cursor proprietary |
 | Hermes Agent | `hermesAgent` | Python venv, editable install of the v2026.9.24 source archive (SHA-256) | 0.21.5 | MIT |

@@ -6,11 +6,13 @@ import { api } from "@/state/store";
  * it and resumes the bot (server/index.ts settleSignIn). A computer's live
  * desktop, opened to sign in, closes with it. */
 export async function answerSignIn(ref: Pick<ComputerHelpRef, "botId" | "threadId" | "messageId" | "place">, answer: "done" | "cancel"): Promise<void> {
-  await api(`/api/bots/${encodeURIComponent(ref.botId)}/sign-in-cards/${encodeURIComponent(ref.messageId)}/${answer}`, {
+  const result = await api(`/api/bots/${encodeURIComponent(ref.botId)}/sign-in-cards/${encodeURIComponent(ref.messageId)}/${answer}`, {
     method: "POST",
     body: JSON.stringify({ threadId: ref.threadId }),
   });
-  if (ref.place === "vm" || ref.place === "cloud") void window.ogb?.desktopViewer?.close(ref.botId).catch(() => false);
+  if (result.handedBack !== false && (ref.place === "vm" || ref.place === "cloud")) {
+    void window.ogb?.desktopViewer?.close(ref.botId).catch(() => false);
+  }
 }
 
 /** "This computer" is the person's own only in the desktop app that runs

@@ -8,6 +8,7 @@
 //
 // Fail closed, say why: a missing engine reports `unavailable` with a
 // reason a person can act on, never a silently browserless bot.
+import { browserInContainer } from "./browser-container.ts";
 import { spawnChild, execChild } from "../process/spawn-helper.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -716,6 +717,9 @@ export function agentBrowserIntegration(input: {
       env.AGENT_BROWSER_HEADED = "0";
     }
     Object.assign(env, agentBrowserEgressEnv(input.egressPort ?? 0, input.platform ?? process.platform, input.meetingMedia === true));
+    if (sourceEnv.SAGAX_BROWSER_SANDBOX === "0" && browserInContainer(input.platform, sourceEnv)) {
+      env.AGENT_BROWSER_ARGS += "\n--no-sandbox";
+    }
     // A saved session (a bot's own browser or a shared profile) keeps its Chrome profile. The temporary browser,
     // meetings and My Chrome (attached, never launched here) are not saved, so they get none.
     if (input.persistent !== false) {

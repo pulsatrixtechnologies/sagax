@@ -536,7 +536,7 @@ const bridge = {
   systemIdle: () => ipcRenderer.invoke("desktop:system-idle"),
   /** Live VNC/noVNC in a sandboxed window owned by the app window. */
   desktopViewer: {
-    open: (url, title, contextId) => ipcRenderer.invoke("desktop-viewer:open", url, title, contextId),
+    open: (url, title, contextId, lease) => ipcRenderer.invoke("desktop-viewer:open", url, title, contextId, lease),
     close: (contextId) => ipcRenderer.invoke("desktop-viewer:close", contextId),
     currentState: () => ipcRenderer.invoke("desktop-viewer:state-now"),
     onState: (cb) => {

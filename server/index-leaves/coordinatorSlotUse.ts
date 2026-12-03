@@ -1,7 +1,14 @@
 // @ts-nocheck
 /** coordinatorSlotUse (#1388). Pure move from server/index.ts. */
 import { botMaxConcurrentThreads } from "../bots/bot-runtime-settings.ts";
+import { SHARED_LOCAL_VM_CONTROL_KEY } from "../computer/computer-control.ts";
 export type Host = Record<string, any>;
+
+export function parkedComputerSeatTaken(host: Host, nodeId: string): boolean {
+  const seat = host.parkedSeats.get(nodeId);
+  return Boolean(seat && (!host.turnResources.free(seat) ||
+    (seat === SHARED_LOCAL_VM_CONTROL_KEY && host.computerControl.snapshot(seat).held)));
+}
 
 export function createCoordinatorSlotUse(getHost: () => Host): any {
 function coordinatorSlotUse(n: HandoffView): { used: number; max: number; hardBlocked: boolean } | undefined {
@@ -17,8 +24,7 @@ function coordinatorSlotUse(n: HandoffView): { used: number; max: number; hardBl
   if (n.groupId) return undefined;
   // A root parked at the computer wait ceiling waits for its seat, not only
   // for a free slot (#1651, #2204): the slot math alone readmitted it at once.
-  const seat = host.parkedSeats.get(n.id);
-  if (seat && !host.turnResources.free(seat)) return { used: 0, max: 0, hardBlocked: true };
+  if (parkedComputerSeatTaken(host, n.id)) return { used: 0, max: 0, hardBlocked: true };
   // DEL-08's slot admission bypasses host.busy, where queued work used to
   // explain the person's card holding the last slot. Keep that receipt.
   host.noteQueuedBehindPerson(n);

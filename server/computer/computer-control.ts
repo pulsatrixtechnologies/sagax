@@ -50,6 +50,8 @@ export interface ControlLeaseReleaseResult {
   released: boolean;
 }
 
+export const SHARED_LOCAL_VM_CONTROL_KEY = "computer:vm:shared";
+
 const NO_CONTROL: ControlSnapshot = { held: false, helpReason: null, heldSinceMs: null };
 /** Keep a shouted help reason card-sized; the transcript has the rest. */
 const MAX_REASON_CHARS = 280;
@@ -176,6 +178,20 @@ export class ComputerControl {
     return settled;
   }
 
+
+  /** A shared desktop stays with the person until they explicitly answer
+   * its last open sign-in card. A chat answer only removes its own plea. */
+  settleSignInHelp(messageId: string, fallbackKey: string, explicitAnswer: boolean): boolean {
+    const pleaded = this.settleHelp(messageId);
+    let handedBack = false;
+    for (const key of pleaded.length ? pleaded : [fallbackKey]) {
+      const shared = key === SHARED_LOCAL_VM_CONTROL_KEY || key.startsWith("computer_");
+      if (shared && (!pleaded.length || !explicitAnswer || this.entries.get(key)?.pleas.length)) continue;
+      this.release(key);
+      handedBack = true;
+    }
+    return handedBack;
+  }
 
   /** Compatibility for internal-environments takeover: open a plea without a
    * transcript card ref yet, return a request id the DELETE can expire. */

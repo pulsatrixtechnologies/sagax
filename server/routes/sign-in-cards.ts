@@ -4,6 +4,9 @@
 // scoped like the other card answers in server/request-auth.ts. Sagax keeps
 // no saved-login answer here: a login the person keeps goes through their
 // credential vault (request_login, fill_credential).
+import { signInOutcome, signInResumePrompt } from "../../shared/sign-in-request.ts";
+import type { BotRecord, Store } from "../store.ts";
+import type { Surface } from "../surface.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type SignInOutcome = "done" | "cancelled";
@@ -23,5 +26,42 @@ export function createSignInCardRoutes(deps: SignInCardRouteDeps): RouteHandler 
     const body = await readBody(req);
     const result = deps.settle(m[1]!, String(body.threadId ?? ""), m[2]!, m[3] === "done" ? "done" : "cancelled");
     return json(res, result.status, result.body);
+  };
+}
+
+
+interface SignInCardSettlementDeps {
+  store: Pick<Store, "bot" | "activePath" | "patchMessage">;
+  connectorThread(botId: string, threadId: string): { group?: unknown } | null;
+  handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean): boolean;
+  answerCardNode(threadId: string, messageId: string, answer: string): boolean;
+}
+
+export function createSignInCardSettlement(deps: SignInCardSettlementDeps): SignInCardRouteDeps["settle"] {
+  const { store } = deps;
+  return (botId, threadId, messageId, outcome) => {
+    const bot = store.bot(botId);
+    const owner = deps.connectorThread(botId, threadId);
+    const message = owner && store.activePath(threadId).find((candidate) => candidate.id === messageId);
+    const card = message?.kind === "signin" ? message.signIn : undefined;
+    if (!bot || !message || !card || (owner?.group && message.from?.botId !== botId)) {
+      return { status: 404, body: { error: "no such sign-in request" } };
+    }
+    if (card.superseded) return { status: 409, body: { error: "this sign-in request was superseded by a newer one" } };
+    if (card.answeredInChat) return { status: 409, body: { error: "this sign-in request was already answered in the chat" } };
+    const settled = signInOutcome(card);
+    if (settled && settled !== outcome) {
+      return { status: 409, body: { error: `this sign-in request was already ${settled === "done" ? "marked done" : "cancelled"}` } };
+    }
+    const desktopViewer = card.place === "cloud" || card.place === "vm";
+    const keepViewer = desktopViewer ? { handedBack: false } : {};
+    if (settled && card.resumed) return { status: 200, body: { [outcome]: true, resumed: true, ...keepViewer } };
+    const handedBack = !settled && deps.handSignInPlaceBack(bot, message.id, card.place, true);
+    // A repeat only retries a failed resume. A stopped turn never starts again.
+    const resumed = deps.answerCardNode(threadId, message.id, signInResumePrompt(card.site, outcome));
+    store.patchMessage(threadId, message.id, {
+      signIn: { ...card, ...(outcome === "done" ? { done: true } : { cancelled: true }), ...(resumed ? { resumed: true, error: undefined } : {}) },
+    });
+    return { status: 200, body: { [outcome]: true, resumed, ...(handedBack ? {} : keepViewer) } };
   };
 }

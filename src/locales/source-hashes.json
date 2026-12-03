@@ -12077,6 +12077,7 @@
       "browser.live.botBusy": "51eae7cd200376dd5d1efaec7e9063c5247f0fd421ff66668701da0db1ee5e8f",
       "browser.live.reconnecting": "f388d3ffc36bdc334e1ac4f168237097721fa6f436ac8503c7a6308ae6ad2ba5",
       "browser.live.reconnectingShort": "27b80374e1151af6df7824a358606c77502548bff4d467e4ae2e146801f601ce",
+      "browser.live.containerSandbox": "9192f957d876de5e378e7bcde3ffb5d007a72eafa7f051c74655a48fbf849206",
       "browser.live.ended": "bbc427604fa90a5f16f1c9386b892683ee2b22572a864632b1a3199b2caed663",
       "browser.live.connecting": "72021eb70e91b4d58254586a8519393a281eb830c165bf1ec42a5057d425bcaf",
       "browser.live.reconnect": "bf8a9eab9e7e141bfb81f0ca9244a5f68f476ed0b57f03538410417298169d18",

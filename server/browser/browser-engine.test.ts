@@ -855,6 +855,15 @@ describe("what a bot gets", () => {
     for (const key of ["AGENT_BROWSER_PROXY", "AGENT_BROWSER_PROXY_BYPASS", "AGENT_BROWSER_ARGS", "AGENT_BROWSER_PROFILE"]) expect(mine.env).not.toHaveProperty(key);
   });
 
+  it("passes the explicit sandbox override only to Chrome launched in a Linux container", () => {
+    const env = { SAGAX_BROWSER_SANDBOX: "0", KUBERNETES_SERVICE_HOST: "example.com" };
+    const launch = { binaryPath: "/engine", session: "nimbus", encryptionKey: "fixture", persistent: false };
+    expect(agentBrowserIntegration({ ...launch, env, platform: "linux" }).env.AGENT_BROWSER_ARGS?.split("\n")).toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, env: { ...env, SAGAX_BROWSER_SANDBOX: "1" }, platform: "linux" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, env, platform: "darwin" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, env, platform: "linux", attach: { cdpUrl: "http://example.com" } }).env).not.toHaveProperty("AGENT_BROWSER_ARGS");
+  });
+
   it("forwards the explicit Chrome path without copying arbitrary environment or overriding session isolation", () => {
     vi.stubEnv("AGENT_BROWSER_EXECUTABLE_PATH", "/process/chrome");
     const spec = agentBrowserIntegration({

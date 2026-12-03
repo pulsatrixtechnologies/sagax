@@ -1,5 +1,5 @@
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { CoordinatorHost, HandoffView, RoomAddress } from "../coordinator.ts";
 import { RuntimeCoordinator } from "../runtime-coordinator.ts";
@@ -153,6 +153,22 @@ const NAMED_RECEIPT = {
 };
 const GENERIC_RECEIPT = { role: "bot", kind: "activity", from: { botId: "mira", name: "Mira", color: "green" },
   tool: { name: "Queued for @Mira, who's waiting on a person", ok: true } };
+
+it("keeps a parked shared VM turn queued while the person holds its desktop", async () => {
+  const { coordinator, child, context, runs, state } = fixture();
+  try {
+    state.occupied = false;
+    context.parkedSeats.set(child.id, "computer:vm:shared");
+    const snapshot = vi.fn(() => ({ held: true }));
+    context.computerControl = { snapshot };
+    coordinator.tick();
+    expect(coordinator.node(child.id)).toMatchObject({ status: "queued", executions: 0 });
+    expect(runs).toHaveLength(0);
+    snapshot.mockReturnValue({ held: false });
+    coordinator.tick();
+    await vi.waitFor(() => expect(runs[0]?.id).toBe(child.id));
+  } finally { coordinator.close(); }
+});
 
 describe("runtime admission queued behind a person's card", () => {
   it.each([

@@ -22,6 +22,7 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
     guestDrivenTurns,
     handoffOpener,
     inheritedTeamComputer,
+    isBotActSend,
     orgSpeakerPrincipal,
     peerOwnerPrincipal,
     personAskAt,
@@ -191,7 +192,8 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
     hasTeamComputer: Boolean(inheritedTeamComputer(state.bot))
   }).skipRemote && Boolean(inheritedTeamComputer(state.bot));
   state.maySelectComputer = !state.opts?.computerSelectionContinuation && !state.opts?.cardContinuation && !state.opts?.automationSource && !state.opts?.unattended &&
-      !state.opts?.commsDepth && !state.opts?.coordination && !sharedComputerBlocksSelect && state.bot.computer !== "off" && state.agentsMounted;
+      !state.opts?.commsDepth && !state.opts?.coordination && !sharedComputerBlocksSelect && state.bot.computer !== "off" && state.agentsMounted &&
+      !state.opts?.compactOnly && !isBotActSend(state.opts?.sendId);
   if (!state.warmOnly && state.maySelectComputer) {
     state.source = store.activePath(state.threadId).findLast((message: any) => message.id === state.userMessage?.id && message.role === "user" && !message.peerAsk);
     if (state.source) computerSelectionTurns.set(state.threadId, { generation: state.dispatchClaimId, botId: state.bot.id, source: state.source, text: state.text, dataContext: state.opts?.dataContext });

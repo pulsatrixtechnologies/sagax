@@ -38,6 +38,7 @@ const holderPhrase = (holder: ComputerHolder): string =>
 export interface WaitQueueFact {
   position?: number;
   estimateMs?: number;
+  sharedVm?: boolean;
 }
 
 const ordinal = (position: number): string => {
@@ -61,7 +62,9 @@ export function computerWaitingText(holder?: ComputerHolder | null, queue?: Wait
     ? "Starts automatically when the turns ahead finish"
     : holder
       ? "Starts automatically when that finishes"
-      : "Starts automatically when it is free";
+      : queue?.sharedVm
+        ? "Starts automatically when another turn or a person hands it back"
+        : "Starts automatically when it is free";
   if (!holder) return `Waiting for its turn on this computer${place}. ${starts}${estimate}.`;
   return `Waiting for its turn on this computer${place} — ${holderPhrase(holder)}. ${starts}${estimate}.`;
 }

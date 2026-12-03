@@ -94,6 +94,11 @@ not set `AGENT_BROWSER_ARGS`: Sagax hands its browsers a curated
 environment that would not carry it. On Fly Machines (the Cloud home) Fly's
 own init runs as PID 1.
 
+If Chrome reports a sandbox failure inside an isolated Linux container,
+the operator can set `SAGAX_BROWSER_SANDBOX=0` on the server and restart it.
+This uses the container as the isolation boundary. The switch only applies
+to browsers Sagax launches inside detected containers.
+
 ## Video recording
 
 The macOS and Linux engine is pinned to agent-browser 0.38.2. Its

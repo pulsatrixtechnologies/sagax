@@ -1,11 +1,10 @@
-import { boatCapableEngine } from "@/lib/remote-desktop";
 import { useEffect, useRef, useState } from "react";
 import { CalendarClock, CalendarDays, Globe, ImageOff, Loader2, Monitor, Plus, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { usePageVisible } from "@/lib/page-visible";
-import { isRemoteScreenshotContention, localVmScreenshotSource, remoteScreenshotSource } from "@/lib/remote-desktop";
+import { boatCapableEngine, isRemoteScreenshotContention, localVmScreenshotSource, releaseDesktopViewerControl, remoteScreenshotSource } from "@/lib/remote-desktop";
 import type { Routine } from "@/lib/routines";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { api, ApiError, useStore, type Bot } from "@/state/store";
@@ -187,25 +186,17 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
     setPending(true);
     setError(null);
     let tookControl = false;
-    // Set when another view holds the Local VM: this attempt opened nothing, so it must not close that view's viewer.
-    let heldElsewhere = false;
     const controlLeaseId = crypto.randomUUID();
+    const target = localVm ? `vm/${bot.id}` : bot.cloudBackend === "vps" ? `vps/${bot.id}` : undefined;
     try {
       if (!window.ogb?.desktopViewer) throw new Error("The desktop viewer is unavailable in this build");
-      const target = !localVm && bot.cloudBackend === "vps" ? `vps/${bot.id}` : undefined;
       const take = await api(`/api/bots/${bot.id}/computer/control`, {
         method: "POST",
         body: JSON.stringify({ action: "take", controlLeaseId, ...(target ? { target } : {}) }),
       }) as { owned?: boolean };
-      tookControl = take.owned !== false;
-      let joinPath = "computer/join";
-      if (localVm) {
-        if (take.owned === false) {
-          heldElsewhere = true;
-          throw new Error("Someone is already controlling this desktop in another view.");
-        }
-        joinPath = `local-computer/join?${new URLSearchParams({ controlLeaseId })}`;
-      }
+      if (take.owned !== true) throw new Error(t("browser.live.heldElsewhere"));
+      tookControl = true;
+      const joinPath = localVm ? `local-computer/join?${new URLSearchParams({ controlLeaseId })}` : "computer/join";
       const joined = await api(`/api/bots/${bot.id}/${joinPath}`, {
         method: "POST",
         body: "{}",
@@ -214,20 +205,12 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
         viewerAddress(joined.joinUrl),
         `${bot.name}'s live desktop`,
         bot.id,
+        { id: controlLeaseId, target },
       );
       if (!opened) throw new Error("Sagax could not open the live desktop");
     } catch (cause) {
       if (tookControl) {
-        await api(`/api/bots/${bot.id}/computer/control`, {
-          method: "POST",
-          body: JSON.stringify({ action: "release", controlLeaseId }),
-        }).catch(() => {});
-      }
-      if (!heldElsewhere) {
-        await api(`/api/bots/${bot.id}/computer/viewer-close`, {
-          method: "POST",
-          body: "{}",
-        }).catch(() => {});
+        await releaseDesktopViewerControl(bot.id, { id: controlLeaseId, target }).catch(() => {});
       }
       setError(readableError(cause));
     } finally {

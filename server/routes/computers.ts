@@ -201,10 +201,10 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         if (!isJsonContentType(req)) {
           return json(res, 415, { error: "content-type must be application/json" });
         }
-        const body = await readBody(req) as { action?: unknown; controlLeaseId?: unknown };
+        const body = await readBody(req) as { action?: unknown; controlLeaseId?: unknown; target?: unknown; closeViewer?: unknown };
         const currentBot = deps.bot(bot.id);
         if (!currentBot) return json(res, 404, { error: "no such bot" });
-        const controlKey = deps.controlKey(currentBot);
+        const controlKey = body.target === `vps/${currentBot.id}` ? currentBot.id : deps.controlKey(currentBot);
         const leaseResult =
           body.controlLeaseId === undefined
             ? null
@@ -214,6 +214,15 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         }
         const controlLeaseId = leaseResult?.data;
         const action = String(body.action ?? "");
+        if (body.target !== undefined) {
+          const ownVm = body.target === `vm/${currentBot.id}`;
+          const ownVps = body.target === `vps/${currentBot.id}`;
+          const targetMatches = (ownVm && currentBot.computer === "vm") ||
+            (ownVps && currentBot.cloudBackend === "vps");
+          if (!controlLeaseId || (!ownVm && !ownVps) || (action === "take" && !targetMatches)) {
+            return json(res, 409, { error: "This desktop does not match the bot's computer." });
+          }
+        }
         if (action === "take" && (deps.boatLifecycleBusy(bot.id) || deps.boatLifecycleBusy(controlKey))) {
           return json(res, 409, { error: "this bot's cloud computer is being changed — wait before taking control" });
         }
@@ -228,6 +237,10 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         }
         if (action === "release" && controlLeaseId) {
           const result = deps.controlReleaseLease(controlKey, controlLeaseId);
+          if (body.closeViewer === true && result.released) {
+            if (auth.kind === "session") deps.closeSessionViewers(auth.session.id, currentBot.id);
+            if (body.target === `vps/${currentBot.id}` || currentBot.cloudBackend === "vps") deps.closeVpsTunnel(currentBot.id);
+          }
           return json(res, 200, { ...result.snapshot, released: result.released });
         }
         if (action === "check" && controlLeaseId) {

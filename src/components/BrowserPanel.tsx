@@ -260,7 +260,7 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
       if (event instanceof MessageEvent) {
         try {
           const data = JSON.parse(event.data);
-          message = data.message || message;
+          message = data.code === "container_sandbox" ? t("browser.live.containerSandbox") : data.message || message;
           retryable = data.retryable === true;
         } catch { /* Malformed server errors require explicit reconnect. */ }
       }

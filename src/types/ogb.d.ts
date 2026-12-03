@@ -543,12 +543,12 @@ const __BUILD_DATE__: string;
       systemIdle?(): Promise<{ state: "active" | "idle" | "locked" | "unknown"; idleSeconds: number } | null>;
       /** Opens a live desktop as a sandboxed window owned by Sagax. */
       desktopViewer?: {
-        open(url: string, title: string, contextId: string): Promise<boolean>;
+        open(url: string, title: string, contextId: string, lease: { id: string; target?: string }): Promise<boolean>;
         /** Closes the live-desktop window, but only when it belongs to this bot. */
         close(contextId: string): Promise<boolean>;
         /** The current viewer state, for a panel to initialize from on mount. */
         currentState(): Promise<{ open: boolean; contextId: string | null }>;
-        onState(cb: (state: { open: boolean; contextId: string | null }) => void): () => void;
+        onState(cb: (state: { open: boolean; contextId: string | null; lease?: { id: string; target?: string } }) => void): () => void;
       };
       /** Two Local VM viewers embedded in one app window. URLs are accepted
        * only by main-process validation and never return over this bridge. */

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** bindTurnComputer (#1388). Pure move from server/index.ts. */
+import { SHARED_LOCAL_VM_CONTROL_KEY } from "../computer/computer-control.ts";
 import { HOST_COMPUTER_RESOURCE, HOST_CONTROL_NOTICE } from "../../shared/host-control.ts";
 import { computerFreeAfterText, computerParkedText, computerStoppedWaitingText, computerWaitingText } from "../computer/computer-wait.ts";
 import { newId } from "../contracts.ts";
@@ -84,7 +85,10 @@ async function bindTurnComputer(owner: TurnOwner, resource: string, exclusive = 
           : undefined;
         waitingMessage = host.store.appendMessage(owner.threadId, {
           role: "bot", kind: "activity",
-          tool: { name: computerWaitingText(holder, { position, estimateMs }) },
+          tool: { name: resource === SHARED_LOCAL_VM_CONTROL_KEY && !holder &&
+            host.languageOfPerson(host.joinPerson(owner.threadId)).startsWith("fr")
+            ? "En attente de la VM locale partagée. Le travail reprendra quand un autre tour ou une personne la libérera."
+            : computerWaitingText(holder, { position, estimateMs, sharedVm: resource === SHARED_LOCAL_VM_CONTROL_KEY }) },
           ...(holderThreadRef ? { threadRef: holderThreadRef } : {})
         });
         waitedSince = Date.now();

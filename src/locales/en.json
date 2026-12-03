@@ -1640,6 +1640,7 @@
   "browser.live.botBusy": "{name} is using this browser. The live view opens when it’s free…",
   "browser.live.reconnecting": "Connection interrupted. Reconnecting the browser view…",
   "browser.live.reconnectingShort": "Reconnecting…",
+  "browser.live.containerSandbox": "Chrome could not start its sandbox in this container. The server operator can set SAGAX_BROWSER_SANDBOX=0 if the container provides isolation, then restart Sagax.",
   "browser.live.ended": "Browser connection ended. Reconnect to continue watching.",
   "browser.live.connecting": "Connecting…",
   "browser.live.reconnect": "Reconnect",

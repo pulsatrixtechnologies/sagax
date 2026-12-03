@@ -207,7 +207,7 @@ function showAppIcon(saved) {
 }
 let desktopViewerWindow = null;
 let desktopViewerOwner = null;
-let desktopViewerContextId = null;
+let desktopViewerContext = { contextId: null };
 let desktopWorkspaceManager = null;
 let desktopWorkspaceOwner = null;
 let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
@@ -2141,10 +2141,7 @@ function respondToDisplayMediaRequest(callback, response) {
 
 function notifyDesktopViewer(open) {
   if (!desktopViewerOwner?.isDestroyed()) {
-    desktopViewerOwner.send("desktop-viewer:state", {
-      open,
-      contextId: desktopViewerContextId,
-    });
+    desktopViewerOwner.send("desktop-viewer:state", { open, ...desktopViewerContext });
   }
 }
 
@@ -2166,7 +2163,7 @@ function desktopViewerErrorPage(message, retryUrl) {
   );
 }
 
-function openDesktopViewer(owner, rawUrl, rawTitle, contextId, ownerContents = owner?.webContents) {
+function openDesktopViewer(owner, rawUrl, rawTitle, contextId, lease, ownerContents = owner?.webContents) {
   if (!owner || owner.isDestroyed()) throw new Error("The Sagax window is unavailable");
   const url = desktopViewerUrl(rawUrl);
   const titleCandidate = Object.prototype.toString.call(rawTitle) === "[object String]" ? rawTitle.trim() : "";
@@ -2177,20 +2174,19 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId, ownerContents = o
 
   // Desktop URLs contain rotating access tokens. A newly minted URL replaces
   // the old viewer instead of being retained anywhere after its window closes.
-  // Clear the ref first so the stale window's close handler no-ops; on a bot
-  // change, tell the previous bot to release (same-bot reopen stays quiet).
+  // Clear the ref first so the old close handler leaves the new viewer alone.
   if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) {
     const previous = desktopViewerWindow;
     const previousOwner = desktopViewerOwner;
-    const previousContextId = desktopViewerContextId;
+    const previousContext = desktopViewerContext;
     desktopViewerWindow = null;
     previous.close();
-    if (previousContextId !== nextContextId && previousOwner && !previousOwner.isDestroyed()) {
-      previousOwner.send("desktop-viewer:state", { open: false, contextId: previousContextId });
+    if (previousContext.lease?.id !== lease?.id && previousOwner && !previousOwner.isDestroyed()) {
+      previousOwner.send("desktop-viewer:state", { open: false, ...previousContext });
     }
   }
   desktopViewerOwner = ownerContents;
-  desktopViewerContextId = nextContextId;
+  desktopViewerContext = { contextId: nextContextId, lease };
 
   const viewer = new BrowserWindow({
     width: 1220,
@@ -2247,7 +2243,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId, ownerContents = o
     // The panel drops its "viewer open" state and releases control on this.
     notifyDesktopViewer(false);
     desktopViewerOwner = null;
-    desktopViewerContextId = null;
+    desktopViewerContext = { contextId: null };
   });
   viewer.on("page-title-updated", (event) => {
     event.preventDefault();
@@ -4980,10 +4976,10 @@ ipcMain.handle("desktop:open-connector-setup", desktopUiOnly("desktop:open-conne
 // The Boat VNC viewer must be a top-level page for its token exchange. A
 // sandboxed modal BrowserWindow satisfies that requirement while keeping the
 // live desktop inside Sagax instead of sending the person to a browser.
-ipcMain.handle("desktop-viewer:open", localOnly("desktop-viewer:open", (event, rawUrl, title, contextId) => {
+ipcMain.handle("desktop-viewer:open", localOnly("desktop-viewer:open", (event, rawUrl, title, contextId, lease) => {
   const owner = BrowserWindow.fromWebContents(event.sender);
   // The page that asked (an account's view or the window's own page) hears the viewer's state.
-  return openDesktopViewer(owner, rawUrl, title, contextId, event.sender);
+  return openDesktopViewer(owner, rawUrl, title, contextId, lease, event.sender);
 }));
 
 // Two Local VM desktops share the existing app BrowserWindow. The renderer
@@ -5012,7 +5008,7 @@ ipcMain.handle("desktop-workspace:close", localOnly("desktop-workspace:close", (
 // "Hand control back" would close (and release) another bot's viewer.
 ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (_event, contextId) => {
   const scoped = Object.prototype.toString.call(contextId) === "[object String]" ? contextId : null;
-  if (scoped !== desktopViewerContextId) return false;
+  if (scoped !== desktopViewerContext.contextId) return false;
   if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) desktopViewerWindow.close();
   return true;
 }));
@@ -5020,7 +5016,7 @@ ipcMain.handle("desktop-viewer:close", localOnly("desktop-viewer:close", (_event
 // Lets a (re)mounted panel seed viewer-open state instead of defaulting to false.
 ipcMain.handle("desktop-viewer:state-now", localOnly("desktop-viewer:state-now", () => ({
   open: Boolean(desktopViewerWindow && !desktopViewerWindow.isDestroyed()),
-  contextId: desktopViewerContextId,
+  contextId: desktopViewerContext.contextId,
 })));
 
 // The session's permission handlers (app-permissions.mjs), set once the app

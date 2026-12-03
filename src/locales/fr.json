@@ -8524,6 +8524,7 @@
   "browser.live.botBusy": "{name} utilise ce navigateur. La vue en direct s'ouvre dès qu'il est libre…",
   "browser.live.reconnecting": "Connexion interrompue. Reconnexion de la vue du navigateur…",
   "browser.live.reconnectingShort": "Reconnexion…",
+  "browser.live.containerSandbox": "Chrome n’a pas pu démarrer son bac à sable dans ce conteneur. Si le conteneur assure l’isolation, demande à la personne qui administre le serveur de régler SAGAX_BROWSER_SANDBOX=0, puis de redémarrer Sagax.",
   "browser.live.ended": "La connexion au navigateur est terminée. Reconnecte-toi pour continuer à regarder.",
   "browser.live.connecting": "Connexion…",
   "browser.live.reconnect": "Reconnecter",

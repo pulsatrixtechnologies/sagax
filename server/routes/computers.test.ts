@@ -260,11 +260,32 @@ describe("createComputersRoutes", () => {
     expect(deps.controlTaken).toHaveBeenCalledExactlyOnceWith(admin);
   });
 
+  it("closes the desktop tunnel only after releasing that viewer's own lease", async () => {
+    const deps = baseDeps({ closeVpsTunnel: vi.fn(() => ({ closed: true })) });
+    const activeLease = "viewer-current-abcdefghijkl";
+    deps.controlReleaseLease = (_key, lease) => ({
+      released: lease === activeLease,
+      snapshot: { held: lease !== activeLease },
+    });
+    const close = (controlLeaseId: string) => call(deps, {
+      method: "POST",
+      path: "/api/bots/b1/computer/control",
+      headers: { "content-type": "application/json" },
+      body: { action: "release", target: "vps/b1", controlLeaseId, closeViewer: true },
+    });
+    expect((await close("viewer-stale-abcdefghijkl")).sent?.body).toMatchObject({ released: false, held: true });
+    expect(deps.closeVpsTunnel).not.toHaveBeenCalled();
+    expect((await close(activeLease)).sent?.body).toMatchObject({ released: true, held: false });
+    expect(deps.closeVpsTunnel).toHaveBeenCalledExactlyOnceWith("b1");
+  });
+
   it("credits a lease only when it acquires control", async () => {
     const deps = baseDeps();
     const path = "/api/bots/b1/computer/control";
     const headers = { "content-type": "application/json" };
     const controlLeaseId = "01234567-89ab-4cde-8123-456789abcdef";
+    const wrongTarget = await call(deps, { path, method: "POST", headers, body: { action: "take", controlLeaseId, target: "vps/other-bot" } });
+    expect(wrongTarget.sent?.status).toBe(409);
     for (const action of ["release", "check", "dismiss-help"]) {
       expect((await call(deps, { path, method: "POST", headers, body: { action, controlLeaseId } })).sent?.status).toBe(200);
     }

@@ -24,6 +24,7 @@ function agentsIntegration(
   hostFiles = false,
   /** The turn's engine has no web search of its own (server/web-search/native.ts). */
   noNativeWebSearch = false,
+  selectComputer = false,
 ) {
   const host = getHost();
   const token = host.mintInternalCapability({
@@ -59,6 +60,7 @@ function agentsIntegration(
       // SAGAX_ROOM_TURN (bounded coordination), so a tool absent from rooms
       // only (propose_page) reads this, never SAGAX_ROOM_TURN.
       SAGAX_GROUP_TURN: host.store.groupByThread(threadId) ? "1" : "0",
+      SAGAX_SELECT_COMPUTER: selectComputer ? "1" : "0",
       SAGAX_OWN_THREAD_CREATION: ownThreadCreation ? "1" : "0",
       SAGAX_SKILL_AUTHORING_ENABLED: skillAuthoring ? "1" : "0",
       // The agent-to-agent tools (server/agent-api.ts) in every turn outside

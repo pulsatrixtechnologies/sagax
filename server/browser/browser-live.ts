@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
 import { closeBrowserSession } from "./browser-engine.ts";
+import { browserInContainer } from "./browser-container.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -60,6 +61,10 @@ export class BrowserOfflineError extends BrowserLiveError {
   constructor() { super("The browser is not running.", 409); this.name = "BrowserOfflineError"; }
 }
 
+class BrowserContainerSandboxError extends BrowserLiveError {
+  constructor() { super("Chrome could not start its sandbox in this container.", 503); }
+}
+
 export class BrowserBusyError extends BrowserLiveError {
   constructor(message = "The browser is busy with another action and did not answer in time. Try again shortly.") {
     super(message, 503); this.name = "BrowserBusyError";
@@ -109,13 +114,12 @@ function engineAnsweredFailure(error: unknown): boolean {
   try { return object(JSON.parse(stdout))?.success === false; } catch { return false; }
 }
 
-function browserLaunchFailure(error: unknown): boolean {
-  const detail = [
+function browserCommandErrorDetail(error: unknown): string {
+  return [
     (error as { stderr?: unknown })?.stderr,
     (error as { stdout?: unknown })?.stdout,
     error instanceof Error ? error.message : String(error),
   ].filter((part): part is string => typeof part === "string").join("\n");
-  return /missing x server|\$DISPLAY|devtoolsactiveport|chrome exited|could not launch|failed to launch|browser launch failed/iu.test(detail);
 }
 
 /** Project only the viewer protocol. Never relay engine commands, results or console output. */
@@ -271,7 +275,11 @@ export class BrowserLive {
   private readonly sessionResets = new Map<string, Promise<boolean>>();
   /** Teach by demonstration recordings, per person and browser session. */
   readonly teach = new TeachRecordings();
-  constructor({ runtime }: { runtime: BrowserRuntime }) { this.runtime = runtime; }
+  private readonly inContainer: () => boolean;
+  constructor({ runtime, inContainer = browserInContainer }: { runtime: BrowserRuntime; inContainer?: () => boolean }) {
+    this.runtime = runtime;
+    this.inContainer = inContainer;
+  }
 
   private current(viewer: Viewer): boolean {
     try { return !viewer.closed && !viewer.res.destroyed && !viewer.res.writableEnded && viewer.isCurrent(); } catch { return false; }
@@ -402,7 +410,9 @@ export class BrowserLive {
     } catch (error) {
       if (timedOut(error)) throw new BrowserBusyError();
       console.warn("browser-live:", error);
-      if (browserLaunchFailure(error)) {
+      const detail = browserCommandErrorDetail(error);
+      const containerSandbox = this.inContainer() && /running as root without --no-sandbox|no usable sandbox|failed to move to new namespace/iu.test(detail);
+      if (containerSandbox || /missing x server|\$DISPLAY|devtoolsactiveport|chrome exited|could not launch|failed to launch|browser launch failed/iu.test(detail)) {
         // The daemon is alive but holding a launch configuration Chrome
         // cannot satisfy on this host (a headed launch with no display). It
         // fails every command the same way until the daemon is killed —
@@ -418,6 +428,7 @@ export class BrowserLive {
           this.sessionResets.set(viewer.session, reset);
           void reset.finally(() => { if (this.sessionResets.get(viewer.session) === reset) this.sessionResets.delete(viewer.session); }).catch(reportBackgroundError);
         }
+        if (containerSandbox) throw new BrowserContainerSandboxError();
         throw new BrowserLiveError("The browser could not start on this server. Reconnect to retry with a fresh browser session.", 503);
       }
       if (person && engineAnsweredFailure(error)) throw new BrowserActionFailedError(args);
@@ -619,6 +630,12 @@ export class BrowserLive {
         this.startEvents(viewer);
         viewer.waiting = false;
         this.send(viewer, { type: "offline" });
+        this.close(viewer); return;
+      }
+      if (error instanceof BrowserContainerSandboxError) {
+        this.startEvents(viewer);
+        viewer.waiting = false;
+        this.send(viewer, { type: "error", code: "container_sandbox", retryable: false });
         this.close(viewer); return;
       }
       console.warn("browser-live:", error);

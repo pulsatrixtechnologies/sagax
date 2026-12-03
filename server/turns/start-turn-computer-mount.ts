@@ -304,8 +304,6 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     state.recallPrompt = state.integrations.agents && state.bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "";
     state.learnPrompt = state.skillAuthoring ? LEARN_PROMPT : "";
 
-    // (activeVpsThreads was already claimed above, before the provision or
-    // reuse await, so the backend guards saw this turn the whole time.)
     // Wait immediately before dispatch: resources are already claimed, but
     // the engine cannot edit the project until the snapshot has settled.
     // snapshot() absorbs failures, so checkpointing may delay but never fail

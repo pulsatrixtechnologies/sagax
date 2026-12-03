@@ -75,7 +75,7 @@ describe("sizing the page of a launched browser", () => {
     queueMicrotask(() => { child.stdout.emit("data", output); child.emit("close", code); });
     return child as ReturnType<typeof spawn>;
   }
-  const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "omb-key", PATH: "/bin" };
+  const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "fixture-key", PATH: "/bin" };
 
   it("sets the standard viewport through the session's own launch environment", async () => {
     vi.mocked(spawn).mockImplementation(() => viewportChild(JSON.stringify({ success: true, data: { width: 1280, height: 720 } })));
@@ -102,7 +102,7 @@ describe("sizing the page of a launched browser", () => {
 
 describe("asking a running browser", () => {
   function engine(running: string[][], answer: unknown = { success: true, data: { cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" } }) {
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-running-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-running-"));
     scratch.push(home);
     vi.mocked(spawn).mockImplementation((_binary, args) => {
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
@@ -113,7 +113,7 @@ describe("asking a running browser", () => {
       });
       return child as ReturnType<typeof spawn>;
     });
-    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "omb-key", AGENT_BROWSER_HEADLESS: "1" };
+    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "fixture-key", AGENT_BROWSER_HEADLESS: "1" };
   }
 
   it("never launches a stopped browser just to ask it something", async () => {
@@ -128,7 +128,7 @@ describe("asking a running browser", () => {
     const env = engine([["work"]]);
     expect(await inRunningBrowser("/engine", env, ["get", "cdp-url"])).toEqual({ cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" });
     expect(vi.mocked(spawn).mock.calls[1]?.[1]).toEqual(["get", "cdp-url", "--json", "--no-webmcp"]);
-    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "omb-key", AGENT_BROWSER_HEADLESS: "1" });
+    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "fixture-key", AGENT_BROWSER_HEADLESS: "1" });
   });
 
   it("treats a browser that closed while being asked as stopped, and any other failure as an error", async () => {
@@ -139,7 +139,7 @@ describe("asking a running browser", () => {
 
 describe("deleting one browser session's saved logins", () => {
   function fixture(closeCode = 0) {
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-cleanup-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-cleanup-"));
     scratch.push(home);
     const directory = join(home, ".agent-browser", "sessions");
     mkdirSync(join(directory, ".tmp"), { recursive: true });
@@ -344,7 +344,7 @@ describe("a browser daemon that will not close (#2603)", () => {
     setInterval(() => {}, 1000);`;
   async function engine(options: { close: (pids: { daemon: number; browser: number; helper: number }) => number | Promise<number>; via?: "symlink" | "resolved" | "unreaped"; daemon?: string }) {
     const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-hung-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-hung-"));
     scratch.push(home);
     const binaryPath = join(home, "agent-browser");
     symlinkSync(process.execPath, binaryPath);
@@ -487,7 +487,7 @@ describe("a browser daemon that will not close (#2603)", () => {
 
 describe("restoring exactly one browser profile", () => {
   function fixture() {
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-restore-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-restore-"));
     scratch.push(home);
     const directory = join(home, ".agent-browser", "sessions");
     mkdirSync(directory, { recursive: true });
@@ -608,7 +608,7 @@ describe("finding the browser engine", () => {
   });
 
   it("does not reuse a pre-fix Windows managed install for a revised release", () => {
-    const dataDir = join(tmpdir(), "omb-versioned-browser-fixture");
+    const dataDir = join(tmpdir(), "sagax-versioned-browser-fixture");
     const old = join(dataDir, "tools", "agent-browser", "0.36.0", "agent-browser.exe");
     const revised = pinnedBinaryPath(dataDir, "win32", "x64");
     expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-omb.1", "agent-browser.exe"));
@@ -630,7 +630,7 @@ describe("finding the browser engine", () => {
 
   it.each(SUPPORTED_BROWSER_TARGETS)("uses the complete %s desktop bundle before old downloaded engines", (target) => {
     const [platform, arch] = target.split("-");
-    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "OMB resources"), PATH: "" };
+    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "Sagax resources"), PATH: "" };
     const bundle = browserBundlePaths(join(env.SAGAX_RESOURCES_PATH, "browser-engine"), target);
     const files = new Set([bundle.directory, bundle.engine, bundle.chrome, bundle.manifest, bundle.licenses]);
     const options = { env, platform: platform as NodeJS.Platform, arch, exists: (p: string) => files.has(p) };
@@ -652,7 +652,7 @@ describe("finding the browser engine", () => {
   });
 
   it("uses the x64 desktop bundle on Windows on Arm (emulated)", () => {
-    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "OMB resources"), PATH: "" };
+    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "Sagax resources"), PATH: "" };
     const bundle = browserBundlePaths(join(env.SAGAX_RESOURCES_PATH, "browser-engine"), "win32-x64");
     const files = new Set([bundle.directory, bundle.engine, bundle.chrome, bundle.manifest, bundle.licenses]);
     const options = { env, platform: "win32" as NodeJS.Platform, arch: "arm64", exists: (p: string) => files.has(p) };
@@ -660,7 +660,7 @@ describe("finding the browser engine", () => {
   });
 
   it("mounts the bundled browser with no download and keeps explicit Chrome overrides", async () => {
-    const resources = mkdtempSync(join(tmpdir(), "omb-browser-resources-"));
+    const resources = mkdtempSync(join(tmpdir(), "sagax-browser-resources-"));
     scratch.push(resources);
     const host = { platform: "linux" as const, arch: "x64" };
     const env = { SAGAX_RESOURCES_PATH: resources, PATH: "" };
@@ -683,7 +683,7 @@ describe("finding the browser engine", () => {
   });
 
   it("prefers the explicit path, then the pinned download, then PATH, and reports why when nothing is there", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-"));
     scratch.push(dataDir);
     const pinned = pinnedBinaryPath(dataDir);
     const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
@@ -709,7 +709,7 @@ describe("finding the browser engine", () => {
   });
 
   it("reports an unmanaged agent-browser's real version and warns when it is not the pin", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-unmanaged-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-unmanaged-"));
     scratch.push(dataDir);
     const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
     const binary = resolve(join(dataDir, "bin"), name);
@@ -744,7 +744,7 @@ describe("finding the browser engine", () => {
   });
 
   it("probes an unmanaged binary's version in the background, once per mtime, without blocking on a stalled binary", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-engine-probe-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-engine-probe-"));
     scratch.push(dir);
     const binary = join(dir, "agent-browser");
     writeFileSync(binary, "fixture");
@@ -798,7 +798,7 @@ describe("finding the browser engine", () => {
 
 describe("installing the browser engine", () => {
   it("downloads the pinned asset, verifies size and digest, and only then names the file", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-install-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-install-"));
     scratch.push(dataDir);
     const body = Buffer.from("#!/bin/sh\necho agent-browser\n");
     const asset = { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: createHash("sha256").update(body).digest("hex"), bytes: body.length };
@@ -819,7 +819,7 @@ describe("installing the browser engine", () => {
   });
 
   it("refuses a download whose bytes do not match the pin, and leaves nothing behind", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-bad-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-bad-"));
     scratch.push(dataDir);
     const asset = { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: "a".repeat(64), bytes: 5 };
     await expect(installAgentBrowserBinary({ dataDir, platform: "linux", asset, fetchImpl: async () => new Response(Buffer.from("hello")) })).rejects.toThrow(/SHA-256/u);
@@ -835,7 +835,7 @@ describe("what a bot gets", () => {
     AGENT_BROWSER_ARGS: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", ...credentialStoreFlags("linux")].join("\n"),
   };
 
-  // A saved session keeps its own Chrome profile (port of OpenMausBot #3141) and caps its disk cache.
+  // A saved session keeps its own Chrome profile and caps its disk cache.
   const kept = (session: string, dataDir?: string) => ({
     AGENT_BROWSER_PROFILE: browserProfileDirectory(session, dataDir),
     AGENT_BROWSER_ARGS: `${noGate.AGENT_BROWSER_ARGS}\n--disk-cache-size=67108864`,
@@ -959,7 +959,7 @@ describe("what a bot gets", () => {
     expect(spec.args).toEqual(["mcp", "--tools", "core", "--no-webmcp"]);
     expect(spec.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_AUTO_CONNECT: "1", AGENT_BROWSER_RESTORE_SAVE: "never", AGENT_BROWSER_NO_WEBMCP: "1" });
     // Restoring would copy saved logins into the person's Chrome; a headless
-    // pin means nothing to a browser OMB did not launch.
+    // pin means nothing to an attached browser.
     for (const name of ["AGENT_BROWSER_RESTORE", "AGENT_BROWSER_CDP", "AGENT_BROWSER_HEADLESS", "AGENT_BROWSER_HEADED"]) expect(spec.env).not.toHaveProperty(name);
     // The built-in browser of the same session restores and saves as before.
     expect(agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "work", encryptionKey: "session-key", env: { PATH: "/usr/bin" } }).env)
@@ -1014,7 +1014,7 @@ describe("what a bot gets", () => {
   });
 
   it("makes one encryption key per data dir, private, and reuses it", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-key-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-key-"));
     scratch.push(dataDir);
     const key = browserEngineEncryptionKey(dataDir);
     expect(key).toMatch(/^[0-9a-f]{64}$/u);
@@ -1076,7 +1076,7 @@ describe("agentBrowserFrame", () => {
   });
 });
 
-describe("a saved session keeps its own Chrome profile (port of OpenMausBot #3141)", () => {
+describe("a saved session keeps its own Chrome profile", () => {
   it("names one folder per session under agent-browser-profiles, outside browser/ and tools/", () => {
     const dataDir = "/data";
     const a = browserProfileDirectory("bot-1", dataDir);
@@ -1107,7 +1107,7 @@ describe("a saved session keeps its own Chrome profile (port of OpenMausBot #314
   });
 
   it("lists the DevTools ports of Chromes on kept profiles beside the temporary ones", () => {
-    const root = mkdtempSync(join(tmpdir(), "omb-ports-"));
+    const root = mkdtempSync(join(tmpdir(), "sagax-browser-ports-"));
     scratch.push(root);
     const temp = join(root, "tmp"); const profiles = join(root, "profiles");
     mkdirSync(join(temp, "agent-browser-chrome-1"), { recursive: true }); mkdirSync(join(temp, "unrelated"), { recursive: true });

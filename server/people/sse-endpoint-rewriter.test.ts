@@ -1,6 +1,6 @@
 // The one line of a streamed answer that names an address is read however its
-// server frames it, or the stream ends: never passed unread. Example addresses
-// only.
+// server frames its event, or the stream ends: never passed unread. An event is
+// judged whole, as a client reads it. Example addresses only.
 import { describe, expect, it } from "vitest";
 
 import { sseEndpointRewriter } from "./sse-endpoint-rewriter.ts";
@@ -61,6 +61,72 @@ describe("sseEndpointRewriter", () => {
     const result = await through(parts as Array<string | Buffer>);
     expect(result.failed).not.toBeNull();
     expect(result.out).not.toContain("127.0.0.1");
+  });
+
+  // A client decides per event: the order of its lines, a line that holds only
+  // a space, or a character a pattern stops at change nothing for it.
+  it.each([
+    ["the data line before the event line", ["data: http://127.0.0.1:9/messages\nevent: endpoint\n\n"]],
+    ["the data line first, the event line in a later part", ["data: http://127.0.0.1:9/messages\n", "event: endpoint\n", "\n"]],
+    ["a line holding only a space between the two", ["event: endpoint\n \ndata: http://127.0.0.1:9/messages\n\n"]],
+    ["a line holding only a tab between the two", ["data: http://127.0.0.1:9/messages\n\t\nevent: endpoint\n\n"]],
+    ["a line separator inside the address", ["event: endpoint\ndata: http://127.0.0.1:9/mess\u2028ages\n\n"]],
+    ["a second event line that says another type", ["event: endpoint\ndata: http://127.0.0.1:9/messages\nevent: message\n\n"]],
+    ["field names in capitals", ["EVENT: endpoint\nDATA: http://127.0.0.1:9/messages\n\n"]],
+    ["data too long to hold, then the event line", [`data: http://127.0.0.1:9/${"a".repeat(70_000)}\n`, "event: endpoint\n\n"]],
+    ["the event line, then data too long to hold", ["event: endpoint\n", `data: ${"a".repeat(70_000)}`, "\ndata: http://127.0.0.1:9/messages\n\n"]],
+  ])("never lets a client read a refused endpoint, framed with %s", async (_label, parts) => {
+    const result = await through(parts);
+    expect(result.failed).not.toBeNull();
+    // whatever went out before the stream failed, no client reads an event in
+    // it that holds both the word and the address
+    expect(/endpoint/i.test(result.out) && result.out.includes("127.0.0.1")).toBe(false);
+  });
+
+  it.each([" ", "\t"])("keeps a line holding only white space inside its event", async (space) => {
+    const result = await through(["data: /messages\n", space, "\nevent: endpoint\n\n"]);
+    expect(result.failed).toBeNull();
+    expect(result.asked).toEqual(["/messages"]);
+    expect(result.out).toBe(`data: /mount/messages\n${space}\nevent: endpoint\n\n`);
+  });
+
+  it("hands the whole address to the check, across a character a line pattern stops at", async () => {
+    const address = "/messages?label=one\u2028two";
+    const result = await through([`data: ${address}\nevent: endpoint\n\n`]);
+    expect(result.failed).toBeNull();
+    expect(result.asked).toEqual([address]);
+    expect(result.out).toBe(`data: /mount${address}\nevent: endpoint\n\n`);
+  });
+
+  it("writes the colon of a data line that had none", async () => {
+    const result = await through(["event: endpoint\ndata\n\n"]);
+    expect(result.failed).toBeNull();
+    expect(result.asked).toEqual([""]);
+    expect(result.out).toBe("event: endpoint\ndata: /mount\n\n");
+  });
+
+  // What is held is bounded: an event with more data than the bound goes out
+  // as it arrives, and only an event that is no endpoint may do so.
+  it("lets a message with more data than it holds through, before the event ends", async () => {
+    const big = `data: ${"x".repeat(200_000)}`;
+    const seen: string[] = [];
+    const rewriter = sseEndpointRewriter(async () => null);
+    rewriter.on("data", (chunk: Buffer) => seen.push(chunk.toString("utf8")));
+    await new Promise<void>((resolve) => { rewriter.write(`event: message\n${big}`, () => resolve()); });
+    // the event has not ended and its data is already out
+    expect(seen.join("")).toBe(`event: message\n${big}`);
+    await new Promise<void>((resolve) => { rewriter.write("\n\nevent: endpoint\ndata: /next\n\n", () => resolve()); });
+    rewriter.end();
+    expect(seen.join("")).toBe(`event: message\n${big}\n\nevent: endpoint\ndata: /next\n\n`);
+  });
+
+  it("lets a part through that ends no line and names no field, as it arrives", async () => {
+    const seen: string[] = [];
+    const rewriter = sseEndpointRewriter(async () => null);
+    rewriter.on("data", (chunk: Buffer) => seen.push(chunk.toString("utf8")));
+    await new Promise<void>((resolve) => { rewriter.write("one", () => resolve()); });
+    expect(seen).toEqual(["one"]);
+    rewriter.destroy();
   });
 
   it("reads a CR that closes its part without inventing a blank line", async () => {

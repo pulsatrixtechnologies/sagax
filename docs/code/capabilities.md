@@ -789,6 +789,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   secret issued per person and per conversation (bot and thread), handed to the
   engine in the mounted server's headers and dropped before the call goes on; a
   call without it, or with another person's, answers 404 and dials nothing. A
+  key is bound to its person, not to the conversation it was handed to: it opens
+  any path that person holds, and no path of anyone else. A
   key lives as long as the engine that holds it may still use it, not for one
   turn: every turn of a conversation is handed the same key, so an engine kept
   warm across any number of turns still reaches its server, and the key leaves
@@ -799,8 +801,11 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   engine's launch contract like any header of theirs (no mask in
   `withoutTurnTokens`), the new value launches the engine again: no engine is
   left holding a key that opens nothing. The key is for this route only: this
-  server's own MCP client drops it from a post to any other origin
-  (`server/mcp/mcp-http.ts`). Each person holds
+  server's own MCP client refuses an `endpoint` a legacy event stream names on
+  another origin, for every server, so its posts and their headers never leave
+  the origin a server was mounted for (`server/mcp/mcp-http.ts`), and a redirect
+  that leaves that origin goes without the key (`server/public-fetch.ts`). Each
+  person holds
   at most `MAX_MOUNTS_PER_PERSON` paths, a new one past that dropping that
   person's own oldest, never a path another person holds. What follows the
   token in a request is their server's path, byte for byte (a trailing slash
@@ -828,11 +833,26 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   event is never passed on). What an answer names is read as a client reads it,
   against the path that was asked, and a `Location` is checked whether or not
   the caller sent a `Host`. The stream is read by
-  `server/people/sse-endpoint-rewriter.ts`, which fails closed: a byte order
-  mark first, a carriage return alone as a line end, an endpoint on several
-  lines or a field line too long to read never pass an address unread, the
-  answer to a request that asked for a stream is read as one whatever type it
-  claims, and a compressed stream is refused (the request asks for none). A
+  `server/people/sse-endpoint-rewriter.ts`, which fails closed and judges an
+  event whole, as a client does: its lines are held from the first `data:` one
+  until the empty line that ends it (only an empty line does; one holding a
+  space or a tab does not), so the `data:` line may come before the `event:`
+  line. A byte order mark first, a carriage return alone as a line end, an
+  endpoint on several lines, a field name in capitals or a field line too long
+  to read never pass an address unread. What it holds is bounded: an event with
+  more data than the bound goes out unheld, and the stream ends if that event
+  then says `endpoint`. The answer to a request that asked for a stream is read
+  as one whatever type it claims, and a compressed stream is refused (the
+  request asks for none). This reader is the second lock; the first is the
+  client's own same-origin rule above. No answer of a person's server can stop
+  or hold this server: every error of their socket and of the parser reading
+  their answer is heard on that one call (`forwardCall`,
+  `server/people/personal-mcp-response.ts`), which ends with a reason while one
+  can still be said (502, or 504 when nothing answered in
+  `PERSONAL_MCP_RESPONSE_MS`) and with a cut connection after the answer's
+  headers went out, never with an answer ended as if it were whole. A plain
+  answer is bounded in size (`MAX_REMOTE_MCP_BYTES`) and in silence; a streamed
+  one is never cut for being quiet. A
   redirect inside their own address (the usual 307 from `/mcp` to `/mcp/`) comes
   back as this mount's loopback path, and this server's own client follows it:
   `guardedFetch` asks a redirect that stays on the origin of its first request

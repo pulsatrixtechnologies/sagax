@@ -17,6 +17,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 
 import { isPublicDomainAddress } from "./custom-domain.ts";
+import { TAILNET_ROUTE_KEY_HEADER } from "./people/personal-mcp-path.ts";
 import { personalMcpHostRefusal } from "./people/person-connections.ts";
 
 const MAX_HOPS = 3;
@@ -46,7 +47,9 @@ async function followRedirect(next: URL, init: RequestInit, status: number, hops
   } else {
     const refusal = await personalMcpHostRefusal(next.href);
     if (refusal) throw new Error(refusal);
-    response = await pinnedRequest(next, nextInit, await pinPublicAddress(next.hostname));
+    const headers = new Headers(nextInit.headers);
+    headers.delete(TAILNET_ROUTE_KEY_HEADER);
+    response = await pinnedRequest(next, { ...nextInit, headers }, await pinPublicAddress(next.hostname));
   }
   if (!REDIRECT.has(response.status)) return response;
   const location = response.headers.get("location");

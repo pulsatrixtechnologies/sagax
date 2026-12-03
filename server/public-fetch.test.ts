@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { guardedFetch } from "./public-fetch.ts";
 
@@ -43,6 +45,40 @@ describe("guardedFetch", () => {
     await expect(guardedFetch("http://127.0.0.1:9001/out", {}, inner)).rejects.toThrow(/public internet/);
     await expect(guardedFetch("http://127.0.0.1:9001/tls", {}, inner)).rejects.toThrow(/public internet/);
     expect(calls).toHaveLength(4);
+  });
+
+  // The route key of a server on a person's tailnet opens that person's paths
+  // on this host's own route. A redirect that leaves the origin it was sent to
+  // is asked without it; their own token travels as it did before. The public
+  // address is never dialed here: the request that would dial it is a double.
+  it("drops the tailnet route key from a redirect that leaves its origin", async () => {
+    const sent: Array<Record<string, string>> = [];
+    vi.resetModules();
+    vi.doMock("node:http", async (original) => ({
+      ...(await original<typeof import("node:http")>()),
+      request: (_url: URL, options: { headers: Record<string, string> }, onAnswer: (incoming: EventEmitter) => void) => {
+        sent.push(options.headers);
+        const request = new EventEmitter() as EventEmitter & { write(): void; end(): void };
+        request.write = () => {};
+        request.end = () => {
+          const incoming = Object.assign(new EventEmitter(), { headers: {}, statusCode: 200 });
+          onAnswer(incoming);
+          incoming.emit("end");
+        };
+        return request;
+      },
+    }));
+    try {
+      const fresh = await import("./public-fetch.ts");
+      const inner: typeof fetch = async () => new Response(null, { status: 307, headers: { location: "http://140.82.112.21/mcp" } });
+      const headers = { authorization: "Bearer theirs", "x-sagax-route-key": "k".repeat(32) };
+      const answer = await fresh.guardedFetch("http://127.0.0.1:9001/token/mcp", { method: "POST", body: "{}", headers }, inner);
+      expect(answer.status).toBe(200);
+      expect(sent).toEqual([{ authorization: "Bearer theirs" }]);
+    } finally {
+      vi.doUnmock("node:http");
+      vi.resetModules();
+    }
   });
 
   it("stops a redirect that never leaves its origin after a few hops", async () => {

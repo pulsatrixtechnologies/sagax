@@ -15,8 +15,14 @@
 // secret in the url: their own token still rides in the headers the engine
 // sends, and this endpoint forwards it and forgets it. A path alone opens
 // nothing either: the caller must also present the route key of that path's
-// person (`ROUTE_KEY_HEADER`), a secret issued per person and per conversation
-// that travels in the mounted server's headers, never in a url.
+// person (`ROUTE_KEY_HEADER`), a secret each conversation of theirs is handed
+// and that travels in the mounted server's headers, never in a url. A key is
+// bound to its person: it opens the paths that person holds, whichever of
+// their conversations mounted them, and nobody else's.
+//
+// No answer of their server can stop or hold this process: every error of
+// their socket and of the parser that reads their answer ends that one call
+// (`forwardCall`, server/people/personal-mcp-response.ts).
 import { createServer, request as httpRequest, type ClientRequestArgs, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect as tlsConnect } from "node:tls";
 import { randomBytes } from "node:crypto";
@@ -25,6 +31,7 @@ import { PassThrough, type Duplex } from "node:stream";
 import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "./person-connections.ts";
 import type { PersonalMcpFetchPerson } from "./personal-mcp-fetch.ts";
 import { TAILNET_ROUTE_KEY_HEADER, urlOnTailnet } from "./personal-mcp-path.ts";
+import { PERSONAL_MCP_RESPONSE_MS, personalMcpResponseTooLarge, pipePersonalMcpResponse } from "./personal-mcp-response.ts";
 import { sseEndpointRewriter } from "./sse-endpoint-rewriter.ts";
 
 /** Opens a byte connection that ends inside one person's server environment, at
@@ -42,6 +49,9 @@ export interface TailnetRouteWiring {
   sighted?: (principalId: string) => void;
   /** Only a test replaces it. */
   tls?: TailnetTlsWrapper;
+  /** How long their server may take to start its answer, and how long a plain
+   * answer may stay silent (`PERSONAL_MCP_RESPONSE_MS`). Only a test replaces it. */
+  responseTimeoutMs?: number;
 }
 
 interface TailnetMount {
@@ -78,9 +88,6 @@ export const ROUTE_KEY_HEADER = TAILNET_ROUTE_KEY_HEADER;
 export const MAX_ADVERTISED_PER_SERVER = 16;
 /** How long the proxy may take to answer a `CONNECT`. */
 const TUNNEL_MS = 15_000;
-/** How long the server behind it may take to start its answer. A streamed
- * answer (SSE) is never cut once it has started. */
-const ANSWER_MS = 30_000;
 /** How long a path may take to open: their environment starting, the command
  * inside it, their node, the handshake. Nothing upstream answers this, so the
  * person gets an answer of their own instead of a turn that waits forever. */
@@ -128,7 +135,13 @@ export function tailnetRouteReady(): boolean {
 function listenOnce(): Promise<number> {
   if (listening) return listening;
   listening = new Promise<number>((resolve, reject) => {
-    const server = createServer((req, res) => void handle(req, res));
+    const server = createServer((req, res) => {
+      // No answer of a person's server may end this process: an error of either
+      // side of a call is heard here, and ends that call alone.
+      res.on("error", () => res.destroy());
+      req.on("error", () => res.destroy());
+      void handle(req, res).catch(() => refuse(res, 502, INTERRUPTED));
+    });
     server.once("error", (error) => { listener = null; reject(error); });
     server.listen(0, "127.0.0.1", () => {
       listener = server;
@@ -161,10 +174,10 @@ function sweep(now: number, principalId: string): void {
   }
 }
 
-/** The route key of one person for one conversation: the same for every path
- * that conversation mounts and for every turn of it, so a key read from one
- * conversation's configuration never opens anything for another, and stops
- * opening anything a day after that conversation went quiet. */
+/** The route key of one person for one conversation: the same for every turn of
+ * it and for every path it mounts. It is bound to its person, not to that
+ * conversation: it opens any path that person holds (`presentsKey`), and no
+ * path of anyone else. It leaves after a day without a turn or a call. */
 function keyFor(principalId: string, conversation: string, now: number): string {
   for (const [key, held] of keys) {
     if (held.principalId === principalId && held.conversation === conversation) {
@@ -288,11 +301,11 @@ export function throughTailnetRoute(principalId: string): NonNullable<PersonalMc
   };
 }
 
-/** Fails when a step takes longer than its budget. The step itself is left
- * alone: whoever opened it is closed by the caller's own cleanup. */
-function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+/** Fails when a step takes longer than its budget, and tells the step to stop
+ * (`abort`): a path still opening is closed, not left behind. */
+function within<T>(work: Promise<T>, ms: number, message: string, abort: () => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), ms);
+    const timer = setTimeout(() => { abort(); reject(new Error(message)); }, ms);
     timer.unref?.();
     work.then(
       (value) => { clearTimeout(timer); resolve(value); },
@@ -301,9 +314,16 @@ function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
   });
 }
 
+const INTERRUPTED = "the call to your MCP server was interrupted";
+
+/** Ends one call with its reason, for its caller only. Once the answer's
+ * headers went out there is nothing left to say: the connection is cut, never
+ * ended, because their answer's body may still be on its way to it (ending it
+ * there is a write after the end, which nothing would hear). */
 function refuse(res: ServerResponse, status: number, text: string): void {
+  if (res.destroyed || res.writableEnded) return;
   if (res.headersSent) {
-    res.end();
+    res.destroy();
     return;
   }
   res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
@@ -471,13 +491,31 @@ const plainTls: TailnetTlsWrapper = (socket, servername) => new Promise<Duplex>(
 
 /** A byte stream that ends at their saved address: inside their environment,
  * through their proxy, inside TLS when they saved an https address. */
-async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring): Promise<Duplex> {
+async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring, signal: AbortSignal): Promise<Duplex> {
   const target = new URL(mount.url);
   const source = await attach.dial({ principalId: mount.principalId, url: mount.url });
+  const cancel = () => { source.destroy(); };
+  source.on("error", cancel);
+  source.once("close", () => signal.removeEventListener("abort", cancel));
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) {
+    cancel();
+    throw new Error(INTERRUPTED);
+  }
   if (target.protocol !== "https:") return asSocket(source);
-  const tunneled = await expectTunnel(source, target);
-  const secure = await (attach.tls ?? plainTls)(tunneled, target.hostname);
-  return asSocket(secure);
+  try {
+    const tunneled = await expectTunnel(source, target);
+    const secure = await (attach.tls ?? plainTls)(tunneled, target.hostname);
+    secure.on("error", cancel);
+    if (signal.aborted) {
+      secure.destroy();
+      throw new Error(INTERRUPTED);
+    }
+    return asSocket(secure);
+  } catch (error) {
+    cancel();
+    throw error;
+  }
 }
 
 /** One call of one mount: the engine's request, spoken again where their node
@@ -514,37 +552,54 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // route listens on, so what its answer names is checked all the same.
   const listening = req.socket.localPort;
   const host = (Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host) || `127.0.0.1:${listening}`;
+  const opening = new AbortController();
+  const cancelOpening = () => opening.abort();
+  res.once("close", cancelOpening);
   let socket: Duplex;
   try {
-    socket = await within(openSocket(mount, attach), OPEN_MS, "your server environment did not open a path to your network");
+    socket = await within(openSocket(mount, attach, opening.signal), OPEN_MS, "your server environment did not open a path to your network", cancelOpening);
   } catch (error) {
     refuse(res, 502, error instanceof Error ? error.message : "the tailnet call could not be opened");
     return;
   }
+  // the caller left while the path opened
+  if (res.destroyed) { socket.destroy(); return; }
+  forwardCall(req, res, socket, { attach, mount, token, rest, search, host });
+}
+
+/** The call, spoken on the path that opened, and its answer sent back. Every
+ * way their server's answer can go wrong ends here, on this call: `fail` says
+ * the reason while the caller can still be told one, and cuts the connection
+ * after that. */
+function forwardCall(req: IncomingMessage, res: ServerResponse, socket: Duplex, context: {
+  attach: TailnetRouteWiring; mount: TailnetMount; token: string; rest: string; search: string; host: string;
+}): void {
+  const { attach, mount, token, rest, search, host } = context;
   const target = new URL(mount.url);
   // the path their server is asked for, without the proxy's absolute form: what
   // an answer names is read against it
   const askedPath = rest ? `${rest}${search}` : `${target.pathname}${search || target.search}`;
   const asMountPath = (value: string): Promise<Advertised> => advertisedPath(value, mount, token, askedPath);
-  const upstream = httpRequest(
-    {
-      // The request is spoken on the pipe we opened, not on a socket Node would
-      // pick: a `createConnection` is only honored when it reads its options and
-      // no `agent` is named, so this stays on the default agent (which keeps no
-      // connection alive here: every call ends with its pipe).
-      createConnection: (_connectOptions: ClientRequestArgs) => socket,
-      method: req.method,
-      path: upstreamPath(target, rest, search),
-      headers: forwardedHeaders(req, target),
-    },
-    (answer) => void respond(answer).catch(() => {
-      socket.destroy();
-      if (!res.headersSent) refuse(res, 502, "the call to your MCP server was interrupted");
-      else res.destroy();
-    }),
-  );
-  const respond = async (answer: IncomingMessage): Promise<void> => {
+  const timeoutMs = attach.responseTimeoutMs ?? PERSONAL_MCP_RESPONSE_MS;
+  const fail = (status: number, message: string) => {
     clearTimeout(timer);
+    refuse(res, status, message);
+    socket.destroy();
+  };
+  const upstream = httpRequest({
+    // The request is spoken on the pipe we opened, not on a socket Node would
+    // pick: a `createConnection` is only honored when it reads its options and
+    // no `agent` is named, so this stays on the default agent (which keeps no
+    // connection alive here: every call ends with its pipe).
+    createConnection: (_connectOptions: ClientRequestArgs) => socket,
+    method: req.method,
+    path: upstreamPath(target, rest, search),
+    headers: forwardedHeaders(req, target),
+  }, (answer) => {
+    answer.on("error", () => fail(502, INTERRUPTED));
+    void respond(answer).catch(() => fail(502, INTERRUPTED));
+  });
+  const respond = async (answer: IncomingMessage): Promise<void> => {
     // Their answer is on the wire: their node carried it. The pipe alone
     // proves nothing (a proxy takes the connection while their server is
     // dead), and neither does an answer of 500 or more: their node's own
@@ -573,9 +628,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       try {
         headers.location = Array.isArray(location) ? await Promise.all(location.map(said)) : await said(location);
       } catch (error) {
-        answer.destroy();
-        socket.destroy();
-        refuse(res, 502, error instanceof Error ? error.message : "your MCP server named an address this server may not reach");
+        fail(502, error instanceof Error ? error.message : "your MCP server named an address this server may not reach");
         return;
       }
     }
@@ -589,11 +642,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // out asking for none (`forwardedHeaders`): it is refused, never passed unread.
     const encoding = String(headers["content-encoding"] ?? "").trim().toLowerCase();
     if (streamed && encoding && encoding !== "identity") {
-      answer.destroy();
-      socket.destroy();
-      refuse(res, 502, "your MCP server compressed its event stream, which this server cannot read");
+      fail(502, "your MCP server compressed its event stream, which this server cannot read");
       return;
     }
+    if (!streamed && personalMcpResponseTooLarge(answer)) {
+      fail(502, "your MCP server sent a response larger than the limit");
+      return;
+    }
+    if (res.destroyed || res.writableEnded) return;
+    clearTimeout(timer);
     if (streamed) delete headers["content-length"];
     res.writeHead(answer.statusCode ?? 502, headers);
     const endpointSaid = async (data: string): Promise<string | null> => {
@@ -601,36 +658,23 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       if ("refused" in next) throw new Error(next.refused);
       return "path" in next ? next.path : null;
     };
-    const body = streamed ? answer.pipe(sseEndpointRewriter(endpointSaid)) : answer;
-    // an endpoint event the check refused: the stream fails, never passes it on
-    body.on("error", () => {
-      answer.destroy();
-      socket.destroy();
-      res.destroy();
-    });
-    body.pipe(res);
-    body.on("end", () => res.end());
+    pipePersonalMcpResponse(answer, res, streamed ? sseEndpointRewriter(endpointSaid) : undefined, timeoutMs);
   };
-  const timer = setTimeout(() => {
-    if (res.headersSent) return;
-    refuse(res, 504, "your MCP server on your Tailscale network did not answer");
-    socket.destroy();
-    upstream.destroy();
-  }, ANSWER_MS);
-  timer.unref?.();
-  upstream.on("error", () => {
-    clearTimeout(timer);
-    socket.destroy();
-    if (!res.headersSent) refuse(res, 502, "the call to your MCP server was interrupted");
-    else res.end();
+  const timer = setTimeout(() => fail(504, "your MCP server on your Tailscale network did not answer"), timeoutMs);
+  timer.unref();
+  // An error of their socket or of the parser reading their answer (a byte past
+  // its declared length, a broken chunk, a header block too long) arrives here,
+  // before or after the answer's headers went out.
+  upstream.on("error", () => fail(502, INTERRUPTED));
+  // an answer that switches protocols is not one this route carries
+  upstream.on("upgrade", (_answer, upgraded) => {
+    upgraded.destroy();
+    fail(502, INTERRUPTED);
   });
   res.on("close", () => {
     clearTimeout(timer);
-    socket.destroy();
-  });
-  req.on("aborted", () => {
-    socket.destroy();
     upstream.destroy();
+    socket.destroy();
   });
   req.pipe(upstream);
 }

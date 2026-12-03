@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { judgeRoute, NOT_ROUTE_METHODS, routeScopeTable, scopeOf, unclassedForms } from "../../scripts/tool-policy/route-scopes.ts";
@@ -88,6 +89,43 @@ describe("every route of the server is classed (#4471)", () => {
     expect(unclassedForms(route, row.scopes)).toEqual(["GET /api/me/nothing-here"]);
     const any = { ...route, method: "ANY" as const };
     expect(unclassedForms(any, judgeRoute(any, routeSamples(any.kind, any.route)!).scopes)).toEqual(["ANY /api/me/nothing-here"]);
+  });
+
+  it("checks every form of a generated route pattern against the person's allowlist", () => {
+    const ownRoutes = ["blocks", "about-me", "voice-keys"];
+    const branches = fc.shuffledSubarray([...ownRoutes, "fixture-unlisted"], { minLength: 2 });
+    const extraSegments = fc.uniqueArray(fc.nat({ max: 999 }), { maxLength: 4 });
+    fc.assert(fc.property(branches, extraSegments, (roots, ids) => {
+      const children = ids.map(id => "fixture-" + id);
+      const optional = children.length ? "(?:\\/(" + children.join("|") + "))?" : "";
+      const route = {
+        kind: "pattern" as const,
+        route: "^\\/api\\/me\\/(" + roots.join("|") + ")" + optional + "$",
+        method: "GET" as const,
+        file: "server/routes/fixture.ts",
+        line: 1,
+      };
+      const paths = roots.flatMap(root => ["", ...children.map(child => "/" + child)]
+        .map(suffix => "/api/me/" + root + suffix));
+      const unlisted = paths.filter(path => !ownRoutes.some(root => path === "/api/me/" + root))
+        .map(path => "GET " + path);
+      const samples = routeSamples(route.kind, route.route);
+      expect(samples?.toSorted()).toEqual(paths.toSorted());
+      const row = judgeRoute(route, samples ?? []);
+      expect(unclassedForms(route, row.scopes).toSorted()).toEqual(unlisted.toSorted());
+      expect(row.classed).toBe(unlisted.length === 0);
+    }), { seed: 6153, numRuns: 60 });
+  });
+
+  it("keeps every personal secret-card action available for generated bot and card IDs", () => {
+    const id = fc.array(fc.constantFrom("a", "Z", "8", "_", "-"), { minLength: 1, maxLength: 32 })
+      .map(parts => parts.join(""));
+    fc.assert(fc.property(id, id, (botId, cardId) => {
+      for (const action of ["save", "provided", "provide", "resume", "dismiss", "product-key"]) {
+        const path = "/api/bots/" + botId + "/secret-cards/" + cardId + "/" + action;
+        expect(requiredScope("POST", path, ORG), path).toBe("client");
+      }
+    }), { seed: 6153, numRuns: 60 });
   });
 
   // desktop-bridge routes are the person's own computer, never admin by default

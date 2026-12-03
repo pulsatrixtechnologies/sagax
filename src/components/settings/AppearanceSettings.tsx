@@ -63,6 +63,7 @@ import { AppIconPicker, appIconAvailable } from "./AppIconPicker";
 import { BackgroundEffectsPicker } from "./BackgroundEffectsPicker";
 import { useServerFeature } from "@/lib/server-features";
 import { featureMissingOnServer } from "@/lib/server-route";
+import type { PersonalFeature } from "../../../shared/person-settings";
 
 /** The reference design's "1 ⌄" pill (Computer > Other computers, #576): what a row
  * folds, opened in place. `children` is the pill's text (a count, a word). */
@@ -341,14 +342,17 @@ export function HdMascotsRow({ characters = HD_CHARACTERS }: { characters?: read
   );
 }
 
-/** Show tool calls. On an organization server (#1098, 2026-10-28) each
- * person's own display choice (/api/me/experimental), with no right to edit
- * the installation; elsewhere the installation's. */
-export function ToolCallsRow() {
+/** One personal switch (shared/person-settings.ts PERSONAL_FEATURE_KEYS). On an
+ * organization server it is the person's own choice (/api/me/experimental),
+ * with no right to edit the installation; elsewhere the installation's
+ * (PATCH /api/config), or no row when `installation` is false. An older server
+ * refuses a member's own choice (shared/server-features.ts): the switch then
+ * shows the server's state, locked, with the neutral line. */
+function PersonalSwitchRow({ feature, checked, installation, rowId, label, description, aria, failed }: {
+  feature: PersonalFeature; checked: boolean; installation: boolean;
+  rowId: string; label: string; description: string; aria: string; failed: string;
+}) {
   const { state, dispatch } = useStore();
-  const enabled = showToolCallsEnabled(state.config);
-  // An older server refuses a member's own choice (shared/server-features.ts):
-  // the switch shows the server's state, locked, with the neutral line.
   const personalServed = useServerFeature("memberPersonSettings") !== "no";
   const personal = state.config?.personalSettings === true;
   const [saving, setSaving] = useState(false);
@@ -358,35 +362,33 @@ export function ToolCallsRow() {
     if (saving) return;
     setSaving(true);
     setError("");
+    const body = JSON.stringify({ features: { [feature]: !checked } });
     try {
       if (personal) {
-        await api("/api/me/experimental", { method: "PATCH", body: JSON.stringify({ features: { showToolCalls: !enabled } }) });
+        await api("/api/me/experimental", { method: "PATCH", body });
         dispatch({ type: "configStatus", config: await api<ConfigStatus>("/api/config") });
         return;
       }
-      const config: ConfigStatus = await api("/api/config", {
-        method: "PATCH",
-        body: JSON.stringify({ features: { showToolCalls: !enabled } }),
-      });
-      dispatch({ type: "configStatus", config });
+      dispatch({ type: "configStatus", config: await api<ConfigStatus>("/api/config", { method: "PATCH", body }) });
     } catch (cause) {
       if (featureMissingOnServer("memberPersonSettings", cause)) return;
-      setError(cause instanceof Error ? cause.message : t("settings.toolCalls.error"));
+      setError(cause instanceof Error ? cause.message : failed);
     } finally {
       setSaving(false);
     }
   };
+  if (!personal && !installation) return null;
   return (
     <DescribedRow
-      label={t("settings.toolCalls.title")}
-      description={t("settings.toolCalls.description")}
-      rowId="toolCalls"
+      label={label}
+      description={description}
+      rowId={rowId}
       below={error ? <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>
         : missing ? <p role="note" data-needs-server-update="" className="mt-1 text-[12px] text-ink-secondary">{t("serverRoute.needsUpdate")}</p> : null}
     >
       <Switch
-        checked={enabled}
-        aria-label={t("settings.toolCalls.aria")}
+        checked={checked}
+        aria-label={aria}
         disabled={saving || missing}
         onClick={() => void toggle()}
         className="disabled:cursor-wait disabled:opacity-50"
@@ -395,54 +397,29 @@ export function ToolCallsRow() {
   );
 }
 
-/** Share my bots' files (D-20261130-003): whether the other readers of a
- * conversation may download the files this person's bots cite there. Each
- * person's own choice, with no right to edit the installation, so it only
- * exists where a person has their own settings (an organization server).
- * A solo installation has no other reader, so there is nothing to offer.
- * The switch is only the mirror of the choice: the server re-checks it on
+/** Show tool calls: each person's own display choice on an organization
+ * server (#1098, 2026-10-28), elsewhere the installation's. */
+export function ToolCallsRow() {
+  const { state } = useStore();
+  return (
+    <PersonalSwitchRow feature="showToolCalls" checked={showToolCallsEnabled(state.config)} installation rowId="toolCalls"
+      label={t("settings.toolCalls.title")} description={t("settings.toolCalls.description")}
+      aria={t("settings.toolCalls.aria")} failed={t("settings.toolCalls.error")} />
+  );
+}
+
+/** My bots' files (D-20261130-003, on by default since D-20261202-010): whether
+ * the other readers of a conversation may download the files this person's bots
+ * cite there. Each person's own choice, so it only exists where a person has
+ * their own settings (an organization server); a solo installation has no
+ * other reader. The switch only mirrors the choice: the server rechecks it on
  * every download, never trusting what the interface drew. */
 export function ShareBotFilesRow() {
-  const { state, dispatch } = useStore();
-  const shared = shareBotFilesEnabled(state.config);
-  // An older server refuses a member's own choice (shared/server-features.ts):
-  // the switch shows the server's state, locked, with the neutral line.
-  const personalServed = useServerFeature("memberPersonSettings") !== "no";
-  const personal = state.config?.personalSettings === true;
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const missing = personal && !personalServed;
-  const toggle = async () => {
-    if (saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      await api("/api/me/experimental", { method: "PATCH", body: JSON.stringify({ features: { shareBotFiles: !shared } }) });
-      dispatch({ type: "configStatus", config: await api<ConfigStatus>("/api/config") });
-    } catch (cause) {
-      if (featureMissingOnServer("memberPersonSettings", cause)) return;
-      setError(cause instanceof Error ? cause.message : t("settings.shareBotFiles.error"));
-    } finally {
-      setSaving(false);
-    }
-  };
-  if (!personal) return null;
+  const { state } = useStore();
   return (
-    <DescribedRow
-      label={t("settings.shareBotFiles.title")}
-      description={t("settings.shareBotFiles.description")}
-      rowId="shareBotFiles"
-      below={error ? <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>
-        : missing ? <p role="note" data-needs-server-update="" className="mt-1 text-[12px] text-ink-secondary">{t("serverRoute.needsUpdate")}</p> : null}
-    >
-      <Switch
-        checked={shared}
-        aria-label={t("settings.shareBotFiles.aria")}
-        disabled={saving || missing}
-        onClick={() => void toggle()}
-        className="disabled:cursor-wait disabled:opacity-50"
-      />
-    </DescribedRow>
+    <PersonalSwitchRow feature="shareBotFiles" checked={shareBotFilesEnabled(state.config)} installation={false} rowId="shareBotFiles"
+      label={t("settings.shareBotFiles.title")} description={t("settings.shareBotFiles.description")}
+      aria={t("settings.shareBotFiles.aria")} failed={t("settings.shareBotFiles.error")} />
   );
 }
 

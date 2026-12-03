@@ -14,6 +14,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { atRestStream, describeHandle, plainSizeFor, readAllFromHandle } from "../encryption/content-at-rest.ts";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths.ts";
 import { linkPlainPaths } from "../../shared/markdown-plain-paths.ts";
+import { ARCHIVE_MIME_BY_EXTENSION } from "../attachments/attachment-mimes.ts";
 import { isSharedHost } from "../host-kind.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "../secret-folder.ts";
 
@@ -437,16 +438,8 @@ export function mimeFor(path: string): string {
     case ".odt": return "application/vnd.oasis.opendocument.text";
     case ".ods": return "application/vnd.oasis.opendocument.spreadsheet";
     case ".odp": return "application/vnd.oasis.opendocument.presentation";
-    // Archives are typed by name only and stay downloads: never previewed, never unpacked. foo.tar.gz is a .gz.
-    case ".zip": return "application/zip";
-    case ".rar": return "application/vnd.rar";
-    case ".7z": return "application/x-7z-compressed";
-    case ".tar": return "application/x-tar";
-    case ".gz": return "application/gzip";
-    case ".tgz": return "application/x-compressed-tar";
-    case ".bz2": return "application/x-bzip2";
-    case ".xz": return "application/x-xz";
-    default: return "application/octet-stream";
+    // Archives are typed by name only and stay downloads: never previewed, never unpacked.
+    default: return ARCHIVE_MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
   }
 }
 

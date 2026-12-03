@@ -14,6 +14,7 @@ import {
   type WorkspaceBackupSummary,
 } from "../workspace-backup.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { ownSessionRequest } from "../routes/auth-http.ts";
 
 const PREFIX = "/api/workspace-backup";
 const MAX_UPLOAD_BYTES = MAX_WORKSPACE_BACKUP_UPLOAD_BYTES;
@@ -29,7 +30,8 @@ type RestoreResult = { id?: string; restored?: boolean; safetyCopyPath?: string;
 export function isWorkspaceBackupSessionControl(method: string, path: string): boolean {
   return (method === "GET" && path === "/api/auth/sessions") ||
     (method === "POST" && path === "/api/auth/logout") ||
-    (method === "DELETE" && /^\/api\/auth\/sessions\/[\w-]+$/.test(path));
+    (method === "DELETE" && /^\/api\/auth\/sessions\/[\w-]+$/.test(path)) ||
+    ownSessionRequest(method, path) !== null;
 }
 
 /** The backup routes take the workspace themselves (workspaceMaintenance.run),

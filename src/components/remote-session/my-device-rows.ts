@@ -22,28 +22,13 @@ export function companionPhones(state: Pick<CompanionState, "devices" | "connect
   return state.devices.map((device) => ({ ...device, online: connected.has(device.id) }));
 }
 
-/** A session on this server, as GET /api/auth/sessions lists it. */
+/** A session on this server, as GET /api/me/sessions lists it. */
 export interface ServerSession {
   id: string;
   label: string;
   scopes: string[];
   lastSeenAt: number;
   expiresAt: number;
-  email?: string;
-  principalId?: string;
-}
-
-/** The sessions that are this person's own. The server lists every session to
- * someone who may manage people, and this list is the person's devices: the
- * sessions of the same person as this window's, by the organization's person
- * id, else by the sign-in email; on the server's own computer (no session of
- * its own), or from a device paired by code, the devices paired by code, which
- * have no person behind them. Other people's sessions are never rows here. */
-export function ownSessions(sessions: readonly ServerSession[], current: string | null): ServerSession[] {
-  const mine = sessions.find((session) => session.id === current);
-  if (mine?.principalId) return sessions.filter((session) => session.principalId === mine.principalId);
-  if (mine?.email) return sessions.filter((session) => !session.principalId && session.email === mine.email);
-  return sessions.filter((session) => !session.principalId && !session.email);
 }
 
 /** The key of the row a session gets when no listed device answers for it. */
@@ -81,7 +66,7 @@ export interface DeviceRowsInput {
   listed: readonly MyDevice[];
   /** The phones paired to this computer (empty where this window is not the desktop app on its own computer). */
   phones: readonly ConnectedPhone[];
-  /** The person's own sessions on this server (ownSessions). */
+  /** The person's own sessions on this server. */
   sessions?: readonly ServerSession[];
   /** The id of this window's session, null on the server's own computer. */
   current?: string | null;

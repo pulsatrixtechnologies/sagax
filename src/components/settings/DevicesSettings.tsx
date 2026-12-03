@@ -35,7 +35,7 @@ export function DevicesSettings() {
   // the account's email, so the pairing starts from it (as the welcome tour does)
   const c = usePhoneSetupController(state.config?.profile?.email ?? "");
   const access = usePairingCodeAccess();
-  const rows = useMyDeviceRows({ companion: c, access });
+  const rows = useMyDeviceRows(c);
   const [method, setMethod] = useState<AddMethod>("phone");
   // counts up when a pairing request opened this page (lib/phone-pairing.ts)
   const focusRequest = state.appSettingsPhonePairing;
@@ -70,7 +70,7 @@ export function DevicesSettings() {
 
       <SettingsGroup title={t("myDevices.title")} groupId="devicesList">
         {rows.devices.length === 0 ? (
-          <SettingsTextRow>{t("remote.devices.empty")}</SettingsTextRow>
+          !rows.error && <SettingsTextRow live>{t(rows.loading ? "common.checking" : "remote.devices.empty")}</SettingsTextRow>
         ) : (
           <div role="table" aria-label={t("myDevices.title")} data-devices-list="" className="@container/remote px-3.5">
             <MyDevicesList devices={rows.devices} paired={rows.paired} signedIn={rows.signedIn} />

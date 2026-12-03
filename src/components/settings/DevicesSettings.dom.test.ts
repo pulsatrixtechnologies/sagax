@@ -98,14 +98,14 @@ const companionAccount = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
-  const ended = /\/api\/auth\/sessions\/([\w-]+)$/.exec(url);
+  const ended = /\/api\/me\/sessions\/([\w-]+)$/.exec(url);
   if (ended && init?.method === "DELETE") {
     server.ended.push(ended[1]!);
     server.sessions.sessions = server.sessions.sessions.filter((session) => (session as { id: string }).id !== ended[1]);
     return json({ ok: true });
   }
   if (url.endsWith("/api/auth/pairing") && init?.method === "POST") return json(server.offer);
-  if (url.endsWith("/api/auth/sessions")) return json(server.sessions);
+  if (url.endsWith("/api/me/sessions")) return json(server.sessions);
   if (url.endsWith("/api/auth/session")) return json(server.session);
   if (url.endsWith("/api/config")) return json(server.config);
   if (url.endsWith("/api/me/desktop-bridge")) return json(server.bridge);
@@ -277,22 +277,22 @@ describe("the page's one device list", () => {
     expect(names()).toEqual(["Studio computer", "Ada mobile", "Nimbus mini"]);
   });
 
-  it("shows a person only their own sessions on an organization server", async () => {
-    server.session = { kind: "session", id: "s-me", label: "Studio computer", scopes: ["admin", "client"], expiresAt: NOW + 1 };
-    server.config = { membership: { authority: "local", pairingCodes: false } };
-    f.org = { link: { state: "linked" } };
+  it("lets a member sign out another device without showing a pairing code", async () => {
+    server.session = { kind: "session", id: "s-me", label: "This browser", scopes: ["client"], expiresAt: NOW + 1 };
     server.sessions = { current: "s-me", sessions: [
-      { id: "s-me", label: "Studio computer", scopes: ["admin", "client"], lastSeenAt: NOW, expiresAt: NOW + 1, principalId: "p-ada", email: "ada@example.com" },
-      { id: "s-mine", label: "Ada browser", scopes: ["client"], lastSeenAt: NOW, expiresAt: NOW + 1, principalId: "p-ada", email: "ada@example.com" },
-      { id: "s-other", label: "Grace laptop", scopes: ["client"], lastSeenAt: NOW, expiresAt: NOW + 1, principalId: "p-grace", email: "grace@example.com" },
+      { id: "s-me", label: "This browser", scopes: ["client"], lastSeenAt: NOW, expiresAt: NOW + 1 },
+      { id: "s-mine", label: "Ada tablet", scopes: ["client"], lastSeenAt: NOW, expiresAt: NOW + 1 },
     ] };
-    await mount();
-    expect(names()).toContain("Ada browser");
-    expect(names()).not.toContain("Grace laptop");
-    expect(page.textContent).not.toContain("grace@example.com");
-    // this window's own session is this computer's row, and is not ended from it
-    expect(names().filter((name) => name === "Studio computer")).toHaveLength(1);
-    expect(deviceRow("Studio computer")!.querySelector("[data-my-device-more]")).toBeNull();
+    await mount("browser");
+    expect(names()).toEqual(["This browser", "Ada tablet"]);
+    expect(deviceRow("This browser")!.querySelector("[data-my-device-more]")).toBeNull();
+    expect(page.querySelector("[data-add-device-code]")).toBeNull();
+    expect(fetchStub.mock.calls.some(([url]) => String(url).endsWith("/api/auth/sessions"))).toBe(false);
+
+    await click(deviceRow("Ada tablet")!.querySelector("[data-my-device-more]"));
+    await click(deviceRow("Ada tablet")!.querySelector("[data-my-device-signout]"));
+    expect(server.ended).toEqual(["s-mine"]);
+    expect(names()).toEqual(["This browser"]);
   });
 
   it("keeps a phone's browser access off until granted, and hides that switch in Simple", async () => {

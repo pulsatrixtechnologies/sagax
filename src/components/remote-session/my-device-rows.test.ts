@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MyDevice } from "@/lib/desktop-bridge";
 import { setLocale } from "@/lib/i18n";
-import { THIS_COMPUTER_ROW, companionPhones, deviceRowsModel, ownSessions, sessionRowKey, type ServerSession } from "./my-device-rows";
+import { THIS_COMPUTER_ROW, companionPhones, deviceRowsModel, sessionRowKey, type ServerSession } from "./my-device-rows";
 
 const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
 const computer: MyDevice = { key: "mac", name: "Work MacBook", kind: "computer", platform: "darwin", online: true, lastSeenAt: NOW, access: "always", current: true, desktopId: "d1" };
@@ -93,30 +93,5 @@ describe("the rows of the one device list", () => {
       [sessionRowKey("s-2"), false, false],
     ]);
     expect(model.signedInOn).toEqual({ [sessionRowKey("s-2")]: "s-2" });
-  });
-});
-
-describe("the sessions that are the person's own", () => {
-  const all = [
-    session("a1", "Ada desktop", { principalId: "p-ada", email: "ada@example.com" }),
-    session("a2", "Ada browser", { principalId: "p-ada", email: "ada@example.com" }),
-    session("g1", "Grace laptop", { principalId: "p-grace", email: "grace@example.com" }),
-    session("e1", "Edsger browser", { email: "edsger@example.com" }),
-    session("e2", "Edsger tablet", { email: "edsger@example.com" }),
-    session("c1", "Paired phone"),
-  ];
-
-  it("keeps the sessions of the same person of an organization, and nobody else's", () => {
-    expect(ownSessions(all, "a1").map((entry) => entry.id)).toEqual(["a1", "a2"]);
-    expect(ownSessions(all, "g1").map((entry) => entry.id)).toEqual(["g1"]);
-  });
-
-  it("goes by the sign-in email where the server has no person id", () => {
-    expect(ownSessions(all, "e1").map((entry) => entry.id)).toEqual(["e1", "e2"]);
-  });
-
-  it("keeps the devices paired by code for the server's own computer and for a device paired by code", () => {
-    expect(ownSessions(all, null).map((entry) => entry.id)).toEqual(["c1"]);
-    expect(ownSessions(all, "c1").map((entry) => entry.id)).toEqual(["c1"]);
   });
 });

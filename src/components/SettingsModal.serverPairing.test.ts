@@ -6,9 +6,7 @@ import { SettingsModal } from "./SettingsModal";
 
 // The former "Pair devices" section is not a page of the rail: the pairing and
 // remote access live on the Devices page, one page further on Computer
-// (#6086). An old link to the section, or a pairing request, opens that page;
-// a remote client, whose pairing belongs to the other computer, lands on
-// General.
+// (#6086). An old link to the section opens that page for local and remote clients.
 const fixture = vi.hoisted(() => ({ section: "companion" as AppSettingsSection, config: undefined as { cloudHome?: boolean; signIn?: object } | undefined, phonePairing: 0 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
@@ -54,12 +52,11 @@ describe("an old Pair devices link opens the Devices page", () => {
     expect(html).toContain("DEVICES_PAGE_MARKER");
   });
 
-  it("lands a remote client on General (its Appearance card) instead", () => {
+  it("opens Devices from an old link on a remote client", () => {
     vi.stubGlobal("window", { ogb: { companion: {}, remoteClient: { active: true } } });
     const html = render();
-    expect(html).toContain('<option value="general" selected="">General</option>');
-    expect(html).toContain('data-settings-group="generalAppearance"');
-    expect(html).not.toContain("DEVICES_PAGE_MARKER");
+    expect(html).toContain('<option value="computer" selected="">Computer</option>');
+    expect(html).toContain("DEVICES_PAGE_MARKER");
   });
 
   // 2026-10-15: People is hidden in the app too, even where the server

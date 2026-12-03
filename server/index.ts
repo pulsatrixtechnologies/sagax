@@ -37728,6 +37728,7 @@ ROUTES.push(createAuthSessionRoutes({
   profileManagement: PROFILE_MANAGEMENT,
   sessionPersonFields,
   viewerIsOperator,
+  actorPrincipalId,
   orgAdminCaller,
   mayActOnPerson,
 }));
@@ -37772,7 +37773,6 @@ ROUTES.push(createSharedComputersRoutes({
   sharedComputers,
   publishPersonalCopy,
 }));
-
 // A long report the cache lost to a restart is rebuilt from the result the
 // runtime keeps for its requester (review of #5708).
 const toolResults = new ToolResults({ restore: (owner, id) => coordinator.heldReport?.(owner, id) });

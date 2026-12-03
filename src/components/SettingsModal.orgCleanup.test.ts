@@ -11,6 +11,7 @@ import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({
   section: "account" as AppSettingsSection,
+  subPage: null as string | null,
   org: null as null | { org: { name: string; identity: { kind: "perspicax"; issuer: string } } },
   features: {} as Record<string, boolean>,
   viewer: undefined as { role: "member" | "admin" | "owner"; operator: boolean } | undefined,
@@ -21,7 +22,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   api: vi.fn(),
   useStore: () => ({
     // #4457: "appearance" opens General; these tests read General > More appearance
-    state: { appSettingsSection: fixture.section, appSettingsSubPage: fixture.section === "appearance" ? "general.appearance" : null, instances: [], bots: [], groups: [], config: { features: fixture.features, viewer: fixture.viewer, rooms: { turnTimeoutMinutes: 5 }, ...Object.fromEntries(["openai", "anthropic", "xai", "openrouter", "mistral", "openaiCompat", "box", "vps", "opencodeGo"].map((key) => [key, { configured: false }])) } },
+    state: { appSettingsSection: fixture.section, appSettingsSubPage: fixture.section === "appearance" ? "general.appearance" : fixture.subPage, instances: [], bots: [], groups: [], config: { features: fixture.features, viewer: fixture.viewer, rooms: { turnTimeoutMinutes: 5 }, ...Object.fromEntries(["openai", "anthropic", "xai", "openrouter", "mistral", "openaiCompat", "box", "vps", "opencodeGo"].map((key) => [key, { configured: false }])) } },
     dispatch: vi.fn(),
   }),
 }));
@@ -47,6 +48,7 @@ beforeAll(async () => {
   await Promise.all([
     sections.AppearanceSettings.preload(),
     sections.LocalComputerSection.preload(),
+    sections.DevicesSettings.preload(),
     sections.NotificationSettings.preload(),
     sections.UsageSection.preload(),
     sections.PrivacyRows.preload(),
@@ -56,6 +58,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   fixture.section = "account";
+  fixture.subPage = null;
   fixture.org = null;
   fixture.features = {};
   fixture.viewer = undefined;
@@ -178,7 +181,7 @@ describe("an organization member", () => {
     fixture.viewer = member;
     fixture.org = ORG;
     const { memberHidesSection } = await import("./SettingsModal");
-    const hidden = { editConfig: false, manageComputers: false, manageBackups: false, organization: true };
+    const hidden = { editConfig: false, manageBackups: false };
     expect(memberHidesSection("experimental", hidden)).toBe(true);
     // #1098: a person who sets their own switches sees Experimental
     expect(memberHidesSection("experimental", { ...hidden, personalSettings: true })).toBe(false);
@@ -190,7 +193,6 @@ describe("an organization member", () => {
     expect(memberHidesSection("backups", { ...hidden, manageBackups: true })).toBe(false);
     expect(memberHidesSection("general", hidden)).toBe(false);
     expect(memberHidesSection("computer", hidden)).toBe(false);
-    expect(memberHidesSection("computer", { ...hidden, organization: false })).toBe(true);
     expect(memberHidesSection("engines", hidden)).toBe(false);
 
     const nav = await render();
@@ -206,6 +208,19 @@ describe("an organization member", () => {
     // #4457: Account is General's card; Permissions holds the person's own rules
     expect(nav).toContain(">Permissions<");
     expect(nav).toContain(">Computer<");
+  });
+
+  it.each([false, true])("opens Devices for a member on a solo server (remote client: %s)", async (remoteActive) => {
+    fixture.viewer = member;
+    fixture.section = "computer";
+    vi.stubGlobal("window", remoteActive ? { ogb: { remoteClient: { active: true } } } : {});
+    const computer = await render();
+    expect(computer).toContain('data-settings-nav-row="computer"');
+    expect(computer).toContain('data-settings-card="computer.devices"');
+    expect(computer).not.toContain("LOCAL_COMPUTER_MARKER");
+
+    fixture.subPage = "computer.devices";
+    expect(await render()).toContain("data-devices-page");
   });
 
   it("opens Usage on the member's own usage", async () => {

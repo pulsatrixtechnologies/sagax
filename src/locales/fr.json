@@ -11142,6 +11142,8 @@
   "computer.rename.save": "Enregistrer",
   "computer.remove": "Retirer",
   "computer.remove.title": "Retirer cet ordinateur ?",
+  "myDevices.sessions.loadFailed": "Impossible de charger tes appareils connectés. Rouvre Appareils pour réessayer.",
+  "myDevices.sessions.signOutFailed": "Impossible de déconnecter cet appareil. Réessaie.",
   "myDevices.title": "Mes appareils",
   "myDevices.phone": "Téléphone",
   "myDevices.computer": "Ordinateur",

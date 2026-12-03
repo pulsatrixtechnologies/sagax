@@ -14,8 +14,9 @@
 // Lot L1 (#6130) draws the bar from the app's existing pieces; the shared
 // page blocks (lot L2, ProfileFrame) take its place. Each view's own page
 // comes with its lot (profile-view-slots.tsx): a view whose lot has landed
-// draws itself inside ProfileFrame (a "framed" slot), so the host draws no bar
-// for it and the frame alone answers Escape and Cmd+[.
+// draws itself inside the shared frame (ProfileViewFrame, a "framed" slot), so
+// the host draws no bar for it and the frame alone answers Escape and Cmd+[,
+// with the view's own back step the host holds (ProfileHostContext).
 import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import { ChevronLeft } from "lucide-react";
 
@@ -33,6 +34,7 @@ import { PersonAvatar } from "../MessageAuthor";
 import { profileInitials, profileLabel } from "../SidebarProfileMenu";
 import { WindowCloseButton } from "../WindowCloseButton";
 import { PROFILE_VIEW_SLOTS, type ProfileViewContext } from "./profile-view-slots";
+import { ProfileHostContext } from "./ProfileViewFrame";
 
 /** The person on the pill, as the account row names them. */
 function usePillPerson(): { name: string; initials: string; avatarUrl?: string } {
@@ -118,7 +120,7 @@ export function MyProfileHost({ organization, onRoutinesBack, onOpenRoom }: {
     >
       {!framed && <ProfileHostBar view={view} onBack={back} onProfile={toProfile} onClose={close} />}
       <div data-my-profile-body="" className="flex min-h-0 flex-1 flex-col">
-        {slot(context)}
+        <ProfileHostContext value={context}>{slot(context)}</ProfileHostContext>
       </div>
     </div>
   );

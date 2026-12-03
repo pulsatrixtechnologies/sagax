@@ -5,15 +5,17 @@
 // (src/state/store/reduce-profile.ts), so the page shows the part the view
 // names (a routine's run log, the calendar, the Achievements settings).
 // A view whose lot has landed draws itself inside the shared frame
-// (ProfileFrame, the mock-up's look): its slot says so (`framedSlot`), and the
-// host then draws no bar of its own and leaves the keys to the frame.
+// (ProfileViewFrame, the mock-up's look): its slot says so (`framedSlot`), and
+// the host then draws no bar of its own and leaves the keys to the frame. The
+// recipe of a page lot is at the top of ProfileViewFrame.tsx.
 import type { MutableRefObject, ReactNode } from "react";
 
+import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
 import { AchievementsScreen, MemoryManagerPanel, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { ProfileIndex } from "./ProfileIndex";
-import { RoutinesProfileFrame } from "./RoutinesProfileFrame";
+import { ProfileViewFrame } from "./ProfileViewFrame";
 
 export interface ProfileViewContext {
   /** The server is linked to a Perspicax organization. */
@@ -24,7 +26,8 @@ export interface ProfileViewContext {
   onRoutinesBack: () => void;
   onOpenRoom: (id: string) => void;
   /** Set to a view's own back step (a detail inside it); Escape and Cmd+[
-   * try it before going back one view. */
+   * try it before going back one view. A page inside ProfileViewFrame sets it
+   * with useProfileInnerBack. */
   innerBack: MutableRefObject<(() => boolean) | null>;
 }
 
@@ -39,6 +42,14 @@ function framedSlot(slot: (context: ProfileViewContext) => ReactNode): ProfileVi
 
 const achievements: ProfileViewSlot = () => <AchievementsScreen />;
 const routines: ProfileViewSlot = (context) => <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />;
+/** A view of Routines whose lot has landed: one wrapper and one page for the whole family, so the page stays mounted
+ * from one view to the next. The round close is Routines' own way out (the Team map it opened from, else the chat),
+ * so the page inside draws no close of its own. */
+const routinesView = (view: ProfileViewName): ProfileViewSlot => framedSlot((context) => (
+  <ProfileViewFrame view={view} label={t("sidebar.nav.automations")} onClose={context.onRoutinesBack}>
+    <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />
+  </ProfileViewFrame>
+));
 const memory: ProfileViewSlot = () => <MemoryManagerPanel />;
 // Remote sessions need an organization today; the reduced My computers of a
 // server without one (D-20261202-017) lands with L13.
@@ -55,13 +66,13 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   achievements,
 
   // L7: Routines, the list.
-  routines: framedSlot((context) => <RoutinesProfileFrame view="routines" onClose={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />),
+  routines: routinesView("routines"),
 
   // L8: Routines, the calendar.
   "routines-calendar": routines,
 
   // L7: Routines, the run logs.
-  "routines-logs": framedSlot((context) => <RoutinesProfileFrame view="routines-logs" onClose={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />),
+  "routines-logs": routinesView("routines-logs"),
 
   // L9: Webhooks.
   "routines-webhooks": routines,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // My profile's frame (#6131): back, the pill and close each do their one thing; Escape and Cmd+[ follow the pages'
-// rule (back one view, Escape on the profile itself closes), an open "⋯" closes first; a row's "⋯" opens over the
-// page (AnchoredMenu) and its items close it.
+// rule (the view's own back step, then back one view, Escape on the profile itself closes), an open "⋯" closes
+// first; a row's "⋯" opens over the page (AnchoredMenu) and its items close it.
 import { act, createElement, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CalendarClock } from "lucide-react";
@@ -27,7 +27,7 @@ function Toolbar({ onItem }: { onItem: () => void }) {
   return createElement(PageMenu, { name: "demo", menuRef: menu, label: "More", children: createElement(PageMenuItem, { icon: CalendarClock, onClick: onItem, children: "Webhooks" }) });
 }
 
-const mount = async ({ banner = false } = {}) => {
+const mount = async ({ banner = false, innerBack }: { banner?: boolean; innerBack?: () => boolean } = {}) => {
   const calls = { back: vi.fn(), profile: vi.fn(), close: vi.fn(), item: vi.fn() };
   await act(async () => {
     const page = [
@@ -35,7 +35,7 @@ const mount = async ({ banner = false } = {}) => {
       createElement(RowMenu, { key: "row", kind: "demo-row", menu: { name: "Morning brief", items: (close) => createElement(PageMenuItem, { icon: CalendarClock, onClick: () => { calls.item(); close(); }, children: "Run now" }) } }),
     ];
     const frame = createElement(ProfileFrame, {
-      view: "routines", label: "Routines", backToProfile: true, onBack: calls.back, onProfile: calls.profile, onClose: calls.close,
+      view: "routines", label: "Routines", backToProfile: true, onBack: calls.back, onProfile: calls.profile, onClose: calls.close, innerBack,
       banner: banner ? createElement("div", { "data-demo-banner": "" }) : undefined, children: page,
     });
     root.render(createElement(BotEditorStore, { value, children: frame }));
@@ -81,6 +81,41 @@ describe("ProfileFrame", () => {
     expect(calls.back).not.toHaveBeenCalled();
     await press({ key: "Escape" });
     expect(calls.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("the view's own back step takes Escape and Cmd+[ first; the view is left only when nothing was open", async () => {
+    let open = 2;
+    const step = vi.fn(() => { if (open === 0) return false; open -= 1; return true; });
+    let calls = await mount({ innerBack: step });
+    await press({ key: "Escape" });
+    await press({ key: "[", code: "BracketLeft", metaKey: true, ctrlKey: true });
+    expect(step).toHaveBeenCalledTimes(2);
+    expect(calls.back).not.toHaveBeenCalled();
+    await press({ key: "Escape" });
+    expect(calls.back).toHaveBeenCalledTimes(1);
+    // any other key never asks it
+    await press({ key: "a" });
+    expect(step).toHaveBeenCalledTimes(3);
+    // on the profile itself: the step first, then Escape closes
+    open = 1;
+    calls = await mount({ banner: true, innerBack: step });
+    await press({ key: "Escape" });
+    expect(calls.close).not.toHaveBeenCalled();
+    await press({ key: "Escape" });
+    expect(calls.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("an open \"⋯\" comes before the view's own back step: one Escape closes one thing", async () => {
+    const step = vi.fn(() => true);
+    const calls = await mount({ innerBack: step });
+    const menu = host.querySelector<HTMLDetailsElement>("[data-demo-menu]")!;
+    menu.setAttribute("open", "");
+    await press({ key: "Escape" });
+    expect(menu.hasAttribute("open")).toBe(false);
+    expect(step).not.toHaveBeenCalled();
+    await press({ key: "Escape" });
+    expect(step).toHaveBeenCalledTimes(1);
+    expect(calls.back).not.toHaveBeenCalled();
   });
 
   it("a row's \"⋯\" opens its menu over the page, outside the row, and an item closes it", async () => {

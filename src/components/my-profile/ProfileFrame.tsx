@@ -4,13 +4,14 @@
 // does: a round back at the left (up one view), the person's pill in the middle and the round close at the right
 // (back to the chat). The pill shows the person's photo and name only, never the view's title, which the title row
 // says once (M-20261201-011, M-20261201-012); it opens the profile. Escape and Cmd+[ follow the pages' rule
-// (pageKeyAction): back one view, and Escape on the profile itself closes. Inside, the shared blocks of
+// (pageKeyAction): the view's own back step first (`innerBack`: a detail opened in place, a side panel), then back
+// one view, and Escape on the profile itself closes. Inside, the shared blocks of
 // content-page.tsx and profile-card.tsx wear the mock-up's look (PageLookProvider "profile"); a page drawn outside
 // the frame keeps today's look.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 
-import { pageKeyAction } from "@/lib/back-shortcut";
+import { isBackShortcut, pageKeyAction } from "@/lib/back-shortcut";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -31,7 +32,7 @@ function framePopoverOpen(root: HTMLElement | null): HTMLDetailsElement | true |
   return root.querySelector('[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]') ? true : null;
 }
 
-export function ProfileFrame({ view, label, backToProfile = false, onBack, onProfile, onClose, banner, children }: {
+export function ProfileFrame({ view, label, backToProfile = false, onBack, onProfile, onClose, innerBack, banner, children }: {
   /** The view's name in the view table (src/lib/profile-views.ts): `data-profile-view`, for tests and tours. */
   view: string;
   /** The view's title, the frame's accessible name. */
@@ -43,6 +44,9 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
   onProfile: () => void;
   /** The round close: back to the chat. */
   onClose: () => void;
+  /** The view's own back step (a detail opened in place, a side panel): Escape and Cmd+[ try it before they go back
+   * one view. It closes what is open and answers true, or answers false when nothing was open. */
+  innerBack?: () => boolean;
   /** The profile itself: its banner, drawn full width at the top in place of the top bar (its own round buttons sit
    * on it). Escape there closes. */
   banner?: ReactNode;
@@ -60,8 +64,7 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    const action = pageKeyAction(event.nativeEvent, { depth: banner ? 0 : 1 });
-    if (!action) return;
+    if (event.key !== "Escape" && !isBackShortcut(event.nativeEvent)) return;
     const popover = framePopoverOpen(rootRef.current);
     if (popover) {
       // a "⋯" menu (a <details>) closes here; an anchored one closes on its own dismiss hook
@@ -71,6 +74,9 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
       }
       return;
     }
+    // the view's own step is asked once, and only when no menu took the key
+    const action = pageKeyAction(event.nativeEvent, { depth: banner ? 0 : 1, innerBack });
+    if (!action) return;
     event.preventDefault();
     event.stopPropagation();
     if (action === "back") onBack();

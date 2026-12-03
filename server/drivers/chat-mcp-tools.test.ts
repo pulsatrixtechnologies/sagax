@@ -591,6 +591,18 @@ describe("Chat MCP session", () => {
     expect(alive(f.read().pid)).toBe(false);
   });
 
+  it("masks a configured value crossing the stderr tail cut during startup", async () => {
+    const secret = "fixture=private-prefix-".repeat(200) + "\nprivate-example-suffix";
+    const probe = fixture(`if (message.method === "tools/list") {
+      const token = process.env.DEMO_VALUE;
+      process.stderr.write("discarded line\\n" + token + " demo-bin failed", () => process.exit(127));
+      return;
+    }`);
+    const agents = { ...probe.server, env: { ...probe.server.env, DEMO_VALUE: secret } };
+    await expect(mountChatTools({ agents } as SendTurnInput["integrations"], probe.controller.signal))
+      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. It last said: \[redacted\] demo-bin failed$/);
+  });
+
   // port of OpenMausBot #5126
   describe("a built-in the turn can go on without", () => {
     const broken = `if (message.method === "tools/list") { process.stdout.write('{"result":1}\\n'); continue; }`;

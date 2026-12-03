@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   STDIO_START_STDERR_BYTES,
   STDIO_START_STDERR_LINES,
-  appendMaskedStderrTail,
+  createStdioStderrCapture,
   formatStdioStartWhy,
   scrubStdioStartText,
   stdioSignalFromExitCode,
@@ -69,6 +69,12 @@ describe("stdio-mcp-start-detail", () => {
     expect(scrubStdioStartText(`hold ${SECRET}`, [SECRET])).not.toContain(SECRET);
   });
 
+  it("masks a configured value before cutting the first stderr line for the log", () => {
+    const secret = "fixture=private-example";
+    const prefix = "x".repeat(195);
+    expect(stdioStartLogFragment({ exitCode: 127, stderr: prefix + secret }, [secret])).toBe(`exit 127: ${prefix}[reda`);
+  });
+
   it("strips ANSI escapes and C0/C1 controls, keeps the line break", () => {
     const probe =
       `${ESC}[31mred${ESC}[0m\n` +
@@ -93,16 +99,19 @@ describe("stdio-mcp-start-detail", () => {
     expect(stdioStartFailureParts({ exitCode: 137, stderr: "killed" }).status).toBe("signal SIGKILL (exit code 137)");
   });
 
-  it("masks before the size cut so a secret across the cut is never left in part", () => {
-    const keep = 40;
-    const prefix = "x".repeat(keep - 10);
-    const mid = SECRET.slice(0, 20);
-    // First chunk ends inside the secret; without masking first, the cut would
-    // keep a secret fragment that no longer matches the full value.
-    const first = appendMaskedStderrTail("", `${prefix}${mid}`, [SECRET], keep);
-    const second = appendMaskedStderrTail(first, `${SECRET.slice(20)} trailing`, [SECRET], keep);
-    expect(second).not.toContain(SECRET);
-    expect(second).not.toContain(SECRET.slice(0, 12));
-    expect(second).toContain("[redacted]");
+  it("masks a configured value split across chunks before cutting the tail", () => {
+    const capture = createStdioStderrCapture(["some-credential=demoSuffix"], 40);
+    capture.write(Buffer.from(`${"x".repeat(35)}some-credential=`));
+    capture.write(Buffer.from(`demoSuffix${"z".repeat(25)}`));
+    expect(capture.finish()).toBe(`xxxxx[redacted]${"z".repeat(25)}`);
+  });
+
+  it("masks overlapping values across chunks, including UTF-8 and short values", () => {
+    const capture = createStdioStderrCapture(["private-é", "étude", "42"]);
+    const first = Buffer.from("private-é");
+    capture.write(first.subarray(0, -1));
+    capture.write(first.subarray(-1));
+    capture.write(Buffer.from("tude 42"));
+    expect(capture.finish()).toBe("[redacted] [redacted]");
   });
 });

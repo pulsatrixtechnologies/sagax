@@ -6,6 +6,7 @@
 // variable's value or a long argument that looks like a token in a notice
 // or a log.
 import { constants } from "node:os";
+import { StringDecoder } from "node:string_decoder";
 
 import { redactSecretsInText } from "../redact.ts";
 import { maskValues } from "../../shared/redact.ts";
@@ -37,6 +38,15 @@ export function stdioStartSecrets(spec: { argv?: string[]; args?: string[]; env?
     .sort((a, b) => b.length - a.length);
 }
 
+/** Docker-style environment assignments split at the first equals sign. */
+export function stdioExecSecrets(argv: string[], assignments: string[]): string[] {
+  const envValues = assignments.flatMap((assignment) => {
+    const separator = assignment.indexOf("=");
+    return separator > 0 && separator < assignment.length - 1 ? [assignment.slice(separator + 1)] : [];
+  });
+  return [...envValues, ...stdioStartSecrets({ argv })];
+}
+
 const ESC = String.fromCharCode(27);
 /** CSI, OSC (BEL or ST), other ESC sequences. */
 const ESCAPE_SEQUENCES = new RegExp(
@@ -52,7 +62,7 @@ const CONTROL_CHARS = /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 
 /** Mask configured secrets then the shared patterns; strip ANSI and controls. */
 export function scrubStdioStartText(text: string, secrets: string[]): string {
-  const out = maskValues(text, secrets.filter((secret) => secret.length >= 3), "[redacted]");
+  const out = maskValues(text, secrets, "[redacted]");
   return redactSecretsInText(out)
     .replace(/\r\n?/g, "\n")
     .replace(ESCAPE_SEQUENCES, "")
@@ -70,12 +80,65 @@ export function stdioStderrTail(raw: string, maxLines = STDIO_START_STDERR_LINES
   return tail.trim();
 }
 
-/** Append stderr, mask secrets first, then keep a bounded tail (so a secret
- * across the cut is never left in part). */
-export function appendMaskedStderrTail(current: string, chunk: string, secrets: string[], keepBytes: number): string {
-  const next = scrubStdioStartText(`${current}${chunk}`, secrets);
-  if (next.length <= keepBytes) return next;
-  return next.slice(-keepBytes);
+/** Keep the last 5 KiB of stderr for an ended frame. Hold enough raw text
+ * to match configured values across chunks, even when one match overlaps
+ * another. Only masked text can enter the tail that gets cut or returned. */
+export function createStdioStderrCapture(secrets: string[], keepBytes = 5 * 1024) {
+  const values = [...new Set(secrets)].filter(Boolean);
+  const overlap = values.reduce((max, value) => Math.max(max, value.length - 1), 0);
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  let pendingMask = new Uint8Array(0);
+  let tail = "";
+  let truncated = false;
+  let inRedaction = false;
+
+  const append = (chunk: string, final: boolean) => {
+    const text = pending + chunk;
+    const covered = new Uint8Array(text.length);
+    covered.set(pendingMask);
+    for (const value of values) {
+      for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
+        covered.fill(1, at, at + value.length);
+      }
+    }
+
+    let end = final ? text.length : Math.max(0, text.length - overlap);
+    const nextChar = text.charCodeAt(end);
+    if (end && nextChar >= 0xdc00 && nextChar <= 0xdfff) end--;
+    for (let at = 0; at < end;) {
+      const masked = covered[at] === 1;
+      const next = covered.indexOf(masked ? 0 : 1, at + 1);
+      const until = next === -1 ? end : Math.min(end, next);
+      if (!masked) tail += text.slice(at, until);
+      else if (!inRedaction) tail += "[redacted]";
+      inRedaction = masked;
+      at = until;
+    }
+    pending = text.slice(end);
+    pendingMask = covered.slice(end);
+
+    // Apply the shared pattern scrub on the combined tail before any cut.
+    if (final || Buffer.byteLength(tail, "utf8") > keepBytes) {
+      tail = scrubStdioStartText(tail, []);
+      const bytes = Buffer.from(tail);
+      if (bytes.length > keepBytes) {
+        truncated = true;
+        let start = bytes.length - keepBytes;
+        while ((bytes[start]! & 0xc0) === 0x80) start++;
+        tail = bytes.subarray(start).toString("utf8");
+      }
+    }
+  };
+
+  return {
+    get truncated() { return truncated; },
+    write(chunk: Buffer) { append(decoder.write(chunk), false); },
+    finish() {
+      append(decoder.end(), true);
+      return tail;
+    },
+  };
 }
 
 /** Unix exit above 128 is the signal that stopped the process. */

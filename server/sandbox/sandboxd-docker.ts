@@ -4,8 +4,7 @@
 import { request } from "node:http";
 import { Duplex } from "node:stream";
 
-import { redactSecretsInText } from "../redact.ts";
-import { sagaxStdioEndedLine, stdioSignalFromExitCode } from "./stdio-mcp-start-detail.ts";
+import { createStdioStderrCapture, sagaxStdioEndedLine, stdioExecSecrets, stdioSignalFromExitCode } from "./stdio-mcp-start-detail.ts";
 
 export { sagaxStdioEndedLine };
 
@@ -168,9 +167,12 @@ export function demuxDockerStream(chunks: Buffer, maxBytes: number): { stdout: B
  * close (stdio slot release, keep-awake) unblock. */
 export function endExecDuplex(stream: Duplex, endedLine?: string): void {
   if (stream.destroyed) return;
-  if (endedLine) stream.push(Buffer.from(endedLine));
-  stream.push(null);
-  if (!stream.destroyed) stream.destroy();
+  try {
+    if (endedLine) stream.push(Buffer.from(endedLine));
+    stream.push(null);
+  } finally {
+    if (!stream.destroyed) stream.destroy();
+  }
 }
 
 /** Docker's multiplexed attach stream, decoded as it arrives: each frame is
@@ -439,8 +441,7 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
       const id = String(created.Id ?? "");
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Docker returned no exec id");
       const socket = await attachExec(id, false);
-      const STDERR_KEEP = 5 * 1024;
-      let stderrText = "";
+      const stderrCapture = reportStartEnd ? createStdioStderrCapture(stdioExecSecrets(exec.Cmd, exec.Env)) : undefined;
       const stream = new Duplex({
         write(chunk: Buffer, _encoding, callback) { socket.write(chunk, callback); },
         final(callback) { socket.end(); callback(); },
@@ -449,41 +450,33 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
       });
       const demux = dockerStreamDemuxer(
         (chunk) => { if (!stream.push(chunk)) socket.pause(); },
-        reportStartEnd
-          ? (chunk) => {
-            // Mask known secret patterns before the size cut so a token across
-            // the cut is never left in part.
-            stderrText = redactSecretsInText(`${stderrText}${chunk.toString("utf8")}`);
-            if (stderrText.length > STDERR_KEEP) stderrText = stderrText.slice(-(STDERR_KEEP));
-          }
-          : undefined,
+        stderrCapture?.write,
       );
       let finished = false;
       const finish = async () => {
         if (finished || stream.destroyed) return;
         finished = true;
+        let ended: string | undefined;
         try {
-          if (reportStartEnd) {
+          if (stderrCapture) {
             let exitCode: number | null = null;
             try {
               const inspected = await json("GET", `/exec/${id}/json`) as { Running?: boolean; ExitCode?: number | null };
               if (inspected.Running === false && typeof inspected.ExitCode === "number") exitCode = inspected.ExitCode;
             } catch { /* best effort: the stream still ends */ }
             const signal = typeof exitCode === "number" ? stdioSignalFromExitCode(exitCode) : undefined;
-            const stderr = stderrText.trim() ? stderrText : undefined;
-            const ended = sagaxStdioEndedLine({
+            const stderr = stderrCapture.finish();
+            ended = sagaxStdioEndedLine({
               ...(exitCode !== null ? { exitCode } : {}),
               ...(signal ? { signal } : {}),
-              ...(stderr ? { stderr } : {}),
+              ...(stderr.trim() ? { stderr } : {}),
             });
-            if (!stream.destroyed && !stream.push(Buffer.from(ended))) socket.pause();
           }
-          if (!stream.destroyed) stream.push(null);
         } finally {
           // Slot release and keep-awake in sandboxd-core wait on close: destroy
           // after the final push (and on close) so a dead server is not held
           // for the relay's 120 s timeout with no failure recorded.
-          if (!stream.destroyed) stream.destroy();
+          endExecDuplex(stream, ended);
         }
       };
       socket.on("data", demux);

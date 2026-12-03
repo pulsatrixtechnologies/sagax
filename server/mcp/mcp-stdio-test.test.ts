@@ -71,6 +71,23 @@ describe("connections/test for a stdio MCP server", () => {
     expect(JSON.stringify(answer)).not.toContain(SECRET);
   });
 
+  it("masks a configured value split across child stderr writes before cutting the tail", async () => {
+    const secret = "synthetic-value=".repeat(350);
+    const result = await testStdioMcpCommand({
+      command: process.execPath,
+      args: ["-e", `const value = process.env.DEMO_VALUE;
+        process.stderr.write(value.slice(0, 5300), () => {
+          setTimeout(() => process.stderr.write(value.slice(5300) + " missing demo-bin", () => process.exit(127)), 30);
+        });`],
+      env: { DEMO_VALUE: secret },
+    });
+    expect(result).toEqual({
+      ok: false,
+      reason: "exited",
+      label: "The command stopped before the MCP handshake finished (exit code 127. Last error output:\n[redacted] missing demo-bin).",
+    });
+  });
+
   it("reports exit 127 and its stderr line for a missing command", async () => {
     const answer = await routes({ local: server("exit127") }).call("POST", "connections/test", { body: { kind: "mcp", id: "local" } });
     expect(answer.body).toMatchObject({ ok: false, reason: "exited", label: expect.stringContaining("exit code 127") });

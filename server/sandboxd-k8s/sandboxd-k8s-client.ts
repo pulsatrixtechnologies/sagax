@@ -10,8 +10,7 @@ import { Duplex } from "node:stream";
 import WebSocket from "ws";
 import { parse as parseYaml } from "yaml";
 
-import { redactSecretsInText } from "../redact.ts";
-import { sagaxStdioEndedLine, stdioSignalFromExitCode } from "../sandbox/stdio-mcp-start-detail.ts";
+import { createStdioStderrCapture, sagaxStdioEndedLine, stdioSignalFromExitCode } from "../sandbox/stdio-mcp-start-detail.ts";
 import { execStatusFailure, parseCpuQuantity, parseExecStatus, parseMemoryQuantity } from "./sandboxd-k8s-spec.ts";
 
 export interface K8sResponse {
@@ -39,7 +38,7 @@ export interface K8sClient {
    * command). stderr is dropped unless `reportStdioEnded` is set, in which
    * case a sagaxStdioEnded JSON line is pushed before the stream ends.
    * `prelude` is written to stdin first, before the stream's own bytes. */
-  execStream(namespace: string, pod: string, command: string[], prelude?: Buffer, options?: { reportStdioEnded?: boolean }): Promise<Duplex>;
+  execStream(namespace: string, pod: string, command: string[], prelude?: Buffer, options?: { reportStdioEnded: true; stderrSecrets: string[] }): Promise<Duplex>;
   /** An interactive exec in a terminal (tty=true): one raw stream, and the
    * v4 protocol's resize channel (4). The in-chat terminal. */
   execTty?(namespace: string, pod: string, command: string[], size: { cols: number; rows: number }): Promise<{ stream: Duplex; resize(size: { cols: number; rows: number }): Promise<void> }>;
@@ -295,11 +294,9 @@ export function kubernetesClient(auth: K8sAuth): K8sClient {
       return { stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr), exitCode: exitCodeDone, ...(failure ? { failure } : {}) };
     },
     async execStream(namespace, pod, command, prelude, options) {
-      const reportEnded = options?.reportStdioEnded === true;
       const socket = await openExec(namespace, pod, command, true);
       if (prelude !== undefined) await sendStdin(socket, prelude).catch((error: Error) => { socket.terminate(); throw error; });
-      const STDERR_KEEP = 5 * 1024;
-      let stderrText = "";
+      const stderrCapture = options?.reportStdioEnded ? createStdioStderrCapture(options.stderrSecrets) : undefined;
       let exitCode: number | null = null;
       const stream = new Duplex({
         read() {},
@@ -316,13 +313,13 @@ export function kubernetesClient(auth: K8sAuth): K8sClient {
         if (finished || stream.destroyed) return;
         finished = true;
         try {
-          if (reportEnded) {
+          if (stderrCapture) {
             const signal = typeof exitCode === "number" ? stdioSignalFromExitCode(exitCode) : undefined;
-            const stderr = stderrText.trim() ? stderrText : undefined;
+            const stderr = stderrCapture.finish();
             const ended = sagaxStdioEndedLine({
               ...(exitCode !== null ? { exitCode } : {}),
               ...(signal ? { signal } : {}),
-              ...(stderr ? { stderr } : {}),
+              ...(stderr.trim() ? { stderr } : {}),
             });
             if (!stream.destroyed) stream.push(Buffer.from(ended));
           }
@@ -337,10 +334,9 @@ export function kubernetesClient(auth: K8sAuth): K8sClient {
         const payload = frame.subarray(1);
         if (frame[0] === 1 && payload.length) {
           if (!stream.push(Buffer.from(payload))) { /* backpressure: ws has no pause */ }
-        } else if (reportEnded && frame[0] === 2 && payload.length) {
-          stderrText = redactSecretsInText(`${stderrText}${payload.toString("utf8")}`);
-          if (stderrText.length > STDERR_KEEP) stderrText = stderrText.slice(-(STDERR_KEEP));
-        } else if (reportEnded && frame[0] === 3) {
+        } else if (stderrCapture && frame[0] === 2 && payload.length) {
+          stderrCapture.write(payload);
+        } else if (stderrCapture && frame[0] === 3) {
           exitCode = parseExecStatus(payload.toString("utf8"));
         }
       });

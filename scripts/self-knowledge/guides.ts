@@ -42,7 +42,7 @@ export const GUIDES: Guide[] = [
   {
     id: "settings-by-bot",
     title: "Change any setting through a bot",
-    where: "bot tool sagax_settings; the same settings on screen (bot editor, Automations, Settings)",
+    where: "bot tool sagax_settings; the same settings on screen (bot editor, Routines, Settings)",
     access: "the person speaking, with their own rights: a member cannot do through a bot what they cannot do by hand",
     keywords: "reglage reglages setting settings modifier changer change niveau approbation approval approuver pour moi auto modele model effort routine horaire schedule fil thread section geree managed built-in persona mascotte skin apparence notifications coffre vault organisation organization",
     text: "Yes: every setting is an action. A bot calls sagax_settings: action list (with a family: bot, thread, routine, group, section, rules, account, appearance, notifications, models, connections, credentials, server, organization, computer) gives the keys, get reads one, set changes it, through the same route the screen calls with the person's own session. The person's own bots and routines (model, effort, approval level up to the bot's own, managed teams such as Built-in, persona, look, routine schedule, conversation, on/off) change at once when the bot is at Approve for me or Full. A secret, a deletion, another person, several people or an organization setting waits for the person's Allow on a card, with their security key when they chose one for that kind; so does anything at Ask, and Full or Custom, unless the person's own Primary Bot makes the change because the person asked for it in their message (it passes quote, their own words): then approval levels (Full included, on an organization server too when the organization allows it and the person may set it themselves), Always allow rules and their removal run at once on any of the person's bots, the Primary Bot itself included (a key they chose, a secret, another person and the organization keep their card). Every change is written to the admin journal (setting.change). The full inventory is docs/settings-actions.md.",
@@ -96,9 +96,9 @@ export const GUIDES: Guide[] = [
   {
     id: "routines-where",
     title: "Where routines are",
-    where: "account menu (avatar, bottom of the sidebar) > Automations (Automatisations); a bot's panel > Details > Routines",
+    where: "account menu (avatar, bottom of the sidebar) > Routines; a bot's panel > Details > Routines",
     keywords: "routines routine ou sont where automations automatisations calendrier calendar planifiees scheduled",
-    text: "In Sagax: the account menu (the person's avatar at the bottom of the sidebar) > Automations opens the routines calendar (upcoming runs, webhooks). One bot's routines are in its panel > Details > Routines, with an on/off switch per routine. A bot reads its own with list_routines and runs one with run_routine. On an organization server, the Perspicax console also lists them: Bots > Routines (/sagax/routines), for every person (their own).",
+    text: "In Sagax: the account menu (the person's avatar at the bottom of the sidebar) > Routines opens the routines calendar (upcoming runs, webhooks). One bot's routines are in its panel > Details > Routines, with an on/off switch per routine. A bot reads its own with list_routines and runs one with run_routine. On an organization server, the Perspicax console also lists them: Bots > Routines (/sagax/routines), for every person (their own).",
     refs: ["menu:sidebar.nav.automations", "tool:list_routines", "tool:run_routine", "px:console:/sagax/routines"],
   },
   {
@@ -112,9 +112,9 @@ export const GUIDES: Guide[] = [
   {
     id: "routine-create",
     title: "Create a routine (every morning, every weekday)",
-    where: "bot tool propose_routine; also Automations in the account menu",
+    where: "bot tool propose_routine; also Routines in the account menu",
     keywords: "routine creer create planifier schedule chaque matin every morning 8h cron recurring recurrente tache task",
-    text: "Yes: propose_routine with a cron schedule and an IANA time zone. A routine for the bot itself applies at once with an Undo, at any approval level (up to 20 enabled routines). A routine for another bot stays a card the person confirms, unless Full access is on. The person can also create and edit routines in Automations (account menu).",
+    text: "Yes: propose_routine with a cron schedule and an IANA time zone. A routine for the bot itself applies at once with an Undo, at any approval level (up to 20 enabled routines). A routine for another bot stays a card the person confirms, unless Full access is on. The person can also create and edit routines in Routines (account menu).",
     refs: ["tool:propose_routine", "file:server/direct-apply.ts", "menu:sidebar.nav.automations"],
   },
   {
@@ -243,10 +243,10 @@ export const GUIDES: Guide[] = [
   {
     id: "triggers",
     title: "Start work on an outside event (GitHub, webhook)",
-    where: "account menu > Automations > Webhooks",
+    where: "account menu > Routines > Webhooks",
     access: "organization: server.settings (admin)",
     keywords: "webhook declencheur trigger github gitlab ticket issue evenement event slack sentry pagerduty linear demarrer start",
-    text: "A webhook starts a task from outside: Automations (account menu) > Webhooks creates one with a bearer token shown once. Each webhook runs its task on the bot's own computer (This computer or its cloud computer), not on the organization's server. Typed triggers verified by the provider's own signature (GitHub, GitLab, Slack, Microsoft Teams, Outlook, Sentry, PagerDuty, Linear) exist on the server, but the app has no button to open their panel yet: say so rather than promising it. A bot cannot create either without the person's Allow (act on POST /api/webhooks). On an organization server a person creates and manages a webhook on the bot's own computer themselves, no admin and no server.settings needed; only a Microsoft trigger (it names a mailbox sign-in) or a webhook that would run on the organization's server is an admin's.",
+    text: "A webhook starts a task from outside: Routines (account menu) > Webhooks creates one with a bearer token shown once. Each webhook runs its task on the bot's own computer (This computer or its cloud computer), not on the organization's server. Typed triggers verified by the provider's own signature (GitHub, GitLab, Slack, Microsoft Teams, Outlook, Sentry, PagerDuty, Linear) exist on the server, but the app has no button to open their panel yet: say so rather than promising it. A bot cannot create either without the person's Allow (act on POST /api/webhooks). On an organization server a person creates and manages a webhook on the bot's own computer themselves, no admin and no server.settings needed; only a Microsoft trigger (it names a mailbox sign-in) or a webhook that would run on the organization's server is an admin's.",
     refs: ["menu:sidebar.nav.automations", "tool:act", "file:shared/trigger-sources.ts", "file:server/triggers/webhooks.ts"],
   },
   {

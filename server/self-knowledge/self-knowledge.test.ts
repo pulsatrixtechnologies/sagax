@@ -21,6 +21,15 @@ describe("sagax_help", () => {
     expect(wanted.some((id) => ids.includes(id)), `${q}: ${ids.join(", ")}`).toBe(true);
   });
 
+  it("points to Routines in the routines and webhook guides", () => {
+    const routines = index.base.sections.find((section) => section.id === "guide:routines-where");
+    expect(routines?.where).toContain("> Routines");
+    expect(routines?.text).toContain("> Routines opens the routines calendar");
+    const triggers = index.base.sections.find((section) => section.id === "guide:triggers");
+    expect(triggers?.where).toContain("> Routines > Webhooks");
+    expect(triggers?.text).toContain("Routines (account menu) > Webhooks");
+  });
+
   it("finds generated sections for questions no guide was written for", () => {
     const top = (question: string) => searchKnowledge(index, question, 3).map((match) => match.section.id);
     expect(top("Peux-tu changer le thème de l'app en sombre ?")).toContain("setting:general"); // Appearance is a section of General since the seven-entry settings

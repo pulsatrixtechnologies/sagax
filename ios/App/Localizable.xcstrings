@@ -8037,7 +8037,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O webhook de uma rotina é gerenciado nessa rotina; um webhook próprio, em Automações."
+            "value": "O webhook de uma rotina é gerenciado nessa rotina. Um webhook próprio é gerenciado em Rotinas."
           }
         }
       }
@@ -15676,56 +15676,24 @@
         }
       }
     },
-    "Automation menu": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Routines menu"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu des routines"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu de rotinas"
-          }
-        }
-      }
-    },
-    "Automations": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Routines"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Routines"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automações"
-          }
-        }
-      }
-    },
     "Routines. Bots that run on a schedule, or when a webhook calls. Let's open it.": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routines. Bots that run on a schedule, or when a webhook calls. Let's open it."
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Routines. Des bots qui s'exécutent à l'horaire, ou quand un webhook les appelle. Ouvrons-les."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotinas. Bots que executam em um horário agendado ou quando um webhook é acionado. Vamos abrir essa página."
           }
         }
       }
@@ -26704,7 +26672,7 @@
         }
       }
     },
-    "Create an automation": {
+    "Create a routine": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -56746,10 +56714,22 @@
     },
     "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it."
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Le pied de la barre latérale : ton avatar ouvre la Carte de l’équipe, les Routines, Parcourir les bots et tes réglages. La pilule Connecter des apps est juste à côté."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na parte inferior da barra lateral, seu avatar abre Mapa da equipe, Rotinas, Explorar bots e suas configurações. O botão Conectar apps fica ao lado."
           }
         }
       }
@@ -59937,28 +59917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir histórico"
-          }
-        }
-      }
-    },
-    "Open in Automations": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open in Routines"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrir dans Routines"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir em Automações"
           }
         }
       }
@@ -98324,6 +98282,28 @@
         }
       }
     },
+    "When on, this routine posts its result as a message in the conversation. When off, it runs in the background and the result stays in Routines. Questions, approvals and errors always reach you, and the routine's instructions are never posted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, this routine posts its result as a message in the conversation. When off, it runs in the background and the result stays in Routines. Questions, approvals and errors always reach you, and the routine's instructions are never posted."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand c’est activé, cette routine publie son résultat dans la conversation. Sinon, elle roule en arrière-plan et le résultat reste dans Routines. Tu reçois toujours les questions, les demandes d’approbation et les erreurs, et les instructions de la routine ne sont jamais publiées."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando ativada, a rotina publica o resultado como uma mensagem na conversa. Quando desativada, ela roda em segundo plano e o resultado fica em Rotinas. Você sempre recebe perguntas, pedidos de aprovação e avisos de erro. As instruções da rotina nunca são publicadas."
+          }
+        }
+      }
+    },
     "When one of these is on, approving that kind of action asks for one of your keys. Turning one off asks for your key too.": {
       "localizations": {
         "fr": {
@@ -98444,6 +98424,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quand autant d'exécutions échouent de suite, la routine se met en pause et vous le dit. Relancer la réactive et remet le compte à zéro. Les exécutions échouées restent dans l'historique."
+          }
+        }
+      }
+    },
+    "When this routine has a known end (one time, or until a date), remove it from Routines after its last run settles. Past runs stay in the calendar and the run log.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When this routine has a known end (one time, or until a date), remove it from Routines after its last run settles. Past runs stay in the calendar and the run log."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand cette routine a une fin connue (une seule fois, ou jusqu'à une date), elle est retirée de Routines une fois sa dernière exécution réglée. Les exécutions passées restent dans le calendrier et le journal."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando esta rotina tem um fim definido (uma vez ou até uma data), ela é removida de Rotinas assim que a última execução termina. As execuções anteriores ficam no calendário e no registro de execuções."
           }
         }
       }
@@ -120999,15 +121001,11 @@
             "state": "translated",
             "value": "Menu des routines"
           }
-        }
-      }
-    },
-    "A routine’s webhook is managed in that routine; a webhook of its own, in Routines.": {
-      "localizations": {
-        "fr": {
+        },
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le webhook d’une routine se gère dans cette routine ; un webhook autonome, dans Routines."
+            "value": "Menu de rotinas"
           }
         }
       }
@@ -121019,25 +121017,11 @@
             "state": "translated",
             "value": "Ouvrir dans Routines"
           }
-        }
-      }
-    },
-    "Routines. Bots that run on a schedule, or when a webhook calls. Let's open it.": {
-      "localizations": {
-        "fr": {
+        },
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Routines. Des bots qui s'exécutent à l'horaire, ou quand un webhook les appelle. Ouvrons-les."
-          }
-        }
-      }
-    },
-    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le pied de la barre latérale : ton avatar ouvre la Carte de l’équipe, les Routines, Parcourir les bots et tes réglages. La pilule Connecter des apps est juste à côté."
+            "value": "Abrir em Rotinas"
           }
         }
       }

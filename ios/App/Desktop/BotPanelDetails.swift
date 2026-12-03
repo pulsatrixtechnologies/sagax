@@ -685,7 +685,7 @@ struct BotPanelRoutines: View {
                 // has no + (New routine stays in the empty hint and the ⋯).
                 Menu {
                     Button(String(localized: "Run logs"), systemImage: "list.bullet.rectangle") { model.show(.automations) }
-                    Button(String(localized: "Automations"), systemImage: "calendar") { model.show(.automations) }
+                    Button(String(localized: "Routines"), systemImage: "calendar") { model.show(.automations) }
                     Button(String(localized: "New routine"), systemImage: "plus") { adding = true }
                 } label: {
                     DesktopIconView(icon: .ellipsis, size: 15)

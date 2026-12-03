@@ -324,7 +324,7 @@ struct BotPanelAccess: View {
     private var webhooksCard: some View {
         PanelCard {
             Text("Webhooks").panelText(13, 19.5, .medium).foregroundStyle(theme.ink)
-            Text("A routine’s webhook is managed in that routine; a webhook of its own, in Automations.").panelText(13, 19.5).foregroundStyle(theme.inkSecondary).padding(.top, 2)
+            Text("A routine’s webhook is managed in that routine; a webhook of its own, in Routines.").panelText(13, 19.5).foregroundStyle(theme.inkSecondary).padding(.top, 2)
             if let webhooks, !webhooks.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(webhooks.enumerated()), id: \.element.id) { index, webhook in
@@ -342,7 +342,7 @@ struct BotPanelAccess: View {
                             Button {
                                 Task { await openWebhook(webhook) }
                             } label: {
-                                Text(webhook.routineId != nil ? "Open the routine" : "Open in Automations")
+                                Text(webhook.routineId != nil ? "Open the routine" : "Open in Routines")
                                     .font(theme.font(11.5, .medium))
                                     .foregroundStyle(theme.accentText)
                             }

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Children, createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
@@ -209,7 +209,7 @@ describe("a routine's page (2026-10-29: its runs, then its Configuration, as clo
   });
 });
 
-describe("the Automations header (Owner, 2026-10-27: one row, secondary controls grouped)", () => {
+describe("the Routines header (Owner, 2026-10-27: one row, secondary controls grouped)", () => {
   function header() {
     const html = markupOf();
     return html.slice(html.indexOf("<header"), html.indexOf("</header>"));
@@ -287,7 +287,7 @@ describe("the Automations header (Owner, 2026-10-27: one row, secondary controls
 });
 
 // D-20261117-092: the page and its entry are Routines. Its own labels, on the
-// web and on the iPad, never say automation / automatisation.
+// web and on iPhone and iPad, never say automation / automatisation.
 describe("the page says routines (D-20261117-092)", () => {
   const keys = [
     "routineCalendar.createAutomation", "routineCalendar.newAutomation",
@@ -303,19 +303,51 @@ describe("the page says routines (D-20261117-092)", () => {
     }
   });
 
-  it("keeps the iPad catalog on the same words", () => {
-    const catalog = JSON.parse(readFileSync(join(process.cwd(), "ios/App/Localizable.xcstrings"), "utf8")) as {
+  const nativeHelpKeys = [
+    "A routine’s webhook is managed in that routine; a webhook of its own, in Routines.",
+    "Routines. Bots that run on a schedule, or when a webhook calls. Let's open it.",
+    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.",
+    "When this routine has a known end (one time, or until a date), remove it from Routines after its last run settles. Past runs stay in the calendar and the run log.",
+    "When on, this routine posts its result as a message in the conversation. When off, it runs in the background and the result stays in Routines. Questions, approvals and errors always reach you, and the routine's instructions are never posted.",
+  ];
+
+  it("keeps the native catalog on the same words", () => {
+    const source = readFileSync(join(process.cwd(), "ios/App/Localizable.xcstrings"), "utf8");
+    const catalog = JSON.parse(source) as {
       strings: Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
     };
-    for (const key of ["Create an automation", "Automation menu", "Automations"]) {
+    const catalogKeys = source.split("\n").filter((line) => line.startsWith('    "'));
+    for (const key of ["Create a routine", "Routines menu", "Routines", "Open in Routines", ...nativeHelpKeys]) {
+      expect(catalogKeys.filter((line) => line.startsWith(`    ${JSON.stringify(key)}:`)), key).toHaveLength(1);
       const entry = catalog.strings[key];
       expect(entry, key).toBeDefined();
-      for (const lang of ["en", "fr"] as const) {
-        const value = entry!.localizations?.[lang]?.stringUnit?.value ?? "";
-        expect(value, `${key} (${lang})`).toMatch(/routine/i);
-        expect(value, `${key} (${lang})`).not.toMatch(/automation|automatisation/i);
+      expect(entry.localizations?.en?.stringUnit?.value ?? key).toBe(key);
+      for (const lang of ["fr", "pt-BR"] as const) {
+        expect(entry.localizations?.[lang]?.stringUnit?.value, `${key} (${lang})`).toMatch(/routin|rotin/i);
       }
     }
+    for (const key of nativeHelpKeys) {
+      expect(catalog.strings[key].localizations?.en?.stringUnit?.value, key).toBe(key);
+      for (const lang of ["fr", "pt-BR"] as const) {
+        expect(catalog.strings[key].localizations?.[lang]?.stringUnit?.value, `${key} (${lang})`).not.toMatch(/automation|automatisation|automaç/i);
+      }
+    }
+    for (const key of ["Create an automation", "Automation menu", "Automations", "Open in Automations"]) {
+      expect(catalog.strings[key], key).toBeUndefined();
+    }
+  });
+
+  it("uses Routines in Swift string literals", () => {
+    const obsolete: string[] = [];
+    for (const path of globSync("ios/App/**/*.swift")) {
+      const source = readFileSync(path, "utf8");
+      // Skip comments and keep the match case-sensitive so route and UI test IDs are allowed.
+      const tokens = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|("""[\s\S]*?"""|"(?:\\.|[^"\\\n])*")/g;
+      for (const [, literal] of source.matchAll(tokens)) {
+        if (literal && /\bAutomations\b/.test(literal)) obsolete.push(`${path}: ${literal}`);
+      }
+    }
+    expect(obsolete).toEqual([]);
   });
 });
 

@@ -697,7 +697,7 @@ struct DesktopSidebarMenus {
         var tools: [DesktopMenuEntry] = []
         let shortcuts = NavigationMenus.accountShortcuts(gate: gate, connected: session.connection != nil)
         if shortcuts.contains(.automations) {
-            tools.append(DesktopMenuEntry(id: "automations", title: String(localized: "Automations"), icon: .calendarDays, tourAnchor: "nav-automations", kind: .action {
+            tools.append(DesktopMenuEntry(id: "automations", title: String(localized: "Routines"), icon: .calendarDays, tourAnchor: "nav-automations", kind: .action {
                 model.show(.automations)
             }))
         }

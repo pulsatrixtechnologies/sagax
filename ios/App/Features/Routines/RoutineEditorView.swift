@@ -724,7 +724,7 @@ struct RoutineEditorView: View {
                            id: "routine-editor-only-when-present")
                     if form.recurrence == .none || (form.recurrence == .interval && form.endsOnDate) {
                         toggle($deleteWhenFinished, "Delete once finished",
-                               "When this routine has a known end (one time, or until a date), remove it from Automations after its last run settles. Past runs stay in the calendar and the run log.",
+                               "When this routine has a known end (one time, or until a date), remove it from Routines after its last run settles. Past runs stay in the calendar and the run log.",
                                id: "routine-editor-delete-when-finished")
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -738,7 +738,7 @@ struct RoutineEditorView: View {
                         moreHelp("Added after + on this bot's mail address. Mail that arrives with this tag is marked for this routine. Sends still leave from the connector's address.")
                     }
                     toggle($postResults, "Post results in the conversation",
-                           "When on, this routine posts its result as a message in the conversation. When off, it runs in the background and the result stays in Automations. Questions, approvals and errors always reach you, and the routine's instructions are never posted.",
+                           "When on, this routine posts its result as a message in the conversation. When off, it runs in the background and the result stays in Routines. Questions, approvals and errors always reach you, and the routine's instructions are never posted.",
                            id: "routine-editor-post-results")
                 }
     }

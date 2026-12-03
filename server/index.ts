@@ -523,8 +523,7 @@ import {
   type SendTurnInput,
   newId,
   type ProviderInstance,
-  type TextGenerationOptions,
-  type RemoteMcpSpec
+  type TextGenerationOptions
 } from "./contracts.ts";
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
@@ -1199,8 +1198,7 @@ import { installationCapabilityBridge, makeInstallationCapabilityBridge, setInst
 import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/capabilities-store-migration.ts";
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
-import { PersonConnections, PersonConnectionsError, principalDir, type PersonalMcpRefusalReason, type PersonalMcpServer } from "./people/person-connections.ts";
-import type { PersonalMcpRoute } from "./people/personal-mcp-path.ts";
+import { PersonConnections, PersonConnectionsError, principalDir } from "./people/person-connections.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -2319,9 +2317,9 @@ import { createPreemptAtSafePoint } from "./index-leaves/preemptAtSafePoint.ts";
 import { createPiTurnPerson } from "./index-leaves/piTurnPerson.ts";
 import { createPerspicaxAccessToken } from "./index-leaves/perspicaxAccessToken.ts";
 import { createPersonalMcpNamesForGuard } from "./index-leaves/personalMcpNamesForGuard.ts";
-import { createPersonalHostAnswerCached, createPersonalHostRefusalCached } from "./index-leaves/personalHostRefusalCached.ts";
+import { createPersonalHostAnswerCached, createPersonalHostRefusalCached, type PersonalHostCheck } from "./index-leaves/personalHostRefusalCached.ts";
 import { createPersonSendsReadReceipts } from "./index-leaves/personSendsReadReceipts.ts";
-import { createPersonOAuth } from "./index-leaves/personOAuth.ts";
+import { createPersonOAuth, personalRemoteSpec } from "./index-leaves/personOAuth.ts";
 import { createPendingExpireDaysForPerson } from "./index-leaves/pendingExpireDaysForPerson.ts";
 import { createOrgAdminNames } from "./index-leaves/orgAdminNames.ts";
 import { createOpenTurnMessage } from "./index-leaves/openTurnMessage.ts";
@@ -13052,10 +13050,7 @@ const stdioRelay = new SandboxStdioRelay({
     } catch { /* a notice must never block the turn */ }
   },
 });
-function personalRemoteSpec(server: Extract<PersonalMcpServer, { kind: "remote" }>): RemoteMcpSpec {
-  return { type: server.type, url: server.url, headers: {} };
-}
-const personalHostChecks = new Map<string, { at: number; route: PersonalMcpRoute; refused: boolean; reason: PersonalMcpRefusalReason | null }>();
+const personalHostChecks = new Map<string, PersonalHostCheck>();
 /** A person's own command, relayed to their server environment for one turn. */
 /** The turn's person's own MCP servers (organization mode): the speaker in
  * a conversation, the bot's owner for a routine (the workplace decision's

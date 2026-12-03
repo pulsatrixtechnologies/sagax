@@ -764,9 +764,15 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   `personalMcpAddressAnswer` and the mount both read): an ordinary name whose
   DNS answers with a tailnet address is dialled by the host, so it is refused as
   `private_address`, node or no node, whenever that DNS changes. A `*.ts.net`
-  name saved by a person with no connected node is what it was before this
-  rule, a public name (a Tailscale Funnel) the host dials when its DNS is
-  public, over https only; any other answer reads `tailnet_off`. Saving and mounting are two answers
+  name saved by a person with no connected node, or on a launch with no path
+  into their network, is what it was before this rule, a public name (a
+  Tailscale Funnel) the host dials when its DNS is public, over https only; any
+  other answer reads `tailnet_off`, or `route_not_ready` when their node is up.
+  Their sign-in is fetched on this host too, and an address written as a
+  tailnet's is never this host's own request there
+  (`server/people/personal-mcp-fetch.ts`, the fetch of each person's OAuth
+  manager): without a path into their network the probe, the metadata and the
+  token request of such an address all fail before anything is dialed. Saving and mounting are two answers
   of that one rule: a mount also needs a path into that network (`dialable`,
   `host.tailnetRouteReady`), because the engine connects from this host and
   cannot dial a tailnet address on its own; without the path the address is
@@ -784,9 +790,9 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   the direct and the room turn alike.
   Checked at add and, cached per person with its reason
   (`personalHostCheckKey`, so the capabilities list reads the same answer), at
-  mount. A cached `route_not_ready` answer dies the minute that path arrives:
-  the person's node was up the whole time, and the mount would otherwise stay
-  out of their turns for the five minutes an answer is kept.
+  mount. A cached answer for an address of their network dies the minute that
+  path arrives: the person's node was up the whole time, and the mount would
+  otherwise stay out of their turns for the five minutes an answer is kept.
   `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
   person's own listing says `tailnet: true`, and My connections names that path
   once, on the row of the server that takes it; while the mount leaves the

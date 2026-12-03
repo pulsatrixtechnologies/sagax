@@ -253,7 +253,8 @@ describe("personalMcpHostRefusal", () => {
     // the person may save it: their network is connected, dialable is not asked
     expect(await personalMcpHostRefusal(tailnet, { tailnet: true })).toBeNull();
     expect(await personalMcpHostRefusal(tailnet, { tailnet: true, dialable: true })).toBeNull();
-    expect(await personalMcpHostRefusal(tailnet, { tailnet: true, dialable: false })).toBe(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL);
+    expect(await personalMcpHostRefusal(tailnet, { tailnet: true, dialable: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL);
+    expect(await personalMcpHostRefusal("http://100.64.9.9:9001/mcp", { tailnet: true, dialable: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL);
     // their network is the first question: no path is not the reason when they
     // have no node on it at all
     expect(await personalMcpHostRefusal(tailnet, { tailnet: false, dialable: false, personal: true })).toBe(PERSONAL_MCP_TAILNET_REFUSAL);
@@ -267,7 +268,7 @@ describe("personalMcpHostRefusal", () => {
   // never sends the person to fix the wrong thing. Example addresses only.
   it("carries the reason of each refusal", async () => {
     const tailnet = "http://workstation.example.ts.net:9001/mcp";
-    expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: false }))?.reason).toBe("route_not_ready");
+    expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: true, dialable: false, personal: true }))?.reason).toBe("route_not_ready");
     expect((await personalMcpHostRefusalDetail(tailnet, { tailnet: false, personal: true }))?.reason).toBe("tailnet_off");
     // no node on that network is the reason before any path is asked
     expect((await personalMcpHostRefusalDetail("http://100.64.9.9:9001/mcp", { dialable: false }))?.reason).toBe("tailnet_off");
@@ -333,6 +334,29 @@ describe("personalMcpHostRefusal", () => {
     expect((await personalMcpAddressAnswer("http://box.example.ts.net/mcp", { personal: true, lookup: publicName })).refusal?.reason).toBe("tailnet_off");
     // once their node is connected, the same address goes through it
     expect(await personalMcpAddressAnswer(funnel, { tailnet: true, dialable: true, personal: true, lookup: publicName })).toEqual({ route: "tailnet", refusal: null });
+  });
+
+  // The same public address for a person whose node IS connected, on a launch
+  // with no path into their network (this rule without the route, or an install
+  // with no server environments): it stays on the host's route and mounts as it
+  // did before this rule. A launch that cannot reach their network must never
+  // take away a public address they already used. Only what the host may not
+  // dial is left out, and the reason is the missing path, not their network.
+  it("keeps a public ts.net address on the host's route while no path into their network exists", async () => {
+    const funnel = "https://box.example.ts.net/mcp";
+    const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
+    const tailnetName = async () => [{ address: "100.64.9.9", family: 4 as const }];
+    expect(personalMcpRoute(funnel, { tailnet: true, dialable: false })).toBe("host");
+    expect(await personalMcpAddressAnswer(funnel, { tailnet: true, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
+    // a machine of their network (no public answer, or http): the host never
+    // dials it, and the row says the path is what is missing
+    for (const [url, lookup] of [[funnel, noDns], [funnel, tailnetName], ["http://box.example.ts.net/mcp", publicName]] as const) {
+      expect(await personalMcpAddressAnswer(url, { tailnet: true, dialable: false, personal: true, lookup }), url).toMatchObject({ route: "host", refusal: { reason: "route_not_ready" } });
+    }
+    // an address in a tailnet range is never public: their node's or nobody's
+    expect(personalMcpRoute("http://100.64.9.9:9001/mcp", { tailnet: true, dialable: false })).toBe("tailnet");
+    // a person who saves it is not asked about the path (`dialable` left out)
+    expect(personalMcpRoute(funnel, { tailnet: true })).toBe("tailnet");
   });
 
   it("keeps every other private address refused, node or no node", async () => {

@@ -65,15 +65,18 @@ export function urlOnTailnet(value: string): boolean {
  * person's node only, never DNS: an ordinary name whose DNS answers with a
  * tailnet address is dialled by the host, and the guard refuses it as private.
  * An address in a tailnet range is never public, so it is theirs or nobody's.
- * A MagicDNS name goes through their node while it is connected; with no node
- * it is what it was before this rule, a public name (a Tailscale Funnel) the
- * host dials when its DNS says it is public. */
+ * A MagicDNS name goes through their node while it is connected and this launch
+ * has a path into their network (`dialable`; an add form leaves it out). With
+ * no node, or with no path, it is what it was before this rule: a public name
+ * (a Tailscale Funnel) the host dials when its DNS says it is public, so a
+ * launch that cannot reach their network never takes away a public address a
+ * person already used. */
 export type PersonalMcpRoute = "tailnet" | "host";
 
-export function personalMcpRoute(url: string, person: { tailnet: boolean }): PersonalMcpRoute {
+export function personalMcpRoute(url: string, person: { tailnet: boolean; dialable?: boolean }): PersonalMcpRoute {
   const host = urlHost(url);
   if (isTailnetAddress(host)) return "tailnet";
-  if (isTailnetHostname(host) && person.tailnet) return "tailnet";
+  if (isTailnetHostname(host) && person.tailnet && person.dialable !== false) return "tailnet";
   return "host";
 }
 

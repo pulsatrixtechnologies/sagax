@@ -5,16 +5,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AUTH_KEY_PREFIX } from "../../shared/bot-tailscale.ts";
 import { BotTailscaleService, botTailscaleScope } from "../bots/bot-tailscale.ts";
 import type { SandboxTailscaleExec } from "../bots/bot-tailscale-sandbox.ts";
 import { createPersonalHostAnswerCached, createPersonalHostRefusalCached, personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
 
+const FUNNEL_URL = "https://box.example.ts.net/mcp";
 const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 /** what the check remembers for one person and address, and for how long */
-type HostChecks = Map<string, { at: number; route: string; refused: boolean; reason: string | null }>;
+type HostChecks = Map<string, { at: number; route: string; refused: boolean; reason: string | null; dialable?: boolean }>;
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
@@ -155,13 +156,49 @@ describe("personalHostRefusalCached", () => {
     routeReady = true;
     expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
     expect(reason("pr_ada")).toBeUndefined();
-    // a refusal of another reason keeps its minutes: their node being off is
-    // not a fact a path arriving fixes, and the mount would answer the same
+    // a refusal of another reason answers the same, path or no path: their node
+    // being off is not a fact a path arriving fixes
     expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reason("pr_nimbus")).toBe("tailnet_off");
     routeReady = false;
     expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reason("pr_nimbus")).toBe("tailnet_off");
+  });
+
+  // This rule without the route (or an install with no server environments): a
+  // person whose node is connected and who saved a public address under ts.net
+  // (a Tailscale Funnel) before this rule keeps it. The host dials it as it
+  // always did, because no path into their network exists to take it instead.
+  // The day a path exists, the same address goes through their node, at once.
+  it("keeps a public ts.net address mounted for a person whose node is connected while no path exists", async () => {
+    const dir = tempDir();
+    await joinTailnet(dir, "pr_ada");
+    const checks: HostChecks = new Map();
+    let routeReady = false;
+    // The host's own DNS knows that one name as a public address (a Funnel). The
+    // check is loaded fresh behind it: the test setup has already loaded it with
+    // the real resolver.
+    vi.resetModules();
+    vi.doMock("node:dns/promises", async (original) => ({
+      ...(await original<typeof import("node:dns/promises")>()),
+      lookup: async (name: string) => {
+        if (name === "box.example.ts.net") return [{ address: "140.82.112.21", family: 4 }];
+        throw new Error("no such name");
+      },
+    }));
+    const fresh = await import("./personalHostRefusalCached.ts");
+    vi.doUnmock("node:dns/promises");
+    const answer = fresh.createPersonalHostAnswerCached(() => host(dir, { routeReady }, checks));
+    expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
+    // a person with no node of theirs reads the same public address the same way
+    expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null });
+    // a machine of their network is still left out: the host never dials it
+    expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "host", refused: true, reason: "route_not_ready" });
+    expect(await answer("http://100.64.9.9:9001/mcp", "pr_ada")).toEqual({ route: "tailnet", refused: true, reason: "route_not_ready" });
+    // the path arrives: the kept answer is asked again, not served for five minutes
+    routeReady = true;
+    expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
+    expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null });
   });
 
   // The mount takes the route from the answer of the check, never from a second

@@ -16,6 +16,14 @@ export interface PersonalHostAnswer {
   reason: PersonalMcpRefusalReason | null;
 }
 
+/** One entry of the host's cache of those answers: when it was asked, and
+ * whether this launch had a path into their network then (`dialable`), the one
+ * fact here that changes while the server runs. */
+export interface PersonalHostCheck extends PersonalHostAnswer {
+  at: number;
+  dialable?: boolean;
+}
+
 /** The reason of an answer already in this host's cache, for a screen that has
  * its own words (`server/capabilities/capabilities.ts`, My connections):
  * undefined when the address is allowed or nothing was checked for this person
@@ -48,12 +56,12 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
   // cannot be answered.
   // It is asked before the cache is read, because it is the one fact here that
   // changes while the server runs: a boot that checked an address before the
-  // path arrived would otherwise keep that refusal for five minutes and leave a
-  // connected person unmounted. Their own node is not such a fact, so the five
-  // minutes stand for it.
+  // path arrived would otherwise keep that answer for five minutes, and leave a
+  // connected person unmounted or a name of their network on the host's route.
+  // Their own node is not such a fact, so the five minutes stand for it.
   const dialable = host.tailnetRouteReady === true;
   const seen = host.personalHostChecks.get(key);
-  const staleWithoutPath = seen?.reason === "route_not_ready" && dialable;
+  const staleWithoutPath = seen !== undefined && seen.dialable !== dialable && personalMcpOnTailnet(url);
   if (seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null };
   // their node is asked only for an address written as one of their network's
   const tailnet = personalMcpOnTailnet(url) && personalTailnetConnected({
@@ -74,7 +82,7 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
   });
   const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null };
   if (host.personalHostChecks.size > 500) host.personalHostChecks.clear();
-  host.personalHostChecks.set(key, { at: Date.now(), ...result });
+  host.personalHostChecks.set(key, { at: Date.now(), dialable, ...result });
   return result;
 
 }

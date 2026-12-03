@@ -247,6 +247,16 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
     expect(result.leftOut).toEqual([{ name: "lab", reason: "route_not_ready" }, { name: "lan", reason: "private_address" }]);
   });
 
+  // A public address under ts.net (a Tailscale Funnel) the check keeps on the
+  // host's route, because no path into their network exists on this launch: it
+  // mounts as it was saved, as it did before this rule.
+  it("mounts a public ts.net address the check keeps on the host's route, as it was saved", async () => {
+    const funnel = { a: { servers: { box: remote("https://box.example.ts.net/mcp") } } };
+    const result = await mount(funnel, "a", async () => ({ route: "host", refused: false, reason: null }));
+    expect(result.custom.box).toEqual({ type: "http", url: "https://box.example.ts.net/mcp", headers: {} });
+    expect(result.leftOut).toEqual([]);
+  });
+
   it("keeps a public address mounted for both, so only the tailnet answers differ", async () => {
     const both = { a: { servers: { docs: remote("https://docs.example.com/mcp") } }, b: { servers: { docs: remote("https://docs.example.com/mcp") } } };
     const asked: Array<[string, string | undefined]> = [];

@@ -225,19 +225,22 @@ export interface PersonalMcpAddressOptions {
  * Every other address is dialled by the host, so whatever its DNS answers must
  * be public: an ordinary name whose DNS answers with a tailnet address, a
  * loopback, a LAN, a link-local or a reserved one is refused as a private
- * address, node or no node. A MagicDNS name with no node of theirs is such an
- * address, as before this rule (a Tailscale Funnel is public); when it does not
- * pass, the reason says to connect their network, which is what makes it
- * reachable. */
+ * address, node or no node. A MagicDNS name with no node of theirs, or on a
+ * launch with no path into their network, is such an address, as before this
+ * rule (a Tailscale Funnel is public); when it does not pass, the reason says
+ * what is missing: their network, or the path into it. */
 export async function personalMcpAddressAnswer(url: string, options: PersonalMcpAddressOptions = {}): Promise<PersonalMcpAddressAnswer> {
   if (options.allowPrivate) return { route: "host", refusal: null };
-  const route = personalMcpRoute(url, { tailnet: options.tailnet === true });
+  const route = personalMcpRoute(url, { tailnet: options.tailnet === true, dialable: options.dialable });
   const hostname = urlHost(url);
   if (!hostname) return { route, refusal: refusal("That address is not valid.", null) };
   if (route === "tailnet") return { route, refusal: tailnetAnswer(options.tailnet, options.dialable) };
   // From here the Sagax host dials it itself.
   const named = isTailnetHostname(hostname);
-  const notTheirs = named ? refusal(PERSONAL_MCP_TAILNET_REFUSAL, "tailnet_off") : null;
+  // Their node is up and this launch has no path into their network: the name
+  // is judged as the public address it may be (a Funnel), and when it is not
+  // one, what is missing is the path, not their network.
+  const notTheirs = !named ? null : options.tailnet ? refusal(PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, "route_not_ready") : refusal(PERSONAL_MCP_TAILNET_REFUSAL, "tailnet_off");
   // a saved `http://` address goes only through their node (urlError)
   if (named && options.personal && new URL(url).protocol !== "https:") return { route, refusal: notTheirs };
   let addresses: string[];

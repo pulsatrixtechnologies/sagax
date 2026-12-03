@@ -113,7 +113,7 @@ export function deriveSidebarPhoneStatus(
   };
 }
 
-/** Settings → Remote access, at the phone pairing (lib/phone-pairing.ts). */
+/** The Devices page (Settings > Computer > Devices), at the phone pairing (lib/phone-pairing.ts). */
 export const phoneSettingsAction = phonePairingSettingsAction;
 
 /** The sidebar mounts this hook twice (the phone button and the profile
@@ -275,10 +275,13 @@ export function SidebarPhoneStatusButton({
   );
 }
 
-/** Hidden since 2026-10-14: it opened Settings > Pair devices, which the
- * app no longer shows (devices sign in with the organization, OAuth through
- * Sagax Business). Kept as a component so the sidebar needs no change; the
- * status button below still renders where a test or a later page asks. */
+/** Not drawn since 2026-10-14: the sidebar has no phone button. The pairing
+ * it opened is on the Devices page (Settings > Computer > Devices, #6086),
+ * which a person reaches from Settings > Computer and from the settings
+ * search. Drawing the button again changes what the sidebar shows, so it
+ * waits for the owner's word; nothing in the app announces it meanwhile. Kept
+ * as a component so the sidebar needs no change; the status button above
+ * still renders where a test or a later page asks. */
 export function SidebarPhoneButton(_props: {
   density: SidebarDensity;
   onOpen: () => void;

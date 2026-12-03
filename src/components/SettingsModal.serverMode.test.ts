@@ -27,8 +27,6 @@ vi.mock("./ServerModeSettings", async (importOriginal) => ({
   useServerMode: () => fixture.serverMode,
 }));
 vi.mock("./DesktopWorkspaceSwitcher", () => ({ useDesktopWorkspace: () => fixture.workspace }));
-vi.mock("./CompanionSection", () => ({ CompanionSection: () => "LOCAL_COMPANION_MARKER" }));
-vi.mock("./ServerPairingCard", () => ({ ServerPairingCard: () => "SERVER_PAIRING_CARD_MARKER" }));
 vi.mock("./RemoteComputerSection", () => ({ RemoteComputerSection: () => null }));
 vi.mock("./CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));
 

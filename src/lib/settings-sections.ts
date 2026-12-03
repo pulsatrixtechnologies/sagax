@@ -225,7 +225,7 @@ export function canonicalSubPageId(id: string): string {
 const SECTION_PLACE: Partial<Record<AppSettingsSection, { section: AppSettingsSection; subPage?: SettingsSubPageId }>> = {
   account: { section: "general" },
   // #6086: the former Remote access page is the Devices page, one page further
-  // on Computer: a link that names it, and "Connect your phone", land there.
+  // on Computer: a link that names it, and a pairing request, land there.
   companion: { section: "computer", subPage: "computer.devices" },
   // The theme, accent and language are on General's Appearance card; the
   // rest of the former page is General > More appearance.

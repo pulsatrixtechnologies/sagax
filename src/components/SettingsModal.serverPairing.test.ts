@@ -4,12 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettingsSection } from "@/state/store";
 import { SettingsModal } from "./SettingsModal";
 
-// 2026-10-14 (owner): Settings > Pair devices is hidden. Every device signs in
-// with the organization (OAuth through Sagax Business), so the app offers no
-// pairing code and no phone flow any more. The server's pairing routes stay
-// (the iOS app or an older build may still use them). #6086: an old link or
-// "Connect your phone" request opens the Devices page, one page further on
-// Computer, which holds the pairing and remote access.
+// The former "Pair devices" section is not a page of the rail: the pairing and
+// remote access live on the Devices page, one page further on Computer
+// (#6086). An old link to the section, or a pairing request, opens that page;
+// a remote client, whose pairing belongs to the other computer, lands on
+// General.
 const fixture = vi.hoisted(() => ({ section: "companion" as AppSettingsSection, config: undefined as { cloudHome?: boolean; signIn?: object } | undefined, phonePairing: 0 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
@@ -20,8 +19,10 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 vi.mock("./RemoteComputerSection", () => ({ RemoteComputerSection: () => null }));
 vi.mock("./CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));
-vi.mock("./CompanionSection", () => ({ CompanionSection: () => "COMPANION_SECTION" }));
-vi.mock("./ServerPairingCard", () => ({ ServerPairingCard: () => "SERVER_PAIRING_CARD_MARKER" }));
+vi.mock("./lazy-settings-sections", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./lazy-settings-sections")>(),
+  DevicesSettings: () => "DEVICES_PAGE_MARKER",
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,7 +38,7 @@ afterEach(() => {
 
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
-describe("Settings > Pair devices is hidden", () => {
+describe("an old Pair devices link opens the Devices page", () => {
   it.each([
     ["a browser", {}],
     ["the desktop app on its own server", { ogb: { companion: {} } }],
@@ -49,6 +50,8 @@ describe("Settings > Pair devices is hidden", () => {
     expect(html).not.toContain(">Pair devices<");
     expect(html).toContain('<option value="computer" selected="">Computer</option>');
     expect(html).not.toContain('<option value="general" selected');
+    // the page itself, not Computer's own rows
+    expect(html).toContain("DEVICES_PAGE_MARKER");
   });
 
   it("lands a remote client on General (its Appearance card) instead", () => {
@@ -56,7 +59,7 @@ describe("Settings > Pair devices is hidden", () => {
     const html = render();
     expect(html).toContain('<option value="general" selected="">General</option>');
     expect(html).toContain('data-settings-group="generalAppearance"');
-    expect(html).not.toContain("SERVER_PAIRING_CARD_MARKER");
+    expect(html).not.toContain("DEVICES_PAGE_MARKER");
   });
 
   // 2026-10-15: People is hidden in the app too, even where the server

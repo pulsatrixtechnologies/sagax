@@ -8,8 +8,11 @@
  *         Run this stage on the tree before the change: the same gallery draws
  *         the row that took the list's place afterwards.
  * after:  the same information on one Devices page (its list with the phones
- *         paired to this computer, the way to add a device, remote access),
- *         and the row Settings > Computer keeps instead of the list.
+ *         paired to this computer and the sessions devices hold, the way to add
+ *         a device, remote access), the row Settings > Computer keeps instead of
+ *         the list, and the page's other states: the "Pairing code" way to add
+ *         a device, Simple mode, and a browser on a server (no host: the code
+ *         alone, no remote access).
  *
  * Usage: node scripts/capture/devices-page.mjs [--stage before|after]
  *                                                   [--out DIR] [--port N]
@@ -45,6 +48,10 @@ const SHOTS = {
       ['[data-gallery-sample="devices"]', "devices"],
       ['[data-gallery-sample="devices"] [data-devices-list]', "devices-list"],
       ['[data-gallery-sample="computer"]', "computer"],
+      // the other way to add a device, picked on the page's own control
+      ['[data-gallery-sample="devices"] [data-settings-group="devicesAdd"]', "devices-code", { click: '[data-add-device-method] [role="radio"]:nth-of-type(2)' }],
+      ['[data-gallery-sample="devices"] [data-devices-list]', "devices-simple", { view: "simple" }],
+      ['[data-gallery-sample="devices"]', "devices-browser", { view: "browser" }],
     ],
   },
 }[stage];
@@ -76,16 +83,27 @@ try {
   await waitForServer(base);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
-  browser = await chromium.launch(process.env.SAGAX_CHROMIUM ? { executablePath: process.env.SAGAX_CHROMIUM } : {});
+  // never a window: the installed Chrome, headless, unless another binary is named
+  browser = await chromium.launch(process.env.SAGAX_CHROMIUM ? { executablePath: process.env.SAGAX_CHROMIUM, headless: true } : { channel: "chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1000, height: 1200 }, deviceScaleFactor: 2 });
   for (const lang of ["fr", "en"]) {
     for (const [skin, label] of [["pulsatrix", "dark"], ["daylight", "light"]]) {
       // The gallery polls a little (the desktop bridge every 15 s), so the
       // network never goes idle: wait for the rows themselves instead.
-      await page.goto(`${base}?skin=${skin}&lang=${lang}`, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector(SHOTS.wait, { timeout: 60_000 });
-      await page.waitForTimeout(400);
-      for (const [selector, name] of SHOTS.shots) {
+      let shown = null;
+      for (const [selector, name, state = {}] of SHOTS.shots) {
+        // a shot of another state of the page loads that state; the others share one load
+        const view = state.view ?? "";
+        if (shown !== view || state.click) {
+          await page.goto(`${base}?skin=${skin}&lang=${lang}${view ? `&view=${view}` : ""}`, { waitUntil: "domcontentloaded" });
+          await page.waitForSelector(SHOTS.wait, { timeout: 60_000 });
+          await page.waitForTimeout(600);
+          shown = state.click ? null : view;
+        }
+        if (state.click) {
+          await page.locator(state.click).first().click();
+          await page.waitForTimeout(200);
+        }
         const block = page.locator(selector).first();
         if (!(await block.count())) continue;
         await block.screenshot({ path: join(outDir, `${stage}-${name}-${lang}-${label}.png`) });

@@ -1,16 +1,15 @@
-// "Connect your phone": one entry in the account menu that opens the phone
-// pairing this window can actually do. A Cloud customer once found only this
-// computer's pairing and could not see how to reach their Cloud from the
-// phone, so the entry names where the phone will connect.
+// Phone pairing, as this window can do it, and the request that opens it.
+// The pairing lives on the Devices page (Settings > Computer > Devices,
+// #6086): `phonePairingSettingsAction` opens that page with the phone flow
+// in view. Nothing in the app draws a "Connect your phone" entry today (the
+// sidebar button is not drawn, SidebarPhoneButton.tsx); `connectPhoneEntry`
+// keeps the rule such an entry follows, so it names where the phone will
+// connect:
 //
-// - this computer (the desktop app on its own computer): the phone flow in
-//   Settings → Remote access, which pairs with this computer's companion;
-// - the person's own OMB Cloud (open in this window, or a browser): that
-//   Cloud's own Remote access pairing code;
-// - any other server: its pairing code, only for a session that may make one.
-//
-// On this computer, someone with a paid Cloud that is Ready is offered both:
-// their Cloud first (always on), then this computer.
+// - this computer (the desktop app on its own computer): the phone flow of
+//   the Devices page, which pairs with this computer's companion;
+// - any other server: its one-time pairing code, only for a session that may
+//   make one, and only where the server hands codes out.
 import type { LocaleKey } from "@/locales";
 import type { Action } from "@/state/store";
 import { readMembership } from "./membership";
@@ -18,9 +17,10 @@ import { isOwnerOrAdmin, readSessionState, type SessionState } from "./session";
 
 export type PhonePairingTarget = "computer" | "cloud" | "server";
 
-/** Settings → Remote access, on the phone pairing this window can do (this
+/** The Devices page, on the phone pairing this window can do (this
  * computer's phone flow, or the server's pairing code), with focus on the
- * button that shows the code. */
+ * button that shows the code. The old section id `companion` is that page's
+ * address (SECTION_PLACE in lib/settings-sections.ts). */
 export const phonePairingSettingsAction = (): Extract<Action, { type: "toggleAppSettings" }> => ({
   type: "toggleAppSettings",
   open: true,
@@ -45,7 +45,7 @@ export function phonePairingTarget(input: { companion: boolean; remoteClient: bo
   return input.companion && !input.remoteClient ? "computer" : "server";
 }
 
-/** What Settings → Remote access would let this session do. */
+/** What the Devices page's pairing would let this session do. */
 export interface PhonePairingAccess {
   session: SessionState | null;
   /** False where the server refuses pairing codes: a hosted installation
@@ -76,7 +76,7 @@ export function connectPhoneEntry(target: PhonePairingTarget, access: PhonePairi
 
 let pending: Promise<PhonePairingAccess> | null = null;
 
-/** Asked once per page load, as Settings → Remote access asks it: a config
+/** Asked once per page load, as the Devices page asks it: a config
  * that cannot be read means what an older server's means (codes on), and the
  * card itself says so if the server refuses. */
 export function loadPhonePairingAccess(fetchImpl: typeof fetch = fetch): Promise<PhonePairingAccess> {
@@ -122,10 +122,10 @@ export function revealPhonePairing(
   return true;
 }
 
-/** `?desktop-settings=phone`: open Settings on the phone pairing. Main adds
- * it when "Use your Cloud on your phone" opens the Cloud in this window; it
- * asks only for a page to be shown and never makes a code by itself. Returns
- * the address without it, or null when it is not there. */
+/** `?desktop-settings=phone`: open Settings on the phone pairing (the Devices
+ * page). An address a link can carry; the desktop's main process sends none
+ * today. It asks only for a page to be shown and never makes a code by
+ * itself. Returns the address without it, or null when it is not there. */
 export function takePhonePairingRequest(href: string): string | null {
   const url = new URL(href);
   if (url.searchParams.get("desktop-settings") !== "phone") return null;
@@ -134,7 +134,7 @@ export function takePhonePairingRequest(href: string): string | null {
 }
 
 /** Where the pair page goes once this device is paired: home, carrying on
- * only that one request, so a first visit to the Cloud still ends on its
+ * only that one request, so a first visit to a server still ends on its
  * phone pairing. */
 export function pairedDestination(search: string): string {
   return new URLSearchParams(search).get("desktop-settings") === "phone" ? "/?desktop-settings=phone" : "/";

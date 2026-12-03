@@ -72,15 +72,37 @@ describe("a paired phone's row", () => {
     expect(browser).toHaveBeenCalledWith(true);
   });
 
-  it("unpairs from the row's menu, and names the phone it is about to remove", async () => {
+  it("unpairs from the row's menu, with words that say what ends: the pairing, not the device", async () => {
     await mount([listed, pairedRow]);
     const row = rowOf("Nimbus mini");
     await act(async () => { row.querySelector<HTMLElement>("[data-my-device-more]")!.click(); });
     const items = [...row.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items.map((item) => item.textContent)).toEqual(["Remove Nimbus mini"]);
+    expect(items.map((item) => item.textContent)).toEqual(["Unpair from this computer"]);
     await act(async () => { items[0]!.click(); });
     expect(removed).toHaveBeenCalledTimes(1);
     expect(view).not.toHaveBeenCalled();
+  });
+
+  it("signs a device's session out from the same menu, and draws a session with no device as a row of the list", async () => {
+    const ended = vi.fn();
+    const browserRow = { key: "session:s-2", name: "Tablet browser", subtitle: "Chat and approvals only", kind: "session" as const, platform: "", online: false, lastSeenAt: NOW, access: null, current: false, desktopId: null };
+    await act(async () => { root.render(createElement(MyDevicesList, { devices: [listed, pairedRow, browserRow], paired, signedIn: { [pairedRowKey("ph-2")]: { onSignOut: ended }, "session:s-2": { onSignOut: ended } } })); });
+    const row = rowOf("Tablet browser");
+    expect(row.getAttribute("data-my-device")).toBe("session");
+    expect(row.textContent).toContain("Browser or app");
+    expect(row.textContent).toContain("Chat and approvals only");
+    await act(async () => { row.querySelector<HTMLElement>("[data-my-device-more]")!.click(); });
+    expect([...row.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Sign out"]);
+    // a paired phone that also holds a session: both in its one menu
+    const phone = rowOf("Nimbus mini");
+    await act(async () => { phone.querySelector<HTMLElement>("[data-my-device-more]")!.click(); });
+    const items = [...phone.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map((item) => item.textContent)).toEqual(["Unpair from this computer", "Sign out"]);
+    await act(async () => { items[1]!.click(); });
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+    // a device with no session has no sign-out
+    expect(rowOf("Ada mobile").querySelector("[data-my-device-more]")).toBeNull();
   });
 
   it("keeps the row readable in French, without a stray dash", async () => {

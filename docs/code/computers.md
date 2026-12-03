@@ -727,29 +727,51 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   `src/lib/desktop-bridge.test.ts`.
 - The Devices page (2026-12-02, #6086): Settings > Computer > Devices
   (`src/components/settings/DevicesSettings.tsx`, the sub-page
-  `computer.devices`) is the one place in Settings for the person's devices:
-  the device rows above (this computer first, what bots may do with another
-  one, rename and remove), what a phone paired to this computer may do back
-  (its screen, and its browser in Advanced) with the item that unpairs it, one
-  way to add a device (this computer's phone flow in `PhoneSetupFlow`, or the
-  server's one-time pairing code in `ServerPairingCard`), and remote access to
-  this computer (on and off, keep it awake, the Tailscale state, the addresses
-  a device can dial). It holds what the former Remote access page held: that
-  screen (`src/components/CompanionSection.tsx`) was mounted by no page and the
-  section id `companion` was hidden, so the pairing and the phones paired here
-  could not be reached. `SECTION_PLACE` and `SECTION_LABEL` send every old
-  `companion` link, and the sidebar's "Connect your phone", to this page
-  (`src/lib/settings-sections.ts`, `src/lib/settings-link.ts`), and
-  `phonePairingSettingsAction` brings its pairing into view. One device list:
-  Settings > Computer keeps the row that opens the page (`DevicesPageEntry` in
+  `computer.devices`) is the one place in Settings for the person's devices,
+  in three parts, each a component:
+  - The one device list (`MyDevicesList`, rows from
+    `src/components/remote-session/useMyDeviceRows.ts` and its pure rules in
+    `my-device-rows.ts`): the device rows above (this computer first, what bots
+    may do with another one, rename and remove); this computer itself where the
+    server lists no device; what a phone paired to this computer may do back
+    (its screen, and its browser in Advanced) with the item that unpairs it; and
+    the session a browser or an app holds on this server, with Sign out in the
+    row's menu. A device known to two sources is one row (`pairedOnRows`,
+    `pairedOnlyDevices`, `deviceRowsModel`), and no source has a list of its
+    own. Only the person's own sessions are rows (`ownSessions`): the server
+    lists every session to someone who may manage people, and other people's
+    stay out of this page.
+  - One way to add a device (`AddDeviceGroup.tsx`): this computer's phone flow
+    (`PhoneSetupFlow`, over HTTPS, Tailscale or Wi-Fi) and the server's
+    one-time pairing code (`ServerPairingCard`, the form alone). The code is
+    drawn only where it works: `usePairingCodeAccess` asks once who the session
+    is and whether the server hands codes out, and the page offers the choice
+    (the shared `SegmentedChoice`) only when both ways work. On an organization
+    server, for a chat-only session, or before the server answered, the phone
+    flow stands alone; in a browser the code stands alone.
+  - Remote access to this computer (`RemoteAccessGroup.tsx`): on and off, keep
+    it awake, each direct way in as its own switch (this Wi-Fi, the private
+    network), the Tailscale state with "Pair over Tailscale", "Pair on this
+    Wi-Fi", the secure access account (who is signed in, Sign out, Retry), and
+    the addresses a device can dial (`ConnectionDetail`). Every control of the
+    former Remote access screen is here; that screen's component is gone, and
+    its rules are `src/components/remote-access-status.ts`.
+  `SECTION_PLACE` and `SECTION_LABEL` send every old `companion` link to this
+  page (`src/lib/settings-sections.ts`, `src/lib/settings-link.ts`), and a
+  pairing request (`phonePairingSettingsAction`) opens it with the phone flow in
+  view. The sidebar draws no phone button (`SidebarPhoneButton` renders
+  nothing since 2026-10-14), so the page is reached from Settings > Computer
+  and the settings search. Settings > Computer keeps the row that opens the
+  page (`DevicesPageEntry` in
   `src/components/settings/BotWorkplaceSettings.tsx`, and `YourComputerCard.tsx`
-  where the server hands out no bridge), and a phone paired to this computer
-  that the server does not list joins the same rows by name (`pairedOnRows`,
-  `pairedOnlyDevices` in `src/components/remote-session/MyDevicesList.tsx`),
-  never a list of its own. Tests:
-  `src/components/settings/DevicesSettings.test.ts`,
+  where the server hands out no bridge). The native iPad and iPhone apps keep
+  their own screens until their lot lands (#6199). Tests:
+  `src/components/settings/DevicesSettings.dom.test.ts` (the page mounted in
+  each context), `src/components/remote-session/my-device-rows.test.ts`,
   `src/components/remote-session/MyDevicesList.paired.test.ts`,
   `src/components/remote-session/MyDevicesList.paired.dom.test.ts`,
+  `src/components/remote-access-status.test.ts`,
+  `src/components/ServerPairingCard.test.ts`,
   `src/components/settings/OrgComputerSettings.test.ts`. Captures before and
   after, in the dark and the light skin, in French and in English:
   `scripts/capture/devices-page.mjs` into `docs/screenshots/devices-page/`.

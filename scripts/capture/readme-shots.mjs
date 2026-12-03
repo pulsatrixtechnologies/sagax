@@ -39,6 +39,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DESKTOP_APPEARANCE_KEYS } from "../../shared/desktop-appearance.ts";
+import { settingSpec } from "../../shared/settings-actions.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const arg = (name) => { const index = process.argv.indexOf(name); return index >= 0 ? process.argv[index + 1] : undefined; };
@@ -57,20 +59,30 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // the installed Chrome, headless (WebGL mascots draw in it); SAGAX_VERIFY_BROWSER_CHROME names another
 const launchOptions = { headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : { channel: "chrome" }) };
 
-/** The owner's appearance for the README (issue #4358), as each setting stores it; the skin is the theme's Studio variant. */
+function appearancePreference(name) {
+  const preference = settingSpec(`appearance.${name}`)?.read?.().preference;
+  if (!preference) throw new Error(`Missing appearance preference: ${name}`);
+  return preference;
+}
+
+const skinPreference = appearancePreference("skin");
+const skinModePreference = appearancePreference("mode");
+
+/** The README appearance (issue #4358), with the skin set for each theme. */
 const README_SETUP = Object.freeze({
-  "sagax.botAccent.v1": "1",
-  "openmausbot.sidebarDensity": "comfortable",
-  "sagax.sidebarPeopleApart.v1": "on",
-  "sagax.showSuggestions.v1": "0",
-  "sagax.showAllHistory.v1": "0",
-  "sagax.showPermissions.v1": "0",
-  "sagax-show-sidebar-logo": "0",
-  "sagax-show-routines-badge": "0",
-  "sagax.hdMascots.v1": "off",
+  [appearancePreference("botAccent")]: "1",
+  [appearancePreference("sidebarDensity")]: "comfortable",
+  [appearancePreference("sidebarPeopleApart")]: "on",
+  [appearancePreference("showSuggestions")]: "0",
+  [appearancePreference("showAllHistory")]: "0",
+  [appearancePreference("showPermissions")]: "0",
+  [appearancePreference("sidebarLogo")]: "0",
+  [appearancePreference("routinesBadge")]: "0",
+  [appearancePreference("hdMascots")]: "off",
 });
-/** Studio's own colour (the first swatch): no tint over the skin. */
-const README_CLEARED = ["omb-skin-tint", "omb-skin-depth", "omb-skin-texture"];
+/** Studio's own colour (the first swatch): no tint, depth or texture override. */
+const skinOverrides = ["tint", "depth", "texture"].map((name) => `${skinPreference}-${name}`);
+const README_CLEARED = DESKTOP_APPEARANCE_KEYS.filter((key) => skinOverrides.includes(key));
 
 /**
  * Every capture, in the order it is taken. `late`: a surface other changes
@@ -149,7 +161,7 @@ async function fixtureInfo() {
 /** A browser context in the README's appearance, Studio dark or light. */
 async function readmeContext(browser, theme, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme.scheme, locale: "en-US", timezoneId: "UTC", ...options });
-  const setup = { ...README_SETUP, "omb-skin": theme.skin, "sagax-skin": theme.skin, "omb-skin-mode": theme.scheme };
+  const setup = { ...README_SETUP, [skinPreference]: theme.skin, [skinModePreference]: theme.scheme };
   await context.addInitScript(({ setup, cleared }) => {
     for (const [key, value] of Object.entries(setup)) localStorage.setItem(key, value);
     for (const key of cleared) localStorage.removeItem(key);

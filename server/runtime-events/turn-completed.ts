@@ -210,7 +210,10 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         console.warn(`[empty-turn] ${event.threadId}: settled ok with no final reply after ${emptyAfterWork ? "tools" : "an announcement"} (#5360)`);
       }
       const emptyDetail = failureCause ?? event.stopReason ?? (emptyAfterWork ? "empty_turn" : undefined);
-      const emptyRetried = host.shouldEmptyResponseRetry({
+      const request = bot ? host.directRequestOwners.get(event.threadId) : undefined;
+      const messageId = request?.messageId;
+      // Only reserve a retry and suppress the outcome if the turn has a message to resend.
+      const emptyRetried = bot && messageId && !request.stopped && request.origin?.kind === "user" && host.shouldEmptyResponseRetry({
         ok: emptyAfterWork ? false : event.ok,
         stopped,
         limitTaken,
@@ -220,12 +223,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         detail: emptyDetail,
         take: () => host.emptyResponseRetry.take(event.threadId),
       });
-      if (emptyRetried && bot) {
-        const request = host.directRequestOwners.get(event.threadId);
-        const messageId = request?.messageId;
-        if (messageId && !request?.stopped && request?.origin?.kind === "user") {
-          host.resendUserMessage(bot.id, event.threadId, messageId, host.turnSpeakers.get(event.threadId), "empty-response-retry");
-        }
+      if (emptyRetried) {
+        host.resendUserMessage(bot.id, event.threadId, messageId, host.turnSpeakers.get(event.threadId), "empty-response-retry");
       } else if (event.ok && !emptyAfterWork) {
         host.emptyResponseRetry.clear(event.threadId);
         host.signInRefusalResent.delete(event.threadId);

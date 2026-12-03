@@ -4,6 +4,7 @@ import { limitKindOf } from "../usage/limit-reset-time.ts";
 import { createLimitTakeovers } from "../usage/limit-takeovers.ts";
 import { handleTurnCompleted } from "./turn-completed.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
+import { shouldEmptyResponseRetry } from "../empty-response-retry.ts";
 
 /** A host whose every member is a callable no-op returning undefined. */
 function stubHost(): any {
@@ -194,6 +195,36 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
     const appended = settle({ ok: true }, [person]);
     expect(appended).toHaveLength(1);
     expect(appended[0]!.message.tool.name).toMatch(/^error: The bot's engine ended this turn without an answer/);
+  });
+
+  it.each([
+    ["without a request", undefined],
+    ["with a stopped request", { messageId: "m-1", origin: { kind: "user" }, stopped: true }],
+    ["with an internal request", { messageId: "m-1", origin: { kind: "internal" } }],
+  ])("reports an empty turn after tools when it cannot resend %s", (_case, request) => {
+    const rows = [person, { role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read_file", ok: true } }];
+    const appended = settle({ ok: true }, rows, {
+      shouldEmptyResponseRetry,
+      emptyResponseRetry: { take: () => true, clear: () => {} },
+      directRequestOwners: { get: () => request },
+    });
+    expect(appended).toEqual([{ threadId: "t-silent", message: expect.objectContaining({
+      role: "bot", kind: "text", turnId: "turn-1", text: expect.stringMatching(/\S/),
+    }) }]);
+  });
+
+  it("leaves an empty turn quiet when it resends the original message", () => {
+    const resent: unknown[][] = [];
+    const rows = [person, { role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read_file", ok: true } }];
+    const appended = settle({ ok: true }, rows, {
+      shouldEmptyResponseRetry,
+      emptyResponseRetry: { take: () => true },
+      directRequestOwners: { get: () => ({ messageId: "m-1", origin: { kind: "user" } }) },
+      turnSpeakers: { get: () => undefined },
+      resendUserMessage: (...args: unknown[]) => { resent.push(args); },
+    });
+    expect(resent).toEqual([["bot-1", "t-silent", "m-1", undefined, "empty-response-retry"]]);
+    expect(appended).toEqual([]);
   });
 
   it("a turn the server stopped with a cause gets no second row: the stop writes its own", () => {

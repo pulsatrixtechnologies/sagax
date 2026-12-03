@@ -620,7 +620,6 @@ import {
   type PlaceSource,
   type Surface
 } from "./surface.ts";
-import type { RoomLine } from "./memory/memory-capture.ts";
 import { signInOutcome, signInResumePrompt, normalizeSignInSite, signInFallbackText, isPendingSignInRequest, signInWaits } from "../shared/sign-in-request.ts";
 import { RoutableSteers } from "./busy-routing.ts";
 import { acceptedSendMatch, sendFingerprint, SendSequencer } from "./messages/send-idempotency.ts";
@@ -2083,7 +2082,7 @@ import { createEngineHomes } from "./index-leaves/engineHomes.ts";
 import { createDirectSendRefusal } from "./index-leaves/directSendRefusal.ts";
 import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
-import { createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
+import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -18354,7 +18353,7 @@ const memoryUpkeep = createMemoryUpkeep({
     if (routines?.runForThread(threadId)) return null;
     if (store.isConfidentialThread(threadId)) return null;
     const room = store.groupByThread(threadId);
-    if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(threadId, botId, turnId) : null;
+    if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(store.activePath(threadId), botId, turnId) : null;
     if (store.botByThread(threadId)?.id !== botId) return null;
     if (CLOUD_HOME && !cloudOwnerOnlyThread(threadId)) return null;
     return captureTurnFor(threadId, turnId);
@@ -18392,15 +18391,6 @@ bus.subscribe((event: RuntimeEvent) => {
   }
 });
 
-/** One finished turn as capture reads it: the person's message and the bot's
- * reply, or null when the reply is not on the active path (rewound) or the
- * message was another bot's ask. */
-
-
-/** How many room lines before a bot's reply capture reads: what it read
- * since it last spoke there, at most this many. */
-const ROOM_CAPTURE_LINES = 12;
-
 /** Whether a room may feed this bot's memory capture (Learn from group
  * chats): the switch is on, the bot is still a member with upkeep on, and
  * everyone who can see the bot can see the room (roomFeedsBot) — the bot's
@@ -18411,44 +18401,6 @@ const ROOM_CAPTURE_LINES = 12;
 function roomCaptureAllowed(room: GroupRecord, bot: BotRecord | null | undefined): bot is BotRecord {
   if (!bot || !roomMemoryCaptureEnabled(cfg) || CLOUD_HOME || room.dm) return false;
   return room.memberIds.includes(bot.id) && upkeepEnabled(bot) && roomFeedsBot(room, bot);
-}
-
-/** One finished room turn of a member bot as capture reads it: the room
- * lines it read since it last spoke there — the person's, other people's,
- * other bots' — and its reply. Null when the reply is not on the active
- * path, or no person wrote in that stretch (a chain of bots asking bots
- * teaches nothing the person said). A webhook's post is nobody's words and
- * is left out. */
-function captureRoomTurnFor(threadId: string, botId: string, turnId: string): CaptureTurn | null {
-  const path = store.activePath(threadId);
-  const replyAt = path.findLastIndex((message) => message.role === "bot" && message.kind === "text" && message.turnId === turnId && message.from?.botId === botId);
-  if (replyAt < 0) return null;
-  const lastSpoke = path.slice(0, replyAt).findLastIndex((message) => message.role === "bot" && message.kind === "text" && message.from?.botId === botId);
-  const lines: RoomLine[] = [];
-  for (const message of path.slice(lastSpoke + 1, replyAt)) {
-    if (message.kind !== "text" || !message.text?.trim()) continue;
-    if (message.role === "user") {
-      if (message.peerAsk || message.aside) continue;
-      const text = extractTurnImages(message.text).text;
-      lines.push(message.sender ? { by: "other", name: message.sender.name, text } : { by: "person", name: "Person", text });
-    } else if (message.role === "bot" && message.from && message.from.botId !== botId && !message.webhookPost) {
-      lines.push({ by: "peer", name: message.from.name, text: message.text });
-    }
-  }
-  const read = lines.slice(-ROOM_CAPTURE_LINES);
-  if (!read.some((line) => line.by !== "peer")) return null;
-  // When the turn was said, from its own row: a capture that runs late keeps a
-  // relative day anchored to that day instead of the day it runs.
-  const saidAt = path[replyAt]!.at;
-  return {
-    person: read.filter((line) => line.by === "person").map((line) => line.text).join("\n"),
-    bot: path[replyAt]!.text ?? "",
-    // another person's words in the batch keep About me out of it
-    owner: !read.some((line) => line.by === "other"),
-    turnId,
-    at: saidAt,
-    room: read,
-  };
 }
 
 // A finished turn of an upkeep bot waits for capture. The person's own 1:1
@@ -18464,10 +18416,11 @@ bus.subscribe((event: RuntimeEvent) => {
     if (room) {
       if (!roomMemoryCaptureEnabled(cfg) || isInternalTurn(event.threadId) || routines?.runForThread(event.threadId)
         || groupGoalCoordinatorTurns.get(event.threadId)?.size) return;
-      const reply = store.activePath(event.threadId).findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === event.turnId);
+      const path = store.activePath(event.threadId);
+      const reply = path.findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === event.turnId);
       const member = reply?.from ? store.bot(reply.from.botId) : undefined;
       if (!roomCaptureAllowed(room, member) || isUnattended(member.id, event.threadId)) return;
-      const turn = captureRoomTurnFor(event.threadId, member.id, event.turnId);
+      const turn = captureRoomTurnFor(path, member.id, event.turnId);
       if (turn) memoryUpkeep.noteTurn(member.id, event.threadId, turn);
       return;
     }

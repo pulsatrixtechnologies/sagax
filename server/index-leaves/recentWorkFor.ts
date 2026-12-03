@@ -9,13 +9,11 @@ function recentWorkFor(bot: BotRecord, threadId: string, opts: { userName: strin
 
   const sources = host.recentWorkSources(bot);
   const allow = host.privateRecallFilter(bot, threadId);
-  // A Cloud home also keeps out what anyone but its owner wrote in.
-  const filter = host.recentWorkFilter();
-  if (!allow) return recentWork(sources, bot, { ...opts, currentThreadId: threadId, ...filter });
+  if (!allow) return recentWork(sources, bot, { ...opts, currentThreadId: threadId });
   return recentWork(
     { ...sources, groups: sources.groups.filter((group) => allow(group.threadId)) },
     { ...bot, threadId, tasks: (bot.tasks ?? []).filter((task) => allow(task.threadId)) },
-    { ...opts, currentThreadId: threadId, ...filter },
+    { ...opts, currentThreadId: threadId },
   );
 
 }

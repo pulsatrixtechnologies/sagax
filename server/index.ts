@@ -2523,7 +2523,6 @@ bindLeafHost({
   get roomFeedsBot() { return roomFeedsBot; },
   get roomMemberAudiences() { return roomMemberAudiences; },
   get settleRoomFloor() { return settleRoomFloor; },
-  get recentWorkFilter() { return recentWorkFilter; },
   get recentWorkSources() { return recentWorkSources; },
   get withRecalled() { return withRecalled; },
   get adminActorFor() { return adminActorFor; },
@@ -5992,8 +5991,6 @@ bindLeafHost({
   get delegationWakeBudget() { return delegationWakeBudget; },
   get roomMemberLock() { return roomMemberLock; },
   get roomMemberContexts() { return roomMemberContexts; },
-  get CLOUD_HOME() { return CLOUD_HOME; },
-  get cloudOwnerOnlyThread() { return cloudOwnerOnlyThread; },
   get requestSignIn() { return requestSignIn; },
   get _configForAccessImpl() { return _configForAccessImpl; },
   get configForAccess() { return configForAccess; },
@@ -9961,12 +9958,6 @@ function settleRoomFloor(group: GroupRecord): void {
   store.patchGroup(group.id, { audienceFloor: next === "everyone" ? undefined : next });
 }
 
-/** On a Cloud home the recent-work brief draws only on conversations the
- * owner alone wrote in (see cloudOwnerOnlyThread). */
-function recentWorkFilter(): { include?: (threadId: string) => boolean } {
-  return {};
-}
-
 /** The conversations a bot's recent-work brief may draw on: its own, and the
  * rooms roomFeedsBot allows. */
 function recentWorkSources(bot: BotRecord) {
@@ -10837,19 +10828,6 @@ function stopParkedCards(threadId: string): void {
     }
   }
 }
-
-/** A direct root in this thread the runtime still owes something: parked on
- * the person's cards, waiting on teammates, due a resume, or queued to
- * continue in place. Never a root whose own turn is running. */
-/** The runtime still owes this conversation a turn of its own: a cut turn
- * it reruns after a restart, or a continuation queued on the computer seat.
- * Held words wait behind it, as they waited behind the turn it continues;
- * a root waiting on teammates or parked on cards holds nothing back (a
- * typed line there is its own turn, decision 3). */
-export function directRootQueued(threadId: string): boolean {
-  return coordinator.all().some((n) => !n.parentId && !n.groupId && n.threadId === threadId && n.status === "queued");
-}
-
 
 /** The conversation awaits teammates: work it handed out is still out, or
  * its root waits on that work or is due the resume that returns it. Never
@@ -18220,11 +18198,8 @@ const memoryUpkeep = createMemoryUpkeep({
     const room = store.groupByThread(threadId);
     if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(store.activePath(threadId), botId, turnId) : null;
     if (store.botByThread(threadId)?.id !== botId) return null;
-    if (CLOUD_HOME && !cloudOwnerOnlyThread(threadId)) return null;
     return captureTurnFor(threadId, turnId);
   },
-  // On a Cloud home upkeep only works on the owner's conversations (see the
-  // capture hook below), so its writes are the owner's (lending-memory.ts).
   quietMs: () => captureQuietMs(cfg),
   tidyHour: () => tidyHour(cfg),
   log: (line) => console.log(line)
@@ -18260,11 +18235,9 @@ bus.subscribe((event: RuntimeEvent) => {
  * chats): the switch is on, the bot is still a member with upkeep on, and
  * everyone who can see the bot can see the room (roomFeedsBot) — the bot's
  * memory reaches every chat it has, so a room fewer people can see never
- * feeds it. Not a bot-to-bot channel (no person writes there), and never on
- * a Cloud home, where only conversations the owner alone wrote in feed
- * memory. */
+ * feeds it. Bot-to-bot channels have no person writing in them. */
 function roomCaptureAllowed(room: GroupRecord, bot: BotRecord | null | undefined): bot is BotRecord {
-  if (!bot || !roomMemoryCaptureEnabled(cfg) || CLOUD_HOME || room.dm) return false;
+  if (!bot || !roomMemoryCaptureEnabled(cfg) || room.dm) return false;
   return room.memberIds.includes(bot.id) && upkeepEnabled(bot) && roomFeedsBot(room, bot);
 }
 
@@ -18625,11 +18598,10 @@ bus.subscribe((event: RuntimeEvent) => {
     // failed or stopped turn, a peer hop, a routine run, or unattended work.
     const counts = event.ok && Boolean(reply?.text?.trim()) && !isInternalTurn(event.threadId)
       && !isUnattended(bot.id, event.threadId) && !routines?.runForThread(event.threadId)
-      && !(CLOUD_HOME && !cloudOwnerOnlyThread(event.threadId))
       // a confidential conversation is never read back (confidential-threads.ts)
       && !store.isConfidentialThread(event.threadId);
     const attended = !isInternalTurn(event.threadId) && !isUnattended(bot.id, event.threadId)
-      && !routines?.runForThread(event.threadId) && !(CLOUD_HOME && !cloudOwnerOnlyThread(event.threadId))
+      && !routines?.runForThread(event.threadId)
       && !store.isConfidentialThread(event.threadId);
     // a turn the person opened with a stop teaches nothing (G4)
     const opening = messages.findLast((message) => message.role === "user" && message.kind === "text");
@@ -18671,9 +18643,6 @@ bus.subscribe((event: RuntimeEvent) => {
     // session_search would hand it back in a chat anyone who sees the bot has.
     const room = store.groupByThread(event.threadId);
     if (room && !roomFeedsBot(room, bot)) return;
-    // On a Cloud home the log feeds recall in the owner's turns: only the
-    // owner's own conversations leave a line.
-    if (CLOUD_HOME && (room || !cloudOwnerOnlyThread(event.threadId))) return;
     // The line lands after this turn's journal diff (endMemoryTurn), so it
     // is journaled here as the turn's own, not left for the next turn's
     // start to credit to the person.
@@ -19968,25 +19937,6 @@ const pendingDelegationWakes = new Map<string, {
 const delegationWakeBudget = new DelegationWakeBudget();
 const roomMemberLock = new RoomMemberLock();
 const roomMemberContexts = new RoomContextTracker();
-const CLOUD_HOME = false;
-function cloudOwnerOnlyThread(_threadId: string): boolean { return true; }
-
-
-
-/** A routine run's "waiting": the runtime still owes this conversation
- * something for the work its turns handed out. Either a teammate's turn is
- * outstanding, or every teammate settled while the run's own turn was still
- * running and the resume that returns their results has not run yet. Read
- * when the run's turn ends, before the runtime settles that turn
- * (the fold runs ahead of settleDirectCoordination), so the root is still
- * "source"/"running" then and its children are what tells. */
-export function runtimeWorkPending(threadId: string): boolean {
-  if (coordinator.outstandingFor(threadId).length > 0) return true;
-  return coordinator.all().some(root => !root.parentId && !root.groupId && root.threadId === threadId
-    && (root.status === "waiting" || root.status === "resume"
-      || ((root.status === "source" || root.status === "running")
-        && coordinator.children(root.id).some(child => child.reply !== "none" && child.createdAt >= (root.startedAt ?? 0)))));
-}
 
 // ── incidents: a broken run reaches the Primary Bot ──────────────────
 // A failed, stalled or unstartable run used to leave one chip in the thread
@@ -24241,7 +24191,6 @@ const workspaceBackupRoutes = createWorkspaceBackupRoutes({
   readBody,
   restored: workspaceRestore,
   ...workspaceBackupAccess,
-  ...(CLOUD_HOME ? { restart: () => { gracefulShutdown(); } } : {}),
 });
 // Route modules (server/routes/README.md). `workspaceAccess` is assigned at
 // boot, after this line, so the dependency reads it per request.

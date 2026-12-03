@@ -35,9 +35,11 @@ function host(people: Record<string, { servers: Record<string, PersonalMcpServer
   };
 }
 
-async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check, onComputer?: boolean, extra: Record<string, unknown> = { egressProxy: {} }) {
+/** `ownComputerMcp`: the turn's engine gets the egress proxy (every engine but
+ * the chat engines today, server/contracts.ts). */
+async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check, onComputer?: boolean, extra: Record<string, unknown> = { egressProxy: {} }, ownComputerMcp = true) {
   const integrations: { custom?: Record<string, any> } = {};
-  const result = await createMountPersonalMcp(() => ({ ...host(people, refusal), ...extra }))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal, ...(onComputer !== undefined ? { onComputer } : {}) });
+  const result = await createMountPersonalMcp(() => ({ ...host(people, refusal), ...extra }))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal, ownComputerMcp, ...(onComputer !== undefined ? { onComputer } : {}) });
   return { custom: integrations.custom ?? {}, withheld: (result?.githubWithheld ?? []) as string[], leftOut: (result?.leftOut ?? []) as Array<{ name: string; reason: string }> };
 }
 
@@ -327,6 +329,25 @@ describe("a personal server on the person's own computer mounts only on their co
     const { custom, leftOut } = await mount(people, "a", onTheirComputer, false);
     expect(custom.lab).toBeUndefined();
     expect(leftOut).toEqual([{ name: "lab", reason: "computer_only" }]);
+  });
+
+  // The name it is mounted under answers only through this turn's egress
+  // proxy: an engine that never gets that proxy would fail at every call, so
+  // its turns leave the server out and say why, wherever the turn works, and
+  // no port of their computer is opened for it.
+  it("an engine that cannot reach their computer gets nothing, and names the server it left out", async () => {
+    const said: number[][] = [];
+    const egressProxy = { ownComputerPorts: (_thread: string, _person: string, _bot: string, ports: number[]) => { said.push([...ports]); } };
+    for (const onComputer of [true, false]) {
+      const { custom, leftOut } = await mount(people, "a", onTheirComputer, onComputer, { egressProxy }, false);
+      expect(custom.lab).toBeUndefined();
+      expect(leftOut).toEqual([{ name: "lab", reason: "computer_engine" }]);
+    }
+    expect(said).toEqual([[], []]);
+    // an address the host dials itself is not the engine's business
+    const docs = await mount({ a: { servers: { docs: remote("https://docs.example.com/mcp") } } }, "a", async () => false, true, { egressProxy }, false);
+    expect(docs.custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(docs.leftOut).toEqual([]);
   });
 
   // A turn on their computer has a way out only through this server's egress

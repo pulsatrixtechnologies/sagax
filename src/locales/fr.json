@@ -16666,6 +16666,7 @@
   "capabilities.reason.computerOff": "Son adresse est sur ton propre ordinateur, qui n'est pas connecté à ce serveur : tes bots n'y accèdent que par Sagax ouvert sur cet ordinateur.",
   "capabilities.reason.computerNetworkOff": "Son adresse est sur ton propre ordinateur, où « Acheminer le trafic par cet ordinateur » est désactivé : active-le pour que tes bots y accèdent.",
   "capabilities.reason.computerOutdated": "Son adresse est sur ton propre ordinateur, où l'application Sagax est trop ancienne pour y accéder : mets Sagax à jour sur cet ordinateur.",
+  "capabilities.reason.computerEngine": "Son adresse est sur ton propre ordinateur, que le moteur de ce bot ne peut pas joindre : un bot sur Claude Code ou Codex y accède.",
   "capabilities.reason.httpsOnComputer": "Un serveur sur ton propre ordinateur se joint en http:// : https:// ne peut pas y fonctionner.",
   "capabilities.reason.oauthOnComputer": "Un serveur sur ton propre ordinateur se connecte avec un jeton ou sans connexion : ce serveur ne peut pas ouvrir sa page de connexion."
 }

@@ -72,6 +72,7 @@ import { MODEL_SERVER_DEFAULT_CONTEXT, MODEL_SERVER_DEFAULT_MAX_TOKENS, MODEL_SE
 import { canUseMcpServer, parseToolScope } from "../../shared/tool-scope.ts";
 import { customServerGate, gateServer, mcpStdioServer } from "../mcp/mcp-gate-config.ts";
 import { compactGateSearch, connectorKeptGate, gateMaySearch } from "../mcp/mcp-gate-search.ts";
+import { facadeNetworkEnv } from "./network-proxy.ts";
 import { agentsPreferredToolNames, withholdForConnector } from "../mcp/agents-tool-priority.ts";
 import { isPerspicaxBridge } from "./acp/grok-read-only-tools.ts";
 import { remoteMcpSpec } from "../mcp/mcp-http.ts";
@@ -652,8 +653,9 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
       ? compactGateSearch(Object.hasOwn(turn.compactPrompt.pinned, name) ? turn.compactPrompt.pinned[name]! : [], isPerspicaxBridge(turn.integrations!.custom![name]))
       : turn.compactPrompt ? undefined : kept.search;
     const withhold = withholdForConnector(name, agentsPreferred);
-    const gated = gateServer({ name, server, toolScope: parsed.scope, threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG, directory, ...(search ? { search } : {}), ...(withhold.length ? { withhold } : {}), ...(kept.offered ? { offered: kept.offered } : {}), ...customServerGate(name, botOwned, turn.integrations?.customResultBudgets) });
-    const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, ...(directory ? { directory: { name } } : {}) });
+    const sourceEnv = facadeNetworkEnv(turn, server);
+    const gated = gateServer({ name, server, toolScope: parsed.scope, threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG, sourceEnv, directory, ...(search ? { search } : {}), ...(withhold.length ? { withhold } : {}), ...(kept.offered ? { offered: kept.offered } : {}), ...customServerGate(name, botOwned, turn.integrations?.customResultBudgets) });
+    const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, sourceEnv, ...(directory ? { directory: { name } } : {}) });
     if (!stdio) throw new Error("Pi MCP server configuration is invalid");
     const original = server as { scope?: string };
     // A searched catalog (the gate's search, the agents catalog in a compact
@@ -1449,6 +1451,8 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           computerMcp: true,
           phoneMcp: true,
           customMcp: true,
+          // the facade of a server on their own computer gets the turn's egress proxy (facadeNetworkEnv)
+          ownComputerMcp: true,
           // #1276: a warm on a local model computes the shared prompt ahead
           // (prefillPiFresh); on any other model it does nothing
           warmSession: true,

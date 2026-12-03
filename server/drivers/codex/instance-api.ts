@@ -191,6 +191,8 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       localComputerMcp: true,
       agentsMcp: true,
     customMcp: true,
+    // the turn's egress proxy is in the engine's environment and its facades (prepare-launch.ts)
+    ownComputerMcp: true,
       phoneMcp: true,
       browserMcp: true,
       dataMcp: true,

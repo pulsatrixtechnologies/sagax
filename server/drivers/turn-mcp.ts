@@ -7,6 +7,7 @@ import type { SendTurnInput } from "../contracts.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { gateServer, mcpStdioServer } from "../mcp/mcp-gate-config.ts";
 import { connectorKeptGate, gateMaySearch } from "../mcp/mcp-gate-search.ts";
+import { facadeNetworkEnv } from "./network-proxy.ts";
 
 export interface TurnStdioMcpServer {
   name: string;
@@ -47,14 +48,14 @@ export function turnStdioMcpServers(turn: SendTurnInput): TurnStdioMcpServer[] {
     // applies it
     const kept = connectorKeptGate(turn.integrations?.connectorsKept, name, { mount: true });
     if (kept.search) {
-      const spec = gateServer({ name, server, threadId: turn.threadId, budget: 0, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, search: kept.search,
+      const spec = gateServer({ name, server, threadId: turn.threadId, budget: 0, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, sourceEnv: facadeNetworkEnv(turn, server), search: kept.search,
         ...(kept.offered ? { offered: kept.offered } : {}), ...(turn.toolScope !== undefined ? { toolScope: turn.toolScope } : {}) });
       if (!spec) continue;
       gated.add(name);
       servers.push({ name, command: spec.command, args: spec.args, env: spec.env, ...(gateMaySearch(kept.search) ? { searched: true as const } : {}) });
       continue;
     }
-    const stdio = "url" in server ? mcpStdioServer(server, { nodeEnv: { ELECTRON_RUN_AS_NODE: "1" } }) : server;
+    const stdio = "url" in server ? mcpStdioServer(server, { nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, sourceEnv: facadeNetworkEnv(turn, server) }) : server;
     if (!stdio) continue;
     servers.push({ name, command: stdio.command, args: stdio.args ?? [], env: stdio.env ?? {} });
   }

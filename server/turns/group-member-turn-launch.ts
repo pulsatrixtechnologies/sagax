@@ -96,6 +96,7 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         // a turn whose network leaves from that computer (the egress proxy of
         // group-member-turn-launch-dispatch.ts)
         onComputer: ctx.roomPlace.target === "user-desktop",
+        ownComputerMcp: ctx.instance.adapter.capabilities.ownComputerMcp === true,
         unattended, deadlineAt,
       });
       if (personalMcp?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...personalMcp.githubWithheld];

@@ -8,7 +8,7 @@ import type { PersonalMcpLeftOutReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
 
 export function createMountPersonalMcp(getHost: () => Host): any {
-async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; onComputer?: boolean; unattended?: boolean; deadlineAt?: number }, ) {
+async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; onComputer?: boolean; ownComputerMcp?: boolean; unattended?: boolean; deadlineAt?: number }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt), as mountPluginMcp does.
@@ -80,7 +80,14 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       continue;
     }
     // A server on the person's own computer is dialled through their desktop
-    // tunnel, which only a turn whose network leaves from that computer has (its
+    // tunnel, under a name only this turn's egress proxy answers: an engine that
+    // never gets that proxy (`ownComputerMcp`) could only fail at every call, so
+    // the server stays out of its turns, and the turn says why.
+    if (answer.route === "computer" && input.ownComputerMcp !== true) {
+      leftOut.push({ name, reason: "computer_engine" });
+      continue;
+    }
+    // Only a turn whose network leaves from that computer has the proxy (its
     // Workspace fixed there, the egress proxy attached; an Auto turn has none).
     // On any other turn the Sagax host would dial the address itself and answer
     // it for itself, so the server stays out of that turn, and the turn says so.

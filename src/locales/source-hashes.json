@@ -20219,6 +20219,7 @@
       "capabilities.reason.computerOff": "0a167e31de066ac75cc26b231c96c9d636508676ee38cbcc0bed8c8520d27d5a",
       "capabilities.reason.computerNetworkOff": "a783deaff857ee4973b71a4ceb3eb2539a53c768281a76a22dd8f8662ce1633e",
       "capabilities.reason.computerOutdated": "a43613cdbc1eb3fd1cfbc0dead4a55fd1475a39d8d01d26fc73a39b41a997b12",
+      "capabilities.reason.computerEngine": "7cc93a10403df8651f25bb61ab0d8ad676c51873abea2b36264a3ba3775c7e81",
       "capabilities.reason.httpsOnComputer": "45646f70c3ee24f15df6a5ccaa4f4802fdf5a2929597f47fc5e70a2c2f838320",
       "capabilities.reason.oauthOnComputer": "53aa7b8e59b2d5f3fad2bd910d529189e066db328d11e7dc7205291af059a12a"
     },

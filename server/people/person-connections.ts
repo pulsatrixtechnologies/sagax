@@ -189,9 +189,11 @@ export type PersonalMcpRefusalReason = "private_address" | "tailnet_off" | "rout
  * before it could open such a port (`computer_outdated`). */
 export type PersonalMcpComputerRefusal = "computer_off" | "computer_network_off" | "computer_outdated";
 /** Why a turn left one of the person's own servers out: a refusal of the address
- * check, or `computer_only` (an address on their own computer, in a turn that
- * does not work on that computer). Said once in the turn's MCP section. */
-export type PersonalMcpLeftOutReason = PersonalMcpRefusalReason | "computer_only";
+ * check, `computer_only` (an address on their own computer, in a turn that
+ * does not work on that computer) or `computer_engine` (an address on their own
+ * computer, for an engine that cannot reach that computer: no `ownComputerMcp`).
+ * Said once in the turn's MCP section. */
+export type PersonalMcpLeftOutReason = PersonalMcpRefusalReason | "computer_only" | "computer_engine";
 
 export interface PersonalMcpRefusal {
   /** the sentence for the person who saved or mounted the address */

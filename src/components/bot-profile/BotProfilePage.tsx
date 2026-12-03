@@ -787,9 +787,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     >
       <BotProfileInsetStrip />
       <div ref={scrollRef} data-bot-profile-scroll="" className="content-card-body min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-        {/* Banner hover group: the edit control appears only while the
-            pointer is over the banner (or the sticky actions over it). */}
-        <div data-bot-banner-hover="" className="group/banner">
+        <div data-bot-banner-hover="">
         {/* Banner in the mascot's colour from the very top, the mascot over
             its lower edge. It is the window's drag handle (the top of the
             page moves the window, as every view's top does) and it scrolls

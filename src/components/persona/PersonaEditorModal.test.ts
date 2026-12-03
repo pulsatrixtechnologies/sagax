@@ -391,6 +391,10 @@ describe("bot profile page shell", () => {
     expect(barHtml).toContain('data-bot-profile-share=""');
     expect(barHtml).toContain("data-window-close");
     expect(barHtml).toContain('data-bot-profile-banner-edit=""');
+    // the banner edit button is always visible, never hover-only (M-20261203-010)
+    const editAt = at(barHtml, 'data-bot-profile-banner-edit=""');
+    const editTag = barHtml.slice(barHtml.lastIndexOf("<button", editAt), barHtml.indexOf(">", editAt) + 1);
+    expect(editTag).not.toMatch(/opacity-0|group-hover|touch:opacity/);
     // Share stays an icon, never the word
     const share = at(html, 'data-bot-profile-share=""');
     expect(html.slice(share, html.indexOf("</button>", share))).not.toMatch(/>\s*Share\s*</);

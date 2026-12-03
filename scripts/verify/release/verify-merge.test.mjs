@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -399,7 +399,7 @@ describe("the Swift parity suites a desktop change selects (D-20261202-005)", ()
   it("derives what a suite reads from its own code", () => {
     const root = mkdtempSync(join(tmpdir(), "swift-parity-"));
     try {
-      for (const file of ["src/locales/en.json", "src/locales/fr.json", "src/styles.css", "shared/rules.ts", "shared/other.ts", "ios/App/View.swift"]) {
+      for (const file of ["src/locales/en.json", "src/locales/fr.json", "src/styles.css", "shared/rules.ts", "shared/extra.ts", "shared/other.ts", "ios/App/View.swift"]) {
         mkdirSync(dirname(join(root, file)), { recursive: true });
         writeFileSync(join(root, file), "x");
       }
@@ -414,6 +414,7 @@ describe("the Swift parity suites a desktop change selects (D-20261202-005)", ()
         `    func shared(_ name: String) throws -> String { try String(contentsOf: root.appendingPathComponent("shared").appendingPathComponent(name)) }`,
         "    func testIt() throws {",
         `        _ = try shared("rules.ts")`,
+        `        _ = try shared("extra.ts")`,
         `        XCTAssertEqual(#"{"path":"shared/other.ts"}"#, "server")`,
         `        _ = try String(contentsOf: root.appendingPathComponent("ios/App/View.swift"))`,
         "    }",
@@ -426,7 +427,8 @@ describe("the Swift parity suites a desktop change selects (D-20261202-005)", ()
       expect(swiftTestInputs(root)).toEqual([{
         file: "ios/Tests/CompanionCoreTests/LabelsTests.swift",
         suites: ["LabelsMoreTests", "LabelsTests"],
-        inputs: ["ios/App/View.swift", "shared/rules.ts", "src/locales/"],
+        inputs: ["ios/App/View.swift", "shared/extra.ts", "shared/rules.ts", "src/locales/"],
+        folders: ["shared/"],
         unresolved: [],
       }]);
       expect(paritySuites(["src/locales/fr.json"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
@@ -434,6 +436,16 @@ describe("the Swift parity suites a desktop change selects (D-20261202-005)", ()
       expect(paritySuites(["shared/other.ts"], root)).toEqual([]);
       expect(paritySuites(["src/styles.css"], root)).toEqual([]);
       expect(paritySuites(["ios/App/View.swift"], root)).toEqual([]); // not a desktop file
+      // a deleted or renamed-away file that a suite reads by folder and bare
+      // name still selects that suite
+      rmSync(join(root, "shared/rules.ts"));
+      expect(paritySuites(["shared/rules.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(iosPlan(["shared/rules.ts"], false, root)?.parity).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      writeFileSync(join(root, "shared/rules.ts"), "x");
+      renameSync(join(root, "shared/rules.ts"), join(root, "shared/renamed.ts"));
+      expect(paritySuites(["shared/rules.ts", "shared/renamed.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/other.ts"], root)).toEqual([]);
+      renameSync(join(root, "shared/renamed.ts"), join(root, "shared/rules.ts"));
       expect(iosPlan(["shared/rules.ts"], false, root)).toEqual({ full: false, core: false, suites: ["LabelsMoreTests", "LabelsTests"],
         parity: ["LabelsMoreTests", "LabelsTests"], scheme: null, nativeSuites: [] });
       // a path written from another base names nothing the gate can match

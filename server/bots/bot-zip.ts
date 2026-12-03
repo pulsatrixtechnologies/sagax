@@ -371,7 +371,7 @@ function portableTask(task: TaskRecord): Record<string, unknown> {
   return out;
 }
 
-const LIVE_MESSAGE_FIELDS = ["queued", "queueId", "requestPending", "roomRequest", "sendId", "outboundRequest", "teamMemoryRequest", "parallelTask"] as const;
+const LIVE_MESSAGE_FIELDS = ["queued", "queueId", "requestPending", "requestSignInFailure", "roomRequest", "sendId", "outboundRequest", "teamMemoryRequest", "parallelTask"] as const;
 const CARD_KINDS = new Set(["options", "secret", "productKey", "access", "routine.run", "goal.run"]);
 
 /** A message as it travels: live fields out; a card (an approval, a

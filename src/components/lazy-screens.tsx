@@ -25,6 +25,8 @@ export const CommandPalette = lazyScreen("CommandPalette", async () => (await im
 export const ApprovalsPage = lazyScreen("ApprovalsPage", async () => (await import("./approvals/ApprovalsPage")).ApprovalsPage);
 export const RemoteSessionsAdminPage = lazyScreen("RemoteSessionsAdminPage", async () => (await import("./remote-session/RemoteSessionsAdminPage")).RemoteSessionsAdminPage);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
+/** My profile (#6129): its views in the main column, while its switch is on. */
+export const MyProfileHost = lazyScreen("MyProfileHost", async () => (await import("./my-profile/MyProfileHost")).MyProfileHost);
 export const KeyboardShortcutsModal = lazyScreen("KeyboardShortcutsModal", async () => (await import("./KeyboardShortcutsModal")).KeyboardShortcutsModal);
 export const LocalVmWorkspace = lazyScreen("LocalVmWorkspace", async () => (await import("./LocalVmWorkspace")).LocalVmWorkspace);
 export const OrgImportDialog = lazyScreen("OrgImportDialog", async () => (await import("./OrgImportDialog")).OrgImportDialog);
@@ -40,7 +42,7 @@ export const TeamMapPage = lazyScreen("TeamMapPage", async () => (await import("
 export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await import("./TriggersPanel")).TriggersPanel);
 
 const SCREENS = [
-  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, NewBotDialog,
+  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
   OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
 ];
 

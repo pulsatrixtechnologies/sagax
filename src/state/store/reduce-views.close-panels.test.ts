@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest";
 import {initialState, type Action, type AppState} from "./model";
 import {reduceViews} from "./reduce-views";
 import {reduceUi} from "./reduce-ui";
+import {reducer} from "./reducer";
 
 const open: AppState = {
   ...initialState,
@@ -43,6 +44,14 @@ describe("full pages close every right panel", () => {
     it(action.type, () => expectClosed(reduceViews(open, action, (s) => s)));
   }
   it("toggleMemoryManager", () => expectClosed(reduceUi(open, {type: "toggleMemoryManager", open: true} as Action, (s) => s)));
+  // My profile (#6129): its own views (the profile, Browse Bots) and every
+  // Tools view it opens close the right panels too
+  it("showProfile", () => {
+    const profileOn = {...open, config: {features: {skillAuthoring: true, profilePage: true}} as AppState["config"]};
+    for (const view of ["profile", "browse-bots", "routines", "profile-edit", "memory-note"] as const) {
+      expectClosed(reducer(profileOn, {type: "showProfile", view}));
+    }
+  });
   it("toggleTriggers", () => expectClosed(reduceUi(open, {type: "toggleTriggers"} as Action, (s) => s)));
 });
 

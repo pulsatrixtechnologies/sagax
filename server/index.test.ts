@@ -9394,7 +9394,7 @@ describe("harness HTTP API", () => {
   it("keeps skill authoring on by default and persists an explicit opt-out", async () => {
     const before = await api("GET", "/api/config");
     expect(before.status).toBe(200);
-    expect(before.body.features).toEqual({ browser: false, skillAuthoring: true, skillReview: false, skillReviewSteps: 10, skillsLibrary: true, showToolCalls: false, routinesInConversation: false, templates: false, vpsComputer: false, boatComputer: false, decisionModel: false, dataWindow: false, routineGroupSettings: false, connectedApps: false, sharedComputers: false, claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false, savedSteps: true, savedStepsHere: process.platform === "darwin", teachTask: true });
+    expect(before.body.features).toEqual({ browser: false, skillAuthoring: true, skillReview: false, skillReviewSteps: 10, skillsLibrary: true, showToolCalls: false, routinesInConversation: false, templates: false, vpsComputer: false, boatComputer: false, decisionModel: false, dataWindow: false, routineGroupSettings: false, profilePage: false, connectedApps: false, sharedComputers: false, claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false, savedSteps: true, savedStepsHere: process.platform === "darwin", teachTask: true });
     // the default is the absence of the key: nothing is written until the toggle is used
     const untouched = JSON.parse(readFileSync(join(home, ".sagax", "config.json"), "utf8"));
     expect(untouched.features?.skillAuthoring).toBeUndefined();
@@ -9407,7 +9407,7 @@ describe("harness HTTP API", () => {
     const featuresAfterOptOut = {
       browser: false, skillAuthoring: false, skillReview: false, skillReviewSteps: 10, skillsLibrary: true,
       showToolCalls: false, routinesInConversation: false, templates: false, vpsComputer: false, boatComputer: false,
-      decisionModel: false, dataWindow: false, routineGroupSettings: false, connectedApps: false, sharedComputers: false,
+      decisionModel: false, dataWindow: false, routineGroupSettings: false, profilePage: false, connectedApps: false, sharedComputers: false,
       claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false,
       savedSteps: true, savedStepsHere: process.platform === "darwin", teachTask: true,
     };
@@ -9439,6 +9439,14 @@ describe("harness HTTP API", () => {
     expect(apps.status).toBe(200);
     expect(apps.body.features.connectedApps).toBe(true);
     expect((await api("PATCH", "/api/config", { features: { connectedApps: false } })).body.features.connectedApps).toBe(false);
+
+    // My profile (#6129) has no Settings row: off and never written by
+    // default, and a config write turns it on and off like its siblings
+    expect(untouched.features?.profilePage).toBeUndefined();
+    const profilePage = await api("PATCH", "/api/config", { features: { profilePage: true } });
+    expect(profilePage.status).toBe(200);
+    expect(profilePage.body.features.profilePage).toBe(true);
+    expect((await api("PATCH", "/api/config", { features: { profilePage: false } })).body.features.profilePage).toBe(false);
 
     try {
       // An opted-out workspace still lets a turn read its skills (discovery is

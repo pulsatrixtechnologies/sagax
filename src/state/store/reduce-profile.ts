@@ -1,0 +1,112 @@
+// Domain slice of the client store: My profile's views (#6129). Returns the
+// next state when it handles the action, otherwise undefined.
+//
+// A view that grew from a Tools page opens through that page's own action
+// (showRoutines, showTeamMap, toggleMemoryManager, showRemoteSessions,
+// showAchievements), and those actions, from any caller, name the view they
+// opened (followToolsPageView): one state, whichever way the person came.
+// That view is kept whether the switch is on or off, and only the drawing
+// reads it (src/lib/feature-flags.ts profilePageEnabled); showProfile itself
+// does nothing while the switch is off. With it off nothing on screen changes.
+import {
+  isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
+} from "@/lib/profile-views";
+import { profilePageEnabled } from "@/lib/feature-flags";
+import type { Action, AppState } from "./model";
+import type { ProfileViewParams } from "./profile-view";
+import { closedRightPanels, type ReduceFn } from "./reduce-views";
+
+/** The Tools page action a view opens through; null for the views that are
+ * the profile's own (the profile, Browse Bots). */
+function toolsPageAction(view: ProfileViewName, params: ProfileViewParams): Action | null {
+  switch (view) {
+    case "profile-edit": return { type: "showAchievements", category: "settings" };
+    case "achievements": return { type: "showAchievements" };
+    case "routines": return { type: "showRoutines", view: "list" };
+    case "routines-calendar": return { type: "showRoutines", view: "calendar" };
+    case "routines-logs": return { type: "showRoutines", section: "logs" };
+    case "routines-webhooks": return { type: "showRoutines", section: "webhooks" };
+    case "routine-detail": return { type: "showRoutines", ...(params.routineId ? { routineId: params.routineId } : {}) };
+    case "team-map": return { type: "showTeamMap" };
+    case "memory":
+    case "memory-map":
+    case "memory-tags":
+    case "memory-quality":
+    case "memory-note": return { type: "toggleMemoryManager", open: true };
+    case "remote":
+    case "remote-sessions": return { type: "showRemoteSessions" };
+    case "profile":
+    case "browse-bots": return null;
+  }
+}
+
+/** A full page opens: as the Achievements page does, every right panel and
+ * every window over the chat closes (2026-11-02). */
+const pageOpened = {
+  ...closedRightPanels,
+  appSettingsSubPage: null,
+  pluginsOpen: false,
+  triggersOpen: false,
+  memoryManagerOpen: false,
+  newBotOpen: false,
+  shortcutsOpen: false,
+  personaEditor: null,
+  botWizard: null,
+} satisfies Partial<AppState>;
+
+function withParams(params: ProfileViewParams): ProfileViewParams {
+  return { ...(params.routineId ? { routineId: params.routineId } : {}), ...(params.noteId ? { noteId: params.noteId } : {}) };
+}
+
+/** The view on screen, or null when no profile page shows. Reads the stored
+ * view, and the page's own focus when the two disagree (a page opened
+ * without its action, as a gallery does). */
+export function currentProfileView(state: Pick<AppState, "activeView" | "profileView" | "routinesFocus" | "achievementsFocus">): ProfileViewName | null {
+  const page = state.activeView;
+  if (!isProfilePage(page)) return null;
+  return profileViewPage(state.profileView.view) === page ? state.profileView.view : legacyProfileView({ ...state, activeView: page });
+}
+
+export function reduceProfile(state: AppState, action: Action, reduce: ReduceFn): AppState | undefined {
+  switch (action.type) {
+    case "showProfile": {
+      // Off, nothing opens: no row, link or command offers it then.
+      if (!profilePageEnabled(state.config)) return state;
+      const view = action.view ?? "profile";
+      const through = toolsPageAction(view, action);
+      const opened = through ? reduce(state, through) : { ...state, ...pageOpened, activeView: profileViewPage(view) };
+      return { ...opened, profileView: { view, ...withParams(action), nonce: state.profileView.nonce + 1 } };
+    }
+    case "profileBack": {
+      const view = currentProfileView(state);
+      const parent = view ? profileViewParent(view) : null;
+      return parent ? reduce(state, { type: "showProfile", view: parent }) : state;
+    }
+  }
+  return undefined;
+}
+
+function opensToolsPage(action: Action): boolean {
+  switch (action.type) {
+    case "showRoutines":
+    case "showTeamMap":
+    case "showRemoteSessions":
+    case "showAchievements":
+      return true;
+    case "toggleMemoryManager":
+    case "toggleTriggers":
+      return action.open !== false;
+    default:
+      return false;
+  }
+}
+
+/** After a Tools page's own action, from any caller (the widget, the palette,
+ * the routines badge, a notification, a link): the view it opened, so the
+ * profile's frame shows that view and its back goes to the right parent. */
+export function followToolsPageView(previous: AppState, next: AppState, action: Action): AppState {
+  if (!opensToolsPage(action) || !isProfilePage(next.activeView)) return next;
+  const view = legacyProfileView({ ...next, activeView: next.activeView });
+  const routineId = view === "routine-detail" ? next.routinesFocus.routineId ?? next.routinesFocus.editRoutineId : undefined;
+  return { ...next, profileView: { view, ...withParams({ routineId }), nonce: previous.profileView.nonce + 1 } };
+}

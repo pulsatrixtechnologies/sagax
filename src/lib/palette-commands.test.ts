@@ -117,6 +117,22 @@ describe("buildPaletteSections", () => {
     expect(settings.items[0]!.shortcut).toBeUndefined();
   });
 
+  it("keeps Routines and Team map and adds My profile only while My profile is on (#6129)", () => {
+    const ids = (profilePage?: boolean) => buildPaletteSections(context(profilePage === undefined ? {} : { profilePage }))
+      .flatMap((section) => section.items.map((item) => item.id));
+    expect(ids()).not.toContain("cmd:myProfile");
+    expect(ids(false)).not.toContain("cmd:myProfile");
+    expect(ids(true)).toEqual(expect.arrayContaining(["cmd:routines", "cmd:teamMap", "cmd:myProfile"]));
+    const nav = buildPaletteSections(context({ profilePage: true })).find((section) => section.group === "navigation")!;
+    expect(nav.items.find((item) => item.id === "cmd:myProfile")).toMatchObject({ label: "My profile", detail: "Sidebar", action: { kind: "myProfile" } });
+    setLocale("fr");
+    try {
+      expect(buildPaletteSections(context({ profilePage: true, query: "profil" })).flatMap((section) => section.items).find((item) => item.id === "cmd:myProfile")?.label).toBe("Mon profil");
+    } finally {
+      setLocale("en");
+    }
+  });
+
   it("offers the current bot's settings", () => {
     const settings = buildPaletteSections(context({ currentBotId: "b1" })).find((s) => s.group === "settings")!;
     expect(settings.items.at(-1)).toMatchObject({ label: "Momo settings", action: { kind: "botSettings", botId: "b1" } });

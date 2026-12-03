@@ -25,6 +25,7 @@ import {
   SquarePen,
   Target,
   UserPlus,
+  UserRound,
   Users,
 } from "lucide-react";
 import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
@@ -42,6 +43,7 @@ import { setComposerChannelMode } from "@/lib/drafts";
 import { useAllArtifacts } from "@/lib/artifacts";
 import { openArtifact } from "@/lib/artifact-events";
 import { viewerActorId, viewerCanCreateBots } from "@/lib/viewer";
+import { profilePageEnabled } from "@/lib/feature-flags";
 import { requestBotHistory } from "@/lib/panel-visibility";
 import { readableError } from "@/lib/plain-error";
 import { peopleDmPeer, personInitials } from "@/lib/people-dm";
@@ -72,6 +74,7 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
   newBot: UserPlus,
   routines: CalendarClock,
   teamMap: Network,
+  myProfile: UserRound,
   connectApps: Puzzle,
   settings: Settings,
   botSettings: SlidersHorizontal,
@@ -256,6 +259,7 @@ export function CommandPalette({
           desktop: Boolean(window.ogb),
           canCreateBots: viewerCanCreateBots(state.config),
           advanced,
+          profilePage: profilePageEnabled(state.config),
           ...(selectedBot ? { currentBotId: selectedBot.id } : {}),
           ...(goalGroup
             ? { goal: { groupId: goalGroup.id, threadId: goalGroup.threadId, latest: latestGoalRun(goalGroup) } }
@@ -302,6 +306,9 @@ export function CommandPalette({
         return;
       case "teamMap":
         dispatch({ type: "showTeamMap" });
+        return;
+      case "myProfile":
+        dispatch({ type: "showProfile" });
         return;
       case "connectApps":
         dispatch({ type: "togglePlugins", open: true });

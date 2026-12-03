@@ -2454,6 +2454,21 @@ for attention still dots the closed row. The guided tour's
 empty. Tests: `SidebarProfileMenu.test.ts`, `SidebarProfileMenu.footer.test.ts`,
 `src/lib/active-routines.test.ts`, `Sidebar.header.test.ts`.
 
+My profile (#6129, D-20261130-047, D-20261202-007) lands in lots behind
+`features.profilePage`, off by default with no Settings row until its last lot
+(D-20261202-009). While it is on, Tools › becomes one My profile row in the same
+place (`src/components/tools-menu.tsx`), carrying the tour's `nav-automations`
+anchor and lit while any of its views is on screen; the palette adds My profile
+beside Routines and Team map. Every Tools page then opens inside the profile's
+frame in the main column (`src/components/my-profile/MyProfileHost.tsx`),
+whichever button, link or palette row opened it: the round back follows the
+view table of `src/lib/profile-views.ts` (the mock-up's `data-back`), the
+centred pill (the person's photo and name only) opens the profile, the round
+close goes back to the chat, and Escape and Cmd+[ follow `pageKeyAction`.
+`#profile` and `#profile/<view>` open it; `#achievements/settings` opens Edit
+profile (D-20261202-019). Off, nothing changes. Tests: `SidebarProfileMenu.test.ts`,
+`MyProfileHost.dom.test.ts`, `reduce-profile.test.ts`, `view-hash.dom.test.ts`.
+
 The guided tour (`GuidedTour.tsx`) never starts by itself: not after the
 welcome flow, not on a new bot, not per version. It runs only when opened on
 purpose (Settings > General > App tour sets `tourOpen`) or when a tour the

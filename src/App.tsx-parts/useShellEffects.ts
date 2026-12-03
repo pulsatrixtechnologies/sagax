@@ -5,7 +5,8 @@ import { useOrgMemoryAuto } from "@/lib/org-memory";
 import { reportAchievement } from "@/lib/achievements";
 import { normalizeInboxDeepLink } from "@/lib/inbox-deep-link";
 import { openThreadVisible, pageOpenThreadTarget, type OpenThreadTarget } from "@/lib/open-thread-hash";
-import { clearLeftViewHash, watchViewHash } from "@/lib/view-hash";
+import { clearLeftViewHash, followProfileHash, watchViewHash } from "@/lib/view-hash";
+import { profilePageEnabled } from "@/lib/feature-flags";
 import { requestAbout } from "@/lib/about-ui";
 import { takeSettingsReturn } from "@/lib/settings-return";
 import { saveSidebarAttentionPinned } from "@/lib/sidebar-preferences";
@@ -79,7 +80,14 @@ export function useShellEffects(shell: ShellNavigation) {
   // `#approvals` (its filters stay in the address) and `#code` (or
   // `#code/<run>`, which then leaves the address) open their screen, at load
   // and when the hash changes in an open tab.
-  useEffect(() => watchViewHash(dispatch), [dispatch]);
+  // `#profile…` too while My profile is on (#6129); the switch comes with
+  // the config, after the address was read at load, so it is followed again
+  // once the switch is known.
+  const profilePage = profilePageEnabled(state.config);
+  const profilePageRef = useRef(profilePage);
+  profilePageRef.current = profilePage;
+  useEffect(() => watchViewHash(dispatch, () => profilePageRef.current), [dispatch]);
+  useEffect(() => { if (profilePage) followProfileHash(dispatch); }, [profilePage, dispatch]);
   // leaving Approvals or Code drops its address, so the same link opens it
   // again; only on leaving, so a link read at load keeps its filters
   const viewHashFrom = useRef(state.activeView);

@@ -165,7 +165,7 @@ export function createStoreDispatch(ctx: StoreDispatchCtx): (action: Action) => 
   function wrapped(action: Action): void {
       // Deferred folder creation may select its bot only while it is still
       // the latest navigation intent, even if the person went away and back.
-      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCode", "showApprovals", "showRemoteSessions", "showAchievements", "showArchivedBots", "showOrgImport"].includes(action.type)) shared.selectionRevision++;
+      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showProfile", "showCode", "showApprovals", "showRemoteSessions", "showAchievements", "showArchivedBots", "showOrgImport"].includes(action.type)) shared.selectionRevision++;
       // Pin before any await or optimistic state change, including legacy
       // callers such as keyboard shortcuts and voice controls.
       action = pinBotThreadAction(action, stateRef.current.bots);

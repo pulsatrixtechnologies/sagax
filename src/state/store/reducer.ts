@@ -3,6 +3,7 @@ import type { Action, AppState } from "./model";
 import { bumpThreadUpdatedAt } from "./model";
 import { reduceHydrate } from "./reduce-hydrate";
 import { reduceViews } from "./reduce-views";
+import { followToolsPageView, reduceProfile } from "./reduce-profile";
 import { reduceRoutines } from "./reduce-routines";
 import { reduceGroups } from "./reduce-groups";
 import { reduceConfig } from "./reduce-config";
@@ -29,6 +30,7 @@ function reduce(state: AppState, action: Action): AppState {
   const fold: ReduceFn = (s, a) => reducer(s, a);
   return (
     reduceHydrate(state, action, fold) ??
+    reduceProfile(state, action, fold) ??
     reduceViews(state, action, fold) ??
     reduceRoutines(state, action, fold) ??
     reduceGroups(state, action, fold) ??
@@ -43,6 +45,8 @@ function reduce(state: AppState, action: Action): AppState {
 
 export function reducer(state: AppState, action: Action): AppState {
   let next = reduce(state, action);
+  // My profile (#6129): a Tools page opened by its own action names the view it opened.
+  next = followToolsPageView(state, next, action);
   // The bot profile page fills the main panel (#2136): navigating anywhere
   // else from the sidebar (another bot, the chat, a view, memory, plugins)
   // leaves it.

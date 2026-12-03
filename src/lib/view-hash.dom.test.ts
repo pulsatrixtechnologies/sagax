@@ -2,7 +2,7 @@
 // `#approvals` and `#code` open their screen at load and when the hash changes
 // in an open tab; any other hash is left alone.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearLeftViewHash, followViewHash, watchViewHash } from "./view-hash";
+import { clearLeftViewHash, followProfileHash, followViewHash, watchViewHash } from "./view-hash";
 
 function setHash(hash: string) {
   history.replaceState(null, "", `/${hash}`);
@@ -87,6 +87,60 @@ describe("view hash", () => {
     stop();
     setHash("#approvals");
     expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  // My profile (#6129): its addresses open it only while its switch is on.
+  it("leaves `#profile` alone while My profile is off, as any unknown address", () => {
+    for (const hash of ["#profile", "#profile/routines", "#profile/profile-edit"]) {
+      const dispatch = vi.fn();
+      const historyApi = { state: null, replaceState: vi.fn() };
+      expect(followViewHash(dispatch, { hash, pathname: "/app", search: "" }, historyApi), hash).toBe(false);
+      expect(followViewHash(dispatch, { hash, pathname: "/app", search: "" }, historyApi, false), hash).toBe(false);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(historyApi.replaceState).not.toHaveBeenCalled();
+    }
+  });
+
+  it("opens My profile on the view `#profile/<view>` names while it is on, and clears the address", () => {
+    const cases: Array<[string, unknown]> = [
+      ["#profile", { type: "showProfile", view: "profile" }],
+      ["#profile/routines-calendar", { type: "showProfile", view: "routines-calendar" }],
+      ["#profile/profile-edit", { type: "showProfile", view: "profile-edit" }],
+      ["#profile/browse-bots", { type: "showProfile", view: "browse-bots" }],
+    ];
+    for (const [hash, action] of cases) {
+      const dispatch = vi.fn();
+      const historyApi = { state: { k: 1 }, replaceState: vi.fn() };
+      expect(followViewHash(dispatch, { hash, pathname: "/app", search: "?x=1" }, historyApi, true), hash).toBe(true);
+      expect(dispatch).toHaveBeenCalledWith(action);
+      expect(historyApi.replaceState).toHaveBeenCalledWith({ k: 1 }, "", "/app?x=1");
+    }
+    // a view no one knows is left alone
+    const dispatch = vi.fn();
+    expect(followProfileHash(dispatch, { hash: "#profile/nope", pathname: "/", search: "" }, { state: null, replaceState: vi.fn() })).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the older Tools addresses as they are with My profile on: the store names the view they open", () => {
+    // `#achievements/settings` still dispatches the Achievements settings;
+    // with My profile on, the store opens Edit profile from it (reduce-profile.ts)
+    const dispatch = vi.fn();
+    expect(followViewHash(dispatch, { hash: "#achievements/settings", pathname: "/", search: "" }, { state: null, replaceState: vi.fn() }, true)).toBe(true);
+    expect(dispatch).toHaveBeenCalledWith({ type: "showAchievements", category: "settings" });
+  });
+
+  it("reads the switch at each hash change", () => {
+    let profilePage = false;
+    const dispatch = vi.fn();
+    const stop = watchViewHash(dispatch, () => profilePage);
+    setHash("#profile/team-map");
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(location.hash).toBe("#profile/team-map");
+    profilePage = true;
+    setHash("#profile/memory");
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "showProfile", view: "memory" });
+    expect(location.hash).toBe("");
+    stop();
   });
 
   it("drops the Approvals or Code address once that screen is left", () => {

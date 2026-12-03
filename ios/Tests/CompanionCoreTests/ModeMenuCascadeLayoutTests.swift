@@ -131,14 +131,49 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         let model = try XCTUnwrap(list.range(of: "plusModelRow"))
         XCTAssertLessThan(rows.lowerBound, model.lowerBound, "the Model row sits at the foot")
         let chat = try source("App/ChatView.swift")
-        XCTAssertTrue(chat.contains("ModelMenuSheet(bot: bot, close: { showingModelMenu = false })"))
+        XCTAssertTrue(chat.contains("ModelMenuSheet(bot: bot, close: { showingModelMenu = false }, manages: true)"))
         let modes = try source("Sources/CompanionCore/ComposerModes.swift")
-        XCTAssertTrue(modes.contains("func chipLabel(of selection: ModelSelection)"), "shared label rule")
-        XCTAssertTrue(composer.contains("pinnedChipLabel"), "the row resolves the pinned catalog label")
         XCTAssertFalse(modes.contains("case build"), "Build is no mode")
+        // one rule names the model choice: the row and the iPad chip ask the
+        // same loader, which reads the same function as the Custom row
+        XCTAssertTrue(modes.contains("func composerLabel(of selection: ModelSelection, instances: [Instance])"), "shared label rule")
+        XCTAssertFalse(modes.contains("pinnedChipLabel"), "no second rule for a model picked by hand")
+        let loader = try member(try source("App/Session.swift"), from: "func composerModelLabel(for bot: Bot")
+        XCTAssertTrue(loader.contains("ComposerModes.composerLabel(of: selection, instances: instances)"))
+        XCTAssertTrue(loader.contains("canEditBotField(bot, \"modelSelection\")"), "hidden only from a person who cannot change the model")
         let desktop = try source("App/Desktop/DesktopComposer.swift")
-        XCTAssertTrue(desktop.contains("pinnedChipLabel"), "the iPad chip keeps the same label rule")
+        for (name, text) in [("the + sheet's Model row", composer), ("the iPad chip", desktop)] {
+            XCTAssertTrue(text.contains("session.composerModelLabel(for:"), "\(name) asks the shared loader")
+            XCTAssertFalse(text.contains("ComposerModes.chipLabel"), "\(name) holds no copy of the rule")
+            XCTAssertFalse(text.contains("models.options.first"), "\(name) reads no catalog of its own")
+        }
         XCTAssertTrue(previewAsksToOpenChat(["-open-first"]))
+    }
+
+    /// Manage models closes Custom in the chat's own menu alone, as on the
+    /// desktop (ModelPicker.tsx sets `onManage` for the chat bar's menu, not
+    /// for the Models table's nor the bot profile's). The Models table opens
+    /// this same sheet from inside the page the row leads to: offered there,
+    /// the row would open that page over itself, without end on iPhone.
+    func testManageModelsIsOfferedByTheChatMenuAlone() throws {
+        let sheet = try source("App/Features/Chat/ModelMenuSheet.swift")
+        XCTAssertTrue(sheet.contains("var manages = false"), "left out unless the caller is the chat")
+        XCTAssertTrue(sheet.contains("onManage: manages ? { showingModels = true } : nil"), "no row where it is not asked")
+        XCTAssertFalse(sheet.contains("onManage: { showingModels = true }"), "never offered on every surface")
+        let callers = [
+            "App/ChatView.swift": true,
+            "App/Desktop/DesktopSettingsPages.swift": false,
+            "App/Profile/BotPanelPhonePages.swift": false,
+            "App/Cards/AccessCardView.swift": false,
+            "App/Features/Sidebar/BulkEditBotsSheet.swift": false,
+        ]
+        for (path, manages) in callers {
+            let text = try source(path)
+            XCTAssertTrue(text.contains("ModelMenuSheet("), "\(path) opens the model sheet")
+            XCTAssertEqual(text.contains("manages: true"), manages, "\(path)")
+        }
+        let table = try source("App/Desktop/DesktopSettingsPages.swift")
+        XCTAssertTrue(table.contains("ModelMenuSheet(bot: bot, close: { editing = nil })"), "the Models table's menu, without Manage models")
     }
 
     /// M-20261130-015: the Effort row's value and the hand-back rule live

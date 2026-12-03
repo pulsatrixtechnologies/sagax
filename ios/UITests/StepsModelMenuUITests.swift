@@ -26,7 +26,7 @@ final class StepsModelMenuUITests: XCTestCase {
         // the connector step names what it read and where (its product, from the server)
         let mcp = app.buttons["step.step-4"]
         XCTAssertTrue(mcp.waitForExistence(timeout: 5), "the second stretch opens on its steps")
-        XCTAssertTrue(mcp.label.hasPrefix("A consulté") && mcp.label.contains("Pulsatrix"), mcp.label)
+        XCTAssertEqual(mcp.label, "A consulté « desk » dans Pulsatrix")
         shot("steps-open", app)
         repeated.tap()
         shot("steps-repeat-open", app)
@@ -65,8 +65,10 @@ final class StepsModelMenuUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["model-provider.local:this-computer"].firstMatch.exists)
         shot("model-menu-providers", app)
         claude.tap()
-        // A system menu's items carry no accessibility identifier: the star
-        // and the favorite row are found by their words (fr).
+        // The first levels of the cascade answer to their identifier
+        // (`model-reasoning.high`, `model-provider.Claude` above); a model's
+        // row and its star, one level down in the provider's own menu, do
+        // not in a run: they are found by their words (fr).
         let star = app.buttons["Ajouter Claude Opus 4.5 aux favoris"].firstMatch
         XCTAssertTrue(star.waitForExistence(timeout: 5))
         shot("model-menu-all", app)
@@ -107,7 +109,6 @@ final class StepsModelMenuUITests: XCTestCase {
         app.launchArguments = [
             "-store-preview", "-chat-presentation-preview", "-chat-steps-preview", "-model-menu-preview",
             "-AppleLanguages", "(fr)", "-AppleLocale", "fr_CA", "-paritySkin", "system",
-            "-companion.prefs.activityDetail", "full",
             // the step rows show only while tool calls are shown (ToolCallsSetting)
             "-companion.prefs.showToolCalls", "YES",
             "-companion.prefs.rosterDensity", "comfortable",

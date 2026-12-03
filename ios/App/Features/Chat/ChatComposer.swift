@@ -301,25 +301,14 @@ extension ChatView {
 
     /// The + sheet's Model row says what the desktop's chip says
     /// (`foldedModelRowLabel`, #5422): the mode and its effort, or the model
-    /// picked by hand; the iPad chip reads the same rule
-    /// (`ComposerModes.chipLabel`). nil: the person cannot change the model.
+    /// picked by hand. One rule with the iPad chip
+    /// (`Session.composerModelLabel`). nil: the person cannot change the model.
     func loadComposerModelLabel() async {
         guard case let .bot(bot) = current else { composerModelLabel = nil; return }
         let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
-        guard session.canAdminister || session.canEditBotField(live, "modelSelection") else {
-            composerModelLabel = nil
-            return
-        }
-        let selection = live.currentTaskModelSelection
-        if let label = ComposerModes.chipLabel(of: selection) {
-            composerModelLabel = label
-            return
-        }
-        let instances = await session.refreshInstancesCache() ?? []
+        let label = await session.composerModelLabel(for: live) { await session.refreshInstancesCache() ?? [] }
         guard !Task.isCancelled else { return }
-        let instance = instances.first { $0.instanceId == selection.instanceId }
-        let label = instance?.models.options.first { $0.id == selection.model }?.label
-        composerModelLabel = ComposerModes.pinnedChipLabel(of: selection, modelLabel: label)
+        composerModelLabel = label
     }
 
     /// The + at the capsule's leading end: a plain glyph, a filled disc

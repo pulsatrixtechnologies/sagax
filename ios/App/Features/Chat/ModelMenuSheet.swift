@@ -74,6 +74,10 @@ struct ModelMenuSheet: View {
     /// Edit N bots: the pick is handed back instead of saved (the menu
     /// stays the bot editor's own, so one bot keeps saving at once).
     var choose: ((ModelSelection) -> Void)? = nil
+    /// Custom ends with Manage models: the chat's own menu alone, as on the
+    /// desktop (ModelPicker.tsx `onManage`). The Models table and the bot
+    /// profile sit in the settings the row would open, so they leave it out.
+    var manages = false
     /// Custom > Manage models: the Models page, as the iPad opens it.
     @State private var showingModels = false
     @Environment(\.dismiss) private var dismiss
@@ -218,7 +222,7 @@ struct ModelMenuSheet: View {
                     favoriteKeys: favorites.keys,
                     onPick: pick,
                     onStar: { favorites.toggle($0.key, session: session) },
-                    onManage: { showingModels = true }
+                    onManage: manages ? { showingModels = true } : nil
                 ) {
                     HStack(spacing: 8) {
                         DesktopIconView(icon: .slidersHorizontal, size: 16).foregroundStyle(Theme.textSecondary)
@@ -640,9 +644,11 @@ struct PhoneModelsPage: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    // the settings page's intro (settings.intro.engines)
-                    DesktopText(Text("Which model each bot uses."), size: 13, line: 18, color: \.inkSecondary)
-                        .accessibilityIdentifier("models-page.intro")
+                    // the settings page's own intro (settings.intro.engines)
+                    if let intro = DesktopSettingsSection.engines.intro {
+                        DesktopText(Text(intro), size: 13, line: 18, color: \.inkSecondary)
+                            .accessibilityIdentifier("models-page.intro")
+                    }
                     DesktopBotModelsPage()
                 }
                 .padding(.horizontal, 16)
@@ -650,7 +656,7 @@ struct PhoneModelsPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle(Text("Models"))
+            .navigationTitle(Text(DesktopSettingsSection.engines.label))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

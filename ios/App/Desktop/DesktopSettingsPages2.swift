@@ -353,17 +353,16 @@ struct DesktopVaultSettings: View {
                     }
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
-                        // CredentialsSettings.tsx "New item": the kinds this app
-                        // adds, then Import and Export after a separator
+                        // CredentialsSettings.tsx "New item": only what this app
+                        // can open. An entry with no screen here is left out,
+                        // never drawn greyed and never sent to another page (the
+                        // desktop's own rule, `vaultMenuActions`): the app has no
+                        // import or export of the vault, so neither is listed.
                         Menu {
                             Button { loginEditor = .new } label: { Label("vault.kind.login", systemImage: "key") }
                                 .accessibilityIdentifier("desktop-settings.vault.new.login")
                             Button { managing = true } label: { Label("vault.kind.card", systemImage: "creditcard") }
                                 .accessibilityIdentifier("desktop-settings.vault.new.card")
-                            Divider()
-                            Button { managing = true } label: { Label("vault.menu.import", systemImage: "square.and.arrow.down") }
-                            Button { managing = true } label: { Label("vault.menu.export", systemImage: "square.and.arrow.up") }
-                                .disabled(list.items.isEmpty)
                         } label: { Text("vault.new") }
                         .buttonStyle(DesktopPillButtonStyle(primary: true))
                             .accessibilityIdentifier("desktop-settings.vault.add")

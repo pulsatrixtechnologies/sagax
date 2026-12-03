@@ -534,7 +534,9 @@ struct PhoneIntegrationsSection: View {
     /// window's switch at the right, the note under the card.
     private var desktopBody: some View {
         VStack(alignment: .leading, spacing: 8) {
-            DesktopSettingsGroup(Text("This iPhone"), identifier: "connect-apps-phone") {
+            // this body is the iPad window's: it names the iPad (the phone's
+            // list keeps "This iPhone", `phoneBody`)
+            DesktopSettingsGroup(Text("This iPad"), identifier: "connect-apps-phone") {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "message.fill")
                         .font(.system(size: 13))
@@ -574,7 +576,7 @@ struct PhoneIntegrationsSection: View {
                     .frame(minHeight: 44)
                 }
             }
-            DesktopText(Text("Turn on what your bots may ask this iPhone for. You still approve each request in the app."),
+            DesktopText(Text("Turn on what your bots may ask this iPad for. You still approve each request in the app."),
                         size: 12, line: 16, color: \.inkSecondary)
                 .padding(.horizontal, 4)
         }

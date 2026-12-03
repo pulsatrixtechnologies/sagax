@@ -44,14 +44,32 @@ final class ComposerModesTests: XCTestCase {
         XCTAssertFalse(ComposerMode.allCases.contains(where: { $0.rawValue == "build" }))
     }
 
-    func testPinnedChipUsesTheCatalogLabelOrItsModelId() {
+    /// One rule names the model choice on the iPad chip, the iPhone + sheet's
+    /// Model row and the Custom row: a model picked by hand reads as the
+    /// Custom row reads it, its engine's default included.
+    func testTheChipAndTheModelRowNameAModelPickedByHandAsTheCustomRowDoes() {
+        let instance = engine("cloud", family: "claudeAgent", email: nil, models: [("sonnet", "Sonnet Five"), ("preview", "Preview model"), ("bare", " ")])
         let pinned = ModelSelection(instanceId: "cloud", model: "preview")
-        XCTAssertEqual(ComposerModes.pinnedChipLabel(of: pinned, modelLabel: "Preview model"), "Preview model")
-        XCTAssertEqual(ComposerModes.pinnedChipLabel(of: pinned, modelLabel: nil), "preview")
-        XCTAssertEqual(ComposerModes.pinnedChipLabel(of: pinned, modelLabel: " "), "preview")
-        let blank = ModelSelection(instanceId: "cloud", model: "  ")
-        XCTAssertNil(ComposerModes.pinnedChipLabel(of: blank, modelLabel: nil))
-        XCTAssertNil(ComposerModes.pinnedChipLabel(of: blank, modelLabel: "Default model"))
+        XCTAssertEqual(ComposerModes.composerLabel(of: pinned, instances: [instance]), "Preview model")
+        XCTAssertEqual(ComposerModes.composerLabel(of: pinned, instances: []), "preview", "the id until the catalog answers")
+        XCTAssertEqual(ComposerModes.composerLabel(of: ModelSelection(instanceId: "cloud", model: "bare"), instances: [instance]), "bare", "a blank name falls back to the id")
+        // a blank id is the engine's default model: the chip and the row stay, named after it
+        let engineDefault = ModelSelection(instanceId: "cloud", model: "  ")
+        XCTAssertEqual(ComposerModes.composerLabel(of: engineDefault, instances: [instance]), "Sonnet Five")
+        XCTAssertEqual(
+            ComposerModes.composerLabel(of: engineDefault, instances: [instance]),
+            ComposerModes.customLabel(of: engineDefault, rows: [], instances: [instance]),
+            "the same words as the Custom row"
+        )
+        // nil only when nothing can be named: no id, and no engine to ask
+        XCTAssertNil(ComposerModes.composerLabel(of: engineDefault, instances: []))
+        XCTAssertNil(ComposerModes.customLabel(of: engineDefault, rows: [], instances: []), "never an empty label")
+        // under a mode, the mode's own words; the catalog is not read
+        XCTAssertEqual(ComposerModes.composerLabel(of: ModelSelection(instanceId: "cloud", model: "sonnet", auto: true), instances: []), "Auto")
+        XCTAssertEqual(
+            ComposerModes.composerLabel(of: ModelSelection(instanceId: "cloud", model: "sonnet", effort: "high", auto: true, mode: "expert"), instances: [instance]),
+            "Expert · High"
+        )
     }
 
     /// The Custom row names the model picked by hand as the chip does, on

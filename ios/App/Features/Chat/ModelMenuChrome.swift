@@ -199,8 +199,9 @@ struct ComposerCascadeReasoning<LabelContent: View>: View {
 
 /// Custom as cascading system menus (#5338, #5529, #5610): provider, then
 /// account, then model. A provider with one account opens on its models.
-/// Favorites lead. Manage models sits at the foot when `onManage` is set
-/// (desktop, iPad, and the phone sheet when Settings can open).
+/// Favorites lead. Manage models sits at the foot when `onManage` is set:
+/// the chat's own menu alone (the iPad menu, and the phone sheet opened from
+/// the chat), never a menu opened from the settings it leads to.
 struct ComposerCascadeAllModels<LabelContent: View>: View {
     let list: ComposerModes.ManualList
     let favoriteKeys: [String]

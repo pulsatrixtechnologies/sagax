@@ -1757,7 +1757,5 @@
   "model.mode.effort.imposed": "model.mode.effort.imposed",
   "vault.field.websiteMore": "vault.field.websiteMore",
   "vault.kind.login": "vault.kind.login",
-  "vault.kind.card": "vault.kind.card",
-  "vault.menu.import": "vault.menu.import",
-  "vault.menu.export": "vault.menu.export"
+  "vault.kind.card": "vault.kind.card"
 }

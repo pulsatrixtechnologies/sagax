@@ -439,22 +439,15 @@ struct DesktopComposerPill: View {
         .accessibilityIdentifier("desktop-composer-send")
     }
 
-    /// The chat bar chip (#5408 / #5529): the mode name (and effort when set),
-    /// or the model the person pinned by hand under Custom.
+    /// The chat bar chip (#5408 / #5529): the mode name (and effort when
+    /// set; Auto alone until a level is chosen, D-20261126-017), or the
+    /// model the person picked by hand under Custom. One rule with the
+    /// iPhone's Model row (`Session.composerModelLabel`).
     private func loadModelLabel() async {
-        guard let bot, session.canAdminister || session.canEditBotField(bot, "modelSelection") else { modelLabel = nil; return }
-        let selection = bot.currentTaskModelSelection
-        // Auto alone until a level is chosen (D-20261126-017); forced modes
-        // name their imposed level when the preview has one.
-        if let label = ComposerModes.chipLabel(of: selection) {
-            modelLabel = label
-            return
-        }
-        let instances = await DesktopModelCatalog.shared.instances(session)
+        guard let bot else { modelLabel = nil; return }
+        let label = await session.composerModelLabel(for: bot) { await DesktopModelCatalog.shared.instances(session) }
         guard !Task.isCancelled else { return }
-        let instance = instances.first { $0.instanceId == selection.instanceId }
-        let label = instance?.models.options.first { $0.id == selection.model }?.label
-        modelLabel = ComposerModes.pinnedChipLabel(of: selection, modelLabel: label)
+        modelLabel = label
     }
 }
 

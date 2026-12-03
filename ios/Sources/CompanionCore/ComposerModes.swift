@@ -30,9 +30,16 @@ public enum ComposerModes {
         return .auto
     }
 
-    /// The chat bar chip (#5609 / #5529): the mode name and effort when set,
-    /// or nil when the person pinned a model by hand under Custom (the caller
-    /// then shows that model's label).
+    /// What the chat says of its model choice, one rule for the iPad chip,
+    /// the iPhone + sheet's Model row and the menus' Custom row: under a
+    /// mode, its name and effort (`chipLabel`); for a model picked by hand,
+    /// that model's name (`customLabel`). nil only when nothing can be named.
+    public static func composerLabel(of selection: ModelSelection, instances: [Instance]) -> String? {
+        chipLabel(of: selection) ?? customLabel(of: selection, rows: [], instances: instances)
+    }
+
+    /// The mode's words (#5609 / #5529): its name, and its effort when set;
+    /// nil for a model the person picked by hand under Custom.
     public static func chipLabel(of selection: ModelSelection) -> String? {
         guard let mode = mode(of: selection) else { return nil }
         let name = mode.chipName
@@ -42,17 +49,10 @@ public enum ComposerModes {
         return name
     }
 
-    /// A pinned model uses its catalog label, or the model id until its catalog arrives.
-    public static func pinnedChipLabel(of selection: ModelSelection, modelLabel: String?) -> String? {
-        let id = selection.model.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { return nil }
-        let label = modelLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return label.flatMap { $0.isEmpty ? nil : $0 } ?? id
-    }
-
-    /// The Custom row's value on the iPhone sheet and the iPad menu: the
-    /// model picked by hand by its name (the menu's current row, else the
-    /// engine's catalog), its id until the catalog answers; nil under a mode.
+    /// The model picked by hand, by its name: the menu's current row, else
+    /// the engine's catalog, its id until the catalog answers. A blank id is
+    /// the engine's default model. nil under a mode, and when neither a name
+    /// nor an id exists.
     public static func customLabel(of selection: ModelSelection, rows: [ModelMenuRow], instances: [Instance]) -> String? {
         guard selection.auto != true else { return nil }
         let instance = instances.first { $0.instanceId == selection.instanceId }
@@ -60,8 +60,9 @@ public enum ComposerModes {
         let id = typed.isEmpty ? (instance?.models.default ?? "") : selection.model
         let label = rows.first { $0.kind == .model && $0.current }?.label
             ?? instance?.models.options.first { $0.id == id }?.label
-        let named = label?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return named.flatMap { $0.isEmpty ? nil : $0 } ?? id
+        return [label, id].lazy
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     /// The selection a mode writes: the bot's engine and fallback model stay,

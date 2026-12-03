@@ -290,38 +290,6 @@
         }
       }
     },
-    "vault.menu.export": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exporter"
-          }
-        }
-      }
-    },
-    "vault.menu.import": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importer"
-          }
-        }
-      }
-    },
     "Experts proposing · round %lld of %lld · %@": {
       "localizations": {
         "en": {
@@ -77296,7 +77264,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shop Pay et Link sont des portefeuilles que vous avez déjà. Sagax demande une carte à usage unique seulement après votre accord, par l'outil en ligne de commande du portefeuille connecté sur votre ordinateur. Le site ne reçoit pas le numéro enregistré, et le bot ne le voit pas."
+            "value": "Shop Pay et Link sont des portefeuilles que tu as déjà. Sagax demande une carte à usage unique seulement après ton accord, par l'outil en ligne de commande du portefeuille connecté sur ton ordinateur. Le site ne reçoit pas le numéro enregistré, et le bot ne le voit pas."
           }
         },
         "pt-BR": {
@@ -98717,6 +98685,16 @@
         }
       }
     },
+    "Where models, voice and services come from.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D'où viennent les modèles, la voix et les services."
+          }
+        }
+      }
+    },
     "Which model each bot uses.": {
       "localizations": {
         "fr": {
@@ -102255,7 +102233,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre coffre"
+            "value": "Ton coffre"
           }
         }
       }
@@ -120635,6 +120613,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Active ce que tes bots peuvent demander à cet iPhone. Tu approuves quand même chaque demande dans l'app."
+          }
+        }
+      }
+    },
+    "Turn on what your bots may ask this iPad for. You still approve each request in the app.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active ce que tes bots peuvent demander à cet iPad. Tu approuves quand même chaque demande dans l'app."
           }
         }
       }

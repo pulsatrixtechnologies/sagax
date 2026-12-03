@@ -604,7 +604,7 @@ struct ChatView: View {
         .task(id: current.conversationID) { await session.loadWaiting(for: current) }
         .sheet(isPresented: $showingModelMenu) {
             if case let .bot(bot) = current {
-                ModelMenuSheet(bot: bot, close: { showingModelMenu = false })
+                ModelMenuSheet(bot: bot, close: { showingModelMenu = false }, manages: true)
             }
         }
         .fullScreenCover(isPresented: $showingEngineSettings) {

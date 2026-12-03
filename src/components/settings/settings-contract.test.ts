@@ -46,7 +46,6 @@ const NOT_MIGRATED: Record<Rule, string[]> = {
     "ComputerSharingSettings.tsx",
     "ConnectedWorkspacesSettings.tsx",
     "CustomDomainSettings.tsx",
-    "MailSettings.tsx",
     "ServerModeSettings.tsx",
   ],
   roundedBorder: [

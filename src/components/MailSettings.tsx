@@ -1,14 +1,5 @@
-// Settings > Email: how a solo server sends sign-in codes and invitations
-// (server/mail/mail-routes.ts). Admin only. A secret is write-only here: the
-// server says whether one is configured, and Replace opens an empty input.
-// A value the server's environment provides is the default; a saved value
-// wins, and "Revert to the server's value" removes the saved one. An
-// organization server answers 403 identity_perspicax, and this section then
-// shows a short note instead: Perspicax sends that server's mail.
-import { useEffect, useState } from "react";
 import { Check, Loader2, Mail, Send } from "lucide-react";
 
-import { api, ApiError } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -21,7 +12,7 @@ import {
   type MailProvider,
   type MailSettingsView,
 } from "../../shared/mail-settings";
-import { Card, PillSelect } from "./SettingsPrimitives";
+import { PillSelect } from "./SettingsPrimitives";
 
 /** The fields the person edited, as typed. */
 export type MailDraft = Partial<Record<MailField, string>>;
@@ -204,87 +195,4 @@ export function MailSettingsForm(props: MailSettingsFormProps) {
 
 export function MailOrganizationNote() {
   return <p className="text-[13px] leading-relaxed text-ink-secondary">{t("settings.mail.organization")}</p>;
-}
-
-export function MailSettings() {
-  const [status, setStatus] = useState<MailSettingsView | null>(null);
-  const [organization, setOrganization] = useState(false);
-  const [draft, setDraft] = useState<MailDraft>({});
-  const [replacing, setReplacing] = useState<MailField[]>([]);
-  const [busy, setBusy] = useState<MailSettingsFormProps["busy"]>(null);
-  const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void api<MailSettingsView>("/api/mail/settings", { signal: controller.signal })
-      .then((next) => { if (!controller.signal.aborted) setStatus(next); })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
-        if (cause instanceof ApiError && cause.body?.code === "identity_perspicax") setOrganization(true);
-        else setError(cause instanceof Error ? cause.message : t("settings.mail.failed"));
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, []);
-
-  const put = async (patch: MailPatch, kind: "saving" | "reverting") => {
-    setBusy(kind);
-    setError(null);
-    setNotice(null);
-    try {
-      const next = await api<MailSettingsView>("/api/mail/settings", { method: "PUT", body: JSON.stringify(patch) });
-      setStatus(next);
-      // Drop the edits just saved; keep any other field still being typed.
-      setDraft((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !(field in patch))) as MailDraft);
-      setReplacing((current) => current.filter((field) => !(field in patch)));
-      if (kind === "saving") setNotice(t("settings.mail.saved"));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("settings.mail.failed"));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const test = async () => {
-    setBusy("testing");
-    setError(null);
-    setNotice(null);
-    try {
-      const sent = await api<{ sentTo: string }>("/api/mail/test", { method: "POST", body: "{}" });
-      setNotice(t("settings.mail.testSent", { address: sent.sentTo }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("settings.mail.failed"));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    // A card of Settings > People since 2026-10-14 (it was its own page).
-    <Card collapsible cardId="people.mail" title={t("settings.mail.title")} subtitle={t("settings.mail.subtitle")}>
-      {loading && <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("settings.mail.loading")}</p>}
-      {organization && <MailOrganizationNote />}
-      {status && (
-        <MailSettingsForm
-          status={status}
-          draft={draft}
-          replacing={replacing}
-          busy={busy}
-          notice={notice}
-          error={error}
-          onChange={(field, value) => { setDraft((current) => ({ ...current, [field]: value })); setNotice(null); setError(null); }}
-          onRevert={(field) => void put({ [field]: null }, "reverting")}
-          onReplace={(field, open) => {
-            setReplacing((current) => (open ? [...current, field] : current.filter((entry) => entry !== field)));
-            if (!open) setDraft((current) => { const next = { ...current }; delete next[field]; return next; });
-          }}
-          onSave={() => void put(mailSettingsPatch(draft), "saving")}
-          onTest={() => void test()}
-        />
-      )}
-      {!status && error && <p role="alert" className="text-[12px] leading-relaxed text-danger">{error}</p>}
-    </Card>
-  );
 }

@@ -78,14 +78,22 @@ nothing and opens no pull request; it keeps one issue, **Engines lock:
 versions to bump**, with the version table and the run's link, and closes it
 once every engine is current.
 
-A developer or an agent makes the pull request from the artifact:
+A nightly job of the maintainers makes the pull request on its own, with no
+model and no person (M-20261203-034): it takes the newest successful run of
+the workflow on `main`, downloads both artifacts, leaves out what `main` or
+another open pull request already has, applies the rest with `--apply
+--verify` on a branch from `main`, runs the engine lock tests and the tests of
+each driver whose engine moved, pushes through the pre-push gate and opens or
+updates one pull request on the branch `chore/engines-lock-bump` (its body is
+the `--summary` file, "Refs #5967"). An engine that fails a check is left out
+with its reason in the body; the others still move. Nothing to move: it does
+nothing. By hand, the same steps are:
 
 ```sh
-git switch -c chore/engines-lock-bump-others origin/main
+git switch -c chore/engines-lock-bump origin/main
 gh run download <run id> -n engines-lock-others -D <folder>
-node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>
-# optional: add --verify to install and start each release again here
-git commit -am "chore(engines): move the engines lock to the newest releases (others)"
+node scripts/bump-engines-lock.mjs --apply <folder> --verify --summary <file>
+git commit -am "chore(engines): move the engines lock to the newest releases"
 gh pr create --body-file <file>
 ```
 
@@ -95,8 +103,18 @@ and its sha512 integrity against the registry's for that release, and writes
 only those lines, never the artifact's files. The summary it writes, the pull
 request body, is rebuilt from the checkout and the registry; the artifact's
 own `bump.md` is for reading, never a body.
-Merge the others' PR before the next cut; the hosts' PR waits for the launch
-profile check and the shapes capture its summary names.
+The connector hosts (Claude Code and Codex) move in the same pull request once
+their automatic check on the new CLI passes: Codex's new app-server schema
+still has every method the host, the catalog and the driver use and every
+field of the Codex captures, and its app-server answers the host's reads and
+`model/list` on the host's own argv; Claude Code still lists every flag the
+host and the driver use and accepts the host's exact argv (its init frame has
+the version, permission mode, tools and MCP server the argv asks). The job
+then moves `checkedPin` and `measuredOn` in
+`server/connectors/launch-profile.contract.test.ts` and the "CLIs measured"
+line of `docs/verification/connectors-hub-measures.md`. The frames of a real
+connector call are not part of it: the live connector check of step 4 runs
+them on every cut.
 
 ### Tag on main's squash commit
 
@@ -114,6 +132,11 @@ still run on the release branch; only the tag placement is constrained.
 sha you pass) is not an ancestor of `origin/main`. Run it after
 `git fetch origin main`, immediately before `gh release create`.
 
+0. Engines first: the open engines lock pull request (branch
+   `chore/engines-lock-bump`, "Refs #5967") is merged into `main` before the
+   release branch is cut, or left out with its reason written in the release
+   pull request's body (a check red on it, a review not done). Every release
+   ships the newest engines that pass their checks.
 1. Set `forkVersion` in `package.json` (`version` stays the Sagax base)
    and write `docs/releases/X.Y.Z.md`. French comes first. A line that is
    exactly `## English` starts the English section. Its first line is the

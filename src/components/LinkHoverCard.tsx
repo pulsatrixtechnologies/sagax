@@ -9,7 +9,7 @@
 // intent, Escape keeping a dismissed card closed, grow-from-the-anchor
 // entrance) are adapted from Arc, Copyright (c) 2026 Elia Kuratli, used under
 // the MIT License (third_party/arc-library/LICENSE).
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, CircleDot, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -137,6 +137,112 @@ let pinnedHolder: ((answered: (taken: boolean) => void) => void) | null = null;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+type HoverCardPlacement = (card: { width: number; height: number }, view: { width: number; height: number }) => { left: number; top: number; room?: number };
+type HoverCardOffset = { dx: number; dy: number };
+
+function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElement | null>) {
+  // pinning moves focus into the card's first action; a card still loading
+  // has none yet, so focus waits for it to arrive (and falls back to the
+  // card's first control only if nothing took focus within four seconds)
+  useEffect(() => {
+    if (!pinned) return;
+    let observer: MutationObserver | undefined;
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const focusFirst = () => {
+      const first = cardRef.current?.querySelector<HTMLElement>("[data-hover-card-first]");
+      first?.focus({ preventScroll: true });
+      return Boolean(first);
+    };
+    const frame = requestAnimationFrame(() => {
+      const box = cardRef.current;
+      if (!box || focusFirst()) return;
+      observer = new MutationObserver(() => { if (focusFirst()) { observer?.disconnect(); if (giveUp) clearTimeout(giveUp); } });
+      observer.observe(box, { childList: true, subtree: true });
+      giveUp = setTimeout(() => {
+        observer?.disconnect();
+        if (!box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+      }, 4_000);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      if (giveUp) clearTimeout(giveUp);
+    };
+  }, [pinned, cardRef]);
+}
+
+function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock }: {
+  open: boolean;
+  pinned: boolean;
+  requestClose: () => void;
+  place?: HoverCardPlacement;
+  anchorRef: RefObject<HTMLElement | null>;
+  cardRef: RefObject<HTMLDivElement | null>;
+  lock: RefObject<HoverCardOffset | null>;
+}) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const anchor = anchorRef.current, box = cardRef.current;
+      if (!anchor || !box) return;
+      if (place) {
+        const spot = place({ width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+        box.style.left = `${spot.left}px`;
+        box.style.top = `${spot.top}px`;
+        if (spot.room !== undefined) box.style.setProperty("--hover-card-room", `${spot.room}px`);
+        box.style.visibility = "visible";
+        return;
+      }
+      const rects = anchor.getClientRects();
+      const rect = rects.length ? rects[0]! : anchor.getBoundingClientRect();
+      const held = lock.current;
+      if (held) {
+        // the top-left stays where it was; a taller card grows downward and scrolls inside
+        const left = Math.min(Math.max(EDGE, window.innerWidth - box.offsetWidth - EDGE), Math.max(EDGE, rect.left + held.dx));
+        const top = Math.max(EDGE, rect.top + held.dy);
+        box.style.left = `${left}px`;
+        box.style.top = `${top}px`;
+        box.style.setProperty("--hover-card-room", `${Math.max(120, window.innerHeight - top - EDGE)}px`);
+        box.style.visibility = "visible";
+        return;
+      }
+      const spot = placeCard(rect, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+      box.style.left = `${spot.left}px`;
+      box.style.top = `${spot.top}px`;
+      box.dataset.side = spot.side;
+      box.style.visibility = "visible";
+    };
+    update();
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (anchorRef.current?.contains(target) || cardRef.current?.contains(target)) return;
+      // A picker opened by the card is portalled to the document body.
+      const pickers = cardRef.current?.querySelectorAll('[aria-expanded="true"][aria-controls]');
+      for (const picker of pickers ?? []) {
+        const menu = document.getElementById(picker.getAttribute("aria-controls")!);
+        if (menu?.contains(target)) return;
+      }
+      requestClose();
+    };
+    // a card that loads grows or shrinks: it keeps its place against the anchor
+    const observer = typeof ResizeObserver === "undefined" || !cardRef.current ? null : new ResizeObserver(update);
+    if (observer && cardRef.current) observer.observe(cardRef.current);
+    window.addEventListener("resize", update);
+    // a scrolled transcript moves the link away from the card: an unpinned
+    // card goes, a pinned one follows its anchor
+    // (a card placed in the window does not follow its anchor: a scroll, its own included, moves nothing)
+    const onScroll = pinned ? (place ? () => {} : update) : requestClose;
+    window.addEventListener("scroll", onScroll, true);
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock]);
+}
+
 /** The same mechanics around any card: `card` is called only while open
  * (so it may load what it shows lazily), `kind` names the floating box
  * (`data-<kind>`). Used by links, by the bot library's files and by record
@@ -184,7 +290,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   /** "click": the card opens only on a click, Enter or Space (pinned), never on
    * hover, focus or long press; the pointer resting still runs `onIntent` */
   trigger?: "hover" | "click";
-  place?: (card: { width: number; height: number }, view: { width: number; height: number }) => { left: number; top: number; room?: number };
+  place?: HoverCardPlacement;
   /** asked before the card closes, with the close to take: it calls `close` now, later, or
    * never, and `close(false)` answers that the card stays (a card waiting to take its place
    * reads that answer) */
@@ -212,7 +318,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const wasOpen = useRef(false);
   // where the card sits against its anchor once the person navigates inside it:
   // kept until it closes, so a card that changes height never flips or jumps
-  const lock = useRef<{ dx: number; dy: number } | null>(null);
+  const lock = useRef<HoverCardOffset | null>(null);
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = undefined;
@@ -332,96 +438,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     };
   }, [pinned, handOff]);
 
-  // pinning moves focus into the card's first action; a card still loading
-  // has none yet, so focus waits for it to arrive (and falls back to the
-  // card's first control only if nothing took focus within four seconds)
-  useEffect(() => {
-    if (!pinned) return;
-    let observer: MutationObserver | undefined;
-    let giveUp: ReturnType<typeof setTimeout> | undefined;
-    const focusFirst = () => {
-      const first = cardRef.current?.querySelector<HTMLElement>("[data-hover-card-first]");
-      first?.focus({ preventScroll: true });
-      return Boolean(first);
-    };
-    const frame = requestAnimationFrame(() => {
-      const box = cardRef.current;
-      if (!box || focusFirst()) return;
-      observer = new MutationObserver(() => { if (focusFirst()) { observer?.disconnect(); if (giveUp) clearTimeout(giveUp); } });
-      observer.observe(box, { childList: true, subtree: true });
-      giveUp = setTimeout(() => {
-        observer?.disconnect();
-        if (!box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-      }, 4_000);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      if (giveUp) clearTimeout(giveUp);
-    };
-  }, [pinned]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const update = () => {
-      const anchor = anchorRef.current, box = cardRef.current;
-      if (!anchor || !box) return;
-      if (place) {
-        const spot = place({ width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
-        box.style.left = `${spot.left}px`;
-        box.style.top = `${spot.top}px`;
-        if (spot.room !== undefined) box.style.setProperty("--hover-card-room", `${spot.room}px`);
-        box.style.visibility = "visible";
-        return;
-      }
-      const rects = anchor.getClientRects();
-      const rect = rects.length ? rects[0]! : anchor.getBoundingClientRect();
-      const held = lock.current;
-      if (held) {
-        // the top-left stays where it was; a taller card grows downward and scrolls inside
-        const left = Math.min(Math.max(EDGE, window.innerWidth - box.offsetWidth - EDGE), Math.max(EDGE, rect.left + held.dx));
-        const top = Math.max(EDGE, rect.top + held.dy);
-        box.style.left = `${left}px`;
-        box.style.top = `${top}px`;
-        box.style.setProperty("--hover-card-room", `${Math.max(120, window.innerHeight - top - EDGE)}px`);
-        box.style.visibility = "visible";
-        return;
-      }
-      const spot = placeCard(rect, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
-      box.style.left = `${spot.left}px`;
-      box.style.top = `${spot.top}px`;
-      box.dataset.side = spot.side;
-      box.style.visibility = "visible";
-    };
-    update();
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (anchorRef.current?.contains(target) || cardRef.current?.contains(target)) return;
-      // A picker opened by the card is portalled to the document body.
-      const pickers = cardRef.current?.querySelectorAll('[aria-expanded="true"][aria-controls]');
-      for (const picker of pickers ?? []) {
-        const menu = document.getElementById(picker.getAttribute("aria-controls")!);
-        if (menu?.contains(target)) return;
-      }
-      requestClose();
-    };
-    // a card that loads grows or shrinks: it keeps its place against the anchor
-    const observer = typeof ResizeObserver === "undefined" || !cardRef.current ? null : new ResizeObserver(update);
-    if (observer && cardRef.current) observer.observe(cardRef.current);
-    window.addEventListener("resize", update);
-    // a scrolled transcript moves the link away from the card: an unpinned
-    // card goes, a pinned one follows its anchor
-    // (a card placed in the window does not follow its anchor: a scroll, its own included, moves nothing)
-    const onScroll = pinned ? (place ? () => {} : update) : requestClose;
-    window.addEventListener("scroll", onScroll, true);
-    document.addEventListener("pointerdown", outside, true);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", onScroll, true);
-      document.removeEventListener("pointerdown", outside, true);
-    };
-  }, [open, pinned, requestClose, place]);
+  usePinnedHoverCardFocus(pinned, cardRef);
+  useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock });
 
   // Escape anywhere closes a pinnable card and keeps it closed while the
   // pointer still rests on the anchor

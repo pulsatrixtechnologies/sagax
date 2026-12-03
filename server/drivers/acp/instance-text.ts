@@ -85,7 +85,12 @@ export function createInstanceText(deps: InstanceTextDeps) {
         const spawnEnv = { ...(launch.env ?? env), SAGAX_ACP_BACKGROUND_TEXT: "1" };
         return await runAcpOneShot({
           displayName: support.displayName,
-          spawn: spawnCli,
+          spawn: (command, args, options) => {
+            support.beforeSpawn?.();
+            const child = spawnCli(command, args, options);
+            support.processStarted?.(child);
+            return child;
+          },
           kill: killCliTree,
           command: launch.command,
           argv: [...(launch.args ?? []), ...support.spawnArgs(turnConfig, turn)],
@@ -96,6 +101,8 @@ export function createInstanceText(deps: InstanceTextDeps) {
           pickAuthMethod: (methods) => support.pickAuthMethod(methods, spawnEnv),
           authRequired: support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail",
           loginNote: support.loginNote,
+          signInRequest: support.signInRequest,
+          sessionSetupParams: support.sessionSetupParams,
           clientCapabilitiesMeta: support.clientCapabilitiesMeta,
           clientName,
           ...(support.configureSession ? {

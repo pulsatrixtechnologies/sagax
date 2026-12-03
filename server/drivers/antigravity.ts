@@ -6,6 +6,8 @@
 // ~/.gemini MCP config and could not surface interactive approvals. Official
 // ACP mounts MCP servers per session and uses the same trusted approval cards
 // as Sagax's other ACP engines.
+import { rm } from "node:fs/promises";
+import { killCliTree, type spawnCli } from "../procs.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
 import type {
@@ -17,7 +19,15 @@ import type {
 } from "../contracts.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./acp/core.ts";
 import {
+  ANTIGRAVITY_LOGIN_NOTE,
   AntigravityAuthController,
+  type AntigravityAcpClient,
+  antigravityProfileDirectory,
+  antigravityTokenPath,
+  antigravitySessionSetup,
+  antigravitySignInError,
+  authorizationUrlFromLine,
+  noteAntigravitySignInRequired,
   antigravityProfileAuthenticated,
   prepareAntigravityProfile,
   probeAntigravityModels,
@@ -57,7 +67,7 @@ const support: AcpSupport = {
   models: STATIC_ANTIGRAVITY_MODELS,
   defaultCli: "agy", // migration alias: resolveAntigravityRuntime treats it as managed
   nativeSource: "antigravity.acp",
-  loginNote: "Antigravity needs a Google account — choose Sign in with Google in engine setup",
+  loginNote: ANTIGRAVITY_LOGIN_NOTE,
   install: {
     docsUrl: "https://github.com/agentclientprotocol/registry/tree/main/antigravity-acp",
     ...(managedAsset
@@ -95,22 +105,22 @@ const support: AcpSupport = {
     };
   },
 
-  resolveModels: async (env, config, instanceId) => {
-    const runtime = await resolveAntigravityRuntime(config.cli, env);
-    const profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
-    if (!(await antigravityProfileAuthenticated(profile))) throw new Error(support.loginNote);
-    return probeAntigravityModels({
-      runtime,
-      profile,
-      fallbackDefault: STATIC_ANTIGRAVITY_MODELS.default,
-    });
-  },
+  resolveModels,
 
   pickAuthMethod: (methods) => methods.some((method) => method.id === "oauth-personal")
     ? "oauth-personal"
     : null,
   authFailure: "fail",
   requireAuthenticationBeforeSpawn: true,
+  signInRequest: {
+    stderrLine: (line) => authorizationUrlFromLine(line) !== null,
+    rpcError: antigravitySignInError,
+    required: (env) => {
+      if (env.GEMINI_HOME) noteAntigravitySignInRequired(antigravityTokenPath(env.GEMINI_HOME));
+    },
+  },
+  classifyError: (error) => antigravitySignInError(error) ? "invalid_credentials" : undefined,
+  sessionSetupParams: antigravitySessionSetup,
   isAuthenticated: async (env, config, instanceId) => {
     try {
       const runtime = await resolveAntigravityRuntime(config.cli, env);
@@ -124,11 +134,12 @@ const support: AcpSupport = {
     try {
       const runtime = await resolveAntigravityRuntime(config.cli, env);
       const profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
+      const authenticated = await antigravityProfileAuthenticated(profile);
       return {
         state: "available",
         version: runtime.version,
-        authenticated: await antigravityProfileAuthenticated(profile),
-        account: await antigravityAccount(profile.tokenPath),
+        authenticated,
+        account: authenticated ? await antigravityAccount(profile.tokenPath) : undefined,
       };
     } catch (error) {
       return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
@@ -149,12 +160,49 @@ const support: AcpSupport = {
   },
 };
 
+async function resolveModels(env: NodeJS.ProcessEnv, config: AcpConfig, instanceId: string, probe?: { signal: AbortSignal; onClient(client: AntigravityAcpClient): void }) {
+  const runtime = await resolveAntigravityRuntime(config.cli, env);
+  const profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
+  if (!(await antigravityProfileAuthenticated(profile))) throw new Error(ANTIGRAVITY_LOGIN_NOTE);
+  return probeAntigravityModels({ runtime, profile, fallbackDefault: STATIC_ANTIGRAVITY_MODELS.default, ...probe });
+}
+
 const AcpAntigravityDriver = createAcpDriver(support);
 
 export const AntigravityDriver: ProviderDriver<AcpConfig> = {
   ...AcpAntigravityDriver,
   async create(input: DriverCreateInput<AcpConfig>): Promise<ProviderInstance> {
-    const base = await AcpAntigravityDriver.create(input);
+    const processes = new Set<ReturnType<typeof spawnCli>>();
+    const probes = new Set<AbortController>();
+    const probeClients = new Set<AntigravityAcpClient>();
+    let signingOut = false;
+    const beforeSpawn = () => {
+      if (signingOut) throw new Error(ANTIGRAVITY_LOGIN_NOTE);
+    };
+    const base = await createAcpDriver({
+      ...support,
+      beforeSpawn,
+      processStarted: (child) => {
+        processes.add(child);
+        child.once("close", () => processes.delete(child));
+      },
+      resolveModels: (env, config, instanceId) => {
+        beforeSpawn();
+        const abort = new AbortController();
+        probes.add(abort);
+        let client: AntigravityAcpClient | undefined;
+        return resolveModels(env, config, instanceId, { signal: abort.signal, onClient: (launched) => {
+          client = launched;
+          probeClients.add(launched);
+        } }).finally(() => {
+          probes.delete(abort);
+          if (client) {
+            const launched = client;
+            void launched.closeAndWait().then((stopped) => { if (stopped) probeClients.delete(launched); }).catch(() => {});
+          }
+        });
+      },
+    }).create(input);
     // Reclaim what a previous run of this instance left behind when it was
     // stopped by force (Windows keeps 0.34-1.26 GB per forced stop). Only
     // this instance's folder under DATA_DIR/tmp/agy, only folders whose
@@ -203,15 +251,33 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
             },
           }
         : {}),
+      authenticationMethod: "browser",
       startAuthentication: async () => {
         const { runtime, profile } = await runtimeAndProfile();
         return auth.start(runtime, profile);
       },
+      getAuthentication: async (flowId) => auth.get(flowId),
+      signOut: async () => {
+        signingOut = true;
+        try {
+          const children = [...processes];
+          for (const probe of probes) probe.abort();
+          await auth.stop();
+          await base.adapter.stopAll();
+          const stopped = await Promise.all([
+            ...children.map((child) => killCliTree(child)),
+            ...[...probeClients].map((client) => client.closeAndWait()),
+          ]);
+          if (stopped.some((ended) => !ended)) throw new Error("Antigravity did not shut down. Try signing out again.");
+          await rm(antigravityTokenPath(antigravityProfileDirectory(input.instanceId)), { force: true });
+        } finally { signingOut = false; }
+      },
       completeAuthentication: async (flowId, callbackUrl) => auth.complete(flowId, callbackUrl),
-      cancelAuthentication: async () => auth.cancel(),
+      cancelAuthentication: async () => auth.stop(),
       dispose: async () => {
-        auth.cancel();
-        await base.dispose();
+        for (const probe of probes) probe.abort();
+        try { await auth.stop(); }
+        finally { await base.dispose(); }
       },
     };
   },

@@ -305,15 +305,42 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   const { refreshInstances, refreshModels } = useStore();
   const [busy, setBusy] = useState<"install" | "signin" | "complete" | "check" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [flow, setFlow] = useState<{ flowId: string; authorizationUrl: string } | null>(null);
+  const [flow, setFlow] = useState<{ flowId: string; authorizationUrl: string; expiresAt: string | null } | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
   const managed = instance.install!.managed!;
 
   useEffect(() => {
-    if (!flow || instance.snapshot.authenticated) return;
-    const timer = window.setInterval(() => void refreshInstances(), 2_000);
-    return () => window.clearInterval(timer);
-  }, [flow, instance.snapshot.authenticated, refreshInstances]);
+    if (!flow || busy || instance.snapshot.authenticated) return;
+    const controller = new AbortController();
+    const base = `/api/instances/${encodeURIComponent(instance.instanceId)}/auth/status`;
+    let timer: number;
+    const checkStatus = async () => {
+      const result = await api(`${base}?flowId=${encodeURIComponent(flow.flowId)}`, { signal: controller.signal }).catch(() => null);
+      if (controller.signal.aborted) return;
+      const phase = result?.auth?.phase;
+      if (phase === "succeeded") {
+        setFlow(null);
+        setCallbackUrl("");
+        await refreshInstances().catch(() => {});
+        await refreshModels(instance.instanceId).catch(() => {});
+      } else if (phase === "expired" || (flow.expiresAt && Date.now() >= Date.parse(flow.expiresAt))) {
+        setFlow(null);
+        setCallbackUrl("");
+        setError(t("providers.signIn.expired"));
+      } else if (phase === "failed" || phase === "cancelled") {
+        setFlow(null);
+        setCallbackUrl("");
+        setError(t("providers.signIn.failed"));
+      } else {
+        timer = window.setTimeout(() => void checkStatus(), 2_000);
+      }
+    };
+    void checkStatus();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [flow, busy, instance.instanceId, instance.snapshot.authenticated, refreshInstances, refreshModels]);
 
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<void>) => {
     setBusy(kind);
@@ -334,16 +361,20 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   });
 
   const signIn = () => run("signin", async () => {
-    const { auth } = await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/start`, { method: "POST" });
-    if (auth.phase === "succeeded") {
-      await refreshInstances();
-      await refreshModels(instance.instanceId);
-      return;
+    let link = flow?.authorizationUrl;
+    if (!link) {
+      const { auth } = await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/start`, { method: "POST" });
+      if (auth.phase === "succeeded") {
+        await refreshInstances();
+        await refreshModels(instance.instanceId);
+        return;
+      }
+      if (!auth.flowId || !auth.authorizationUrl) throw new Error(t("engineSetup.googleNoLink"));
+      setFlow({ flowId: auth.flowId, authorizationUrl: auth.authorizationUrl, expiresAt: auth.expiresAt });
+      link = auth.authorizationUrl as string;
     }
-    if (!auth.flowId || !auth.authorizationUrl) throw new Error(t("engineSetup.googleNoLink"));
-    setFlow({ flowId: auth.flowId, authorizationUrl: auth.authorizationUrl });
-    if (window.ogb?.openExternal) await window.ogb.openExternal(auth.authorizationUrl);
-    else window.open(auth.authorizationUrl, "_blank", "noopener,noreferrer");
+    if (window.ogb?.openExternal) await window.ogb.openExternal(link);
+    else window.open(link, "_blank", "noopener,noreferrer");
   });
 
   const complete = () => run("complete", async () => {
@@ -352,6 +383,7 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
       method: "POST",
       body: JSON.stringify({ flowId: flow.flowId, callbackUrl }),
     });
+    setFlow(null);
     setCallbackUrl("");
     await refreshInstances();
     await refreshModels(instance.instanceId);
@@ -403,10 +435,12 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
           <button type="button" onClick={() => void check()} className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-semibold text-ink hover:bg-raised-hover">
             {busy === "check" ? t("common.checking") : t("engineSetup.finishedSignIn")}
           </button>
-          <details className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[11.5px] text-ink-secondary">
+          <details open className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[11.5px] text-ink-secondary">
             <summary className="cursor-pointer select-none">{t("engineSetup.otherComputer")}</summary>
             <p className="mt-2 leading-relaxed">{t("engineSetup.otherComputerHint")}</p>
             <input
+              aria-label={t("engineSetup.otherComputerHint")}
+              autoComplete="off"
               value={callbackUrl}
               onChange={(event) => setCallbackUrl(event.target.value)}
               placeholder="http://127.0.0.1:…/?code=…"
@@ -423,7 +457,7 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
           </details>
         </>
       )}
-      {error && <p className="text-[11.5px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[11.5px] text-danger">{error}</p>}
     </div>
   );
 }

@@ -232,6 +232,9 @@ export async function createAcpInstance(
         },
       };
     }
+    if (support.signInRequest?.rpcError(msg?.error)) {
+      redacted = { jsonrpc: "2.0", id: msg.id, error: { code: msg.error.code, message: support.loginNote } };
+    }
     const content = redacted?.params?.update?.content;
     if (
       redacted?.method !== "session/update" ||

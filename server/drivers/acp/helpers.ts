@@ -282,3 +282,20 @@ export function versionAtLeast(installed: VersionTriple, floor: VersionTriple): 
   return true;
 }
 
+
+/** Match complete stderr lines without retaining or surfacing sign-in URLs. */
+export function acpSignInStderr(matches: (line: string) => boolean, required: () => void) {
+  let partial = "";
+  let found = false;
+  return (chunk: string) => {
+    if (found) return;
+    const lines = (partial + chunk).split("\n");
+    partial = lines.pop() ?? "";
+    if (partial.length > 64 * 1024) partial = "";
+    if (lines.some((line) => matches(line.trimEnd()))) {
+      found = true;
+      partial = "";
+      required();
+    }
+  };
+}

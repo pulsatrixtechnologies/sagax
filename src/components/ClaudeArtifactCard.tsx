@@ -6,6 +6,7 @@
 import { memo, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Check, Copy, Globe, LogIn, MessageSquare, Reply, RotateCw, SquareArrowOutUpRight } from "lucide-react";
 
+import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { openClaudeEngineSettings } from "@/lib/settings-link";
@@ -13,7 +14,6 @@ import { useStoreOptional } from "@/state/store";
 import {
   bumpClaudeArtifact,
   noteClaudeArtifactPublish,
-  openClaudeArtifact,
   replyClaudeArtifactComment,
   resolveClaudeArtifactComment,
   useClaudeArtifact,
@@ -40,8 +40,9 @@ function OpenButton({ url }: { url: string }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={(event) => {
+        if (!window.ogb?.openExternal) return;
         event.preventDefault();
-        openClaudeArtifact(url);
+        void openExternalLink(url).catch(() => undefined);
       }}
       className={BUTTON}
     >

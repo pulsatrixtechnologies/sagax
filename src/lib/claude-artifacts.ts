@@ -200,17 +200,3 @@ export function useClaudeArtifactComments(url: string, enabled: boolean): Claude
   }, [url, version, enabled]);
   return threads;
 }
-
-/** Desktop: a window on claude.ai in its own persistent session; web: a new tab. */
-export function openClaudeArtifact(url: string): void {
-  if (typeof window === "undefined") return;
-  const opener = window.ogb?.artifactWindow?.openClaudeAi;
-  if (opener) {
-    void opener(url).then((result) => {
-      if (result === "refused") window.open(url, "_blank", "noopener");
-    }, () => window.open(url, "_blank", "noopener"));
-    return;
-  }
-  window.open(url, "_blank", "noopener");
-}
-

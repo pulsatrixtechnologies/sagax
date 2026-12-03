@@ -77,24 +77,20 @@ describe("ClaudeArtifactCard", () => {
     expect(calls("GET", "/api/claude-artifacts/comments")).toHaveLength(0);
   });
 
-  it("Open uses the desktop claude.ai window, else a new tab with noopener", async () => {
+  it("Open uses a new browser tab without a desktop bridge", async () => {
     routes["GET /api/claude-artifacts/summary"] = () => ({ body: { url: URL_A, title: "T", owned: true } });
     routes["GET /api/claude-artifacts/comments"] = () => ({ body: { threads: [] } });
-    const open = vi.fn(() => null);
-    vi.stubGlobal("open", open);
+    vi.stubGlobal("open", vi.fn(() => null));
     const host = await mount(createElement(ClaudeArtifactCard, { url: URL_A }));
-    act(() => host.querySelector("a")!.click());
-    expect(open).toHaveBeenCalledWith(URL_A, "_blank", "noopener");
-
-    const openClaudeAi = vi.fn(async () => "created" as const);
-    (window as unknown as { ogb: unknown }).ogb = { artifactWindow: { openClaudeAi } };
-    try {
-      act(() => host.querySelector("a")!.click());
-      expect(openClaudeAi).toHaveBeenCalledWith(URL_A);
-      expect(open).toHaveBeenCalledTimes(1);
-    } finally {
-      delete (window as unknown as { ogb?: unknown }).ogb;
-    }
+    const link = host.querySelector("a")!;
+    const defaultPrevented = vi.fn();
+    window.addEventListener("click", (event) => {
+      defaultPrevented(event.defaultPrevented);
+      event.preventDefault();
+    }, { once: true });
+    expect(link.target).toBe("_blank");
+    link.click();
+    expect(defaultPrevented).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it("an error and a signed-out engine each say so", async () => {
@@ -183,9 +179,15 @@ describe("ChatMarkdown with claude.ai artifacts", () => {
   });
 
   it("a publish of a claude.ai url uses the live card, and a later publish refreshes it", async () => {
+    const openExternal = vi.fn(async () => true);
+    const openClaudeAi = vi.fn(async () => "created" as const);
+    vi.stubGlobal("ogb", { openExternal, artifactWindow: { openClaudeAi } });
     const fence = ["```artifact", JSON.stringify({ title: "Quarter plan", url: URL_A }), "```"].join("\n");
     const host = await mount(createElement(ChatMarkdown, { text: fence, message: { threadId: "th", messageId: "m1" } as never }));
-    expect(host.querySelector("[data-claude-artifact]")).not.toBeNull();
+    const link = host.querySelector<HTMLAnchorElement>("[data-claude-artifact] a")!;
+    await act(async () => link.click());
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith(URL_A);
+    expect(openClaudeAi).not.toHaveBeenCalled();
     expect(calls("GET", "/api/claude-artifacts/summary")).toHaveLength(1);
     const second = document.createElement("div");
     document.body.append(second);

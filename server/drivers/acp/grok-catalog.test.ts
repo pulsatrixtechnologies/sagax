@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function scratchConfig(toml: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "sagax-grok-catalog-"));
+  const dir = mkdtempSync(join(tmpdir(), "omb-grok-catalog-"));
   scratchDirs.push(dir);
   mkdirSync(join(dir, ".grok"), { recursive: true });
   writeFileSync(join(dir, ".grok", "config.toml"), toml);
@@ -30,32 +30,32 @@ function scratchConfig(toml: string): string {
 
 describe("readGrokModelCatalog", () => {
   it("returns the static cloud models when there is no config", () => {
-    expect(readGrokModelCatalog({ HOME: join(tmpdir(), "sagax-grok-missing-home") })).toEqual(STATIC_GROK_MODELS);
+    expect(readGrokModelCatalog({ HOME: join(tmpdir(), "omb-grok-missing-home") })).toEqual(STATIC_GROK_MODELS);
   });
 
   it("appends local slugs from config.toml and prefers their display names", () => {
     const home = scratchConfig(`
 [models]
-default = "ollama-harbor-35b-bf16"
+default = "ollama-demo-chat-compact"
 
 [model."grok-4.6"]
 name = "should not replace the cloud label"
 
-[model."ollama-harbor-35b-bf16"]
-model = "harbor:35b-bf16"
-name = "harbor:35b-bf16 (Ollama)"
+[model."ollama-demo-chat-compact"]
+model = "demo-chat:compact"
+name = "demo-chat:compact (Ollama)"
 api_key = "must-not-leak"
 
-[model.omlx-minimax-m3]
-name = "MiniMax M3 4bit (oMLX)"
+[model.demo-compact-chat]
+name = "Demo Compact Chat (Demo studio)"
 `);
 
     expect(readGrokModelCatalog({ HOME: home })).toEqual({
-      default: "ollama-harbor-35b-bf16",
+      default: "ollama-demo-chat-compact",
       options: [
         ...STATIC_GROK_MODELS.options,
-        { id: "ollama-harbor-35b-bf16", label: "harbor:35b-bf16 (Ollama)", custom: true },
-        { id: "omlx-minimax-m3", label: "MiniMax M3 4bit (oMLX)", custom: true },
+        { id: "ollama-demo-chat-compact", label: "demo-chat:compact (Ollama)", custom: true },
+        { id: "demo-compact-chat", label: "Demo Compact Chat (Demo studio)", custom: true },
       ],
     });
   });
@@ -78,7 +78,7 @@ name = "OK"
 
   it("honors GROK_HOME over HOME", () => {
     const ignored = scratchConfig(`[model.ignored]\nname = "Ignored"\n`);
-    const grokHomeParent = mkdtempSync(join(tmpdir(), "sagax-grok-home-"));
+    const grokHomeParent = mkdtempSync(join(tmpdir(), "omb-grok-home-"));
     const grokHome = join(grokHomeParent, "grok");
     scratchDirs.push(grokHomeParent);
     mkdirSync(grokHome, { recursive: true });
@@ -228,9 +228,9 @@ describe("per-model reasoning levels (2026-10-13)", () => {
   it("gives a model Grok lists without levels none, once Grok reports levels at all", () => {
     const models = grokModelsFromInitialize({ _meta: { modelState: { availableModels: [
       ...recorded._meta.modelState.availableModels,
-      { modelId: "harbor-swift", name: "Harbor Swift (Splash)", _meta: { totalContextTokens: 262144 } },
+      { modelId: "demo-chat", name: "Demo Chat local (Demo server)", _meta: { totalContextTokens: 262144 } },
     ] } } })!;
-    expect(models.find((model) => model.id === "harbor-swift")?.effortLevels).toEqual([]);
+    expect(models.find((model) => model.id === "demo-chat")?.effortLevels).toEqual([]);
     // an older Grok that reports no levels leaves every model to the driver
     expect(grokModelsFromInitialize({ _meta: { modelState: { availableModels: [{ modelId: "grok-4.5", name: "Grok 4.5" }] } } })![0]!.effortLevels).toBeUndefined();
   });

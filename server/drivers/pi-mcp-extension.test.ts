@@ -847,7 +847,7 @@ describe("stable split and warm request (#1276)", () => {
     const fetched: Array<{ url: string; init: RequestInit }> = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => { fetched.push({ url: String(url), init: init! }); return new Response("{}"); });
     const context = {
-      model: { id: "local", api: "openai-completions", baseUrl: "http://127.0.0.1:8000/v1/" },
+      model: { id: "local", api: "openai-completions", baseUrl: "http://127.0.0.1:4101/v1/" },
       modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-key" }) },
     };
     const start = async () => {
@@ -864,7 +864,7 @@ describe("stable split and warm request (#1276)", () => {
     // pi loads the extension again for the resumed session: still one warm
     await (await start())({ reason: "resume" }, context);
     await vi.waitFor(() => expect(fetched).toHaveLength(1));
-    expect(fetched[0].url).toBe("http://127.0.0.1:8000/v1/chat/completions");
+    expect(fetched[0].url).toBe("http://127.0.0.1:4101/v1/chat/completions");
     expect(fetched[0].init.headers).toMatchObject({ authorization: "Bearer test-key" });
     expect(JSON.parse(String(fetched[0].init.body))).toEqual(warm);
   });

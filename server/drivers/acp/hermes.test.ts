@@ -23,10 +23,9 @@ describe("Hermes Sagax screenshot compatibility binding", () => {
       [HERMES_OPENMAUS_SCREENSHOT_COMPAT_MODEL]: undefined,
     };
 
-    bindHermesScreenshotCompat(env, "omlx::gemma-4-31b-it-bf16");
+    bindHermesScreenshotCompat(env, "omlx::demo-loaded-chat");
 
-    expect(env[HERMES_OPENMAUS_SCREENSHOT_COMPAT]).toBe("1");
-    expect(env[HERMES_OPENMAUS_SCREENSHOT_COMPAT_MODEL]).toBe("gemma-4-31b-it-bf16");
+    expect(Object.values(env)).toEqual(["1", "demo-loaded-chat"]);
   });
 
   it.each([undefined, "", "anthropic/claude-opus-4.6", "unknown::model"])(

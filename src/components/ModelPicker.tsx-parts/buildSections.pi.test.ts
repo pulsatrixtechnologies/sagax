@@ -16,7 +16,7 @@ const pi = (authenticated: boolean): InstanceInfo => ({
     default: "px-org-lab/qwen-35b",
     options: [
       { id: "px-org-lab/qwen-35b", label: "Qwen 35B", custom: true, provider: "px-org-lab", server: "Lab GPU" },
-      { id: "px-own-mac/harbor-swift", label: "Harbor Swift", custom: true, provider: "px-own-mac", server: "My Mac" },
+      { id: "px-own-demo/demo-long-chat", label: "Demo Long Chat", custom: true, provider: "px-own-demo", server: "Demo studio" },
       { id: "typed-here", label: "Typed here", custom: true },
     ],
   },
@@ -53,8 +53,8 @@ describe("pi model servers in the picker (#2963)", () => {
     const { menuSections } = buildModelPickerSections(input(pi(true), true));
     const servers = menuSections.filter((candidate) => candidate.key.startsWith("server:"));
     expect(servers.map((section) => [section.key, section.label, section.rows.map((row) => row.modelId)])).toEqual([
+      ["server:px-own-demo", "Demo studio", ["px-own-demo/demo-long-chat"]],
       ["server:px-org-lab", "Lab GPU", ["px-org-lab/qwen-35b"]],
-      ["server:px-own-mac", "My Mac", ["px-own-mac/harbor-swift"]],
     ]);
     expect(JSON.stringify(menuSections)).not.toContain('"label":"px-org-lab');
   });
@@ -62,7 +62,7 @@ describe("pi model servers in the picker (#2963)", () => {
   it("offers them when pi has no sign-in of its own (solo)", () => {
     const { menuSections } = buildModelPickerSections(input(pi(false), false));
     const ids = menuSections.flatMap((section) => section.rows).map((row) => row.modelId);
-    expect(ids).toContain("px-own-mac/harbor-swift");
+    expect(ids).toContain("px-own-demo/demo-long-chat");
     expect(ids).not.toContain("typed-here");
   });
 

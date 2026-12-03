@@ -50,7 +50,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         openai: { configured: true },
         openaiCompatServers: [
           { instanceId: "compat-azure", name: "Azure Foundry", url: "https://example-resource.openai.azure.com/openai/v1", configured: true },
-          { instanceId: "personal-lab", name: "Home lab", url: "http://127.0.0.1:8002/v1", configured: true },
+          { instanceId: "personal-lab", name: "Home lab", url: "http://127.0.0.1:4100/v1", configured: true },
           ...(params.get("many") ? [{ instanceId: "compat-research", name: "Research cluster in the basement rack, second floor", url: "http://10.0.0.20:8080/v1", configured: true }] : []),
         ],
         // Server default recovery so Models shows a real Backup column (#2080).
@@ -75,7 +75,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         { instanceId: "openai-api", displayName: "OpenAI (API key)", driverKind: "codex", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "", options: [] } },
         { instanceId: "mistral", displayName: "Mistral", driverKind: "mistral", access: "api", snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] } },
         { instanceId: "compat-azure", displayName: "Azure Foundry", driverKind: "openai-compat", access: "api", capabilities: { withholdsHostTools: true }, snapshot: { state: "available", authenticated: true }, models: { default: "gpt-4.1", options: [{ id: "gpt-4.1", label: "gpt-4.1", custom: true }, { id: "gpt-4.1-mini", label: "gpt-4.1-mini", custom: true }, { id: "o4-mini", label: "o4-mini", custom: true }, { id: "gpt-4o", label: "gpt-4o", custom: true }] } },
-        { instanceId: "personal-lab", displayName: "Home lab", driverKind: "openai-compat", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "harbor-swift", options: [{ id: "harbor-swift", label: "Harbor Swift", custom: true }] }, capabilities: { effortLevels: [] } },
+        { instanceId: "personal-lab", displayName: "Home lab", driverKind: "openai-compat", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "demo-chat", options: [{ id: "demo-chat", label: "Demo Chat", custom: true }] }, capabilities: { effortLevels: [] } },
       ] : []),
       // &many=1 (#4329): a third Claude account with a long email, more keys and a long server name
       ...(params.get("providers") && params.get("many") ? [
@@ -103,13 +103,13 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         { instanceId: "pi", displayName: "pi", driverKind: "piAgent", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "", options: [
           { id: "anthropic/opus", label: "Claude Opus 4.1" }, { id: "xai/grok-4", label: "Grok 4" }, { id: "mistral/mistral-large", label: "Mistral Large" },
           // a model server's row as pi names it (server/drivers/pi-model-servers.ts modelServerOptions)
-          { id: "px-own-sx-0a1b2c3d4e/harbor-swift", label: "Harbor Swift", custom: true, provider: "px-own-sx-0a1b2c3d4e", server: "Splash" },
+          { id: "px-own-sx-0a1b2c3d4e/demo-chat", label: "demo-chat", custom: true, provider: "px-own-sx-0a1b2c3d4e", server: "Demo studio" },
         ] } },
       ] : []),
     ].filter((instance) => !(params.get("noxai") && instance.instanceId === "grok")) },
     ...(params.get("pi") ? { "/api/me/pi-model-servers": { servers: [
-      { id: "sx-0a1b2c3d4e", name: "Splash", url: "http://localhost:4100/v1", configured: true, models: [{ id: "harbor-swift", contextWindow: 131072 }, { id: "harbor-fast" }], checkedAt: new Date(NOW - DAY).toISOString(), provider: "px-own-sx-0a1b2c3d4e" },
-      { id: "sx-5f6a7b8c9d", name: "Ollama", url: "http://localhost:11434/v1", configured: false, models: [], provider: "px-own-sx-5f6a7b8c9d" },
+      { id: "sx-0a1b2c3d4e", name: "Demo studio", url: "http://127.0.0.1:4101/v1", configured: true, models: [{ id: "demo-chat", contextWindow: 131072 }, { id: "demo-compact-chat" }], checkedAt: new Date(NOW - DAY).toISOString(), provider: "px-own-sx-0a1b2c3d4e" },
+      { id: "sx-5f6a7b8c9d", name: "Demo backup", url: "http://localhost:4102/v1", configured: false, models: [], provider: "px-own-sx-5f6a7b8c9d" },
     ] } } : {}),
     ...(params.get("keyonly") ? { "/api/instances/meta/api-key": { configured: false } } : {}),
     "/api/me/cloud-agent-providers": { providers: [] },
@@ -192,19 +192,19 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
     "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
     // &computer=media (#5742 lot 3): this computer announces a chat, an image and a voice model
-    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "desk4100", baseUrl: "http://localhost:4100/v1", label: "Splash" }], published: [params.get("computer") === "media"
-      ? { id: "desk4100", label: "Splash", models: ["demo-flash"], details: {
+    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "deskstudio", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" }], published: [params.get("computer") === "media"
+      ? { id: "deskstudio", label: "Demo studio", models: ["demo-flash"], details: {
         "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
         "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
         "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
       } }
-      : { id: "desk4100", label: "Splash", models: ["local-large", "local-fast"] }], probes: [] } : undefined,
+      : { id: "deskstudio", label: "Demo studio", models: ["demo-large", "demo-fast"] }], probes: [] } : undefined,
     "/api/bots": { bots: [
       { id: "bot-0", name: "Scout", section: "Clients", ownerUserId: "p-1", instanceId: "claude", model: "sonnet", threadId: "thread-0", modelSelection: { instanceId: "claude", model: "sonnet", effort: "high" }, fallback: [{ instanceId: "grok", model: "grok-4" }], turnPayerDefault: "owner", turnPayer: "speaker", threads: [], messages: [] },
       { id: "bot-1", name: "Atlas", section: "Clients", ownerUserId: "p-1", instanceId: "grok", model: "grok-4", threadId: "thread-1", modelSelection: { instanceId: "grok", model: "grok-4", ...(params.has("auto") ? { auto: true } : {}) }, threads: [], messages: [] },
       { id: "bot-2", name: "Juniper", ownerUserId: "p-1", instanceId: "claude", model: "sonnet", threadId: "thread-2", modelSelection: { instanceId: params.get("providers") ? "claude-work" : "claude", model: "haiku" }, threads: [], messages: [] },
       ...(params.get("providers") ? [
-        { id: "bot-3", name: "Skye", section: "Lab", ownerUserId: "p-1", instanceId: "personal-lab", model: "harbor-swift", threadId: "thread-3", modelSelection: { instanceId: "personal-lab", model: "harbor-swift" }, threads: [], messages: [] },
+        { id: "bot-3", name: "Skye", section: "Lab", ownerUserId: "p-1", instanceId: "personal-lab", model: "demo-chat", threadId: "thread-3", modelSelection: { instanceId: "personal-lab", model: "demo-chat" }, threads: [], messages: [] },
         { id: "bot-4", name: "Ember", section: "Lab", ownerUserId: "p-1", instanceId: "claude-work", model: "opus", threadId: "thread-4", modelSelection: { instanceId: "claude-work", model: "opus", effort: "high" }, threads: [], messages: [] },
       ] : []),
       // &bots=11 (#4384 review): a real count of bots, several on a model another engine can run

@@ -86,12 +86,12 @@ describe("readClaudeModelCatalog", () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, "settings.json"),
-      JSON.stringify({ extraModels: [{ id: "claude-sonnet-future-test", label: "Future Claude Sonnet" }, "omlx::local-qwen"] }),
+      JSON.stringify({ extraModels: [{ id: "claude-sonnet-future-test", label: "Future Claude Sonnet" }, "deskdemo::demo-chat"] }),
     );
 
     expect(readClaudeModelCatalog({ HOME: home }).options.slice(STATIC_CLAUDE_MODELS.options.length)).toEqual([
       { id: "claude-sonnet-future-test", label: "Future Claude Sonnet" },
-      { id: "omlx::local-qwen", label: "omlx::local-qwen", custom: true },
+      { id: "deskdemo::demo-chat", label: "deskdemo::demo-chat", custom: true },
     ]);
   });
 
@@ -137,7 +137,7 @@ describe("readClaudeModelCatalog", () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, "settings.json"),
-      JSON.stringify({ model: "orcarouter/Qwen3.8-27B-Uncensored-GGUF" }),
+      JSON.stringify({ model: "example/demo-remote-chat" }),
     );
 
     expect(readClaudeModelCatalog({ HOME: home })).toEqual(STATIC_CLAUDE_MODELS);

@@ -136,6 +136,12 @@ describe("the cloud computer's exec", () => {
 });
 
 describe("a desktop whose login shell is not sh: the branch read and acted on exactly", () => {
+  const shells = ["/bin/csh", "/bin/tcsh", "/bin/zsh"].filter((path) => existsSync(path));
+  if (shells.length === 0) {
+    it.skip("no csh, tcsh or zsh on this machine");
+    return;
+  }
+
   let dir = "";
   let repo = "";
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_CONFIG_GLOBAL: join(dir, "gitconfig") } }).trim();
@@ -154,7 +160,7 @@ describe("a desktop whose login shell is not sh: the branch read and acted on ex
   });
   afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
-  for (const shell of ["/bin/csh", "/bin/tcsh", "/bin/zsh"].filter((path) => existsSync(path))) {
+  for (const shell of shells) {
     it(`reads, commits and pushes through ${shell} -c, as the desktop's login shell`, async () => {
       // the desktop app: `$SHELL -c <command>`, its text answer framed
       const desktop: RemoteExec = framedBranchExec(async (command) => {

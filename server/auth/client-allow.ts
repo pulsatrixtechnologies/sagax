@@ -58,6 +58,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/achievements\/events$/ },
   { methods: ["PUT"], path: /^\/api\/me\/achievements\/settings$/ },
   { methods: ["GET"], path: /^\/api\/achievements\/public$/ },
+  // own profile figures (server/routes/profile-summary.ts: the session's person only, read only)
+  { methods: ["GET"], path: /^\/api\/me\/profile-summary$/ },
   // own phone tools (server/routes/phone-tools.ts: the session's person and
   // this device only; a bot's session is refused by the handler)
   // own device settings (#1545, server/routes/device-settings.ts: the session's

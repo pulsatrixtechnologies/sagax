@@ -32,6 +32,7 @@ import { DESKTOP_RESULT_BYTES, desktopBridgeRegistration, desktopSystemInfo, isD
 import type { DesktopTunnels } from "./desktop-egress.ts";
 import type { DesktopTerminals } from "./desktop-terminal.ts";
 import { personKey } from "../request-speaker.ts";
+import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 
 const ID_ROUTE = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/(poll|lease|progress|result|disconnect|system|mac-apps)$/;
@@ -99,6 +100,37 @@ export function createBridgeAudit(file: string) {
 }
 export type BridgeAudit = ReturnType<typeof createBridgeAudit>;
 
+type PhonesOf = (person: string) => Array<{ name: string; subtitle?: string; platform: string; lastSeenAt: number; online: boolean }>;
+
+/** Whose computers a request reads: an organization server's Pulsatrix
+ * principal, a solo paired workspace's person key; undefined for anything
+ * that is not a signed-in session. */
+export function bridgePerson(auth: RequestAuth, organization: boolean): string | undefined {
+  if (auth.kind !== "session") return undefined;
+  return organization ? auth.session.principalId?.trim().toLowerCase() : personKey(auth.session);
+}
+
+/** The person's devices: their computers, this session's first, then their
+ * phones (presence only, access null). One list for GET /api/me/desktop-bridge
+ * and the profile summary. */
+export function listMyDevices(bridges: DesktopBridges, phones: PhonesOf | undefined, person: string, session: string): MyDevice[] {
+  return [
+    ...bridges.devices(person, session),
+    ...(phones?.(person) ?? []).map((phone, index): MyDevice => ({
+      key: `phone-${index}`,
+      name: phone.name,
+      ...(phone.subtitle ? { subtitle: phone.subtitle } : {}),
+      kind: "phone",
+      platform: phone.platform,
+      online: phone.online,
+      lastSeenAt: phone.lastSeenAt,
+      access: null,
+      current: false,
+      desktopId: null,
+    })).sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt),
+  ];
+}
+
 export function createDesktopBridgeRoutes(deps: {
   organization: () => boolean;
   bridges: DesktopBridges;
@@ -114,7 +146,7 @@ export function createDesktopBridgeRoutes(deps: {
   };
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
-  phones?: (person: string) => Array<{ name: string; subtitle?: string; platform: string; lastSeenAt: number; online: boolean }>;
+  phones?: PhonesOf;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
@@ -130,11 +162,7 @@ export function createDesktopBridgeRoutes(deps: {
     res.setHeader("cache-control", "no-store");
     // Organization: Pulsatrix principal required, same key as before (#4856 review).
     // Solo paired workspace: personKey (principal or legacy hashed session/email).
-    const person = auth.kind === "session"
-      ? (deps.organization()
-        ? auth.session.principalId?.trim().toLowerCase()
-        : personKey(auth.session))
-      : undefined;
+    const person = bridgePerson(auth, deps.organization());
     if (!person || auth.kind !== "session") {
       return json(res, 403, {
         error: deps.organization() ? "Sign in with Pulsatrix to connect your computer." : "Pair this desktop first.",
@@ -149,21 +177,7 @@ export function createDesktopBridgeRoutes(deps: {
         networkDesktopId: deps.tunnels.selectedBridge(person),
         routedThisSession: deps.tunnels.routedThisSession(person, auth.session.id),
         desktops: deps.bridges.status(person),
-        devices: [
-          ...deps.bridges.devices(person, auth.session.id),
-          ...(deps.phones?.(person) ?? []).map((phone, index): MyDevice => ({
-            key: `phone-${index}`,
-            name: phone.name,
-            ...(phone.subtitle ? { subtitle: phone.subtitle } : {}),
-            kind: "phone",
-            platform: phone.platform,
-            online: phone.online,
-            lastSeenAt: phone.lastSeenAt,
-            access: null,
-            current: false,
-            desktopId: null,
-          })).sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt),
-        ],
+        devices: listMyDevices(deps.bridges, deps.phones, person, auth.session.id),
         workplace: deps.workplace(person),
         activity: deps.audit.recent(person),
       });

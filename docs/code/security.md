@@ -425,7 +425,12 @@ another bot does not open). Managers of that bot (owner, manage grant, org
 admin) CRUD via `POST/PATCH/DELETE /api/bots/:id/credentials*`
 (`server/routes/team-bot-vault.ts`, Edit bot > Details > Shared vault;
 iOS bot profile > General > Access, "+ Add" > Vault login). A file that does not open is
-never overwritten. Never a plaintext store. Filled values are remembered only
+never overwritten. A store found on disk with a looser mode, as its key
+(`mcp-oauth.key`) and the MCP sign-in files (`mcp-oauth.enc`, the plaintext
+`mcp-oauth.json`) are, is put back owner-only as it is read
+(`tightenOwnerOnlyFile`, `server/owner-only-acl.ts`), the way `server/store.ts`
+tightens its registries. Never a plaintext store. Filled values are remembered
+only
 in process memory for redaction (`server/vault/filled-secret-guard.ts`) and never
 enter transcripts, memory, logs or tool results. Fills happen in the bot's
 browser only; the computer surface has no fill tool. A team bot's login is

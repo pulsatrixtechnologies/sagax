@@ -12,6 +12,7 @@
 // Without a structured clause, mode:work still refuses a progress-only ack
 // (short intent with no tools and no deliverable token) so an acknowledgement
 // cannot close verifier or hub work.
+import { bareMcpToolName } from "../../shared/mcp-tool-name.ts";
 import type { Mode, TurnEvidence } from "./types.ts";
 
 /** Tools that pose a person-facing decision card. Missing one of these when
@@ -148,6 +149,6 @@ function sameTool(observed: string, required: string): boolean {
   if (!a || !b) return false;
   if (a === b) return true;
   // agents server / mcp prefixes: agents_ask_choice, mcp__agents__ask_choice
-  const bare = (name: string) => name.replace(/^mcp__[^_]+__/, "").replace(/^agents_/, "");
+  const bare = (name: string) => bareMcpToolName(name).replace(/^agents_/, "");
   return bare(a) === bare(b) || a.endsWith(`_${b}`) || a.endsWith(`__${b}`);
 }

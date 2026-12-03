@@ -2,6 +2,7 @@
 // English only: the voice speaks the user's language on its own, and the
 // server has no i18n. The strings mirror src/locales/en.json approval.voice.*
 // and approval.tool.* so the call and the card say the same thing.
+import { bareMcpToolName } from "./mcp-tool-name.ts";
 import type { OptionCardData } from "./wire.ts";
 
 export type LiveCardKind = "approval" | "review" | "question";
@@ -66,7 +67,7 @@ const TOOL_PHRASES: Record<string, string> = {
 /** Same rule as toolLabel in src/components/ApprovalCard.tsx, in English. */
 export function toolPhrase(tool?: string): string {
   if (!tool) return "take an action";
-  return TOOL_PHRASES[tool] ?? tool.replace(/^mcp__[^_]+__/, "").replace(/_/g, " ");
+  return TOOL_PHRASES[tool] ?? bareMcpToolName(tool).replace(/_/g, " ");
 }
 
 const DETAIL_LIMIT = 400;

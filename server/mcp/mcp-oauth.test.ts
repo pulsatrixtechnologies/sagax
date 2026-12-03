@@ -555,6 +555,24 @@ describe("vault", () => {
     expect(readFileSync(join(dir, kept[0]!), "utf8")).toBe(onDisk);
   });
 
+  it.skipIf(process.platform === "win32")("puts a loosened key file and sign-in store back owner-only the moment they are read", () => {
+    // One key unseals every saved sign-in, and this store is what it unseals. A
+    // file an older release or a hand chmod left readable by everyone is put
+    // back owner-only on the read, not left that way until a sign-in happens to
+    // write it again.
+    const made = resolveVaultKey(dir, {});
+    const record = { serverUrl: "https://mcp.example.com/mcp", resource: "https://mcp.example.com/mcp", issuer: "https://auth.example.com", authorizationEndpoint: "https://auth.example.com/authorize", tokenEndpoint: "https://auth.example.com/token", tokens: { access: "fake-access" } };
+    new McpOAuthVault(dir, () => made).set("notes", record);
+    const sealed = readFileSync(join(dir, "mcp-oauth.enc"), "utf8");
+    chmodSync(join(dir, "mcp-oauth.key"), 0o644);
+    chmodSync(join(dir, "mcp-oauth.enc"), 0o644);
+    expect(resolveVaultKey(dir, {})).toEqual(made);
+    expect(new McpOAuthVault(dir, () => made).get("notes")).toEqual(record);
+    expect(statSync(join(dir, "mcp-oauth.key")).mode & 0o777).toBe(0o600);
+    expect(statSync(join(dir, "mcp-oauth.enc")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(dir, "mcp-oauth.enc"), "utf8"), "tightened, never rewritten").toBe(sealed);
+  });
+
   it("uses the desktop key, refuses to invent one under the desktop, and makes a 0600 key file otherwise", () => {
     const hex = "ab".repeat(32);
     expect(resolveVaultKey(dir, { SAGAX_MCP_OAUTH_KEY: hex })).toEqual({ kind: "key", key: Buffer.from(hex, "hex") });

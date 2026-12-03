@@ -11,6 +11,7 @@ import {
   approvalHeldNote,
   approvalHeldReason,
   approvalModeForOrigin,
+  asksAPerson,
   autoVerdict,
   deliverFullAccessApproval,
   delegatedApprovalMode,
@@ -333,6 +334,42 @@ describe("tools that ask a person", () => {
 
   it("still answers an ordinary tool under Full access", () => {
     expect(autoVerdict("full", "Read").approve).toBeTruthy();
+  });
+});
+
+describe("an MCP tool's bare name", () => {
+  // A server's own name routinely carries `_`: a hosted connector server, or a
+  // person's server named with underscores. The prefix has to be read past one,
+  // or the ask-a-person guard and the one web-search grant never see the tool
+  // they are meant to decide about.
+  it("reads the tool of a server whose own name has underscores", () => {
+    for (const tool of ["mcp__brave__web_search", "mcp__acme_docs__web_search", "mcp__acme_docs_team__search_web"]) {
+      expect(autoVerdict("auto", tool).source, tool).toBe("web-search");
+    }
+  });
+
+  it("keeps a question for the person under Full access, whatever the server is called", () => {
+    for (const tool of ["AskUserQuestion", "mcp__my_agent__ask_user", "mcp__acme_docs_team__ask_user"]) {
+      expect(autoVerdict("full", tool), tool).toEqual({ approve: null, source: "no-grant" });
+    }
+  });
+});
+
+describe("an MCP server whose own name is awkward", () => {
+  const names = ["mcp__a__b__ask_user", "mcp__acme___ask_user", "mcp__acme_docs__AskUserQuestion", "mcp__my_agent__ask_user"];
+  it("still sees a question for a person behind a double or trailing underscore", () => {
+    for (const tool of names) {
+      expect(asksAPerson(tool), tool).toBe(true);
+      expect(autoVerdict("full", tool), tool).toEqual({ approve: null, source: "no-grant" });
+    }
+    expect(asksAPerson("mcp__acme_docs__send_message")).toBe(false);
+    expect(asksAPerson(undefined)).toBe(false);
+  });
+
+  it("still sees the web search behind a double or trailing underscore", () => {
+    for (const tool of ["mcp__a__b__web_search", "mcp__acme___web_search"]) {
+      expect(autoVerdict("auto", tool).source, tool).toBe("web-search");
+    }
   });
 });
 

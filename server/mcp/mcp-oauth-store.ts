@@ -7,6 +7,7 @@ import { dirname } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 
 const tokensSchema = z.object({
   access: z.string().min(1),
@@ -67,7 +68,13 @@ export class McpOAuthStore {
   // (the config CLI, a second window's server) may have changed it.
   private read(): StoreFile {
     try {
-      const parsed = fileSchema.safeParse(JSON.parse(readFileSync(this.file, "utf8")));
+      const raw = readFileSync(this.file, "utf8");
+      // Security: these are access and refresh tokens in the clear. A file
+      // found loose (an older release, a hand chmod, a folder moved in) is put
+      // back owner-only on the read, not kept readable by every local user
+      // until some server happens to sign in again.
+      tightenOwnerOnlyFile(this.file);
+      const parsed = fileSchema.safeParse(JSON.parse(raw));
       if (parsed.success) return parsed.data;
     } catch {
       // missing or unreadable: empty until the next write

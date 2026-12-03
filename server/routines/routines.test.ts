@@ -409,6 +409,12 @@ describe("a run left waiting for the person", () => {
     h.options.hasPendingDelegations = (candidate) => candidate === threadId || parked?.(candidate) === true;
     h.manager.handleRuntimeEvent({ ...event(threadId), type: "turn.completed", ok: true });
   };
+  /** The bot's question card stands open and its turn ended: this run waits on the person's answer, not on its teammates. */
+  const parkOnAnswer = (h: ReturnType<typeof harness>, threadId: string) => {
+    const awaits = h.options.awaitsPerson;
+    h.options.awaitsPerson = (candidate) => (candidate === threadId ? "Waiting for your answer: Which account should I use?" : (awaits?.(candidate) ?? null));
+    h.manager.handleRuntimeEvent({ ...event(threadId), type: "turn.completed", ok: true });
+  };
   const ask = (h: ReturnType<typeof harness>, threadId: string) => h.manager.handleRuntimeEvent({
     ...event(threadId), type: "request.opened", requestType: "question", tool: "ask", summary: "Which account should I use?",
   });
@@ -490,7 +496,7 @@ describe("a run left waiting for the person", () => {
     const h = harness(monday);
     const routine = h.manager.create(daily);
     h.setNow(routine.nextRunAt!); await h.manager.tick();
-    h.setNow(routine.nextRunAt! + minutes(2)); parkOnPerson(h, "thread-1");
+    h.setNow(routine.nextRunAt! + minutes(2)); parkOnAnswer(h, "thread-1");
     expect(h.manager.listRuns()[0]).toMatchObject({ status: "waiting" });
 
     h.setNow(routine.nextRunAt! + minutes(30));
@@ -506,11 +512,49 @@ describe("a run left waiting for the person", () => {
     const h = harness(monday);
     const routine = h.manager.create(daily);
     h.setNow(routine.nextRunAt!); await h.manager.tick();
-    h.setNow(routine.nextRunAt! + minutes(2)); parkOnPerson(h, "thread-1");
+    h.setNow(routine.nextRunAt! + minutes(2)); parkOnAnswer(h, "thread-1");
     h.options.personTurn = (threadId) => threadId === "thread-1";
     h.manager.update(routine.id, { enabled: false });
     expect(h.manager.listRuns()[0]).toMatchObject({ status: "cancelled", error: "The routine was paused while this run waited for you" });
     await Promise.resolve();
+    expect(h.interruptedTurns).toEqual([]);
+  });
+
+  it.each(["paused", "deleted"] as const)("leaves a run whose work is with its teammates when its routine is %s, so their result still settles it", async (change) => {
+    const h = harness(monday);
+    const routine = h.manager.create(daily);
+    h.setNow(routine.nextRunAt!); await h.manager.tick();
+    h.setNow(routine.nextRunAt! + minutes(2)); parkOnPerson(h, "thread-1");
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "waiting", waitingOn: "teammates" });
+
+    h.setNow(routine.nextRunAt! + minutes(30));
+    if (change === "paused") h.manager.update(routine.id, { enabled: false });
+    else h.manager.remove(routine.id);
+    const [waiting] = h.manager.listRuns();
+    expect(waiting).toMatchObject({ status: "waiting", threadId: "thread-1", waitingSince: routine.nextRunAt! + minutes(2) });
+    expect(waiting!.error).toBeUndefined();
+    expect(waiting!.finishedAt).toBeUndefined();
+    await Promise.resolve();
+    expect(h.interruptedTurns).toEqual([]);
+  });
+
+  it.each([true, false] as const)("stops a waiting room goal whose routine is paused, and only cuts the room's turn when the person did not type it (their turn last: %s)", async (personLast) => {
+    const h = harness(monday);
+    const room = h.manager.create({ ...daily, name: "Team check", target: "room-goal", botId: "chief-1", groupId: "room-1" });
+    h.setNow(room.nextRunAt!); await h.manager.tick();
+    const goal = h.manager.listRuns().find((candidate) => candidate.target === "room-goal")!;
+    expect(h.manager.finishGoalRun(goal.id, "needs-input", "Which launch date?")).toMatchObject({ status: "waiting" });
+    if (personLast) h.options.personTurn = (threadId) => threadId === goal.threadId;
+
+    h.manager.update(room.id, { enabled: false });
+    expect(h.manager.listRuns()[0]).toMatchObject({
+      status: "cancelled",
+      goalStatus: "stopped",
+      error: "The routine was paused while this run waited for you",
+      threadId: "goal-thread-1",
+    });
+    await Promise.resolve();
+    expect(h.interruptedGoals).toEqual(personLast ? [] : [{ groupId: "room-1", threadId: "goal-thread-1" }]);
     expect(h.interruptedTurns).toEqual([]);
   });
 

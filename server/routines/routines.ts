@@ -106,10 +106,10 @@ import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
-import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
+import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, ROUTINE_WAITING_ON_TEAMMATES, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
-import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts";
+import { cancelUnfinishedRuns, interruptRunTurns, waitsOnTeammates } from "./routine-stops.ts";
 
 export type { RoutineAccess };
 
@@ -946,8 +946,6 @@ const ROUTINE_DEFINITION_FIELDS = [
 
 /** A run still in flight: auto-delete waits until none of these remain. */
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "waiting"]);
-/** What a run waiting on its teammates' work says while it waits. */
-export const ROUTINE_WAITING_ON_TEAMMATES = "Waiting for delegated work to finish";
 /** 2026-11-08 (QA 0.8.66 F4): a person asked for this run (Run now, a
  * request from their conversation), so the duplicate detector of the
  * organization memory, which only guards automatic runs, is not asked.
@@ -4407,7 +4405,7 @@ export class RoutineManager {
         // 2026-11-01: a wait nobody answered within the notice window gives
         // way to this run, as it already did to the next scheduled one; a
         // wait on teammates or on handed-off work still open never does.
-        if (ahead?.status === "waiting" && ahead.waitingOn !== "teammates" && ahead.attention !== ROUTINE_WAITING_ON_TEAMMATES &&
+        if (ahead?.status === "waiting" && !waitsOnTeammates(ahead) &&
           supersededBy(now, ahead, this.options.handedOffWorkLive)) {
           await this.pass.around(() => this.cancelRun(ahead!.id, ROUTINE_SUPERSEDED_BY_NEW_RUN));
           if (run.status !== "queued") continue;
@@ -4437,7 +4435,7 @@ export class RoutineManager {
         if (state === "busy") {
           this.defer(run, now, ahead
             ? ahead.status === "running" ? "Waits for the previous run of this routine to finish"
-              : ahead.waitingOn === "teammates" || ahead.attention === ROUTINE_WAITING_ON_TEAMMATES
+              : waitsOnTeammates(ahead)
                 ? "Waits for the previous run of this routine, which is waiting on its teammates"
                 : "Waits for the previous run of this routine, which is waiting for an answer"
             : run.target === "room-goal" ? "Waits for the room to be free"
@@ -5026,9 +5024,7 @@ export class RoutineManager {
    * forever and held every later run of its routine behind it. */
   private settleStrandedWaits(): void {
     for (const run of this.runs) {
-      // A run saved before waitingOn existed says it in its attention line.
-      const onTeammates = run.waitingOn === "teammates" || run.attention === ROUTINE_WAITING_ON_TEAMMATES;
-      if (run.status !== "waiting" || !onTeammates || !run.threadId || run.target === "room-goal") continue;
+      if (run.status !== "waiting" || !waitsOnTeammates(run) || !run.threadId || run.target === "room-goal") continue;
       if (this.options.hasPendingDelegations?.(run.threadId)) continue;
       if (this.options.threadBusy?.(run.botId, run.threadId)) continue;
       const handed = this.options.handedOutOutcome?.(run.threadId, run.startedAt ?? 0) ?? null;

@@ -14,7 +14,7 @@
 // into another folder does not open. Never a plaintext store: values leave
 // only through resolveForFill / resolveForComputerFill (browser and computer
 // fill paths), after grant checks. Listings carry booleans.
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -81,6 +81,7 @@ import {
   type PaymentsSettings,
   standingPurchaseMerchant,
 } from "../../shared/payments-settings.ts";
+import { cartKey, paymentFormKey } from "./payment-approval-keys.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
@@ -1738,25 +1739,6 @@ function purchaseCovers(row: StoredPurchase, botId: string, threadId: string, do
 
 /** How long the rest of a payment form may be filled after its card number. */
 const PURCHASE_FORM_MS = 10 * 60_000;
-
-/** The page and form a payment approval is used on: the page's address
- * without its query or fragment, and the form's identity the browser read
- * (its submit targets). */
-function paymentFormKey(pageUrl: string, form: string | undefined): string {
-  let page = pageUrl;
-  try {
-    const url = new URL(pageUrl);
-    page = `${url.origin}${url.pathname}`;
-  } catch {
-    // the raw address
-  }
-  return createHash("sha256").update(JSON.stringify([page, form ?? ""])).digest("hex");
-}
-
-/** The cart a purchase approval is bound to. */
-function cartKey(items: readonly PurchaseItem[] | undefined, flights: readonly PurchaseFlightLeg[] | undefined): string {
-  return JSON.stringify([items ?? [], flights ?? []]);
-}
 
 function newPurchaseId(purchases: Record<string, StoredPurchase>): string {
   for (let attempt = 0; attempt < 5; attempt += 1) {

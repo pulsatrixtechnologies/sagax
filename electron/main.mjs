@@ -58,7 +58,7 @@ import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts } from "./page-contexts.mjs";
-import { createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
+import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
 import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
@@ -167,7 +167,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // resolve to ::1 and paint a black window
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
-const APP_ICON = path.join(__dirname, "resources/app-icon.png");
 function devBundleHasSystemIcon() {
   try {
     const plist = fs.readFileSync(path.join(path.dirname(process.execPath), "../Info.plist"), "utf8");
@@ -2090,18 +2089,6 @@ function recoveryLanguage() {
   } catch {
     return "en";
   }
-}
-
-/** The app icon as a data URL for main's own pages, or null. */
-let recoveryIcon;
-function recoveryIconDataUrl() {
-  if (recoveryIcon !== undefined) return recoveryIcon;
-  try {
-    recoveryIcon = `data:image/png;base64,${fs.readFileSync(APP_ICON).toString("base64")}`;
-  } catch {
-    recoveryIcon = null;
-  }
-  return recoveryIcon;
 }
 
 /**

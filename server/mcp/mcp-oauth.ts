@@ -31,6 +31,9 @@ import { guardedFetch } from "../public-fetch.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
 
+import type { CallbackResult } from "./mcp-oauth-phone-return.ts";
+
+export { phoneOAuthReturns, phoneReturnLocation, type CallbackResult } from "./mcp-oauth-phone-return.ts";
 export type { VaultKeySource };
 
 export type McpAuthState = "none" | "required" | "connected" | "expired" | "error";
@@ -530,10 +533,6 @@ interface PendingFlow {
 }
 
 /** `account` only for an account other than the default one. */
-export type CallbackResult =
-  | { ok: true; name: string; account?: string; returnTo?: string }
-  | { ok: false; name?: string; account?: string; error: string; returnTo?: string };
-
 /** One saved sign-in of a server, as the listing shows it. */
 export interface McpAccountStatus extends McpAuthStatus {
   id: string;
@@ -543,31 +542,6 @@ export interface McpAccountStatus extends McpAuthStatus {
 /** Which account each server uses for one turn (a bot's choice); a server
  * it names nothing for uses the default account. */
 export type McpAccountChooser = (name: string) => string | undefined;
-
-/** The app return addresses a sign-in may end on: the phone's custom scheme
- * by default, plus any listed in SAGAX_PHONE_OAUTH_RETURNS (comma separated,
- * custom schemes or https universal links), compared exactly. */
-export function phoneOAuthReturns(env: NodeJS.ProcessEnv = process.env): string[] {
-  const extra = (env.SAGAX_PHONE_OAUTH_RETURNS ?? "").split(",").map((value) => value.trim()).filter((value) => {
-    try {
-      const url = new URL(value);
-      return !url.username && !url.password && !url.hash && (url.protocol === "https:" || /^[a-z][a-z0-9+.-]*:$/.test(url.protocol) && !["http:", "javascript:", "vbscript:", "data:", "file:", "blob:"].includes(url.protocol));
-    } catch { return false; }
-  });
-  return ["sagax://oauth-done", ...extra];
-}
-
-/** Where the phone's sheet is sent when the sign-in ends: the return
- * address with `status` (ok or error), `server` and, on error, `error` (a
- * short message; never a code or token). */
-export function phoneReturnLocation(result: CallbackResult): string | null {
-  if (!result.returnTo) return null;
-  const url = new URL(result.returnTo);
-  url.searchParams.set("status", result.ok ? "ok" : "error");
-  if (result.name) url.searchParams.set("server", result.name);
-  if (!result.ok) url.searchParams.set("error", result.error.slice(0, 200));
-  return url.toString();
-}
 
 /** One transient answer about a server that needs no sign-in, or that could
  * not be reached: kept in memory only, keyed by a hash of URL and headers. */

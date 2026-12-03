@@ -37,6 +37,10 @@ public struct DivisionCellPaint: Equatable, Sendable {
     public var eyes: CGAffineTransform
     /// The bot's own body in the membrane, under the cells: 1 - tint.
     public var membrane: Double
+    /// The bot's own material over the membrane, as the cell starts dividing.
+    public var ownMaterial: Double
+    /// Whether the expert's body uses the material inside its ring.
+    public var expertMaterial: Bool
     /// The cell's ring and body as one group: its tint, the expert taking its place.
     public var solid: Double
     /// The body inside that group: a failed expert's is dimmed, its ring is not.
@@ -55,9 +59,10 @@ public enum HeavyDivisionPaint {
     public static let goo = 0.21
     /// A failed expert's cell (the desktop's HEAVY_FAILED_OPACITY).
     public static let failedOpacity = 0.45
-    /// The desktop's goo filter keeps the blurred alpha through `0 0 0 24 -10`: 24a - 10 reaches one half at
-    /// a = 10.5 / 24, which is where the phone's hard threshold cuts.
-    public static let threshold = 10.5 / 24
+    /// The desktop's goo filter remaps the blurred alpha with 24a - 10,
+    /// leaving a narrow band of fractional alpha at the merge edge.
+    public static let membraneAlphaScale: Float = 24
+    public static let membraneAlphaBias: Float = -10
 
     /// One cell at a moment, the desktop's draw(): breathing while the run lives, its eyes blinking now and then.
     /// - Parameters:
@@ -67,7 +72,8 @@ public enum HeavyDivisionPaint {
     ///   - alive: the run goes and motion is not reduced.
     public static func cell(
         x: Double, r: Double, face: Double, tint: Double, phase: Double,
-        failed: Bool, shaded: Bool, alive: Bool, seconds: Double, size: Double, body: DivisionBody
+        failed: Bool, shaded: Bool, alive: Bool, seconds: Double, size: Double, body: DivisionBody,
+        hasMaterial: Bool = false, isExpert: Bool = false, melt: Double = 0
     ) -> DivisionCellPaint {
         let geometry = divisionGeometry(size)
         let scale = size / Double(body.span)
@@ -86,14 +92,19 @@ public enum HeavyDivisionPaint {
             .concatenating(at)
         let lost = failed ? failedOpacity : 1
         let tint = min(1, max(0, tint))
+        let own = hasMaterial && !isExpert ? (1 - melt) * (1 - tint) : 0
+        let expert = hasMaterial && isExpert
+        let uncovered = 1 - (expert ? tint : own)
         return DivisionCellPaint(
             at: at,
             eyes: eyes,
-            membrane: 1 - tint,
+            membrane: (1 - tint) * (1 - own),
+            ownMaterial: own,
+            expertMaterial: expert,
             solid: tint,
             fill: lost,
-            shade: shaded ? min(1, max(tint, face * 0.9)) * lost : 0,
-            eyesOpacity: min(1, open) * lost
+            shade: shaded ? min(1, max(tint, face * 0.9)) * uncovered * lost : 0,
+            eyesOpacity: min(1, open) * uncovered * lost
         )
     }
 

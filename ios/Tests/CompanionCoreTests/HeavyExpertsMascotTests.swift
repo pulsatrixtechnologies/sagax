@@ -167,10 +167,14 @@ final class HeavyExpertsMascotTests: XCTestCase {
         XCTAssertFalse(rowSource.contains("thoughtSeconds"))
         XCTAssertTrue(rowSource.contains("ParallelCardState.elapsed(ms: line.thoughtMs("))
         XCTAssertTrue(rowSource.contains("ParallelCardState.elapsed(ms: step.at - line.startedAt)"))
-        // the desktop's sizes: 13 px header, gap-2, 22 px pile, w-[132px] names
+        // The header uses 13-point type with a 20-point line height. The
+        // 22-point pile gets 12 points of clearance before the text.
         XCTAssertTrue(rowSource.contains("private let heavyAvatarSize: CGFloat = 22"))
-        XCTAssertTrue(rowSource.contains("HStack(spacing: 8) {\n                        if running"))
-        XCTAssertTrue(rowSource.contains(".font(.footnote)\n                    .contentShape"))
+        XCTAssertTrue(rowSource.contains("HStack(alignment: .top, spacing: 8)"))
+        XCTAssertTrue(rowSource.contains(".padding(.trailing, 4)"))
+        XCTAssertTrue(rowSource.contains("private var headerSize = 13.0"))
+        XCTAssertTrue(rowSource.contains("private var headerLineHeight = 20.0"))
+        XCTAssertTrue(rowSource.contains(".font(.system(size: headerSize))"))
         XCTAssertEqual(rowSource.components(separatedBy: "width: 132, alignment: .leading").count - 1, 2)
         for language in ["en", "fr"] {
             let words = try desktop(language)

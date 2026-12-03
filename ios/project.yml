@@ -125,6 +125,23 @@ targets:
           fi
           mkdir -p "$(dirname "$dst")"
           cp -f "$src" "$dst"
+      - name: Bundle Heavy division materials
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          root="${SRCROOT}/.."
+          tool="$root/node_modules/.bin/esbuild"
+          dst="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/heavy-division-material.js"
+          if [ ! -x "$tool" ] || ! command -v node >/dev/null; then
+            if [ "${CONFIGURATION}" = "Release" ]; then
+              echo "error: esbuild is missing; run pnpm install at the repository root"
+              exit 1
+            fi
+            echo "warning: esbuild is missing; Heavy division uses flat cells"
+            rm -f "$dst"
+            exit 0
+          fi
+          "$tool" "$SRCROOT/parity/heavy-division-material.entry.ts" --bundle --minify --platform=browser --outfile="$dst"
     entitlements:
       path: App/Sagax.entitlements
       properties:

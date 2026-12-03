@@ -21,6 +21,7 @@
 // desktop's numbers (CompanionCore HeavyDivisionSim), so one Heavy run looks
 // the same on the phone and on the desktop.
 import SwiftUI
+import UIKit
 import CompanionCore
 
 /// One expert of a Heavy run, in the row's pile, the division and the Thoughts
@@ -33,9 +34,10 @@ private struct ExpertAvatarView: View {
     let size: CGFloat
     var working = false
     var animated = false
+    var compactFullBody = false
 
     var body: some View {
-        ChatAvatarView(chat: chat, size: size, state: working ? .thinking : .idle, animated: animated)
+        ChatAvatarView(chat: chat, size: size, state: working ? .thinking : .idle, animated: animated, compactFullBody: compactFullBody)
     }
 }
 
@@ -108,6 +110,7 @@ private struct ExpertsDivisionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The division reached its pile: the bot's own avatars are in its place.
     @State private var piled: Bool
+    @State private var materialStill: HeavyDivisionMaterialStill?
     /// Bumped when a person's own shape was baked off the main thread: draw it now.
     @State private var baked = 0
 
@@ -125,13 +128,23 @@ private struct ExpertsDivisionView: View {
     private enum Face: Hashable { case leader, dividing, pile }
 
     var body: some View {
-        // the still of a person's own shape, inferred once off the main thread (ShapeMascotView)
+        let art = piled ? nil : HeavyDivisionArtSource.art(for: bot)
+        let face = face(art: art)
         ZStack(alignment: .leading) {
-            drawing
+            drawing(face: face, art: art)
                 .id(face)
                 .transition(.opacity)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.6), value: face)
+        // Start the material still while the leader is still picking the team.
+        .task(id: art?.material) {
+            materialStill = nil
+            guard let art, let material = art.material else { return }
+            let pixels = Int(ceil(100 * heavyAvatarSize / art.span))
+            let still = await HeavyDivisionMaterialRenderer.shared.still(material, px: pixels)
+            guard !Task.isCancelled else { return }
+            materialStill = still
+        }
         .task(id: ownShape) {
             guard let ownShape else { return }
             await Task.detached(priority: .userInitiated) {
@@ -158,19 +171,19 @@ private struct ExpertsDivisionView: View {
     /// The bot's own shape still being inferred: the row shows the bot meanwhile (ShapeMascotView).
     private var ownShape: OwnShape? {
         guard let bot, let shape = HeavyDivisionArtSource.shape(for: bot), let def = bot.resolvedMascotLook.avatarDef,
-              ShapeEngineStill.bakedShape(shape, avatarDef: def) == nil,
-              !ShapeEngineBake.isReady(shape, avatarDef: def, flat: bot.resolvedMascotLook.shapeSkin == .outline)
-        else { return nil }
-        return OwnShape(shape: shape, def: def, flat: bot.resolvedMascotLook.shapeSkin == .outline)
+              ShapeEngineStill.bakedShape(shape, avatarDef: def) == nil else { return nil }
+        let flat = HeavyDivisionArtSource.flatGeometry(for: bot)
+        guard !ShapeEngineBake.isReady(shape, avatarDef: def, flat: flat) else { return nil }
+        return OwnShape(shape: shape, def: def, flat: flat)
     }
 
-    private var face: Face {
+    private func face(art: HeavyDivisionArt?) -> Face {
         if piled { return .pile }
-        if line.agents.isEmpty || HeavyDivisionArtSource.art(for: bot) == nil { return .leader }
+        if line.agents.isEmpty || art == nil { return .leader }
         return .dividing
     }
 
-    @ViewBuilder private var drawing: some View {
+    @ViewBuilder private func drawing(face: Face, art: HeavyDivisionArt?) -> some View {
         switch face {
         case .pile:
             expertPile
@@ -178,9 +191,10 @@ private struct ExpertsDivisionView: View {
             ExpertAvatarView(chat: chat, size: heavyAvatarSize, working: false, animated: running)
                 .accessibilityIdentifier("heavy-leader-avatar")
         case .dividing:
-            if let art = HeavyDivisionArtSource.art(for: bot) {
+            if let art {
                 HeavyDivisionView(
                     art: art,
+                    materialStill: materialStill,
                     count: line.agents.count,
                     running: running,
                     runId: runId,
@@ -193,7 +207,7 @@ private struct ExpertsDivisionView: View {
         }
     }
 
-    /// The experts, overlapping: the bot's own avatar once per expert, alive
+    /// The bot's own avatar once per expert, alive
     /// while the run goes with the one speaking at work, a failed one dimmed
     /// (the desktop's AgentAvatars). Each sits on a disc of the transcript's
     /// ground two points wider than itself (`rounded-full bg-app ring-2
@@ -210,7 +224,8 @@ private struct ExpertsDivisionView: View {
                     .background(Circle().fill(HeavyDivisionView.surface).padding(-heavyPileRing))
             }
             pileRow { expert in
-                ExpertAvatarView(chat: chat, size: heavyAvatarSize, working: running && expert.speaking == true, animated: running)
+                ExpertAvatarView(chat: chat, size: heavyAvatarSize, working: running && expert.speaking == true,
+                                 animated: running, compactFullBody: true)
                     .opacity(expert.status == "failed" ? heavyFailedOpacity : 1)
                     .accessibilityIdentifier("heavy-expert-avatar-\(expert.n)")
             }
@@ -234,6 +249,8 @@ struct HeavyTeamRowView: View {
     /// The run's own id (its message): its division plays once.
     var runId: String = ""
     @State private var thoughtsOpen = false
+    @ScaledMetric(relativeTo: .footnote) private var headerSize = 13.0
+    @ScaledMetric(relativeTo: .footnote) private var headerLineHeight = 20.0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -245,22 +262,31 @@ struct HeavyTeamRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let auto = autoText { Text(auto).font(.footnote).foregroundStyle(Theme.textSecondary).accessibilityIdentifier("heavy-auto") }
                 Button { thoughtsOpen = true } label: {
-                    HStack(spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
                         if running || !line.agents.isEmpty {
                             ExpertsDivisionView(line: line, chat: chat, runId: runId, running: running, settled: settled)
+                                .fixedSize()
+                                .frame(minHeight: headerLineHeight)
+                                .padding(.trailing, 4)
                         }
-                        Text(header(now: context.date.timeIntervalSince1970 * 1000, busy: busy, running: running))
-                            .foregroundStyle(Theme.textSecondary)
-                            .accessibilityIdentifier("heavy-header")
-                        if !working, let outcome = outcomeText {
-                            Text("· \(outcome)").foregroundStyle(Theme.textTertiary).lineLimit(1)
-                        }
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                        heading(
+                            header(now: context.date.timeIntervalSince1970 * 1000, busy: busy, running: running),
+                            outcome: working ? nil : outcomeText
+                        )
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                            .frame(width: 14, height: 14)
+                            .frame(minHeight: headerLineHeight)
+                            .accessibilityHidden(true)
                     }
-                    .font(.footnote)
+                    .font(.system(size: headerSize))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.leading, -6)
                 .accessibilityHint(Text("Open the Thoughts panel"))
                 .accessibilityIdentifier("heavy-open")
                 // M-20261123-040: the seats that refused, one sentence each (the desktop's data-heavy-refusals)
@@ -311,6 +337,23 @@ struct HeavyTeamRowView: View {
         }
         .sheet(isPresented: $thoughtsOpen) { HeavyThoughtsSheet(line: line, chat: chat) }
         .accessibilityIdentifier("heavy-team")
+    }
+
+    @ViewBuilder private func heading(_ title: String, outcome: String?) -> some View {
+        let header = Text(verbatim: title).foregroundColor(Theme.textSecondary)
+        if let outcome {
+            let conclusion = Text(verbatim: outcome).foregroundColor(Theme.textTertiary)
+            Text("\(header) · \(conclusion)")
+                .lineSpacing(max(0, headerLineHeight - UIFont.systemFont(ofSize: headerSize).lineHeight))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: headerLineHeight, alignment: .topLeading)
+                .accessibilityIdentifier("heavy-header")
+        } else {
+            header
+                .lineLimit(1)
+                .frame(minHeight: headerLineHeight)
+                .accessibilityIdentifier("heavy-header")
+        }
     }
 
     /// The header in the person's words (the desktop's heavyHeader): proposing or critiquing by the kind of the

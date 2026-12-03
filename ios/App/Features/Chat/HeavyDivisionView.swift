@@ -20,16 +20,14 @@
 // pinches and lets go as one piece; each cell's ring and body come in over it
 // as one group at the cell's tint, its eyes closing toward their own middle
 // inside the cell. The cells are the flat engine body with its eyes, never the
-// bot's skin layers (the desktop leaves those out of its cells too). A bot in a
-// material (Fluffy, Glass) is where the two still differ: the desktop paints
-// the material in its cells (the bot's one still, shape-material-still.ts) and
-// keeps flat cells with the mock-up's simple volume only as its fallback, when
-// the page cannot paint the material; the phone draws that fallback. The bot's
-// real avatar, in its material, takes over as soon as the pile has closed up.
+// bot's skin layers. A bot in Fluffy or Glass wears a still from the desktop's
+// material painter. The flat bodies carry the simple volume until that still
+// is available.
 // A run that is over, read back from history, or past its first round when the
 // row first shows is drawn finished and never replayed; under Reduce Motion
 // every step lands at once.
 import CompanionCore
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
@@ -54,6 +52,7 @@ struct HeavyDivisionArt {
     /// The bot's material is not flat: the flat cells wear the mock-up's simple volume (the desktop's `shaded`, its
     /// fallback where the page cannot paint the material itself).
     let shaded: Bool
+    let material: HeavyDivisionMaterial?
     /// The bot's mascot is a character or a photo (D-20261126-037).
     let character: Bool
     /// The person's motion setting for this mascot (`reduced`, `full`, nil: the device).
@@ -75,6 +74,12 @@ enum HeavyDivisionArtSource {
         guard look.character == .shape else { return nil }
         if bot.avatarUrl != nil, (bot.avatarCrop ?? .mascot) != .mascot { return nil }
         return look.shape
+    }
+
+    /// The Outline skin flattens the SVG body when it has no material.
+    static func flatGeometry(for bot: Bot) -> Bool {
+        let look = bot.resolvedMascotLook
+        return look.shapeSkin == .outline && (look.engine?.material ?? "flat") == "flat"
     }
 
     /// The bot's mascot as the division draws it, read once per look: nil
@@ -100,7 +105,7 @@ enum HeavyDivisionArtSource {
         let character = own == nil
         // a character's round wears none of a shape's settings, only the motion its person chose (D-20261126-037)
         let skin: ShapeSkin = character ? .plain : look.shapeSkin
-        let flat = skin == .outline
+        let flat = !character && flatGeometry(for: bot)
         let still: ShapeEngineStill?
         if let own {
             still = ShapeEngineStill.of(own, avatarDef: look.avatarDef, flat: flat)
@@ -108,9 +113,9 @@ enum HeavyDivisionArtSource {
             still = ShapeEngineStill.of(.circle, flat: flat)
         }
         guard let still else { return nil }
-        let hex = ShapeArt.hex(bot.color)
+        let hex = ShapeArt.hex(look.engine?.bodyColor ?? bot.color)
         let paint = ShapeArt.paint(skin, hex: hex)
-        let frame = still.frame(.idle)
+        let frame = still.frame(!character && look.engine?.mood == "happy" ? .happy : .idle)
         var bodies: [(path: Path, evenOdd: Bool)] = []
         var eyes: [Path] = []
         var eyeStroke: CGFloat = 0
@@ -155,6 +160,14 @@ enum HeavyDivisionArtSource {
         }
         // a character's round wears none of a shape's settings, its material neither (the desktop's DEFAULT_ENGINE_LOOK)
         let material = character ? "flat" : (look.engine?.material ?? "flat")
+        let ink = (character ? nil : look.engine?.eyeColor)
+            ?? (material == "flat" && isHex(paint.eyes) ? paint.eyes : ShapeEngineRenderer.defaultInk)
+        let finish = own.flatMap { shape in
+            material == "flat" ? nil : HeavyDivisionMaterial(
+                shape: shape, avatarDef: look.avatarDef, material: material, color: hex, ink: ink,
+                depth: look.engine?.depth == 6 ? nil : look.engine?.depth, mood: look.engine?.mood
+            )
+        }
         return HeavyDivisionArt(
             bodies: bodies,
             edge: edge,
@@ -163,10 +176,11 @@ enum HeavyDivisionArtSource {
             eyeCentre: eyesBox.isNull ? centre : CGPoint(x: eyesBox.midX, y: eyesBox.midY),
             centre: centre,
             span: span > 1 ? span : 84,
-            color: Color(hex: isHex(paint.fill) ? paint.fill : hex),
-            ink: Color(hex: isHex(paint.eyes) ? paint.eyes : ShapeEngineRenderer.defaultInk),
+            color: Color(hex: finish == nil && isHex(paint.fill) ? paint.fill : hex),
+            ink: Color(hex: ink),
             // only a material that is not flat: the flat cells wear the mock-up's volume in its place (a skin's layers never do)
             shaded: material != "flat",
+            material: finish,
             character: character,
             motion: look.engine?.motion,
             shadeBox: shadeBox(edge)
@@ -226,6 +240,14 @@ final class HeavyDivisionDriver {
     private var last: TimeInterval?
     private var lastCount = -1
     private var rested = false
+    #if DEBUG
+    static let galleryFrame: Double? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let flag = args.firstIndex(of: "-heavyDivisionTime"), args.indices.contains(flag + 1) else { return nil }
+        guard let sample = Double(args[flag + 1]), sample.isFinite else { return nil }
+        return max(0, min(sample, 15))
+    }()
+    #endif
     /// What the clock was last told: it runs while the sim moves, after the run too (the desktop's kick).
     private var clocked = false
 
@@ -236,8 +258,19 @@ final class HeavyDivisionDriver {
     init(size: CGFloat, runId: String, rest: Int, reduced: Bool, onRest: (() -> Void)? = nil) {
         self.runId = runId
         self.onRest = onRest
-        sim = HeavyDivisionSim(size: Double(size), rest: rest, reduced: reduced)
+        #if DEBUG
+        let random: (() -> Double)? = Self.galleryFrame == nil ? nil : { 0.5 }
+        #else
+        let random: (() -> Double)? = nil
+        #endif
+        sim = HeavyDivisionSim(size: Double(size), rest: rest, reduced: reduced, random: random)
         lastCount = rest
+    }
+
+    private func advance(to now: TimeInterval) {
+        let dt = min(0.25, last.map { now - $0 } ?? 0)
+        last = now
+        sim.advance(dt)
     }
 
     /// Whether this window already showed a run's division to its end.
@@ -257,9 +290,19 @@ final class HeavyDivisionDriver {
             lastCount = count
             sim.setCount(count)
         }
-        let dt = min(0.25, last.map { now - $0 } ?? 0)
-        last = now
-        sim.advance(dt)
+        #if DEBUG
+        if let sample = Self.galleryFrame {
+            if last == nil {
+                let step = 1.0 / 60
+                for _ in 0..<Int((sample / step).rounded()) { sim.advance(step) }
+                last = now
+            }
+        } else {
+            advance(to: now)
+        }
+        #else
+        advance(to: now)
+        #endif
         let cells = sim.ordered().map { cell in
             HeavyDivisionFrame.Cell(id: cell.id, x: CGFloat(cell.x), r: CGFloat(cell.r), face: CGFloat(cell.face),
                                     tint: CGFloat(cell.tint), expert: cell.expert, phase: cell.phase)
@@ -296,6 +339,7 @@ struct HeavyDivisionView: View {
     static var surface: Color { Theme.bg }
 
     let art: HeavyDivisionArt
+    let materialStill: HeavyDivisionMaterialStill?
     /// How many experts the run has now; none while the leader still picks its team.
     let count: Int
     /// The run is live: the cells divide, then rest. Off draws the finished pile.
@@ -311,6 +355,7 @@ struct HeavyDivisionView: View {
     var onRest: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @State private var driver: HeavyDivisionDriver
     /// The sim still moves: the clock runs on after the run has ended, until the cells have landed.
     @State private var moving = false
@@ -318,9 +363,10 @@ struct HeavyDivisionView: View {
     /// Reduce Motion read outside the view graph: the driver is built in `init`.
     private static var deviceReducedMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
-    init(art: HeavyDivisionArt, count: Int, running: Bool, runId: String, size: CGFloat = 18, settled: Bool = false,
-         failed: [Bool] = [], onRest: (() -> Void)? = nil) {
+    init(art: HeavyDivisionArt, materialStill: HeavyDivisionMaterialStill?, count: Int, running: Bool, runId: String,
+         size: CGFloat = 18, settled: Bool = false, failed: [Bool] = [], onRest: (() -> Void)? = nil) {
         self.art = art
+        self.materialStill = materialStill
         self.count = count
         self.running = running
         self.runId = runId
@@ -342,49 +388,67 @@ struct HeavyDivisionView: View {
         .init(color: .black.opacity(0.25), location: 1),
     ])
 
+    private static let overflow = CGFloat(HeavyDivisionPaint.ring) * 3
+
     var body: some View {
         let reduced = HeavyDivisionArtSource.reduced(motion: art.motion, deviceReduced: reduceMotion)
         let clock = HeavyDivisionPaint.clock(busy: moving || driver.busy, running: running, reduced: reduced)
         TimelineView(.animation(paused: !clock)) { context in
             let seconds = context.date.timeIntervalSinceReferenceDate
             let frame = driver.frame(now: seconds, count: count, running: running, reduced: reduced) { moving = $0 }
-            Canvas { ctx, _ in
-                draw(ctx, frame: frame, alive: running && !reduced, seconds: seconds)
+            let width = max(size, frame.width)
+            Canvas { ctx, canvas in
+                #if DEBUG
+                let paintTime = HeavyDivisionDriver.galleryFrame ?? seconds
+                #else
+                let paintTime = seconds
+                #endif
+                draw(ctx, canvas: canvas, frame: frame, alive: running && !reduced, seconds: paintTime)
             }
-            .frame(width: max(size, frame.width), height: size)
+            .frame(width: width + 2 * Self.overflow, height: size + 2 * Self.overflow)
+            .frame(width: width, height: size)
         }
         .accessibilityHidden(true)
         .accessibilityIdentifier("heavy-division")
     }
 
-    private func draw(_ ctx: GraphicsContext, frame: HeavyDivisionFrame, alive: Bool, seconds: TimeInterval) {
+    private func draw(_ ctx: GraphicsContext, canvas: CGSize, frame: HeavyDivisionFrame, alive: Bool, seconds: TimeInterval) {
         let measure = art.body
+        let origin = CGAffineTransform(translationX: Self.overflow, y: Self.overflow)
+        let material = materialStill.map { ctx.resolve(Image(uiImage: $0.image)) }
         let cells = frame.cells.map { cell in
-            (cell, HeavyDivisionPaint.cell(
+            var paint = HeavyDivisionPaint.cell(
                 x: Double(cell.x), r: Double(cell.r), face: Double(cell.face), tint: Double(cell.tint), phase: cell.phase,
                 failed: cell.expert >= 0 && failed.indices.contains(cell.expert) && failed[cell.expert],
-                shaded: art.shaded, alive: alive, seconds: seconds, size: Double(size), body: measure))
+                shaded: art.shaded, alive: alive, seconds: seconds, size: Double(size), body: measure,
+                hasMaterial: material != nil, isExpert: cell.expert >= 0, melt: Double(frame.melt)
+            )
+            paint.at = paint.at.concatenating(origin)
+            paint.eyes = paint.eyes.concatenating(origin)
+            return paint
         }
-        // the membrane: the bot's own silhouette at 1 - tint, blurred then cut at a threshold with its sisters
+        // SVG's filter merges the original bodies over their blurred alpha ramp.
         if frame.untinted {
             let sigma = HeavyDivisionPaint.blur(melt: Double(frame.melt), size: Double(size))
-            var membrane = ctx
             if sigma > 0 {
-                membrane.addFilter(.alphaThreshold(min: HeavyDivisionPaint.threshold, color: art.color))
-                membrane.addFilter(.blur(radius: sigma))
+                drawMembrane(ctx, canvas: canvas, cells: cells, sigma: sigma)
             }
-            membrane.drawLayer { layer in
-                for (_, paint) in cells where paint.membrane > 0.004 { fillBody(layer, paint.at, opacity: paint.membrane) }
+            for paint in cells where paint.membrane > 0.004 {
+                fillBody(ctx, paint.at, opacity: paint.membrane)
             }
-            // the desktop's feMerge: the bodies themselves over their threshold, so the membrane fades as the cells take their colour
-            if sigma > 0 {
-                for (_, paint) in cells where paint.membrane > 0.004 { fillBody(ctx, paint.at, opacity: paint.membrane) }
+        }
+        if let material, let rect = materialStill?.rect {
+            for paint in cells where paint.ownMaterial > 0.004 {
+                var picture = ctx
+                picture.transform = paint.at
+                picture.opacity = paint.ownMaterial
+                picture.draw(material, in: rect)
             }
         }
         let ring = CGFloat(HeavyDivisionPaint.ringWidth(size: Double(size), span: Double(art.span)))
         let surface = Self.surface
         let shade = art.shadeBox
-        for (_, paint) in cells {
+        for paint in cells {
             // the cell cut out of its neighbour by the surface's colour, and its body, as one group at the cell's tint
             if paint.solid > 0.004 {
                 var solid = ctx
@@ -395,8 +459,13 @@ struct HeavyDivisionView: View {
                     cell.transform = paint.at
                     cell.fill(art.edge, with: .color(surface))
                     cell.stroke(art.edge, with: .color(surface), style: StrokeStyle(lineWidth: ring, lineJoin: .round))
-                    // a failed expert's body is dimmed, never its ring
-                    fillBody(cell, paint.at, opacity: paint.fill)
+                    // A failed expert's body is dimmed independently of its ring.
+                    if paint.expertMaterial, let material, let rect = materialStill?.rect {
+                        cell.opacity = paint.fill
+                        cell.draw(material, in: rect)
+                    } else {
+                        fillBody(cell, paint.at, opacity: paint.fill)
+                    }
                 }
             }
             // the mock-up's volume on a flat cell that stands for a material, laid on the outline's own box
@@ -421,6 +490,53 @@ struct HeavyDivisionView: View {
                 }
             }
         }
+    }
+
+    private static let imageContext = CIContext(options: [.cacheIntermediates: false])
+
+    /// Blur the combined silhouette, then apply the desktop's clamped alpha
+    /// ramp. Use it as a mask so the edge takes the bot's colour at every alpha.
+    private func drawMembrane(_ context: GraphicsContext, canvas: CGSize, cells: [DivisionCellPaint], sigma: Double) {
+        let width = Int(ceil(canvas.width * displayScale))
+        let height = Int(ceil(canvas.height * displayScale))
+        guard let mask = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return }
+        mask.translateBy(x: 0, y: CGFloat(height))
+        mask.scaleBy(x: displayScale, y: -displayScale)
+        mask.setFillColor(CGColor(gray: 1, alpha: 1))
+        for paint in cells where paint.membrane > 0.004 {
+            mask.saveGState()
+            mask.concatenate(paint.at)
+            mask.setAlpha(paint.membrane)
+            mask.beginTransparencyLayer(auxiliaryInfo: nil)
+            for part in art.bodies {
+                mask.addPath(part.path.cgPath)
+                mask.fillPath(using: part.evenOdd ? .evenOdd : .winding)
+            }
+            mask.endTransparencyLayer()
+            mask.restoreGState()
+        }
+        guard let source = mask.makeImage() else { return }
+
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = CIImage(cgImage: source)
+        blur.radius = Float(sigma * displayScale)
+        let ramp = CIFilter.colorMatrix()
+        ramp.inputImage = blur.outputImage
+        ramp.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(HeavyDivisionPaint.membraneAlphaScale))
+        ramp.biasVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(HeavyDivisionPaint.membraneAlphaBias))
+        let clamp = CIFilter.colorClamp()
+        clamp.inputImage = ramp.outputImage
+        let pixels = CGRect(x: 0, y: 0, width: width, height: height)
+        guard let alpha = clamp.outputImage, let result = Self.imageContext.createCGImage(alpha, from: pixels) else { return }
+
+        let rect = CGRect(x: 0, y: 0, width: CGFloat(width) / displayScale, height: CGFloat(height) / displayScale)
+        var membrane = context
+        membrane.clipToLayer { layer in
+            layer.draw(Image(decorative: result, scale: displayScale), in: rect)
+        }
+        membrane.fill(Path(rect), with: .color(art.color))
     }
 
     /// The bot's body placed by `at`, composited whole at `opacity` (an SVG `<use>` with its opacity): its

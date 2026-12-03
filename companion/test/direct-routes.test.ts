@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { offeredInterfaces } from "../src/control.ts";
 import { tailnetName } from "../src/listener.ts";
 import { acceptsConnection, directRoutesFromEnv, isPrivateLanAddress, isTailnetAddress, routedAddresses, setDirectRoutes, tailnetInterfaceAddresses } from "../src/direct-routes.ts";
 
@@ -59,5 +60,20 @@ describe("direct ways in", () => {
     const addresses = ["192.168.1.4", "100.101.2.3", "203.0.113.5"];
     expect(routedAddresses(addresses, { wifi: true, tailscale: false, tailnetName: null }, macTailnet)).toEqual(["192.168.1.4"]);
     expect(routedAddresses(addresses, { wifi: false, tailscale: true, tailnetName: null }, macTailnet)).toEqual(["100.101.2.3"]);
+  });
+
+  it("hands the page only the addresses its own gate would answer, per way in", () => {
+    const interfaces = [
+      { name: "Wi-Fi", address: "192.168.1.4" },
+      { name: "Tailscale", address: "100.101.2.3" },
+      { name: "Ethernet", address: "203.0.113.5" },
+    ];
+    const offered = (wifi: boolean, tailscale: boolean) =>
+      offeredInterfaces(interfaces, { wifi, tailscale, tailnetName: null }, macTailnet).map((entry) => entry.address);
+    // The pairing page must not lead with an address this computer then refuses.
+    expect(offered(false, true)).toEqual(["100.101.2.3"]);
+    expect(offered(true, false)).toEqual(["192.168.1.4"]);
+    expect(offered(true, true)).toEqual(["192.168.1.4", "100.101.2.3"]);
+    expect(offered(false, false)).toEqual([]);
   });
 });

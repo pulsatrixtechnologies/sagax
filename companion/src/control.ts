@@ -21,7 +21,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 
 import type { DeviceRegistry } from "./devices.ts";
 import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
-import { directRoutes, routedAddresses } from "./direct-routes.ts";
+import { directRoutes, routedAddresses, tailnetInterfaceAddresses, type DirectRoutes } from "./direct-routes.ts";
 import { lanInterfaces, tailnetName, tailscaleAddress } from "./listener.ts";
 import { defaultHostName } from "./mdns.ts";
 import { publicNetworks } from "./windows-network.ts";
@@ -228,11 +228,26 @@ export function hostCandidates(
   return out;
 }
 
+/** The interfaces a phone may actually be served from: the routed list, in interface order.
+ *
+ * The device port binds every interface, so a raw interface table lists addresses the
+ * connection gate then refuses (direct-routes.ts `acceptsConnection`). Showing one is worse
+ * than showing nothing: the person pairs against an address that answers "connection refused"
+ * forever, on a computer that is reachable over the way in they left on. */
+export function offeredInterfaces(
+  interfaces: Array<{ name: string; address: string }> = lanInterfaces(),
+  routes: DirectRoutes = directRoutes(),
+  tailnet: Set<string> = tailnetInterfaceAddresses(),
+): Array<{ name: string; address: string }> {
+  const offered = new Set(routedAddresses(interfaces.map((entry) => entry.address), routes, tailnet));
+  return interfaces.filter((entry) => offered.has(entry.address));
+}
+
 /** Everything the page shows, in one object: where to connect, whether a
  * pairing window is open, and which phones are paired. Recomputed per request
  * rather than cached — addresses change when you join another network. */
 export function companionState(options: Omit<ControlOptions, "controlToken">) {
-  const interfaces = lanInterfaces();
+  const interfaces = offeredInterfaces();
   const addresses = interfaces.map((entry) => entry.address);
   const tailscale = tailscaleAddress(addresses);
   // The address the Wi-Fi QR leads with (companionPairingRoute takes the first

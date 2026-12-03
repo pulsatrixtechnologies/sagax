@@ -24,7 +24,9 @@ function readRoute(value, route) {
 
 /**
  * Settings before version 2 had one flag that started everything at launch. The update keeps a route
- * on only where a paired device seen in the last 30 days could be using it.
+ * on only where a paired device seen in the last 30 days could be using it. A paired list that could
+ * not be read is not "nobody paired": it keeps what the single flag already meant, because losing a
+ * way in the person had is worse than listening for a phone that never comes.
  */
 export function readCompanionSettings(raw, facts = {}) {
   const parsed = raw && typeof raw === "object" ? raw : {};
@@ -37,11 +39,37 @@ export function readCompanionSettings(raw, facts = {}) {
   const settings = { ...defaultCompanionSettings(), keepAwake };
   if (parsed.enabled !== true) return settings;
   const now = facts.now ?? Date.now();
-  const recent = (Array.isArray(facts.devices) ? facts.devices : []).filter((device) => Number.isFinite(device?.lastSeenAt) && now - device.lastSeenAt <= RECENT_DEVICE_MS);
-  if (recent.length === 0) return settings;
-  settings.routes.wifi = { on: true, since: now };
-  if (facts.tailnetAddress === true) settings.routes.tailscale = { on: true, since: now, name: null };
-  settings.notices = ROUTES.filter((route) => settings.routes[route].on);
+  const seenLately = !Array.isArray(facts.devices)
+    || facts.devices.some((device) => Number.isFinite(device?.lastSeenAt) && now - device.lastSeenAt <= RECENT_DEVICE_MS);
+  if (seenLately) {
+    settings.routes.wifi = { on: true, since: now };
+    if (facts.tailnetAddress === true) settings.routes.tailscale = { on: true, since: now, name: null };
+    settings.notices = ROUTES.filter((route) => settings.routes[route].on);
+  }
+  return settings;
+}
+
+/**
+ * The settings file as it sits on disk, with the one-time upgrade applied.
+ *
+ * A file older than the per-route switches holds a single flag, so reading it needs this
+ * computer's facts: the devices paired with it, and whether it has a private-network address.
+ * The upgrade writes the new shape back through `write` right away, which is what keeps a later
+ * plain save (keep awake, one switch) from writing the new shape with every route off. A file
+ * already in the new shape, and an install with no file yet, are never written.
+ *
+ * `facts` may be a function: asking for it reads the network interfaces and the paired-device
+ * file, so it is only asked for when a file actually needs it.
+ */
+export function loadCompanionSettings({ raw, facts, write } = {}) {
+  if (!raw || typeof raw !== "object") return defaultCompanionSettings();
+  if (raw.version === COMPANION_SETTINGS_VERSION) return readCompanionSettings(raw);
+  const settings = readCompanionSettings(raw, typeof facts === "function" ? facts() : facts ?? {});
+  try {
+    write?.(settings);
+  } catch {
+    // The upgrade still holds for this launch; the next read asks again.
+  }
   return settings;
 }
 

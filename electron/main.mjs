@@ -1090,6 +1090,7 @@ import {
   companionBrowserControlAccess,
   companionRevoke,
   companionRunning,
+  companionSetRoute,
   companionState,
   rememberCompanionEnabled,
   rememberCompanionKeepAwake,
@@ -1403,7 +1404,10 @@ async function stopDesktopCompanion({ remember = true } = {}) {
 
 async function refreshDesktopCompanionTailscale() {
   if (!companionRunning()) {
-    const started = await startDesktopCompanion({ waitForHosted: false });
+    // `remember: false`: the private network is the way in being turned on here, and the
+    // single-switch memory would also put Same Wi-Fi on, which the person never asked for.
+    // companionRefreshTailscale remembers the route itself, with the name it just checked.
+    const started = await startDesktopCompanion({ waitForHosted: false, remember: false });
     if (!started.enabled || started.error) return started;
   }
   return decorateDesktopCompanionState(await companionRefreshTailscale());
@@ -5260,6 +5264,11 @@ ipcMain.handle("routines:keep-awake", localOnly("routines:keep-awake", async (_e
   rememberRoutineWake(app.getPath("userData"), Boolean(enabled));
   return routineWake.poll();
 }));
+// Each direct way in is the person's own switch: Same Wi-Fi (`wifi`) or the private network
+// (`tailscale`). It changes a running sidecar in place, so a choice holds without a restart.
+ipcMain.handle("companion:route", localOnly("companion:route", (_event, route, on) =>
+  companionSetRoute(String(route ?? ""), on === true).then(decorateDesktopCompanionState),
+));
 ipcMain.handle("companion:refresh-tailscale", localOnly("companion:refresh-tailscale", () => refreshDesktopCompanionTailscale()));
 ipcMain.handle("companion:pairing", localOnly("companion:pairing", (_event, open, expectedToken) => {
   const refusal = open ? managedRemoteAccessRefusal() : null;

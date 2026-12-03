@@ -406,6 +406,43 @@ export function CompanionSection({ profileEmail = "", focusRequest = 0, codePair
             </div>
           </div>
 
+          {/* Each direct way in is its own switch, so turning one on never quietly turns the
+              other one on with it. The private network goes through the check, because that is
+              what learns the name a phone dials by that way in. */}
+          <div className="flex items-center justify-between gap-4 border-t border-hairline/30 pt-4">
+            <div className="min-w-0">
+              <div className="text-[13px] text-ink">{t("remote.wifiRoute")}</div>
+              <div className="mt-0.5 text-[11.5px] leading-relaxed text-ink-secondary">
+                {t("remote.wifiRouteDetail")}
+              </div>
+            </div>
+            <Switch
+              checked={state.routes?.wifi === true}
+              aria-label={t("remote.wifiRouteAria")}
+              disabled={c.busy || !state.enabled}
+              onClick={() => void c.act((companion) => companion.setRoute("wifi", state.routes?.wifi !== true))}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 border-t border-hairline/30 pt-4">
+            <div className="min-w-0">
+              <div className="text-[13px] text-ink">{t("remote.tailnetRoute")}</div>
+              <div className="mt-0.5 text-[11.5px] leading-relaxed text-ink-secondary">
+                {t("remote.tailnetRouteDetail")}
+              </div>
+            </div>
+            <Switch
+              checked={state.routes?.tailscale === true}
+              aria-label={t("remote.tailnetRouteAria")}
+              disabled={c.busy || !state.enabled}
+              onClick={() => void c.act((companion) =>
+                state.routes?.tailscale === true
+                  ? companion.setRoute("tailscale", false)
+                  : companion.refreshTailscale(),
+              )}
+            />
+          </div>
+
           <div className="flex items-center justify-between gap-4 border-t border-hairline/30 pt-4">
             <div className="min-w-0">
               <div className="text-[13px] text-ink">{t("remote.keepAwake")}</div>

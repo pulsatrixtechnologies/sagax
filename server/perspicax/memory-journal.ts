@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { PerspicaxRelayAnswer } from "./perspicax-mcp.ts";
+import type { PerspicaxRelayAnswer } from "./relay-answer.ts";
 
 type Json = Record<string, unknown>;
 const record = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);

@@ -7,9 +7,6 @@
 // synchronously and answers with its result, which is taken as it comes.
 import { setTimeout as delay } from "node:timers/promises";
 
-import { assertBoatNotDeleting, boatFetch } from "./boat.ts";
-import type { AppConfig } from "../config.ts";
-
 export const COMMAND_WALL = {
   /** Callers that give no more than this send the command the synchronous way. */
   syncSafeMs: 25_000,
@@ -51,18 +48,17 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 
 /** Runs `command` to its end however long it takes, within `timeoutMs`. */
 export async function runToEnd(
-  cfg: AppConfig,
+  request: (path: string, opts: RequestInit) => Promise<Response>,
   boxId: string,
   command: string,
   { timeoutMs, signal }: { timeoutMs: number; signal?: AbortSignal },
 ): Promise<CommandOutcome> {
-  assertBoatNotDeleting(boxId);
   const deadline = Date.now() + timeoutMs;
   const within = (ms: number) => {
     const limit = AbortSignal.timeout(Math.max(1, ms));
     return signal ? AbortSignal.any([signal, limit]) : limit;
   };
-  const res = await boatFetch(cfg, `/boxes/${boxId}/commands`, {
+  const res = await request(`/boxes/${boxId}/commands`, {
     method: "POST",
     body: JSON.stringify({ command, detached: true }),
     signal: within(timeoutMs),
@@ -117,8 +113,7 @@ export async function runToEnd(
     let status: Response;
     let seen: any;
     try {
-      status = await boatFetch(
-        cfg,
+      status = await request(
         `/boxes/${boxId}/commands/${processId}?tailBytes=${COMMAND_WALL.runningTailBytes}`,
         { signal: within(Math.min(COMMAND_WALL.readTimeoutMs, deadline - Date.now())) },
       );
@@ -135,8 +130,7 @@ export async function runToEnd(
     if (seen.running) continue;
     let whole = false;
     try {
-      const full = await boatFetch(
-        cfg,
+      const full = await request(
         `/boxes/${boxId}/commands/${processId}?tailBytes=${COMMAND_WALL.tailBytes}`,
         { signal: within(COMMAND_WALL.readTimeoutMs) },
       );

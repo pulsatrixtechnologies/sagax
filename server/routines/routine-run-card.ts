@@ -5,7 +5,7 @@ import { readableRoutineProblems } from "../../shared/routine-problems.ts";
 import { clipMarkdownPreservingFences, unclosedFenceOffset } from "../../src/lib/rich-blocks.ts";
 import { clipReadable, reportBrief } from "../../shared/routine-result.ts";
 import { redactSecretsInText } from "../redact.ts";
-import type { RoutineRun } from "./routines.ts";
+import type { RoutineRun } from "./routine-run-types.ts";
 import { personWord, readerLanguage } from "../people/person-words.ts";
 
 /** The longest report a run's message carries in the conversation

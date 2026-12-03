@@ -10,8 +10,11 @@
 // subscription or key pays their turns has a clock of their own
 // (`person:<principalId>`), read from their own sign-in. A refusal is noted
 // on the clock of the turn's payer, and a turn that succeeds there clears it.
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { AFTER_RESET_MS, isLimitResetSchedule, type EngineLimitsReport, type LimitResetSchedule } from "../../shared/limit-reset.ts";
 import type { RoutineSchedule } from "../../shared/routines.ts";
+import type { LimitFailoverStore } from "./limit-failover.ts";
 import { LimitResetClock, type LimitClockOptions } from "./limit-resets.ts";
 import { limitResetRunOwed } from "./limit-reset-owed.ts";
 import type { PlanAccount, PlanUsageReport } from "./plan-usage.ts";
@@ -142,3 +145,25 @@ export function createLimitResetHost(options: LimitClockOptions & {
 }
 
 export type LimitResetHost = ReturnType<typeof createLimitResetHost>;
+
+/** Persist the server's hold separately from each person's holds. */
+export function limitResetHoldsFile(dataDir: string, scope: string): string {
+  return scope === SERVER_LIMIT_SCOPE
+    ? join(dataDir, "limit-holds.json")
+    : join(dataDir, `limit-holds-${createHash("sha256").update(scope).digest("hex").slice(0, 16)}.json`);
+}
+
+// Fresh usage can clear Codex's refusal early. Bring the scheduled work
+// forward and let affected conversations return at their next turn. The
+// other engines continue to use their reported reset time.
+export function createCodexHoldRelease(
+  isCodex: (engine: string) => boolean,
+  store: Pick<LimitFailoverStore, "recoverHold">,
+  tick: () => Promise<void>,
+  reportError: (error: unknown) => void,
+): NonNullable<LimitClockOptions["onHoldReleased"]> {
+  return (engine, heldUntil) => {
+    if (!isCodex(engine)) return;
+    if (store.recoverHold(engine, heldUntil)) void tick().catch(reportError);
+  };
+}

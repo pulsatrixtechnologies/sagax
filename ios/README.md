@@ -352,3 +352,18 @@ About credits the upstream project in English and French as required by
 
 `scripts/check-ios-bundle-names.sh path/to/Sagax.app` fails on any other
 "openmaus" in the built bundle; CI runs it after the simulator build.
+
+## License
+
+The app in this directory (iPhone and iPad, Apple Watch, CarPlay and Siri,
+the notification extension) is under the PolyForm Noncommercial License
+1.0.0 ([LICENSE](LICENSE)) with the Pulsatrix Additional Permission 1.0
+([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)): free for personal
+use, nonprofits and public bodies, small organizations, one person for
+their own work, a test lab and a 90-day proof of concept; other commercial
+use comes with a Perspicax plan. The widgets (`Widgets/`) and the share
+extension (`ShareExtension/`) stay under the Apache License 2.0, and so do
+the lines from the original project that
+[LICENSE-SCOPE.md](LICENSE-SCOPE.md) lists. Every release up to and
+including 0.8.187 is entirely under the Apache License 2.0. The map of the
+whole repository is [LICENSING.md](../LICENSING.md).

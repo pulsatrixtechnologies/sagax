@@ -1,5 +1,7 @@
 # iOS companion architecture
 
+License: the iOS app is under `ios/LICENSE` (PolyForm Noncommercial 1.0.0) with `ios/ADDITIONAL-PERMISSION.md`; see [LICENSING.md](../LICENSING.md).
+
 The iOS app is a thin, native client for the Sagax instance running on
 your Mac. The Mac remains the only machine that persists agent processes,
 credentials, SQLite data, transcripts, and computers. The iPhone trusts a Mac

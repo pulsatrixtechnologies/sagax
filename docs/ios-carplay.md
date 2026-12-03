@@ -1,5 +1,7 @@
 # Sagax in the car (Siri, CallKit, CarPlay)
 
+License: the iOS app is under `ios/LICENSE` (PolyForm Noncommercial 1.0.0) with `ios/ADDITIONAL-PERMISSION.md`; see [LICENSING.md](../LICENSING.md).
+
 What the phone app does in a car, within Apple's CarPlay rules (CarPlay
 Developer Guide, October 2026), and what still waits for Apple.
 

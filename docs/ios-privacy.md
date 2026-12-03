@@ -1,5 +1,7 @@
 # Sagax for iPhone and iPad: privacy
 
+License: the iOS app is under `ios/LICENSE` (PolyForm Noncommercial 1.0.0) with `ios/ADDITIONAL-PERMISSION.md`; see [LICENSING.md](../LICENSING.md).
+
 Last updated: 2026-10-16. Applies to Sagax for iOS and iPadOS 0.5.8 and later.
 
 Sagax for iPhone and iPad ("the app") is published by Pulsatrix Technologies

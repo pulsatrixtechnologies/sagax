@@ -341,6 +341,9 @@ export const GUARD_TESTS = [
   // onValueChange, no new conditional modifier, a few per file): each one
   // nested a stack, and the chat screen overflowed the phone's main thread.
   "scripts/testing/ios-modifier-chain.guard.test.ts",
+  // #6261: ios/ keeps its license, the widgets and share extension their
+  // Apache text, and ios/LICENSE-SCOPE.md names only real files
+  "scripts/testing/ios-license-scope.guard.test.ts",
   ...SOURCE_TEXT_TESTS,
 ];
 

@@ -15,6 +15,10 @@ computer (the Sagax desktop app on macOS or Windows) or on their
 organization's Sagax server. The phone app follows those bots, answers their
 questions and approvals, sends them work, and talks with them on a voice call.
 The app has no in-app purchase, no subscription and no advertising.
+Its license (PolyForm Noncommercial 1.0.0 with an additional permission)
+is free for personal use and small organizations; a larger organization's
+commercial license is a written agreement with Pulsatrix Technologies, outside
+the app. The app unlocks nothing and checks no license.
 
 The first screen offers three ways in:
 

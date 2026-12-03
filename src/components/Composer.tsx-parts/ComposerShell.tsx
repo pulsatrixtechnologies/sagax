@@ -199,7 +199,7 @@ export function ComposerShell({
   ) : null;
   const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
     const node = id === "plus" ? plusCluster
-      : id === "stop" ? (composerStopShown({ busy, locked, dictating, voiceNoting, customizing: customize.customizing }) ? <ComposerStopButton onStop={interruptTurn} /> : null)
+      : id === "stop" ? (composerStopShown({ busy, locked, dictating, voiceNoting, customizing: customize.customizing }) ? <ComposerStopButton onStop={interruptTurn} running={busy} /> : null)
       : id === "model" ? leadingModel
       : id === "usage" ? (placement === "inBar" ? meter : null)
       : id === "voice" ? leadingVoice

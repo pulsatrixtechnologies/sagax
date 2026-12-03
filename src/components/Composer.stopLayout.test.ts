@@ -99,5 +99,8 @@ describe("the message bar's Stop in the person's layout (M-20261203-037)", () =>
     const stop = $('[data-ui-zone="composerBar"][data-ui-movable="stop"]');
     expect(stop?.querySelector("[data-composer-stop]")).not.toBeNull();
     expect(stop?.getAttribute("aria-label")).toBe("Move the Stop button");
+    // shown only to be arranged: a press stops nothing
+    flushSync(() => stop!.querySelector<HTMLElement>("[data-composer-stop]")!.click());
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "interrupt" }));
   });
 });

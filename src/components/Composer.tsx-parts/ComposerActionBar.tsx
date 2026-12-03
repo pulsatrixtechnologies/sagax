@@ -28,11 +28,15 @@ type DictationEngine = "native" | "xai" | null;
  * path as Escape in an empty message box and a message that only says "stop".
  * It moves and hides like the bar's other buttons (M-20261203-037); while the
  * person arranges the bar it shows even with no turn running. */
-export function ComposerStopButton({ onStop }: { onStop: () => void }) {
+export function ComposerStopButton({ onStop, running = true }: {
+  onStop: () => void;
+  /** A turn runs: a press stops it. Shown only to be arranged, it stops nothing. */
+  running?: boolean;
+}) {
   return (
     <button
       type="button"
-      onClick={onStop}
+      onClick={running ? onStop : undefined}
       aria-label={t("chat.stopTurn")}
       title={t("chat.stop")}
       data-composer-stop=""
@@ -191,7 +195,7 @@ export function ComposerActionBar({
   const voiceIsLast = voiceOnTrailing && trailingOrder[trailingOrder.length - 1] === "voice";
 
   const stop = composerStopShown({ busy, locked, dictating, voiceNoting, customizing })
-    ? <ComposerStopButton onStop={interruptTurn} />
+    ? <ComposerStopButton onStop={interruptTurn} running={busy} />
     : null;
   const slot = (id: ComposerBarItem): ReactNode => {
     switch (id) {

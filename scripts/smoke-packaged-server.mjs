@@ -270,24 +270,41 @@ if (listening) {
   }
 }
 
-// An HTTP export must actually start the bundled worker outside the checkout.
-// Existence checks alone cannot catch an unbundled transitive dependency.
+// Export and preview an encrypted backup through the bundled worker outside
+// the checkout to exercise both writing and reading the archive in the bundle.
 let backupReport = null;
 if (listening) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/workspace-backup/export`, {
+    const backupUrl = `http://127.0.0.1:${port}/api/workspace-backup`;
+    const password = "packaged-fixture-password-only";
+    const response = await fetch(`${backupUrl}/export`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: "packaged-fixture-password-only" }), signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({ password }), signal: AbortSignal.timeout(30_000),
     });
     // the server's reason goes in the report: a 400 alone named no cause (#4128)
     if (response.status !== 200) assert.fail(`Packaged backup worker did not export successfully: ${response.status} ${await response.text()}`);
     const archive = await response.json();
     assert.equal(archive.summary.format, "openmaus.workspace-backup");
-    const download = await fetch(`http://127.0.0.1:${port}/api/workspace-backup/download/${archive.id}`);
+    const download = await fetch(`${backupUrl}/download/${archive.id}`, { signal: AbortSignal.timeout(30_000) });
     assert.equal(download.status, 200);
     const bytes = Buffer.from(await download.arrayBuffer());
     assert.equal(bytes.length, archive.bytes);
     assert.equal(bytes.subarray(0, 16).toString(), "OMB-WORKSPACE-1\n");
+
+    const upload = await fetch(`${backupUrl}/upload`, {
+      method: "POST", headers: { "content-type": "application/octet-stream" },
+      body: bytes, signal: AbortSignal.timeout(30_000),
+    });
+    if (upload.status !== 200) assert.fail(`Packaged backup upload failed: ${upload.status} ${await upload.text()}`);
+    const { id } = await upload.json();
+    const preview = await fetch(`${backupUrl}/preview`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, password }), signal: AbortSignal.timeout(30_000),
+    });
+    if (preview.status !== 200) assert.fail(`Packaged backup worker did not stage the archive: ${preview.status} ${await preview.text()}`);
+    const staged = await preview.json();
+    assert.ok(staged.id && staged.id !== id, "Preview must stage the uploaded backup");
+    assert.deepEqual(staged.summary, archive.summary);
     backupReport = { ok: true, bytes: bytes.length };
   } catch (error) { backupReport = { error: String(error) }; }
 }
@@ -454,13 +471,13 @@ if (
 
 const count = Object.keys(proxyReport.resolved).length;
 if (!backupReport?.ok) {
-  console.error("the packaged backup worker failed its encrypted export smoke:", backupReport);
+  console.error("the packaged backup worker failed its encrypted export and import preview smoke:", backupReport);
   process.exit(1);
 }
 console.log(`packaged server started with no node_modules in reach (port ${port}) ✓`);
 console.log(`all ${count} spawned proxy paths resolve inside the packaged server dir ✓`);
 console.log("packaged MCP stdio server reached the API and flushed its final frames ✓");
-console.log("packaged backup worker exported an encrypted archive ✓");
+console.log("packaged backup worker exported and staged an encrypted archive ✓");
 if (launcherReport) console.log("packaged container launcher ran the server as its child and stopped it cleanly ✓");
 if (desktopEntryReport) console.log(`packaged desktop entry started the server twice on its compile cache (${desktopEntryReport.starts[0].cached.length} entries) ✓`);
 if (layerShipped) console.log("packaged server found its enterprise layer inside the server dir ✓");

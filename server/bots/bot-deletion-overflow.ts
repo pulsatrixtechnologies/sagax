@@ -1,6 +1,7 @@
 import { closeSync, lstatSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isTemporaryBrowserSession, isTemporaryBrowserSessionId } from "../browser/browser-engine.ts";
 import { DATA_DIR } from "../config.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isCanonicalStoreId } from "../store-id.ts";
@@ -23,6 +24,7 @@ function openOverflow(create: boolean): DatabaseSync | null {
   const db = new DatabaseSync(path);
   try {
     db.exec("CREATE TABLE IF NOT EXISTS pending_threads (bot TEXT NOT NULL, part INTEGER NOT NULL, ids TEXT NOT NULL, PRIMARY KEY(bot, part)) STRICT");
+    db.exec("CREATE TABLE IF NOT EXISTS pending_browsers (bot TEXT PRIMARY KEY, session TEXT NOT NULL) STRICT");
     return db;
   } catch (error) { db.close(); throw error; }
 }
@@ -44,17 +46,28 @@ export function overflowBotDeletions(): PendingBotDeletion[] {
       for (const id of values) threads.push(id);
     }
     for (const bot of invalid) marks.delete(bot);
-    return Array.from(marks, ([botId, threadIds]) => ({ botId, threadIds }));
+    const browsers = new Map<string, string>();
+    for (const { bot, session } of db.prepare("SELECT bot, session FROM pending_browsers").iterate()) {
+      if (typeof bot !== "string" || !marks.has(bot)) continue;
+      if (!isTemporaryBrowserSessionId(session)) marks.delete(bot);
+      else if (isTemporaryBrowserSession(session)) browsers.set(bot, session);
+    }
+    return Array.from(marks, ([botId, threadIds]) => {
+      const temporaryBrowser = browsers.get(botId);
+      return temporaryBrowser ? { botId, threadIds, temporaryBrowser } : { botId, threadIds };
+    });
   } finally { db.close(); }
 }
 
-export function setOverflowBotDeletion(botId: string, threadIds: readonly string[] | null): void {
+export function setOverflowBotDeletion(botId: string, threadIds: readonly string[] | null, temporaryBrowser?: string): void {
   const db = openOverflow(threadIds !== null);
   if (!db) return;
   try {
     db.exec("BEGIN IMMEDIATE");
     db.prepare("DELETE FROM pending_threads WHERE bot = ?").run(botId);
+    db.prepare("DELETE FROM pending_browsers WHERE bot = ?").run(botId);
     if (threadIds !== null) {
+      if (temporaryBrowser) db.prepare("INSERT INTO pending_browsers(bot, session) VALUES (?, ?)").run(botId, temporaryBrowser);
       const insert = db.prepare("INSERT INTO pending_threads(bot, part, ids) VALUES (?, ?, ?)");
       let part = 0, bytes = 2;
       let ids: string[] = [];

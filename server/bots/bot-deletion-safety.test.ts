@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
+import { browserSessionId } from "../browser/browser-engine.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { journalFile } from "../memory/memory-journal.ts";
@@ -44,7 +45,7 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => {
-    warn.mockRestore();
+    vi.restoreAllMocks();
     rmSync(outside, { recursive: true, force: true });
   });
 
@@ -77,9 +78,10 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
   it("resumes a mark beyond the JSON cap and clears only the intended bot", async () => {
     const ids = Array.from({ length: 100_000 }, (_, i) => "conversation-0123456789abcdef0123456789abcdef-" + i);
     notePendingBotDeletion("waiting", ["keep"]);
-    notePendingBotDeletion("large", ids);
+    const session = browserSessionId("large", "guest");
+    notePendingBotDeletion("large", ids, session);
     expect(readFileSync(join(DATA_DIR, "bot-deletions.json")).length).toBeLessThanOrEqual(PENDING_FILE_CAP);
-    expect(pendingBotDeletions().find((entry) => entry.botId === "large")?.threadIds).toEqual(ids);
+    expect(pendingBotDeletions().find((entry) => entry.botId === "large")).toEqual({ botId: "large", threadIds: ids, temporaryBrowser: session });
     notePendingBotDeletion("next", ["next-thread"]);
     clearPendingBotDeletion("large");
     expect(pendingBotDeletions()).toEqual([{ botId: "waiting", threadIds: ["keep"] }, { botId: "next", threadIds: ["next-thread"] }]);
@@ -299,15 +301,33 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     notePendingBotDeletion("gone-a", ["ta-1", "ta-2"]);
     notePendingBotDeletion("gone-b", ["tb-1"]);
     const told: string[] = [];
-    const finished = await resumeBotDeletions(() => [], () => [], (threadIds) => {
-      if (threadIds.includes("ta-1")) throw new Error("the disk went away");
-    }, (botId) => told.push(botId));
+    let clock = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    let fail = true;
+    const erase = vi.fn((threadIds: string[]) => {
+      if (fail && threadIds.includes("ta-1")) throw new Error("the disk went away");
+    });
+    const sweep = () => resumeBotDeletions(() => [], () => [], erase, (botId) => told.push(botId));
+    const finished = await sweep();
     expect(finished).toBe(1);
     expect(told).toEqual(["gone-b"]);
     const lines = warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("interrupted deletion"));
     expect(lines).toEqual([expect.stringContaining("gone-a")]);
     expect(lines[0]).toContain("the disk went away");
-    // kept for the next pass
     expect(pendingBotDeletions()).toEqual([{ botId: "gone-a", threadIds: ["ta-1", "ta-2"] }]);
+    const tries = () => erase.mock.calls.filter(([ids]) => ids.includes("ta-1")).length;
+    clock += 5 * 60_000;
+    expect(await sweep()).toBe(0);
+    expect(tries()).toBe(1);
+    clock += 5 * 60_000;
+    expect(await sweep()).toBe(0);
+    expect(tries()).toBe(2);
+    expect(warn.mock.calls.filter(([line]) => String(line).includes("interrupted deletion"))).toHaveLength(1);
+    fail = false;
+    clock += 10 * 60_000;
+    expect(await sweep()).toBe(0);
+    clock += 10 * 60_000;
+    expect(await sweep()).toBe(1);
+    expect(told).toEqual(["gone-b", "gone-a"]);
   });
 });

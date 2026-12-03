@@ -36,9 +36,11 @@ import { join } from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
 import { renameWithRetry, writeFileAtomic } from "../atomic.ts";
+import { isTemporaryBrowserSession, isTemporaryBrowserSessionId } from "../browser/browser-engine.ts";
 import { conversationSendReceipts, forgetConversationSendReceipts } from "../commands.ts";
 import { DATA_DIR } from "../config.ts";
-import { deleteBotMemoryFiles } from "../messages/message-db.ts";
+import * as mdb from "../messages/message-db.ts";
+import type { GroupRecord } from "../store.ts";
 import { forgetBotMemoryJournal, journalFile, JOURNAL_DIR } from "../memory/memory-journal.ts";
 import { idPathInside, isCanonicalStoreId, isOneSegment, storeIdKey, UnsafeIdPathError } from "../store-id.ts";
 import { forgetToolKeep } from "../tools/tool-keep.ts";
@@ -57,20 +59,75 @@ const SKILL_STATE_DIR = () => join(DATA_DIR, "skill-state");
 export interface PendingBotDeletion {
   botId: string;
   threadIds: string[];
+  temporaryBrowser?: string;
 }
 
-/** Store's erasure of a batch of conversations, one transaction: their send
- * receipts are `sendReceipts`' keys when given, else read in it. */
-export type EraseConversations = (threadIds: string[], sendReceipts?: ReadonlyMap<string, readonly string[]>) => void;
+/** Store's erasure of a batch of conversations. Their send receipts are
+ * `sendReceipts`' keys when given, else read during the erasure. */
+export type EraseConversations = (threadIds: string[], sendReceipts?: ReadonlyMap<string, readonly string[]>) => void | Promise<void>;
 
-/** False leaves the mark for the next sweep after a best-effort cleanup failed. */
-export type FinishBotDeletion = (botId: string) => Promise<boolean | void>;
+const BOT_DELETION_MESSAGE_LIMIT = 2048;
+
+export function eraseBotConversations(threadIds: readonly string[], deleteRecords: (ids: readonly string[]) => void): void | Promise<void> {
+  let remaining = BOT_DELETION_MESSAGE_LIMIT;
+  for (const threadId of threadIds) {
+    remaining -= mdb.countThreadMessagesUpTo(threadId, remaining + 1);
+    if (remaining < 0) return eraseMessageRanges(threadIds, deleteRecords);
+  }
+  deleteRecords(threadIds);
+}
+
+async function eraseMessageRanges(threadIds: readonly string[], deleteRecords: (ids: readonly string[]) => void): Promise<void> {
+  const messageLimit = BOT_DELETION_MESSAGE_LIMIT;
+  let batch: string[] = [];
+  let rowsInBatch = 0;
+  for (const threadId of threadIds) {
+    let rows = mdb.countThreadMessagesUpTo(threadId, messageLimit + 1);
+    if (batch.length && rowsInBatch + rows > messageLimit) {
+      deleteRecords(batch);
+      batch = [];
+      rowsInBatch = 0;
+      await yieldLoop();
+      rows = mdb.countThreadMessagesUpTo(threadId, messageLimit + 1);
+    }
+    while (rows > messageLimit) {
+      mdb.deleteThreadMessageRange(threadId, messageLimit);
+      await yieldLoop();
+      rows = mdb.countThreadMessagesUpTo(threadId, messageLimit + 1);
+    }
+    batch.push(threadId);
+    rowsInBatch += rows;
+  }
+  if (batch.length) deleteRecords(batch);
+}
+
+export function removeBotFromRooms(
+  groups: readonly GroupRecord[],
+  id: string,
+  normalizeDefaultResponder: (value: GroupRecord["defaultResponder"], memberIds: string[]) => GroupRecord["defaultResponder"],
+): GroupRecord[] {
+  // A deleted bot leaves every room it was in, and a room it led falls back
+  // to its next member. Bot-to-bot channels keep their pair.
+  const rooms = groups.filter((g) => !g.dm && g.memberIds.includes(id));
+  for (const g of rooms) {
+    g.memberIds = g.memberIds.filter((member) => member !== id);
+    if (g.busyBotId === id) { g.busyBotId = null; delete g.turnStartedAt; }
+    g.defaultResponder = normalizeDefaultResponder(g.defaultResponder, g.memberIds);
+  }
+  return rooms;
+}
+
+/** A false result or an error leaves the mark for a later sweep. */
+export type FinishBotDeletion = (botId: string, temporaryBrowser?: string) => Promise<boolean | Error | void>;
 
 const journal = () => join(DATA_DIR, "bot-deletions.json");
 /** Bots erased right now in this process: a resume never starts a second erasure of one. */
 const erasing = new Set<string>();
 /** A normal removal already announced to this process while its resources await retry. */
 const announced = new Set<string>();
+const retry = new Map<string, { delay: number; after: number }>();
+const FIRST_RETRY_MS = 10 * 60_000;
+const MAX_RETRY_MS = 60 * 60_000;
 /** What was said about the file already: a dropped entry is logged once. */
 const told = new Set<string>();
 
@@ -83,11 +140,15 @@ function tellOnce(key: string, line: string): void {
 /** One entry of the file, or why it is dropped. */
 function pendingEntry(value: unknown): PendingBotDeletion | string {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "not an entry";
-  const { botId, threadIds, ...rest } = value as Record<string, unknown>;
+  const { botId, threadIds, temporaryBrowser, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length) return "a field it never has";
   if (!isCanonicalStoreId(botId)) return "a bot id that is not a store id";
   if (!Array.isArray(threadIds) || !threadIds.every(isCanonicalStoreId)) return "a conversation id that is not a store id";
-  return { botId, threadIds: [...new Set(threadIds)] };
+  const ids = [...new Set(threadIds)];
+  if (temporaryBrowser !== undefined && !isTemporaryBrowserSessionId(temporaryBrowser)) return "a session id that is not a temporary browser";
+  // A restored mark still owns its bot data, but its browser belongs to the original data directory.
+  if (temporaryBrowser === undefined || !isTemporaryBrowserSession(temporaryBrowser)) return { botId, threadIds: ids };
+  return { botId, threadIds: ids, temporaryBrowser };
 }
 
 /** The marks on disk. An entry with any id not in the store's canonical form,
@@ -154,23 +215,27 @@ function writePending(entries: readonly PendingBotDeletion[]): void {
  * store's canonical form (bots.json edited by hand) is refused whole here,
  * before its mark and its removal: read back, its mark would be dropped, and
  * its erasure would stop once the bot had left the list. */
-export function notePendingBotDeletion(botId: string, threadIds: readonly string[]): void {
+export function notePendingBotDeletion(botId: string, threadIds: readonly string[], temporaryBrowser?: string): void {
   const odd = isCanonicalStoreId(botId) ? threadIds.find((id) => !isCanonicalStoreId(id)) : botId;
   if (odd !== undefined) {
     throw new UnsafeIdPathError(`Bot ${JSON.stringify(botId)} was not deleted and nothing of it was removed: ${odd === botId ? "its id" : `its conversation id ${JSON.stringify(odd)}`} is not a store id (lower-case letters, digits, "_" and "-").`);
   }
+  if (temporaryBrowser !== undefined && (!isTemporaryBrowserSessionId(temporaryBrowser) || !isTemporaryBrowserSession(temporaryBrowser))) {
+    throw new Error("The bot's temporary browser has an invalid session id.");
+  }
   const entries = jsonMarks(true);
   const others = entries.filter((entry) => entry.botId !== botId);
   const unique = [...new Set(threadIds)];
-  const empty = Buffer.byteLength(JSON.stringify([...others, { botId, threadIds: [] }]));
+  const mark = { botId, threadIds: [], temporaryBrowser };
+  const empty = Buffer.byteLength(JSON.stringify([...others, mark]));
   // All IDs are ASCII. Include their quotes and the commas between them
   // without ever assembling more than the JSON reader accepts.
   const bytes = empty + unique.reduce((sum, id) => sum + id.length + 3, 0) - (unique.length ? 1 : 0);
   if (bytes <= PENDING_FILE_CAP) {
-    writePending([...others, { botId, threadIds: unique }]);
+    writePending([...others, { ...mark, threadIds: unique }]);
     setOverflowBotDeletion(botId, null);
   } else {
-    setOverflowBotDeletion(botId, unique);
+    setOverflowBotDeletion(botId, unique, temporaryBrowser);
     if (others.length !== entries.length) writePending(others);
   }
 }
@@ -180,24 +245,32 @@ export function clearPendingBotDeletion(botId: string): void {
   if (entries.some((entry) => entry.botId === botId)) writePending(entries.filter((entry) => entry.botId !== botId));
   setOverflowBotDeletion(botId, null);
   announced.delete(botId);
+  retry.delete(botId);
 }
 
-/** Erase `threadIds` a slice at a time (each slice one call of `erase`, one
- * transaction), the event loop free between slices. A slice is sized on the
+/** Erase `threadIds` a slice at a time, with the loop free between slices.
+ * A slice is sized on the
  * cost of one conversation: the slope between the last two slices of
  * different sizes, so work every slice does whatever its size cancels out
  * and never shrinks the slices to one conversation each. */
-export async function eraseInSlices(threadIds: readonly string[], erase: (threadIds: string[]) => void): Promise<void> {
+export async function eraseInSlices(threadIds: readonly string[], erase: (threadIds: string[]) => void | Promise<void>): Promise<void> {
   let size = FIRST_SLICE;
   let last: { size: number; took: number } | null = null;
   let perConversation = 0; // ms; 0 while not known
   for (let at = 0; at < threadIds.length;) {
     const slice = threadIds.slice(at, at + size);
     const started = performance.now();
-    erase(slice);
+    const work = erase(slice);
     const took = performance.now() - started;
     at += slice.length;
+    if (work) {
+      await work;
+      await yieldLoop();
+      continue;
+    }
     if (last && last.size !== slice.length) perConversation = Math.max(0, (took - last.took) / (slice.length - last.size));
+    // An unusually slow sample must not pin later, faster slices at the same size.
+    perConversation = Math.min(perConversation, took / slice.length);
     last = { size: slice.length, took };
     const fixed = Math.max(0, took - slice.length * perConversation);
     const fits = perConversation > 0 ? Math.floor(Math.max(SLICE_BUDGET_MS - fixed, SLICE_BUDGET_MS / 2) / perConversation) : MAX_SLICE;
@@ -230,7 +303,7 @@ function checkedLeftovers(botId: string, threadIds: readonly string[]): string[]
 /** The rest of what it kept: its memory index, the journal's baseline, the
  * Files usage record, the tools it kept listed and its folder (SOUL.md mirror). */
 function forgetLeftovers(botId: string): void {
-  deleteBotMemoryFiles(botId);
+  mdb.deleteBotMemoryFiles(botId);
   forgetBotMemoryJournal(botId);
   forgetWorkspaceUsage(botId);
   forgetToolKeep(botId);
@@ -239,14 +312,33 @@ function forgetLeftovers(botId: string): void {
 
 /** A removed bot, erased on the loop (Store.deleteBot: a bot just made and
  * rolled back, a restore's leftovers). */
-export function eraseRemovedBotNow(botId: string, threadIds: readonly string[], eraseThreads: EraseConversations): void {
+export function eraseRemovedBotNow(botId: string, threadIds: readonly string[], eraseThreads: (ids: string[]) => void, removed?: () => void): void {
   const paths = checkedLeftovers(botId, threadIds);
-  if (threadIds.length) eraseThreads([...threadIds]);
-  for (const path of paths) {
-    try { rmSync(path, { recursive: true, force: true }); } catch { /* best effort, as before */ }
+  erasing.add(botId);
+  try {
+    announceRemoval(botId, removed);
+    if (threadIds.length) eraseThreads([...threadIds]);
+    for (const path of paths) {
+      try { rmSync(path, { recursive: true, force: true }); } catch { /* best effort, as before */ }
+    }
+    forgetLeftovers(botId);
+    clearPendingBotDeletion(botId);
+  } finally {
+    erasing.delete(botId);
   }
-  forgetLeftovers(botId);
-  clearPendingBotDeletion(botId);
+}
+
+function announceRemoval(botId: string, removed?: () => void): void {
+  if (!removed || announced.has(botId)) return;
+  announced.add(botId);
+  removed();
+}
+
+function deferRetry(botId: string, detail: string): void {
+  const previous = retry.get(botId);
+  const delay = previous ? Math.min(previous.delay * 2, MAX_RETRY_MS) : FIRST_RETRY_MS;
+  retry.set(botId, { delay, after: Date.now() + delay });
+  if (!previous) console.warn(`[bots] could not finish the interrupted deletion of bot ${botId}: ${detail.replace(/\s+/g, " ")}. Retrying with backoff.`);
 }
 
 /** A removed bot, erased a slice at a time (Store.deleteBotInSlices). Its
@@ -254,23 +346,24 @@ export function eraseRemovedBotNow(botId: string, threadIds: readonly string[], 
  * dropping its own; one more read after the last finds any a send still in
  * flight wrote meanwhile. */
 export async function eraseRemovedBot(botId: string, threadIds: readonly string[], eraseThreads: EraseConversations,
-  finish?: FinishBotDeletion, storeErased?: () => void): Promise<boolean> {
+  finish?: FinishBotDeletion, removed?: () => void, temporaryBrowser?: string): Promise<boolean> {
   const paths = checkedLeftovers(botId, threadIds);
   erasing.add(botId);
   try {
+    announceRemoval(botId, removed);
     if (threadIds.length) {
       await yieldLoop();
       const receipts = conversationSendReceipts(new Set(threadIds));
       await eraseInSlices(threadIds, (slice) => eraseThreads(slice, receipts));
       forgetConversationSendReceipts(new Set(threadIds));
     }
-    await Promise.all(paths.map((path) => rm(path, { recursive: true, force: true }).catch(() => undefined)));
+    for (const path of paths) await rm(path, { recursive: true, force: true });
     forgetLeftovers(botId);
-    if (storeErased) {
-      storeErased();
-      announced.add(botId);
+    const result = temporaryBrowser === undefined ? await finish?.(botId) : await finish?.(botId, temporaryBrowser);
+    if (result === false || result instanceof Error || (temporaryBrowser !== undefined && !finish)) {
+      deferRetry(botId, result instanceof Error ? result.message : "a resource is still pending");
+      return false;
     }
-    if (finish && await finish(botId) === false) return false;
     clearPendingBotDeletion(botId);
     return true;
   } finally {
@@ -283,10 +376,10 @@ export async function eraseRemovedBot(botId: string, threadIds: readonly string[
  * nothing goes. `live`: every conversation a bot or room holds now, never
  * erased. Both are compared without regard to case: where case is ignored, a
  * mark for "abc" would remove the folders of a bot "ABC". `erased`: told of
- * each bot finished, as a deletion that ran to its end tells. One entry that
- * fails is logged and the next ones still run. */
+ * each bot finished, as a deletion that ran to its end tells. A failed entry
+ * backs off while the others run. */
 export async function resumeBotDeletions(owners: () => Iterable<string>, live: () => Iterable<string>,
-  eraseThreads: EraseConversations, erased: (botId: string) => void, finish?: FinishBotDeletion): Promise<number> {
+  eraseThreads: EraseConversations, erased: (botId: string) => void, finish?: FinishBotDeletion, removed?: (botId: string) => void): Promise<number> {
   const keys = (ids: Iterable<string>) => new Set(Array.from(ids, storeIdKey));
   let finished = 0;
   for (const entry of pendingBotDeletions()) {
@@ -294,14 +387,15 @@ export async function resumeBotDeletions(owners: () => Iterable<string>, live: (
     try {
       // the deletion never reached bots.json, or a bot or room shares its folders: nothing of the bot goes
       if (keys(owners()).has(storeIdKey(entry.botId))) { clearPendingBotDeletion(entry.botId); continue; }
+      if ((retry.get(entry.botId)?.after ?? 0) > Date.now()) continue;
       const held = keys(live());
       const threads = entry.threadIds.filter((threadId) => !held.has(storeIdKey(threadId)));
-      const notify = !announced.has(entry.botId);
-      if (!await eraseRemovedBot(entry.botId, threads, eraseThreads, finish)) continue;
-      if (notify) erased(entry.botId);
+      if (!await eraseRemovedBot(entry.botId, threads, eraseThreads, finish,
+        removed && (() => removed(entry.botId)), entry.temporaryBrowser)) continue;
+      erased(entry.botId);
       finished += 1;
     } catch (error) {
-      console.warn(`[bots] could not finish the interrupted deletion of bot ${entry.botId}: ${error instanceof Error ? error.message : String(error)}`);
+      deferRetry(entry.botId, error instanceof Error ? error.message : String(error));
     }
   }
   return finished;

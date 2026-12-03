@@ -37,7 +37,7 @@ async function sweep(now: number, pass: Pass) {
   // #5949: first, the bot deletions a stop interrupted (a crash, a deploy
   // that stopped the process mid-way): 30 seconds after a start, then on
   // every sweep until none is left.
-  const resumed = await host.store.resumeBotDeletions((id) => finishBotResourceDeletion(host, id)).catch((error) => {
+  const resumed = await host.store.resumeBotDeletions((id, session) => finishBotResourceDeletion(host, id, session)).catch((error) => {
     console.warn(`[bots] could not finish an interrupted bot deletion: ${error instanceof Error ? error.message : String(error)}`);
     return 0;
   });

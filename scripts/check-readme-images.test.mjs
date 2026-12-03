@@ -32,8 +32,11 @@ describe("README images (#4358)", () => {
     expect(missingReadmeImages(readme, ROOT, existsSync)).toEqual([]);
   });
 
-  it("the README shows no light variant left behind: one dark Studio set", () => {
+  it("the README's default pictures are Studio dark: a light variant only beside its dark twin", () => {
     const readme = readFileSync(join(ROOT, "README.md"), "utf8");
-    expect(readmeImagePaths(readme).filter((path) => path.startsWith("docs/readme/") && /-light\./.test(path))).toEqual([]);
+    const shown = readmeImagePaths(readme).filter((path) => path.startsWith("docs/readme/"));
+    const defaults = [...readme.matchAll(/<img\b[^>]*?\bsrc="([^"]+)"/gi)].map((match) => match[1].replace(/^\.\//, ""));
+    expect(defaults.filter((path) => /-light\./.test(path))).toEqual([]);
+    expect(shown.filter((path) => /-light\./.test(path) && !shown.includes(path.replace(/-light\./, ".")))).toEqual([]);
   });
 });

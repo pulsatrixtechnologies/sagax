@@ -3,9 +3,9 @@ import { instructionsLead } from "../../shared/instructions-lead.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import type { TurnPayerMode } from "../../shared/turn-payer.ts";
-import type { WaitingOnCard, WireBot, WireTask } from "../../shared/wire.ts";
+import type { WaitingOnCard, WireBot, WireTask, WireTeammateWait } from "../../shared/wire.ts";
 import { interBotWaiting } from "../approvals/inter-bot-approvals.ts";
-import { teammateNames, waitingOnCard } from "../approvals/waiting-on.ts";
+import { teammateWaits, waitingOnCard } from "../approvals/waiting-on.ts";
 import type { KeepWarmStatus } from "../cache-keepwarm.ts";
 import type { Coordinator } from "../coordinator.ts";
 import { interBotConversations } from "../peers/inter-bot-conversations.ts";
@@ -130,13 +130,13 @@ export function createBotWireViews({
     const threads = [...(activity === "waiting-on-you" ? [bot.threadId] : []), ...waiting.map((task) => task.threadId)];
     return waitingOnCard(threads, (threadId) => store.messagesFor(threadId), liveCardKind);
   }
-  /** The teammates a bot's idle conversations wait on, by name. */
-  function botWaitingOnTeammates(bot: BotRecord, selectedWaits: boolean, tasks: readonly TaskRecord[] | undefined, coordinated: ReadonlySet<string>): string[] {
+  /** The teammates a bot's idle conversations wait on: each named, with the work it still owes and the conversation that holds it (#6031). */
+  function botWaitingOnTeammates(bot: BotRecord, selectedWaits: boolean, tasks: readonly TaskRecord[] | undefined, coordinated: ReadonlySet<string>): WireTeammateWait[] {
     const threads = [...(selectedWaits ? [bot.threadId] : []),
       ...(tasks ?? []).filter((task) => coordinated.has(task.threadId) && !task.busy && task.hidden !== true).map((task) => task.threadId)];
     if (!threads.length) return [];
-    const ids = [...new Set(threads)].flatMap((threadId) => outstandingDirect(threadId).map((handoff) => handoff.botId)).filter((id) => id !== bot.id);
-    return teammateNames(ids, (id) => store.bot(id)?.name);
+    const handoffs = [...new Set(threads)].flatMap((threadId) => outstandingDirect(threadId)).filter((handoff) => handoff.botId !== bot.id);
+    return teammateWaits(handoffs, (id) => store.bot(id)?.name);
   }
 
   /** A bot-to-bot conversation is listed once its thread holds a message

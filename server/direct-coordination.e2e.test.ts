@@ -875,6 +875,15 @@ it("runs a message sent while a teammate works, keeps the assignment, and names 
     const chief = (await f.api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === f.chief.id);
     return { busy: chief.busy, waitingForTeammates: chief.waitingForTeammates };
   }, { timeout: 15_000 }).toEqual({ busy: false, waitingForTeammates: true });
+  // #6031: the wire names who is awaited, the work it owes and the conversation
+  // that holds it, so a row can say what is blocked instead of "a teammate".
+  await expect.poll(async () => (await f.api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === f.chief.id)
+    .waitingOnTeammates ?? [], { timeout: 15_000 }).toEqual([expect.objectContaining({
+    botId: f.lead.id,
+    name: f.lead.name,
+    threadId: expect.any(String),
+    work: expect.stringContaining("Implement and independently verify the CSV export"),
+  })]);
   const receipt = await f.api(`/api/bots/${f.chief.id}/messages`, { text: "Also make sure the export is UTF-8.", threadId: f.chief.activeTaskId });
   // It ran; it was not held behind the outstanding work.
   expect(receipt.queued).toBeUndefined();

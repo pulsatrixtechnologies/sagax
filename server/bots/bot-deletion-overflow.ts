@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { DATA_DIR } from "../config.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isCanonicalStoreId } from "../store-id.ts";
-import type { PendingBotDeletion } from "./bot-deletion.ts";
+import type { PendingBotDeletion } from "./bot-deletion-types.ts";
 
 /** Maximum JSON size read at once from either journal format. */
 export const PENDING_FILE_CAP = 4 * 1024 * 1024;

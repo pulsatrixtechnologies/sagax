@@ -7,8 +7,9 @@
 import type { MutableRefObject, ReactNode } from "react";
 
 import type { ProfileViewName } from "@/lib/profile-views";
-import { AchievementsScreen, MemoryManagerPanel, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
+import { MemoryManagerPanel } from "../lazy-panels";
+import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-profile-views";
 import { ProfileIndex } from "./ProfileIndex";
 
 export interface ProfileViewContext {

@@ -528,7 +528,7 @@ import {
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
 import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
-import { createLimitResetHost, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
+import { createCodexHoldRelease, createLimitResetHost, limitResetHoldsFile, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
 import { billsEachUse, LimitFailoverStore } from "./usage/limit-failover.ts";
@@ -17097,19 +17097,9 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  // Fresh usage can end a Codex refusal before the reset that refusal named:
-  // the conversations waiting on that reset go back at their next turn, and
-  // what was scheduled for it is pulled forward.
-  // Codex only: the other engines' named reset is their own clock, and a
-  // reading that shows room is no promise the window closed at its start.
-  onHoldReleased: (engine, heldUntil) => {
-    if (registry.get(engine)?.driverKind !== "codex") return;
-    if (limitFailoverStore.recoverHold(engine, heldUntil)) void limitFailover.tick().catch(reportBackgroundError);
-  },
-  // A usage-limit hold outlives a restart: the server's own in limit-holds.json, a person's in a file of its own.
-  holdsFile: (scope) => scope === SERVER_LIMIT_SCOPE
-    ? join(DATA_DIR, "limit-holds.json")
-    : join(DATA_DIR, `limit-holds-${createHash("sha256").update(scope).digest("hex").slice(0, 16)}.json`),
+  onHoldReleased: createCodexHoldRelease(
+    (engine) => registry.get(engine)?.driverKind === "codex", limitFailoverStore, () => limitFailover.tick(), reportBackgroundError),
+  holdsFile: (scope) => limitResetHoldsFile(DATA_DIR, scope),
 });
 
 /** A backup the usage-limit failover moved this thread to could not run

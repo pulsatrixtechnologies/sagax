@@ -4,8 +4,8 @@ import { isFlowRoutine, loadRoutineReadiness } from "./routine-readiness.ts";
 import { noteEngineRefusal, clearEngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineRequirements, RoutineReadinessAnswer, RoutineReadinessResult } from "../../shared/routine-readiness.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
-import type { RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
-export type { RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
+import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
+export type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 import { randomUUID } from "node:crypto";
 import { turnTrace } from "../turns/turn-trace.ts";
 import { readableRoutineProblems } from "../../shared/routine-problems.ts";
@@ -88,7 +88,6 @@ import {
   OUTCOMES_PER_BOT,
   type OutcomeRecord,
 } from "../../shared/outcome-records.ts";
-import type { PartPair, RoutinePart } from "../packages/package-parts.ts";
 import {
   engineNeedsReconnecting,
   engineReconnectAhead,
@@ -97,7 +96,7 @@ import {
   isEngineReconnectAttention,
   LOGIN_ENGINE_LABEL,
 } from "../engines/engine-reconnect-ahead.ts";
-import type { LoginDriver } from "../engines/principal-engine-logins.ts";
+import type { LoginDriver } from "../engines/login-types.ts";
 import {
   classifyRoutineFailure, firstOwnerNotice, dispatchRefusal, engineFacts, engineTakeovers, loadOwnerNotices, recoverRun, requeueOnce, retryNote, usedRetry, ROUTINE_LIMIT_TAKEOVERS, ROUTINE_LIMIT_WAIT_MS, weekRuns,
   type OwnerNoticeBook, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerNotice,
@@ -109,7 +108,7 @@ import { hostTimeZone } from "../turns/turn-clock.ts";
 import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, ROUTINE_WAITING_ON_TEAMMATES, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
-import { cancelUnfinishedRuns, interruptRunTurns, waitsOnTeammates } from "./routine-stops.ts";
+import { cancelUnfinishedRuns, interruptRunTurns, waitsOnTeammates, type RoutineRunInterruptions } from "./routine-stops.ts";
 
 export type { RoutineAccess };
 
@@ -324,14 +323,6 @@ export const ROUTINE_UNREACHABLE_SKIPPED = "Perspicax stayed unreachable for sev
  * Retry-After and 60 s doubling per attempt, at most 10 minutes. */
 export function routineAdmitDelayMs(retryAfterMs: number, attempts: number): number {
   return Math.min(ROUTINE_ADMIT_MAX_MS, Math.max(retryAfterMs, ROUTINE_ADMIT_BASE_MS * 2 ** attempts));
-}
-
-/** Which organization install a routine came from, its key in the package,
- * and each part's release and written hashes (server/packages/package-parts.ts). */
-export interface RoutinePackageStamp {
-  installId: string;
-  key: string;
-  parts: Record<RoutinePart, PartPair>;
 }
 
 /** One tool however an engine titled the call: without the `mcp__` prefix
@@ -642,7 +633,7 @@ export function runTitleDate(at: number, language?: string): string {
   }
 }
 
-export interface RoutineManagerOptions {
+export interface RoutineManagerOptions extends RoutineRunInterruptions {
   /** #3990: this run's routine posts each completed result in the chat
    * (shared/routine-repeat.ts routinePostsEachResult, with the installation
    * default): its run is not told to say nothing. */
@@ -725,14 +716,6 @@ export interface RoutineManagerOptions {
     /** Slice 6: the run being dispatched (its runAs snapshot). */
     run?: RoutineRun,
   ) => Promise<void>;
-  interruptTurn?: (botId: string, threadId: string) => Promise<void>;
-  interruptGoal?: (
-    groupId: string,
-    threadId: string,
-    outcome?: { status: "stopped" | "limit-reached"; detail: string },
-  ) => Promise<void>;
-  /** The thread's latest turn is one a person started there by typing (false when not known, e.g. after a restart). */
-  personTurn?: (threadId: string) => boolean;
   /** Projects every durable transition into the source conversation. */
   onRunChanged?: (run: RoutineRun) => void;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;

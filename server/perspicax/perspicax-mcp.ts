@@ -33,6 +33,7 @@ import type { SubjectTokenOutcome } from "../auth/idp-session.ts";
 import type { ExchangeResult } from "./perspicax-link.ts";
 import { PERSPICAX_READ_ONLY_TOOLS } from "../drivers/acp/grok-read-only-tools.ts";
 import { journalCatalog, relayMemoryJournal } from "./memory-journal.ts";
+import type { PerspicaxRelayAnswer } from "./relay-answer.ts";
 import { executionKey, WriteOnce } from "../write-once.ts";
 import { PerspicaxIdentity, identityFailureReason, identityLapsed, identityValue, type IdentityFailure } from "./perspicax-identity.ts";
 import type { RoutineFlowInput } from "../routines/routine-flow-input.ts";
@@ -45,6 +46,8 @@ import { reportBackgroundError } from "../background-error.ts";
 import { IdentityGate } from "./identity-gate.ts";
 import { PERSPICAX_ROUTINE_RETRY_MS, perspicaxUnsent, REMOTE_SUPPORT_OPEN_UNAVAILABLE, VOICE_CALL_REDIRECTED, VOICE_CALL_UNAVAILABLE, PERSPICAX_TOKEN_MIN_LIFE_MS, PERSPICAX_RELAY_TIMEOUT_MS, PERSPICAX_RELAY_MAX_BYTES, PERSPICAX_KEEPALIVE_MS, PERSPICAX_KEEPALIVE_JITTER_MS, PERSPICAX_KEEPALIVE_PER_PERSON, PERSPICAX_ACCESS_ENDED, PERSPICAX_SESSION_RESET, PERSPICAX_WRITE_REPLAYED, perspicaxWriteOnceTool } from "./perspicax-mcp-rules.ts";
 export { PERSPICAX_ROUTINE_RETRY_MS, perspicaxUnsent, REMOTE_SUPPORT_OPEN_UNAVAILABLE, VOICE_CALL_REDIRECTED, VOICE_CALL_UNAVAILABLE, PERSPICAX_TOKEN_MIN_LIFE_MS, PERSPICAX_RELAY_TIMEOUT_MS, PERSPICAX_RELAY_MAX_BYTES, PERSPICAX_KEEPALIVE_MS, PERSPICAX_KEEPALIVE_JITTER_MS, PERSPICAX_KEEPALIVE_PER_PERSON, PERSPICAX_ACCESS_ENDED, PERSPICAX_SESSION_RESET, PERSPICAX_WRITE_REPLAYED, perspicaxWriteOnceTool } from "./perspicax-mcp-rules.ts";
+
+export type { PerspicaxRelayAnswer } from "./relay-answer.ts";
 
 export type PerspicaxUnavailableReason = "not_held" | "no_session" | "unreachable" | "rate_limited" | "no_delegation" | "unknown_speaker";
 
@@ -512,14 +515,6 @@ export function watchableFrom(listed: unknown, templates: unknown): WatchableRes
   const shapes = result(templates)?.resourceTemplates;
   if (Array.isArray(shapes)) for (const entry of shapes) if (isObject(entry)) add(entry.uriTemplate, entry.name ?? entry.title, true);
   return out;
-}
-
-export interface PerspicaxRelayAnswer {
-  status: number;
-  /** A JSON body, absent for 202. */
-  body?: unknown;
-  /** The bridge emits notifications/tools/list_changed before this body. */
-  toolsChanged?: true;
 }
 
 type SentFrame =

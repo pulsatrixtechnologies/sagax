@@ -5,12 +5,13 @@
 import { lazyScreen } from "./lazy-screen";
 import { NewBotDialog } from "./lazy-new-bot";
 import { MemoryManagerPanel, PluginsPanel } from "./lazy-panels";
+import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "./lazy-profile-views";
 
 export { lazyScreen, type LazyScreen } from "./lazy-screen";
 export { NewBotDialog };
 export { MemoryManagerPanel, PluginsPanel };
+export { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage };
 
-export const AchievementsScreen = lazyScreen("AchievementsScreen", async () => (await import("./achievements/AchievementsScreen")).AchievementsScreen);
 export const ArtifactsHost = lazyScreen("ArtifactsHost", async () => (await import("./artifacts/ArtifactsHost")).ArtifactsHost);
 export const ArtifactSidePanel = lazyScreen("ArtifactSidePanel", async () => (await import("./artifacts/ArtifactSidePanel")).ArtifactSidePanel);
 export const BotCatalogModal = lazyScreen("BotCatalogModal", async () => (await import("./bot-catalog/BotCatalogModal")).BotCatalogModal);
@@ -23,7 +24,6 @@ export const BotWizard = lazyScreen("BotWizard", async () => (await import("./bo
 export const CodePage = lazyScreen("CodePage", async () => (await import("./code/CodePage")).CodePage);
 export const CommandPalette = lazyScreen("CommandPalette", async () => (await import("./CommandPalette")).CommandPalette);
 export const ApprovalsPage = lazyScreen("ApprovalsPage", async () => (await import("./approvals/ApprovalsPage")).ApprovalsPage);
-export const RemoteSessionsAdminPage = lazyScreen("RemoteSessionsAdminPage", async () => (await import("./remote-session/RemoteSessionsAdminPage")).RemoteSessionsAdminPage);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 /** My profile (#6129): its views in the main column, while its switch is on. */
 export const MyProfileHost = lazyScreen("MyProfileHost", async () => (await import("./my-profile/MyProfileHost")).MyProfileHost);
@@ -35,10 +35,8 @@ export const PersonaEditorModal = lazyScreen("PersonaEditorModal", async () => (
 export const PersonPanel = lazyScreen("PersonPanel", async () => (await import("./PersonPanel")).PersonPanel);
 export const RemoteAgentSettingsPanel = lazyScreen("RemoteAgentSettingsPanel", async () => (await import("./RemoteAgentSettingsPanel")).RemoteAgentSettingsPanel);
 export const RemoteDesktopPanel = lazyScreen("RemoteDesktopPanel", async () => (await import("./remote-desktop-panel")).RemoteDesktopPanel);
-export const RoutinesPage = lazyScreen("RoutinesPage", async () => (await import("./RoutinesPage")).RoutinesPage);
 export const ScreenPanel = lazyScreen("ScreenPanel", async () => (await import("./ScreenPanel")).ScreenPanel);
 export const SettingsModal = lazyScreen("SettingsModal", async () => (await import("./SettingsModal")).SettingsModal);
-export const TeamMapPage = lazyScreen("TeamMapPage", async () => (await import("./TeamMapPage")).TeamMapPage);
 export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await import("./TriggersPanel")).TriggersPanel);
 
 const SCREENS = [

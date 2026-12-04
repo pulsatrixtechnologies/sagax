@@ -33,6 +33,9 @@ import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
 import { separateAccountInstance } from "./separate-account.ts";
 import { isPrincipalId } from "../auth/principals.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import type { ConnectorAccountChange, LoginDriver, LoginSlot } from "./login-types.ts";
+
+export type { ConnectorAccountChange, LoginDriver, LoginSlot } from "./login-types.ts";
 
 export const LOGIN_MARKER = ".pulsabot-login.json";
 /** #1533: the provider refused this sign-in and could not refresh it (a
@@ -40,12 +43,6 @@ export const LOGIN_MARKER = ".pulsabot-login.json";
  * out). Written next to LOGIN_MARKER, removed by the next sign-in. The
  * marker itself stays: who pays for a turn does not change by itself. */
 export const LOGIN_EXPIRED_MARKER = ".pulsabot-login-expired.json";
-export type LoginDriver = "claudeAgent" | "codex" | "grokAgent" | "kimiAgent";
-/** 2026-10-29: a person may keep two sign-ins on Grok (a personal grok.com
- * account and a team one), each with its own grok.com connectors. The first
- * one pays their turns; the second is reached through run_with_engine
- * (index.ts relayEnginesFor) and its connectors through the connector hub. */
-export type LoginSlot = "primary" | "second";
 export function loginSlotOf(value: unknown): LoginSlot {
   return value === "second" ? "second" : "primary";
 }
@@ -168,10 +165,6 @@ export interface PrincipalEngineLoginsOptions {
    * sign-in itself changed. */
   onSignInChanged?: (principalId: string, change: ConnectorAccountChange) => void;
 }
-
-export type ConnectorAccountChange =
-  | { driver: LoginDriver; slot: LoginSlot; instanceId: string; signedIn: boolean }
-  | { cleared: true };
 
 const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 

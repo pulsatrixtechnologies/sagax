@@ -58,7 +58,7 @@ const ALLOWED_OVERSIZED = new Set([
 type Oversized = { lines: number; file: string; name: string; line: number };
 
 function listSrcFiles(): string[] {
-  const listed = execSync("git ls-files 'src/*.ts' 'src/*.tsx' 'src/**/*.ts' 'src/**/*.tsx'", {
+  const listed = execSync("git ls-files 'src/*.ts' 'src/*.tsx' 'src/**/*.ts' 'src/**/*.tsx' 'business/src/**/*.ts' 'business/src/**/*.tsx'", {
     cwd: ROOT,
     encoding: "utf8",
   })

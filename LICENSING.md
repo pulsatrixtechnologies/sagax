@@ -49,7 +49,8 @@ under the PolyForm license in `business/` and `ios/`. The Apache-licensed
   license).
 - **A core-only build uses Apache License 2.0 for all Sagax code.** This build
   excludes `business/` and the parts of `ios/` under PolyForm Noncommercial.
-  The core never imports `business/`.
+  The core never imports `business/`: a guard test checks it before
+  every merge, and a CI job deletes the folder and builds the core.
 
 ## Business features and the Apple apps: free cases
 

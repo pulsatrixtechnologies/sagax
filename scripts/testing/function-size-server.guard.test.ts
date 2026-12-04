@@ -62,7 +62,7 @@ type Oversized = { lines: number; file: string; line: number; name: string };
 
 function listProductionFiles(): string[] {
   const out = execSync(
-    "git ls-files 'server/*.ts' 'server/**/*.ts' 'shared/*.ts' 'shared/**/*.ts'",
+    "git ls-files 'server/*.ts' 'server/**/*.ts' 'shared/*.ts' 'shared/**/*.ts' 'business/server/**/*.ts' 'business/shared/**/*.ts'",
     { cwd: ROOT, encoding: "utf8" },
   );
   return out

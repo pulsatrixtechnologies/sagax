@@ -51,6 +51,7 @@
     "server/**/*.{ts,mjs,js}",
     "electron/**/*.{ts,mjs,js,cjs,mts}",
     "shared/**/*.{ts,tsx}",
+    "business/**/*.{ts,tsx}",
     "companion/**/*.{ts,tsx}",
     "scripts/**/*.{mjs,ts,js}",
     "evals/**/*.{ts,mjs}"

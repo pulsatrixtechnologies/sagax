@@ -58,6 +58,7 @@ export default defineConfig({
       "companion/**/*.test.ts",
       "scripts/**/*.test.mjs",
       "scripts/**/*.test.ts",
+      "business/**/*.test.ts",
     ],
     setupFiles: ["server/testing/setup.ts"],
     // A per-run Local VM namespace: tests never touch openmausbot-computer.

@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url";
 import { everywhereSkipped, loadAllowlist, scanText, secondPassPath } from "./npm-package-terms.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SHIPPED = ["server", "shared", "skills"];
+const SHIPPED = ["server", "shared", "business", "skills"];
 // tsc emits only .ts; the skills ship as they are.
 const TEXT = (file) => (file.startsWith("skills/") ? /\.(?:md|json|ya?ml|txt|mjs|js|ts|py|sh)$/i.test(file) : /\.tsx?$/.test(file));
 const SKIPPED = /(?:\.test\.|\.e2e\.|\.node-test\.|\.generated\.|\/testing\/|\/__tests__\/)/;
@@ -47,7 +47,7 @@ const files = execFileSync("git", ["ls-files", "-z", "--", ...SHIPPED], { cwd: r
   .split("\0")
   .filter((file) => file && TEXT(file) && !SKIPPED.test(file));
 
-const packed = (file) => (file.startsWith("server/") || file.startsWith("shared/") ? `dist-server/${file}` : file).replace(/\.tsx?$/, ".js");
+const packed = (file) => (/^(?:server|shared|business)\//.test(file) ? `dist-server/${file}` : file).replace(/\.tsx?$/, ".js");
 const allowlist = loadAllowlist(join(root, "scripts", "npm-package-allowlist.json"));
 let blocked = 0;
 for (const file of files) {

@@ -699,7 +699,7 @@ describe("#2086 unified chat: no thread entry points when threads are off", () =
       expect(text, file).toContain("useShowThreads()");
     }
     const offenders: string[] = [];
-    for (const dir of ["src", "server", "shared"]) {
+    for (const dir of ["src", "server", "shared", "business"]) {
       for (const file of walkSources(join(ROOT, dir), /\.tsx?$/)) {
         const text = readText(file);
         if (!/<SideThreadPanel\b/.test(text)) continue;
@@ -732,7 +732,7 @@ describe("#2086 unified chat: no thread entry points when threads are off", () =
   it("no hard-coded Open thread / Go to conversation strings in shipped source outside allowlisted files", () => {
     const allow = new Set(UNIFIED_THREAD_KEY_ALLOWLIST.map((row) => row.file));
     const offenders: string[] = [];
-    for (const dir of ["src", "server", "shared"]) {
+    for (const dir of ["src", "server", "shared", "business"]) {
       for (const file of walkSources(join(ROOT, dir), /\.tsx?$/)) {
         const path = rel(file);
         if (allow.has(path) || path.startsWith("src/gallery/")) continue;

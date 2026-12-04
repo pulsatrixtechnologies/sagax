@@ -32,6 +32,7 @@ export type LayoutItem = {
   id: string;
   label: string;
   note?: string;
+  showAction?: { label: string; title: string };
   hidden: boolean;
   up?: () => void;
   down?: () => void;
@@ -82,8 +83,8 @@ export function LayoutList({ list, title, items }: { list: string; title?: strin
               <ChevronDown size={15} aria-hidden="true" />
             </button>
             <button type="button" data-layout-eye={item.hidden ? "hidden" : "shown"} className={ICON_BUTTON} onClick={item.toggle}
-              aria-label={t(item.hidden ? "ui.customize.showItem" : "ui.customize.hideItem", { name: item.label })}
-              title={t(item.hidden ? "settings.appearance.show" : "settings.appearance.hide")}>
+              aria-label={item.hidden ? item.showAction?.label ?? t("ui.customize.showItem", { name: item.label }) : t("ui.customize.hideItem", { name: item.label })}
+              title={item.hidden ? item.showAction?.title ?? t("settings.appearance.show") : t("settings.appearance.hide")}>
               {item.hidden ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
             </button>
           </div>
@@ -131,9 +132,13 @@ export function useBotPanelLayout() {
   const tabs = zoneItems(layout, "botPage", PANEL_TAB_IDS, (id) => t(`ui.customize.item.${id.replace(":", ".")}` as LocaleKey));
   // "Tasks" and "Task" are two sections: a grey line tells them apart
   const sectionNote = (id: string) => id === "taskList" || id === "coding" ? t(`settings.botPanelLayout.note.${id}` as LocaleKey) : undefined;
+  const showActions: Record<string, LayoutItem["showAction"]> = {
+    suggestions: { label: t("settings.showSuggestions.title"), title: t("settings.showSuggestions.show") },
+    permissions: { label: t("settings.showPermissions.title"), title: t("settings.showPermissions.show") },
+  };
   const sections = zoneItems(layout, "botPanelSections", BOT_PANEL_SECTION_IDS, sectionLabel, sectionNote).map((item) => {
     const section = visibility[item.id];
-    return section ? { ...item, hidden: !section.shown, toggle: section.toggle } : item;
+    return section ? { ...item, hidden: !section.shown, showAction: showActions[item.id], toggle: section.toggle } : item;
   });
   const buttons = zoneItems(layout, "botPanelButtons", BOT_PANEL_BUTTON_IDS,
     (id) => t(BOT_PANEL_BUTTON_LABEL_KEYS[id as keyof typeof BOT_PANEL_BUTTON_LABEL_KEYS] as LocaleKey),

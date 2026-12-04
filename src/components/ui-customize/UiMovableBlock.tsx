@@ -66,7 +66,7 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, children }
           <button type="button" data-ui-movable-hide={shown ? id : undefined} data-ui-movable-show={shown ? undefined : id}
             onClick={visibility?.toggle ?? (() => api.hide(zoneId, id))}
             aria-label={eyeLabel} title={eyeLabel} className={button}>
-            {visibility?.shown ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+            {shown ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
           </button>
         )}
       </div>

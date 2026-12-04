@@ -114,7 +114,8 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     }
     expect((bars[0]!.querySelector('[data-ui-movable-step="up"]') as HTMLButtonElement).disabled).toBe(true);
     expect((bars.at(-1)!.querySelector('[data-ui-movable-step="down"]') as HTMLButtonElement).disabled).toBe(true);
-    expect(bars[2]!.querySelector("[data-ui-movable-hide]")?.getAttribute("aria-label")).toBe("Hide Voice chat");
+    const voiceEye = bars[2]!.querySelector('[data-ui-movable-hide][aria-label="Hide Voice chat"]');
+    expect(voiceEye?.querySelector("svg.lucide-eye")).toBeInstanceOf(SVGElement);
     expect(bars[2]!.querySelector('[data-ui-movable-step="up"]')?.getAttribute("aria-label")).toBe("Move Voice chat up");
 
     click(bars[3]!.querySelector('[data-ui-movable-step="up"]'));
@@ -143,11 +144,13 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
       const block = host.querySelector(`[data-ui-movable-block][data-ui-movable="${id}"]`)!;
       const eye = block.querySelector("[data-ui-movable-show]");
       expect(eye?.getAttribute("aria-label")).toBe(`Show ${label}`);
+      expect(eye?.querySelector("svg.lucide-eye-off")).toBeInstanceOf(SVGElement);
       expect(sections()).not.toContain(id);
       click(eye);
       expect(sections()).toContain(id);
       expect(block.querySelector("[data-ui-movable-hide]")).toBe(eye);
       expect(eye?.getAttribute("aria-label")).toBe(`Hide ${label}`);
+      expect(eye?.querySelector("svg.lucide-eye")).toBeInstanceOf(SVGElement);
       click(eye);
       expect(sections()).not.toContain(id);
       expect(block.querySelector("[data-ui-movable-show]")).toBe(eye);

@@ -103,14 +103,24 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(getUiLayout().zones.botPanelButtons.hidden).toEqual(["share"]);
   });
 
-  it("uses Suggested's own switch as its eye, never a second hidden flag", () => {
+  it("uses the existing Suggested and Permissions switches for their eyes", () => {
     mount();
-    click(row("sections", "suggestions").querySelector("[data-layout-eye]"));
+    const eye = row("sections", "suggestions").querySelector("[data-layout-eye]");
+    click(eye);
     expect(suggestionsShown).toBe(false);
     expect(getUiLayout().zones.botPanelSections.hidden).toEqual([]);
     // it keeps its place in the order
     expect(names("sections")[1]).toBe("suggestions");
     expect(row("sections", "suggestions").hasAttribute("data-layout-hidden")).toBe(true);
+    expect(eye?.getAttribute("aria-label")).toBe("Show suggestions");
+    expect(eye?.getAttribute("title")).toBe("Show the Suggestions card in the bot panel");
+
+    const permissionsEye = row("sections", "permissions").querySelector("[data-layout-eye]");
+    expect(permissionsEye?.getAttribute("aria-label")).toBe("Show permissions");
+    expect(permissionsEye?.getAttribute("title")).toBe("Show the Permissions section in the bot panel");
+    click(permissionsEye);
+    expect(permissionsEye?.getAttribute("aria-label")).toBe("Hide Permissions");
+    expect(getUiLayout().zones.botPanelSections.hidden).toEqual([]);
   });
 
   it("moves with Move up and Move down, the focus staying on the moved row", async () => {

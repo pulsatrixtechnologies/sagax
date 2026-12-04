@@ -113,6 +113,26 @@ describe("new bot default model selection", () => {
       .toEqual({ instanceId: "codex", model: "catalog-default" });
   });
 
+  it.each([
+    { configuredDefault: "", expected: "cloud-first" },
+    { configuredDefault: "local-demo", expected: "cloud-first" },
+    { configuredDefault: "cloud-second", expected: "cloud-second" },
+    { configuredDefault: "unlisted-default", expected: "unlisted-default" },
+  ])("selects an automatic model from a mixed catalog with default '$configuredDefault'", ({ configuredDefault, expected }) => {
+    const models: ModelCatalog = {
+      default: configuredDefault,
+      options: [
+        { id: "local-demo", label: "Local", local: true },
+        { id: "cloud-first", label: "Cloud first" },
+        { id: "cloud-second", label: "Cloud second", local: false },
+      ],
+    };
+    const instance = { ...claude, models };
+    expect(selectDefaultModelSelection([instance, codex])).toEqual({ instanceId: "claude", model: expected });
+    const preferred = { instanceId: "claude", model: "local-demo" };
+    expect(selectDefaultModelSelection([instance, codex], preferred)).toEqual(preferred);
+  });
+
   it("never automatically chooses a disabled engine, even for signed-out setup", () => {
     const disabled = { ...claude, enabled: false };
     expect(readyToRun(disabled)).toBe(false);

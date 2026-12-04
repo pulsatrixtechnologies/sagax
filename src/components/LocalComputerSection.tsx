@@ -29,7 +29,7 @@ import { canManageComputers } from "@/lib/viewer";
 import { OrgComputerSettings } from "./settings/OrgComputerSettings";
 import { ComputerCareSettings } from "./settings/ComputerCareSettings";
 import { ComputerBrowserSettings } from "./settings/ComputerBrowserSettings";
-import { ComputerMacControlRow } from "./settings/ComputerMacControlRow";
+import { YourComputerCard } from "./settings/YourComputerCard";
 // Messages lives in Connect apps > Mac > Messages (MessagesSetupView).
 import { readableError } from "@/lib/plain-error";
 import {
@@ -1394,9 +1394,7 @@ function LocalComputerSectionView({
           botsExtra={<>{cloudCard}{vpsCard}</>}
         />
       ) : (
-        <SettingsGroup title={t("computer.group.yours")} groupId="yourComputer">
-          <ComputerMacControlRow />
-        </SettingsGroup>
+        <YourComputerCard />
       )}
 
       {!orgBridge && manageComputers && (

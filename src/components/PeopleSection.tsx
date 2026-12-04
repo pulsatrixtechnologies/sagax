@@ -16,7 +16,7 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
 import { readMembership, type Membership } from "../lib/membership";
 import { readSessionState, type SessionState } from "../lib/session";
-import { canPairDevices } from "./ServerPairingCard";
+import { canPairDevices } from "./usePairingCodeAccess";
 import { normalizeAccessEntry, withEntry, withoutEntry, type SignInLists } from "./SignInAccessCard";
 import { Card, cardCount } from "./SettingsPrimitives";
 import { SettingsText } from "./SettingsLink";

@@ -1,21 +1,27 @@
+// What the Devices page says about remote access to this computer
+// (Settings > Computer > Devices, #6086): the rules read alone, with the host
+// refresh and account rules of the phone flow they sit on.
 import { describe, expect, it } from "vitest";
 
+import { setLocale } from "@/lib/i18n";
 import type { CompanionAccountState } from "../types/ogb";
-import {
-  companionStateRefreshIsCurrent,
-  mutateCompanionBridgeState,
-  phonePairingManualCodeMode,
-  type CompanionState,
-} from "./PhoneSetupFlow";
 import {
   companionAccountActionError,
   companionPairingMode,
+  companionStateRefreshIsCurrent,
+  loadCompanionBridgeState,
+  mutateCompanionBridgeState,
+  phonePairingManualCodeMode,
+  shouldHydrateCompanionEmail,
+  type CompanionState,
+} from "./PhoneSetupFlow";
+import {
+  connectionRoutes,
   deriveCompanionPanelStatus,
   deriveTailscalePairingStatus,
-  loadCompanionBridgeState,
   pairingSurfaceCopy,
-  shouldHydrateCompanionEmail,
-} from "./CompanionSection";
+  reachableOnlyLocally,
+} from "./remote-access-status";
 
 const account = (status: CompanionAccountState["status"], message?: string): CompanionAccountState => ({
   available: true,
@@ -236,5 +242,55 @@ describe("Tailscale pairing onboarding", () => {
       title: "Remote access needs attention",
       detail: "the companion is not responding",
     });
+  });
+});
+
+describe("the addresses a device can dial", () => {
+  const state = {
+    port: 8790,
+    tailscale: "100.64.12.34",
+    tailnetName: "studio.acme.ts.net",
+    lan: "192.168.1.24",
+    discovery: { advertising: true, name: "Studio computer" },
+    addresses: ["100.64.12.34", "192.168.1.24", "127.0.0.1"],
+    endpoints: [
+      { url: "https://route.acme.example/", kind: "hosted" as const, priority: 0 },
+      { url: "http://studio.acme.ts.net:8790", kind: "tailnet" as const, priority: 1 },
+    ],
+  };
+
+  it("leads with the secure route, then Tailscale, Wi-Fi and the nearby name, each with its port", () => {
+    setLocale("en");
+    expect(connectionRoutes(state)).toEqual([
+      { label: "Secure route", value: "route.acme.example" },
+      { label: "Tailscale", value: "studio.acme.ts.net:8790" },
+      { label: "Wi-Fi", value: "192.168.1.24:8790" },
+      { label: "Nearby discovery", value: "Studio computer:8790" },
+      // the Wi-Fi and Tailscale addresses are already named above
+      { label: "Local route 1", value: "127.0.0.1:8790" },
+    ]);
+  });
+
+  it("reads in French, with no stray dash", () => {
+    setLocale("fr");
+    expect(connectionRoutes(state).map((route) => route.label)).toEqual([
+      "Route sécurisée",
+      "Tailscale",
+      "Wi-Fi",
+      "Découverte à proximité",
+      "Route locale 1",
+    ]);
+    setLocale("en");
+  });
+
+  it("says there is nothing to dial while the host has offered no route", () => {
+    expect(connectionRoutes({ port: 8790 })).toEqual([]);
+  });
+
+  it("says this computer answers on the local network only without the secure route or Tailscale", () => {
+    expect(reachableOnlyLocally({ enabled: true })).toBe(true);
+    expect(reachableOnlyLocally({ enabled: true, tailscale: "100.64.12.34" })).toBe(false);
+    expect(reachableOnlyLocally({ enabled: true, endpoints: state.endpoints })).toBe(false);
+    expect(reachableOnlyLocally({ enabled: false })).toBe(false);
   });
 });

@@ -428,6 +428,7 @@ export function PageMenuItem({ icon: Icon, children, current, trailing, danger, 
   trailing?: ReactNode;
   /** An entry that deletes or ends something: the danger ink. */
   danger?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 } & Omit<HTMLAttributes<HTMLButtonElement>, "onClick"> & DataAttributes) {
   return (

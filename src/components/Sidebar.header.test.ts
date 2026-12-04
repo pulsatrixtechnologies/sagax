@@ -83,6 +83,15 @@ describe("sidebar header", () => {
     },
   );
 
+  it.each(["comfortable", "compact", "icons"] as const)("mounts the local phone button at %s density", (density) => {
+    fixture.density = density;
+    Object.assign(window, { ogb: { companion: {} } });
+    expect(render()).toContain('data-phone-status="checking"');
+
+    Object.assign(window, { ogb: { remoteClient: { active: true } } });
+    expect(render()).not.toContain("data-phone-status");
+  });
+
   it.each(["comfortable", "compact"] as const)(
     "draws New as a round button like search, with upstream's plus glyph, at %s density",
     (density) => {

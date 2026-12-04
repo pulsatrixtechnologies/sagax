@@ -30,7 +30,9 @@ const SECTION_LABEL = {
   voice: "settings.section.voice",
   // Pair devices, Activity and Email are hidden (2026-10-14), People and
   // Installations too (2026-10-15): a pointer names the page an old link opens.
-  companion: "settings.section.general",
+  // #6086: Remote access came back as the Devices page, one page further on
+  // Computer, so its old id names Computer.
+  companion: "settings.section.computer",
   computer: "settings.section.computer",
   permissions: "settings.sub.systemPermissions",
   usage: "settings.section.usage",

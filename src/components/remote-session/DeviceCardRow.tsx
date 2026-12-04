@@ -1,5 +1,6 @@
-// One row of Settings > Computer > Manage devices (2026-11-19, the owner's
-// reference): a tight row of the group's card. Icon, the name line (the
+// One row of the person's device list, on the Devices page (Settings >
+// Computer > Devices; 2026-11-19, the owner's reference, then #6086): a tight
+// row of the group's card. Icon, the name line (the
 // rename pencil shows on hover, right after the name), and under it a small
 // grey line, a status dot then "Computer · Online now". At the right, for
 // another computer only, what bots may do with it as plain text with a

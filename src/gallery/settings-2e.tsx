@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { StoreProvider } from "../state/store";
 import { AccessibilityGroup } from "../components/settings/AppearanceSettings";
-import { BotWorkplaceSettings, ManageComputerDevices } from "../components/settings/BotWorkplaceSettings";
+import { BotWorkplaceSettings, DevicesPageEntry } from "../components/settings/BotWorkplaceSettings";
 import { TimeZoneRows } from "../components/settings/TimeZoneSettings";
 import { NotificationSettings } from "../components/NotificationSettings";
 import { SettingsGroup } from "../components/SettingsPrimitives";
@@ -61,7 +61,7 @@ function Gallery() {
           <SettingsGroup title={t("computer.group.yours")} groupId="computer">
             <BotWorkplaceSettings status={status} />
           </SettingsGroup>
-          <ManageComputerDevices status={status} />
+          <DevicesPageEntry />
         </div>
       </div>
     </main>

@@ -2634,8 +2634,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         dispatch={dispatch}
       />
 
-      {/* Footer. Collapsing keeps places and avatar at the same y; rail
-          extras (archived, phone) sit above so they never push them. */}
+      {/* Footer. Extras sit above the account row so they never push it. */}
       <div
         data-sidebar-foot
         data-tour="tools"
@@ -2675,12 +2674,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             if (target) openBotThread(dispatch, target, threadId, showThreads);
           }}
         />
-        {density === "icons" && (
-          <SidebarPhoneButton
-            density={density}
-            onOpen={() => dispatch(phoneSettingsAction())}
-          />
-        )}
+        <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
         {density === "icons" ? (
           <>
             {/* the wide foot's row, stacked: the avatar and the apps grid */}

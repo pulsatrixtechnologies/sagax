@@ -10,8 +10,16 @@
 // so the name, without .local and .localdomain, is the only match). A device
 // not seen for 14 days is dimmed. The Computer menu and Settings > Computer
 // read this same list (src/lib/desktop-bridge.ts).
+// The Devices page (Settings > Computer > Devices, #6086) is the one place in
+// Settings that shows it, and it folds the phones paired to this computer into
+// the same rows: `paired` carries what each of those may do, so the page has
+// one device list and not two, and so does a session a browser or an app holds
+// on this server (`signedIn`, with Sign out in the row's menu). The rows that
+// feed it are built once, in useMyDeviceRows.ts, for this page and for any
+// other view of the person's devices. The Remote sessions page keeps the table
+// rows.
 import { useState } from "react";
-import { Pencil, Smartphone, Monitor, Trash2 } from "lucide-react";
+import { AppWindow, LogOut, Pencil, Smartphone, Monitor, Trash2 } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PageMenuItem } from "@/components/content-page";
@@ -22,8 +30,99 @@ import { FIELD } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { ComputerTableRow } from "./ComputerTableRow";
 import { DeviceCardRow } from "./DeviceCardRow";
+import { SwitchRow } from "../SettingsPrimitives";
 
 const PLATFORM: Record<string, string> = { darwin: "macOS", win32: "Windows", linux: "Linux", ios: "iOS", ipados: "iPadOS" };
+
+/** A row of the one list: one of the person's devices as the server lists
+ * them, or (`session`) a browser or an app signed in to this server that no
+ * listed device answers for. */
+export type DeviceListRow = Omit<MyDevice, "kind"> & { kind: MyDevice["kind"] | "session" };
+
+/** The session a device holds on this server (#6086): its row carries how to
+ * end it. Absent on the row of the session this window uses. */
+export interface DeviceSession { onSignOut: () => void; busy?: boolean }
+
+/** An on/off a person sets on one device of the list. */
+export interface DeviceToggle { value: boolean; disabled?: boolean; onChange: (next: boolean) => void }
+
+/** What the phone paired to this computer may do, and how to unpair it
+ * (#6086). The row of the one list carries it: never a second device list. */
+export interface PairedPhone {
+  /** "Allow computer view": the full interactive screen from that phone. */
+  view: DeviceToggle;
+  /** "Allow browser control", only where the host offers it (Advanced). */
+  browser: DeviceToggle | null;
+  onRemove: () => void;
+  /** A call is in flight: the switches wait, the row stays readable. */
+  busy?: boolean;
+}
+
+/** A phone known twice: one of the person's devices (the server's list) and a
+ * phone paired to this computer (the host's own list). The names of the same
+ * phone agree once spaces and case are set aside. */
+export function phoneIdentity(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** A phone paired to this computer, as one row of the list needs it. */
+export interface PairedPhoneRow { id: string; name: string; lastSeenAt: number; online: boolean }
+
+/** The key of the row a paired phone that the server does not list gets: its
+ * own row of the same list, never a list of its own. */
+export const pairedRowKey = (id: string): string => `paired:${id}`;
+
+/** The row of a paired phone: an install the server knows keeps its row, and
+ * one it does not know (a phone paired to this computer alone) gets a row of
+ * the same list. Two phones with one name get two rows. */
+function rowOfPhone(devices: readonly MyDevice[], paired: readonly PairedPhoneRow[]): Map<string, string> {
+  const free = new Map<string, string[]>();
+  for (const device of devices) {
+    if (device.kind !== "phone") continue;
+    const list = free.get(phoneIdentity(device.name)) ?? [];
+    list.push(device.key);
+    free.set(phoneIdentity(device.name), list);
+  }
+  const rows = new Map<string, string>();
+  for (const phone of paired) {
+    const taken = free.get(phoneIdentity(phone.name))?.shift();
+    rows.set(phone.id, taken ?? pairedRowKey(phone.id));
+  }
+  return rows;
+}
+
+/** A phone paired to this computer that the server does not list, as a device
+ * row: same rows, same names, one list (#6086). */
+export function pairedOnlyDevices(
+  devices: readonly MyDevice[],
+  paired: readonly PairedPhoneRow[],
+): MyDevice[] {
+  const rows = rowOfPhone(devices, paired);
+  return paired
+    .filter((phone) => rows.get(phone.id) === pairedRowKey(phone.id))
+    .map((phone) => ({
+      key: pairedRowKey(phone.id),
+      name: phone.name,
+      kind: "phone" as const,
+      platform: "",
+      online: phone.online,
+      lastSeenAt: phone.lastSeenAt,
+      access: null,
+      current: false,
+      desktopId: null,
+    }));
+}
+
+/** What a paired phone may do, by the key of the row it belongs to: the person's
+ * own device of that name when there is one, else the row above (#6086). */
+export function pairedOnRows(
+  devices: readonly MyDevice[],
+  paired: readonly PairedPhoneRow[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [phoneId, key] of rowOfPhone(devices, paired)) out[key] = phoneId;
+  return out;
+}
 
 export const STALE_AFTER_MS = 14 * 86_400_000;
 
@@ -32,18 +131,19 @@ export function seenLongAgo(online: boolean, lastSeenAt: number, now = Date.now(
   return !online && lastSeenAt > 0 && now - lastSeenAt > STALE_AFTER_MS;
 }
 
-export function deviceKind(device: MyDevice): string {
+export function deviceKind(device: DeviceListRow): string {
+  if (device.kind === "session") return t("myDevices.session");
   return device.kind === "phone" ? PLATFORM[device.platform] ?? t("myDevices.phone") : t("myDevices.computer");
 }
 
-export function devicePresence(device: MyDevice, now = Date.now()): string {
+export function devicePresence(device: DeviceListRow, now = Date.now()): string {
   return device.online
     ? t("myDevices.onlineNow")
     : device.lastSeenAt > 0 ? t("myDevices.lastOpened", { when: relativeTime(device.lastSeenAt, now) }) : t("myDevices.neverOpened");
 }
 
 /** "Computer · Online now", "iOS · Last opened 5 hr ago". */
-export function deviceLine(device: MyDevice, now = Date.now()): string {
+export function deviceLine(device: DeviceListRow, now = Date.now()): string {
   return `${deviceKind(device)} · ${devicePresence(device, now)}`;
 }
 
@@ -52,12 +152,12 @@ export function machineName(name: string): string {
   return name.trim().toLowerCase().replace(/\.(localdomain|local|lan|home)$/, "");
 }
 
-export interface DeviceGroup { device: MyDevice; aliases: MyDevice[] }
+export interface DeviceGroup<Row extends DeviceListRow = MyDevice> { device: Row; aliases: Row[] }
 
 /** One entry per machine: computers sharing a name (modulo .local and .localdomain) merge, the one to show being this
  * device, else the one online, else the most recent; the others are its aliases. Phones and tablets never merge. Nothing is removed. */
-export function groupDevices(devices: readonly MyDevice[]): DeviceGroup[] {
-  const groups = new Map<string, MyDevice[]>();
+export function groupDevices<Row extends DeviceListRow = MyDevice>(devices: readonly Row[]): DeviceGroup<Row>[] {
+  const groups = new Map<string, Row[]>();
   devices.forEach((device, index) => {
     const key = device.kind === "computer" ? `c:${machineName(device.name)}` : `d:${index}`;
     groups.set(key, [...(groups.get(key) ?? []), device]);
@@ -68,12 +168,13 @@ export function groupDevices(devices: readonly MyDevice[]): DeviceGroup[] {
   });
 }
 
-/** Two phones with one name read "iPhone 16 Pro" and "iPhone 16 Pro (2)": the first stays as it is, the next ones are numbered. */
-export function numberSameNames(devices: readonly MyDevice[]): MyDevice[] {
+/** Two phones with one name read "iPhone 16 Pro" and "iPhone 16 Pro (2)": the first stays as it is, the next ones are numbered.
+ * Two sessions with one label are numbered the same way; computers of one name are one machine (groupDevices). */
+export function numberSameNames<Row extends DeviceListRow = MyDevice>(devices: readonly Row[]): Row[] {
   const seen = new Map<string, number>();
   return devices.map((device) => {
-    if (device.kind !== "phone") return device;
-    const key = device.name.trim().toLowerCase();
+    if (device.kind === "computer") return device;
+    const key = `${device.kind}:${device.name.trim().toLowerCase()}`;
     const count = (seen.get(key) ?? 0) + 1;
     seen.set(key, count);
     return count > 1 ? { ...device, name: `${device.name} (${count})` } : device;
@@ -87,12 +188,22 @@ function refusal(error: unknown): string {
   return t("computer.change.failed");
 }
 
-/** `card`: the compact row of Settings > Manage devices; else a row of the Computers table. */
-export function DeviceRow({ device, aliases = [], card = false }: { device: MyDevice; aliases?: readonly MyDevice[]; card?: boolean }) {
+/** `card`: the compact row of the one device list; else a row of the Computers
+ * table. `paired`: what a phone paired to this computer may do (Devices page,
+ * #6086); the row carries it, beside the same name and presence line.
+ * `signedIn`: the session this device holds on the server, ended from the
+ * row's menu. */
+export function DeviceRow({ device, aliases = [], card = false, paired, signedIn }: {
+  device: DeviceListRow;
+  aliases?: readonly DeviceListRow[];
+  card?: boolean;
+  paired?: PairedPhone;
+  signedIn?: DeviceSession;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(device.name);
   // the device (or one of its other names) the person is about to remove
-  const [confirming, setConfirming] = useState<MyDevice | null>(null);
+  const [confirming, setConfirming] = useState<DeviceListRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // shown at once, the next status agrees
@@ -144,12 +255,12 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
   );
   const others = aliases.map((alias) => `${alias.name} (${devicePresence(alias)})`).join(", ");
   const doomed = confirming ?? device;
-  const removable = (candidate: MyDevice) => computer && candidate.kind === "computer";
-  const phoneSubtitle = !computer && device.subtitle
+  const removable = (candidate: DeviceListRow) => computer && candidate.kind === "computer";
+  const deviceSubtitle = device.subtitle
     ? <span data-my-device-subtitle="">{device.subtitle}</span>
     : undefined;
   const aliasNote = others ? <span data-my-device-aliases="" title={others}>{t("remoteComputers.alsoSeenAs", { names: others })}</span> : undefined;
-  const subNote = phoneSubtitle ?? aliasNote;
+  const subNote = deviceSubtitle && aliasNote ? <>{deviceSubtitle} · {aliasNote}</> : deviceSubtitle ?? aliasNote;
   const removeAliases = (close: () => void) => aliases.filter(removable).map((alias) => (
     <PageMenuItem key={alias.key} icon={Trash2} danger={card} data-my-device-remove-alias="" aria-disabled={alias.online || undefined}
       title={alias.online ? t("computer.remove.online") : undefined}
@@ -160,8 +271,38 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
       title={device.online ? t("computer.remove.online") : undefined}
       onClick={() => { if (device.online) return; close(); setConfirming(device); }}>{t("computer.remove")}</PageMenuItem>
   );
+  // the row stays when the server lists this phone too: the item says what
+  // ends (its pairing with this computer), not that the device goes
+  const unpair = (close: () => void) => (
+    <PageMenuItem icon={Trash2} danger={card} data-my-device-unpair="" disabled={paired?.busy} onClick={() => { close(); paired?.onRemove(); }}>
+      {t("remote.devices.unpair")}
+    </PageMenuItem>
+  );
+  const signOut = (close: () => void) => (
+    <PageMenuItem icon={LogOut} data-my-device-signout="" aria-disabled={signedIn?.busy || undefined}
+      onClick={() => { if (signedIn?.busy) return; close(); signedIn?.onSignOut(); }}>
+      {t("remote.serverPairing.signOut")}
+    </PageMenuItem>
+  );
+  const icon = computer ? Monitor : device.kind === "session" ? AppWindow : Smartphone;
   const below = (
     <>
+      {paired && (
+        // One label repeats on every paired phone, so each row names its own
+        // phone: the switch answers to "Allow computer view Ada mobile".
+        <div className="flex flex-col gap-2 py-1" data-my-device-paired="">
+          <SwitchRow label={<>{t("remote.devices.allowView")}<span className="sr-only"> {name}</span></>}
+            description={t("remote.devices.allowViewDetail")}
+            checked={paired.view.value} disabled={paired.busy || paired.view.disabled}
+            onChange={paired.view.onChange} />
+          {paired.browser && (
+            <SwitchRow label={<>{t("remote.devices.allowBrowser")}<span className="sr-only"> {name}</span></>}
+              description={t("remote.devices.allowBrowserDetail")}
+              checked={paired.browser.value} disabled={paired.busy || paired.browser.disabled}
+              onChange={paired.browser.onChange} />
+          )}
+        </div>
+      )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <ConfirmDialog open={confirming !== null} tone="danger" title={t("computer.remove.title")} body={t("computer.remove.body", { name: confirming === null || confirming === device ? name : confirming.name })}
         confirmLabel={t("computer.remove")} pending={busy} onCancel={() => setConfirming(null)}
@@ -176,27 +317,29 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
     const other = computer && !device.current && access !== null;
     const removableAliases = computer && aliases.some(removable);
     return (
-      <DeviceCardRow kind="my-device" icon={computer ? Monitor : Smartphone} title={title} sub={subNote} line={deviceLine(device)} online={device.online} dim={dim}
+      <DeviceCardRow kind="my-device" icon={icon} title={title} sub={subNote} line={deviceLine(device)} online={device.online} dim={dim}
         rowData={rowData} aside={device.current ? thisDevice : undefined}
         access={other && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
-        menu={other || removableAliases ? { name, items: (close) => <>{other && removeSelf(close)}{removeAliases(close)}</> } : undefined}>
+        menu={other || removableAliases || paired || signedIn ? { name, items: (close) => <>{other && removeSelf(close)}{removeAliases(close)}{paired && unpair(close)}{signedIn && signOut(close)}</> } : undefined}>
         {below}
       </DeviceCardRow>
     );
   }
   return (
-    <ComputerTableRow kind="my-device" icon={computer ? Monitor : Smartphone} title={title} sub={subNote}
+    <ComputerTableRow kind="my-device" icon={icon} title={title} sub={subNote}
       foldedTitle={[deviceLine(device), device.subtitle, others].filter(Boolean).join(" · ")} type={deviceKind(device)} presence={devicePresence(device)} folded={deviceLine(device)} online={device.online}
       dim={dim} rowData={rowData}
       access={computer && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
-      menu={computer && access ? {
+      menu={computer && access || paired || signedIn ? {
         name,
         items: (close) => <>
           {device.desktopId && (
             <PageMenuItem icon={Pencil} onClick={() => { close(); setDraft(name); setEditing(true); }}>{t("computer.rename")}</PageMenuItem>
           )}
-          {removeSelf(close)}
+          {computer && access && removeSelf(close)}
           {removeAliases(close)}
+          {paired && unpair(close)}
+          {signedIn && signOut(close)}
         </>,
       } : undefined}>
       {below}
@@ -205,14 +348,24 @@ export function DeviceRow({ device, aliases = [], card = false }: { device: MyDe
 }
 
 /** The React key of a device row: changes when the server's name or access does. */
-export const deviceRowKey = (device: MyDevice, aliases: readonly MyDevice[] = []) => `${device.key}:${device.access ?? ""}:${device.name}:${aliases.map((alias) => alias.key).join("+")}`;
+export const deviceRowKey = (device: DeviceListRow, aliases: readonly DeviceListRow[] = []) => `${device.key}:${device.access ?? ""}:${device.name}:${aliases.map((alias) => alias.key).join("+")}`;
 
-/** The person's devices as table rows, one per machine, this one first (the order the server gives). */
-export function MyDevicesList({ devices }: { devices: readonly MyDevice[] }) {
+/** The person's devices as rows of one list, one per machine, this one first
+ * (the order the server gives). `paired` keys what a phone paired to this
+ * computer may do by that row's key, `signedIn` the session a device holds on
+ * the server (the Devices page, #6086; rows from useMyDeviceRows.ts). */
+export function MyDevicesList({ devices, paired, signedIn }: {
+  devices: readonly DeviceListRow[];
+  paired?: Record<string, PairedPhone>;
+  signedIn?: Record<string, DeviceSession>;
+}) {
   if (devices.length === 0) return null;
   return (
     <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")}>
-      {groupDevices(numberSameNames(devices)).map((group) => <DeviceRow card key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases} />)}
+      {groupDevices(numberSameNames(devices)).map((group) => (
+        <DeviceRow card key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases}
+          paired={paired?.[group.device.key]} signedIn={signedIn?.[group.device.key]} />
+      ))}
     </div>
   );
 }

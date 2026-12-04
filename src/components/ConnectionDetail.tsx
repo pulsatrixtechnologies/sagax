@@ -26,14 +26,16 @@ export function ConnectionDetail({ label, value }: { label: string; value: strin
         </div>
       </div>
       <button
+        type="button"
         onClick={() => setRevealed((current) => !current)}
         className="shrink-0 rounded px-2 py-1 text-[11px] text-ink-secondary hover:bg-control hover:text-ink"
       >
-        {revealed ? "Hide" : "Reveal"}
+        {t(revealed ? "remote.connection.hide" : "remote.connection.reveal")}
       </button>
       <button
+        type="button"
         onClick={copy}
-        aria-label={copyState === "failed" ? t("common.copyFailed") : `Copy ${label}`}
+        aria-label={copyState === "failed" ? t("common.copyFailed") : t("remote.connection.copy", { label })}
         className="shrink-0 rounded p-1.5 text-ink-secondary hover:bg-control hover:text-ink"
       >
         {copyState === "copied" ? <Check size={13} className="text-success" /> : copyState === "failed" ? <X size={13} className="text-danger" /> : <Copy size={13} />}

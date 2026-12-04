@@ -7,8 +7,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { monitorEventLoopDelay } from "node:perf_hooks";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSelection } from "../contracts.ts";
@@ -25,8 +24,7 @@ import { workspaceDir } from "../workspace/workspace.ts";
 import { eraseInSlices, notePendingBotDeletion, pendingBotDeletions, SLICE_BUDGET_MS } from "./bot-deletion.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
-/** The longest the event loop may be held while one bot is deleted, on this data. */
-const LONGEST_BLOCK_MS = 200;
+const MAX_CONVERSATIONS_PER_TURN = 256;
 const TURNS = 3;
 const HISTORY_RECEIPTS = 150_000;
 const FIXED_SLICE_COST_MS = 60;
@@ -123,20 +121,6 @@ function rowsOf(prefix: string): Record<string, number> {
   }
 }
 
-/** The longest the event loop was held while `work` ran (the loop-lag
- * monitor's own measure, server/process/event-loop-lag.ts). */
-async function longestBlockMs(work: () => Promise<unknown>): Promise<number> {
-  const histogram = monitorEventLoopDelay({ resolution: 10 });
-  histogram.enable();
-  histogram.reset();
-  // a stop right after reset() is not recorded: the timer ticks once first
-  await delay(25);
-  await work();
-  await delay(30);
-  histogram.disable();
-  return histogram.max / 1e6;
-}
-
 describe("deleting a bot with thousands of conversations (#5949)", () => {
   beforeEach(() => {
     mdb.closeMessageDb();
@@ -144,14 +128,32 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     mkdirSync(DATA_DIR, { recursive: true });
   });
 
-  it("never holds the event loop, and erases everything of the bot and nothing else", async () => {
+  it("yields between bounded batches, and erases everything of the bot and nothing else", async () => {
     const threads = 2_000;
     const { store, helper, other, routines, synced, changes } = bigBots(threads);
     const before = rowsOf("o");
-    const started = performance.now();
-    const longest = await longestBlockMs(() => store.deleteBotInSlices(helper.id));
-    console.log(`[#5949] deleted a bot with ${threads + 1} conversations in ${Math.round(performance.now() - started)} ms, longest block ${Math.round(longest)} ms`);
-    expect(longest).toBeLessThan(LONGEST_BLOCK_MS);
+    const conversationsPerTurn: number[] = [];
+    let inTurn = 0;
+    let erased = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => erased * CONVERSATION_COST_MS);
+    const unsubscribe = store.onChange((change) => {
+      if (change.type !== "thread.deleted") return;
+      erased++;
+      // Scheduled during the first deletion of a turn, ahead of the batch's yield.
+      if (++inTurn === 1) {
+        setImmediate(() => {
+          conversationsPerTurn.push(inTurn);
+          inTurn = 0;
+        });
+      }
+    });
+    try {
+      await store.deleteBotInSlices(helper.id);
+      await nextTurn();
+    } finally {
+      unsubscribe();
+      clock.mockRestore();
+    }
 
     expect(store.bot(helper.id)).toBeNull();
     expect(new Store(selection).bot(helper.id)).toBeNull();
@@ -164,9 +166,11 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     expect(new Set(deleted)).toEqual(new Set([helper.threadId, ...Array.from({ length: threads }, (_, i) => `h-${i}`)]));
     expect(deleted).toHaveLength(threads + 1);
     expect(changes.at(-1)).toEqual({ type: "bot.deleted", botId: helper.id });
-    const batches = changes.filter((change) => change.type === "threads.deleted").length;
-    expect(batches).toBeGreaterThan(1);
-    expect(batches).toBeLessThan(threads / 4);
+    const batchSizes = changes.flatMap((change) => change.type === "threads.deleted" ? [change.threadIds.length] : []);
+    expect(batchSizes.length).toBeGreaterThan(1);
+    expect(batchSizes.length).toBeLessThan(threads / 4);
+    expect(Math.max(...conversationsPerTurn)).toBeLessThanOrEqual(MAX_CONVERSATIONS_PER_TURN);
+    expect(conversationsPerTurn).toEqual(batchSizes);
     // every run of the bot reported into a deleted conversation: each synced once
     expect(synced.sort()).toEqual(Array.from({ length: threads / 2 }, (_, i) => `run-h-${i}`).sort());
     expect(routines.routineRequestReceipt("request-h")).toBeNull();

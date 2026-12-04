@@ -58,12 +58,12 @@ describe("records metadata on a tool result", () => {
 
   it("gives one record its ready-made link, and several the form once", () => {
     const one = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "ticket", records: [{ id: "481516", label: "#481516" }], more: 0 }]));
-    expect(recordsNote(one)).toBe("In your chat reply only (never in a text, mail or message you send), mention it as [#481516](sagax://record/nimbus_desk/ticket/481516).");
+    expect(recordsNote(one)).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
     const several = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "ticket", records: [{ id: "1", label: "#1" }, { id: "2", label: "#2" }], more: 5 }]));
-    expect(recordsNote(several)).toBe("In your chat reply only (never in a text, mail or message you send), mention each of these you name as [#<id>](sagax://record/nimbus_desk/ticket/<id>).");
+    expect(recordsNote(several)).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>)");
     expect(recordsNote(several, () => false)).toBeNull();
     const named = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "company", records: [{ id: "1", label: "Acme" }, { id: "2", label: "Globex" }], more: 0 }]));
-    expect(recordsNote(named)).toBe("In your chat reply only (never in a text, mail or message you send), mention each of these you name as [<label>](sagax://record/nimbus_desk/company/<id>).");
+    expect(recordsNote(named)).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [<label>](sagax://record/nimbus_desk/company/<id>)");
     expect(recordsNote([])).toBeNull();
     // the sentence is owed once per turn: later lines are the link form alone
     expect(recordsNote(one, undefined, () => false)).toBe("Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
@@ -173,7 +173,7 @@ describe("a plain number linked at the end of a turn", () => {
       "- 1: [Help Desk](sagax://record/nimbus_desk/board/1) (12 open)",
       "- 20: **[Projects](sagax://record/nimbus_desk/board/20)**",
       "Companies: [Acme Tools](sagax://record/nimbus_desk/company/250), [Acme](sagax://record/nimbus_desk/company/251).",
-      "| [Ada Vale](sagax://record/nimbus_desk/contact/77) | [Acme](sagax://record/nimbus_desk/company/251) |",
+      "| [Ada Vale](sagax://record/nimbus_desk/contact/77) | Acme |",
     ].join("\n"));
     // a number that is no record stays text: the row numbers, a count, a year
     expect(run("1. Help Desk has 20 tickets since 2026, 250 closed")).toBe("1. [Help Desk](sagax://record/nimbus_desk/board/1) has 20 tickets since 2026, 250 closed");
@@ -184,6 +184,32 @@ describe("a plain number linked at the end of a turn", () => {
     expect(run(kept)).toBe(kept);
     const once = run(list);
     expect(run(once)).toBe(once);
+  });
+
+  it("adds one link for a named record, preferring a name to an id and keeping an existing link", () => {
+    const board = { product: "nimbus_desk", kind: "board", id: "20", label: "Help Desk", current: true };
+    const run = (text: string) => linkSeenRecords(text, [board], names);
+    const linked = recordMarkdown(board.label, board);
+    const reply = "Board #20: Help Desk has 3 tickets. See Help Desk for details.";
+    const once = `Board #20: ${linked} has 3 tickets. See Help Desk for details.`;
+    expect(run(reply)).toBe(once);
+    expect(run(once)).toBe(once);
+    const explicit = `Help Desk is board #20 (see ${recordMarkdown("#20", board)}).`;
+    expect(run(explicit)).toBe(explicit);
+  });
+
+  it("keeps another record's id inside a repeated name as plain text", () => {
+    const project = { product: "nimbus_desk", kind: "project", id: "42", label: "Migration 481516", current: true };
+    const run = (text: string) => linkSeenRecords(text, [...seen, project], names);
+    const linked = recordMarkdown(project.label, project);
+    const ticket = "[481516](sagax://record/nimbus_desk/ticket/481516)";
+    const reply = "Migration 481516 is ready. Migration 481516 starts tomorrow. See ticket 481516.";
+    const expected = `${linked} is ready. Migration 481516 starts tomorrow. See ticket ${ticket}.`;
+    expect(run(reply)).toBe(expected);
+    expect(run(expected)).toBe(expected);
+    expect(run(`Migration 481516 starts tomorrow. See ${linked}.`)).toBe(
+      `Migration 481516 starts tomorrow. See ${linked}.`,
+    );
   });
 
   it("does nothing without seen records", () => {

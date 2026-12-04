@@ -3,9 +3,9 @@
 // runs, next run, "..."), its head, and a group's heading row. At a narrow page
 // the row is two lines under the name: the trend, then the bot and schedule.
 // Inside My profile's frame the same table draws the approved mock-up's rows
-// (RoutineCardRow.tsx: RoutineRow picks the row for the look): the column
-// titles stay for screen readers only and a group's band is a section label
-// over its card of rows.
+// (RoutineCardRow.tsx: RoutineRow picks the row for the look). Each card row
+// is one cell, so the table omits column titles. A group's band is a section
+// label over its card of rows.
 import { ChevronRight, Loader2, MoreHorizontal } from "lucide-react";
 import { memo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useProfileLook } from "@/components/content-page";

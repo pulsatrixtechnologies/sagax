@@ -94,9 +94,12 @@ function Harness({ first }: { first: AppState }) {
   const [current, apply] = useReducer((before: AppState, action: Action) => { try { return reducer(before, action); } catch { return before; } }, first);
   state = current;
   const value = useMemo(() => ({ state: current, dispatch: (action: Action) => { sent.push(action); apply(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }), [current]);
+  const onOpenRoom = (id: string) => { rooms.push(id); };
   return createElement(BotEditorStore, {
     value: value as never,
-    children: createElement(ConfirmProvider, null, createElement(MyProfileHost, { organization: true, onRoutinesBack: closed, onOpenRoom: (id: string) => { rooms.push(id); } })),
+    children: createElement(ConfirmProvider, null, current.config?.features?.profilePage
+      ? createElement(MyProfileHost, { organization: true, onRoutinesBack: closed, onOpenRoom })
+      : createElement(RoutinesPage, { fill: true, onBack: closed, onOpenRoom })),
   });
 }
 
@@ -105,7 +108,8 @@ async function mount(view: "routines" | "routines-logs" | "routines-calendar" | 
   const first = start(extra);
   served = { routines: first.routines, runs: first.routineRuns };
   // a fresh page each time: a second mount in one test starts over
-  await act(async () => { root.render(createElement(Harness, { key: ++mounts, first: reducer(first, { type: "showProfile", view }) })); });
+  const action: Action = first.config?.features?.profilePage ? { type: "showProfile", view } : { type: "showRoutines", view: "calendar" };
+  await act(async () => { root.render(createElement(Harness, { key: ++mounts, first: reducer(first, action) })); });
   await settle();
   await settle();
 }
@@ -217,6 +221,25 @@ describe("Routines in My profile: the toolbar", () => {
     expect(view()).toBe("routines");
     await click('[data-page-tab="calendar"]');
     expect(view()).toBe("routines-calendar");
+  });
+
+  it.each(["routines-calendar", "routines-webhooks"] as const)("omits the Webhooks segment in %s and routes back to List", async (source) => {
+    await mount(source);
+    expect(view()).toBe(source);
+    expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["overview", "calendar", "logs"]);
+
+    await click('[data-page-tab="overview"]');
+    expect(view()).toBe("routines");
+    expect(find("[data-profile-frame]")?.getAttribute("data-profile-view")).toBe("routines");
+  });
+
+  it("keeps the Webhooks segment when the profile switch is off", async () => {
+    const config = start().config!;
+    await mount("routines-calendar", { config: { ...config, features: { skillAuthoring: true, profilePage: false } } });
+    expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["overview", "calendar", "logs", "webhooks"]);
+
+    await click('[data-page-tab="webhooks"]');
+    expect(find('[data-page-tab="webhooks"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("the problem runs badge sits on Run logs and opens them on the problems", async () => {

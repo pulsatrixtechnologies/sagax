@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/pulsatrixtechnologies/sagax/releases"><img src="https://img.shields.io/github/v/release/pulsatrixtechnologies/sagax?include_prereleases&label=release&color=1084fe&cacheSeconds=300" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20iPad-2b2e3a" alt="Platforms: macOS, Windows, iPhone, iPad">
-  <a href="#license"><img src="https://img.shields.io/badge/license-Apache%202.0-38d591" alt="License: Apache 2.0"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-Apache%202.0%20%2B%20PolyForm%20NC-38d591" alt="License: Apache 2.0 core, PolyForm Noncommercial business features and Apple apps"></a>
   <a href="#security-and-privacy"><img src="https://img.shields.io/badge/telemetry-none-38d591" alt="No telemetry"></a>
 </p>
 
@@ -259,8 +259,9 @@ Sagax Business is the organization layer: the admin console, people and
 teams, sign-in, organization policies (allowed engines, approval modes,
 default models), shared keys and the activity log. It is provided by
 Perspicax, a separate Pulsatrix product, and it is **closed source**. The
-Sagax app and its server, in this repository, are open source under the
-Apache License 2.0.
+Sagax core in this repository is open source under the Apache License 2.0.
+The business features and Apple apps are source available under a
+noncommercial license. See [License](#license) for the terms and exceptions.
 
 ## Security and privacy
 
@@ -309,10 +310,29 @@ Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-Sagax is open source under the [Apache License 2.0](LICENSE). Anyone may use,
-change and share it for any purpose, commercial use included, as long as the
-license and the notices in [NOTICE](NOTICE) go with it. Details in
-[LICENSING.md](LICENSING.md).
+Sagax has two parts. Details in [LICENSING.md](LICENSING.md).
+
+- **The core is open source** under the [Apache License 2.0](LICENSE):
+  the desktop app, the server, the bots and the Android app. Anyone may use,
+  change and share it for any purpose, commercial use included, as long as
+  the license and the notices in [NOTICE](NOTICE) go with it.
+- **The business features ([`business/`](business/)) and the Apple apps
+  ([`ios/`](ios/)) are source available** under the
+  PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
+  Permission 1.0 ([business license](business/LICENSE) and
+  [permission](business/ADDITIONAL-PERMISSION.md), [Apple apps license](ios/LICENSE)
+  and [permission](ios/ADDITIONAL-PERMISSION.md)).
+  They are free for personal use, nonprofits and public bodies,
+  organizations under 100,000 US dollars of yearly revenue and fewer than
+  10 people, one person for their own work, a test lab and a 90-day proof
+  of concept.
+  Other commercial use comes with a Perspicax plan; resale needs a partner
+  agreement. The [iOS widgets](ios/Widgets/LICENSE), the
+  [share extension](ios/ShareExtension/LICENSE) and the original-project code
+  listed in [the iOS license scope](ios/LICENSE-SCOPE.md) stay under the Apache
+  License 2.0.
+- The split applies from the first release after 0.8.187. Every release up
+  to and including 0.8.187 stays under the Apache License 2.0.
 
 Sagax builds on an earlier open-source project, also under the Apache License
 2.0. Its copyright and attribution notices, and the notice about its
@@ -320,8 +340,7 @@ trademarks, are in [NOTICE](NOTICE) and [LICENSING.md](LICENSING.md); other
 third-party notices are in [`third_party/`](third_party/).
 
 Sagax Business (Perspicax) is a separate, proprietary commercial product of
-Pulsatrix Technologies inc. It is not part of this repository and not covered
-by the Apache License 2.0.
+Pulsatrix Technologies inc., outside the scope of this repository's licenses.
 
 Sagax is made by Pulsatrix Technologies inc. It is not affiliated with
 Anthropic, OpenAI, xAI or any other model provider; their product names are

@@ -28,6 +28,7 @@ export const ROOT_ALLOWLIST = [
   "android",
   "apps",
   "build",
+  "business",
   "companion",
   "compose.yaml",
   "deploy",

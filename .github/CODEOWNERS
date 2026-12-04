@@ -1,5 +1,7 @@
 # Maintainer review is required on the open-core boundary, the cloud seam and
 # the licensing files. Enforced when the ruleset requires code-owner review.
+# The root, widget and share extension LICENSE files carry Apache 2.0.
+# The business and Apple app LICENSE files carry PolyForm Noncommercial.
 /server/enterprise.ts           @pulsatrixtechnologies/maintainers
 /server/enterprise.test.ts      @pulsatrixtechnologies/maintainers
 /server/brand.ts                @pulsatrixtechnologies/maintainers
@@ -7,5 +9,12 @@
 /LICENSE                        @pulsatrixtechnologies/maintainers
 /NOTICE                         @pulsatrixtechnologies/maintainers
 /LICENSING.md                   @pulsatrixtechnologies/maintainers
+/business/LICENSE               @pulsatrixtechnologies/maintainers
+/business/ADDITIONAL-PERMISSION.md @pulsatrixtechnologies/maintainers
+/ios/LICENSE                    @pulsatrixtechnologies/maintainers
+/ios/ADDITIONAL-PERMISSION.md   @pulsatrixtechnologies/maintainers
+/ios/LICENSE-SCOPE.md           @pulsatrixtechnologies/maintainers
+/ios/Widgets/LICENSE            @pulsatrixtechnologies/maintainers
+/ios/ShareExtension/LICENSE     @pulsatrixtechnologies/maintainers
 /CLA.md                         @pulsatrixtechnologies/maintainers
 /.github/                       @pulsatrixtechnologies/maintainers

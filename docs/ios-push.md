@@ -1,5 +1,11 @@
 # Push notifications for the phone app (APNs)
 
+From the first Sagax release after 0.8.187, the iOS app is under the
+[PolyForm Noncommercial License 1.0.0](../ios/LICENSE) with the
+[Pulsatrix Additional Permission 1.0](../ios/ADDITIONAL-PERMISSION.md).
+The widgets and share extension stay under Apache 2.0. See the
+[repository license map](../LICENSING.md) for details.
+
 The phone app shows notifications by itself only while it runs or lingers in
 the background with its live stream open. Once it is closed, or suspended
 for long, only Apple Push Notification service (APNs) can reach it. The

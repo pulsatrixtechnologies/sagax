@@ -10,27 +10,38 @@
 //
 // A choice is per person (Settings > Voice) and per person and bot (Edit
 // bot > Voice, `bots[botId]` of the same preference). "auto" takes the
-// first provider the person has a key for, in VOICE_*_PROVIDERS order.
+// first vendor or installed voice that serves them in the default order.
 // Whatever the choice, a provider that fails or reaches its limit gives way
 // to the next one the person has a key for (server/voice/voice-mode.ts), silently,
 // with a line in the thread's Events lens.
 
-export const VOICE_TTS_PROVIDERS = ["xai", "openai", "elevenlabs", "fish", "system", "chatterbox"] as const;
-export const VOICE_STT_PROVIDERS = ["xai", "openai"] as const;
-export type VoiceTtsProvider = (typeof VOICE_TTS_PROVIDERS)[number];
-export type VoiceSttProvider = (typeof VOICE_STT_PROVIDERS)[number];
+import { vendorsForKeyUse, type VendorForKeyUse } from "./provider-catalog.ts";
+import { COMPUTER_PROVIDER_ID, COMPUTER_PROVIDER_LABEL } from "./model-provider.ts";
+import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
+
+export type CatalogVoiceProvider = "computer" | `server:${string}`;
+type InstalledVoiceProvider = "system" | "chatterbox";
+export type VoiceTtsProvider = VendorForKeyUse<"speech"> | InstalledVoiceProvider | CatalogVoiceProvider;
+export type VoiceSttProvider = VendorForKeyUse<"transcription"> | CatalogVoiceProvider;
 export type VoiceProviderId = VoiceTtsProvider | VoiceSttProvider;
 export type VoiceTtsChoice = "auto" | VoiceTtsProvider;
 export type VoiceSttChoice = "auto" | VoiceSttProvider;
 
-export const VOICE_PROVIDER_LABELS: Record<VoiceProviderId, string> = {
-  xai: "xAI",
-  openai: "OpenAI",
-  elevenlabs: "ElevenLabs",
-  fish: "Fish Audio",
-  system: "System voices",
-  chatterbox: "Chatterbox",
-};
+export function isCatalogVoiceProvider(value: unknown): value is CatalogVoiceProvider {
+  return value === COMPUTER_PROVIDER_ID || (typeof value === "string" && /^server:[\w.:-]+$/.test(value));
+}
+
+export function voiceProviderLabel(provider: VoiceProviderId, label?: string): string {
+  if (provider === "system") return "System voices";
+  if (provider === "chatterbox") return "Chatterbox";
+  if (provider === COMPUTER_PROVIDER_ID) return COMPUTER_PROVIDER_LABEL;
+  if (isCatalogVoiceProvider(provider)) return label || "Model server";
+  return PERSONAL_PROVIDER_NAMES[provider];
+}
+
+/** Installed voices remain last under Auto until the legacy settings migrate. */
+export const autoSpeechProviders = [...vendorsForKeyUse("speech"), "system", "chatterbox"] as const;
+const autoHearingProviders = vendorsForKeyUse("transcription");
 
 /** What one TTS provider announces for the call panel (M-20261130-015):
  * speeds and language codes. Same pattern as the one provider list
@@ -61,7 +72,7 @@ export const VOICE_TTS_ANNOUNCED_LANGUAGE_CODES = [
 ] as const;
 
 /** Each TTS provider's own announcement for the call panel. */
-export const VOICE_TTS_CALL_ANNOUNCEMENTS: Record<VoiceTtsProvider, VoiceTtsCallAnnouncement> = {
+export const VOICE_TTS_CALL_ANNOUNCEMENTS: Partial<Record<VoiceTtsProvider, VoiceTtsCallAnnouncement>> = {
   xai: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
   openai: { speeds: VOICE_TTS_ANNOUNCED_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
   elevenlabs: { speeds: VOICE_TTS_ELEVENLABS_SPEEDS, languages: VOICE_TTS_ANNOUNCED_LANGUAGE_CODES },
@@ -94,17 +105,18 @@ export const PROVIDER_VOICE_ID = /^[\w.-]{1,64}$/;
 
 /** Installed voice names can contain spaces, accents and parentheses. */
 export function isProviderVoiceId(provider: VoiceProviderId, value: string): boolean {
-  return provider === "system" || provider === "chatterbox"
+  return isCatalogVoiceProvider(provider) ? value.length > 0 && value.length <= 128 && !/[\p{Cc}\p{Cs}]/u.test(value)
+    : provider === "system" || provider === "chatterbox"
     ? value.length > 0 && value.length <= 128 && !/[\p{Cc},:]/u.test(value)
     : PROVIDER_VOICE_ID.test(value);
 }
 
 export function isVoiceTtsProvider(value: unknown): value is VoiceTtsProvider {
-  return typeof value === "string" && (VOICE_TTS_PROVIDERS as readonly string[]).includes(value);
+  return typeof value === "string" && ((autoSpeechProviders as readonly string[]).includes(value) || isCatalogVoiceProvider(value));
 }
 
 export function isVoiceSttProvider(value: unknown): value is VoiceSttProvider {
-  return typeof value === "string" && (VOICE_STT_PROVIDERS as readonly string[]).includes(value);
+  return typeof value === "string" && ((autoHearingProviders as readonly string[]).includes(value) || isCatalogVoiceProvider(value));
 }
 
 export function cleanTtsChoice(value: unknown): VoiceTtsChoice | undefined {
@@ -122,9 +134,8 @@ export type ProviderVoices = Partial<Record<VoiceTtsProvider, string>>;
 export function cleanProviderVoices(value: unknown): ProviderVoices | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const out: ProviderVoices = {};
-  for (const provider of VOICE_TTS_PROVIDERS) {
-    const voice = (value as Record<string, unknown>)[provider];
-    if (typeof voice === "string" && isProviderVoiceId(provider, voice)) out[provider] = voice;
+  for (const [provider, voice] of Object.entries(value)) {
+    if (isVoiceTtsProvider(provider) && typeof voice === "string" && isProviderVoiceId(provider, voice)) out[provider] = voice;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -200,21 +211,33 @@ export function spokenVoice(choice: EffectiveVoiceChoice): { provider: VoiceTtsP
  * person has a key for. */
 export function providerOrder<P extends string>(choice: "auto" | P, available: readonly P[], defaults: readonly P[]): P[] {
   const ordered = defaults.filter((provider) => available.includes(provider));
-  if (choice === "auto" || !ordered.includes(choice)) return ordered;
+  if (choice === "auto" || !available.includes(choice)) return ordered;
   return [choice, ...ordered.filter((provider) => provider !== choice)];
+}
+
+/** A single-capability source serves this role when chosen, even with no provider for the other role. */
+export function voiceRoleAvailable(offered: readonly VoiceProviderId[] | undefined, picked: VoiceTtsChoice, available: boolean): boolean {
+  return offered ? offered.some((provider) => provider === picked || !isCatalogVoiceProvider(provider)) : available;
 }
 
 /** `voices` as a URL parameter (a live call's sockets): `xai:eve,openai:marin`. */
 export function encodeProviderVoices(voices: ProviderVoices): string {
-  return VOICE_TTS_PROVIDERS.flatMap((provider) => (voices[provider] ? [`${provider}:${voices[provider]}`] : [])).join(",");
+  return Object.entries(voices).filter(([, voice]) => voice).map(([provider, voice]) =>
+    `${encodeURIComponent(provider)}:${isCatalogVoiceProvider(provider) ? encodeURIComponent(voice!) : voice}`).join(",");
 }
 
 export function decodeProviderVoices(value: string | null | undefined): ProviderVoices | undefined {
   if (!value) return undefined;
   const record: Record<string, string> = {};
-  for (const part of value.split(",").slice(0, VOICE_TTS_PROVIDERS.length)) {
-    const at = part.indexOf(":");
-    if (at > 0) record[part.slice(0, at)] = part.slice(at + 1);
+  for (const part of value.split(",")) {
+    // Older callers separated a raw server id from a plain voice with its last colon.
+    const at = part.startsWith("server:") ? part.lastIndexOf(":") : part.indexOf(":");
+    if (at <= 0) continue;
+    try {
+      const provider = decodeURIComponent(part.slice(0, at));
+      const raw = part.slice(at + 1);
+      if (isVoiceTtsProvider(provider)) record[provider] = isCatalogVoiceProvider(provider) ? decodeURIComponent(raw) : raw;
+    } catch { /* Ignore a malformed entry and keep the other voices. */ }
   }
   return cleanProviderVoices(record);
 }

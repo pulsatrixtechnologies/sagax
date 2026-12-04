@@ -38,10 +38,50 @@ export function decodeGeneratedImage(input: string, maxBytes = IMAGE_MAX_BYTES):
   }
   const compact = encoded.replace(/\s/g, "");
   const bytes = Buffer.from(compact, "base64");
+  return checkedRaster(bytes, maxBytes);
+}
+
+function checkedRaster(bytes: Buffer, maxBytes: number): DecodedGeneratedImage {
   if (bytes.length === 0 || bytes.length > maxBytes) {
     throw new Error(`generated image exceeds ${maxBytes} bytes`);
   }
   const mime = sniffRaster(bytes);
   if (!mime) throw new Error("generated image is not a supported raster format");
   return { bytes, mime };
+}
+
+/** The image MIME comes from the raster bytes, even for binary HTTP responses. */
+export function generatedRaster(bytes: Buffer, maxBytes: number) {
+  const image = checkedRaster(bytes, maxBytes);
+  if (image.mime === "image/gif") throw new Error("unsupported image format");
+  return { bytes, mime: image.mime };
+}
+
+export function isBinaryImageResponse(response: Response): boolean {
+  return /^(?:image\/|application\/octet-stream(?:$|[;\s]))/i.test(response.headers.get("content-type") ?? "");
+}
+
+/** Bound both JSON and binary image responses before materializing their contents. */
+export async function readGeneratedImageBody(response: Response, cap: number, tooLarge: () => Error, unreadable: () => Error): Promise<Buffer> {
+  if (Number(response.headers.get("content-length")) > cap) {
+    await response.body?.cancel().catch(() => {});
+    throw tooLarge();
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read().catch(() => { throw unreadable(); });
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > cap) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      chunks.push(chunk.value);
+    }
+    return Buffer.concat(chunks, size);
+  } finally { reader.releaseLock(); }
 }

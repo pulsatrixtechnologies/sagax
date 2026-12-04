@@ -78,8 +78,34 @@ the synced `omb.voiceMode.v1` (`tts`, `stt`, `voices`, `bots[botId]`,
 `voiceBody`), and a client that does not (an older page) gets the person's
 stored choice on the server (`requestedChoice`). The iPhone keeps the other
 fields as they are and speaks with the bot's provider (`VoiceModeSettings.forBot`).
-Only providers with a usable key are offered (`status.providers`). Keys: the
-person's own (My voice keys, OpenAI added), their Perspicax OpenAI key, the
+The settings offer eligible providers for each role (`status.providers`). A computer or
+OpenAI-compatible server joins the choices when its catalog advertises speech or
+transcription. A personal or bot choice uses the announced model and the
+requester's media transport. Auto keeps its established order. A computer costs
+zero, and a hosted fallback is booked under the provider that served it. A
+recordings-only provider returns 426 for the listening socket so the same
+provider hears the uploaded turn. Each meeting clip resolves the current grant with the bot
+and thread. Declining the device-use card stops that clip. A solo meeting reads the chosen
+transcriber from the person’s open app using the device settings channel.
+
+Choosing a different provider for live calls is deferred to #5742 and #5992
+(D-20261130-012). The call surfaces on iPhone and iPad can read the same contract as the
+desktop. `GET /api/voice/status` reports the person's choices.
+`GET /api/bots/<id>/voice/status` applies that person's bot override. The
+`providers.tts` and `providers.stt` lists contain the connections offered for
+each role. Named servers expose their display name through `providers.labels`.
+The top-level `tts` and `stt` give the resolved choices when both roles can be
+served. The call control reads `realtime` for the existing live session.
+When only speech and transcription are available, both routes explicitly
+send `realtime: false`. Older native clients treat an absent flag as a call.
+Compatible servers can return JSON, verbose JSON, or plain text for a
+transcription. Read aloud plays MP3 or WAV and wraps mono s16le PCM in WAV.
+The PCM player receives native 24 kHz mono samples as the server sends them.
+For an unlabelled response, WAV, ID3, Ogg, FLAC, WebM and MP4 headers identify
+the container. The PCM route checks for a complete final 16-bit sample.
+The floating mascot uses the same realtime check as the call button.
+
+Credentials include the person’s own (My voice keys, OpenAI added), their Perspicax OpenAI key, the
 organization's (`openai.key`, `tts.key`, same grant as its xAI voice), a solo
 server's. Adapters: `server/tts/openai-voice.ts`, `server/tts/elevenlabs-voice.ts`
 (the person's voices, cloned first); a live call's voice over HTTP streams
@@ -614,7 +640,7 @@ own) into utterances and sends their audio to `GET /voice/listen` with
 (`POST /api/listening/:id/lines`). Both routes are the call's and the
 dictation's (`server/voice/voice-mode.ts`): `requestedChoice` reads `stt`
 (Settings > Voice, or the bot's own), `voiceKeysFor` orders the keys (the
-chosen provider first, then every other one of `VOICE_STT_PROVIDERS` the
+chosen provider first, then the catalog transcription vendors the
 person has a key for), and a key refused for credits or for itself gives way
 to the next, another provider included. The phone line's voice service of
 Perspicax is not on this path.
@@ -634,7 +660,7 @@ What the card says when no key can transcribe: the key refused last is named
 by its own provider (`voiceKeyLabel` and `voiceErrorNote` in
 `src/lib/voice-mode/failure.ts`; an OpenAI or ElevenLabs key was called an
 xAI key, on the call and the dictation too), and Listening adds
-`listening.otherProvider` when a provider of `VOICE_STT_PROVIDERS` was not
+`listening.otherProvider` when a catalog transcription vendor was not
 tried: a key of that provider, added in Settings > Providers, transcribes
 without anything else to change.
 

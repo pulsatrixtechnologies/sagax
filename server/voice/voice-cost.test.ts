@@ -13,3 +13,10 @@ describe("estimated cost of xAI voice", () => {
     expect(voiceCostUsd("grok-live", 10)).toBeNull();
   });
 });
+
+it("books speech and transcription on the computer at zero and charges a hosted fallback at its own rate", () => {
+  expect(voiceCostUsd("computer-tts", 1200)).toBe(0);
+  expect(voiceCostUsd("computer-stt", 32_000)).toBe(0);
+  expect(voiceCostUsd("grok-tts", 1200)).toBeGreaterThan(0);
+  expect(voiceCostUsd("server-stt", 32_000)).toBeNull();
+});

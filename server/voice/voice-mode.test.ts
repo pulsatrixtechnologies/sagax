@@ -1,12 +1,14 @@
 import { Readable } from "node:stream";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
 import type { SessionRecord } from "../auth/sessions.ts";
 import { refusal } from "../tts/grok.ts";
 import { VOICE_KEY_REFUSAL_TTL_MS } from "./voice-keys.ts";
+import { catalogVoiceWord } from "../tts/catalog-voice-words.ts";
+import { personWord } from "../people/person-words.ts";
 import { audioMime, createVoiceModeRoutes, listenTranscriptFrame, resolveVoiceKey, resolveVoiceKeys, VOICE_MODE_RATE, type VoiceModeDeps, type VoiceSpeaker, type VoiceUsage } from "./voice-mode.ts";
 
 // Fake keys only. Long and distinct so a fragment would be caught too.
@@ -187,6 +189,168 @@ describe("voice mode when xAI fails", () => {
   });
 });
 
+describe("catalog speech routes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const server = { id: "server:studio", label: "Studio", payer: "me" as const, baseUrl: "https://studio.test/v1", model: "studio-reader" };
+  const computer = { id: "computer", label: "This computer", payer: "computer" as const, baseUrl: "https://desktop.test/v1", model: "desktop-reader", key: "fixture-grant" };
+
+  it("offers the permitted sources before selection, then speaks from the person's and bot's own choices", async () => {
+    const { call, usage } = harness({
+      mediaSourcesFor: async (person, use) => person === "p-ada" && use === "speech" ? [server, computer] : [],
+      preference: () => ({ tts: "server:studio", voices: { "server:studio": "reader:fr" }, bots: { "b-quasar": { tts: "computer", voices: { computer: "warm" } } } }),
+    });
+    const remote = vi.fn(async (input: string, init: RequestInit) => {
+      if (input.endsWith("/voices")) return Response.json({ voices: ["reader:fr"] });
+      const onComputer = input.startsWith(computer.baseUrl);
+      expect(JSON.parse(String(init.body))).toMatchObject({ voice: onComputer ? "warm" : "reader:fr", model: onComputer ? computer.model : server.model });
+      expect(new Headers(init.headers).get("authorization")).toBe(onComputer ? "Bearer fixture-grant" : null);
+      return new Response(new Uint8Array([4, 5]), { headers: { "content-type": "audio/wav" } });
+    });
+    vi.stubGlobal("fetch", remote);
+    const auto = await call({ method: "GET", path: "/api/voice/status?tts=auto&stt=auto" });
+    expect(auto.body).toMatchObject({ tts: "xai", stt: "xai", providers: { tts: ["xai", "server:studio", "computer"], stt: ["xai"], labels: { "server:studio": "Studio" } } });
+    expect(JSON.stringify(auto.body)).not.toContain("fixture-grant");
+    expect(JSON.stringify(auto.body)).not.toContain(computer.baseUrl);
+    expect(remote).not.toHaveBeenCalled();
+    const voices = await call({ method: "GET", path: "/api/voice/voices?provider=server%3Astudio" });
+    expect(voices.body.voices).toEqual([{ id: "reader:fr", label: "reader:fr" }]);
+    for (const path of ["/api/voice/speak", "/api/bots/b-quasar/voice/speak"]) {
+      const spoken = await call({ method: "POST", path, body: { text: "Bonjour" } });
+      expect(spoken.status).toBe(200);
+      expect(spoken.bytes).toEqual(Buffer.from([4, 5]));
+      expect(spoken.headers?.["content-type"]).toBe("audio/wav");
+    }
+    expect(usage.map((row) => row.model)).toEqual(["server-tts", "computer-tts"]);
+    expect(remote.mock.calls.map(([url]) => url)).toEqual([server.baseUrl + "/voices", server.baseUrl + "/audio/speech", computer.baseUrl + "/audio/speech"]);
+  });
+
+  it("reports the person's and bot's catalog choices independently of live-call availability", async () => {
+    let liveKey = "";
+    const computer = { id: "computer", label: "This computer", baseUrl: "https://desktop.test/v1", model: "demo-speech", payer: "computer" as const };
+    const studio = { id: "server:studio", label: "Studio", baseUrl: "https://studio.test/v1", model: "demo-speech", payer: "me" as const };
+    const realtime = { openUpstream: vi.fn(), session: vi.fn() };
+    const { call } = harness({
+      serverKey: () => liveKey,
+      mediaSourcesFor: async () => [computer, studio],
+      preference: () => ({ tts: studio.id, stt: "computer", bots: { "b-quasar": { tts: "computer", stt: studio.id } } }),
+      realtime,
+    } as Options);
+    for (const [path, tts, stt] of [
+      ["/api/voice/status", studio.id, computer.id],
+      ["/api/bots/b-quasar/voice/status", computer.id, studio.id],
+    ] as const) {
+      const { body } = await call({ method: "GET", path });
+      expect(body).toMatchObject({ available: true, realtime: false, tts, stt, providers: { tts: [computer.id, studio.id], stt: [computer.id, studio.id], labels: { [studio.id]: "Studio" } } });
+    }
+    liveKey = ORG_KEY;
+    const { body } = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
+    expect(body).toMatchObject({ realtime: true, tts: computer.id, stt: studio.id });
+    expect(realtime.openUpstream).not.toHaveBeenCalled();
+  });
+
+  it("uses the paid fallback when the computer goes offline, and gives another person only their own catalog", async () => {
+    let online = true;
+    const other = { ...ada, session: { ...ada.session, principalId: "p-other" } };
+    const { call, xai, usage } = harness({
+      people: { "p-ada": { principalId: "p-ada" }, "p-other": { principalId: "p-other" } },
+      mediaSourcesFor: async (person, use) => online && person === "p-ada" && use === "speech" ? [computer] : [],
+    });
+    const remote = vi.fn(async () => { throw new Error("Disconnected"); });
+    vi.stubGlobal("fetch", remote);
+    const unavailable = await call({ method: "GET", path: "/api/voice/voices?provider=computer", auth: other });
+    expect(unavailable.status).toBe(404);
+    expect(remote).not.toHaveBeenCalled();
+    await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } });
+    online = false;
+    const status = await call({ method: "GET", path: "/api/voice/status?tts=computer" });
+    expect(status.body.providers.tts).toEqual(["xai"]);
+    expect(status.body.tts).toBe("xai");
+    expect(remote).toHaveBeenCalledTimes(1);
+    expect(xai.synthesize).toHaveBeenCalledTimes(1);
+    expect(usage[0]?.model).toBe("grok-tts");
+  });
+
+  it("tries another advertised computer endpoint before a paid vendor", async () => {
+    const second = { ...computer, baseUrl: "https://second.test/v1", model: "second-reader" };
+    const { call, xai, usage } = harness({ mediaSourcesFor: async (_person, use) => use === "speech" ? [computer, second] : [] });
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      requests.push(url);
+      return url.startsWith(computer.baseUrl) ? new Response(null, { status: 503 }) : new Response(new Uint8Array([7]), { headers: { "content-type": "audio/wav" } });
+    }));
+    const spoken = await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } });
+    expect(spoken.status).toBe(200);
+    expect(requests).toEqual([computer.baseUrl + "/audio/speech", second.baseUrl + "/audio/speech"]);
+    expect(xai.synthesize).not.toHaveBeenCalled();
+    expect(usage[0]?.model).toBe("computer-tts");
+  });
+
+  it("has no computer charge at the spend cap and cannot send a paid fallback", async () => {
+    const { call, xai, usage } = harness({
+      assertWithinBudget: () => { throw new Error("Spend limit reached"); },
+      mediaSourcesFor: async (_person, use) => use === "speech" ? [computer] : [],
+    });
+    const remote = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array([8]), { headers: { "content-type": "audio/mpeg" } })).mockRejectedValueOnce(new Error("Offline"));
+    vi.stubGlobal("fetch", remote);
+    const speak = () => call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } });
+    expect((await speak()).status).toBe(200);
+    expect((await speak()).status).toBe(502);
+    expect(xai.synthesize).not.toHaveBeenCalled();
+    expect(usage.map((row) => row.model)).toEqual(["computer-tts"]);
+  });
+
+  it.each([
+    ["the person's own computer", computer],
+    ["a computer shared with them", { ...computer, baseUrl: "https://shared-desktop.test/v1" }],
+  ])("keeps speech and dictation through %s at the spending cap (D-20261203-023)", async (_, localSource) => {
+    const capped = () => { throw Object.assign(new Error("Spend limit reached"), { status: 409, code: "spend_cap" }); };
+    const remote = vi.fn(async (input: string) => input.endsWith("/audio/transcriptions")
+      ? Response.json({ text: "bonjour" })
+      : new Response(new Uint8Array([6]), { headers: { "content-type": "audio/wav" } }));
+    vi.stubGlobal("fetch", remote);
+    const { call, xai, usage } = harness({ assertWithinBudget: capped, mediaSourcesFor: async () => [server, localSource], preference: () => ({ stt: "computer" }) });
+    const spoken = await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } });
+    expect(spoken.status).toBe(200);
+    const heard = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw: WAV, contentType: "audio/wav" });
+    expect(heard.status).toBe(200);
+    expect(remote.mock.calls.map(([url]) => url)).toEqual([localSource.baseUrl + "/audio/speech", localSource.baseUrl + "/audio/transcriptions"]);
+    expect(usage.map((row) => row.model)).toEqual(["computer-tts", "computer-stt"]);
+    // a paid voice (a compatible server the person pays, the vendor under Auto): refused before any call
+    remote.mockClear();
+    for (const body of [{ text: "Hello", tts: "server:studio" }, { text: "Hello" }]) {
+      const refused = await call({ method: "POST", path: "/api/voice/speak", body });
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: "spend_cap" });
+    }
+    expect(remote).not.toHaveBeenCalled();
+    expect(xai.synthesize).not.toHaveBeenCalled();
+    expect(usage).toHaveLength(2);
+  });
+
+  it("names the catalog's sources on a status read without issuing a computer grant", async () => {
+    const sources = vi.fn(async () => [computer]);
+    const { call } = harness({ mediaSourcesFor: sources });
+    expect((await call({ method: "GET", path: "/api/voice/status" })).status).toBe(200);
+    expect(sources.mock.calls.length).toBeGreaterThan(0);
+    for (const args of sources.mock.calls as unknown[][]) expect(args[3]).toEqual({ list: true });
+    sources.mockClear();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([6]), { headers: { "content-type": "audio/wav" } })));
+    expect((await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } })).status).toBe(200);
+    for (const args of sources.mock.calls as unknown[][]) expect(args[3]).toEqual({ list: false });
+  });
+
+  it("says a catalog provider's failure in the reader's language (#6101)", async () => {
+    const { call } = harness({ serverKey: () => undefined, mediaSourcesFor: async (_person, use) => use === "speech" ? [computer] : [] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("slow down", { status: 429 })));
+    const french = await call({ method: "POST", path: "/api/voice/speak", body: { text: "Bonjour", tts: "computer", locale: "fr-CA" } });
+    expect(french.status).toBeGreaterThanOrEqual(400);
+    expect(french.body.error).toBe(personWord("fr", "voiceProviders.error.busy"));
+    expect(french.body.failure).toBe("busy");
+    const english = await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer", locale: "en-CA" } });
+    expect(english.body.error).toBe(catalogVoiceWord("busy"));
+  });
+});
+
 describe("voice mode routes", () => {
   it("refuses speech and transcription once the spend limit is reached, before any xAI call", async () => {
     const refusal = Object.assign(new Error("spend limit reached"), { status: 409, code: "spend_cap" });
@@ -267,7 +431,7 @@ describe("voice mode routes", () => {
     const { call } = harness({ ownKeys: { "sub-ada": OWN_KEY } });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
     expect(out.body).toEqual({
-      provider: "xai", available: true, organization: true, via: "speaker-key",
+      provider: "xai", available: true, realtime: false, organization: true, via: "speaker-key",
       key: { source: "perspicax-key", last4: "c0Je" },
       keys: [{ source: "perspicax-key", last4: "c0Je" }, { source: "org-key", last4: "t6Yb" }],
       providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai",
@@ -618,7 +782,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   it("only ever has one key on a solo server, named as the server's", async () => {
     const { call } = harness({ organization: false, speaker: () => ({ principalId: "" }) });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
-    expect(out.body).toEqual({ provider: "xai", available: true, via: "server", key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
+    expect(out.body).toEqual({ provider: "xai", available: true, realtime: false, via: "server", key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
   });
 
   const ACCOUNT = "grk-ACCOUNTfake1Aa2Bb3Cc4Dd";

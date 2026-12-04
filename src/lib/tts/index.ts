@@ -14,9 +14,10 @@
 // transcripts, and keeping it in one place is the same reasoning as the
 // server-computed approval key.
 
+import { voiceRoleAvailable } from "../../../shared/voice-providers";
 import { localSystemVoiceActive, remoteSystemVoice, resolveLocalSystemVoice } from "@/lib/local-voice";
 import { prepareVoiceModeText, refreshVoiceMode, speakVoiceMode, voiceModeCheckNow } from "@/lib/voice-mode/api";
-import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
+import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import type { VoiceModeSettings } from "../../../shared/voice-mode";
 import { readableError } from "../plain-error";
 
@@ -55,8 +56,10 @@ async function providerVoiceMode(botId: string): Promise<{ settings: VoiceModeSe
   let check = voiceModeCheckNow(botId);
   if (check.state === "loading") check = await refreshVoiceMode(botId).catch(() => ({ state: "error" as const, error: "", missing: true }));
   // a voice alone serves a reply read aloud (2026-10-29: ElevenLabs without ears)
-  if (check.state !== "ready" || !(check.status.available || (check.status.providers?.tts.length ?? 0) > 0)) return null;
-  return { settings: readVoiceModeSettings(), botId };
+  const settings = readVoiceModeSettings();
+  const choice = voiceSettingsForBot(settings, botId);
+  if (check.state !== "ready" || !voiceRoleAvailable(check.status.providers?.tts, choice.tts, check.status.available)) return null;
+  return { settings, botId };
 }
 
 export class Speaker {
@@ -176,7 +179,7 @@ export class Speaker {
     let utterances: string[];
     try {
       utterances = voiceMode
-        ? await prepareVoiceModeText(voiceMode.botId, text, controller.signal)
+        ? await prepareVoiceModeText(voiceMode.botId, text, controller.signal, voiceMode.settings)
         : await this.prepare(text, opts.voiceId, controller.signal);
     } catch (e) {
       if (live()) this.set({ ...IDLE, error: readableError(e) });

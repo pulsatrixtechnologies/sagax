@@ -12,7 +12,7 @@ export interface BotAvatarGenerateRouteDeps {
   store: Pick<Store, "bot" | "patchBot">;
   ownerOrAdminOf: (auth: RequestAuth, bot: BotRecord) => boolean;
   requesterPrincipal: (auth: RequestAuth) => string | null;
-  orgAvatarImageConfig: (principalId: string | null) => Promise<Parameters<typeof generateAvatarImage>[0] | null>;
+  orgAvatarImageConfig: (principalId: string | null, threadId?: string) => Promise<Parameters<typeof generateAvatarImage>[0] | null>;
   /** #5223: the refusal in the asking person's language. */
   orgXaiRefusal: (kind: "image", language?: ImageLanguage) => Record<string, unknown>;
   /** The asking person's language for a refusal (#5223). */
@@ -62,7 +62,9 @@ export function createBotAvatarGenerateRoutes(deps: BotAvatarGenerateRouteDeps):
       const initialBanner = purpose === "banner" ? snapshotBannerGenerationState(existing) : null;
       // 2026-10-16: on the organization's xAI key only for the person asking.
       const principalId = requesterPrincipal(auth);
-      const imageCfg = await orgAvatarImageConfig(principalId);
+      // A manager editing another person's bot keeps their own provider names private.
+      const threadId = principalId && principalId === existing.ownerUserId ? existing.threadId : undefined;
+      const imageCfg = await orgAvatarImageConfig(principalId, threadId);
       if (!imageCfg) {
         json(res, 403, orgXaiRefusal("image", personLanguage?.(principalId)));
         return;

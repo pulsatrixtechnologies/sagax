@@ -19,6 +19,7 @@ const REALTIME_USD_PER_MINUTE = 0.05;
 
 export function voiceCostUsd(model: string, input: number): number | null {
   const amount = Number.isFinite(input) && input > 0 ? input : 0;
+  if (model === "computer-tts" || model === "computer-stt") return 0;
   if (model === "grok-realtime") return (amount / 60) * REALTIME_USD_PER_MINUTE;
   if (model === "grok-tts") return (amount / 1_000_000) * TTS_USD_PER_MILLION_CHARACTERS;
   if (model === "grok-stt") return (amount / STT_BYTES_PER_SECOND / 3600) * STT_USD_PER_HOUR;

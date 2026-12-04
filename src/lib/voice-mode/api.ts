@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isVoiceTtsProvider, VOICE_TTS_PROVIDERS, type VoiceProviderId, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readableError } from "../plain-error";
 import { activeLocale } from "../i18n";
@@ -62,8 +62,7 @@ export type { VoiceProviderFailure };
 const PROVIDER_FAILURES = new Set<VoiceProviderFailure>(["key", "quota", "busy", "down", "voice", "other"]);
 // the connected Grok account too: the server names it as a failed chain's
 // first cause, and the bar fell back on the last key without it (M-20261126-145)
-const KEY_SOURCES = new Set<VoiceKeyInfo["source"]>(["grok-account", "voice-key", "perspicax-key", "org-account", "org-key", "server"]);
-const PROVIDERS = new Set<VoiceProviderId>(VOICE_TTS_PROVIDERS);
+const KEY_SOURCES = new Set<VoiceKeyInfo["source"]>(["grok-account", "voice-key", "perspicax-key", "org-account", "org-key", "server", "computer"]);
 
 /** One key xAI refused on the way (server/voice/voice-keys.ts). */
 export interface VoiceKeyRefusal extends VoiceKeyInfo {
@@ -71,10 +70,11 @@ export interface VoiceKeyRefusal extends VoiceKeyInfo {
 }
 
 function cleanKeyInfo(value: unknown): VoiceKeyInfo | undefined {
-  const record = value as { source?: unknown; last4?: unknown; provider?: unknown } | null | undefined;
+  const record = value as { source?: unknown; last4?: unknown; provider?: unknown; providerLabel?: unknown } | null | undefined;
   if (!record || !KEY_SOURCES.has(record.source as VoiceKeyInfo["source"])) return undefined;
-  const provider = PROVIDERS.has(record.provider as VoiceProviderId) && record.provider !== "xai" ? { provider: record.provider as VoiceProviderId } : {};
-  return { source: record.source as VoiceKeyInfo["source"], last4: typeof record.last4 === "string" && /^[\w.-]{1,4}$/.test(record.last4) ? record.last4 : null, ...provider };
+  const provider = isVoiceTtsProvider(record.provider) && record.provider !== "xai" ? { provider: record.provider } : {};
+  return { source: record.source as VoiceKeyInfo["source"], last4: typeof record.last4 === "string" && /^[\w.-]{1,4}$/.test(record.last4) ? record.last4 : null, ...provider,
+    ...(provider.provider?.startsWith("server:") && typeof record.providerLabel === "string" ? { providerLabel: record.providerLabel } : {}) };
 }
 
 function cleanRefusals(value: unknown): VoiceKeyRefusal[] {
@@ -136,7 +136,7 @@ export function noteVoiceKeyHeaders(headers: Pick<Headers, "get">): VoiceKeyEven
   const parsed = parseVoiceKeyHeader(headers.get("x-voice-key"));
   if (!parsed) return null;
   const provider = headers.get("x-voice-provider");
-  const used = PROVIDERS.has(provider as VoiceProviderId) && provider !== "xai" ? { ...parsed, provider: provider as VoiceProviderId } : parsed;
+  const used = isVoiceTtsProvider(provider) && provider !== "xai" ? { ...parsed, provider } : parsed;
   const skipped = (headers.get("x-voice-key-skipped") ?? "").split(",").flatMap((entry) => {
     const parts = entry.split(":");
     const key = parts.length === 3 ? cleanKeyInfo({ source: parts[0], last4: parts[1] || null }) : undefined;
@@ -234,18 +234,18 @@ export async function checkVoiceMode(botId: string, signal?: AbortSignal): Promi
 /** One provider's voices: the one this bot speaks with for this person
  * (`provider`, else the server's pick). */
 export async function fetchVoiceModeVoices(botId: string, signal?: AbortSignal, provider: VoiceTtsProvider | undefined = providerOf(botId)): Promise<VoiceOption[]> {
-  const res = await fetch(`${base(botId)}/voices${provider ? `?provider=${provider}` : ""}`, { signal });
+  const res = await fetch(`${base(botId)}/voices${provider ? `?provider=${encodeURIComponent(provider)}` : ""}`, { signal });
   if (!res.ok) throw await failure(res);
   noteVoiceKeyHeaders(res.headers);
   const body = (await res.json()) as { voices?: VoiceOption[] };
   return Array.isArray(body.voices) ? body.voices.filter((voice) => typeof voice?.id === "string" && typeof voice?.label === "string") : [];
 }
 
-export async function prepareVoiceModeText(botId: string, text: string, signal?: AbortSignal): Promise<string[]> {
+export async function prepareVoiceModeText(botId: string, text: string, signal?: AbortSignal, settings = readVoiceModeSettings()): Promise<string[]> {
   const res = await fetch(`${base(botId)}/prepare`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, tts: voiceSettingsForBot(settings, botId).tts }),
     signal,
   });
   if (!res.ok) throw await failure(res);
@@ -524,7 +524,7 @@ export function useVoiceModeCheck(botId: string): VoiceModeCheck {
   return voiceModeCheckNow(botId);
 }
 
-/** Which of these bots voice mode serves now (each asked when first needed): the desktop mascots' call buttons. */
+/** Whether each desktop mascot can offer a realtime call to its bot. */
 export function useVoiceModeAvailable(botIds: string[]): Record<string, boolean> {
   const [, setTick] = useState(0);
   const key = botIds.join("|");
@@ -542,7 +542,7 @@ export function useVoiceModeAvailable(botIds: string[]): Record<string, boolean>
   }, [key]);
   return Object.fromEntries(botIds.map((botId) => {
     const check = voiceModeCheckNow(botId);
-    return [botId, check.state === "ready" && check.status.available === true];
+    return [botId, check.state === "ready" && realtimeCallReady(check.status)];
   }));
 }
 
@@ -572,7 +572,9 @@ export function voiceModeSpeechUrl(botId: string, settings: VoiceModeSettings, t
  * read the app in, not the OS language (#5222). */
 export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings, threadId?: string, origin = typeof location === "undefined" ? "http://localhost" : location.origin, locale = voiceTextLocale()): string {
   const view = voiceSettingsForBot(settings, botId);
-  const query = new URLSearchParams({ language: view.language, ...(view.voice ? { voice: view.voice } : {}), ...(locale ? { locale } : {}), ...(threadId ? { threadId } : {}) });
+  // The realtime call still speaks on xAI, independent of catalog read-aloud.
+  const voice = isCatalogVoiceProvider(view.tts) ? view.voices.xai : view.voice;
+  const query = new URLSearchParams({ language: view.language, ...(voice ? { voice } : {}), ...(locale ? { locale } : {}), ...(threadId ? { threadId } : {}) });
   return `${origin.replace(/^http/, "ws")}${base(botId)}/realtime?${query}`;
 }
 
@@ -595,7 +597,7 @@ export async function fetchVoiceProviders(botId?: string, signal?: AbortSignal, 
 /** One provider's voices, for a bot or for no bot. */
 export async function fetchProviderVoices(provider: VoiceTtsProvider, botId?: string, signal?: AbortSignal): Promise<VoiceOption[]> {
   if (botId) return fetchVoiceModeVoices(botId, signal, provider);
-  const res = await fetch(`/api/voice/voices?provider=${provider}`, { signal });
+  const res = await fetch(`/api/voice/voices?provider=${encodeURIComponent(provider)}`, { signal });
   if (!res.ok) throw await failure(res);
   const body = (await res.json()) as { voices?: VoiceOption[] };
   return Array.isArray(body.voices) ? body.voices.filter((voice) => typeof voice?.id === "string" && typeof voice?.label === "string") : [];

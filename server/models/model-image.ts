@@ -155,17 +155,16 @@ export interface FittedImage {
   resized: boolean;
 }
 
-/** Fit one picture: long edge at most MODEL_IMAGE_MAX_EDGE, at most
- * MODEL_IMAGE_MAX_BYTES. Null when it cannot be read or drawn. */
-export async function fitImageForModel(bytes: Buffer, mime: TurnImageInput["mime"], renderer?: ScaleRenderer): Promise<FittedImage | null> {
+/** Fit one picture for its transport. Null when it cannot be read or drawn. */
+export async function fitImageForModel(bytes: Buffer, mime: TurnImageInput["mime"], renderer?: ScaleRenderer, maxBytes = MODEL_IMAGE_MAX_BYTES): Promise<FittedImage | null> {
   const size = rasterSize(bytes);
   const webp = isWebp(bytes, mime);
   if (!size) {
     // An unreadable header is only the model's problem when the file is small.
-    if (webp && bytes.length > MODEL_IMAGE_MAX_BYTES) throw new ModelImageRefused("unreadable");
+    if (webp && bytes.length > maxBytes) throw new ModelImageRefused("unreadable");
     return null;
   }
-  if (Math.max(size.width, size.height) <= MODEL_IMAGE_MAX_EDGE && bytes.length <= MODEL_IMAGE_MAX_BYTES) {
+  if (Math.max(size.width, size.height) <= MODEL_IMAGE_MAX_EDGE && bytes.length <= maxBytes) {
     return { bytes, mime, size, resized: false };
   }
   // resvg 2.6 draws a WebP as an empty frame, so a WebP is decoded by libwebp
@@ -175,6 +174,8 @@ export async function fitImageForModel(bytes: Buffer, mime: TurnImageInput["mime
   if (size.width > MAX_SOURCE_SIDE || size.height > MAX_SOURCE_SIDE || size.width * size.height > MAX_SOURCE_PIXELS) return null;
   const render = renderer ?? (webp ? (data: Buffer, _mime: TurnImageInput["mime"], to: RasterSize) => scaleWebpOffThread(data, to) : resvgScale);
   let edge = Math.min(MODEL_IMAGE_MAX_EDGE, Math.max(size.width, size.height));
+  // A transport with a hard byte limit can require a smaller image even at 512 px.
+  const minEdge = maxBytes < MODEL_IMAGE_MAX_BYTES ? 1 : MIN_EDGE;
   let smallest: FittedImage | null = null;
   for (;;) {
     const target = boundedSize(size, edge);
@@ -187,10 +188,10 @@ export async function fitImageForModel(bytes: Buffer, mime: TurnImageInput["mime
     }
     if (!rasterSize(out)) return smallest;
     const fitted: FittedImage = { bytes: out, mime: "image/png", size: target, resized: true };
-    if (out.length <= MODEL_IMAGE_MAX_BYTES) return fitted;
+    if (out.length <= maxBytes) return fitted;
     smallest = fitted;
-    if (edge <= MIN_EDGE) return smallest;
-    edge = Math.max(MIN_EDGE, Math.floor(edge * 0.75));
+    if (edge <= minEdge) return smallest;
+    edge = Math.max(minEdge, Math.floor(edge * 0.75));
   }
 }
 

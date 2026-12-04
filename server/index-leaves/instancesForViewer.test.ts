@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { createProviderAccountsFailureLog, ProviderAccountsError } from "../engines/provider-accounts.ts";
-import { createInstancesForViewer } from "./instancesForViewer.ts";
+import { createInstancesForViewer, visibleProviderInstances } from "./instancesForViewer.ts";
+
+it("keeps a legacy personally owned model server in its owner's catalog and gives the organization address its usual payer", () => {
+  const host = {
+    IDENTITY: { kind: "perspicax" }, cfg: { openaiCompatServers: [] },
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    compatServerOwner: (_servers: unknown, id: string) => id === "compat-personal" ? "owner" : undefined,
+    compatServerVisible: (owner: string | undefined, viewer: { principalId: string }) => !owner || owner === viewer.principalId,
+  };
+  const rows = [{ instanceId: "compat-personal" }, { instanceId: "compat-shared" }];
+  expect(visibleProviderInstances(host, "owner", rows)).toEqual([{ ...rows[0], ownAddress: true }, rows[1]]);
+  expect(visibleProviderInstances(host, "colleague", rows)).toEqual([rows[1]]);
+});
 
 describe("instancesForViewer provider sync (#3519)", () => {
   it("logs a failed provider sync by its step and kind of provider, once, never as the generic background line", async () => {

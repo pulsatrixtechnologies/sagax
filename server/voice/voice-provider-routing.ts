@@ -1,0 +1,101 @@
+import { vendorsForKeyUse } from "../../shared/provider-catalog.ts";
+import { autoSpeechProviders, isCatalogVoiceProvider, providerOrder, type EffectiveVoiceChoice, type VoiceProviderId } from "../../shared/voice-providers.ts";
+import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
+import { carryKey, type MediaProviderSource } from "../media/provider-sources.ts";
+import { createOpenAiStt } from "../tts/openai-stt.ts";
+import { createOpenAiVoice } from "../tts/openai-voice.ts";
+import { candidateProvider, type VoiceKeyCandidate, type VoiceKeys } from "./voice-keys.ts";
+import type { VoiceModeDeps, VoiceProviderAdapter, VoiceSpeaker } from "./voice-mode.ts";
+
+export interface VoiceCandidate extends VoiceKeyCandidate {
+  adapter?: VoiceProviderAdapter;
+}
+
+export function voiceAdapter(deps: VoiceModeDeps, candidate: VoiceCandidate): VoiceProviderAdapter | undefined {
+  const provider = candidateProvider(candidate);
+  return candidate.adapter ?? (isCatalogVoiceProvider(provider) ? undefined : deps[provider]);
+}
+
+/** Bind the HTTP adapter to the model and credential of this request and use.
+ * Eligibility already verified the catalog capability. The computer has no
+ * /models/:id check or realtime transcription socket. */
+function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "transcription", speaker: VoiceSpeaker): VoiceCandidate | undefined {
+  if (!isCatalogVoiceProvider(source.id)) return undefined;
+  const adapter = use === "speech"
+    ? createOpenAiVoice({ api: source.baseUrl, ttsModel: source.model, catalog: true })
+    : createOpenAiStt({ api: source.baseUrl, fileModel: source.model, catalog: true });
+  const { payer } = source;
+  // the key is read when the candidate is tried: a computer's is issued then
+  const candidate: VoiceCandidate = {
+    provider: source.id, ...(source.id !== "computer" ? { providerLabel: source.label } : {}), key: "", last4: null,
+    via: payer === "org" ? "org-key" : speaker.principalId ? "speaker-key" : "server",
+    source: payer === "computer" ? "computer" : payer === "org" ? "org-key" : "server",
+    ...(payer === "me" && speaker.principalId ? { payerPrincipalId: speaker.principalId } : {}),
+    adapter: "transcribe" in adapter ? { transcribe: adapter.transcribe }
+      : { listVoices: adapter.listVoices, synthesize: adapter.synthesize, synthesizeStream: adapter.synthesizeStream },
+  };
+  return carryKey(candidate, source);
+}
+
+export async function voiceProviderRoutes(
+  deps: VoiceModeDeps,
+  speaker: VoiceSpeaker,
+  choice: Pick<EffectiveVoiceChoice, "tts" | "stt">,
+  resolved: VoiceKeys,
+  options: { list?: boolean; device?: DeviceAskContext },
+) {
+  const byProvider = new Map<VoiceProviderId, VoiceCandidate[]>();
+  if (resolved.ok) byProvider.set("xai", resolved.keys);
+  const enabled = !speaker.disabled && (resolved.ok || resolved.cause !== "payer_disabled");
+  if (enabled && deps.providerKeys) {
+    for (const provider of autoSpeechProviders) {
+      if (provider === "xai" || !deps[provider]) continue;
+      let found: VoiceKeyCandidate[];
+      try { found = await deps.providerKeys(provider, speaker); } catch { continue; }
+      const keys = found.filter((candidate) => candidate.key).map((candidate) => ({ ...candidate, provider }));
+      if (keys.length) byProvider.set(provider, keys);
+    }
+  }
+
+  const role = async <P extends VoiceProviderId>(use: "speech" | "transcription", picked: "auto" | P, defaults: readonly P[]) => {
+    const serving = new Map<P, VoiceCandidate[]>();
+    for (const provider of defaults) {
+      const keys = byProvider.get(provider)?.filter((candidate) => {
+        const adapter = voiceAdapter(deps, candidate);
+        return use === "speech" ? adapter?.synthesize || adapter?.synthesizeStream : adapter?.transcribe || adapter?.openTranscription;
+      });
+      if (keys?.length) serving.set(provider, keys);
+    }
+    if (enabled && deps.mediaSourcesFor && (options.list || isCatalogVoiceProvider(picked))) {
+      // A status read lists the catalog: no computer grant is issued until a voice is used.
+      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list: options.list === true }).catch(() => []);
+      for (const source of sources) {
+        const candidate = catalogVoiceCandidate(source, use, speaker);
+        if (!candidate) continue;
+        const provider = candidate.provider as P;
+        const keys = serving.get(provider) ?? [];
+        keys.push(candidate);
+        serving.set(provider, keys);
+      }
+    }
+    const keys = providerOrder(picked, [...serving.keys()], defaults).flatMap((provider) => serving.get(provider)!);
+    return { keys, serving };
+  };
+  const [speech, hearing] = await Promise.all([
+    role("speech", choice.tts, autoSpeechProviders),
+    role("transcription", choice.stt, vendorsForKeyUse("transcription")),
+  ]);
+  return { resolved, byProvider, speech, hearing, ttsKeys: speech.keys, sttKeys: hearing.keys };
+}
+
+/** At the spending cap, voice from a local source keeps working through the
+ * person's own computer or a computer shared with them. Paid voice stays
+ * blocked (D-20261202-015, D-20261203-023). */
+export function withinVoiceBudget(deps: VoiceModeDeps, keys: VoiceCandidate[]): VoiceCandidate[] {
+  try { deps.assertWithinBudget?.(); } catch (error) {
+    const free = keys.filter((candidate) => candidate.source === "computer");
+    if (!free.length) throw error;
+    return free;
+  }
+  return keys;
+}

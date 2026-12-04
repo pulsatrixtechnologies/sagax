@@ -6,6 +6,11 @@
 
 export const DESKTOP_HOST_ID = /^desk[a-z0-9]{3,24}$/;
 
+/** The one sentence (src/locales) for « the use of this computer was refused »:
+ * a declined Ask every time card, or a computer set to Never allow. The image,
+ * the voice and the model proxy all say this key, never a wording of their own. */
+export const COMPUTER_REFUSED_KEY = "localModels.computerRefused";
+
 export interface LoopbackEndpoint {
   id: string;
   label: string;

@@ -1,14 +1,34 @@
 // A clause spoken over POST /voice/stream never hangs the call: no answer,
 // or no next chunk, for SPEECH_STALL_MS errors the request (and aborts it).
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 
-import { SPEECH_RETRY_MS, SPEECH_STALL_MS, TRANSCRIBE_TIMEOUT_MS, type VoiceKeyEvent, VoiceModeRefused, VoiceProviderError, noteVoiceKeyFrame, noteVoiceKeyHeaders, onVoiceKeyEvent, parseVoiceKeyHeader, streamVoiceModeSpeech, transcribeVoiceMode, voiceFailureKind } from "./api";
+import { SPEECH_RETRY_MS, SPEECH_STALL_MS, TRANSCRIBE_TIMEOUT_MS, type VoiceKeyEvent, VoiceModeRefused, VoiceProviderError, forgetVoiceModeStatus, noteVoiceKeyFrame, noteVoiceKeyHeaders, onVoiceKeyEvent, parseVoiceKeyHeader, refreshVoiceMode, streamVoiceModeSpeech, transcribeVoiceMode, useVoiceModeAvailable, voiceFailureKind } from "./api";
 
 const voice = { voice: "ara", speed: 1, language: "fr" };
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("offers the floating mascot's call action only when that bot can use realtime", async () => {
+  const bots = ["catalog", "live"];
+  try {
+    for (const bot of bots) {
+      await refreshVoiceMode(bot, async () => ({ state: "ready", status: { provider: "xai", available: true, realtime: bot === "live" } }));
+    }
+    let actions: Record<string, boolean> = {};
+    function MascotCallActions() {
+      actions = useVoiceModeAvailable(bots);
+      return null;
+    }
+    renderToString(createElement(MascotCallActions));
+    expect(actions).toEqual({ catalog: false, live: true });
+  } finally {
+    forgetVoiceModeStatus();
+  }
 });
 
 describe("streamVoiceModeSpeech stalls", () => {

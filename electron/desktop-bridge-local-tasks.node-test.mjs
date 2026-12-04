@@ -83,6 +83,11 @@ async function fakeOrg({ base, jobs, pollFails = () => false, refuse = () => fal
       return send({ job: null });
     }
     if (url.endsWith("/lease")) return send({ active: true });
+    if (url.endsWith("/progress")) {
+      const { jobId, localModelChunk } = JSON.parse(body);
+      events.push({ kind: "chunk", jobId, registration, localModelChunk });
+      return send({ ok: true });
+    }
     if (url.endsWith("/result")) {
       const parsed = JSON.parse(body);
       events.push({ kind: "result", at: Date.now(), registration, jobId: parsed.jobId, header: req.headers["x-sagax-bridge-job"], result: parsed.result });
@@ -107,6 +112,31 @@ function bridgeFor(origin, context) {
   bridge.sync();
   return bridge;
 }
+
+test("the connected desktop posts the first bytes under the live job before it reports the result", async (context) => {
+  const finish = Promise.withResolvers();
+  const first = "data: first\n\n", last = "data: [DONE]\n\n";
+  const gateway = await fakeGateway(async (_, _entry, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(first);
+    await finish.promise;
+    res.end(last);
+  });
+  const job = chat(1);
+  job.operation.arguments = { streamResponse: true };
+  const org = await fakeOrg({ base: gateway.base, jobs: [job] });
+  context.after(() => { finish.resolve(); close(org.server); close(gateway.server); });
+  bridgeFor(org.origin, context);
+  await until(() => org.events.some((event) => event.kind === "chunk"));
+  const firstPost = org.events.find((event) => event.kind === "chunk");
+  assert.equal(firstPost.jobId, job.id);
+  assert.equal(firstPost.localModelChunk.offset, 0);
+  assert.equal(Buffer.from(firstPost.localModelChunk.data, "base64").toString(), first);
+  assert.equal(org.results().length, 0);
+  finish.resolve();
+  await until(() => org.results().length === 1);
+  assert.equal(org.results()[0].result.localModel.streamBytes, Buffer.byteLength(first + last));
+});
 
 test("a 2-second local chat answer does not delay a speech task", async (context) => {
   const gateway = await fakeGateway(async (url, _entry, res) => {
@@ -245,15 +275,18 @@ test("a poll that fails while a local task runs: its answer reaches the registra
   assert.ok(org.events.indexOf(result) < org.events.indexOf(connects[1]), "answered before connecting again");
 });
 
-test("the desktop offers the local media; a server that predates them gets the older offer", async (context) => {
+test("the desktop offers the large local chat and the local media; a server that predates them gets the older offer", async (context) => {
   const gateway = await fakeGateway(() => {});
   const org = await fakeOrg({ base: gateway.base, jobs: [], refuse: (registration) => "localMedia" in registration.capabilities });
   context.after(() => { close(org.server); close(gateway.server); });
   bridgeFor(org.origin, context);
-  await until(() => org.events.filter((event) => event.kind === "connect").length >= 2);
-  const [newest, older] = org.events.filter((event) => event.kind === "connect");
+  await until(() => org.events.filter((event) => event.kind === "connect").length >= 3);
+  const [newest, media, older] = org.events.filter((event) => event.kind === "connect");
+  assert.equal(newest.capabilities.localChatStream, true);
   assert.equal(newest.capabilities.localMedia, true);
   assert.equal(newest.capabilities.localModels, true);
+  assert.equal("localChatStream" in media.capabilities, false);
+  assert.equal(media.capabilities.localMedia, true);
   assert.equal("localMedia" in older.capabilities, false);
   assert.equal(older.capabilities.localModels, true);
   await delay(150);

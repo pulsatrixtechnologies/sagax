@@ -68,7 +68,12 @@ export async function runBridgeJob({ job, slots, signal, call, env, activity, de
   try {
     // A turn that ends, or the app quitting, while it waits: it never starts.
     if (slots) release = await slots.acquire(jobSignal);
-    result = await execute(operation, jobSignal, progress, held => { control = held; });
+    const postChunk = async (chunk) => {
+      jobSignal.throwIfAborted();
+      const ack = await call("progress", { jobId: job.id, localModelChunk: chunk });
+      if (ack?.ok !== true) throw new Error("The local chat stream is no longer active.");
+    };
+    result = await execute(operation, jobSignal, progress, held => { control = held; }, postChunk);
   } catch (error) {
     result = fail(operation, error);
   } finally {

@@ -6,6 +6,9 @@
 // (server/voice/voice-mode.ts): a person with an OpenAI key transcribes while
 // xAI answers `out_of_credits`. xAI and OpenAI are loopback fakes here: no
 // real request, no real key.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -18,6 +21,9 @@ import { createDesktopViewer } from "../routes/desktop-viewer.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
 import type { SessionRecord } from "../auth/sessions.ts";
 import { startFakeXaiVoice, type FakeXaiVoice } from "../testing/fake-xai-voice.ts";
+import { createMediaSourcesFor } from "../media/provider-sources.ts";
+import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
+import { DesktopLocalModels } from "../desktop/desktop-local-models.ts";
 import type { VoiceUsage } from "./voice-mode.ts";
 
 const ORG_XAI_KEY = "xai-ORGfake4Kd8Zr2Lp6Wc0Je";
@@ -97,6 +103,7 @@ let person = "p-ada";
 let people = 0;
 let hasOpenAiKey = true;
 let preference: Record<string, unknown> | undefined;
+let desktop: DesktopLocalModels | undefined;
 const usage: VoiceUsage[] = [];
 const notices: string[] = [];
 const pages = new Set<WebSocket>();
@@ -136,6 +143,10 @@ beforeAll(async () => {
     providerKeys: (provider) => (provider === "openai" && hasOpenAiKey
       ? [{ key: OPENAI_KEY, via: "speaker-key", source: "perspicax-key", last4: OPENAI_KEY.slice(-4), payerPrincipalId: person }]
       : []),
+    mediaSourcesFor: createMediaSourcesFor({
+      organization: true, orgMeansForMembers: () => true, instances: () => [], server: () => null,
+      computer: (principal) => desktop?.mediaEndpoints(principal) ?? [],
+    }),
     preference: () => preference,
     notice: (_threadId, message) => { notices.push(message); },
     log: () => {},
@@ -231,6 +242,57 @@ async function say(opened: { ws: WebSocket; frames: Frames }): Promise<Record<st
 }
 
 describe("who transcribes a Listening session (#5377)", () => {
+  it("keeps each recorded turn on the chosen HTTP computer after a 426, with no vendor socket", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-listening-"));
+    const owner = "studio-owner";
+    const calls: Array<{ owner: string | null; op: DesktopBridgeOperation }> = [];
+    desktop = new DesktopLocalModels(dir, {
+      connected: (id) => id === owner,
+      current: (id) => id === owner ? { name: "Studio", capabilities: { localModels: true, localMedia: true } } : null,
+      request: async (id, op) => {
+        calls.push({ owner: id, op });
+        return { localModel: { status: 200, contentType: "application/json", body: JSON.stringify({ text: "heard by the computer" }) } };
+      },
+    });
+    try {
+      await desktop.listen();
+      const endpoint = desktop.read(owner).endpoints[0]!.id;
+      const model = "dictation-demo";
+      expect(desktop.publish(owner, { endpoints: [{ id: endpoint, models: [model], details: [{ id: model, capabilities: ["audio.transcriptions"] }] }] }).ok).toBe(true);
+      expect(desktop.update(owner, { shareWith: { people: [person] } }).ok).toBe(true);
+      preference = { stt: "computer" };
+      const xaiRequests = xai.requests.length;
+      const paidRequests = openai.sockets + openai.uploads;
+      expect(await listen()).toMatchObject({ refused: 426 });
+      for (let i = 0; i < 2; i++) {
+        const res = await upload();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ text: "heard by the computer", key: { source: "computer", provider: "computer", last4: null } });
+        const sent = calls[i]!;
+        expect(sent).toMatchObject({ owner, op: { action: "local_model", endpoint, http_method: "POST", http_path: "/audio/transcriptions" } });
+        const data = Uint8Array.from(Buffer.from(sent.op.body_base64!, "base64"));
+        const form = await new Response(data, { headers: { "content-type": sent.op.content_type! } }).formData();
+        expect(form.get("model")).toBe(model);
+        expect(form.get("language")).toBe("fr");
+        const file = form.get("file") as File;
+        expect(file.type).toBe("audio/wav");
+        expect(new Uint8Array(await file.arrayBuffer())).toEqual(WAV);
+      }
+      expect(usage.map((row) => row.model)).toEqual(["computer-stt", "computer-stt"]);
+      expect(xai.requests).toHaveLength(xaiRequests);
+      expect(openai.sockets + openai.uploads).toBe(paidRequests);
+      expect(desktop.update(owner, { shareWith: {} }).ok).toBe(true);
+      const fallback = await upload();
+      expect(await fallback.json()).toMatchObject({ text: "heard by xAI", key: { source: "org-key" } });
+      expect(usage.at(-1)?.model).toBe("grok-stt");
+      expect(calls).toHaveLength(2);
+    } finally {
+      desktop.close();
+      desktop = undefined;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("xAI hears under Auto while its key has credits", async () => {
     const asked = openai.sockets;
     const opened = await listen();

@@ -36,7 +36,7 @@ function recorder(answer: () => Response = ok) {
 }
 
 describe("chatImageCredential (#2954)", () => {
-  const base = { organization: false as boolean, personal: none, solo: async (): Promise<string | undefined> => undefined, organizationXaiAllowed: (): boolean => false, organizationXaiKey: (): string | undefined => undefined };
+  const base = { organization: false as boolean, organizationMediaAllowed: () => true, personal: none, solo: async (): Promise<string | undefined> => undefined, organizationXaiAllowed: (): boolean => false, organizationXaiKey: (): string | undefined => undefined };
 
   it("prefers the xAI key, then OpenAI, then the image settings", async () => {
     expect((await firstCredential({ ...base, solo: async (p) => p === "xai" ? "xk" : "ok" }))?.provider).toBe("xai");
@@ -51,6 +51,21 @@ describe("chatImageCredential (#2954)", () => {
     expect((await firstCredential({ ...org, organizationXaiAllowed: () => true }))?.provider).toBe("xai");
     const mine = await firstCredential({ ...org, personal: async (p) => p === "openai" ? { ok: true, key: "mine", fingerprint: "f" } as never : { ok: false, error: "no_key" } });
     expect(mine).toMatchObject({ provider: "openai", key: "mine" });
+  });
+
+  it("orders the computer with an explicit solo choice and the organization's granted providers", async () => {
+    const computer = { id: "computer", label: "Computer", baseUrl: "http://computer.example.test/v1", model: "canvas", payer: "computer" as const };
+    for (const provider of ["custom", "openai"] as const) {
+      const imageGen = { provider, key: "demo-key", customUrl: "https://images.example.test/v1", customModel: "canvas" };
+      const candidateIds = async (organization: boolean, allowed: boolean) => {
+        const chain = await chatImageCredentials({ ...base, organization, imageGen, mediaSources: async () => [computer],
+          organizationMediaAllowed: () => allowed, account: async () => "demo-account" });
+        return Array.isArray(chain) && chain.map((entry) => entry.credential.provider);
+      };
+      expect(await candidateIds(false, false)).toEqual([provider, "computer", "xai"]);
+      expect(await candidateIds(true, false)).toEqual(["computer", "xai"]);
+      expect(await candidateIds(true, true)).toEqual(["computer", provider, "xai"]);
+    }
   });
 
   // #5223 review, point 3 (and #5231): the chosen image provider is never

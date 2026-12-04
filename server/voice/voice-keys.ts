@@ -25,8 +25,9 @@
 // source and its last four characters (as My voice keys shows them), never
 // more of it. Pure of HTTP: server/voice/voice-mode.ts wires it to the routes.
 import type { VoiceKeyInfo, VoiceKeySource, VoiceModeRefusalCause, VoiceModeVia } from "../../shared/voice-mode.ts";
-import { VOICE_PROVIDER_LABELS, type VoiceProviderId } from "../../shared/voice-providers.ts";
+import { isCatalogVoiceProvider, voiceProviderLabel, type VoiceProviderId } from "../../shared/voice-providers.ts";
 import { grokVoiceFailure, type GrokVoiceFailure } from "../tts/grok.ts";
+import { catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
 import { chainCallReason, noCallReason, type NoCallLanguage } from "./grok-account-voice.ts";
 
 export interface VoiceKeyCandidate {
@@ -38,6 +39,7 @@ export interface VoiceKeyCandidate {
   payerPrincipalId?: string;
   /** whose key (2026-10-29): xAI when absent */
   provider?: VoiceProviderId;
+  providerLabel?: string;
 }
 
 /** A key as the page may know it: never the key itself. */
@@ -46,6 +48,7 @@ export interface VoiceKeyRef {
   last4: string | null;
   /** absent for xAI, so an older page reads it as before */
   provider?: VoiceProviderId;
+  providerLabel?: string;
 }
 
 export function candidateProvider(candidate: { provider?: VoiceProviderId }): VoiceProviderId {
@@ -58,7 +61,7 @@ export type VoiceKeys =
 
 export function voiceKeyRef(candidate: VoiceKeyCandidate | VoiceKeyRef): VoiceKeyRef {
   const provider = candidateProvider(candidate);
-  return { source: candidate.source, last4: candidate.last4, ...(provider !== "xai" ? { provider } : {}) };
+  return { source: candidate.source, last4: candidate.last4, ...(provider !== "xai" ? { provider } : {}), ...(candidate.providerLabel ? { providerLabel: candidate.providerLabel } : {}) };
 }
 
 export function keyLast4(key: string): string | null {
@@ -248,6 +251,8 @@ export function nextKeyIndex(ordered: readonly unknown[], i: number, failure: Gr
  * fails or reaches its limit gives way to the next one), else nowhere. */
 export function nextCandidateIndex(ordered: readonly VoiceKeyCandidate[], i: number, failure: GrokVoiceFailure): number {
   const provider = candidateProvider(ordered[i]!);
+  // Each catalog candidate is a distinct eligible endpoint for this person.
+  if (isCatalogVoiceProvider(provider) && i + 1 < ordered.length) return i + 1;
   const key = nextKeyIndex(ordered, i, failure);
   if (key >= 0) return key;
   const other = ordered.findIndex((candidate, at) => at > i && candidateProvider(candidate) !== provider);
@@ -324,15 +329,17 @@ export async function withVoiceKeys<T, C extends VoiceKeyCandidate = VoiceKeyCan
       refusals.forget(who, voiceKeyRef(candidate));
       return { value, used: candidate, skipped: skipped.filter((entry) => candidateProvider(entry) === candidateProvider(candidate)), fellBack };
     } catch (error) {
-      // the person's own abort (barge-in) is no provider failure
-      if (error instanceof Error && error.name === "AbortError") throw error;
+      // Interrupting speech or declining a bot's device-use card ends this request.
+      if (error instanceof Error && (error.name === "AbortError" || (candidate.source === "computer" && error.name === "NotAllowedError"))) throw error;
       const raw = error instanceof Error ? error.message : String(error);
       const message = options.scrub ? options.scrub(raw) : raw;
       const failure = options.failure ? options.failure(error, message) : grokVoiceFailure(message);
       const refusal: VoiceKeyRefusal = { ...voiceKeyRef(candidate), failure };
       const next = (options.next ?? nextCandidateIndex)(ordered, i, failure);
-      if (voiceKeyFailureIsFinal(failure)) refusals.remember(who, voiceKeyRef(candidate), failure);
-      else if (next >= 0) refusals.remember(who, voiceKeyRef(candidate), failure, VOICE_PROVIDER_REFUSAL_TTL_MS);
+      if (candidate.source !== "computer") {
+        if (voiceKeyFailureIsFinal(failure)) refusals.remember(who, voiceKeyRef(candidate), failure);
+        else if (next >= 0) refusals.remember(who, voiceKeyRef(candidate), failure, VOICE_PROVIDER_REFUSAL_TTL_MS);
+      }
       if (next < 0) throw new VoiceKeyFailure(message, candidate, failure, inPersonOrder([...skipped, refusal], keys));
       skipped.push(refusal);
       if (candidateProvider(ordered[next]!) !== candidateProvider(candidate)) fellBack.push(refusal);
@@ -377,16 +384,18 @@ export function providerFailureBody(message: string, keys?: VoiceProviderKeys, p
 export function chainFailureBody(message: string, used: VoiceKeyCandidate, tried: VoiceKeyRefusal[], words: NoCallLanguage) {
   const chain = chainCallReason(tried, words);
   const keys = { key: voiceKeyRef(used), tried };
-  return chain ? providerFailureBody(message, keys, chain, tried[0]) : providerFailureBody(message, keys, noCallReason(tried, words));
+  // a line of the person's own catalog provider in their language (#6101)
+  return chain ? providerFailureBody(message, keys, chain, tried[0]) : providerFailureBody(message, keys, noCallReason(tried, words) ?? catalogVoiceSentence(message, words));
 }
 
-export function providerName(candidate: { provider?: VoiceProviderId }): string {
-  return VOICE_PROVIDER_LABELS[candidateProvider(candidate)];
+export function providerName(candidate: { provider?: VoiceProviderId; providerLabel?: string }): string {
+  return voiceProviderLabel(candidateProvider(candidate), candidate.providerLabel);
 }
 
 /** A key for the log: its source and last four characters, never more. */
 export function describeVoiceKey(candidate: VoiceKeyRef): string {
-  const name = candidate.source === "grok-account" ? "connected Grok account"
+  const name = candidate.source === "computer" ? "computer"
+    : candidate.source === "grok-account" ? "connected Grok account"
     : candidate.source === "voice-key" ? "person's voice key"
       : candidate.source === "perspicax-key" ? "person's Perspicax key"
         : candidate.source === "org-account" ? "organization's Grok account"

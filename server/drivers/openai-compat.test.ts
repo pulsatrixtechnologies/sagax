@@ -197,6 +197,7 @@ describe("OpenAICompatDriver", () => {
   it("keeps image and voice models of a local gateway out of the list", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: [
       { id: "demo-flash", capabilities: ["chat.completions"] },
+      { id: "warming-image", capabilities: ["images.generations"], ready: false },
       { id: "demo-image", capabilities: ["images.generations"] },
       { id: "demo-voice", capabilities: ["audio.speech", "audio.transcriptions"] },
       { id: "plain" },
@@ -213,6 +214,7 @@ describe("OpenAICompatDriver", () => {
     expect(ids).not.toContain("demo-voice");
     // #5742: they are said by use, beside the chat list
     expect(inst.models.uses).toEqual({ images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] });
+    expect(inst.mediaEndpoint?.("images")).toEqual({ baseUrl: "https://models.example.test/v1", key: "fake-key", model: "demo-image" });
     await inst.dispose();
   });
 

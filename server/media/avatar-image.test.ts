@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { chatImageCredentials } from "./chat-image.ts";
+import { chatImageCredentials, imageKeyCandidate, openaiKeyImage } from "./chat-image.ts";
 
 import {
   avatarDirectionRefusal,
@@ -29,6 +29,17 @@ function imageResponse(bytes = PNG): Response {
 }
 
 describe("avatar image generation", () => {
+  it.each([404, 405, 501, 503])("uses the next avatar source when the computer generation endpoint answers HTTP %i", async (status) => {
+    const computer = imageKeyCandidate({ provider: "computer", baseUrl: "http://computer.example.test/v1", model: "canvas" }, "computer");
+    const hosted = imageKeyCandidate(openaiKeyImage("demo"), "server");
+    const fetch = vi.fn(async (url: Parameters<typeof globalThis.fetch>[0]) =>
+      String(url).startsWith(computer.credential.baseUrl) ? new Response("not available", { status }) : imageResponse());
+    await expect(generateAvatarImage({ credentials: [computer, hosted] }, BOT, "Green", fetch)).resolves.toMatchObject({ mime: "image/png" });
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      computer.credential.baseUrl + "/images/generations", hosted.credential.baseUrl + "/images/generations",
+    ]);
+  });
+
   it("bounds free-form direction and keeps the crop brief", () => {
     expect(avatarGenerationRequestSchema.safeParse({ prompt: "x".repeat(401) }).success).toBe(false);
     const prompt = avatarGenerationPrompt(BOT, "navy owl with a brass compass");
@@ -156,7 +167,7 @@ describe("avatar image generation", () => {
         for (const imageGen of settings) {
           const credentials = await chatImageCredentials({
             organization, solo: own, personal: async (p) => (p === "xai" ? { ok: true, key: "own-xai-key", fingerprint: "f" } : { ok: false, error: "no_key" }),
-            account: async () => account, imageGen, organizationXaiAllowed: () => true, organizationXaiKey: () => "xai-secret",
+            account: async () => account, imageGen, organizationMediaAllowed: () => true, organizationXaiAllowed: () => true, organizationXaiKey: () => "xai-secret",
           });
           const fetchMock = vi.fn<typeof fetch>(async () => imageResponse());
           await generateAvatarImage({ imageGen, credentials }, BOT, "owl", fetchMock);

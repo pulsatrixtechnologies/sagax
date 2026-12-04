@@ -3,6 +3,7 @@
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
+import { beginDeviceAskTurn } from "../desktop/desktop-model-grant.ts";
 import { claudeUserSkillsDir, claudeUserSkillsEnabled, forgetClaudeUserSkillsDir, mcpFromUserConfigForSpeaker } from "../turn-settings.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 import { roomSubagentModel } from "./group-member-turn-room-model.ts";
@@ -339,12 +340,13 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
       });
     };
     // #1137: when the owner pays, the owner's computer serves its model.
-    const roomDeskPerson = desktopModelPersonFor(readyBot, instance, roomSpeaker, roomPlace.principal);
+    const payingOwner = desktopModelPersonFor(readyBot, instance, roomSpeaker, null);
+    const roomDeskPerson = payingOwner ?? roomPlace.principal;
     guardTurnDispatch(withDesktopModelPerson(roomDeskPerson, () => runAsBotEngine(readyBot.id, () => Promise.resolve().then(() => {
       const selectedModel = instance.instanceId === roomTurnSelection(readyBot).instanceId ? roomTurnSelection(readyBot).model : instance.models.default;
       if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(roomDeskPerson, selectedModel, instance.driverKind);
       return IDENTITY.kind === "perspicax" ? orgTurnAccess(threadId, readyBot, instance, roomSpeaker, selectedModel).then(sendRoomTurn) : sendRoomTurn(soloPiTurnAccess(instance));
-    }))), () => abandoned || Boolean(isCancelled?.()), async () => {
+    })), undefined, beginDeviceAskTurn(readyBot.id, threadId, payingOwner)), () => abandoned || Boolean(isCancelled?.()), async () => {
         // Stop may have landed while the adapter was authenticating, before
         // it had an active process for the first interrupt to reach. Now that
         // sendTurn completed setup, revoke again and interrupt the real turn.

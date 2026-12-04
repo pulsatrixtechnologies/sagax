@@ -37,7 +37,7 @@ export function providerCallOptions(provider: VoiceTtsProvider | "auto" | undefi
   }
   const announced = VOICE_TTS_CALL_ANNOUNCEMENTS[provider];
   return {
-    speeds: announced.speeds,
-    languages: languagesForCodes(announced.languages),
+    speeds: announced?.speeds ?? null,
+    languages: languagesForCodes(announced?.languages ?? null),
   };
 }

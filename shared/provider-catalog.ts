@@ -36,6 +36,8 @@ import { turnsPayer } from "./org-engine-readiness.ts";
 
 /** One engine instance as GET /api/instances lists it (the fields read here). */
 export interface CatalogInstance extends ProviderInstanceFacts {
+  /** A named address saved under this viewer before personal provider accounts. */
+  ownAddress?: boolean;
   access?: "subscription" | "custom" | "api";
   snapshot: {
     state: "available" | "unavailable";
@@ -118,12 +120,22 @@ const USES: readonly ProviderUse[] = ["chat", "images", "speech", "transcription
  * nothing; a vendor or a way left out only chats (a ChatGPT plan, Claude).
  * Calls: xAI alone, the one call there is until the calls lot (#5742 lot 6).
  * A test holds it to the server's voice and image adapters, way by way. */
-export const PROVIDER_USES: Readonly<Record<string, Partial<Record<Extract<CatalogConnectionKind, "account" | "key">, readonly ProviderUse[]>>>> = {
+const vendorUses = {
   xai: { account: USES, key: USES },
   openai: { key: ["chat", "images", "speech", "transcription"] },
   elevenlabs: { key: ["speech"] },
   fish: { key: ["speech"] },
-};
+} as const;
+
+export const PROVIDER_USES: Readonly<Record<string, Partial<Record<"account" | "key", readonly ProviderUse[]>>>> = vendorUses;
+export type VendorForKeyUse<U extends ProviderUse> = {
+  [V in keyof typeof vendorUses]: U extends (typeof vendorUses)[V]["key"][number] ? V : never
+}[keyof typeof vendorUses];
+
+/** Vendors in their historical Auto order for a use, from the catalog's key capabilities. */
+export function vendorsForKeyUse<U extends ProviderUse>(use: U): VendorForKeyUse<U>[] {
+  return Object.keys(vendorUses).filter((id): id is VendorForKeyUse<U> => PROVIDER_USES[id]!.key!.includes(use));
+}
 
 /** Some uses in the list's order, each once. */
 function inOrder(uses: Iterable<string>): ProviderUse[] {
@@ -215,6 +227,8 @@ export interface CatalogProvider {
 
 export interface ProviderCatalog {
   providers: CatalogProvider[];
+  /** The grant used for organization-paid media, including legacy image settings. */
+  organizationMediaAllowed?: boolean;
 }
 
 /** The bots link's line under the xAI group. */
@@ -269,7 +283,7 @@ function connectionOf(instance: CatalogInstance, provider: ProviderRef, input: C
   // not the person's) and an engine its key runs for the person (turnsPayer)
   const turns = input.turns?.(instance.instanceId);
   const payer = input.place !== "organization" ? "me"
-    : kind === "address" ? (instance.providerAccount?.serverId ? "me" : "org") : turnsPayer(turns);
+    : kind === "address" ? (instance.providerAccount?.serverId || instance.ownAddress ? "me" : "org") : turnsPayer(turns);
   // A paying verdict is subscription, key or org-key. none and expired still
   // make turnsPayer say "me", but on an organization server that connection
   // announces nothing beyond chat (M-20261128-333, D-20261130-002). An
@@ -427,6 +441,7 @@ export function providerCatalog(input: CatalogInput): ProviderCatalog {
     };
   });
   return {
+    ...(input.place === "organization" ? { organizationMediaAllowed: input.orgMeansForMembers === true } : {}),
     providers: providers.sort(compareProviders).map(({ rank: _rank, ...provider }) => provider),
   };
 }

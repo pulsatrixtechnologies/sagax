@@ -22,7 +22,7 @@
 import { isClientCancellation, isStoppedTurnName } from "../../../shared/client-cancel";
 import { failedTurnCause } from "../../../shared/failed-turn";
 import type { VoiceKeyInfo, VoiceKeySource } from "../../../shared/voice-mode";
-import { VOICE_PROVIDER_LABELS } from "../../../shared/voice-providers";
+import { isCatalogVoiceProvider, voiceProviderLabel } from "../../../shared/voice-providers";
 import type { LocaleKey } from "@/locales";
 import { VoiceProviderError, type VoiceKeyEvent, type VoiceProviderFailure } from "./api";
 
@@ -173,7 +173,7 @@ export function voiceKeyActionKey(source: VoiceKeySource): `voiceMode.keyAction.
 /** The provider of a key that is not xAI's, as the person reads it
  * ("OpenAI"); null for an xAI key, whose sentences name xAI themselves. */
 function otherProvider(key: VoiceKeyInfo): string | null {
-  return key.provider && key.provider !== "xai" ? VOICE_PROVIDER_LABELS[key.provider] : null;
+  return key.provider && key.provider !== "xai" ? voiceProviderLabel(key.provider, key.providerLabel) : null;
 }
 
 /** Whose key another provider's is: the organization's, this server's, else
@@ -187,6 +187,8 @@ function otherKeyOwner(source: VoiceKeySource): "own" | "org" | "server" {
  * provider is named by that provider ("your OpenAI key ···n8Qq"), never as
  * an xAI key (#5377). */
 export function voiceKeyLabel(key: VoiceKeyInfo, t: Translate): string {
+  if (key.source === "computer") return t("providers.payer.computer");
+  if (isCatalogVoiceProvider(key.provider)) return key.providerLabel ?? t("providers.page.server");
   const tail = key.last4 ? ` ···${key.last4}` : "";
   const provider = otherProvider(key);
   if (provider) return t(`voiceMode.key.other.${otherKeyOwner(key.source)}`, { provider, tail });

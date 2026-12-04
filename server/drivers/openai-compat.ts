@@ -346,7 +346,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           issue = issueForStatus(response.status, false);
           return;
         }
-        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown };
+        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown };
         const json = await response.json() as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
@@ -359,7 +359,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         // A local gateway also lists image and voice models, tagged by
         // `capabilities`: they are said by use (#5742), the chat list keeps
         // chat models only (a row that announces nothing stays).
-        announced = announcedModels(rows);
+        announced = announcedModels(rows.filter((row) => row.ready !== false));
         rows = rows.filter((row) => chatCapable(row));
         // OpenAI lists its catalog unordered and mixed with non-chat models:
         // keep chat models, newest first.
@@ -385,8 +385,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             ...(localNetwork ? localRow : config.catalog === "openai" || config.personal ? {} : { custom: true }),
           }));
         }
-        if (!options.length) return;
+        // A successful image-only or speech-only catalog also recovers from an outage.
         issue = undefined;
+        if (!options.length) return;
         if (config.model && !options.some((model) => model.id === config.model)) {
           options.unshift({ id: config.model, label: config.model, custom: true, ...localRow });
         }
@@ -415,7 +416,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       };
     };
 
-    return createOpenAIChatRuntime({
+    const runtime = createOpenAIChatRuntime({
       input,
       driverKind: DRIVER_KIND,
       apiKey,
@@ -490,5 +491,13 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         }),
       },
     });
+    if (!openai && !azure && config.protocol !== "anthropic") {
+      runtime.mediaEndpoint = (use) => {
+        const model = announced[use]?.[0];
+        if (!model || issue) return undefined;
+        return { baseUrl: apiUrl, model, ...(apiKey ? { key: apiKey } : {}) };
+      };
+    }
+    return runtime;
   },
 };

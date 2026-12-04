@@ -23,6 +23,7 @@ describe("turn clock at the engine hand-off", () => {
     const instance = { instanceId: "engine", driverKind: "claudeAgent", models: { options: [{ id: "chat-model" }] },
       adapter: { capabilities: { effortLevels: [] }, sendTurn } };
     const noOp = vi.fn();
+    const grant = vi.fn((_person: unknown, work: () => unknown) => work());
     const values: Record<string, unknown> = {
       IDENTITY: { kind: "solo" }, cfg: {}, turnStartLogLine: () => "fixture turn", voiceLatency: { mark: noOp },
       extractTurnImages: (text: string) => ({ text, images: [], videos: [] }), promptWithDataContext: (text: string) => text,
@@ -39,7 +40,8 @@ describe("turn clock at the engine hand-off", () => {
       listeningSoFarFor: (_threadId: string, _person: string, text: string) => text,
       handoffs: { dispatching: noOp }, directTurnClaimIsCurrent: () => true, directTurnClaimExists: () => true,
       fitTurnImagesForModel: async () => [], botRecoveryBackups: () => [],
-      withDesktopModelPerson: (_person: unknown, work: () => unknown) => work(), runAsBotEngine: (_botId: string, work: () => unknown) => work(),
+      desktopModelPersonFor: (_bot: unknown, _engine: unknown, _speaker: unknown, fallback: string | null) => fallback,
+      withDesktopModelPerson: grant, runAsBotEngine: (_botId: string, work: () => unknown) => work(),
       guardTurnDispatch: (work: unknown) => work, withRecalled: (_recalled: unknown, text: string) => text,
       savedSteps: { dispatch: { sendTurn: (_engine: unknown, _replay: unknown, input: SendTurnInput, dispatch: (input: SendTurnInput) => unknown) => dispatch(input) } },
       managedPolicy: { restrictsMcp: () => false },
@@ -56,6 +58,7 @@ describe("turn clock at the engine hand-off", () => {
     vi.setSystemTime(handed);
     await createDispatchStartTurn(host)(state);
     const input = sendTurn.mock.calls.at(-1)![0];
+    expect(grant).toHaveBeenCalledWith("person", expect.any(Function), undefined, { botId: bot.id, threadId: "thread" });
     expect(input.text).toContain(turnClockNote(handed, zone));
     expect(input.text).not.toContain(turnClockNote(asked, zone));
     expect(input.recoveryText).toContain(turnClockNote(handed, zone));

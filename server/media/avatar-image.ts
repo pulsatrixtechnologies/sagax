@@ -1,10 +1,10 @@
-import type { ReadableStreamReadResult } from "node:stream/web";
 import { z } from "zod";
 
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../../shared/image-generation.ts";
-import { decodeGeneratedImage } from "./generated-image.ts";
+import { decodeGeneratedImage, generatedRaster, isBinaryImageResponse, readGeneratedImageBody } from "./generated-image.ts";
 import {
   chatImageCredentials,
+  computerImageRefusal,
   imageRefusalCause,
   withImageCredentials,
   XAI_ACCOUNT_HEADER_NAME,
@@ -14,7 +14,7 @@ import {
   type ImageCredentials,
 } from "./chat-image.ts";
 import type { VoiceModeRefusalCause } from "../../shared/voice-mode.ts";
-import { imageWord, type ImageLanguage } from "./image-words.ts";
+import { computerRefusedWord, imageProviderLabel, imageWord, type ImageLanguage } from "./image-words.ts";
 import { VoiceKeyRefusals } from "../voice/voice-keys.ts";
 import { BOT_AVATAR_MAX_BYTES } from "../org/org-admin-look.ts";
 import type { BotRecord } from "../store.ts";
@@ -147,47 +147,6 @@ export interface GeneratedAvatarImage {
   mime: "image/png" | "image/jpeg" | "image/webp";
 }
 
-/**
- * Read an untrusted provider response without first materialising an
- * arbitrarily large body. The image API returns base64 JSON, so a byte cap is
- * the real memory boundary; decoding happens only after the bounded read.
- */
-async function boundedResponseText(response: Response, language?: ImageLanguage): Promise<string> {
-  const advertised = Number(response.headers.get("content-length"));
-  if (Number.isFinite(advertised) && advertised > MAX_UPSTREAM_RESPONSE_BYTES) {
-    await response.body?.cancel().catch(() => {});
-    throw Object.assign(new Error(imageWord(language, "avatarTooLarge")), { status: 502 });
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-
-  const decoder = new TextDecoder();
-  const chunks: string[] = [];
-  let received = 0;
-  try {
-    for (;;) {
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      try {
-        chunk = await reader.read();
-      } catch {
-        throw Object.assign(new Error(imageWord(language, "avatarUnreadable")), { status: 502 });
-      }
-      const { done, value } = chunk;
-      if (done) break;
-      received += value.byteLength;
-      if (received > MAX_UPSTREAM_RESPONSE_BYTES) {
-        await reader.cancel().catch(() => {});
-        throw Object.assign(new Error(imageWord(language, "avatarTooLarge")), { status: 502 });
-      }
-      chunks.push(decoder.decode(value, { stream: true }));
-    }
-    chunks.push(decoder.decode());
-    return chunks.join("");
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 export async function generateAvatarImage(
   cfg: AvatarImageConfig,
   bot: AvatarIdentity,
@@ -212,6 +171,7 @@ export async function generateAvatarImage(
     imageGen: cfg.imageGen,
     // a key that is not this person's to use is already left out of `cfg`
     organizationXaiAllowed: () => true,
+    organizationMediaAllowed: () => true,
     organizationXaiKey: () => cfg.xai?.key,
   });
   // the voice's verdict for a person turned off, in the voice's words
@@ -227,9 +187,11 @@ export async function generateAvatarImage(
   // and on the person's own Grok account: no other provider's key is
   // borrowed. Nothing chosen: the whole chain, as in the chat.
   const chosen = cfg.imageGen?.provider;
-  const candidates = chosen ? all.filter((entry) => entry.credential.provider === chosen || entry.credential.auth === "account") : all;
+  const candidates = chosen ? all.filter((entry) => entry.credential.provider === chosen || entry.credential.auth === "account" || entry.source === "computer") : all;
   if (!candidates.length) {
-    const message = imageWord(language, provider === "openai" ? "avatarNeedsOpenai" : provider === "xai" ? "avatarNeedsXai" : "avatarNeedsCustom");
+    const message = cfg.credentials && cfg.chain?.organization
+      ? imageWord(language, "noProvider")
+      : imageWord(language, provider === "openai" ? "avatarNeedsOpenai" : provider === "xai" ? "avatarNeedsXai" : "avatarNeedsCustom");
     throw Object.assign(new Error(message), { status: 409, code: "no_provider" });
   }
   // D-20261123-053: a credential out of credits (or refused) gives way to the
@@ -251,7 +213,7 @@ async function avatarOnCredential(
   const { provider, model } = credential;
   const account = credential.auth === "account";
   const apiKey = credential.key;
-  const providerName = provider === "openai" ? "OpenAI" : provider === "xai" ? "xAI" : "Custom";
+  const providerName = imageProviderLabel(credential, language);
   const say = (word: Parameters<typeof imageWord>[1], status?: number) => imageWord(language, word, { provider: providerName, ...(status === undefined ? {} : { status }) });
   const url = `${credential.baseUrl}/images/generations`;
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -282,23 +244,34 @@ async function avatarOnCredential(
     const timedOut = timeoutSignal.aborted || (error instanceof Error && error.name === "TimeoutError");
     throw Object.assign(
       new Error(say(timedOut ? "avatarTimeout" : "genUnreachable")),
-      { status: 502 },
+      { status: 502, code: "network" },
     );
   }
 
-  let text: string;
+  let raw: Buffer;
   try {
-    text = await boundedResponseText(response, language);
+    raw = await readGeneratedImageBody(response, MAX_UPSTREAM_RESPONSE_BYTES,
+      () => Object.assign(new Error(say("avatarTooLarge")), { status: 502 }),
+      () => Object.assign(new Error(say("avatarUnreadable")), { status: 502 }));
   } catch (error) {
     // A fetch can resolve its headers before the provider stalls. When the
     // same timeout later aborts the response body, undici may surface either
     // TimeoutError or AbortError; the signal is the authoritative cause.
     if (timeoutSignal.aborted || (error instanceof Error && error.name === "TimeoutError")) {
-      throw Object.assign(new Error(say("avatarTimeout")), { status: 502 });
+      throw Object.assign(new Error(say("avatarTimeout")), { status: 502, code: "network" });
     }
     throw error;
   }
+  // The answer says its own format: bytes when its type is an image's, JSON otherwise.
+  if (response.ok && isBinaryImageResponse(response)) {
+    try { return generatedRaster(raw, BOT_AVATAR_MAX_BYTES); }
+    catch { throw Object.assign(new Error(say("avatarOversized")), { status: 502 }); }
+  }
+  const text = raw.toString("utf8");
   if (!response.ok) {
+    const local = computerImageRefusal(provider, response);
+    if (local === "network") throw Object.assign(new Error(say("genUnreachable")), { status: 502, code: local });
+    if (local === "denied") throw Object.assign(new Error(computerRefusedWord(language)), { status: 403, code: local });
     // Upstream errors can repeat authorization headers, signed URLs, or other
     // secrets. The body is read only to sort the cause, never sent back: spent
     // credits on an account is credits, never a missing key nor a network

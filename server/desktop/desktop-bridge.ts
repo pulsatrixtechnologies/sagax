@@ -26,6 +26,7 @@ import { z } from "zod";
 
 import { MAC_APP_SETUP_IDS, isMacAppSetupId, type MacAppSetupId } from "../../shared/mac-apps-setup.ts";
 import { MAC_APP_LEGACY_TOOLS, isMacAppTool } from "../../electron/mac-apps.mjs";
+import { LOCAL_MODEL_JSON_BYTES, localModelJsonLimit } from "../../electron/local-models.mjs";
 
 /** A desktop's reported tool list, kept to the known mac_* names. */
 const macAppToolNames = (tools: readonly unknown[]): string[] => [...new Set(tools.filter((name): name is string => isMacAppTool(name)))];
@@ -50,6 +51,10 @@ export const desktopBridgeRegistration = z.object({
      * transcription, voices; D-20261129-059). A desktop without it is never
      * sent one (`request`). */
     localMedia: z.boolean().optional(),
+    /** A local chat of up to 32 MiB, its answer streamed back in blocks
+     * (#5922). A desktop without it takes 1 MB of chat JSON and answers in
+     * one body (`request` refuses it a larger chat). */
+    localChatStream: z.boolean().optional(),
   }).strict(),
   version: z.string().max(40).optional(),
 }).strict();
@@ -93,8 +98,10 @@ export const DESKTOP_BRIDGE_ACTIONS = [
 ] as const;
 export type DesktopBridgeAction = (typeof DESKTOP_BRIDGE_ACTIONS)[number];
 
-/** The chat paths a local_model call carries (the model picker). */
-const LOCAL_MODEL_CHAT_PATHS = ["/models", "/chat/completions", "/messages"] as const;
+/** The chat paths a local_model call carries (the model picker). The
+ * organization server's proxy carries exactly these, plus the media paths
+ * below (server/desktop/desktop-local-models.ts). */
+export const LOCAL_MODEL_CHAT_PATHS = ["/models", "/chat/completions", "/messages"] as const;
 /** The media paths of D-20261129-059: the person's images and voice by
  * their own computer. Keep in step with LOCAL_MEDIA_PATHS in
  * electron/local-models.mjs (electron/local-models.node-test.mjs checks). */
@@ -130,7 +137,7 @@ export const desktopBridgeOperation = z.object({
   http_method: z.enum(["GET", "POST"]).optional(),
   http_path: z.enum([...LOCAL_MODEL_CHAT_PATHS, ...LOCAL_MEDIA_HTTP_PATHS]).optional(),
   /** local_model JSON body. Never logged. */
-  json: z.string().max(1_000_000).optional(),
+  json: z.string().optional(),
   /** local_model: a transcription's multipart body in base64 (3 MB of
    * audio at most). Never logged. */
   body_base64: z.string().max(4_000_000).regex(/^[A-Za-z0-9+/]*={0,2}$/).optional(),
@@ -144,7 +151,7 @@ export const desktopBridgeOperation = z.object({
    * Local VM (a hash of the bot, never its id). The person's other bots'
    * folders stay within reach (#3582). */
   tmp_scope: z.string().regex(/^[a-f0-9]{16}$/).optional(),
-}).strict();
+}).strict().refine((operation) => operation.json === undefined || Buffer.byteLength(operation.json) <= localModelJsonLimit(operation), { path: ["json"], message: "The local model request is too large." });
 export type DesktopBridgeOperation = z.infer<typeof desktopBridgeOperation>;
 
 /** A local_model call to a media path, or carrying a media body: only a
@@ -152,6 +159,11 @@ export type DesktopBridgeOperation = z.infer<typeof desktopBridgeOperation>;
 export function isLocalMediaOperation(operation: DesktopBridgeOperation): boolean {
   return operation.action === "local_model" && ((LOCAL_MEDIA_HTTP_PATHS as readonly string[]).includes(operation.http_path ?? "")
     || operation.body_base64 !== undefined || operation.content_type !== undefined);
+}
+
+/** A local chat over the 1 MB a desktop took before `localChatStream`. */
+export function isLargeLocalChat(operation: DesktopBridgeOperation): boolean {
+  return operation.action === "local_model" && operation.json !== undefined && Buffer.byteLength(operation.json) > LOCAL_MODEL_JSON_BYTES;
 }
 
 /** Which capability an action needs; the desktop checks it again. */
@@ -196,12 +208,18 @@ export type MyDevice = {
   current: boolean;
   desktopId: string | null;
 };
-/** The bot turn behind a desktop request, so Ask every time can raise its card. */
-export type DeviceAskContext = { botId: string; threadId: string };
+/** The bot turn behind a desktop request, so Ask every time can raise its card.
+ * `answers`: one answer per computer for the whole turn, whatever the request
+ * (D-20261202-014): the first request raises the card, the
+ * others wait on that answer and never raise another. The table is the
+ * turn's (server/desktop/desktop-model-grant.ts) or a meeting's own. */
+export type DeviceAskContext = { botId: string; threadId: string; answers?: Map<string, Promise<boolean>> };
 export type DeviceAskHook = (input: { person: string; device: { id: string; name: string }; context: DeviceAskContext }) => Promise<boolean>;
 type KnownDevice = { name: string; platform: string; lastSeenAt: number; access?: Exclude<DeviceAccess, "always"> };
 
-type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; progress?: (message: string) => void; progressCount: number };
+export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
+type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
+type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates };
 type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; system?: DesktopSystemInfo };
 
 const failure = (message: string, status = 409, code?: string) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
@@ -695,6 +713,14 @@ export class DesktopBridges {
     return true;
   }
 
+  async localModelChunk(id: string, session: string, secret: string, jobId: string, value: unknown): Promise<boolean> {
+    const entry = this.authorize(id, session, secret);
+    const job = entry.jobs.get(jobId);
+    if (!job?.sent || !job.active() || job.operation.action !== "local_model" || !job.chat) return false;
+    entry.seen = this.now();
+    return job.chat.chunk(value);
+  }
+
   complete(id: string, session: string, secret: string, jobId: string, result: unknown) {
     const entry = this.authorize(id, session, secret);
     entry.seen = this.now();
@@ -718,7 +744,7 @@ export class DesktopBridges {
    * `desktopId` (a person with several computers picking one by its name,
    * from their Computer tab) it is that desktop of theirs or nothing;
    * without it, their most recently connected online desktop. */
-  request(person: string | null, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: (message: string) => void, desktopId?: string, context?: DeviceAskContext): Promise<unknown> {
+  request(person: string | null, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates, desktopId?: string, context?: DeviceAskContext): Promise<unknown> {
     const key = normalize(person);
     if (!key) return Promise.reject(failure("No person asked in this turn, so no one's computer can be used.", 403, "no_person"));
     let entry: Bridge | null = null;
@@ -736,6 +762,8 @@ export class DesktopBridges {
     if (!entry.registration.capabilities[desktopBridgeCapability(operation.action)]) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 403, "capability"));
     // A desktop from before the media paths would refuse the request as malformed.
     if (isLocalMediaOperation(operation) && entry.registration.capabilities.localMedia !== true) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 403, "capability"));
+    // A desktop from before the large local chat would refuse it as malformed.
+    if (isLargeLocalChat(operation) && entry.registration.capabilities.localChatStream !== true) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 413, "chat_too_large"));
     if (entry.jobs.size >= MAX_QUEUED) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.busy, 429, "busy"));
     if (!active()) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.ended, 401));
     const chosen = entry;
@@ -744,7 +772,13 @@ export class DesktopBridges {
     if (access === "ask" && context) {
       const hook = this.askHook;
       if (!hook) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.denied, 403, "access_denied"));
-      return hook({ person: key, device: { id: `${key}/${hostKey(chosen.registration.name)}`, name: this.nameOf(chosen) }, context }).then((allowed) => {
+      const device = { id: `${key}/${hostKey(chosen.registration.name)}`, name: this.nameOf(chosen) };
+      let answer = context.answers?.get(device.id);
+      if (!answer) {
+        answer = hook({ person: key, device, context: { botId: context.botId, threadId: context.threadId } });
+        context.answers?.set(device.id, answer);
+      }
+      return answer.then((allowed) => {
         if (!allowed) throw failure(DESKTOP_BRIDGE_MESSAGES.denied, 403, "access_denied");
         if (!this.online(chosen) || this.bridges.get(DesktopBridges.key(chosen.session, chosen.registration.id)) !== chosen) throw failure(DESKTOP_BRIDGE_MESSAGES.chosenOffline, 409, "not_connected");
         if (this.accessOf(key, chosen.registration.name) === "never") throw failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never");
@@ -755,11 +789,11 @@ export class DesktopBridges {
     return this.enqueue(chosen, operation, active, onProgress);
   }
 
-  private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: (message: string) => void): Promise<unknown> {
+  private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates): Promise<unknown> {
     const timeoutMs = Math.min(660_000, ((operation.timeout_seconds ?? 120) + 60) * 1000);
     return new Promise((resolve, reject) => {
       const id = randomUUID();
-      const job: Job = { id, operation, active, sent: false, resolve, reject, progress: onProgress, progressCount: 0, timer: setTimeout(() => this.finish(bridge, job, failure("Your computer did not answer in time. The action's outcome is unknown; check before repeating it.")), timeoutMs) };
+      const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, timer: setTimeout(() => this.finish(bridge, job, failure("Your computer did not answer in time. The action's outcome is unknown; check before repeating it.")), timeoutMs) };
       bridge.jobs.set(id, job); bridge.wake?.();
     });
   }

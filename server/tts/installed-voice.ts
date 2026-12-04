@@ -6,7 +6,7 @@ import * as system from "./system-voices.ts";
 import * as chatterbox from "./chatterbox.ts";
 import type { Audio } from "./elevenlabs.ts";
 
-export function wavPcm24(audio: Uint8Array): Uint8Array {
+function wavFrames24(audio: Uint8Array) {
   const bytes = Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength);
   if (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") throw new Error("The local voice did not return WAV audio.");
   let channels = 0, rate = 0, bits = 0, format = 0;
@@ -23,19 +23,46 @@ export function wavPcm24(audio: Uint8Array): Uint8Array {
     at = start + size + (size % 2);
   }
   if (format !== 1 || bits !== 16 || !channels || !rate || !data) throw new Error("The local voice needs to return 16-bit PCM WAV audio.");
+  const samples = data;
   const frames = Math.floor(data.length / (channels * 2));
-  const count = Math.floor(frames * 24_000 / rate);
-  const out = Buffer.alloc(count * 2);
+  const length = Math.floor(frames * 24_000 / rate);
   const sample = (frame: number): number => {
     let sum = 0;
-    for (let channel = 0; channel < channels; channel++) sum += data!.readInt16LE(Math.min(frames - 1, frame) * channels * 2 + channel * 2);
+    const start = Math.min(frames - 1, frame) * channels * 2;
+    for (let channel = 0; channel < channels; channel++) sum += samples.readInt16LE(start + channel * 2);
     return sum / channels;
   };
-  for (let i = 0; i < count; i++) {
-    const source = i * rate / 24_000, left = Math.floor(source), fraction = source - left;
-    out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sample(left) * (1 - fraction) + sample(left + 1) * fraction))), i * 2);
+  function read(start: number, count: number) {
+    if (rate === 24_000 && channels === 1) return samples.subarray(start * 2, (start + count) * 2);
+    const out = Buffer.alloc(count * 2);
+    for (let i = 0; i < count; i++) {
+      const source = (start + i) * rate / 24_000;
+      const left = Math.floor(source);
+      const fraction = source - left;
+      out.writeInt16LE(Math.round(sample(left) * (1 - fraction) + sample(left + 1) * fraction), i * 2);
+    }
+    return out;
   }
-  return out;
+  return { length, read };
+}
+
+export function wavPcm24(audio: Uint8Array): Uint8Array {
+  const frames = wavFrames24(audio);
+  return frames.read(0, frames.length);
+}
+
+export function wavPcmStream24(audio: Uint8Array) {
+  const frames = wavFrames24(audio);
+  let offset = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const count = Math.min(4096, frames.length - offset);
+      if (count) controller.enqueue(frames.read(offset, count));
+      offset += count;
+      if (offset === frames.length) controller.close();
+    },
+  });
+  return { body, sampleRate: 24_000 };
 }
 
 function installed(synthesize: (text: string, voice?: string) => Promise<Audio>, listVoices: NonNullable<VoiceProviderAdapter["listVoices"]>): VoiceProviderAdapter {
@@ -46,8 +73,7 @@ function installed(synthesize: (text: string, voice?: string) => Promise<Audio>,
       signal?.throwIfAborted();
       const audio = await synthesize(text, voice);
       signal?.throwIfAborted();
-      const bytes = wavPcm24(audio.bytes);
-      return { body: new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } }), sampleRate: 24_000 };
+      return wavPcmStream24(audio.bytes);
     },
   };
 }

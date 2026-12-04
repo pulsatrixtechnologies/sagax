@@ -23,7 +23,8 @@ import { LevelVad, VAD_FRAME, type VoiceProbability } from "@/lib/voice-mode/vad
 import { readableError } from "@/lib/plain-error";
 
 import type { ListeningFrame, ListeningLine, ListeningSessionView, ListeningSources } from "../../../shared/listening";
-import { VOICE_PROVIDER_LABELS, VOICE_STT_PROVIDERS } from "../../../shared/voice-providers";
+import { voiceProviderLabel } from "../../../shared/voice-providers";
+import { vendorsForKeyUse } from "../../../shared/provider-catalog";
 import { ListeningChannel, type ChannelTranscriber, type ChannelUtterance } from "./listening-channel";
 import { EMPTY_LISTENING_VIEW, withFinal, withPartial, type ListeningChannelId, type ListeningView } from "./line-store";
 import { assignSpeaker, ECHO_WINDOW_MS, echoOf, newSpeakerBook, speakerLabel, type SpeakerBook } from "./speakers";
@@ -188,7 +189,7 @@ const browserDeps: ListeningDeps = {
 function untriedHearingProviders(kind: ReturnType<typeof voiceFailureKind>, cause: unknown): string[] {
   if ((kind !== "quota" && kind !== "key") || !(cause instanceof VoiceProviderError) || !cause.key) return [];
   const tried = new Set([cause.key, ...(cause.tried ?? [])].map((key) => key.provider ?? "xai"));
-  return VOICE_STT_PROVIDERS.filter((provider) => !tried.has(provider)).map((provider) => VOICE_PROVIDER_LABELS[provider]);
+  return vendorsForKeyUse("transcription").filter((provider) => !tried.has(provider)).map((provider) => voiceProviderLabel(provider));
 }
 
 /** One running session's machinery. */

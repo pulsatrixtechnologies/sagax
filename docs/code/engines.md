@@ -1177,10 +1177,58 @@ they share no stem) and `context_length` becomes `contextWindow`.
   only, by the same rule as chat completions: another person needs `share`,
   which stays off by default. The injected key is the server's desktop grant
   token (`desktopModelApiKey`), never a real key; the base URL is the
-  server's loopback proxy (`applyClaudeInject` strips `/v1`). Same request
-  cap, same timeout (240 s), path and endpoint id audited, body never logged.
-  The bridge returns one body, so a streamed answer reaches Claude Code at
-  the end, not token by token.
+  server's loopback proxy (`applyClaudeInject` strips `/v1`). Both chat
+  protocols fit inline photos before queuing the request on the publishing
+  computer. Each large photo is resized to at most 750,000 bytes using the
+  model image fitter. Text and tools have room for eight UTF-8 bytes per
+  published context token, with a 1 MB floor. The fitted request can use up
+  to 32 MiB, also the text allowance for an unknown window, on a desktop
+  that registered `localChatStream`; an older desktop takes 1 MB of chat,
+  and a larger one is answered 413 with a sentence that asks to update Sagax
+  on that computer. Each fitted photo is kept by its fingerprint, so a
+  conversation's earlier photos are not resized again on every turn. Only
+  the path and endpoint id are audited. The completion timeout is ten
+  minutes.
+  Streaming (#5922): a chat request carries `arguments.streamResponse`. When
+  the computer's server answers `text/event-stream`, the desktop relays the
+  bytes as they come, in blocks of at most 32 KB, on the bridge's existing
+  `progress` route (`localModelChunk`: offset, status, base64 data), one
+  block in flight at a time and each acknowledged before the next. The
+  proxy writes each block to the engine as it arrives
+  (`server/desktop/desktop-chat-stream.ts`), so Claude Code and the
+  OpenAI-format engines see tokens as they are made. The final result names
+  the bytes sent; a torn stream is closed as a transport error. An older
+  desktop, or a server that answers JSON, still returns one body.
+  Which computer serves: the person's newest online computer that publishes
+  this server; one that sleeps or is set to Never gives way to another
+  online computer of theirs only if that one publishes the model asked for
+  (a chat model one of their computers published is never sent to a
+  computer that does not list it). A media request goes to the computer its
+  grant named, or to another online one of theirs that publishes the same
+  model for that use. An image, a spoken answer or a transcription names a
+  model the server publishes for that use (`requestedModel` in
+  `server/desktop/desktop-proxy-request.ts`); any other model is refused.
+  Voices are not part of what a computer publishes: a request may name any
+  voice of a server that publishes a voice model.
+  Ask every time (D-20261202-014): it is met by the requests made in the
+  name of the computer's owner, and a turn raises at most one card per
+  computer, whatever the request (its chat requests, an image, a voice, a
+  transcription): the turn's other requests wait on that
+  answer, and a refusal holds for the turn. A meeting keeps one answer for
+  all its clips. The answers belong to the turn (bot and conversation,
+  `beginDeviceAskTurn` in `server/desktop/desktop-model-grant.ts`), never to
+  a grant. A colleague the computer is shared with raises no card: sharing
+  is the owner's agreement. When the owner pays for someone who writes to
+  their bot, the owner's grant also raises no card on their computer:
+  paying is the owner's agreement (D-20261203-022). When the owner writes
+  to their own bot, Ask every time still raises a card for the turn.
+  Never allow refuses everyone. A computer grant is issued when a source is
+  tried (a turn, an image, a spoken answer, a clip), never on a status read
+  nor when the sources are resolved. An unused media grant ends an hour
+  after its last use.
+- At the spending cap, voice from a local source keeps working through the
+  person's own computer or a computer shared with them. Paid voice stays
+  blocked (D-20261202-015, D-20261203-023).
 - Images and voice of the person's computer (D-20261129-059, #5742 lot 2):
   the same `local_model` call also carries `POST /images/generations`,
   `POST /audio/speech`, `POST /audio/transcriptions` and `GET /voices`, and
@@ -1197,6 +1245,25 @@ they share no stem) and `context_length` becomes `contextWindow`.
   `local_model` tasks (electron/desktop-bridge-local-tasks.mjs) beside its loop, `LOCAL_MODEL_CONCURRENCY` (4) at once,
   so a long local answer never holds its other actions, which still run one
   at a time.
+- The image tool, avatars and banners try the person's available image computer
+  first, including a computer already shared with that person. In solo, an
+  explicit image provider takes precedence. A media grant names its requester
+  and the computer it was issued for: the proxy serves it only on the
+  endpoints that computer's owner publishes (that computer first, another
+  online one of theirs when it sleeps), refuses it on anyone else's computer,
+  and checks the share again at dispatch. A chat turn's grant names its
+  requester only.
+  Bot image requests carry the verified bot and thread so a device set to ask
+  can request approval. A direct avatar request uses the person's own access.
+  If the desktop disconnects or its model server can no longer serve the image
+  operation (HTTP 404, 405, 501 or 503), the next connected provider can serve,
+  and one line in Events says so (the bot does not repeat it). An image edit
+  goes only to a provider that says it edits (`edits` on its credential); the
+  computer and a compatible server say none. An answer's format is read from
+  the answer (an image type is bytes, anything else is JSON), never from the
+  provider's name. An organization's image key or model
+  server uses its existing media grant; a person's own connection uses their
+  own credentials.
 - Refresh on open: the picker calls `refreshLocalModelsOnOpen` (10 s fresh
   window). Solo re-reads the engine's catalog; server mode calls
   `ogb.serverMode.refreshLocalModels()` (IPC `server-mode:refresh-local-models`,

@@ -8,11 +8,13 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
+import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
 import { announcedModels, chatCapable, localModelLabels, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { personForDesktopGrant } from "./desktop-model-grant.ts";
-import type { DesktopBridgeOperation } from "./desktop-bridge.ts";
+import { desktopModelGrant, deviceAskContext } from "./desktop-model-grant.ts";
+import { jsonObject, readLimited, requestedModel, safeType, tokenFrom } from "./desktop-proxy-request.ts";
+import { DesktopChatStream } from "./desktop-chat-stream.ts";
+import { LOCAL_MEDIA_HTTP_PATHS, LOCAL_MODEL_CHAT_PATHS, type DesktopBridgeOperation, type DesktopChatUpdates, type DeviceAskContext } from "./desktop-bridge.ts";
 import type { LocalReach } from "../../shared/send-state.ts";
 import {
   decodeInjectId,
@@ -23,6 +25,11 @@ import {
   type InjectedModel,
 } from "../drivers/local-inject.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
+import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
+import { personWord, type PersonLanguage } from "../people/person-words.ts";
+
+export { DESKTOP_MODEL_TOO_LARGE };
 
 export const DESKTOP_MODEL_UNAVAILABLE = "This local model is unavailable. The computer is offline, or it is not shared with you.";
 export const DESKTOP_MODEL_WRONG_ENGINE = "This engine cannot run a model from your computer. Pick it on pi, Codex, Grok or another engine that takes an OpenAI-compatible endpoint.";
@@ -37,12 +44,30 @@ export const DESKTOP_MODEL_TIMED_OUT = "The local model on your computer did not
 const COMPLETION_SECONDS = 600;
 const MAX_RECIPIENTS = 200;
 const RECIPIENT_ID = /^[^\s\p{Cc}]{1,120}$/u;
-export const DESKTOP_MODEL_TOO_LARGE = "This request is too large to send to the local model on your computer (1 MB at most). Start a new conversation or compact this one, then try again.";
 export const DESKTOP_MODEL_REFUSED = "Sagax did not forward this request to the local model on your computer: the engine asked for an address Sagax does not allow. Update Sagax on your computer and on the organization server, then try again.";
 const INVALID_BASE = "Use http://127.0.0.1 or http://localhost, and a path ending in /v1.";
-const REQUEST_CAP = 1_000_000;
 const RESPONSE_CAP = 1_500_000;
 const MODEL_ID = /^[\w][\w./:+-]*$/;
+/** A transcription's audio, sent whole: the desktop's own cap for that body
+ * (MULTIPART_CAP in electron/local-models.mjs), which is what the bridge
+ * protocol lets through in base64 (3 MB of audio, 4 MB of base64). */
+const MULTIPART_REQUEST_CAP = 3_000_000;
+/** A multipart body's type, its boundary included (the same RFC 2046 shape
+ * the desktop accepts before it opens the request). */
+const MULTIPART_TYPE = /^multipart\/form-data;[ \t]*boundary=(?:"[0-9A-Za-z'()+_,\-./:=? ]{1,70}"|[0-9A-Za-z'()+_,\-./:=?]{1,70})$/i;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+type CarriedPath = (typeof LOCAL_MODEL_CHAT_PATHS)[number] | (typeof LOCAL_MEDIA_HTTP_PATHS)[number];
+const CARRY = {
+  "/models": { method: null, cap: RESPONSE_CAP },
+  "/chat/completions": { method: null, cap: RESPONSE_CAP },
+  "/messages": { method: "POST", cap: RESPONSE_CAP },
+  "/images/generations": { method: "POST", cap: 12_000_000 },
+  "/audio/speech": { method: "POST", cap: 8_000_000 },
+  "/audio/transcriptions": { method: "POST", cap: 1_000_000 },
+  "/voices": { method: "GET", cap: 1_000_000 },
+} satisfies Record<CarriedPath, { method: string | null; cap: number }>;
+const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
 
 /** D-20261123-023: the people and teams a person shares their computer's
  * models with, beside (or instead of) the whole organization (`share`). */
@@ -69,10 +94,17 @@ interface PublishedEndpoint {
   details?: Record<string, { name?: string; contextWindow?: number; capabilities?: string[]; ready?: boolean }>;
 }
 
+interface Publication {
+  desktopId?: string;
+  endpoints: PublishedEndpoint[];
+  probes?: LoopbackProbe[];
+}
+interface MediaDesktop { id?: string; capabilities?: { localMedia?: boolean; localModels?: boolean; localChatStream?: boolean } }
 interface BridgeClient {
   connected(person: string | null): boolean;
-  current(person: string | null): { name: string } | null;
-  request(person: string | null, operation: DesktopBridgeOperation, active: () => boolean): Promise<unknown>;
+  current(person: string | null): ({ name: string } & MediaDesktop) | null;
+  status?(person: string | null): Array<MediaDesktop & { online: boolean; access?: string }>;
+  request(person: string | null, operation: DesktopBridgeOperation, active: () => boolean, updates?: DesktopChatUpdates, desktopId?: string, context?: DeviceAskContext): Promise<unknown>;
 }
 
 export interface DesktopLocalModelView {
@@ -145,6 +177,11 @@ function chatModels(endpoint: PublishedEndpoint): string[] {
   return endpoint.models.filter((model) => chatCapable(endpoint.details?.[model]));
 }
 
+function readyMedia(endpoint: PublishedEndpoint): AnnouncedModels {
+  const ready = endpoint.models.filter((id) => endpoint.details?.[id]?.ready !== false);
+  return announcedModels(ready.map((id) => ({ id, ...endpoint.details?.[id] })));
+}
+
 /** Validate the optional per-endpoint probe list a desktop publishes for the
  * Settings panel. `undefined` means an older desktop that sends none (leave
  * the stored probes untouched elsewhere). Only ids the person still keeps are
@@ -212,47 +249,8 @@ function assignEndpoints(items: unknown): { ok: true; endpoints: LoopbackEndpoin
   return { ok: true, endpoints };
 }
 
-function tokenFrom(req: IncomingMessage): string | undefined {
-  const authorization = req.headers.authorization;
-  if (typeof authorization === "string") {
-    const match = /^Bearer\s+(\S+)\s*$/i.exec(authorization);
-    if (match) return match[1];
-  }
-  const key = req.headers["x-api-key"];
-  return typeof key === "string" ? key.trim() : undefined;
-}
-
-function safeType(value: unknown): string {
-  if (typeof value !== "string" || value.length > 100 || /[\r\n]/.test(value)) return "application/json";
-  if (!/^(application|text)\/[\w.+-]+/.test(value)) return "application/json";
-  return value;
-}
-
-function readLimited(req: IncomingMessage, cap: number): Promise<string | null> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let done = false;
-    const finish = (value: string | null) => {
-      if (done) return;
-      done = true;
-      resolve(value);
-    };
-    req.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > cap) {
-        finish(null);
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on("end", () => finish(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", () => finish(null));
-  });
-}
-
 const textHeaders = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
+const unavailableHeaders = { ...textHeaders, "x-sagax-computer-unavailable": "1" };
 
 export class DesktopLocalModels {
   private file: string;
@@ -260,8 +258,9 @@ export class DesktopLocalModels {
   private ownerName: (person: string) => string;
   private teamsOf: (person: string) => readonly string[];
   private now: () => number;
+  private languageOf: (person: string) => PersonLanguage;
   private people = new Map<string, PersonSettings>();
-  private published = new Map<string, { endpoints: PublishedEndpoint[] }>();
+  private published = new Map<string, Publication[]>();
   // Per-endpoint probe outcomes for the Settings panel. In memory only, like
   // `published`; never fed to the picker (modelsFor/overlay ignore it).
   private probes = new Map<string, LoopbackProbe[]>();
@@ -270,10 +269,12 @@ export class DesktopLocalModels {
   private port = 0;
   private loaded = false;
 
-  constructor(dataDir: string, bridges: BridgeClient, ownerName: (person: string) => string = () => "", teamsOf: (person: string) => readonly string[] = () => [], now: () => number = Date.now) {
+  /** `languageOf`: the language a person reads the proxy's own sentences in. */
+  constructor(dataDir: string, bridges: BridgeClient, ownerName: (person: string) => string = () => "", teamsOf: (person: string) => readonly string[] = () => [], now: () => number = Date.now, languageOf: (person: string) => PersonLanguage = () => "en") {
     this.ownerName = ownerName;
     this.teamsOf = teamsOf;
     this.now = now;
+    this.languageOf = languageOf;
     this.file = join(dataDir, "desktop-local-models.json");
     this.bridges = bridges;
   }
@@ -285,8 +286,10 @@ export class DesktopLocalModels {
       const server = createServer((req, res) => {
         void this.handle(req, res).catch(reportBackgroundError);
       });
-      // Chat completions wait on the bridge job (up to its own timeout).
-      // The bridge returns one body, so this socket has to stay open that long.
+      // Chat completions wait on the bridge job (up to its own timeout). A
+      // desktop with `localChatStream` relays the answer in blocks as it comes
+      // (#5922); an older one returns one body. Either way this socket stays
+      // open that long.
       server.requestTimeout = 700_000;
       server.headersTimeout = 700_000;
       server.once("error", reject);
@@ -335,7 +338,7 @@ export class DesktopLocalModels {
     const key = person.trim().toLowerCase();
     const stored = key ? this.people.get(key) : undefined;
     const settings = stored ?? defaultSettings();
-    const pub = key && settings.expose ? this.published.get(key) : undefined;
+    const pub = key && settings.expose ? this.published.get(key)?.[0] : undefined;
     const probes = key && settings.expose ? this.probes.get(key) : undefined;
     return {
       expose: settings.expose,
@@ -348,12 +351,61 @@ export class DesktopLocalModels {
     };
   }
 
-  /** #5742: what this person's computer announces besides chat (ids by use,
-   * from the details its desktop sent), for the provider list; null while it
-   * is not connected: a closed computer is a provider of nothing. */
+  /** The owner's publications whose computer is online and not set to
+   * Never, newest first, with that computer. A sleeping or refused computer
+   * gives way to another online computer of theirs. */
+  private livePublications(owner: string): Array<{ publication: Publication; desktop: MediaDesktop }> {
+    const current = this.bridges.current(owner);
+    const online = this.bridges.status?.(owner).filter((desktop) => desktop.online && desktop.access !== "never");
+    return (this.published.get(owner) ?? []).flatMap((publication) => {
+      const desktop = publication.desktopId ? online?.find((row) => row.id === publication.desktopId) : current;
+      return desktop ? [{ publication, desktop }] : [];
+    });
+  }
+
+  private mediaPublications(owner: string): Publication[] {
+    return this.livePublications(owner)
+      .filter(({ desktop }) => desktop.capabilities?.localMedia === true && desktop.capabilities.localModels === true)
+      .map(({ publication }) => publication);
+  }
+
+  /** The catalog the owner's chat models come from: their newest online
+   * computer's, else the newest one published (a closed computer). */
+  private chatCatalog(owner: string): Publication | undefined {
+    return this.livePublications(owner)[0]?.publication ?? this.published.get(owner)?.[0];
+  }
+
+  /** Reachable computers' ready media, own first. An image-only model is
+   * absent from the chat picker but participates in its computer's catalog. */
+  mediaEndpoints(person: string | null) {
+    const who = person?.trim().toLowerCase();
+    const out: Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string }> = [];
+    if (!who || !this.port) return out;
+    this.load();
+    for (const owner of new Set([who, ...this.people.keys()])) {
+      const settings = this.people.get(owner);
+      if (!settings?.expose || !this.reaches(owner, settings, who)) continue;
+      for (const publication of this.mediaPublications(owner)) {
+        for (const endpoint of publication.endpoints) {
+          const hostId = injectHostId(owner, endpoint.id);
+          if (!hostId || !this.hostMeta.has(hostId) || publication.probes?.some((probe) => probe.id === endpoint.id && probe.status === "offline")) continue;
+          const uses = readyMedia(endpoint);
+          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/d/${hostId}/v1`, uses, desktopId: publication.desktopId });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The catalog advertises the same media this person can actually reach. */
   announced(person: string): AnnouncedModels | null {
-    const view = this.read(person);
-    return view.connected ? announcedModels(view.published.flatMap((row) => Object.entries(row.details ?? {}).map(([id, detail]) => ({ id, ...detail })))) : null;
+    const all: AnnouncedModels = {};
+    for (const { uses } of this.mediaEndpoints(person)) {
+      for (const use of Object.keys(uses) as (keyof AnnouncedModels)[]) {
+        all[use] = [...new Set([...(all[use] ?? []), ...uses[use]!])];
+      }
+    }
+    return Object.keys(all).length ? all : null;
   }
 
   update(person: string, body: unknown): { ok: true; value: DesktopLocalModelView } | { ok: false; error: string } {
@@ -397,7 +449,7 @@ export class DesktopLocalModels {
   }
 
   /** Catalog from the owning desktop: ids, labels, and model ids. No URLs. */
-  publish(person: string, body: unknown): { ok: true } | { ok: false; error: string } {
+  publish(person: string, body: unknown, desktopId?: string): { ok: true } | { ok: false; error: string } {
     this.load();
     const key = person.trim().toLowerCase();
     // Someone who never changed the switches publishes under the defaults.
@@ -437,7 +489,11 @@ export class DesktopLocalModels {
     }
     const allowedProbes = parseProbes(record.probes, settings.endpoints);
     if (allowedProbes === null) return { ok: false, error: "Invalid local model catalog." };
-    this.published.set(key, { endpoints });
+    // Each bridge connection publishes independently. Keep the latest view for
+    // chat as before, and discard disconnected registrations on the next publish.
+    const online = new Set(this.bridges.status?.(key).filter((desktop) => desktop.online).map((desktop) => desktop.id));
+    const older = (this.published.get(key) ?? []).filter((row) => row.desktopId !== desktopId && online.has(row.desktopId));
+    this.published.set(key, [{ endpoints, desktopId, probes: allowedProbes ?? undefined }, ...older]);
     if (allowedProbes) this.probes.set(key, allowedProbes);
     return { ok: true };
   }
@@ -451,7 +507,7 @@ export class DesktopLocalModels {
     for (const [owner, settings] of this.people) {
       if (!settings.expose || !this.bridges.connected(owner)) continue;
       if (!this.reaches(owner, settings, who)) continue;
-      const pub = this.published.get(owner);
+      const pub = this.chatCatalog(owner);
       if (!pub) continue;
       // The model name alone (2026-10-26). Another person's shared model adds
       // that person's display name; two servers of one computer exposing the
@@ -493,7 +549,7 @@ export class DesktopLocalModels {
     const decoded = decodeInjectId(modelId);
     const meta = decoded ? this.hostMeta.get(decoded.host) : undefined;
     if (!meta) return false;
-    return this.published.get(meta.person)?.endpoints.find((row) => row.id === meta.endpointId)?.anthropic === true;
+    return this.chatCatalog(meta.person)?.endpoints.find((row) => row.id === meta.endpointId)?.anthropic === true;
   }
 
   /** The person whose computer serves this desk model (lowercase), or null
@@ -527,7 +583,7 @@ export class DesktopLocalModels {
     if (!meta) return "unknown";
     if (!this.bridges.connected(meta.person)) return "computer_offline";
     if (this.probes.get(meta.person)?.find((row) => row.id === meta.endpointId)?.status === "offline") return "server_offline";
-    const published = this.published.get(meta.person);
+    const published = this.chatCatalog(meta.person);
     if (!published) return "unknown";
     return published.endpoints.some((row) => row.id === meta.endpointId) ? "ok" : "server_offline";
   }
@@ -542,7 +598,7 @@ export class DesktopLocalModels {
     const who = person?.trim().toLowerCase() || "";
     if (!this.reaches(meta.person, settings, who)) return false;
     if (!this.bridges.connected(meta.person)) return false;
-    const endpoint = this.published.get(meta.person)?.endpoints.find((row) => row.id === meta.endpointId);
+    const endpoint = this.chatCatalog(meta.person)?.endpoints.find((row) => row.id === meta.endpointId);
     return Boolean(endpoint?.models.includes(decoded.model));
   }
 
@@ -590,11 +646,12 @@ export class DesktopLocalModels {
       res.end(DESKTOP_MODEL_REFUSED);
       return;
     }
-    const match = /^\/d\/(desk[a-z0-9]{3,24})\/v1(\/models|\/chat\/completions|\/messages)$/.exec(url.pathname);
+    const match = /^\/d\/(desk[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
     // A path outside the allowlist is 404 whatever its query, so an SDK call
-    // the proxy does not carry (count_tokens?beta=true, HEAD /api/hello) gets
-    // the "not here" an engine falls back on, not a refusal.
-    if (!match) {
+    // the proxy does not carry (count_tokens?beta=true, HEAD /api/hello, an
+    // edit the computer never announced) gets the "not here" an engine or a
+    // caller falls back on, not a refusal.
+    if (!match || !isCarriedPath(match[2]!)) {
       res.writeHead(404, textHeaders);
       res.end(DESKTOP_MODEL_REFUSED);
       return;
@@ -609,52 +666,118 @@ export class DesktopLocalModels {
       return;
     }
     const hostId = match[1]!;
-    const httpPath = match[2] as "/models" | "/chat/completions" | "/messages";
-    // /messages is POST only, and only for a server the desktop probed as speaking it.
-    if (httpPath === "/messages" && method !== "POST") {
+    const httpPath = match[2]!;
+    const carried = CARRY[httpPath];
+    // One method where the desktop takes one: /messages (and only for a
+    // server it probed as speaking it), an image or a spoken generation, a
+    // voice list.
+    if (carried.method && method !== carried.method) {
       res.writeHead(405, textHeaders);
       res.end(DESKTOP_MODEL_REFUSED);
       return;
     }
     const meta = this.hostMeta.get(hostId);
-    const caller = personForDesktopGrant(tokenFrom(req));
-    if (!meta || !caller) {
-      res.writeHead(403, textHeaders);
+    const grant = desktopModelGrant(tokenFrom(req));
+    const caller = grant?.person;
+    // A grant issued for one computer serves only on the endpoints its owner
+    // publishes: presented on another person's computer, it is refused.
+    const foreign = meta && grant?.desktopId !== undefined && !this.published.get(meta.person)?.some((row) => row.desktopId === grant.desktopId);
+    if (!meta || !caller || foreign) {
+      res.writeHead(403, unavailableHeaders);
       res.end(DESKTOP_MODEL_UNAVAILABLE);
       return;
     }
-    const settings = this.people.get(meta.person);
-    if (!settings?.expose || !this.reaches(meta.person, settings, caller.trim().toLowerCase())) {
-      res.writeHead(403, textHeaders);
+    const reaches = () => {
+      const settings = this.people.get(meta.person);
+      return Boolean(settings?.expose && this.reaches(meta.person, settings, caller));
+    };
+    const say = (key: string) => personWord(this.languageOf(caller), key);
+    if (!reaches()) {
+      res.writeHead(403, unavailableHeaders);
       res.end(DESKTOP_MODEL_UNAVAILABLE);
       return;
     }
-    if (!this.bridges.connected(meta.person)) {
-      res.writeHead(503, textHeaders);
+    const media = (LOCAL_MEDIA_HTTP_PATHS as readonly string[]).includes(httpPath);
+    const use = httpPath === "/images/generations" ? "images" : httpPath === "/audio/transcriptions" ? "transcription" : "speech";
+    const multipart = httpPath === "/audio/transcriptions";
+    const chat = isLocalModelChat({ action: "local_model", http_method: method, http_path: httpPath });
+    const inputLimit = multipart ? MULTIPART_REQUEST_CAP : chat ? DESKTOP_CHAT_INPUT_BYTES : LOCAL_MODEL_JSON_BYTES;
+    const raw = method === "POST" ? await readLimited(req, inputLimit) : null;
+    if (method === "POST" && raw === null) {
+      res.writeHead(413, textHeaders);
+      res.end(say(multipart ? "localModels.proxy.audioTooLarge" : chat ? "chat.error.localModelTooLarge" : "localModels.proxy.jsonTooLarge"));
+      return;
+    }
+    // A transcription goes as the multipart body it is (the audio of a
+    // dictation, a clipped audio recording): base64 with its own type, never
+    // read as text. Everything else is JSON, as before.
+    const contentType = raw && multipart && typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : undefined;
+    if (raw && multipart && !MULTIPART_TYPE.test(contentType ?? "")) {
+      res.writeHead(415, textHeaders);
+      res.end(DESKTOP_MODEL_REFUSED);
+      return;
+    }
+    const body = raw && !multipart ? jsonObject(raw) : undefined;
+    const model = raw ? requestedModel(body, multipart ? { raw, contentType: contentType! } : undefined) : undefined;
+    // Which of the owner's computers may take this request: one that
+    // publishes, for this server, the model it names. An image, a spoken
+    // answer or a transcription names a model published for that use and no
+    // other; the voice list asks a server that publishes a voice model. A
+    // chat model one of their computers published is served by a computer
+    // that lists it, never by another that only has the same server.
+    const chatModelKnown = !media && model !== undefined && Boolean(this.published.get(meta.person)
+      ?.some((row) => row.endpoints.some((candidate) => candidate.id === meta.endpointId && candidate.models.includes(model))));
+    const lists = (row: Publication) => {
+      const endpoint = row.endpoints.find((candidate) => candidate.id === meta.endpointId);
+      if (!endpoint) return false;
+      if (!media) return !chatModelKnown || endpoint.models.includes(model!);
+      if (row.probes?.some((probe) => probe.id === meta.endpointId && probe.status === "offline")) return false;
+      const published = readyMedia(endpoint)[use] ?? [];
+      return model === undefined ? httpPath === "/voices" && published.length > 0 : published.includes(model);
+    };
+    // The computer the grant named, or the person's chat computer; when it
+    // sleeps or is set to Never, another online computer of theirs that
+    // publishes the same model takes the request.
+    const servers = (media ? this.mediaPublications(meta.person) : this.livePublications(meta.person).map(({ publication }) => publication)).filter(lists);
+    const pinned = media ? grant.desktopId : undefined;
+    const chosen = servers.find((row) => pinned !== undefined && row.desktopId === pinned) ?? servers[0];
+    const desktopId = chosen ? chosen.desktopId : media ? pinned : this.published.get(meta.person)?.[0]?.desktopId;
+    const publishedEndpoint = () => (media ? this.mediaPublications(meta.person) : this.published.get(meta.person))
+      ?.find((row) => row.desktopId === desktopId && lists(row))?.endpoints.find((row) => row.id === meta.endpointId);
+    const access = () => {
+      if (!reaches()) return 403;
+      if (!this.hostMeta.has(hostId) || !this.bridges.connected(meta.person) || !publishedEndpoint()) return 503;
+      return 200;
+    };
+    // Sharing is the owner's agreement for a colleague's requests. An owner
+    // grant uses the turn's answer or the owner's agreement to pay for it.
+    // The bridge still enforces Never allow for everyone.
+    const askContext = caller === meta.person ? deviceAskContext(grant.context, caller) : undefined;
+    const allowed = access();
+    if (allowed !== 200) {
+      res.writeHead(allowed, unavailableHeaders);
       res.end(DESKTOP_MODEL_UNAVAILABLE);
       return;
     }
-    const stillPublished = this.published.get(meta.person)?.endpoints.some((row) => row.id === meta.endpointId);
-    if (!stillPublished) {
-      res.writeHead(503, textHeaders);
-      res.end(DESKTOP_MODEL_UNAVAILABLE);
-      return;
-    }
-    if (httpPath === "/messages" && this.published.get(meta.person)?.endpoints.find((row) => row.id === meta.endpointId)?.anthropic !== true) {
+    if (httpPath === "/messages" && publishedEndpoint()?.anthropic !== true) {
       res.writeHead(404, textHeaders);
       res.end(DESKTOP_MODEL_NO_ANTHROPIC);
       return;
     }
-    const json = method === "POST" ? await readLimited(req, REQUEST_CAP) : "";
-    if (json === null) {
-      res.writeHead(413, textHeaders);
-      res.end(DESKTOP_MODEL_TOO_LARGE);
-      return;
-    }
-    // The bridge returns one complete() result, so a chat completion (or a
-    // Claude Code /v1/messages stream, which arrives as one SSE body) is
-    // buffered up to the body cap and the bridge job timeout. There is no
-    // second channel.
+    let json = "";
+    let bodyBase64: string | undefined;
+    if (raw && multipart) bodyBase64 = raw.toString("base64");
+    else if (raw && chat) {
+      const fitted = await fitDesktopChatBody(raw, (named) => publishedEndpoint()?.details?.[named]?.contextWindow, this.languageOf(caller), body);
+      if ("error" in fitted) {
+        res.writeHead(fitted.status, textHeaders);
+        res.end(fitted.error);
+        return;
+      }
+      json = fitted.json;
+    } else if (raw) json = raw.toString("utf8");
+    // Older desktops return their buffered answer. Media keeps its own transport.
+    const stream = chat ? new DesktopChatStream(res, carried.cap) : null;
     let result: unknown;
     const ceiling = httpPath === "/models" ? 30 : COMPLETION_SECONDS;
     const started = this.now();
@@ -664,18 +787,43 @@ export class DesktopLocalModels {
         endpoint: meta.endpointId,
         http_method: method,
         http_path: httpPath,
-        ...(method === "POST" ? { json } : {}),
+        ...(bodyBase64 === undefined
+          ? (method === "POST" ? { json } : {})
+          : { body_base64: bodyBase64, ...(contentType ? { content_type: contentType } : {}) }),
+        ...(stream ? { arguments: { streamResponse: true } } : {}),
         timeout_seconds: ceiling,
-      }, () => true);
-    } catch {
-      res.writeHead(503, textHeaders);
+      }, () => !res.destroyed && access() === 200, stream ? { chunk: (value) => stream.append(value) } : undefined, desktopId, askContext);
+    } catch (error) {
+      if (stream?.bytes) { stream.end(null); return; }
+      if (res.destroyed) return;
+      // #5922: a desktop from before the large local chat takes 1 MB of it.
+      if (error && typeof error === "object" && "code" in error && error.code === "chat_too_large") {
+        res.writeHead(413, textHeaders);
+        res.end(say("chat.error.localModelTooLargeForApp"));
+        return;
+      }
+      if (error && typeof error === "object" && "code" in error && (error.code === "access_denied" || error.code === "access_never")) {
+        res.writeHead(403, { ...textHeaders, "x-sagax-computer-denied": "1" });
+        res.end(say(error.code === "access_never" ? "localModels.proxy.computerNever" : COMPUTER_REFUSED_KEY));
+        return;
+      }
+      const stillAllowed = access();
+      if (stillAllowed !== 200) {
+        res.writeHead(stillAllowed, unavailableHeaders);
+        res.end(DESKTOP_MODEL_UNAVAILABLE);
+        return;
+      }
+      res.writeHead(503, unavailableHeaders);
       res.end(DESKTOP_MODEL_UNAVAILABLE);
       return;
     }
+    if (res.destroyed) return;
+    if (stream?.bytes) { stream.end(result); return; }
     const record = result && typeof result === "object"
-      ? result as { isError?: boolean; content?: unknown; localModel?: { status?: unknown; contentType?: unknown; body?: unknown } }
+      ? result as { isError?: boolean; content?: unknown; localModel?: { status?: unknown; contentType?: unknown; body?: unknown; bodyBase64?: unknown } }
       : null;
-    if (!record || record.isError || typeof record.localModel?.body !== "string") {
+    if (!record || record.isError
+      || (typeof record.localModel?.body !== "string" && typeof record.localModel?.bodyBase64 !== "string")) {
       // M-20261123-040: the person reads why, in the computer's own words: an
       // answer that ran out of time is not "the request failed".
       const first = Array.isArray(record?.content) ? record.content[0] as { text?: unknown } | undefined : undefined;
@@ -684,24 +832,38 @@ export class DesktopLocalModels {
       // earlier stop falls through to the computer's own words
       const ranOut = ceiling === COMPLETION_SECONDS && this.now() - started >= COMPLETION_SECONDS * 1000;
       if (ranOut && /\baborted\b|\btimed? ?out\b/i.test(why)) {
-        res.writeHead(504, textHeaders);
+        res.writeHead(504, unavailableHeaders);
         res.end(DESKTOP_MODEL_TIMED_OUT);
         return;
       }
-      res.writeHead(502, textHeaders);
+      res.writeHead(502, unavailableHeaders);
       res.end(why ? `The local model request failed on your computer: ${why}` : "The local model request failed.");
       return;
     }
-    if (record.localModel.body.length > RESPONSE_CAP) {
+    const encoded = record.localModel.bodyBase64;
+    const plain = record.localModel.body;
+    const binary = typeof encoded === "string";
+    if (binary && (!media || typeof plain === "string" || encoded.length % 4 !== 0 || !BASE64.test(encoded))) {
+      res.writeHead(502, textHeaders);
+      res.end(say("localModels.proxy.unreadable"));
+      return;
+    }
+    if (binary ? encoded.length > Math.ceil(carried.cap / 3) * 4 : Buffer.byteLength(plain as string) > carried.cap) {
       res.writeHead(502, textHeaders);
       res.end("The local model response is too large.");
       return;
     }
-    const status = typeof record.localModel.status === "number" && record.localModel.status >= 100 && record.localModel.status <= 599
+    const payload = binary ? Buffer.from(encoded, "base64") : plain as string;
+    if (binary && payload.length > carried.cap) {
+      res.writeHead(502, textHeaders);
+      res.end("The local model response is too large.");
+      return;
+    }
+    const status = typeof record.localModel.status === "number" && Number.isInteger(record.localModel.status) && record.localModel.status >= 200 && record.localModel.status <= 599
       ? record.localModel.status
       : 502;
     res.writeHead(status, { "content-type": safeType(record.localModel.contentType), "cache-control": "no-store" });
-    res.end(record.localModel.body);
+    res.end(payload);
   }
 
   private syncPerson(person: string): void {

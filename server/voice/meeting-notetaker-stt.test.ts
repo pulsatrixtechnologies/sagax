@@ -1,7 +1,11 @@
 // #5416 point 4: the meeting notetaker follows the person's speech to text
 // choice and fallback, as dictation does (server/voice/voice-mode.ts).
 // xAI and OpenAI are local fakes: no real request, no real key.
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { catalogVoiceWord } from "../tts/catalog-voice-words.ts";
+import { personWord } from "../people/person-words.ts";
+import { VOICE_MODE_STORAGE_KEY } from "../../shared/voice-mode.ts";
+import { meetingVoiceTranscriber } from "../meetings/meeting-voice.ts";
 
 import {
   resolveMeetingTranscriber,
@@ -59,7 +63,67 @@ function deps(over: {
   return { deps: base, usage, xai, openai };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("meeting notetaker speech to text (#5416)", () => {
+  it("uses the bot's computer for meeting clips, then books the paid fallback after its grant goes away", async () => {
+    const { deps: d, usage, xai } = deps({ preference: { stt: "openai", bots: { [target.botId]: { stt: "computer" } } } });
+    let connected = true;
+    const answers = new Set<unknown>();
+    d.mediaSourcesFor = async (principal, use, context) => {
+      expect(context).toMatchObject({ botId: target.botId, threadId: target.threadId });
+      // one answer per computer for the whole meeting, never a card per clip (D-20261202-014)
+      answers.add(context?.answers);
+      return connected && principal === speaker.principalId && use === "transcription"
+      ? [{ id: "computer", label: "This computer", payer: "computer", baseUrl: "https://studio.test/v1", model: "meeting-demo", key: "fixture-grant" }] : [];
+    };
+    vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init: RequestInit) => {
+      expect((init.body as FormData).get("model")).toBe("meeting-demo");
+      return Response.json({ text: "heard at the meeting" });
+    }));
+    const meeting = await resolveMeetingTranscriber(d, { speaker, target });
+    if ("error" in meeting) throw new Error(meeting.error);
+    await expect(meeting.transcribe(WAV, "audio/wav")).resolves.toBe("heard at the meeting");
+    expect(xai.transcribe).not.toHaveBeenCalled();
+    connected = false;
+    await expect(meeting.transcribe(WAV, "audio/wav")).resolves.toBe("heard by xAI");
+    expect(usage.map((row) => row.model)).toEqual(["computer-stt", "grok-stt"]);
+    expect(answers.size).toBe(1);
+    expect([...answers][0]).toBeInstanceOf(Map);
+  });
+
+  it("says the chosen computer is unavailable in the person's language", async () => {
+    const { deps: d } = deps({ preference: { stt: "computer" }, noXai: true, providerKeys: async () => [] });
+    d.mediaSourcesFor = async () => [];
+    expect(await resolveMeetingTranscriber(d, { speaker, target, language: "fr" })).toEqual({ error: personWord("fr", "voiceProviders.error.computerUnavailable") });
+    expect(await resolveMeetingTranscriber(d, { speaker, target })).toEqual({ error: catalogVoiceWord("computerUnavailable") });
+  });
+
+  it("honors a declined device-use card for a meeting clip", async () => {
+    const { deps: d, usage, xai, openai } = deps({ preference: { stt: "computer" } });
+    d.mediaSourcesFor = async () => [{ id: "computer", label: "This computer", payer: "computer", baseUrl: "https://studio.test/v1", model: "dictation-demo" }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403, headers: { "x-sagax-computer-denied": "1" } })));
+    const meeting = await resolveMeetingTranscriber(d, { speaker, target });
+    if ("error" in meeting) throw new Error(meeting.error);
+    await expect(meeting.transcribe(WAV, "audio/wav")).rejects.toThrow("was refused");
+    expect(usage).toHaveLength(0);
+    expect(xai.transcribe).not.toHaveBeenCalled();
+    expect(openai.transcribe).not.toHaveBeenCalled();
+  });
+
+  it("uses the solo app's saved bot choice for a meeting", async () => {
+    const { deps: d, xai, openai } = deps();
+    d.organization = false;
+    const stored = { stt: "xai", bots: { [target.botId]: { stt: "openai" } } };
+    const ask = vi.fn(async () => ({ status: "done" as const, device: "desktop" as const, value: JSON.stringify(stored) }));
+    const out = await meetingVoiceTranscriber({ ...target, principalId: speaker.principalId }, { name: target.botName }, d, { ask });
+    expect(ask).toHaveBeenCalledWith(speaker.principalId, { op: "get", key: VOICE_MODE_STORAGE_KEY, botName: target.botName });
+    if ("error" in out) throw new Error(out.error);
+    await expect(out.transcribe(WAV, "audio/wav")).resolves.toBe("heard by OpenAI");
+    expect(openai.transcribe).toHaveBeenCalledOnce();
+    expect(xai.transcribe).not.toHaveBeenCalled();
+  });
+
   it("hears with OpenAI when the person picks it", async () => {
     const { deps: d, xai, openai, usage } = deps({ preference: { stt: "openai" } });
     const out = await resolveMeetingTranscriber(d, { speaker, target });

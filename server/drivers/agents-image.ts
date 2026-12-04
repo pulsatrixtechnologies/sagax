@@ -12,7 +12,7 @@ export function imageToolDefinition() {
     description: [
       "Generate an image, or edit the image the person attached to their message (\"put this person in Paris\", \"make it a watercolor\", \"remove the background\").",
       "With an image attached, it edits that image by default; set use_attached_image false to start from scratch.",
-      "Uses the person's connected image provider (xAI Grok Imagine or OpenAI gpt-image), chosen automatically; this may incur API charges.",
+      "Uses an available image provider. A computer can generate images. A hosted provider may incur charges.",
       "The result is posted in this chat as your image: do not attach it again or describe it at length.",
       "Call it directly: no skill or tool search is needed.",
     ].join(" "),

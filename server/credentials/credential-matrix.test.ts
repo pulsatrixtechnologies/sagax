@@ -73,6 +73,7 @@ describe("credential matrix (#5180)", () => {
       solo: async () => undefined,
       account: async () => "acct-token-0001",
       orgAccount: async () => "org-acct-token05",
+      organizationMediaAllowed: () => true,
       organizationXaiAllowed: () => true,
       organizationXaiKey: () => "org-key-00000004",
     });

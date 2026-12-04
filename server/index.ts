@@ -194,7 +194,7 @@ import { ATTACHMENTS_DIR, attachmentExists, cleanupStaleAttachmentPartials, clea
 import { messageAttachmentTags, statMessageFile } from "./messages/message-file.ts";
 import { createThreadFilePins } from "./threads/thread-file-pins.ts";
 import { activePath, listThreadFiles, threadFileId, threadFileRefs, visibleThreadFileRefs, type ThreadFileRef } from "./threads/thread-files.ts";
-import { avatarImageStatus, type AvatarImageConfig } from "./media/avatar-image.ts";
+import { avatarImageStatus } from "./media/avatar-image.ts";
 import { parseBotProfilePatch } from "./bots/bot-profile.ts";
 import { groupTurnCwd } from "./rooms/room-cwd.ts";
 import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./people/member-folders.ts";
@@ -339,11 +339,11 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
-import { createImageInternalRoutes } from "./routes/image-internal.ts";
-import { personImageCredentials, type ImagePeople } from "./media/chat-image.ts";
+import { createImageProviders } from "./index-leaves/imageProviders.ts";
+import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
-import { VoiceKeyRefusals, keyLast4 } from "./voice/voice-keys.ts";
-import { voiceRefusalText, createVoiceModeRoutes, isVoiceSocketPath, resolveMeetingTranscriber, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { keyLast4 } from "./voice/voice-keys.ts";
+import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
 import { VideoGenerations, VideoJobError } from "./video/video-generation.ts";
 import { videoCredential } from "./video/video-credentials.ts";
@@ -1337,6 +1337,7 @@ import { parseRoutinePrecheck } from "./routines/routine-precheck.ts";
 import { createRoutineWatchEvaluator, resolvedWatchSource, type WatchRoutine, RoutineWatchStates, type RoutineWatchDeps } from "./routines/routine-watch.ts";
 import { RemoteMcpClient } from "./mcp/mcp-http.ts";
 import { createMeetingService, type MeetingService } from "./meetings/meeting-requests.ts";
+import { meetingVoiceTranscriber } from "./meetings/meeting-voice.ts";
 import { parseEvalJson } from "./meetings/meet-scripts.ts";
 import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/template-links.ts";
 import { TemplateLinks } from "./template-links.ts";
@@ -2882,6 +2883,10 @@ bindLeafHost({
   get requesterPrincipal() { return requesterPrincipal; },
   get turnMediaPrincipal() { return turnMediaPrincipal; },
   get orgAvatarImageConfig() { return orgAvatarImageConfig; },
+  get mediaSourcesFor() { return mediaSourcesFor; },
+  get voiceSpeakerOf() { return voiceSpeakerOf; },
+  get grokAccountTokenOf() { return grokAccountTokenOf; },
+  get orgGrokAccountAccess() { return orgGrokAccountAccess; },
   get orgXaiMediaView() { return orgXaiMediaView; },
   get orgPersonFacts() { return orgPersonFacts; },
   get autoPayerKey() { return autoPayerKey; },
@@ -8895,8 +8900,8 @@ const roomTurnRuns = new Map<string, { botId: string; run: TurnRun }>();
 /** #1154: the pick a direct turn left (speakerTurnSelection), for its reply's line. */
 const turnModelRequested = new Map<string, ModelSelection>();
 const desktopLocalModels = new DesktopLocalModels(DATA_DIR, desktopBridges, (person) => personDisplayName(principals.byId(person)) || "",
-  // D-20261123-023: a person's Perspicax teams, for a share that names teams
-  (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id));
+  // D-20261123-023: a person's Perspicax teams, for a share that names teams; the proxy's own lines in the person's language
+  (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id), Date.now, (person) => personLanguageCode(languageOfPerson(person)));
 setDesktopInjectModels(() => desktopLocalModels.modelsFor(null));
 const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   const key = workplacePreference(person).networkDevice;
@@ -24025,56 +24030,9 @@ function turnMediaPrincipal(threadId: string): string | null {
   if (turnRoutineLineage.has(threadId)) return turnRoutinePayers.get(threadId)?.trim().toLowerCase() || null;
   return turnSpeakerPrincipals.get(threadId)?.trim().toLowerCase() || null;
 }
-/** The person an image is made for, as the voice sees them (the same
- * `disabled`), and their connected Grok account by the voice's own rule
- * (#5223): one answer for both aspects. The token is never logged. */
-function imagePersonOf(principalId: string | null | undefined): VoiceSpeaker {
-  return principalId && (IDENTITY.kind !== "perspicax" || isPrincipalId(principalId)) ? voiceSpeakerOf(principalId) : { principalId: "" };
-}
-/** What an image credential refused lately, per person (the voice's memory, D-20261123-053). */
-const imageKeyRefusals = new VoiceKeyRefusals();
-/** Where a person's image credentials are read, for the chat's image and
- * for the avatar alike (server/media/chat-image.ts personImageCredentials,
- * #5231): their own keys, their connected Grok account by the voice's own
- * rule (#5223, order D-20261120-012), then what the organization gave them.
- * No key or token is ever logged. */
-const imagePeople: ImagePeople = {
-  organization: IDENTITY.kind === "perspicax",
-  person: imagePersonOf,
-  ownKey: (principalId, provider) => {
-    const owner = IDENTITY.kind === "perspicax" ? providerAccountOwner(principalId) : undefined;
-    return owner ? providerAccounts.resolve(owner, provider) : Promise.resolve({ ok: false as const, error: "no_key" as const });
-  },
-  soloKey: (provider) => providerAccounts.key(undefined, provider),
-  account: (person) => grokAccountTokenOf(person),
-  // #5200: the organization's Grok account on the image chain, after the
-  // person's keys and before the organization's key (same consent as the key)
-  orgAccount: async () => {
-    if (IDENTITY.kind !== "perspicax") return undefined;
-    const access = await orgGrokAccountAccess();
-    return access.ok ? access.accessToken : undefined;
-  },
-  imageGen: () => cfg.imageGen,
-  organizationXaiGiven: (principalId) => orgXaiMediaGiven("image", principalId),
-  organizationXaiKey: () => cfg.xai?.key,
-};
-/** The image settings an avatar generation for this person may use, with
- * their image chain by the chat's own rule (#5231), or null when the
- * provider is xAI and nothing of xAI is theirs to use: the organization's
- * key was not given to them, and they have neither a connected Grok account
- * nor an xAI key of their own. The organization's key is left out whenever
- * it is not theirs to use. */
-async function orgAvatarImageConfig(principalId: string | null): Promise<AvatarImageConfig | null> {
-  const given = orgXaiMediaGiven("image", principalId);
-  const credentials = await personImageCredentials(imagePeople, principalId);
-  // a person turned off goes on to the voice's own refusal (generateAvatarImage)
-  const ownXai = !Array.isArray(credentials) || credentials.some((entry) => entry.credential.provider === "xai");
-  if (!given && !ownXai && avatarImageStatus(cfg).provider === "xai") return null;
-  return {
-    imageGen: cfg.imageGen, ...(given ? { xai: cfg.xai } : {}), credentials, refusalText: voiceRefusalText,
-    language: personLanguageCode(languageOfPerson(principalId)),
-    chain: { who: principalId ?? "solo", refusals: imageKeyRefusals, organization: IDENTITY.kind === "perspicax", log: (line) => console.warn(line) },
-  };
+const { mediaSourcesFor, imagePeople, imageKeyRefusals, orgAvatarImageConfig, imageRoute } = createImageProviders(getLeafHost);
+function imageRequester(auth: RequestAuth): string | null {
+  return auth.kind === "session" ? personKey(auth.session) : requesterPrincipal(auth);
 }
 /** A config status as this viewer sees it: the xAI voice and images are not
  * configured for a member the organization did not give them to. */
@@ -24463,15 +24421,7 @@ const meetingService: MeetingService = createMeetingService({
   },
   browserRefusal: meetingBrowserRefusal,
   openBrowser: openMeetingBrowser,
-  transcriber: async ({ botId, threadId, speaker }) => {
-    const bot = store.bot(botId);
-    if (!bot) return { error: "unknown bot" };
-    const who: VoiceSpeaker = (speaker as VoiceSpeaker | null | undefined) ?? { principalId: "" };
-    return resolveMeetingTranscriber(voiceModeDeps, {
-      speaker: who,
-      target: { botId, botName: bot.name, threadId },
-    });
-  },
+  transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), voiceModeDeps, deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
   summarize: (botId, threadId, prompt) => startMeetingSummary(botId, threadId, prompt),
   audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
 });
@@ -24779,44 +24729,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       return `data:${image.mime};base64,${image.bytes.toString("base64")}`;
     }
   }),
-  // make_image (#2954): the person's connected image provider, the image of
-  // their current message, the result posted as this bot's image
-  createImageInternalRoutes({
-    owner: (capability) => {
-      if (!connectorThread(capability.botId, capability.threadId)) return null;
-      return turnMediaPrincipal(capability.threadId) ?? (IDENTITY.kind !== "perspicax" ? localPrincipalId() ?? "solo" : null);
-    },
-    refusals: imageKeyRefusals,
-    refusalText: voiceRefusalText,
-    // #5223: a refusal is said in the language of the person the turn is for
-    language: (capability) => personLanguageCode(languageOfPerson(turnMediaPrincipal(capability.threadId))),
-    log: (line) => console.warn(line),
-    credentials: (capability) => personImageCredentials(
-      imagePeople,
-      turnMediaPrincipal(capability.threadId) ?? (IDENTITY.kind !== "perspicax" ? localPrincipalId() ?? "solo" : null),
-    ),
-    image: async (capability, reference) => {
-      const message = videoInputMessage(capability);
-      const candidates = [
-        ...(message?.attachments?.filter(item => item.kind === "image").map(item => item.path) ?? []),
-        ...messageAttachmentTags(message?.text ?? "").filter(item => item.kind === "image").map(item => item.path),
-      ];
-      const path = reference === undefined ? candidates.at(-1) : candidates.find(path => path === reference || `/api/attachments/${basename(path)}` === reference);
-      if (!path || dirname(path) !== ATTACHMENTS_DIR) return null;
-      const image = readAttachment(basename(path));
-      if (!image || !["image/png", "image/jpeg", "image/webp"].includes(image.mime)) return null;
-      return { bytes: image.bytes, mime: image.mime };
-    },
-    append: (capability, attachment) => {
-      const from = store.bot(capability.botId);
-      const source = connectorThread(capability.botId, capability.threadId);
-      if (!from || !source) return;
-      store.appendMessage(capability.threadId, {
-        role: "bot", kind: "text", text: "", attachments: [attachment],
-        ...(source.group ? { from: { botId: from.id, name: from.name, color: from.color } } : {}),
-      });
-    },
-  }),
+  imageRoute,
   createOpenApiInternalRoutes({
     organization: () => IDENTITY.kind === "perspicax",
     record: (capability) => {
@@ -32152,6 +32065,7 @@ const voiceModeDeps: VoiceModeDeps = {
   ...installedVoices,
   legacyChoice: () => ({ provider: tts.voiceProvider(cfg), voice: cfg.tts?.voice }),
   providerKeys: (provider, speaker) => voiceProviderKeys(provider, speaker),
+  mediaSourcesFor,
   preference: (speaker) => {
     if (IDENTITY.kind !== "perspicax" || !speaker.principalId || !isPrincipalId(speaker.principalId)) return undefined;
     const raw = userPreferenceStore.get(speaker.principalId).preferences[VOICE_MODE_STORAGE_KEY];
@@ -32273,7 +32187,7 @@ const voiceModeDeps: VoiceModeDeps = {
       output: 0,
       // xAI reports no price here: an estimate, so voice counts toward the spend limits
       costUsd: voiceCostUsd(usage.model, usage.input),
-      costSource: "estimated" as const,
+      costSource: usage.provider === "computer" ? "reported" : "estimated",
       trigger: usage.speaker.principalId && IDENTITY.kind === "perspicax" ? { kind: "user", principalId: usage.speaker.principalId } : { kind: "owner" },
       ...(IDENTITY.kind === "perspicax" ? { access: usage.via, ...(bot ? { ownerPrincipalId: effectiveBotOwner(bot) } : {}) } : {}),
       ...(usage.payerPrincipalId ? { payerPrincipalId: usage.payerPrincipalId } : {}),
@@ -37061,7 +36975,7 @@ ROUTES.push(createBotsCoreRoutes({
   defaultSelection: () => defaultSelection(),
   githubCredentialsFor,
   orgAvatarImageConfig,
-  requesterPrincipal,
+  requesterPrincipal: imageRequester,
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   takeTemporaryCreateToken,
   botCreationAllowed,
@@ -37788,7 +37702,7 @@ const widgetRenderer = new WidgetRenderer({
 });
 const widgetCheckAttempts = new WidgetCheckAttempts();
 ROUTES.push(createBotAvatarGenerateRoutes({
-  store, ownerOrAdminOf, requesterPrincipal, orgAvatarImageConfig, orgXaiRefusal,
+  store, ownerOrAdminOf, requesterPrincipal: imageRequester, orgAvatarImageConfig, orgXaiRefusal,
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   wireBot, broadcast,
 }));

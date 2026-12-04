@@ -12,10 +12,10 @@ import { dirname, join } from "node:path";
 
 import {
   isPersonalVoiceKeyProvider,
-  PERSONAL_VOICE_KEY_PROVIDERS,
   type PersonalVoiceKeyProvider,
   type PersonalVoiceKeysView,
 } from "../../shared/person-voice-keys.ts";
+import { vendorsForKeyUse } from "../../shared/provider-catalog.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import type { AppConfig } from "../config.ts";
 import { resolveVaultKey, type VaultKeySource } from "../mcp/mcp-oauth.ts";
@@ -85,7 +85,7 @@ function open(raw: string, key: Buffer): PersonalVoiceKeys {
 
 export function voiceKeysView(keys: PersonalVoiceKeys): PersonalVoiceKeysView {
   const view = {} as PersonalVoiceKeysView;
-  for (const provider of PERSONAL_VOICE_KEY_PROVIDERS) {
+  for (const provider of vendorsForKeyUse("speech")) {
     const key = keys[provider];
     view[provider] = { configured: Boolean(key), last4: key && key.length >= 12 ? key.slice(-4) : null };
   }

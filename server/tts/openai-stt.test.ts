@@ -34,6 +34,20 @@ async function fakeRealtime(onMessage: (frame: Record<string, any>, send: (frame
 }
 
 describe("OpenAI speech to text (server/tts/openai-stt.ts)", () => {
+  it("reads either a plain or a verbose JSON transcript from the selected catalog model", async () => {
+    let response = new Response("La dictée est prête.", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    const stt = createOpenAiStt({ api: "https://studio.test/v1", catalog: true, fileModel: "dictation-demo", fetch: async (_url, init) => {
+      if (!(init?.body instanceof FormData)) throw new Error("Expected a multipart recording");
+      expect(init.body.get("model")).toBe("dictation-demo");
+      expect(new Headers(init?.headers).get("accept")).toContain("text/plain");
+      return response;
+    } });
+    const transcribe = () => stt.transcribe(new Uint8Array([1]), "audio/ogg", "", "fr");
+    await expect(transcribe()).resolves.toEqual({ text: "La dictée est prête." });
+    response = Response.json({ text: "L’enregistrement est prêt.", language: "fr", segments: [{ text: "L’enregistrement est prêt." }] });
+    await expect(transcribe()).resolves.toEqual({ text: "L’enregistrement est prêt." });
+  });
+
   it("upsamples 16 kHz to 24 kHz, three samples for two, across frames", () => {
     const up = createUpsampler();
     const first = up(pcm16(0, 300));

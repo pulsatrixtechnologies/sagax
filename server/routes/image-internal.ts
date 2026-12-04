@@ -24,13 +24,14 @@ export interface ImageInternalDeps {
   owner(capability: InternalCapabilityView): string | null;
   /** Every credential that may make this person's image, in the order to
    * try them, or why none may (chatImageCredentials). */
-  credentials(capability: InternalCapabilityView): Promise<ImageCredentials>;
+  credentials(capability: InternalCapabilityView, owner: string): Promise<ImageCredentials>;
   /** The voice's own words for a refusal cause (voice-mode.ts voiceRefusalText). */
   refusalText(cause: VoiceModeRefusalCause): string;
   /** What was refused lately, so the next image goes straight to the
    * credential that serves (the voice's own memory, voice-keys.ts). */
   refusals: VoiceKeyRefusals;
   log?(line: string): void;
+  notice?(threadId: string, provider: ChatImageCredential, language?: ImageLanguage): void;
   /** The language of the person this conversation speaks for (#5223): the
    * sentence of a refusal is theirs to read. Absent: English. */
   language?(capability: InternalCapabilityView): ImageLanguage;
@@ -50,7 +51,7 @@ export function createImageInternalRoutes(deps: ImageInternalDeps): InternalRout
     const owner = deps.owner(capability);
     const language = deps.language?.(capability);
     if (!owner) return json(res, 403, { error: imageWord(language, "noOwner") });
-    const candidates = await deps.credentials(capability);
+    const candidates = await deps.credentials(capability, owner);
     if (!Array.isArray(candidates)) {
       // #5223: payer_disabled is said in the person's language; other causes
       // still reuse the voice's own words until those catalogs land.
@@ -68,9 +69,12 @@ export function createImageInternalRoutes(deps: ImageInternalDeps): InternalRout
       if (parsed.data.image && !source) return json(res, 400, { error: "image must identify an image attached in the current person's message (PNG, JPEG or WebP)." });
       // D-20261123-053: a credential out of credits (or refused) gives way to
       // the next one, by the voice's chain; the person is told which one served
+      // a retouch goes only to a provider that says it edits images
+      const serving = source ? candidates.filter((entry) => entry.credential.edits === true) : candidates;
+      if (!serving.length) return json(res, 409, { error: imageWord(language, "noProvider"), code: "no_provider" });
       const { value: result, used: credential, skipped } = await withImageCredentials(
-        { who: owner, refusals: deps.refusals, ...(deps.log ? { log: deps.log } : {}) },
-        candidates,
+        { who: owner, refusals: deps.refusals, log: deps.log, notice: (used) => deps.notice?.(capability.threadId, used, language) },
+        serving,
         (credential) => renderChatImage(credential, {
           prompt: parsed.data.prompt,
           ...(source ? { image: source } : {}),
@@ -81,8 +85,11 @@ export function createImageInternalRoutes(deps: ImageInternalDeps): InternalRout
       const ext = saved.mime === "image/png" ? "png" : saved.mime === "image/webp" ? "webp" : "jpg";
       deps.append(capability, { kind: "image", path: saved.path, mime: saved.mime, name: `${source ? "Edited" : "Generated"} image.${ext}` });
       const via = imageCredentialName(credential);
-      // a credential that gave way is never a silent switch: one sentence for the person
-      const gaveWay = skipped.map((entry) => `${imageCredentialName(entry.credential)} ${entry.cause === "credits" ? "is out of credits" : "was refused"}`);
+      // A credential that gave way is never a silent switch, and it is said
+      // once: a computer that became unavailable is the Events line (`notice`),
+      // so the bot is only handed the refusals nothing else says.
+      const gaveWay = skipped.filter((entry) => entry.cause !== "network")
+        .map((entry) => `${imageCredentialName(entry.credential)} ${entry.cause === "credits" ? "is out of credits" : "was refused"}`);
       return json(res, 200, {
         ok: true,
         text: `${source ? "Edited" : "Generated"} the image with ${via}; it is already shown in the chat. Do not attach or describe it again: one short line at most.${gaveWay.length ? ` Tell the person in that line: ${gaveWay.join(", and ")}, so this image used ${via}.` : ""}`,
@@ -103,6 +110,7 @@ export function createImageInternalRoutes(deps: ImageInternalDeps): InternalRout
 
 /** A credential as the bot may name it to the person: never the key. */
 function imageCredentialName(credential: ChatImageCredential): string {
+  if (credential.label) return credential.label;
   return credential.auth === "account"
     ? "your connected Grok account (Grok Imagine)"
     : credential.provider === "xai" ? "xAI Grok Imagine" : credential.provider === "openai" ? "OpenAI" : "the configured image API";

@@ -306,12 +306,15 @@ export const FISH_VOICE_SERVER_ENGINE = "fishVoice";
  * on a solo server, the server's key. */
 export type VoiceModeVia = "speaker-key" | "org-key" | "server";
 
-/** Where a key comes from (server/voice/voice-keys.ts, 2026-10-28): the person's
+/** Where a credential comes from (server/voice/voice-keys.ts, 2026-10-28): the person's
  * connected Grok account, their own voice key saved in Sagax (My voice keys),
  * their own xAI key in Perspicax, the organization's Grok account (#5200:
  * the sign-in the organization named in Perspicax), the organization's
- * key, or a solo server's key. */
-export type VoiceKeySource = "grok-account" | "voice-key" | "perspicax-key" | "org-account" | "org-key" | "server";
+ * key, or a solo server's key. `computer` (#6100, D-20261130-013): this
+ * person's own machine, or one it is shared with, which pays nothing and is no
+ * one's key - the chain reads it as a credential, the voice pages never name it
+ * as a key. */
+export type VoiceKeySource = "grok-account" | "voice-key" | "perspicax-key" | "org-account" | "org-key" | "server" | "computer";
 
 /** Why xAI failed a voice request, as the server sorted it
  * (server/tts/grok.ts grokVoiceFailure): the key was rejected (`key`), no
@@ -326,6 +329,8 @@ export interface VoiceKeyInfo {
   last4: string | null;
   /** whose key: xAI when absent (an older server) */
   provider?: VoiceProviderId;
+  /** The catalog label of a named server. */
+  providerLabel?: string;
 }
 
 /** One key of the person's, with what xAI refused it for lately, if anything. */
@@ -336,9 +341,8 @@ export interface VoiceKeyState extends VoiceKeyInfo {
 export interface VoiceModeStatus {
   provider: "xai";
   available: boolean;
-  /** 2026-11-02 (the maintainer): a call is a realtime voice session (xAI's Voice Agent
-   * API, GET /voice/realtime), never text to speech. False or absent: no
-   * call; the call button says to set up the realtime voice. */
+  /** Available statuses explicitly say whether the person can start an xAI
+   * realtime call. An older server may omit the field. */
   realtime?: boolean;
   /** An organization server: voice mode is the only call there (no
    * dictation helper, no "This computer"), so the client never falls back
@@ -355,7 +359,7 @@ export interface VoiceModeStatus {
   refusal?: { cause: VoiceModeRefusalCause; admin?: true; keysUrl?: string; error?: string; confirm?: { from: string; to: string; form: string; via: string; aspect: string } };
   /** The providers this person has a usable key for, in the default order
    * (2026-10-29). Only these are offered in the settings. */
-  providers?: { tts: VoiceTtsProvider[]; stt: VoiceSttProvider[] };
+  providers?: { tts: VoiceTtsProvider[]; stt: VoiceSttProvider[]; labels?: Partial<Record<VoiceProviderId, string>> };
   /** The provider the next request starts with, for this bot and person. */
   tts?: VoiceTtsProvider;
   stt?: VoiceSttProvider;

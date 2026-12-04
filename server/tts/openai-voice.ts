@@ -8,7 +8,10 @@
 // Messages are this file's own words, sorted like xAI's
 // (server/tts/grok.ts grokVoiceFailure: key, quota, busy, down, voice),
 // never OpenAI's body: a remote error can echo the request.
+import { pcmWav } from "../../shared/pcm-wav.ts";
 import { OPENAI_DEFAULT_VOICE, OPENAI_TTS_VOICES } from "../../shared/voice-providers.ts";
+import { wavPcmStream24 } from "./installed-voice.ts";
+import { catalogVoiceWord } from "./catalog-voice-words.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
 import type { SynthesizeOptions } from "./grok.ts";
 
@@ -21,6 +24,8 @@ export interface OpenAiVoiceOptions {
   /** the API base (tests: a fake server on loopback) */
   api?: string;
   ttsModel?: string;
+  /** Compatible media servers advertise their voices at /voices and choose their own default. */
+  catalog?: boolean;
   fetch?: typeof fetch;
 }
 
@@ -44,13 +49,14 @@ function detail(body: string): { code?: string; type?: string; param?: string } 
 }
 
 /** A refusal in this side's words (see grokVoiceFailure for the sorting). */
-export function openAiRefusal(status: number, body = ""): string {
+export function openAiRefusal(status: number, body = "", catalog = false): string {
   const said = detail(body);
   const tag = `${said.code ?? ""} ${said.type ?? ""}`;
-  if (/insufficient_quota|billing|credit/i.test(tag) || status === 402) return "The OpenAI account needs credits to generate speech.";
-  if (status === 401 || status === 403 || /invalid_api_key|permission/i.test(tag)) return "OpenAI rejected the key or its permissions. Check the OpenAI key in Settings > Providers > Voice.";
-  if (status === 429) return "OpenAI is rate-limiting speech. Wait a moment and try again.";
-  if (status === 404 || (status === 400 && said.param === "voice")) return "OpenAI could not find that voice. Pick another voice in Settings > Providers > Voice.";
+  if (/insufficient_quota|billing|credit/i.test(tag) || status === 402) return catalog ? catalogVoiceWord("credits") : "The OpenAI account needs credits to generate speech.";
+  if (status === 401 || status === 403 || /invalid_api_key|permission/i.test(tag)) return catalog ? catalogVoiceWord("key") : "OpenAI rejected the key or its permissions. Check the OpenAI key in Settings > Providers > Voice.";
+  if (status === 429) return catalog ? catalogVoiceWord("busy") : "OpenAI is rate-limiting speech. Wait a moment and try again.";
+  if (status === 404 || (status === 400 && said.param === "voice")) return catalog ? catalogVoiceWord("voice") : "OpenAI could not find that voice. Pick another voice in Settings > Providers > Voice.";
+  if (catalog) return catalogVoiceWord(status >= 500 ? "down" : "failed", { status });
   return `OpenAI voice failed (HTTP ${status}). Try again later.`;
 }
 
@@ -61,6 +67,113 @@ async function readLimited(response: Response): Promise<string> {
   } catch {
     return "";
   }
+}
+
+/** A declined device-use card ends the operation. An inaccessible computer uses normal fallback. */
+export async function openAiResponseError(response: Response, catalog = false): Promise<Error> {
+  if (catalog && response.status === 403 && response.headers.get("x-sagax-computer-denied") === "1") {
+    await response.body?.cancel().catch(() => {});
+    return new DOMException(catalogVoiceWord("declined"), "NotAllowedError");
+  }
+  return new Error(openAiRefusal(response.status, await readLimited(response), catalog));
+}
+
+const AUDIO_SIGNATURES = [
+  ["ID3", "audio/mpeg"], ["OggS", "audio/ogg"], ["fLaC", "audio/flac"], ["\x1a\x45\xdf\xa3", "audio/webm"],
+] as const;
+
+/** A short file-type box may span HTTP chunks. Most raw PCM can start
+ * playing before all eight bytes of an ISO box header have arrived. */
+function partialFileTypeBox(head: string): boolean {
+  if (head.length >= 8 || head[0] !== "\0") return false;
+  if (head.length < 4) return true;
+  const size = Buffer.from(head, "latin1").readUInt32BE(0);
+  return (size === 1 || (size >= 16 && size % 4 === 0)) && "ftyp".startsWith(head.slice(4));
+}
+
+/** A PCM sample may begin with any MPEG or AAC sync word. Only an identified
+ * container overrides raw samples when a compatible server omits the MIME. */
+function opaqueSpeechMime(head: string, complete: boolean): string | undefined {
+  for (const [signature, mime] of AUDIO_SIGNATURES) if (head.startsWith(signature)) return mime;
+  if (head.startsWith("RIFF") && head.slice(8, 12) === "WAVE") return "audio/wav";
+  if (head.slice(4, 8) === "ftyp") return "audio/mp4";
+  if (!complete && head.length < 12 && (AUDIO_SIGNATURES.some(([signature]) => signature.startsWith(head))
+    || "RIFF".startsWith(head) || head.startsWith("RIFF") || partialFileTypeBox(head))) return undefined;
+  return "audio/pcm";
+}
+
+/** Inspect just enough of an unlabelled stream to recognize the container.
+ * The original body retains these bytes and can play before the sender ends. */
+async function streamingMime(response: Response): Promise<string> {
+  const probe = response.clone().body!.getReader();
+  let head = "";
+  try {
+    for (;;) {
+      const { value, done } = await probe.read();
+      if (value) head += Buffer.from(value.buffer, value.byteOffset, Math.min(value.byteLength, 12 - head.length)).toString("latin1");
+      if (done && !head.length) throw new Error(catalogVoiceWord("emptyAudio"));
+      const mime = opaqueSpeechMime(head, done);
+      if (mime) return mime;
+    }
+  } finally {
+    // A tee's cancellation finishes when playback ends or cancels its branch.
+    void probe.cancel().catch(() => {});
+  }
+}
+
+function responseMime(response: Response): string {
+  return (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+}
+
+function pcmRate(response: Response, mime: string): number | undefined {
+  if (mime !== "audio/pcm" && mime !== "audio/s16le") return undefined;
+  const type = response.headers.get("content-type")?.toLowerCase() ?? "";
+  const rate = Number(/;\s*rate\s*=\s*"?(\d+)/.exec(type)?.[1] ?? OPENAI_PCM_RATE);
+  const channels = Number(/;\s*channels\s*=\s*"?(\d+)/.exec(type)?.[1] ?? 1);
+  if (channels !== 1 || rate < 1 || rate > 0x7fffffff) throw new Error(catalogVoiceWord("unsupportedPcm"));
+  return rate;
+}
+
+/** Complete samples go straight to playback. An HTTP chunk may end between
+ * their two bytes, but the response must finish on a 16-bit boundary. */
+function nativePcm(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  let carry: number | undefined;
+  let heard = false;
+  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      if (!chunk.length) return;
+      let bytes = chunk;
+      if (carry !== undefined) {
+        bytes = new Uint8Array(chunk.length + 1);
+        bytes[0] = carry;
+        bytes.set(chunk, 1);
+      }
+      const complete = bytes.length - bytes.length % 2;
+      carry = complete < bytes.length ? bytes[complete] : undefined;
+      if (complete) {
+        heard = true;
+        controller.enqueue(bytes.subarray(0, complete));
+      }
+    },
+    flush() {
+      if (carry !== undefined) throw new Error(catalogVoiceWord("incompletePcm"));
+      if (!heard) throw new Error(catalogVoiceWord("emptyAudio"));
+    },
+  }));
+}
+
+/** Ordinary playback needs a WAV container for raw little-endian samples. */
+async function catalogSpeechAudio(response: Response, mime = responseMime(response)): Promise<Audio> {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length) throw new Error(catalogVoiceWord("emptyAudio"));
+  if (!mime || mime === "application/octet-stream") mime = opaqueSpeechMime(bytes.toString("latin1", 0, 12), true)!;
+  const rate = pcmRate(response, mime);
+  if (rate) {
+    if (bytes.length % 2) throw new Error(catalogVoiceWord("incompletePcm"));
+    return { bytes: pcmWav(bytes, rate), mime: "audio/wav" };
+  }
+  if (!mime.startsWith("audio/")) throw new Error(catalogVoiceWord("unexpectedAudio"));
+  return { bytes, mime };
 }
 
 export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
@@ -75,21 +188,21 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
     } catch (error) {
       const reason = (init.signal as AbortSignal | undefined)?.reason as { name?: string } | undefined;
       if (error instanceof Error && (error.name === "TimeoutError" || (error.name === "AbortError" && reason?.name === "TimeoutError"))) {
-        throw new Error("OpenAI voice timed out. Try again.");
+        throw new Error(options.catalog ? catalogVoiceWord("timedOut") : "OpenAI voice timed out. Try again.");
       }
       // the person interrupted: the caller's own abort
       if (error instanceof Error && error.name === "AbortError") throw error;
-      throw new Error("Could not reach OpenAI voice. Check your connection.");
+      throw new Error(options.catalog ? catalogVoiceWord("unreachable") : "Could not reach OpenAI voice. Check your connection.");
     }
-    if (!response.ok) throw new Error(openAiRefusal(response.status, await readLimited(response)));
+    if (!response.ok) throw await openAiResponseError(response, options.catalog);
     return response;
   }
 
-  function speechBody(text: string, voice: string | undefined, format: "mp3" | "pcm", speed?: number): string {
+  function speechBody(text: string, voice: string | undefined, format: "mp3" | "pcm" | "wav", speed?: number): string {
     return JSON.stringify({
       model: ttsModel(),
       input: text,
-      voice: voice || OPENAI_DEFAULT_VOICE,
+      voice: voice || (options.catalog ? undefined : OPENAI_DEFAULT_VOICE),
       response_format: format,
       ...(typeof speed === "number" && speed !== 1 ? { speed } : {}),
     });
@@ -97,7 +210,23 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
 
   return {
     /** OpenAI's built-in voices: a fixed list, no request. */
-    async listVoices(_key: string): Promise<Voice[]> {
+    async listVoices(key: string): Promise<Voice[]> {
+      if (options.catalog) {
+        const response = await request("/voices", {
+          headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), accept: "application/json" },
+          signal: AbortSignal.timeout(8_000),
+        });
+        const body = await response.json() as { voices?: unknown; data?: unknown } | unknown[] | null;
+        const rows = Array.isArray(body) ? body : body?.voices ?? body?.data;
+        if (!Array.isArray(rows)) return [];
+        return rows.flatMap((row): Voice[] => {
+          if (typeof row === "string") return row ? [{ id: row, label: row }] : [];
+          const id = row?.id ?? row?.voice_id;
+          if (typeof id !== "string" || !id) return [];
+          const label = row.label ?? row.name;
+          return [{ id, label: typeof label === "string" && label ? label : id }];
+        });
+      }
       return OPENAI_TTS_VOICES.map((id) => ({ id, label: id[0]!.toUpperCase() + id.slice(1) }));
     },
 
@@ -113,10 +242,11 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
     async synthesize(text: string, voice: string | undefined, key: string, opts: SynthesizeOptions = {}): Promise<Audio> {
       const response = await request("/audio/speech", {
         method: "POST",
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "audio/mpeg" },
-        body: speechBody(text, voice, "mp3", opts.speed),
+        headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: options.catalog ? "audio/wav, audio/mpeg, audio/pcm, audio/s16le, application/octet-stream" : "audio/mpeg" },
+        body: speechBody(text, voice, options.catalog ? "wav" : "mp3", opts.speed),
         signal: AbortSignal.timeout(60_000),
       });
+      if (options.catalog) return catalogSpeechAudio(response);
       const bytes = new Uint8Array(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
       if (!bytes.byteLength) throw new Error("OpenAI returned empty audio. Try again.");
       return { bytes, mime: "audio/mpeg" };
@@ -127,11 +257,24 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
       const timeout = AbortSignal.timeout(60_000);
       const response = await request("/audio/speech", {
         method: "POST",
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/octet-stream" },
+        headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: options.catalog ? "audio/pcm, audio/s16le, audio/wav, application/octet-stream" : "application/octet-stream" },
         body: speechBody(text, voice, "pcm", opts.speed),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-      const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+      const mime = responseMime(response);
+      if (options.catalog) {
+        if (!response.body) throw new Error(catalogVoiceWord("emptyAudio"));
+        try {
+          const format = !mime || mime === "application/octet-stream" ? await streamingMime(response) : mime;
+          const rate = pcmRate(response, format);
+          if (rate === OPENAI_PCM_RATE) return { body: nativePcm(response.body), sampleRate: rate };
+          if (!rate && !["audio/wav", "audio/x-wav", "audio/wave"].includes(format)) throw new Error(catalogVoiceWord("notPcm"));
+          return wavPcmStream24((await catalogSpeechAudio(response, format)).bytes);
+        } catch (error) {
+          void response.body.cancel().catch(() => {});
+          throw error;
+        }
+      }
       if (!response.body || mime === "application/json" || mime.startsWith("text/")) {
         await response.body?.cancel().catch(() => {});
         throw new Error("OpenAI returned an unexpected audio format. Try again later.");

@@ -11,6 +11,7 @@ import { canDecideRow, rowKey, type PageRow } from "@/lib/memory-page";
 import { confirmAsync } from "../ConfirmProvider";
 import type { CollectionSummary } from "./MemoryCollections";
 import type { NoteSave } from "./MemoryNoteView";
+import type { MemorySearchRequest } from "./useMemoryList";
 import type { Place } from "./memory-manager-types";
 import { defaultPublishScope, TEAM_KINDS, slugify, writePins } from "./memory-manager-helpers";
 import { tierSource } from "./memory-manager-data";
@@ -81,7 +82,7 @@ export interface MemoryActionsInput {
   setNewFolder: Dispatch<SetStateAction<boolean>>;
   setMoveTopic: Dispatch<SetStateAction<string>>;
   setMoveScope: Dispatch<SetStateAction<string>>;
-  setListQuery: Dispatch<SetStateAction<string | undefined>>;
+  setListQuery: Dispatch<SetStateAction<MemorySearchRequest | undefined>>;
   setCollectionItems: Dispatch<SetStateAction<Record<string, import("./MemoryCollections").CollectionItem[]>>>;
   setCollections: Dispatch<SetStateAction<CollectionSummary[]>>;
 }
@@ -97,14 +98,15 @@ export function useMemoryManagerActions(input: MemoryActionsInput) {
     setMoveTopic, setMoveScope, setListQuery, setCollectionItems, setCollections,
   } = input;
 
-  const goPlace = (next: Place, toNotes = false) => {
+  const goPlace = (next: Place, toNotes = false, query?: string) => {
     setPreview(null);
     setPlace(next);
     setScreen({ kind: "list" });
     if (toNotes) setView("notes");
     setNote(null);
-    setListQuery(undefined);
+    setListQuery(query === undefined ? undefined : { query });
   };
+  const openTag = (tag: string) => goPlace(place, true, `tag:${/\s/.test(tag) ? `"${tag}"` : tag}`);
 
   // ---- notes ---------------------------------------------------------------------------
 
@@ -495,7 +497,7 @@ export function useMemoryManagerActions(input: MemoryActionsInput) {
   });
 
   return {
-    goPlace, loadDetail, openPreview, previewKey, openNote, openKey, togglePin, saveNote, lookup,
+    goPlace, openTag, loadDetail, openPreview, previewKey, openNote, openKey, togglePin, saveNote, lookup,
     deleteKeys, decideKeys, restoreKeys, emptyTrash, targets, defaultTarget, startCreate, createNote, startMove,
     runMove, renamePxFolder, deletePxFolder, deleteBotFolder, folderMenu, linkTitle, reorder, collect,
   };

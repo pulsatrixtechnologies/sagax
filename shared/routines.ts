@@ -14,6 +14,13 @@ import type { RoutineAutoPause } from "./routine-auto-pause.ts";
 import type { RoutineGithubEventSchedule } from "./routine-github.ts";
 import type { RoutineProductEventSchedule } from "./routine-product-event.ts";
 
+/** The attention line also identifies delegated waits saved before waitingOn was recorded. */
+export const ROUTINE_WAITING_ON_TEAMMATES = "Waiting for delegated work to finish";
+
+export function waitsOnTeammates(run: Pick<RoutineRun, "waitingOn" | "attention">): boolean {
+  return run.waitingOn === "teammates" || run.attention === ROUTINE_WAITING_ON_TEAMMATES;
+}
+
 export interface RoutineIntervalWindow {
   start: string;
   end: string;

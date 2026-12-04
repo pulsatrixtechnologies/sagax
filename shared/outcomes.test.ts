@@ -32,6 +32,7 @@ describe("a bot's outcomes, read from its routines (#4098, shared vectors, also 
     const routine: OutcomeRoutine = { id: "r1", name: "Digest", enabled: true, schedule: { type: "cron", expression: "0 7 * * *", timeZone: "UTC" }, nextRunAt: null, createdAt: 1 };
     const waiting: OutcomeRun = { id: "x1", routineId: "r1", routineName: "Digest", status: "waiting", scheduledFor: 10, createdAt: 10, attention: "Which deck?" };
     expect(routineNeed(routine, [waiting])?.kind).toBe("question");
+    expect(routineNeed(routine, [{ ...waiting, attention: "Waiting for delegated work to finish" }])).toBeUndefined();
     expect(routineNeed(routine, [{ ...waiting, status: "completed", finishedAt: 20 }])).toBeUndefined();
   });
 });

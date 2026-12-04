@@ -7,6 +7,8 @@
 // shared/routines.ts (`isRoutineProblemRun`), src/lib/routine-display.ts.
 import Foundation
 
+let routineTeamWaitReason = "Waiting for delegated work to finish"
+
 public extension RoutineRun {
     /// `isRoutineProblemRun`: failed or missed.
     var isProblem: Bool { status == "failed" || status == "missed" }
@@ -22,8 +24,14 @@ public extension RoutineRun {
     }
     /// "schedule", "manual" or "webhook" (`routines.trigger.*`).
     var trigger: String { triggerSource ?? (manual ? "manual" : "schedule") }
-    /// What a team-goal run's label says instead of the run status.
-    var labelKey: String { goalStatus.map { "goal.\($0)" } ?? "status.\(status)" }
+    var waitsOnTeammates: Bool {
+        status == "waiting" && (waitingOn == "teammates" || attention == routineTeamWaitReason)
+    }
+    /// What a team-goal or delegated wait says instead of the run status.
+    var labelKey: String {
+        if let goalStatus { return "goal.\(goalStatus)" }
+        return waitsOnTeammates ? "status.waitingOnTeammates" : "status.\(status)"
+    }
     /// The text a log row previews: what it waits on, the error, the output.
     var preview: String? {
         for text in [attention, error, output] {

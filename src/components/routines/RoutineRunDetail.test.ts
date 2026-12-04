@@ -73,6 +73,21 @@ describe("a run's detail", () => {
     expect(markup).toContain("data-run-stop");
   });
 
+  it.each([
+    { waitingOn: "teammates" as const },
+    { attention: "Waiting for delegated work to finish" },
+  ])("shows a team wait without asking the person for an answer (%j)", (fields) => {
+    const waiting = run("waiting", fields);
+    const markup = html({ run: waiting });
+    const row = renderToStaticMarkup(createElement(RoutineDetail, { routine, runs: [waiting], bots: [bot], now: NOW, onOpenRun: () => {} }));
+    expect(row).toContain('data-activity-icon="running"');
+    expect(row).toContain('data-run-row-label="true" class="font-medium text-accent"');
+    expect(markup).toContain('data-activity-icon="running"');
+    expect(markup.includes("Waiting for delegated work to finish")).toBe(true);
+    expect(markup.includes("Waiting for your answer")).toBe(false);
+    expect(markup).not.toContain("data-task-waiting=");
+  });
+
   it("says what a waiting run asks even before its cards are read", () => {
     const markup = html({ run: run("waiting", { attention: "Post the digest?" }) });
     expect(markup).toContain("Post the digest?");
@@ -102,6 +117,9 @@ describe("a run's detail", () => {
   });
 
   it("maps a run's status to the task sheet's words", () => {
+    expect(runActivityStatus({ status: "waiting", waitingOn: "teammates" })).toBe("running");
+    expect(runActivityStatus({ status: "waiting", attention: "Waiting for delegated work to finish" })).toBe("running");
+    expect(runActivityStatus({ status: "waiting", attention: "Approve the digest?" })).toBe("waiting");
     expect(runActivityStatus({ status: "missed" })).toBe("failed");
     expect(runActivityStatus({ status: "cancelled" })).toBe("stopped");
     expect(runActivityStatus({ status: "completed" })).toBe("finished");

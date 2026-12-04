@@ -17,6 +17,7 @@ enum RoutineRunWording {
         switch key {
         case "status.queued": String(localized: "Queued")
         case "status.running": String(localized: "Running")
+        case "status.waitingOnTeammates": teamWait
         case "status.waiting": String(localized: "Waiting")
         case "status.completed", "goal.completed": String(localized: "Completed")
         case "status.failed", "goal.failed": String(localized: "Failed")
@@ -31,9 +32,12 @@ enum RoutineRunWording {
         }
     }
 
+    static var teamWait: String { String(localized: "Waiting for delegated work to finish") }
+
     /// `routineRunTone`.
     static func tone(_ run: RoutineRun) -> Color {
         let goal = run.goalStatus ?? ""
+        if run.waitsOnTeammates { return Theme.accent }
         if run.status == "waiting" || ["needs-input", "limit-reached", "paused"].contains(goal) { return Theme.warning }
         if run.isProblem || ["failed", "blocked"].contains(goal) { return Theme.danger }
         if run.status == "running" { return Theme.accent }
@@ -78,7 +82,7 @@ extension RoutineRunWording {
     /// "Working · 6m", "Waiting for you · 29m".
     static func statusLine(_ run: RoutineRun, now: Date = Date()) -> String {
         var words = [label(run)]
-        if run.status == "waiting" { words = [String(localized: "Waiting for you")] }
+        if run.status == "waiting" && !run.waitsOnTeammates { words = [String(localized: "Waiting for you")] }
         if run.status == "running" { words = [String(localized: "Working")] }
         if let duration = duration(run, now: now) { words.append(duration) }
         return words.joined(separator: " · ")
@@ -103,7 +107,7 @@ struct RoutineLogRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            BotActivityStatusIcon(status: run.activityStatus, size: 15)
+            BotActivityStatusIcon(status: run.waitsOnTeammates ? .running : run.activityStatus, size: 15)
                 .frame(width: 18)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 4) {
@@ -130,10 +134,12 @@ struct RoutineLogRow: View {
                             .foregroundStyle(RoutineRunWording.tone(run))
                     }
                 }
-                Text(verbatim: run.quiet == true ? String(localized: "Nothing for you this time; nothing was posted.") : run.previewLine ?? String(localized: "No output recorded yet."))
-                    .font(Theme.Font.preview)
-                    .foregroundStyle(run.error?.isEmpty == false && run.attention?.isEmpty != false ? Theme.danger : Theme.textSecondary)
-                    .lineLimit(1)
+                if !run.waitsOnTeammates {
+                    Text(verbatim: run.quiet == true ? String(localized: "Nothing for you this time; nothing was posted.") : run.previewLine ?? String(localized: "No output recorded yet."))
+                        .font(Theme.Font.preview)
+                        .foregroundStyle(run.error?.isEmpty == false && run.attention?.isEmpty != false ? Theme.danger : Theme.textSecondary)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.vertical, 2)

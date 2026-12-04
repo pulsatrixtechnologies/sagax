@@ -329,6 +329,7 @@ struct RoutineRunCardView: View {
             let why = ReportBrief.of(card.error ?? card.summary, from: .start)
             return why.isEmpty ? card.stateLabel : "\(card.stateLabel): \(why)"
         }
+        if card.waitsOnTeammates { return RoutineRunWording.teamWait }
         if card.knownStatus == .queued || card.knownStatus == .waiting {
             let why = ReportBrief.of(card.attention ?? card.summary ?? card.error, from: .start)
             return why.isEmpty ? card.stateLabel : "\(card.stateLabel): \(why)"
@@ -369,7 +370,7 @@ struct RoutineRunCardView: View {
     @ViewBuilder
     private func rowIcon(_ ink: ApprovalInk) -> some View {
         Group {
-            if card.knownStatus == .waiting {
+            if card.knownStatus == .waiting && !card.waitsOnTeammates {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning)
             } else if live {
                 ProgressView().controlSize(.mini)

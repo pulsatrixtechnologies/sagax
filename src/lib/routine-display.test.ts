@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { setLocale } from "./i18n";
 import type { RoutineRun } from "./routines";
-import { routineAutoPauseChoices, routineAutoPausedText, routineAutoPauseOption, routineResultText, routineRunBrief, routineRunLabel, routineRunError, routineRunPreview, routineRunProblems, routineRunsOn, routineRunSummary, routineWeekRunsText, scheduleRepeatsEventDate } from "./routine-display";
+import { routineAutoPauseChoices, routineAutoPausedText, routineAutoPauseOption, routineResultText, routineRunBrief, routineRunLabel, routineRunError, routineRunPreview, routineRunProblems, routineRunsOn, routineRunSummary, routineRunTone, routineWeekRunsText, scheduleRepeatsEventDate } from "./routine-display";
 
 describe("a routine's details (#1516)", () => {
   it("says one run in the singular", () => {
@@ -59,6 +59,18 @@ describe("where a routine runs", () => {
         expect(`${label} ${hint}`).not.toMatch(/boat|runner|VM\b/i);
       }
     }
+  });
+});
+
+describe("a routine run's tone", () => {
+  it("uses the active tone for current and older team waits", () => {
+    expect(routineRunTone({ status: "waiting", waitingOn: "teammates" })).toBe("text-accent");
+    expect(routineRunTone({ status: "waiting", attention: "Waiting for delegated work to finish" })).toBe("text-accent");
+  });
+
+  it("keeps the warning tone when the run needs the person", () => {
+    expect(routineRunTone({ status: "waiting" })).toBe("text-warning");
+    expect(routineRunTone({ status: "waiting", attention: "Approve the digest?" })).toBe("text-warning");
   });
 });
 

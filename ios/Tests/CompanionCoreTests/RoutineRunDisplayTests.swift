@@ -24,6 +24,22 @@ final class RoutineRunDisplayTests: XCTestCase {
         XCTAssertEqual(run("4", "waiting").activityStatus, .waiting)
     }
 
+    func testDecodesTeamWaitingWithoutAskingThePerson() throws {
+        let record = #"{"id":"x","routineId":"r","routineName":"R","botId":"b","runOn":"maus","scheduledFor":1,"status":"waiting","manual":false,"createdAt":1,"waitingOn":"teammates"}"#
+        let decoded = try JSONDecoder().decode(RoutineRun.self, from: Data(record.utf8))
+        XCTAssertEqual(decoded.labelKey, "status.waitingOnTeammates")
+
+        var older = run("legacy", "waiting")
+        older.attention = "Waiting for delegated work to finish"
+        XCTAssertEqual(older.labelKey, decoded.labelKey)
+        XCTAssertEqual(run("approval", "waiting").labelKey, "status.waiting")
+
+        let cardData = #"{"runId":"x","routineId":"r","routineName":"R","status":"waiting","summary":"Waiting for delegated work to finish"}"#
+        let card = try JSONDecoder().decode(RoutineRunCard.self, from: Data(cardData.utf8))
+        XCTAssertEqual(card.stateText, "waiting for delegated work to finish")
+        XCTAssertEqual(card.tone, .active)
+    }
+
     func testElapsed() {
         var done = run("1", "completed")
         done.startedAt = 1_000

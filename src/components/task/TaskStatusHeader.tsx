@@ -19,7 +19,13 @@ import { BotAvatar, type BotAvatarProps } from "../Avatar";
 import { ActivityStatusIcon } from "../bot-settings/ActivityCard";
 import { DIALOG } from "../SettingsPrimitives";
 
-export type TaskWaitingKind = "approval" | "question";
+export type TaskWaitingKind = "approval" | "question" | "teammates";
+
+const WAITING_KEYS = {
+  approval: "task.sheet.status.waitingApproval",
+  question: "task.sheet.status.waitingAnswer",
+  teammates: "runHistory.teammates",
+} as const;
 
 /** Derived stage of a delegated job (server/runtime/stage.ts, DEL-01). Each
  * value maps to task.sheet.stage.* and says who is waited on and for what. */
@@ -103,7 +109,7 @@ export function taskStatusWords({ status, startedAt, endedAt, now, step, stepLab
     else if (stepLabel) words.push(stepLabel);
     words.push(t("task.sheet.status.elapsed", { duration }));
   } else if (status === "waiting") {
-    words.push(t(waitingFor === "question" ? "task.sheet.status.waitingAnswer" : "task.sheet.status.waitingApproval"));
+    words.push(t(WAITING_KEYS[waitingFor ?? "approval"]));
     words.push(t("task.sheet.status.elapsed", { duration }));
   } else if (status === "queued") {
     words.push(activityStatusLabel(status));
@@ -161,7 +167,7 @@ export function TaskStatusHeader({ title, titleId = "activity-detail-title", bot
       <div className="min-w-0">
         <h2 id={titleId} className={cn(DIALOG.title, "break-words")}>{title}</h2>
         <p data-activity-detail-status={status} className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] leading-[18px] text-ink-secondary">
-          <ActivityStatusIcon status={status} size={14} />
+          <ActivityStatusIcon status={waitingFor === "teammates" ? "running" : status} size={14} />
           {words.map((word, index) => (
             <span key={`${index}-${word}`} className="flex min-w-0 items-center gap-1.5">
               {index > 0 && <span aria-hidden="true">·</span>}

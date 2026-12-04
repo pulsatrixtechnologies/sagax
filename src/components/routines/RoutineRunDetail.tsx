@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { type Bot, type Group } from "@/state/store";
 import type { Routine, RoutineRun } from "@/lib/routines";
+import { waitsOnTeammates } from "../../../shared/routines";
 import { type BotActivityDetail, type BotActivityStatus } from "@/lib/bot-activity";
 import { routineAutoPausedText, routineDateTime, routineQueuePosition, routineResultText, routineRunBlockedLine, routineRunError, routineRunLabel, routineRunProblems, routineRunTone } from "@/lib/routine-display";
 import { RunResultDetails, TeammateThreadLinks } from "../RoutineRunCard";
@@ -41,11 +42,11 @@ const ActivityConversation = lazy(() => import("../bot-settings/ActivityConversa
 export const RUN_WIDE_PX = 720;
 
 /** A run's status in the activity icon's words. */
-export function runActivityStatus(run: Pick<RoutineRun, "status">): BotActivityStatus {
+export function runActivityStatus(run: Pick<RoutineRun, "status" | "waitingOn" | "attention">): BotActivityStatus {
   switch (run.status) {
     case "queued": return "queued";
     case "running": return "running";
-    case "waiting": return "waiting";
+    case "waiting": return waitsOnTeammates(run) ? "running" : "waiting";
     case "failed": case "missed": return "failed";
     case "cancelled": return "stopped";
     // 2026-11-03 (owner report: "Blocked" beside a green check).
@@ -108,7 +109,8 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
   renderConversation?: (target: { botId: string; threadId: string; title: string }) => ReactNode;
   error?: string;
 }) {
-  const status = runActivityStatus(run);
+  // The task header uses the waiting status to word the reason.
+  const status = run.status === "waiting" ? "waiting" : runActivityStatus(run);
   // 2026-11-01: completed, but not all of it went right.
   const problems = routineRunProblems(run);
   const queue = runs ? routineQueuePosition(run, runs) : null;
@@ -138,8 +140,10 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
 
   // What waits on the person: the thread's own cards when they could be
   // read, else what the run says it waits on (its attention line).
+  const teamWait = run.status === "waiting" && !run.redacted && waitsOnTeammates(run);
   const waitingItems: readonly (WaitingItem | WaitingNote)[] = run.status !== "waiting" || run.redacted ? []
     : waiting.length > 0 ? waiting
+    : teamWait ? []
     : [{ kind: "note", text: run.attention || t("routineCalendar.runWaiting"), botId: run.botId, ...(threadId && onOpenThread ? { threadId } : {}) }];
   // Quiet destructive: icon + label, not a loud red pill (Grok Bot bar).
   const stopButton = live && editable && onStop
@@ -150,7 +154,7 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
   // the routine's name, the state in words with its time. Under it, what
   // only a run has: when it was due, what started it, its cost, and that
   // its routine is gone.
-  const waitingFor = waitingKind(waitingItems);
+  const waitingFor = waitingKind(waitingItems) ?? (teamWait ? "teammates" : undefined);
   // #4204: an ask a pinned card holds is drawn there only
   const waitingShown = useWaitingNotPinned(waitingItems);
   const header = (

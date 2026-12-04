@@ -2711,8 +2711,10 @@ public struct RoutineRun: Codable, Hashable, Identifiable, Sendable {
     public var error: String?
     public var createdAt: Double
     public var seenAt: Double?
-    /// A short, redacted question or approval reason while waiting.
+    /// A short, redacted reason while waiting.
     public var attention: String? = nil
+    /// "teammates" when a run waits on delegated work.
+    public var waitingOn: String? = nil
     /// "bot" or "room-goal"; absent on older computers.
     public var target: String? = nil
     /// A team goal's outcome (`RoutineGoalStatus`).

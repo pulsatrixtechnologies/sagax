@@ -322,7 +322,7 @@ struct DesktopRoutinePanel: View {
                             Text(verbatim: Date(timeIntervalSince1970: run.scheduledFor / 1000).formatted(date: .abbreviated, time: .shortened))
                                 .font(Theme.font(12.5)).foregroundStyle(Theme.textPrimary)
                             Spacer(minLength: 0)
-                            Text(verbatim: run.status.capitalized).font(Theme.font(12)).foregroundStyle(Theme.textSecondary)
+                            Text(verbatim: run.waitsOnTeammates ? RoutineRunWording.teamWait : run.status.capitalized).font(Theme.font(12)).foregroundStyle(Theme.textSecondary)
                         }
                         .padding(.horizontal, 8)
                         .frame(minHeight: 36)

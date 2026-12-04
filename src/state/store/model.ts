@@ -7,7 +7,7 @@ import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
-import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
+import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import type { ModelListIssue } from "../../../shared/azure-openai";
@@ -494,8 +494,8 @@ export interface Bot {
   /** Owner selection, independent of engine approval mode. */
   toolScope?: ToolScope;
   waitingForTeammates?: boolean;
-  /** WireBot.waitingOnTeammates: who "Waiting on a teammate" waits on. */
-  waitingOnTeammates?: string[];
+  /** WireBot.waitingOnTeammates: who "Waiting on a teammate" waits on, with what each owes. */
+  waitingOnTeammates?: WireTeammateWait[];
   /** WireBot.waitingOn: the open card "Waiting for you" waits on. */
   waitingOn?: WaitingOnCard;
   /** Bot-to-bot conversations waiting on the viewer's approval

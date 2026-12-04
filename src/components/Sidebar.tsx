@@ -56,17 +56,15 @@ import {
   type AppState,
   type Bot,
   type BotProject,
-  type ConfigStatus,
   type FolderOwnerKind,
   type Group,
   type GroupTaskUpdatePatch,
-  type InstanceInfo,
   type Message,
 } from "@/state/store";
 
 import { viewerMayDeleteGroup, viewerOwnsGroup } from "@/lib/group-owner";
 import { canLeaveGroup } from "@/lib/group-leave";
-import { otherAuthorName, viewerActorId } from "@/lib/viewer";
+import { viewerActorId } from "@/lib/viewer";
 import { showBotArchive, showBotDelete, showBotRename, showServerSectionMove } from "@/lib/bot-capabilities";
 import { llmThreadTitlesEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -80,8 +78,6 @@ import { CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON, SIDEBAR_RAIL_BARE_BUTTON } from "@/
 import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosure";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { navigate } from "@/lib/view-transitions";
-import { lastSpokenLine } from "@/lib/receipts";
-import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import { canOpenBotInOwnWindow, openBotInOwnWindow } from "@/lib/chat-windows";
@@ -93,7 +89,6 @@ import { peopleDmPeer } from "@/lib/people-dm";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
-import { nudgeLineText } from "@/lib/nudge-line";
 import { Layers, LogOut, PanelLeft, UserRound } from "lucide-react";
 import { backgroundThreads, isListedBotThread, listedRows, personThreads, type ThreadListChoice } from "../../shared/background-threads";
 import { hideFromSidebar } from "@/lib/sidebar-hidden";
@@ -148,7 +143,6 @@ import {
   visibleSidebarThreads,
 } from "./SidebarThreadRow";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
-import { sidebarGoalRunPreview } from "@/lib/sidebar-layout";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { PulsatrixMark } from "./PulsatrixMark";
@@ -161,14 +155,11 @@ import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
 import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
-import { citationPreviewText } from "@/lib/citations";
 import { groupMemberBots } from "@/lib/group-members";
-import { plainPreviewText } from "@/lib/plain-preview";
 import { openSideThread } from "@/lib/side-thread";
 import { moveRailFocus } from "@/lib/sidebar-rail";
-import { isClientCancellation } from "../../shared/client-cancel";
 import { readableError } from "@/lib/plain-error";
-import { roomSpeakerIds, roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
+import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 
 import {
   COMPOSE_DISMISS,
@@ -181,7 +172,7 @@ import {
   roomDeleteCopy,
   type BotConfirmKind,
 } from "./Sidebar.tsx-parts/helpers";
-import { preview, teammateWaitLine, waitingLine } from "./Sidebar.tsx-parts/preview";
+import { groupPreview, preview, teammateWaitLine, teammateWaitTarget, waitingLine } from "./Sidebar.tsx-parts/preview";
 import { sidebarListedBots } from "./Sidebar.tsx-parts/sidebarListedBots";
 import { TeamMenuItems } from "./Sidebar.tsx-parts/TeamMenuItems";
 import type { MenuState } from "./Sidebar.tsx-parts/types";
@@ -262,48 +253,6 @@ function markBotRead(bot: Bot) {
 function openBotContextMenu(onMenu: (menu: MenuState) => void, botId: string, event: React.MouseEvent) {
   event.preventDefault();
   onMenu({ botId, x: event.clientX, y: event.clientY });
-}
-
-/** A room's or a person conversation's sidebar line. A person's message
- * reads "You: ..." only when the viewer wrote it: someone else's message
- * (the other person of a direct conversation, another person in a room)
- * reads as theirs. Before 2026-10-09 every person's message read "You:",
- * a received direct message included. */
-export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | null, instances: InstanceInfo[]): string {
-  const viewerId = viewerActorId(config);
-  const speakerId = group.busyBotId ?? roomSpeakerIds(group)[0];
-  if (speakerId) {
-    return t("sidebar.preview.botWorking", {
-      name: bots.find((b) => b.id === speakerId)?.name ?? t("sidebar.preview.aBot"),
-    });
-  }
-  if (group.working) return t("sidebar.preview.teamWorking");
-  // the bot's last words, never a silent run receipt (#2081)
-  const last = lastSpokenLine(group.messages);
-  if (!last) return t("sidebar.preview.noMessages");
-  if (last.kind === "nudge" && last.nudge) return nudgeLineText(last.nudge, viewerId);
-  if (last.kind === "text" && last.role !== "user" && isClientCancellation(last.text ?? "")) {
-    const stopped = t("chat.turnStopped");
-    return last.from ? `${last.from.name}: ${stopped}` : stopped;
-  }
-  const text = last.kind === "activity" && last.tool
-    ? activityPreview(last.tool, botEngine(bots.find((bot) => bot.id === last.from?.botId), instances), last.dataResult)
-    : last.kind === "goal.run" && last.goalRun
-      ? sidebarGoalRunPreview(last.goalRun)
-      : last.kind === "routine.run" && last.routineRun?.summary
-        ? last.routineRun.summary
-        : last.attention?.items.length
-          ? last.attention.items[0]!.text
-          : (last.text ?? "");
-  const readable = plainPreviewText(citationPreviewText(text));
-  if (last.role === "user") {
-    // Someone else's words (src/lib/viewer.ts): a direct conversation's row
-    // already names them, a room's line says who.
-    const author = otherAuthorName(last, config);
-    if (author) return group.peopleDm ? readable : `${author}: ${readable}`;
-    return t("sidebar.preview.you", { text: readable });
-  }
-  return last.from ? `${last.from.name}: ${readable}` : readable;
 }
 
 /** A small member stack identifies a group without turning it into a card. */
@@ -1790,6 +1739,18 @@ export function BotListItem({
     && !activityTasks.some((task) => task.busy || task.activity === "working");
   const lineWorking = working && !routineOnlyWork;
   const teammateWait = !waiting && !working && (Boolean(bot.waitingForTeammates) || activityTasks.some((task) => Boolean(task.waitingForTeammates)));
+  // #6031: a bot that waits on exactly one teammate: the teammate's own record,
+  // so a click on the row can open the conversation that holds the awaited
+  // work. Read bot by bot, never the whole list, or every waiting row would
+  // redraw on every other bot's wire update.
+  const awaitedTeammate = useStoreSelector((current) => {
+    const target = teammateWaitTarget(bot);
+    if (!target) return null;
+    // a room member known by name only has no conversation to open
+    const other = current.bots.find((candidate) => candidate.id === target.botId && candidate.publicProfile !== true);
+    // a server that names no conversation still has the teammate's own one
+    return other ? { botId: target.botId, threadId: target.threadId ?? other.threadId, other } : null;
+  }, shallowEqual);
   const queued = activityTasks.some((task) => task.queued);
   const { unread, noticing } = useBotUnread(bot);
   // quiet rows drop the last-message preview but keep a line that reports
@@ -1901,6 +1862,11 @@ export function BotListItem({
     // 2026-11-09: a bot that waits on the person opens on the card it waits
     // on, wherever in the conversation it sits (openNotificationTarget, #2909)
     if (waiting && bot.waitingOn) openNotificationTarget(dispatch, { botId: bot.id, threadId: bot.waitingOn.threadId, cardId: bot.waitingOn.messageId }, { bots: [bot], groups: [] }, showThreads, { runDetail: false });
+    // #6031: a bot waiting on one teammate opens on that teammate's conversation,
+    // where the awaited work runs: the row says "Waiting on Geo: …", and the
+    // click lands where Geo's work is. Several awaited teammates name no single
+    // one, so the row opens its own bot, as any other row does.
+    else if (teammateWait && awaitedTeammate) openNotificationTarget(dispatch, { botId: awaitedTeammate.botId, threadId: awaitedTeammate.threadId }, { bots: [awaitedTeammate.other, bot], groups: [] }, showThreads, { runDetail: false });
     else if (showThreads || bot.mainThreadId) openBot(dispatch, bot, showThreads);
     else for (const action of openBotConversationActions(bot, showThreads)) dispatch(action);
   });

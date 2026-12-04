@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { groupPreview } from "@/components/Sidebar";
+import { groupPreview } from "@/components/Sidebar.tsx-parts/preview";
 import { personThreadTitle } from "@/lib/person-threads";
 import { initialState, peopleDmReadTarget, personThreadKept, reducer, type AppState, type Group } from "./store";
 

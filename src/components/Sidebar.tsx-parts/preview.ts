@@ -1,4 +1,5 @@
-// Bot row preview line (extracted from Sidebar.tsx, #1383).
+// The sidebar row's second line: what a bot, a room or a person's conversation
+// has to say (extracted from Sidebar.tsx, #1383).
 import { approvalCardOutcome } from "../ApprovalCard";
 import { peerLine } from "@/lib/peer-message";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
@@ -7,8 +8,54 @@ import { questionCardTitle } from "@/lib/question-card-title";
 import { lastSpokenLine } from "@/lib/receipts";
 import { citationPreviewText } from "@/lib/citations";
 import { plainPreviewText } from "@/lib/plain-preview";
+import { otherAuthorName, viewerActorId } from "@/lib/viewer";
+import { nudgeLineText } from "@/lib/nudge-line";
+import { sidebarGoalRunPreview } from "@/lib/sidebar-layout";
+import { roomSpeakerIds } from "@/lib/room-threads";
 import { isClientCancellation } from "../../../shared/client-cancel";
-import type { Bot, InstanceInfo, Message } from "@/state/store";
+import type { Bot, ConfigStatus, Group, InstanceInfo, Message } from "@/state/store";
+
+/** A room's or a person conversation's sidebar line. A person's message
+ * reads "You: ..." only when the viewer wrote it: someone else's message
+ * (the other person of a direct conversation, another person in a room)
+ * reads as theirs. Before 2026-10-09 every person's message read "You:",
+ * a received direct message included. */
+export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | null, instances: InstanceInfo[]): string {
+  const viewerId = viewerActorId(config);
+  const speakerId = group.busyBotId ?? roomSpeakerIds(group)[0];
+  if (speakerId) {
+    return t("sidebar.preview.botWorking", {
+      name: bots.find((b) => b.id === speakerId)?.name ?? t("sidebar.preview.aBot"),
+    });
+  }
+  if (group.working) return t("sidebar.preview.teamWorking");
+  // the bot's last words, never a silent run receipt (#2081)
+  const last = lastSpokenLine(group.messages);
+  if (!last) return t("sidebar.preview.noMessages");
+  if (last.kind === "nudge" && last.nudge) return nudgeLineText(last.nudge, viewerId);
+  if (last.kind === "text" && last.role !== "user" && isClientCancellation(last.text ?? "")) {
+    const stopped = t("chat.turnStopped");
+    return last.from ? `${last.from.name}: ${stopped}` : stopped;
+  }
+  const text = last.kind === "activity" && last.tool
+    ? activityPreview(last.tool, botEngine(bots.find((bot) => bot.id === last.from?.botId), instances), last.dataResult)
+    : last.kind === "goal.run" && last.goalRun
+      ? sidebarGoalRunPreview(last.goalRun)
+      : last.kind === "routine.run" && last.routineRun?.summary
+        ? last.routineRun.summary
+        : last.attention?.items.length
+          ? last.attention.items[0]!.text
+          : (last.text ?? "");
+  const readable = plainPreviewText(citationPreviewText(text));
+  if (last.role === "user") {
+    // Someone else's words (src/lib/viewer.ts): a direct conversation's row
+    // already names them, a room's line says who.
+    const author = otherAuthorName(last, config);
+    if (author) return group.peopleDm ? readable : `${author}: ${readable}`;
+    return t("sidebar.preview.you", { text: readable });
+  }
+  return last.from ? `${last.from.name}: ${readable}` : readable;
+}
 
 /** 2026-11-09: "Waiting for you" says on what (the card's question or
  * approval, WireBot.waitingOn); a server without it keeps the plain line. */
@@ -17,10 +64,34 @@ export function waitingLine(bot: Pick<Bot, "waitingOn">): string {
   return text ? t("sidebar.preview.waitingFor", { text }) : t("sidebar.preview.waiting");
 }
 
-/** "Waiting on a teammate" names who (WireBot.waitingOnTeammates). */
+/** How many awaited teammates the row names before it counts them: past
+ * that, a list of names pushes the rest of the line out of the row. */
+const TEAMMATE_NAMES_SHOWN = 3;
+
+/** "Waiting on a teammate" names who, and what they are asked for
+ * (WireBot.waitingOnTeammates): one teammate is named with the work it owes,
+ * a few are listed by name, more are counted. */
 export function teammateWaitLine(bot: Pick<Bot, "waitingOnTeammates">): string {
-  const names = (bot.waitingOnTeammates ?? []).filter((name) => name.trim());
-  return names.length ? t("sidebar.preview.waitingOnNamed", { names: names.join(", ") }) : t("sidebar.preview.waitingOnTeammate");
+  const waits = (bot.waitingOnTeammates ?? []).filter((wait) => wait.name.trim());
+  if (!waits.length) return t("sidebar.preview.waitingOnTeammate");
+  const names = waits.map((wait) => wait.name.trim());
+  if (names.length === 1) {
+    const work = waits[0]?.work?.trim();
+    return work ? t("sidebar.preview.waitingOnNamedWork", { name: names[0]!, work }) : t("sidebar.preview.waitingOnNamed", { names: names[0]! });
+  }
+  if (names.length > TEAMMATE_NAMES_SHOWN) return t("sidebar.preview.waitingOnTeammateCount", { count: names.length });
+  return t("sidebar.preview.waitingOnNamed", { names: names.join(", ") });
+}
+
+/** Where a click on a waiting row goes: the conversation of the one teammate
+ * it waits on, which is where the awaited work runs. Several teammates name
+ * no single one, so the row keeps opening its own bot. */
+export function teammateWaitTarget(bot: Pick<Bot, "waitingOnTeammates">): { botId: string; threadId?: string } | undefined {
+  const waits = (bot.waitingOnTeammates ?? []).filter((wait) => wait.name.trim());
+  if (waits.length !== 1) return undefined;
+  const [only] = waits;
+  if (!only?.botId) return undefined;
+  return { botId: only.botId, ...(only.threadId ? { threadId: only.threadId } : {}) };
 }
 
 /** `visible` is the bot's visible branch (visibleMessages), which the row

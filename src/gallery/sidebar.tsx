@@ -76,7 +76,8 @@ const team: Bot[] = [
       task("t-milo-2", "Règle permanente", minutes(80), { activity: "waiting-on-you" } as Partial<Task>),
     ],
   }, "J'ai noté cette règle permanente. Une seule question avant de fermer.", minutes(70)),
-  bot("lina", "Lina", { title: "Juridique et marketing", color: "purple", mascotBody: "circle", section: "My team", waitingForTeammates: true, waitingOnTeammates: ["Milo"] }, "Les deux sont supprimées, il ne me reste aucune routine.", minutes(130)),
+  // #6031: the row names the awaited teammate and the work it still owes
+  bot("lina", "Lina", { title: "Juridique et marketing", color: "purple", mascotBody: "circle", section: "My team", waitingForTeammates: true, waitingOnTeammates: [{ botId: "milo", name: "Milo", work: "Relire la page des tarifs", threadId: "t-milo-work" }] }, "Les deux sont supprimées, il ne me reste aucune routine.", minutes(130)),
   bot("forge", "Concepteur de bots", {
     color: "graphite", mascotBody: "capsule",
     installedPackage: { id: "designer", name: "Concepteur", release: "1.0.0", requiredApps: [], source: "org" },

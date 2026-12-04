@@ -217,7 +217,7 @@ import { DataFailure } from "./data/types.ts";
 import { DATA_DOWNLOADS_DIR } from "./data/engine.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./computer/team-computers.ts";
 import { instructionsLead } from "../shared/instructions-lead.ts";
-import { type BotVisibility, type RelayVia, type ResolvedSender, type WaitingOnCard, type WireAccessCard, type WireBot, type WireTask } from "../shared/wire.ts";
+import { type BotVisibility, type RelayVia, type ResolvedSender, type WaitingOnCard, type WireAccessCard, type WireBot, type WireTask, type WireTeammateWait } from "../shared/wire.ts";
 import { backgroundCardHome as backgroundCardHomeOf, backgroundRelayAllowed, earlierThreadCardHome, mcpThreadAnswerer, relayViaOf as backgroundRelayVia, type BackgroundRelayDeps } from "./turns/background-relay.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard, visibleQuestionAnswer } from "../shared/ask-question.ts";
 import { TURN_CUT_BY_RESTART } from "../shared/restart-words.ts";
@@ -2404,7 +2404,7 @@ import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
 import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
-import { teammateNames, waitingOnCard } from "./approvals/waiting-on.ts";
+import { teammateWaits, waitingOnCard } from "./approvals/waiting-on.ts";
 import { cardAnswerIds, createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { createLocateChannelMessage } from "./index-leaves/locateChannelMessage.ts";
 import { createBotSkillsRefusal } from "./index-leaves/botSkillsRefusal.ts";
@@ -13848,13 +13848,13 @@ function botWaitingOn(bot: BotRecord, activity: BotRecord["activity"], tasks: re
   const threads = [...(activity === "waiting-on-you" ? [bot.threadId] : []), ...waiting.map((task) => task.threadId)];
   return waitingOnCard(threads, (threadId) => store.messagesFor(threadId), liveCardKind);
 }
-/** The teammates a bot's idle conversations wait on, by name. */
-function botWaitingOnTeammates(bot: BotRecord, selectedWaits: boolean, tasks: readonly TaskRecord[] | undefined, coordinated: ReadonlySet<string>): string[] {
+/** The teammates a bot's idle conversations wait on: each named, with the work it still owes and the conversation that holds it (#6031). */
+function botWaitingOnTeammates(bot: BotRecord, selectedWaits: boolean, tasks: readonly TaskRecord[] | undefined, coordinated: ReadonlySet<string>): WireTeammateWait[] {
   const threads = [...(selectedWaits ? [bot.threadId] : []),
     ...(tasks ?? []).filter((task) => coordinated.has(task.threadId) && !task.busy && task.hidden !== true).map((task) => task.threadId)];
   if (!threads.length) return [];
-  const ids = [...new Set(threads)].flatMap((threadId) => coordinator.outstandingDirect(threadId).map((handoff) => handoff.botId)).filter((id) => id !== bot.id);
-  return teammateNames(ids, (id) => store.bot(id)?.name);
+  const handoffs = [...new Set(threads)].flatMap((threadId) => coordinator.outstandingDirect(threadId)).filter((handoff) => handoff.botId !== bot.id);
+  return teammateWaits(handoffs, (id) => store.bot(id)?.name);
 }
 
 /** A bot-to-bot conversation is listed once its thread holds a message

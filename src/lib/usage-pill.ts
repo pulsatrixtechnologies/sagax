@@ -37,9 +37,9 @@ export interface UsageAccount {
   name: string;
   plan: string | null;
   /** The provider's name (the group heading) and the account's own label with
-   * no provider prefix; absent, they come from `name` ("Claude · ada@..."). */
-  provider?: string;
-  account?: string;
+   * no provider prefix ("" when it names nothing beyond its provider). */
+  provider: string;
+  account: string;
   /** The share used, 0 to 100; null when the account has no such window. */
   fiveHour: number | null;
   weekly: number | null;
@@ -121,8 +121,7 @@ function accountOfEngine(engine: string, name: string, serving: boolean, limit: 
   return {
     id: `engine:${engine}`,
     name,
-    provider: name,
-    account: name,
+    ...accountRowParts({ driver: limit?.driver ?? "", name }),
     plan: null,
     // a hold that names no window (a key's refusal) is no week's figure (#5421 round 2)
     fiveHour: limit?.window === "5-hour" ? used : null,
@@ -356,11 +355,6 @@ export interface UsageDetailLayout {
 
 const fuller = (account: UsageAccount) => Math.max(account.weekly ?? 0, account.fiveHour ?? 0);
 
-/** The provider of an account: its own field, else the lead of "Claude · ada". */
-export const providerOf = (account: UsageAccount) => account.provider ?? account.name.split(" · ")[0]!;
-/** The account's label with no provider prefix. */
-export const accountLabel = (account: UsageAccount) => account.account ?? (account.name.includes(" · ") ? account.name.split(" · ").slice(1).join(" · ") : account.name);
-
 /** The detail's rows (M-20261204-029, M-20261204-030): one group per
  * provider, the serving account's provider first then the others by name;
  * inside a group the free accounts first, the accounts at their limit below.
@@ -374,7 +368,7 @@ export function usageDetailLayout(accounts: readonly UsageAccount[]): UsageDetai
     || a.index - b.index;
   const byProvider = new Map<string, typeof order>();
   for (const entry of order) {
-    const key = providerOf(entry.account);
+    const key = entry.account.provider;
     byProvider.set(key, [...(byProvider.get(key) ?? []), entry]);
   }
   const groups = [...byProvider].map(([provider, entries]) => ({

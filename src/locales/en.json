@@ -9390,6 +9390,7 @@
   "usageDetail.noLimit": "no limit",
   "usageDetail.noFigure": "no figure",
   "usageDetail.noSession": "no {hours}h limit",
+  "usageDetail.sole": "This engine",
   "usageDetail.serving": "Serves this conversation",
   "settings.usagePill.inBar.title": "Usage in the message bar",
   "settings.usagePill.inBar.show": "Show the usage pill",

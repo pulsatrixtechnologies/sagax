@@ -108,6 +108,20 @@ function productName(row: Pick<PlanProvider, "driver" | "name">): string {
   return (row.driver && PRODUCT[row.driver]) || row.name;
 }
 
+/** An account row split for a list grouped by provider (M-20261204-030):
+ * the provider's name, once, and the account's own label with no provider
+ * prefix ("" when the row names nothing beyond its provider). A row whose
+ * provider is not known is its own group, unnamed inside it. */
+export function accountRowParts(row: Pick<PlanRow, "driver" | "name">): { provider: string; account: string } {
+  const provider = PRODUCT[row.driver];
+  if (!provider) return { provider: row.name, account: "" };
+  const name = row.name.trim();
+  const lead = provider.toLowerCase();
+  const lower = name.toLowerCase();
+  if (lower === lead) return { provider, account: "" };
+  return { provider, account: lower.startsWith(`${lead} `) ? name.slice(lead.length).trim() : name };
+}
+
 /** An account row's name with its provider (#5342): "Claude · ada@acme.example",
  * so one address signed in at two providers reads as two accounts. Usage
  * limits and the account menu's Usage both draw it. A name that already
@@ -116,22 +130,10 @@ function productName(row: Pick<PlanProvider, "driver" | "name">): string {
 export function accountRowName(row: Pick<PlanRow, "driver" | "name">): string {
   const provider = PRODUCT[row.driver];
   if (!provider) return row.name;
-  const name = row.name.trim().toLowerCase();
   const lead = provider.toLowerCase();
+  const name = row.name.trim().toLowerCase();
   if (name === lead || name.startsWith(`${lead} `)) return row.name;
   return `${provider} · ${row.name}`;
-}
-
-/** An account row split for a list grouped by provider (M-20261204-030):
- * the provider's name, once, and the account's own label with no provider
- * prefix. A row whose provider is not known is its own group. */
-export function accountRowParts(row: Pick<PlanRow, "driver" | "name">): { provider: string; account: string } {
-  const provider = PRODUCT[row.driver];
-  if (!provider) return { provider: row.name, account: row.name };
-  const lead = provider.toLowerCase();
-  const name = row.name.trim();
-  const rest = name.toLowerCase().startsWith(`${lead} `) ? name.slice(lead.length).trim() : name;
-  return { provider, account: rest || name };
 }
 
 /** Plan ids a provider sends that have a known name (lower case). Codex

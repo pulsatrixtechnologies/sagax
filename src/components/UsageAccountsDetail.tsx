@@ -11,12 +11,12 @@
 // report says so (#5421): a week at 100% that Extra Usage still serves stays
 // among the free ones, in warning. The groups' order is `usageDetailLayout`
 // (src/lib/usage-pill.ts); this component holds no store and no fetch.
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Play } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { accountLabel, backText, measureTone, usageDetailLayout, type MeasureTone, type UsageAccount } from "@/lib/usage-pill";
+import { backText, measureTone, usageDetailLayout, type MeasureTone, type UsageAccount } from "@/lib/usage-pill";
 import { FavoriteStar, limitFigure, renewalDate, type PlanUsageViewProps } from "./PlanUsage";
 import { TipBubble, TipHost } from "./TipBubble";
 
@@ -46,7 +46,7 @@ function Meter({ percent, label, blocked, resetsAt }: { percent: number; label: 
 function AccountRow({ account, favorite }: { account: UsageAccount; favorite?: PlanUsageViewProps["favorite"] }) {
   const session = t("usageDetail.session", { hours: account.hours });
   const week = t("usageDetail.week");
-  const label = accountLabel(account);
+  const label = account.account || t("usageDetail.sole");
   const name = account.plan ? `${label} · ${account.plan}` : label;
   const note = account.row?.note ?? null;
   const unmetered = account.fiveHour === null && account.weekly === null;
@@ -88,12 +88,24 @@ export interface UsageAccountsDetailProps {
 
 /** The accounts' table, grouped by provider. Nothing with no account. */
 export function UsageAccountsDetail({ accounts, favorite, className }: UsageAccountsDetailProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  // the scrollbar is invisible at rest: the fold cuts through a row and that
+  // part fades while more rows wait below (the same rule as Usage ›, #4157)
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    const read = () => setMore(node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+    read();
+    node.addEventListener("scroll", read, { passive: true });
+    return () => node.removeEventListener("scroll", read);
+  }, [accounts]);
   if (!accounts.length) return null;
   const layout = usageDetailLayout(accounts);
   const hours = accounts.find((account) => account.fiveHour !== null)?.hours ?? 5;
   const showBack = accounts.some((account) => account.blocked);
   return (
-    <div data-usage-detail="" className={cn("menu-scroll max-h-[188px] min-w-0 overflow-y-auto overscroll-contain text-[13px] leading-[18px] tabular-nums", className)}>
+    <div ref={scroller} data-usage-detail="" data-more={more ? "below" : undefined} className={cn("menu-scroll max-h-[204px] min-w-0 overflow-y-auto overscroll-contain text-[13px] leading-[18px] tabular-nums", className)}>
       <table aria-label={t("usageDetail.aria")} className="w-full border-collapse">
         {/* the header stays in sight while the rows scroll */}
         <thead className="sticky top-0 z-[1] bg-[var(--menu-fill)]">
@@ -109,7 +121,7 @@ export function UsageAccountsDetail({ accounts, favorite, className }: UsageAcco
         {layout.groups.map((group) => (
           <tbody key={group.provider} data-usage-provider={group.provider}>
             <tr>
-              <th scope="colgroup" colSpan={4} className="h-6 px-1.5 pt-1 text-left text-[12px] font-medium leading-4 text-ink-secondary">{group.provider}</th>
+              <th scope="rowgroup" colSpan={4} className="h-6 px-1.5 pt-1 text-left text-[12px] font-medium leading-4 text-ink-secondary">{group.provider}</th>
             </tr>
             {group.accounts.map((account) => <AccountRow key={account.id} account={account} favorite={favorite} />)}
           </tbody>

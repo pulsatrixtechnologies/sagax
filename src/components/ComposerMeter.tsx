@@ -110,7 +110,7 @@ export interface ComposerMeterViewProps {
   releaseAction?: (close: () => void) => ReactNode;
   /** A detail opened or closed (the owner reads its figures again). */
   onOpenChange?: (open: MeterHalf | null) => void;
-  /** Tests and the gallery: render with a detail open, a fold open. */
+  /** Tests and the gallery: render with a detail open. */
   initialOpen?: MeterHalf | null;
 }
 

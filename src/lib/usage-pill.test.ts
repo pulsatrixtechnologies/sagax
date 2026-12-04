@@ -287,7 +287,7 @@ describe("which accounts can serve (no second verdict)", () => {
 
 describe("the detail's rows (M-20261126-095)", () => {
   const account = (id: string, weekly: number, over: Partial<UsageAccount> = {}): UsageAccount => ({
-    id, name: id, plan: null, fiveHour: 0, weekly, hours: 5, serving: false, blocked: weekly >= 100, backAt: null, driver: "claude", provider: "Claude", ...over,
+    id, name: id, plan: null, fiveHour: 0, weekly, hours: 5, serving: false, blocked: weekly >= 100, backAt: null, driver: "claude", provider: "Claude", account: id, ...over,
   });
 
   const group = (layout: ReturnType<typeof usageDetailLayout>, provider: string) => ids(layout.groups.find((entry) => entry.provider === provider)!.accounts);
@@ -309,8 +309,9 @@ describe("the detail's rows (M-20261126-095)", () => {
     expect(layout.free).toBe(1);
   });
 
-  it("reads the provider and the account from the name when the fields are absent", () => {
-    const layout = usageDetailLayout([account("m", 10, { name: "Claude · ada@acme.test", provider: undefined })]);
-    expect(layout.groups.map((entry) => entry.provider)).toEqual(["Claude"]);
+  it("an engine with no provider of its own is its own group; a driver's engine joins its provider's group", () => {
+    const rows = servingAccounts({ rows: [], serves: ["local", "claude-2"], engine: "local", driver: "local", limits: [{ ...blockedAt("claude-2", SAT), driver: "claude", name: "Claude (work)" } as never], engineName: (engine) => (engine === "local" ? "Ollama" : engine), now: NOW });
+    expect(rows.find((entry) => entry.id === "engine:local")).toMatchObject({ provider: "Ollama", account: "" });
+    expect(rows.find((entry) => entry.id === "engine:claude-2")).toMatchObject({ provider: "Claude", account: "(work)" });
   });
 });

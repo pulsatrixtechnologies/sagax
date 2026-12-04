@@ -9344,6 +9344,7 @@
   "usageDetail.noLimit": "sans limite",
   "usageDetail.noFigure": "aucun chiffre",
   "usageDetail.noSession": "sans limite {hours} h",
+  "usageDetail.sole": "Ce moteur",
   "usageDetail.serving": "Sert cette conversation",
   "settings.usagePill.inBar.title": "Utilisation dans la barre de message",
   "settings.usagePill.inBar.show": "Afficher la pastille d'utilisation",

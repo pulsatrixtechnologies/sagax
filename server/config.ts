@@ -9,9 +9,10 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../shared/image-generation.ts";
-import { stripOpenAiEndpointSuffix, workspaceDefaultEntries } from "../shared/openai-compat-url.ts";
+import { stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { mergeOpenAiCompatDefaults } from "./config-openai-compat.ts";
 import { OPENCODE_PROVIDER_ENV, PROVIDER_CREDENTIAL_ENV } from "./provider-credential-env.ts";
 import { ensureOwnerOnlyAcl } from "./owner-only-acl.ts";
 import { settledFileCache, settledFileStamp } from "./settled-file.ts";
@@ -2572,24 +2573,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     // driver's config, so carry the workspace default into the transient
     // instance map while preserving a per-instance override.
     if (entry.driver === "openai-compat" && cfg.openaiCompat && id !== OPENAI_API_INSTANCE && id !== OPENROUTER_API_INSTANCE) {
-      const defaults: Record<string, string> = {};
-      if (cfg.openaiCompat.url) defaults.url = cfg.openaiCompat.url;
-      if (cfg.openaiCompat.model) defaults.model = cfg.openaiCompat.model;
-      if (cfg.openaiCompat.provider) defaults.provider = cfg.openaiCompat.provider;
-      if (Object.keys(defaults).length) {
-        const raw = entry.config;
-        const current =
-          typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-        const merged = { ...current };
-        // A per-instance value always wins over the workspace default.
-        for (const [k, v] of workspaceDefaultEntries(defaults, current.url, cfg.openaiCompat.url || process.env.OPENAI_COMPAT_URL)) {
-          // Empty routing explicitly means "no upstream pin" for isolated
-          // API connections. Do not replace it with a workspace provider.
-          if (k === "provider" && typeof merged[k] === "string") continue;
-          if (typeof merged[k] !== "string" || !(merged[k] as string).trim()) merged[k] = v;
-        }
-        entry.config = merged;
-      }
+      entry.config = mergeOpenAiCompatDefaults(entry.config, cfg.openaiCompat);
     }
     // A CLI onboarding key lives sealed in the encrypted engine-key store, no
     // longer in clear in config.json. Put it back on this transient instance

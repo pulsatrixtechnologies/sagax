@@ -22,7 +22,7 @@ import { useSidebarHidden } from "@/lib/sidebar-hidden";
 import { hiddenSidebarRows } from "@/lib/sidebar-hidden-entries";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { viewerActorId } from "@/lib/viewer";
-import { setShowAllHistory, setShowPermissions, setShowSuggestions, useShowAllHistory, useShowPermissions, useShowSuggestions } from "@/lib/panel-visibility";
+import { setShowAllHistory, useShowAllHistory } from "@/lib/panel-visibility";
 import { chooseThreadsView, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
 import { FRESH_TOPIC_AFTER_CHOICES, useFreshTopicAfter, writeFreshTopicAfter, type FreshTopicAfterHours } from "@/lib/fresh-topic";
 import { keepAvatarOnFailure, parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
@@ -743,9 +743,7 @@ export function AppearanceSettings() {
   const keepAvatar = keepAvatarOnFailure.use() === "on";
   const menuAbove = useAccountMenuAbove();
   const routinesBadge = useShowRoutinesBadge();
-  const suggestions = useShowSuggestions();
   const allHistory = useShowAllHistory();
-  const permissions = useShowPermissions();
   const botThreads = useSidebarBotThreads();
   const workThreads = usePersonWorkThreads();
   const streamReplies = useStreamReplies();
@@ -779,11 +777,9 @@ export function AppearanceSettings() {
         <PrimaryBotStyleRow />
         <SwitchLine label={t("settings.accountMenuAbove.title")} ariaLabel={t("settings.accountMenuAbove.show")} checked={menuAbove} onChange={(on) => accountMenuAbove.set(on ? "on" : "off")} rowId="accountMenuAbove" />
         <BotPanelHeadAlignRow />
-        <SwitchLine label={t("settings.showSuggestions.title")} ariaLabel={t("settings.showSuggestions.show")} checked={suggestions} onChange={setShowSuggestions} rowId="showSuggestions" />
         <SwitchLine label={t("settings.allHistory.title")} ariaLabel={t("settings.allHistory.show")} checked={allHistory} onChange={setShowAllHistory} rowId="allHistory" />
         <SwitchLine label={t("settings.sidebarBotThreads.title")} ariaLabel={t("settings.sidebarBotThreads.show")} checked={botThreads} onChange={(on) => sidebarBotThreads.set(on ? "on" : "off")} rowId="sidebarBotThreads" />
         <SwitchLine label={t("settings.personWorkThreads.title")} ariaLabel={t("settings.personWorkThreads.show")} checked={workThreads} onChange={(on) => personWorkThreads.set(on ? "on" : "off")} rowId="personWorkThreads" />
-        <SwitchLine label={t("settings.showPermissions.title")} ariaLabel={t("settings.showPermissions.show")} checked={permissions} onChange={setShowPermissions} rowId="showPermissions" />
         <BotPanelLayoutFold />
         <SidebarHiddenFold />
       </SettingsGroup>

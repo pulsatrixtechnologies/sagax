@@ -78,7 +78,9 @@ describe("bot panel header alignment: centred or left (D-20261203-018)", () => {
   it("has its row in Settings > Appearance > Sidebar, with the bot panel's other rows, Centered listed first", () => {
     const page = readFileSync(new URL("../components/settings/AppearanceSettings.tsx", import.meta.url), "utf8");
     expect(page).toContain('rowId="botPanelHeadAlign"');
-    expect(page).toMatch(/<BotPanelHeadAlignRow \/>\s*<SwitchLine label=\{t\("settings\.showSuggestions\.title"\)\}/);
+    const sidebar = page.match(/groupId="sidebar">([\s\S]*?)<\/SettingsGroup>/)?.[1];
+    expect(sidebar).toContain("<BotPanelHeadAlignRow />");
+    expect(sidebar).toContain("<BotPanelLayoutFold />");
     expect(page).toMatch(/BOT_PANEL_HEAD_ALIGNS\.map/);
   });
 

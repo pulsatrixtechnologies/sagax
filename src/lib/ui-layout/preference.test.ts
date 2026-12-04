@@ -79,19 +79,24 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     expect(parsed.zones.composerBar.usagePlacement).toBe("below");
   });
 
-  it("migrates from composerBarLayout and usagePillPlacement legacy keys", () => {
+  it("migrates legacy keys and persists Stop first to the right of the field", () => {
     localStorage.setItem(
       COMPOSER_BAR_LAYOUT_LEGACY_KEY,
       JSON.stringify({ order: ["voice", "model", "plus", "usage"], left: 2 }),
     );
     localStorage.setItem(USAGE_PILL_PLACEMENT_LEGACY_KEY, "above");
     const migrated = migrateFromLegacy();
-    expect(migrated.zones.composerBar.order).toEqual(["voice", "model", "plus", "usage", "stop"]);
+    expect(migrated.zones.composerBar.order).toEqual(["voice", "model", "stop", "plus", "usage"]);
     expect(migrated.zones.composerBar.left).toBe(2);
     expect(migrated.zones.composerBar.usagePlacement).toBe("above");
-    // First read persists uiLayout
-    expect(getUiLayout().zones.composerBar.usagePlacement).toBe("above");
-    expect(localStorage.getItem(UI_LAYOUT_KEY)).toBeTruthy();
+    expect(getUiLayout()).toEqual(migrated);
+    expect(parseUiLayout(localStorage.getItem(UI_LAYOUT_KEY))).toEqual(migrated);
+  });
+
+  it("keeps an explicitly saved Stop position in a legacy layout", () => {
+    const order = ["stop", "voice", "model", "plus", "usage"];
+    localStorage.setItem(COMPOSER_BAR_LAYOUT_LEGACY_KEY, JSON.stringify({ order, left: 2 }));
+    expect(getUiLayout().zones.composerBar).toMatchObject({ order, left: 2 });
   });
 
   it("mirrors legacy keys when uiLayout is saved", () => {

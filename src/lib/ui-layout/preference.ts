@@ -54,7 +54,7 @@ function isUsagePlacement(value: unknown): value is UsagePlacement {
   return typeof value === "string" && (USAGE_PLACEMENTS as readonly string[]).includes(value);
 }
 
-function normalizeComposerOrder(raw: unknown): string[] {
+function normalizeComposerOrder(raw: unknown, fillStop = true): string[] {
   const seen = new Set<string>();
   const order: string[] = [];
   if (Array.isArray(raw)) {
@@ -67,7 +67,7 @@ function normalizeComposerOrder(raw: unknown): string[] {
     }
   }
   for (const id of COMPOSER_BAR_COMPONENT_IDS) {
-    if (!seen.has(id)) order.push(id);
+    if (!seen.has(id) && (fillStop || id !== "stop")) order.push(id);
   }
   return order;
 }
@@ -182,9 +182,12 @@ function readLegacyComposer(): { order: string[]; left: number } | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const record = parsed as { order?: unknown; left?: unknown };
-    const order = normalizeComposerOrder(record.order);
+    const order = normalizeComposerOrder(record.order, false);
     const leftRaw = typeof record.left === "number" && Number.isFinite(record.left) ? Math.trunc(record.left) : 1;
-    return { order, left: Math.max(0, Math.min(order.length, leftRaw)) };
+    const left = Math.max(0, Math.min(order.length, leftRaw));
+    // In older layouts, Stop was always the first button right of the field.
+    if (!order.includes("stop")) order.splice(left, 0, "stop");
+    return { order, left };
   } catch {
     return null;
   }

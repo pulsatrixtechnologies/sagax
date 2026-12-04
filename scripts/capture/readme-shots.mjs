@@ -8,19 +8,23 @@
  * animated captures for what moves, and the iPhone (portrait) and iPad
  * (landscape) captures from the simulators, paired with the same fixture.
  *
- * One appearance everywhere (README_SETUP): Studio theme, dark, its first
+ * One appearance everywhere (README_SETUP): Studio theme, its first
  * colour, the bot's colour as accent, tool calls off, a comfortable sidebar
  * with people apart and no suggestions, All history, permissions, sidebar
  * logo or routines badge, HD mascots off; the bots wear the owl and the
- * shapes. Desktop shots are 1440x900 at 2x; clips are frames of the same
- * page, written as animated WebP.
+ * shapes. Each shot is taken twice, Studio dark (`<name>.<ext>`, the
+ * README's default) then Studio light (`<name>-light.<ext>`, shown to a
+ * reader whose GitHub is light). Desktop shots are 1440x900 at 2x; clips are
+ * frames of the same page, written as animated WebP.
  *
  * Headless Chromium only: no window opens. The simulators run headless too
  * (simctl), each one created for this run and deleted after it.
  *
  * Usage: node scripts/capture/readme-shots.mjs [--out DIR] [--only a,b,c]
- *          [--skip a,b] [--fixture-log FILE] [--gallery-port N] [--no-ios]
+ *          [--skip a,b] [--theme dark,light] [--fixture-log FILE]
+ *          [--gallery-port N] [--no-ios]
  *   --only / --skip: shot names (SHOTS below).
+ *   --theme: the Studio variants to take (default both).
  *   --fixture-log: reuse a fixture already running (the JSON line it printed).
  *   --no-ios: the desktop captures only (no simulator, no Xcode build).
  *   SAGAX_README_UI_PORT=<port> pins the fixture's UI to one port, and
@@ -35,6 +39,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DESKTOP_APPEARANCE_KEYS } from "../../shared/desktop-appearance.ts";
+import { settingSpec } from "../../shared/settings-actions.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const arg = (name) => { const index = process.argv.indexOf(name); return index >= 0 ? process.argv[index + 1] : undefined; };
@@ -43,27 +49,40 @@ const only = arg("--only")?.split(",").map((s) => s.trim()).filter(Boolean);
 const skip = new Set(arg("--skip")?.split(",").map((s) => s.trim()).filter(Boolean) ?? []);
 const withIos = !process.argv.includes("--no-ios") && process.platform === "darwin";
 const galleryPort = Number(arg("--gallery-port") ?? 5198);
+/** Studio dark is the README's default file; Studio light is its `-light` twin. */
+const THEMES = Object.freeze({
+  dark: { suffix: "", skin: "midnight", scheme: "dark" },
+  light: { suffix: "-light", skin: "daylight", scheme: "light" },
+});
+const themes = (arg("--theme") ?? "dark,light").split(",").map((s) => s.trim()).filter((name) => THEMES[name]);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // the installed Chrome, headless (WebGL mascots draw in it); SAGAX_VERIFY_BROWSER_CHROME names another
 const launchOptions = { headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : { channel: "chrome" }) };
 
-/** The owner's appearance for the README (issue #4358), as each setting stores it. */
+function appearancePreference(name) {
+  const preference = settingSpec(`appearance.${name}`)?.read?.().preference;
+  if (!preference) throw new Error(`Missing appearance preference: ${name}`);
+  return preference;
+}
+
+const skinPreference = appearancePreference("skin");
+const skinModePreference = appearancePreference("mode");
+
+/** The README appearance (issue #4358), with the skin set for each theme. */
 const README_SETUP = Object.freeze({
-  "omb-skin": "midnight", // Studio, dark
-  "sagax-skin": "midnight",
-  "omb-skin-mode": "dark",
-  "sagax.botAccent.v1": "1",
-  "openmausbot.sidebarDensity": "comfortable",
-  "sagax.sidebarPeopleApart.v1": "on",
-  "sagax.showSuggestions.v1": "0",
-  "sagax.showAllHistory.v1": "0",
-  "sagax.showPermissions.v1": "0",
-  "sagax-show-sidebar-logo": "0",
-  "sagax-show-routines-badge": "0",
-  "sagax.hdMascots.v1": "off",
+  [appearancePreference("botAccent")]: "1",
+  [appearancePreference("sidebarDensity")]: "comfortable",
+  [appearancePreference("sidebarPeopleApart")]: "on",
+  [appearancePreference("showSuggestions")]: "0",
+  [appearancePreference("showAllHistory")]: "0",
+  [appearancePreference("showPermissions")]: "0",
+  [appearancePreference("sidebarLogo")]: "0",
+  [appearancePreference("routinesBadge")]: "0",
+  [appearancePreference("hdMascots")]: "off",
 });
-/** Studio's own colour (the first swatch): no tint over the skin. */
-const README_CLEARED = ["omb-skin-tint", "omb-skin-depth", "omb-skin-texture"];
+/** Studio's own colour (the first swatch): no tint, depth or texture override. */
+const skinOverrides = ["tint", "depth", "texture"].map((name) => `${skinPreference}-${name}`);
+const README_CLEARED = DESKTOP_APPEARANCE_KEYS.filter((key) => skinOverrides.includes(key));
 
 /**
  * Every capture, in the order it is taken. `late`: a surface other changes
@@ -88,6 +107,7 @@ const SHOTS = [
   { name: "ios-iphone-chat", kind: "ios" },
   { name: "ios-ipad-chat", kind: "ios" },
   { name: "ios-ipad-panel", kind: "ios" },
+  { name: "hero", kind: "clip" },
   { name: "send-message", kind: "clip" },
   { name: "model-menu", kind: "clip" },
   { name: "mascot", kind: "clip" },
@@ -138,13 +158,14 @@ async function fixtureInfo() {
   return { info, stop: async () => { await stopPid(child.pid); await stopPid(info.serverPid); } };
 }
 
-/** A browser context in the README's appearance. */
-async function readmeContext(browser, options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-US", timezoneId: "UTC", ...options });
+/** A browser context in the README's appearance, Studio dark or light. */
+async function readmeContext(browser, theme, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme.scheme, locale: "en-US", timezoneId: "UTC", ...options });
+  const setup = { ...README_SETUP, [skinPreference]: theme.skin, [skinModePreference]: theme.scheme };
   await context.addInitScript(({ setup, cleared }) => {
     for (const [key, value] of Object.entries(setup)) localStorage.setItem(key, value);
     for (const key of cleared) localStorage.removeItem(key);
-  }, { setup: README_SETUP, cleared: README_CLEARED });
+  }, { setup, cleared: README_CLEARED });
   return context;
 }
 
@@ -179,8 +200,8 @@ const writeScene = (info, scene) => writeFile(info.scenePath, JSON.stringify(sce
 /** A reply that streams after a short wait, so the working line shows. */
 const streamedScene = (reply, waitMs = 2600) => ({ mode: "voice", env: { FAKE_CLAUDE_FIRST_TOKEN_MS: String(waitMs), FAKE_CLAUDE_TOKEN_MS: "55", FAKE_CLAUDE_VOICE_REPLY: reply } });
 
-async function captureAppStill(browser, info, name) {
-  const context = await readmeContext(browser);
+async function captureAppStill(browser, info, name, theme) {
+  const context = await readmeContext(browser, theme);
   const { page, ui } = await openApp(context, info);
   try {
     switch (name) {
@@ -194,7 +215,8 @@ async function captureAppStill(browser, info, name) {
         break;
       }
       case "automations": {
-        await ui.profileMenu("Tools", "Automations");
+        await ui.profileMenu("Tools", "Routines"); // the Automations calendar: Tools > Routines, its Calendar tab
+        { const tab = page.getByRole("tab", { name: "Calendar" }).or(page.getByRole("button", { name: "Calendar", exact: true })); if (await tab.count()) { await tab.first().click(); await sleep(1500); } }
         // next week, from the morning: every routine of the fixture shows on the grid
         const next = page.getByRole("button", { name: "Next dates" });
         if (await next.count()) { await next.first().click(); await sleep(1200); }
@@ -208,11 +230,19 @@ async function captureAppStill(browser, info, name) {
       case "memory": await ui.profileMenu("Tools", "Memory"); break;
       case "connect-apps": await ui.openBot("nova"); await page.click("[data-sidebar-connect-apps]"); await sleep(1800); break;
       case "computer": await ui.openBot("nova"); await ui.settingsPage("Computer"); break;
-      case "voice": await ui.openBot("nova"); await ui.settingsPage("Voice"); break;
+      case "voice": {
+        // Voice is a group of Settings > Providers (who speaks, who listens, Live calls)
+        await ui.openBot("nova"); await ui.settingsPage("Providers");
+        await page.locator('[data-voice-providers="person"]').first().evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await sleep(800);
+        break;
+      }
       case "providers": await ui.openBot("nova"); await ui.settingsPage("Providers"); break;
     }
-    await page.screenshot({ path: join(outDir, `${name}.png`) });
-    console.log(`shot ${name}`);
+    // never keep a picture of the app's error page in place of the surface
+    if (await page.getByText("This page hit an error.").count()) throw new Error(`${name}: the app showed its error page, no capture written`);
+    await page.screenshot({ path: join(outDir, `${name}${theme.suffix}.png`) });
+    console.log(`shot ${name}${theme.suffix}`);
   } finally {
     await context.close();
   }
@@ -223,8 +253,8 @@ async function captureAppStill(browser, info, name) {
  * `act` runs, then held. Identical frames merge, the last one lingers, and
  * img2webp (libwebp) writes a looping lossy WebP.
  */
-async function captureClip(browser, info, name, { region, scale = 1, prepare, act, tailMs = 1500 }) {
-  const context = await readmeContext(browser, { deviceScaleFactor: scale });
+async function captureClip(browser, info, name, theme, { region, scale = 1, prepare, act, tailMs = 1500 }) {
+  const context = await readmeContext(browser, theme, { deviceScaleFactor: scale });
   const { page, ui } = await openApp(context, info);
   const frames = [];
   try {
@@ -238,11 +268,15 @@ async function captureClip(browser, info, name, { region, scale = 1, prepare, ac
         if (spent < 80) await sleep(80 - spent);
       }
     })();
-    await sleep(500);
-    await act(page, ui);
-    await sleep(tailMs);
-    filming = false;
-    await filmed;
+    try {
+      await sleep(500);
+      await act(page, ui);
+      await sleep(tailMs);
+    } finally {
+      // stop filming before the page closes, so a failed step reports its own error
+      filming = false;
+      await filmed;
+    }
   } finally {
     await context.close();
   }
@@ -261,16 +295,31 @@ async function captureClip(browser, info, name, { region, scale = 1, prepare, ac
       const next = kept[i + 1]?.at ?? kept[i].at + 2200; // the last frame stays a moment before the loop
       args.push("-d", String(Math.max(60, Math.min(2500, next - kept[i].at))), file);
     }
-    const out = join(outDir, `${name}.webp`);
+    const out = join(outDir, `${name}${theme.suffix}.webp`);
     const encoded = spawnSync("img2webp", [...args, "-o", out], { encoding: "utf8" });
     if (encoded.status !== 0) throw new Error(`img2webp ${name}: ${encoded.stderr}`);
-    console.log(`clip ${name}.webp (${kept.length} frames)`);
+    console.log(`clip ${name}${theme.suffix}.webp (${kept.length} frames)`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
 const CLIPS = {
+  // the README's first picture: the whole window, a message sent, the working line, the reply streaming in
+  hero: {
+    region: { x: 0, y: 0, width: 1440, height: 900 },
+    prepare: async (_page, ui) => { await ui.openBot("quill"); },
+    act: async (page, _ui, info) => {
+      await writeScene(info, streamedScene("Here is this week in five lines: the new onboarding shipped, signups are up 12 %, two bugs are fixed and one waits for review, and the pricing page goes live Friday. Want me to post it in the Launch room?"));
+      await page.locator("[data-composer] textarea, textarea").last().click();
+      await page.keyboard.type("Sum up this week for the team in five lines.", { delay: 28 });
+      await sleep(300);
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.body.innerText.includes("Want me to post it in the Launch room?"), null, { timeout: 60_000 });
+      await sleep(800);
+    },
+    tailMs: 2200,
+  },
   // a message sent, the working line, the reply streaming in
   "send-message": {
     region: { x: 280, y: 0, width: 1160, height: 900 },
@@ -286,18 +335,21 @@ const CLIPS = {
     },
     tailMs: 1800,
   },
-  // the model menu: providers first, then that provider's models
+  // the mode menu (docs/model-modes.md): the modes, then Custom, a provider and its models
   "model-menu": {
-    region: { x: 880, y: 300, width: 560, height: 600 },
+    region: { x: 280, y: 380, width: 1160, height: 520 },
     scale: 2,
     prepare: async (_page, ui) => { await ui.openBot("nova"); },
     act: async (page) => {
       await page.getByRole("button", { name: /Claude Sonnet 5/ }).last().click();
       await sleep(1400);
-      await page.getByText("Claude", { exact: true }).last().hover(); await sleep(400);
-      await page.getByText("Claude", { exact: true }).last().click();
-      await sleep(1800);
-      await page.keyboard.press("Escape"); await sleep(300); await page.keyboard.press("Escape");
+      // each mode shows its tooltip; Custom opens the providers, a provider its models
+      for (const mode of ["fast", "expert", "heavy"]) { await page.locator(`[data-mode-row="${mode}"]`).first().hover(); await sleep(1000); }
+      await page.locator('[data-mode-row="all"]').first().hover(); await sleep(400);
+      await page.locator('[data-mode-row="all"]').first().click(); await sleep(1500);
+      const provider = page.getByText("Claude", { exact: true }).last();
+      if (await provider.count()) { await provider.hover(); await sleep(700); await provider.click(); await sleep(1800); }
+      for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await sleep(250); }
     },
     tailMs: 900,
   },
@@ -340,7 +392,7 @@ const CLIPS = {
   },
 };
 
-async function captureApp(chromium, info, names) {
+async function captureApp(chromium, info, names, theme) {
   const browser = await chromium.launch(launchOptions);
   try {
     {
@@ -353,10 +405,10 @@ async function captureApp(chromium, info, names) {
     }
     for (const name of names) {
       const shot = SHOTS.find((s) => s.name === name);
-      if (shot.kind === "app") await captureAppStill(browser, info, name);
+      if (shot.kind === "app") await captureAppStill(browser, info, name, theme);
       else {
         const clip = CLIPS[name];
-        await captureClip(browser, info, name, { ...clip, act: (page, ui) => clip.act(page, ui, info) });
+        await captureClip(browser, info, name, theme, { ...clip, act: (page, ui) => clip.act(page, ui, info) });
       }
     }
   } finally {
@@ -364,7 +416,7 @@ async function captureApp(chromium, info, names) {
   }
 }
 
-async function captureGallery(chromium, names) {
+async function captureGallery(chromium, names, themeList) {
   const vite = spawn("pnpm", ["exec", "vite", "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(galleryPort), "--strictPort"], {
     cwd: root, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_ENV: "development" }, detached: true,
   });
@@ -393,10 +445,10 @@ async function captureGallery(chromium, names) {
       swap();
       new MutationObserver(swap).observe(document.body, { subtree: true, childList: true, characterData: true });
     }, WORDS);
-    const shoot = async (name, url, selector, viewport, ready, index = 0) => {
+    const shoot = async (theme, name, url, selector, viewport, ready, index = 0) => {
       if (!names.includes(name)) return;
       // a selector names the element to shoot; a region ({x, y, width, height}) a part of the page
-      const context = await readmeContext(browser, { viewport });
+      const context = await readmeContext(browser, theme, { viewport });
       const page = await context.newPage();
       // the galleries draw fake data; nothing answers /api here
       await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not in this gallery" }) }));
@@ -405,16 +457,19 @@ async function captureGallery(chromium, names) {
       await sleep(1500);
       await english(page);
       await sleep(300);
-      if (typeof selector === "object") await page.screenshot({ path: join(outDir, `${name}.png`), clip: selector, animations: "disabled" });
-      else await page.locator(selector).nth(index).screenshot({ path: join(outDir, `${name}.png`), animations: "disabled" });
-      console.log(`shot ${name}`);
+      const file = join(outDir, `${name}${theme.suffix}.png`);
+      if (typeof selector === "object") await page.screenshot({ path: file, clip: selector, animations: "disabled" });
+      else await page.locator(selector).nth(index).screenshot({ path: file, animations: "disabled" });
+      console.log(`shot ${name}${theme.suffix}`);
       await context.close();
     };
-    const skin = "skin=midnight&lang=en";
-    await shoot("page", `${base}/page-viewer.html?${skin}`, "body", { width: 1440, height: 900 });
-    await shoot("library", `${base}/library-tab.html?${skin}`, { x: 0, y: 0, width: 370, height: 790 }, { width: 1440, height: 900 }, "body");
-    await shoot("vault-card", `${base}/vault-card.html?${skin}&state=pending`, "[data-gallery-card] > *", { width: 820, height: 900 }, "[data-gallery-card]");
-    await shoot("purchase-card", `${base}/outbound-cards.html?${skin}&only=purchase`, "[data-outbound-card]", { width: 820, height: 1400 });
+    for (const theme of themeList) {
+      const skin = `skin=${theme.skin}&lang=en`;
+      await shoot(theme, "page", `${base}/page-viewer.html?${skin}`, "body", { width: 1440, height: 900 });
+      await shoot(theme, "library", `${base}/library-tab.html?${skin}`, { x: 0, y: 0, width: 370, height: 790 }, { width: 1440, height: 900 }, "body");
+      await shoot(theme, "vault-card", `${base}/vault-card.html?${skin}&state=pending`, "[data-gallery-card] > *", { width: 820, height: 900 }, "[data-gallery-card]");
+      await shoot(theme, "purchase-card", `${base}/outbound-cards.html?${skin}&only=purchase`, "[data-outbound-card]", { width: 820, height: 1400 });
+    }
   } finally {
     await browser?.close();
     try { process.kill(-vite.pid, "SIGTERM"); } catch { /* already gone */ }
@@ -428,13 +483,13 @@ async function captureGallery(chromium, names) {
  * capture-ipad.sh, whose UI test turns the device). Both reuse the parity
  * build (ios/parity/build) and their own simulators, deleted at the end.
  */
-async function captureIos(info, names) {
+async function captureIos(info, names, theme) {
   if (!info.phone) throw new Error("the fixture printed no paired phone session");
   const work = await mkdtemp(join(tmpdir(), "readme-ios-"));
   const session = join(work, "session.json");
   await writeFile(session, JSON.stringify(info.phone));
   const run = (script, args, env) => {
-    const result = spawnSync("bash", [join(root, script), ...args], { cwd: root, stdio: "inherit", env: { ...process.env, PARITY_SESSION: session, PARITY_OUT: work, PARITY_WAIT: "12", ...env } });
+    const result = spawnSync("bash", [join(root, script), ...args], { cwd: root, stdio: "inherit", env: { ...process.env, PARITY_SESSION: session, PARITY_OUT: work, PARITY_WAIT: "12", PARITY_APPEARANCE: theme.scheme, ...env } });
     if (result.status !== 0) throw new Error(`${script} failed (${result.status})`);
   };
   const built = existsSync(join(root, "ios", "parity", "build", "Build", "Products", "Debug-iphonesimulator", "Sagax.app"));
@@ -444,14 +499,14 @@ async function captureIos(info, names) {
     const ipad = [["ios-ipad-chat", "chat-top", "Pixel"], ["ios-ipad-panel", "panel-details", "Ledger"]].filter(([name]) => names.includes(name));
     // the iPad script builds for testing (its rotation is a UI test); the iPhone one then reuses that build
     for (const [name, screen, chat] of ipad) {
-      run("ios/parity/desktop/capture-ipad.sh", [...(built || name !== ipad[0][0] ? ["--skip-build"] : []), "--viewport", "1366x1024", screen], { PARITY_SIM_PREFIX: "readme", PARITY_EXTRA_ARGS: `-paritySkin midnight -parityChat ${chat}` });
+      run("ios/parity/desktop/capture-ipad.sh", [...(built || name !== ipad[0][0] ? ["--skip-build"] : []), "--viewport", "1366x1024", screen], { PARITY_SIM_PREFIX: "readme", PARITY_EXTRA_ARGS: `-paritySkin ${theme.skin} -parityChat ${chat}` });
       const shot = readdirSync(work).find((file) => file.startsWith("ipad-1366x1024-") && file.endsWith(`-${screen}.png`));
-      await copyFile(join(work, shot), join(outDir, `${name}.png`));
-      console.log(`shot ${name}`);
+      await copyFile(join(work, shot), join(outDir, `${name}${theme.suffix}.png`));
+      console.log(`shot ${name}${theme.suffix}`);
     }
     if (iphone.length) {
-      run("ios/parity/capture.sh", ["--skip-build", ...iphone.map(([, screen]) => screen)], { PARITY_DEVICE: "readme-iphone", PARITY_SKIN: "midnight", PARITY_EXTRA_ARGS: "-parityChat Pixel" });
-      for (const [name, screen] of iphone) { await copyFile(join(work, `${screen}.png`), join(outDir, `${name}.png`)); console.log(`shot ${name}`); }
+      run("ios/parity/capture.sh", ["--skip-build", ...iphone.map(([, screen]) => screen)], { PARITY_DEVICE: "readme-iphone", PARITY_SKIN: theme.skin, PARITY_EXTRA_ARGS: "-parityChat Pixel" });
+      for (const [name, screen] of iphone) { await copyFile(join(work, `${screen}.png`), join(outDir, `${name}${theme.suffix}.png`)); console.log(`shot ${name}${theme.suffix}`); }
       // capture.sh keeps its simulator; this one was made for the README only
       const list = JSON.parse(spawnSync("xcrun", ["simctl", "list", "devices", "-j"], { encoding: "utf8" }).stdout);
       for (const device of Object.values(list.devices).flat()) {
@@ -469,18 +524,21 @@ await mkdir(outDir, { recursive: true });
 const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
 const selected = SHOTS.filter((shot) => wants(shot.name) && (shot.kind !== "ios" || withIos));
 const galleryNames = selected.filter((s) => s.kind === "gallery").map((s) => s.name);
-if (galleryNames.length) await captureGallery(chromium, galleryNames);
+if (galleryNames.length) await captureGallery(chromium, galleryNames, themes.map((name) => THEMES[name]));
 const fixtureNames = selected.filter((s) => s.kind !== "gallery");
 if (fixtureNames.length) {
-  const { info, stop } = await fixtureInfo();
-  try {
-    const appFirst = fixtureNames.filter((s) => s.kind === "app" && !s.late).map((s) => s.name);
-    if (appFirst.length) await captureApp(chromium, info, appFirst);
-    const ios = fixtureNames.filter((s) => s.kind === "ios").map((s) => s.name);
-    if (ios.length) await captureIos(info, ios);
-    const rest = fixtureNames.filter((s) => s.kind === "clip" || s.late).map((s) => s.name);
-    if (rest.length) await captureApp(chromium, info, rest);
-  } finally {
-    await stop();
+  // one fixture per theme: the approval clip answers the card the other shots show
+  for (const theme of themes.map((name) => THEMES[name])) {
+    const { info, stop } = await fixtureInfo();
+    try {
+      const appFirst = fixtureNames.filter((s) => s.kind === "app" && !s.late).map((s) => s.name);
+      if (appFirst.length) await captureApp(chromium, info, appFirst, theme);
+      const ios = fixtureNames.filter((s) => s.kind === "ios").map((s) => s.name);
+      if (ios.length) await captureIos(info, ios, theme);
+      const rest = fixtureNames.filter((s) => s.kind === "clip" || s.late).map((s) => s.name);
+      if (rest.length) await captureApp(chromium, info, rest, theme);
+    } finally {
+      await stop();
+    }
   }
 }

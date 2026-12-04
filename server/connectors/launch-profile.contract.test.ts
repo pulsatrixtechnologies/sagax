@@ -107,8 +107,8 @@ export const CONNECTOR_HOST_CONTRACTS: Readonly<Record<"claude" | "grok" | "code
   },
   codex: {
     engine: "codex",
-    checkedPin: "0.160.0",
-    measuredOn: "0.166.0",
+    checkedPin: "0.174.0",
+    measuredOn: "0.174.0",
     flags: {
       "app-server": { since: "0.160.0", source: "the app-server the Codex catalog and identity reads start (server/drivers/codex-catalog.ts)" },
     },

@@ -5,10 +5,11 @@ for the PolyForm Noncommercial License 1.0.0
 Required Notice: Copyright 2026 Pulsatrix Technologies inc. (https://pulsatrix.ca)
 
 Pulsatrix Technologies inc. ("Pulsatrix"), the licensor, gives this
-additional permission for the software in the directory that contains this
-file, its subdirectories included (the "software"), together with the
-PolyForm Noncommercial License 1.0.0 in the LICENSE file of that directory
-(the "license"). It only adds permitted purposes to the license. It does not
+additional permission for material governed by the PolyForm Noncommercial
+License 1.0.0 in the LICENSE file next to this file (the "license"). This
+material (the "software") is in the directory that contains this file,
+including its subdirectories except any that carries its own LICENSE file.
+This permission only adds permitted purposes to the license. It does not
 take away any right the license gives. Words defined in the license have the
 same meaning here. In particular, "your company" includes every organization
 that has control over, is under the control of, or is under common control

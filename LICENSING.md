@@ -23,13 +23,16 @@ disagree, the license file wins. Attribution notices are in
 The closest enclosing `LICENSE` file governs each directory. The root
 [LICENSE](LICENSE) covers the core and other paths without a more specific
 license. The original-project code and third-party components keep the
-licenses shown below.
+licenses shown below. The additional permission applies only to material
+under the PolyForm license in `business/` and `ios/`. The Apache-licensed
+`ios/Widgets/` and `ios/ShareExtension/` directories each have their own
+`LICENSE` file and fall outside that permission.
 
 | Part | Where | License |
 |---|---|---|
 | The core | everything not listed below | Apache License 2.0 ([LICENSE](LICENSE)) |
 | Business features (tools for managed service providers and organizations) | [`business/`](business/) | PolyForm Noncommercial 1.0.0 ([business/LICENSE](business/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([business/ADDITIONAL-PERMISSION.md](business/ADDITIONAL-PERMISSION.md)) |
-| Apple apps: iPhone and iPad, Apple Watch, CarPlay and Siri, the notification extension | [`ios/`](ios/) | PolyForm Noncommercial 1.0.0 ([ios/LICENSE](ios/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([ios/ADDITIONAL-PERMISSION.md](ios/ADDITIONAL-PERMISSION.md)) |
+| Apple apps: iPhone and iPad, Apple Watch, CarPlay and Siri, the notification extension | [`ios/`](ios/), with the Apache exceptions below | PolyForm Noncommercial 1.0.0 ([ios/LICENSE](ios/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([ios/ADDITIONAL-PERMISSION.md](ios/ADDITIONAL-PERMISSION.md)) |
 | iOS widgets and the share extension | [`ios/Widgets/`](ios/Widgets/), [`ios/ShareExtension/`](ios/ShareExtension/) | Apache License 2.0 ([Widgets license](ios/Widgets/LICENSE), [Share Extension license](ios/ShareExtension/LICENSE)) |
 | Parts of `ios/` files that come from the original project | the files listed in [ios/LICENSE-SCOPE.md](ios/LICENSE-SCOPE.md) | Apache License 2.0 for those parts |
 | Android app | [`android/`](android/) | Apache License 2.0 |

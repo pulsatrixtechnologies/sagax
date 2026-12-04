@@ -31,6 +31,9 @@ describe("the ios/ licensing boundary", () => {
   it("uses the same additional permission in business/ and ios/", () => {
     const permission = read("business/ADDITIONAL-PERMISSION.md");
     expect(permission).toContain("# Pulsatrix Additional Permission 1.0");
+    expect(permission.replace(/\s+/g, " ")).toContain(
+      "including its subdirectories except any that carries its own LICENSE file",
+    );
     expect(read("ios/ADDITIONAL-PERMISSION.md")).toBe(permission);
   });
 

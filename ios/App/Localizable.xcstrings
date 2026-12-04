@@ -8514,6 +8514,22 @@
         }
       }
     },
+    "This bot's engine cannot reach a server on your own computer. Use a bot on a compatible engine such as Claude Code or Codex.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This bot's engine cannot reach a server on your own computer. Use a bot on a compatible engine such as Claude Code or Codex."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le moteur de ce bot ne peut pas joindre un serveur sur ton propre ordinateur. Utilise un bot sur un moteur compatible comme Claude Code ou Codex."
+          }
+        }
+      }
+    },
     "on your Tailscale network": {
       "localizations": {
         "en": {

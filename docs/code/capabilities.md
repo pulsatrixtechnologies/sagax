@@ -907,9 +907,11 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   computer mid-turn); any other turn leaves it out as `computer_only`. It is
   mounted only for an engine that gets that proxy (`ownComputerMcp` in its
   capabilities): Claude Code and Codex carry it in their own environment, and
-  an ACP engine, Pi and Muse Code give it to the facade they start for that
-  one server (`facadeNetworkEnv`, `server/drivers/network-proxy.ts`), never to
-  the engine itself or to any other server of the turn. The chat engines (an
+  ACP, Pi and Muse Code pass the turn's proxy URL and credential in the
+  configuration for the facade of that server (`facadeNetworkEnv`,
+  `server/drivers/network-proxy.ts`). The facade uses them in its environment.
+  The engine that launches it can read that configuration and keeps its
+  existing network environment. The chat engines (an
   OpenAI-format provider, a local model) do not get it: their tools ride a
   shared warm session mounted before a turn has its proxy. For them the turn
   leaves the server out as `computer_engine`, no port of that computer is

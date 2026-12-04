@@ -15,7 +15,7 @@ import { RecordCard, RecordProductMark } from "@/components/RecordCard";
 import { prefetchRecordDetail, useRecordDetail, WINDOW_OPEN_SECTIONS } from "@/components/useRecordDetail";
 import { cn } from "@/lib/cn";
 import { HoverCard } from "@/components/LinkHoverCard";
-import { hasSchedulePath, SCHEDULE_ENTRY_KIND, useProjectScheduleDisplay } from "@/lib/project-schedule-display";
+import { SCHEDULE_ENTRY_KIND, useProjectScheduleDisplay } from "@/lib/project-schedule-display";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
 import { openExternalLink } from "@/lib/app-links";
 import { focusComposer } from "@/lib/composer-focus";
@@ -64,8 +64,7 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
   const lang = activeLocale();
   const kindName = recordKindName(kind) ?? t("recordCard.kindFallback");
   const label = nodeText(children).trim();
-  const checkingSchedule = record.kind === SCHEDULE_ENTRY_KIND && !known.card && !known.miss && hasSchedulePath(label);
-  const text = schedule?.task ?? (label && !checkingSchedule && !isGuid(label) ? label : kindName);
+  const text = schedule?.task ?? (label && !isGuid(label) ? label : kindName);
   const productInfo = product ? { name: product.name, ...(product.icon?.url ? { iconUrl: product.icon.url } : {}) } : undefined;
   const chipName = t(product ? "recordCard.chipName" : "recordCard.chipNameBare", { kind: kindName, number: text, product: product?.name ?? "" });
   // Schedule me and Dispatch the ticket go to the conversation the record was named in; in a room, to the
@@ -138,8 +137,15 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
           }}
         >
           {plain ? null : product || kind ? <RecordProductMark product={productInfo} className="size-[13px] shrink-0 self-center rounded-[3px]" /> : <FileText size={13} aria-hidden="true" className="shrink-0 self-center text-ink-tertiary" />}
-          {schedule?.company && <span aria-hidden="true" className="hidden max-w-40 min-w-0 shrink-[2] truncate text-ink-secondary sm:inline">{schedule.company} ·</span>}
-          <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>
+          {schedule?.company ? (
+            <span className="inline-flex min-w-0 gap-1">
+              <span aria-hidden="true" className="inline-flex max-w-40 min-w-[4ch] gap-1 text-ink-secondary">
+                <span className="truncate">{schedule.company}</span>
+                <span>·</span>
+              </span>
+              <span className="max-w-[calc(100%-5ch)] shrink-0 truncate">{text}</span>
+            </span>
+          ) : <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>}
         </button>
       )}
     </HoverCard>

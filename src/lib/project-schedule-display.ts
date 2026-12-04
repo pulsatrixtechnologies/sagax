@@ -6,10 +6,6 @@ export const SCHEDULE_ENTRY_KIND = "schedule_entry";
 const PROJECT_TICKET_KIND = "project_ticket";
 const SEPARATOR = " / ";
 
-export function hasSchedulePath(label: string): boolean {
-  return /(?:[^/]* \/ ){3}/.test(label);
-}
-
 function projectTicketField(card: RecordCard) {
   return card.fields?.find((field) => field.ref?.kind === PROJECT_TICKET_KIND);
 }

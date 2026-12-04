@@ -108,19 +108,21 @@ describe("the chip", () => {
         { label: "Phase", value: "Verification" },
       ],
     };
+    const pending = Promise.withResolvers<Response>();
     vi.stubGlobal("fetch", vi.fn(async (input: string) => {
       const url = String(input);
       if (url.includes("/detail")) return new Response(null, { status: 404 });
       reads.push(url);
       if (url.includes("/project_ticket/102")) return json(answer(projectTicket));
       if (url.includes("/company/103")) return json(answer(raw("company", "103", "Acme Optical")));
-      return json(answer(scheduleCard));
+      return pending.promise;
     }));
     await render(linkSeenRecords(name, [{ ...schedule, label: name, current: true }]));
-    await advance(0);
     const [chip] = chips();
-    expect(chip?.textContent).toContain(task);
-    expect(chip?.textContent).not.toContain("Nimbus rollout");
+    expect(chip?.textContent).toBe(name);
+    await act(async () => pending.resolve(json(answer(scheduleCard))));
+    await advance(0);
+    expect(chip?.textContent).toBe("Acme Optical·" + task);
     expect(chip?.title).toBe(name);
     await act(async () => chip?.click());
     const window = document.querySelector("[data-record-window]")!;

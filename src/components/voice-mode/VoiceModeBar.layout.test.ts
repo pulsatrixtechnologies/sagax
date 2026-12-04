@@ -240,7 +240,7 @@ describe("where the bar lives", () => {
     expect(overlay).not.toContain("<Call ");
     // the collapsed pill keeps its own small row; the card hangs over the thread
     const dock = view.slice(view.indexOf("export function VoiceCallDock"));
-    expect(dock).toMatch(/className="animate-call-dock-in relative z-20 mb-2 h-16 px-3" data-voice-call-dock/);
+    expect(dock).toMatch(/className="animate-call-dock-in relative z-20 -mt-3.5 mb-2 h-16 px-3" data-voice-call-dock/);
     expect(dock).toContain('className="pointer-events-none absolute inset-x-3 top-0"');
   });
 

@@ -9,8 +9,8 @@ the shapes are kept. `server/testing/connector-fixtures.test.ts` replays each
 one through the fakes (`fake-claude-cli.ts`, `fake-acp-cli.ts`,
 `fake-codex-app-server.ts`) and checks the scrub.
 
-CLIs measured: Claude Code 2.1.322, grok 1.0.77, codex-cli 0.166.0. The pins
-in `engines.lock.json` are older (claude 2.1.318, grok 1.0.46, codex 0.160.0):
+CLIs measured: Claude Code 2.1.322, grok 1.0.77, codex-cli 0.174.0. The pins
+in `engines.lock.json` are older (claude 2.1.318, grok 1.0.46):
 the hosts of L7, L9 and L10 should run on the measured versions or newer, and
 the launch contract of L11 should check that.
 

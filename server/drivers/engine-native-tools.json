@@ -51,8 +51,8 @@
       ]
     },
     "codex": {
-      "version": "0.160.0",
-      "captured": "2026-10-27",
+      "version": "0.174.0",
+      "captured": "2026-12-04",
       "how": "first request of `codex exec` to a local fake Responses model with an MCP server; org: + codexHostToolArgs",
       "solo": [
         "apply_patch",
@@ -83,8 +83,8 @@
       ]
     },
     "gemini": {
-      "version": "0.62.0",
-      "captured": "2026-10-27",
+      "version": "0.72.0",
+      "captured": "2026-12-04",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "activate_skill",
@@ -182,8 +182,8 @@
       ]
     },
     "kimi": {
-      "version": "2.1.1",
-      "captured": "2026-10-27",
+      "version": "2.9.0",
+      "captured": "2026-12-04",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "Agent",
@@ -195,7 +195,6 @@
         "CronDelete",
         "CronList",
         "Edit",
-        "EnterPlanMode",
         "ExitPlanMode",
         "FetchURL",
         "GetGoal",
@@ -210,13 +209,11 @@
         "TaskStop",
         "TodoList",
         "UpdateGoal",
-        "WaitFor",
         "Write"
       ],
       "org": [
         "AskUserQuestion",
         "CreateGoal",
-        "EnterPlanMode",
         "ExitPlanMode",
         "GetGoal",
         "SetGoalBudget",
@@ -225,8 +222,8 @@
       ]
     },
     "opencode": {
-      "version": "1.18.34",
-      "captured": "2026-10-27",
+      "version": "1.19.6",
+      "captured": "2026-12-04",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "bash",
@@ -245,8 +242,8 @@
       ]
     },
     "pi": {
-      "version": "1.0.1",
-      "captured": "2026-10-27",
+      "version": "1.8.0",
+      "captured": "2026-12-04",
       "how": "keys of createAllTools in the package; org: --no-builtin-tools",
       "solo": [
         "bash",
@@ -261,36 +258,30 @@
       "org": []
     },
     "qwen": {
-      "version": "0.24.7",
-      "captured": "2026-10-27",
+      "version": "0.29.3",
+      "captured": "2026-12-04",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
-        "agent",
         "ask_user_question",
         "edit",
         "enter_plan_mode",
         "exit_plan_mode",
-        "get_goal",
         "glob",
         "grep_search",
-        "list_agents",
         "notebook_edit",
         "read_file",
         "run_shell_command",
         "skill",
         "tool_call",
         "tool_search",
-        "update_goal",
         "write_file"
       ],
       "org": [
         "ask_user_question",
         "enter_plan_mode",
         "exit_plan_mode",
-        "get_goal",
         "tool_call",
-        "tool_search",
-        "update_goal"
+        "tool_search"
       ]
     }
   }

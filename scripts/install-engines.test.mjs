@@ -44,12 +44,12 @@ describe("selectEngines", () => {
   it("keeps an exact locked ENGINES override and refuses an unknown package or a changed version", () => {
     const legacy = selectEngines(lock, {
       engineSet: "none",
-      engines: "@anthropic-ai/claude-code@2.1.318 @openai/codex@0.160.0",
+      engines: "@anthropic-ai/claude-code@2.1.318 @openai/codex@0.174.0",
       nativeEngines: "grok",
       arch: "arm64",
     });
     expect(ids(legacy)).toEqual(["grok", "claude", "codex"]);
-    expect(legacy.install.find((engine) => engine.id === "codex")).toMatchObject({ bin: "codex", spec: "@openai/codex@0.160.0", version: "0.160.0" });
+    expect(legacy.install.find((engine) => engine.id === "codex")).toMatchObject({ bin: "codex", spec: "@openai/codex@0.174.0", version: "0.174.0" });
 
     const allButNative = selectEngines(lock, { engineSet: "all", nativeEngines: "none", arch: "arm64" });
     expect(ids(allButNative)).not.toContain("grok");
@@ -77,7 +77,7 @@ describe("productionRefusal", () => {
       expect(productionRefusal(lock, { engineSet, arch: "amd64", requireEngines: true })).toMatch(/engine_missing/);
       expect(productionRefusal(lock, { engineSet, arch: "amd64", requireEngines: true })).toMatch(/engineSet is none/);
     }
-    expect(productionRefusal(lock, { engineSet: "all", engines: "@openai/codex@0.160.0", arch: "amd64", requireEngines: true })).toMatch(/missing engines: claude/);
+    expect(productionRefusal(lock, { engineSet: "all", engines: "@openai/codex@0.174.0", arch: "amd64", requireEngines: true })).toMatch(/missing engines: claude/);
   });
 });
 
@@ -106,7 +106,7 @@ describe("npm integrity", () => {
 
 describe("parseNpmSpec", () => {
   it("splits scoped and plain specs", () => {
-    expect(parseNpmSpec("@openai/codex@0.160.0")).toEqual({ name: "@openai/codex", version: "0.160.0" });
+    expect(parseNpmSpec("@openai/codex@0.174.0")).toEqual({ name: "@openai/codex", version: "0.174.0" });
     expect(parseNpmSpec("@openai/codex")).toEqual({ name: "@openai/codex", version: "" });
     expect(parseNpmSpec("opencode-ai@1.18.34")).toEqual({ name: "opencode-ai", version: "1.18.34" });
   });

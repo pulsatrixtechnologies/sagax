@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { RecordRefChip, useOpenRef } from "@/components/RecordCard";
+import { Notes, RecordRefChip, useOpenRef } from "@/components/RecordCard";
+import { RecordMarkdown } from "@/components/RecordMarkdown";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { formatAbsolute, formatFull } from "@/lib/record-card-format";
@@ -30,10 +31,13 @@ function SectionStatus({ state, hasRows }: { state?: SectionState<unknown>; hasR
 
 function Details({ card, budget, companyOpen, now }: { card: RecordCard; budget?: ProjectBudget; companyOpen?: (ref: RecordRef, label: string) => void; now: number }) {
   const manager = card.people?.find((person) => person.role === "owner");
+  const contact = card.people?.find((person) => person.role === "contact");
   const format = (date?: string) => date ? formatAbsolute(date, now, activeLocale(), card.tz, { year: true, time: false }) : "";
   const facts = [
     { label: t("recordWindow.account.manager"), value: manager?.name ?? "" },
+    { label: t("recordCard.edit.contact"), value: contact?.name ?? "", ref: contact?.ref },
     { label: t("recordCard.edit.board"), value: budget?.board || card.fields?.find((field) => field.label === t("recordCard.edit.board"))?.value || "" },
+    { label: t("recordCard.edit.type"), value: card.fields?.find((field) => field.label === t("recordCard.edit.type"))?.value ?? "" },
     { label: t("recordWindow.schedule.start"), value: format(card.dates?.opened) },
     { label: t("recordWindow.schedule.end"), value: format(card.dates?.closed ?? card.dates?.due) },
   ].filter(({ value }) => value);
@@ -168,6 +172,16 @@ function Upcoming({ detail, now, tz }: { detail: ProjectDetail; now: number; tz?
   </RecordPod>;
 }
 
+function ProjectNotes({ card, now }: { card: RecordCard; now: number }) {
+  const description = card.description?.text;
+  const notes = card.notes;
+  if (!description && !notes.items.length && !notes.total && notes.state !== "forbidden" && notes.state !== "unavailable") return null;
+  return <RecordPod bodyClassName="gap-3">
+    {description && <RecordMarkdown text={description} />}
+    <Notes card={card} now={now} lang={activeLocale()} description={description} above={Boolean(description)} pinned stacked />
+  </RecordPod>;
+}
+
 export function ProjectWindow({ card, detail, now }: { card: RecordCard; detail: ProjectDetail; now: number }): ReactNode {
   const state = detail.section("view");
   const budget = state?.page?.section === "view" ? state.page.budget : undefined;
@@ -178,6 +192,7 @@ export function ProjectWindow({ card, detail, now }: { card: RecordCard; detail:
         <Details card={card} budget={budget} companyOpen={companyOpen} now={now} />
         <Budget state={state} budget={budget} />
         <Upcoming detail={detail} now={now} tz={card.tz} />
+        <ProjectNotes card={card} now={now} />
       </div>
       <Plan detail={detail} product={card.product.id} now={now} tz={card.tz} />
     </div>

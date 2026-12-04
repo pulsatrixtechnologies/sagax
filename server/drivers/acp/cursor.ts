@@ -512,9 +512,12 @@ const support = (run: typeof execCli): AcpSupport => ({
   // ACP sessions use session/set_model below; keep argv for older CLIs.
   spawnArgs: (config, turn) => [
     ...cursorApprovalArgs(config.fullAuto, turn.approvalMode, turn.approvalMode === "auto" && sagaxReviewsAuto(turn.botId)),
+    "--approve-mcps",
     ...(turn.model ? ["--model", turn.model] : []),
     "acp",
   ],
+  restartOnMcpChange: true,
+  builtinMcpHttp: true,
   credentialEnv: ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"],
 
   resolveModels: (environment, config) => fetchCursorModels(config.cli || "cursor-agent", environment, run),

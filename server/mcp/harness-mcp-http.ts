@@ -86,13 +86,20 @@ async function readLimited(req: IncomingMessage): Promise<Buffer | null> {
 /** One request on /api/internal/<kind>/mcp-http. `harnessUrl` is the
  * loopback base the stdio proxy was given (SAGAX_HARNESS_URL). */
 export async function serveHarnessMcpHttp(req: IncomingMessage, res: ServerResponse, kind: HarnessMcpKind, harnessUrl: string): Promise<void> {
+  return serveMcpHttp(req, res, kind, (frame, token) =>
+    harnessMcpRequest(frame, { url: harnessUrl, token, kind }, { protocolVersions: HARNESS_MCP_HTTP_VERSIONS }));
+}
+
+export async function serveMcpHttp(req: IncomingMessage, res: ServerResponse, kind: string,
+  handle: (frame: unknown, token: string) => Promise<unknown>,
+  acceptsToken: (token: string) => boolean = () => true): Promise<void> {
   const method = (req.method ?? "GET").toUpperCase();
   // No server-to-client stream and no session to end: the spec's answer
   // for both is 405.
   if (method !== "POST") return send(res, 405, undefined, { allow: "POST" });
   const header = req.headers.authorization;
   const match = typeof header === "string" ? /^Bearer ([^\s]+)$/.exec(header) : null;
-  if (!match) return send(res, 401, { error: "unauthorized" });
+  if (!match || !acceptsToken(match[1]!)) return send(res, 401, { error: "unauthorized" });
   const token = match[1]!;
   const raw = await readLimited(req);
   if (raw === null) return send(res, 413, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request exceeded the size limit." } });
@@ -134,7 +141,7 @@ export async function serveHarnessMcpHttp(req: IncomingMessage, res: ServerRespo
   }
   let reply: unknown;
   try {
-    reply = await harnessMcpRequest(frame, { url: harnessUrl, token, kind }, { protocolVersions: HARNESS_MCP_HTTP_VERSIONS });
+    reply = await handle(frame, token);
   } finally {
     if (ticker) clearInterval(ticker);
     const left = (pending.get(token) ?? 1) - 1;

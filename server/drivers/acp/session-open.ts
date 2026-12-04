@@ -152,6 +152,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       },
       close: () => {
         acp.failAll(new Error("session closed"));
+        session.mcpHttp?.close();
         child.stdout.removeAllListeners("data");
       },
     };
@@ -322,6 +323,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       // #4394: the next turn's spawn says how this process went (spawnWhy)
       if (!session.closing && !session.dead && sessions.get(threadId) === session) noteEngineExited(threadId, null, "error");
       session.dead = true;
+      session.mcpHttp?.close();
       retireClosedWarmProcess(session.budget, child);
       // A call warm has pending RPCs but no current turn. Reject them
       // too, so the first real turn never waits for a dead handshake.
@@ -338,6 +340,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       // its exit code or signal for the next turn's spawn (spawnWhy)
       if (!session.closing && !session.dead && sessions.get(threadId) === session) noteEngineExited(threadId, code, signal);
       session.dead = true;
+      session.mcpHttp?.close();
       session.acp.failAll(new Error(`${DRIVER_KIND} exited ${code} before the prompt result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`));
       const current = session.current;
       // Cancel-timeout owns settle (cancelled or stop_failed) after it awaits the kill.

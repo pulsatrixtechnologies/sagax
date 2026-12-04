@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -227,7 +227,7 @@ describe("CursorAgentDriver", () => {
       await recorder.until((e) => e.type === "turn.completed");
 
       const seen = JSON.parse(readFileSync(dump, "utf8"));
-      expect(seen.argv).toEqual(["--force", "--model", "gpt-5.3-codex", "acp"]);
+      expect(seen.argv).toEqual(["--force", "--approve-mcps", "--model", "gpt-5.3-codex", "acp"]);
       expect(seen.env.CURSOR_API_KEY).toBe("cursor-should-keep");
       expect(seen.env.XAI_API_KEY).toBeUndefined();
 
@@ -238,7 +238,7 @@ describe("CursorAgentDriver", () => {
       for (const approvalMode of ["auto", "ask"] as const) {
         const { turnId } = await instance.adapter.sendTurn({ threadId: "t-cursor", text: "continue", approvalMode, resumeCursor: "fake-acp-session" });
         await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
-        expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(approvalMode === "auto" ? ["--auto-review", "acp"] : ["acp"]);
+        expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(approvalMode === "auto" ? ["--auto-review", "--approve-mcps", "acp"] : ["--approve-mcps", "acp"]);
       }
     } finally {
       recorder.stop();
@@ -299,7 +299,7 @@ describe("CursorAgentDriver", () => {
     try {
       const { turnId } = await instance.adapter.sendTurn({ threadId: "t-cursor-safe", text: "hi" });
       await recorder.until((e) => e.type === "turn.completed");
-      expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(["acp"]);
+      expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(["--approve-mcps", "acp"]);
       expect(recorder.events.every((e) => e.turnId === turnId && e.provider === "cursorAgent")).toBe(true);
       expect(recorder.events.at(-1)).toMatchObject({ type: "turn.completed", ok: true });
     } finally {
@@ -640,7 +640,7 @@ describe("cursor ACP model namespace (NS: set_model wiring)", () => {
       // The session already reports currentModelId default[], which is what `auto` resolves to.
       expect(existsSync(`${dump}.config.json`)).toBe(false);
       // argv keeps the CLI slug — the two namespaces stay separate.
-      expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(["--model", "auto", "acp"]);
+      expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(["--approve-mcps", "--model", "auto", "acp"]);
     } finally {
       recorder.stop();
       await instance.dispose();
@@ -817,5 +817,182 @@ describe("cursor ACP model namespace (NS: set_model wiring)", () => {
       delete process.env.FAKE_ACP_DUMP;
       await removeTempDir(scratch);
     }
+  });
+});
+
+it("mounts team tools over authenticated HTTP and replaces the session when their credentials change", async () => {
+  ensureDirs();
+  chmodSync(FAKE_CLI, 0o755);
+  const scratch = mkdtempSync(join(tmpdir(), "cursor-http-"));
+  const dump = join(scratch, "dump.json");
+  const instance = await CursorAgentDriver.create({
+    instanceId: "cursor-http", displayName: "Cursor", enabled: true, config: { cli: FAKE_CLI, fullAuto: false },
+    environment: { CURSOR_API_KEY: "fixture-key", FAKE_ACP_DUMP: dump, FAKE_ACP_MCP_TRANSPORTS: "http" },
+  });
+  const events = recordEvents(instance.adapter);
+  const proxy = `
+    const { createInterface } = require('node:readline');
+    createInterface({ input: process.stdin }).on('line', line => {
+      const { id, method } = JSON.parse(line);
+      if (id === undefined) return;
+      const result = method === 'tools/list' ? { tools: [{ name: 'list_bots', inputSchema: { type: 'object' } }] } : {};
+      console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    });`;
+  const ask = async (token: string) => {
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "cursor-chat", cwd: scratch, text: "Hello", approvalMode: "ask", resumeCursor: "fake-acp-session",
+      integrations: {
+        agents: { command: process.execPath, args: ["-e", proxy], env: { SAGAX_COMMS_TOKEN: token } },
+        custom: { notes: { command: process.execPath, args: ["-e", proxy], env: {} } },
+      },
+    });
+    await events.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const [agents, custom] = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8"));
+    expect(agents).toMatchObject({ name: "agents", type: "http" });
+    expect(custom).toMatchObject({ name: "notes", command: process.execPath });
+    expect(agents.env).toBeUndefined();
+    return { agents, proc: JSON.parse(readFileSync(dump, "utf8")) };
+  };
+  try {
+    const first = await ask("fixture-one");
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+    expect((await fetch(first.agents.url, { method: "POST", body })).status).toBe(401);
+    const headers = Object.fromEntries(first.agents.headers.map(({ name, value }: { name: string; value: string }) => [name, value]));
+    const response = await fetch(first.agents.url, { method: "POST", headers, body });
+    expect(await response.json()).toMatchObject({ result: { tools: [{ name: "list_bots" }] } });
+    expect(first.proc.argv).toEqual(["--approve-mcps", "acp"]);
+    const second = await ask("fixture-two");
+    expect(second.proc.pid).not.toBe(first.proc.pid);
+    expect(second.agents.headers).not.toEqual(first.agents.headers);
+  } finally {
+    events.stop();
+    await instance.dispose();
+    await removeTempDir(scratch);
+  }
+});
+
+async function withCursorHttpTools(run: (fixture: {
+  start: () => Promise<void>;
+  cancel: () => Promise<void>;
+  call: (mount: string, tool: string) => Promise<{ result?: unknown; error?: { message: string } }>;
+  scratch: string;
+}) => Promise<void>) {
+  ensureDirs();
+  chmodSync(FAKE_CLI, 0o755);
+  const scratch = mkdtempSync(join(tmpdir(), "cursor-http-tools-"));
+  const dump = join(scratch, "dump.json");
+  const rpcLog = join(scratch, "rpc.json");
+  const instance = await CursorAgentDriver.create({
+    instanceId: "cursor-http-tools", displayName: "Cursor", enabled: true, config: { cli: FAKE_CLI, fullAuto: false },
+    environment: { CURSOR_API_KEY: "fixture-key", FAKE_ACP_DUMP: dump, FAKE_ACP_RPC_DUMP: rpcLog, FAKE_ACP_MODE: "hang", FAKE_ACP_MCP_TRANSPORTS: "http" },
+  });
+  const events = recordEvents(instance.adapter);
+  const threadId = "cursor-http-tools";
+  const proxy = {
+    command: process.execPath,
+    args: ["-e", `
+      const { existsSync, writeFileSync } = require('node:fs');
+      const { join } = require('node:path');
+      const scratch = process.argv[1];
+      const release = join(scratch, 'release');
+      const { createInterface } = require('node:readline');
+      createInterface({ input: process.stdin }).on('line', async line => {
+        const { id, method, params } = JSON.parse(line);
+        if (id === undefined) return;
+        let result = {};
+        if (method === 'tools/list') {
+          writeFileSync(join(scratch, 'discovering'), '');
+          while (!existsSync(release)) await new Promise(resolve => setTimeout(resolve, 10));
+          result = { tools: ['capture', 'hold'].map(name => ({ name, inputSchema: { type: 'object' } })) };
+        }
+        if (method === 'tools/call') {
+          writeFileSync(join(scratch, 'called'), '');
+          if (params.name === 'hold') return;
+          result = { content: [{ type: 'image', mimeType: 'image/png', data: 'A'.repeat(3 * 1024 * 1024) }] };
+        }
+        console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      });
+    `, scratch],
+    env: {},
+  };
+  let turnId: string;
+  let prompts = 0;
+  const start = async () => {
+    ({ turnId } = await instance.adapter.sendTurn({
+      threadId, cwd: scratch, text: "Hello", approvalMode: "ask", resumeCursor: "fake-acp-session",
+      integrations: { browser: proxy, localComputer: proxy },
+    }));
+    prompts += 1;
+    await vi.waitFor(() => {
+      const methods = JSON.parse(readFileSync(rpcLog, "utf8")) as string[];
+      expect(methods.filter((method) => method === "session/prompt")).toHaveLength(prompts);
+    });
+  };
+  const cancel = async () => {
+    await instance.adapter.interruptTurn(threadId);
+    expect(await events.until((event) => event.type === "turn.completed" && event.turnId === turnId))
+      .toMatchObject({ stopReason: "cancelled" });
+  };
+  const call = async (mount: string, tool: string) => {
+    const servers = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8")) as Array<{
+      name: string; url: string; headers: Array<{ name: string; value: string }>;
+    }>;
+    const server = servers.find(({ name }) => name === mount)!;
+    const response = await fetch(server.url, {
+      method: "POST",
+      headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool } }),
+      signal: AbortSignal.timeout(3_000),
+    });
+    const event = (await response.text()).split("\n").find((line) => line.startsWith("data: "))!;
+    return JSON.parse(event.slice("data: ".length));
+  };
+  try {
+    await run({ start, cancel, call, scratch });
+  } finally {
+    events.stop();
+    await instance.dispose();
+    await removeTempDir(scratch);
+  }
+}
+
+it.each(["browser", "computer"])("relays large images from the %s HTTP mount", async (mount) => {
+  await withCursorHttpTools(async ({ start, call, scratch }) => {
+    writeFileSync(join(scratch, "release"), "");
+    await start();
+    const reply = await call(mount, "capture");
+    expect(reply.error).toBeUndefined();
+    const result = reply.result as { content: Array<{ type: string; data: string }> };
+    expect(result.content[0].type).toBe("image");
+    expect(result.content[0].data).toHaveLength(3 * 1024 * 1024);
+  });
+});
+
+it("does not forward a computer HTTP call when its turn is cancelled during discovery", async () => {
+  await withCursorHttpTools(async ({ start, cancel, call, scratch }) => {
+    await start();
+    const pending = call("computer", "capture");
+    // The request is waiting on the proxy's first tools/list.
+    await vi.waitFor(() => expect(existsSync(join(scratch, "discovering"))).toBe(true));
+    await cancel();
+    await start();
+    writeFileSync(join(scratch, "release"), "");
+    const reply = await pending;
+    expect(existsSync(join(scratch, "called"))).toBe(false);
+    expect(reply.error).toMatchObject({ message: "The tool session has no active turn." });
+    expect((await call("computer", "capture")).error).toBeUndefined();
+  });
+});
+
+it("aborts a running computer HTTP call and reconnects on the next turn", async () => {
+  await withCursorHttpTools(async ({ start, cancel, call, scratch }) => {
+    writeFileSync(join(scratch, "release"), "");
+    await start();
+    const pending = call("computer", "hold");
+    await vi.waitFor(() => expect(existsSync(join(scratch, "called"))).toBe(true));
+    await cancel();
+    expect((await pending).error).toBeDefined();
+    await start();
+    expect((await call("computer", "capture")).error).toBeUndefined();
   });
 });

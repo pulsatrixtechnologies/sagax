@@ -85,6 +85,7 @@ if (!state.settled) {
     // Quiesce before killing: the child's close event must not
     // publish a terminal completion before the harness can recover.
     state.settled = true;
+    current.mcpAbort.abort();
     session.current = null;
     current.stopQuietWatch?.();
     if (current.interruptTimer) clearTimeout(current.interruptTimer);

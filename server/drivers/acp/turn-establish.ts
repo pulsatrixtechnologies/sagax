@@ -102,7 +102,7 @@ for (;;) {
     // no fresh session bookkeeping
     break;
   }
-  const { selectionParams } = sessionInputs(init);
+  const { selectionParams, sessionServers } = await sessionInputs(init);
   let loaded = false;
   let replaceLoaded = false;
   /** #4394: why the conversation's session was not loaded (fullWhy) */
@@ -112,7 +112,7 @@ for (;;) {
     try {
       await request(
         support.resumeMethod === "resume" ? "session/resume" : "session/load",
-        { sessionId: cursor, cwd, mcpServers, ...selectionParams },
+        { sessionId: cursor, cwd, mcpServers: sessionServers, ...selectionParams },
         LOAD_SESSION_TIMEOUT,
         (result: any) => {
           if (!result) return;
@@ -186,7 +186,7 @@ for (;;) {
     rebuiltFromReplay = recovery.replayed;
   }
   if (latency) latency.newSessionWhy = loadMissed;
-  await request("session/new", { cwd, mcpServers, ...selectionParams }, NEW_SESSION_TIMEOUT, (result: any) => {
+  await request("session/new", { cwd, mcpServers: sessionServers, ...selectionParams }, NEW_SESSION_TIMEOUT, (result: any) => {
     session.sessionId = typeof result?.sessionId === "string" ? result.sessionId : null;
     session.sessionKey = sessionKey;
     receiveModelVariants(result);

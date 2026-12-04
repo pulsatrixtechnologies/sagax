@@ -9,8 +9,9 @@ Sagax release after 0.8.187. Two exceptions:
   stay under the Apache License 2.0, each with its own license file.
 - **Lines that come from the original project** named in the repository's
   [NOTICE](../NOTICE) stay under the Apache License 2.0, wherever they are.
-  The files below still carry such lines. In each of them, the lines
-  written by Pulsatrix Technologies inc. are under this directory's license,
+  The dated inventory below records files that carried such lines. In each
+  of them, lines written by Pulsatrix Technologies inc. are under this
+  directory's license,
   and the lines from the original project keep the Apache License 2.0 and
   its notices. Apache License 2.0, section 4, lets Pulsatrix license its own
   modifications and the app as a whole under other terms while the original
@@ -22,14 +23,11 @@ including the copies in Sagax releases through 0.8.187. See
 
 ## How this list is made
 
-`git blame` on every text file of `ios/` (whitespace changes ignored),
-taken on 2026-12-03: a line counts when the commit that wrote it belongs to
-the original project's history. A file leaves the list when its last such
-line is rewritten; a fix later ported from the original project into
-`ios/` adds its file here. `scripts/testing/ios-license-scope.guard.test.ts`
-checks that every file listed here exists, the PolyForm license matches
-the canonical text, and the additional permission matches the one in
-`business/`.
+This inventory records a `git blame` scan of the text files in `ios/` on
+2026-12-03, with whitespace changes ignored. It counts lines attributed to
+commits in the earlier project's history at that date. The guard checks
+that every listed path exists and verifies the license texts. A fresh scan
+is needed to confirm which files still contain those lines.
 
 204 files, 37,670 lines from the original project (line counts at the date above).
 

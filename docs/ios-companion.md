@@ -785,6 +785,7 @@ swift test
 xcodegen generate
 xcodebuild -project Sagax.xcodeproj \
   -scheme Sagax \
+  -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO build
 ```

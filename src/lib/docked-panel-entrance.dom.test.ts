@@ -57,7 +57,8 @@ describe("docked panel entrance (#5228)", () => {
   it("the bot panel takes its opening slide from the hook", () => {
     const panel = readFileSync(resolve(process.cwd(), "src/components/BotSettingsDialog.tsx"), "utf8");
     expect(panel).toContain('useDockedPanelEntrance("bot-panel")');
-    expect(panel).toMatch(/entrance && "animate-panel-in"/);
-    expect(panel).not.toMatch(/"app-docked-panel animate-panel-in /);
+    // #6319: the opening is the shared open motion, played only on an entrance
+    expect(panel).toMatch(/useOpenMotion\(dialogRef, "sheet", entrance\)/);
+    expect(panel).not.toMatch(/animate-panel-in/);
   });
 });

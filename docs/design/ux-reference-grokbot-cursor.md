@@ -258,6 +258,14 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   complète du panneau ; la page Routines garde sa ligne du dernier résultat.
   Captures : `node scripts/capture/bot-panel-head.mjs` (galerie
   `src/gallery/bot-panel-head.html`).
+- **Ouverture (#6319, D-20261204-019)** : le panneau glisse de la droite avec un léger
+  ressort, comme une feuille iOS (96 px à côté du chat, toute la largeur quand il couvre
+  le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, 340 ms). Puis la
+  mascotte et le nom, les onglets et chaque carte montent de 8 px l'un après l'autre,
+  20 ms d'écart, tout en place vers 350 ms. Un changement de bot panneau ouvert (#5228)
+  et un changement d'onglet ne rejouent rien ; « Réduire les animations » (système ou
+  app) n'en joue aucune. Un seul mouvement pour le panneau et la page :
+  `src/lib/open-motion.ts` et les règles `open-motion` de `src/styles.css`.
 - **Alignement de l'en-tête (D-20261203-018)** : tout l'en-tête du panneau du bot
   (mascotte, nom et titre, ligne de confidentialité, sélecteur Activité /
   Bibliothèque) est centré par défaut. Réglages > Apparence > Barre latérale >
@@ -386,6 +394,11 @@ avec l'app de référence : #3388 ; ce patron : #3398.
 - La page remplit le panneau principal à la place du chat, à côté de la barre latérale
   inchangée. Une colonne centrée de 920 px, gouttières de 32 px (16 px sur un téléphone),
   mesurées sur la page du bot de la référence (#4420).
+- Ouverture (#6319, D-20261204-019) : la page apparaît en fondu avec un très léger zoom
+  (98 % à 100 %, 320 ms), puis l'en-tête (mascotte et nom), les onglets et chaque carte
+  montent en cascade, comme le panneau du bot (2.3). Changer d'onglet ne rejoue rien ;
+  « Réduire les animations » n'en joue aucune. La mascotte se mesure à sa place de repos
+  pendant l'ouverture (`drawn-inset.ts`).
 - En-tête (#4420, mesuré sur la référence) : une bannière de 124 px dans la couleur de la
   mascotte, la mascotte à gauche, son milieu sur le bord bas de la bannière, le nom à
   26 px (interligne 32, medium, -0,015 em) suivi du titre du bot sur la MÊME ligne
@@ -1767,7 +1780,8 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
 ### Mouvement
 
 - Courbes par jeton (`--ease-standard`, `--ease-emphasized`, `--ease-exit`), 150 à
-  250 ms. Pas de rebond.
+  250 ms. Pas de rebond, sauf à l'ouverture d'un bot : le panneau du bot arrive avec un
+  léger ressort, voir 2.3 (D-20261204-019).
 - Ce qui bouge : chevron qui tourne, panneau qui glisse, pastille qui apparaît en fondu,
   scintillement d'une étape en cours, mascottes vivantes.
 - `prefers-reduced-motion` : tout passe en fondu court ou rien.

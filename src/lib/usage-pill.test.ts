@@ -287,19 +287,30 @@ describe("which accounts can serve (no second verdict)", () => {
 
 describe("the detail's rows (M-20261126-095)", () => {
   const account = (id: string, weekly: number, over: Partial<UsageAccount> = {}): UsageAccount => ({
-    id, name: id, plan: null, fiveHour: 0, weekly, hours: 5, serving: false, blocked: weekly >= 100, backAt: null, driver: "claude", ...over,
+    id, name: id, plan: null, fiveHour: 0, weekly, hours: 5, serving: false, blocked: weekly >= 100, backAt: null, driver: "claude", provider: "Claude", ...over,
   });
 
-  it("puts the serving account first, then the accounts with the most room, three in sight", () => {
-    const layout = usageDetailLayout([account("a", 60), account("b", 10), account("c", 41, { serving: true }), account("d", 30), account("e", 5)]);
-    expect(ids(layout.free)).toEqual(["c", "e", "b"]);
-    expect(ids(layout.moreFree)).toEqual(["d", "a"]);
-    expect(layout.limited).toEqual([]);
+  const group = (layout: ReturnType<typeof usageDetailLayout>, provider: string) => ids(layout.groups.find((entry) => entry.provider === provider)!.accounts);
+
+  it("groups by provider with no fold: the serving account's provider first, then the others by name", () => {
+    const layout = usageDetailLayout([
+      account("a", 60, { provider: "Codex", account: "a" }), account("b", 10, { provider: "Grok", account: "b" }),
+      account("c", 41, { provider: "Claude", account: "c", serving: true }), account("d", 30, { provider: "Claude", account: "d" }),
+      account("e", 5, { provider: "Claude", account: "e" }), account("f", 20, { provider: "Claude", account: "f" }),
+    ]);
+    expect(layout.groups.map((entry) => entry.provider)).toEqual(["Claude", "Codex", "Grok"]);
+    expect(group(layout, "Claude")).toEqual(["c", "e", "f", "d"]);
+    expect(layout.free).toBe(6);
   });
 
-  it("folds the accounts at their limit below, the first back first", () => {
+  it("puts the accounts at their limit after the free ones of the group, the first back first", () => {
     const layout = usageDetailLayout([account("x", 100, { backAt: 30 }), account("a", 20), account("y", 100, { backAt: 10 }), account("z", 100)]);
-    expect(ids(layout.free)).toEqual(["a"]);
-    expect(ids(layout.limited)).toEqual(["y", "x", "z"]);
+    expect(group(layout, "Claude")).toEqual(["a", "y", "x", "z"]);
+    expect(layout.free).toBe(1);
+  });
+
+  it("reads the provider and the account from the name when the fields are absent", () => {
+    const layout = usageDetailLayout([account("m", 10, { name: "Claude · ada@acme.test", provider: undefined })]);
+    expect(layout.groups.map((entry) => entry.provider)).toEqual(["Claude"]);
   });
 });

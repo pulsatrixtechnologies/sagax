@@ -27,7 +27,7 @@
 // serve, nothing is called blocked.
 import { t } from "@/lib/i18n";
 import { clockLocale } from "@/lib/limit-failover";
-import { accountRowName, type PlanRow, type PlanWindow } from "@/lib/plan-usage";
+import { accountRowName, accountRowParts, type PlanRow, type PlanWindow } from "@/lib/plan-usage";
 import { nearLimit, type EngineLimit } from "../../shared/limit-reset";
 
 /** One account (or engine) that can serve the bot. */
@@ -36,6 +36,10 @@ export interface UsageAccount {
   /** "Claude · ada@acme.example": the provider, then the account's own name. */
   name: string;
   plan: string | null;
+  /** The provider's name (the group heading) and the account's own label with
+   * no provider prefix; absent, they come from `name` ("Claude · ada@..."). */
+  provider?: string;
+  account?: string;
   /** The share used, 0 to 100; null when the account has no such window. */
   fiveHour: number | null;
   weekly: number | null;
@@ -89,6 +93,7 @@ function accountOfRow(row: PlanRow, engine: string | undefined, limits: readonly
   return {
     id: row.id,
     name: accountRowName(row),
+    ...accountRowParts(row),
     plan: row.plan,
     fiveHour,
     weekly,
@@ -116,6 +121,8 @@ function accountOfEngine(engine: string, name: string, serving: boolean, limit: 
   return {
     id: `engine:${engine}`,
     name,
+    provider: name,
+    account: name,
     plan: null,
     // a hold that names no window (a key's refusal) is no week's figure (#5421 round 2)
     fiveHour: limit?.window === "5-hour" ? used : null,
@@ -333,30 +340,48 @@ export function accountsUsage(rows: readonly PlanRow[], limits: readonly EngineL
   return usagePill({ accounts: allAccounts(rows, limits, now), now });
 }
 
-/** How many account rows the detail shows before it folds. */
-export const DETAIL_ROWS = 3;
+export interface UsageProviderGroup {
+  /** The provider's name, the group's heading. */
+  provider: string;
+  /** Every account of the provider: the free ones first (the serving one, then
+   * the most room), then the ones at their limit (the first back first). */
+  accounts: UsageAccount[];
+}
 
 export interface UsageDetailLayout {
-  /** The free accounts in sight: the serving one first, then the most room. */
-  free: UsageAccount[];
-  /** The free accounts past the third row, folded. */
-  moreFree: UsageAccount[];
-  /** The accounts at their limit, folded below (open when nothing is free). */
-  limited: UsageAccount[];
+  groups: UsageProviderGroup[];
+  /** How many accounts are free, across the groups. */
+  free: number;
 }
 
 const fuller = (account: UsageAccount) => Math.max(account.weekly ?? 0, account.fiveHour ?? 0);
 
-/** The detail's rows: the free accounts first (the serving one, then the one
- * with the most room), the accounts at their limit below (the first back
- * first), a fold past `max` rows. */
-export function usageDetailLayout(accounts: readonly UsageAccount[], max = DETAIL_ROWS): UsageDetailLayout {
+/** The provider of an account: its own field, else the lead of "Claude · ada". */
+export const providerOf = (account: UsageAccount) => account.provider ?? account.name.split(" · ")[0]!;
+/** The account's label with no provider prefix. */
+export const accountLabel = (account: UsageAccount) => account.account ?? (account.name.includes(" · ") ? account.name.split(" · ").slice(1).join(" · ") : account.name);
+
+/** The detail's rows (M-20261204-029, M-20261204-030): one group per
+ * provider, the serving account's provider first then the others by name;
+ * inside a group the free accounts first, the accounts at their limit below.
+ * Nothing folds. */
+export function usageDetailLayout(accounts: readonly UsageAccount[]): UsageDetailLayout {
   const order = accounts.map((account, index) => ({ account, index }));
-  const free = order.filter((entry) => !entry.account.blocked)
-    .sort((a, b) => Number(b.account.serving) - Number(a.account.serving) || fuller(a.account) - fuller(b.account) || a.index - b.index)
-    .map((entry) => entry.account);
-  const limited = order.filter((entry) => entry.account.blocked)
-    .sort((a, b) => Number(b.account.serving) - Number(a.account.serving) || (a.account.backAt ?? Infinity) - (b.account.backAt ?? Infinity) || a.index - b.index)
-    .map((entry) => entry.account);
-  return { free: free.slice(0, max), moreFree: free.slice(max), limited };
+  const rank = (a: { account: UsageAccount; index: number }, b: { account: UsageAccount; index: number }) =>
+    Number(a.account.blocked) - Number(b.account.blocked)
+    || Number(b.account.serving) - Number(a.account.serving)
+    || (a.account.blocked ? (a.account.backAt ?? Infinity) - (b.account.backAt ?? Infinity) : fuller(a.account) - fuller(b.account))
+    || a.index - b.index;
+  const byProvider = new Map<string, typeof order>();
+  for (const entry of order) {
+    const key = providerOf(entry.account);
+    byProvider.set(key, [...(byProvider.get(key) ?? []), entry]);
+  }
+  const groups = [...byProvider].map(([provider, entries]) => ({
+    provider,
+    serving: entries.some((entry) => entry.account.serving),
+    accounts: [...entries].sort(rank).map((entry) => entry.account),
+  }));
+  groups.sort((a, b) => Number(b.serving) - Number(a.serving) || a.provider.localeCompare(b.provider));
+  return { groups: groups.map(({ provider, accounts: list }) => ({ provider, accounts: list })), free: accounts.filter((account) => !account.blocked).length };
 }

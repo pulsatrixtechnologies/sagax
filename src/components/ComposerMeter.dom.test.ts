@@ -201,10 +201,10 @@ describe("the usage pill of the message bar", () => {
       await click(half("usage"));
       expect(pillText()).toBe("wk 55%");
       expect(half("usage")?.dataset.tone).not.toBe("danger");
-      // Codex free in sight, Claude held folded below: both still there
-      expect(accountIds()).toEqual(["codex"]);
+      // each provider has its group; Claude is held but still there
+      expect(accountIds()).toEqual(["claude", "codex"]);
       expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 1 of 2");
-      expect(detailOf().querySelector('[data-usage-fold="limited"]')?.textContent).toBe("At the limit (1)");
+      expect(detailOf().querySelector("[data-usage-fold]")).toBeNull();
       for (const action of ["engine-limit-continue", "engine-limit-switch", "engine-limit-usage"]) {
         expect(detailOf().querySelector(`[data-testid="${action}"]`)).toBeNull();
       }
@@ -301,7 +301,7 @@ describe("the usage pill of the message bar", () => {
     await mount();
     await click(half("usage"));
     const rows = [...detailOf().querySelectorAll<HTMLElement>("[data-usage-account]")];
-    expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["Claude · ada@acme.test · Max", "Claude · work@acme.test · Max"]);
+    expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["ada@acme.test · Max", "work@acme.test · Max"]);
     expect(rows.map((node) => node.hasAttribute("data-serving"))).toEqual([true, false]);
     expect([...rows[0]!.querySelectorAll('td[data-usage-col]')].map((cell) => (cell.querySelector('[role="meter"]') ?? cell).textContent)).toEqual(["31%", "89%", ""]);
     expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 2 of 2");
@@ -329,7 +329,7 @@ describe("the usage pill of the message bar", () => {
     expect(detailOf().querySelector('[data-usage-col="back"]')?.textContent).toBe("");
   });
 
-  it("the free accounts come first, three in sight; the others and the accounts at their limit are folded, the return time said once per limited account", async () => {
+  it("M-20261204-029, M-20261204-030: every account is in sight, free ones first, the ones at their limit after; the return time said once per limited account", async () => {
     const free = ["b", "c", "d", "e"].map((id, index) => provider({ id, name: `${id}@acme.test`, instanceId: id, instanceIds: [id], fiveHour: window(0), weekly: window(10 + index) }));
     const full = provider({ id: "z", name: "z@acme.test", instanceId: "z", instanceIds: ["z"], fiveHour: window(5), weekly: window(100) });
     fixture.plan = [full, provider({ weekly: window(60) }), ...free];
@@ -337,18 +337,12 @@ describe("the usage pill of the message bar", () => {
     engineLimits([limit(60), { ...limit(100, true), engine: "z", name: "Claude (z)" }]);
     await mount();
     await click(half("usage"));
-    expect(accountIds()).toEqual(["claude", "b", "c"]);
+    expect(accountIds()).toEqual(["claude", "b", "c", "d", "e", "z"]);
     expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 5 of 6");
-    const more = detailOf().querySelector<HTMLButtonElement>('[data-usage-fold="more-free"]')!;
     expect(detailOf().querySelector("[data-usage-free]")?.getAttribute("title"))
       .toBe("Available: no 5 h or weekly limit reached.");
-    expect(more.textContent).toBe("Other available accounts (2)");
-    await click(more);
-    expect(accountIds()).toEqual(["claude", "b", "c", "d", "e"]);
-    const limited = detailOf().querySelector<HTMLButtonElement>('[data-usage-fold="limited"]')!;
-    expect(limited.textContent).toBe("At the limit (1)");
-    expect(limited.getAttribute("aria-expanded")).toBe("false");
-    await click(limited);
+    expect(detailOf().querySelector("[data-usage-fold]")).toBeNull();
+    expect([...detailOf().querySelectorAll("[data-usage-provider]")].map((node) => node.getAttribute("data-usage-provider"))).toEqual(["Claude"]);
     const row = detailOf().querySelector<HTMLElement>('[data-usage-account="z"]')!;
     expect(row.hasAttribute("data-blocked")).toBe(true);
     expect(row.querySelector('[data-usage-col="back"]')?.textContent).not.toBe("");

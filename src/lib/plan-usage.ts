@@ -122,6 +122,18 @@ export function accountRowName(row: Pick<PlanRow, "driver" | "name">): string {
   return `${provider} · ${row.name}`;
 }
 
+/** An account row split for a list grouped by provider (M-20261204-030):
+ * the provider's name, once, and the account's own label with no provider
+ * prefix. A row whose provider is not known is its own group. */
+export function accountRowParts(row: Pick<PlanRow, "driver" | "name">): { provider: string; account: string } {
+  const provider = PRODUCT[row.driver];
+  if (!provider) return { provider: row.name, account: row.name };
+  const lead = provider.toLowerCase();
+  const name = row.name.trim();
+  const rest = name.toLowerCase().startsWith(`${lead} `) ? name.slice(lead.length).trim() : name;
+  return { provider, account: rest || name };
+}
+
 /** Plan ids a provider sends that have a known name (lower case). Codex
  * reports the ChatGPT plan type, Claude its subscription type. Product
  * names: the same in every language. */

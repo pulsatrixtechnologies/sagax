@@ -9387,8 +9387,6 @@
   "usageDetail.session": "{hours}h",
   "usageDetail.week": "Week",
   "usageDetail.back": "Back",
-  "usageDetail.moreFree": "Other available accounts ({count})",
-  "usageDetail.atLimit": "At the limit ({count})",
   "usageDetail.noLimit": "no limit",
   "usageDetail.noFigure": "no figure",
   "usageDetail.noSession": "no {hours}h limit",

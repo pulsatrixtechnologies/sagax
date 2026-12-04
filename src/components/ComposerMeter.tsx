@@ -51,7 +51,7 @@ import { usePlanRows } from "./ChatUsageNotices";
 import { useCompact } from "./ContextWarning";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
 import type { PlanUsageViewProps } from "./PlanUsage";
-import { UsageAccountsDetail, type UsageAccountsDetailProps } from "./UsageAccountsDetail";
+import { UsageAccountsDetail } from "./UsageAccountsDetail";
 import { UsagePill, usagePillLabel } from "./UsagePill";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "./menu-look";
 
@@ -112,11 +112,10 @@ export interface ComposerMeterViewProps {
   onOpenChange?: (open: MeterHalf | null) => void;
   /** Tests and the gallery: render with a detail open, a fold open. */
   initialOpen?: MeterHalf | null;
-  initialFolds?: UsageAccountsDetailProps["initialOpen"];
 }
 
 /** The pill and its details, without a store: every figure comes from its owner. */
-export function ComposerMeterView({ context, usage, pill = true, shape = "circles", contextShown = true, now, contextActions, usageActions, releaseAction, onOpenChange, initialOpen = null, initialFolds }: ComposerMeterViewProps) {
+export function ComposerMeterView({ context, usage, pill = true, shape = "circles", contextShown = true, now, contextActions, usageActions, releaseAction, onOpenChange, initialOpen = null }: ComposerMeterViewProps) {
   const [open, setOpenState] = useState<MeterHalf | null>(initialOpen);
   const rootRef = useRef<HTMLSpanElement>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -190,7 +189,7 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
           )}
           {shown === "usage" && usageShown && usage && (
             <>
-              <UsageAccountsDetail accounts={usage.accounts} favorite={usage.favorite} initialOpen={initialFolds} />
+              <UsageAccountsDetail accounts={usage.accounts} favorite={usage.favorite} />
               {usage.line && <p data-composer-meter-limit="" className="px-2 py-1 tabular-nums">{usage.line}</p>}
               {context && (contextLine || contextActions) && (
                 <div data-composer-meter-context="" className="flex min-h-8 items-center gap-2 border-t border-hairline/40 pt-1">

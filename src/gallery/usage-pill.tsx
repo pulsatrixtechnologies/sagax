@@ -109,7 +109,6 @@ function Detail() {
           <span className="ml-auto flex min-w-0 items-center">
             <ComposerMeterView
               initialOpen="usage"
-              initialFolds={params.get("folds") === "open" ? { moreFree: true, limited: true } : undefined}
               now={NOW}
               shape={parseUsagePillShape(params.get("shape"))}
               context={{ percent: 42, detail: t("chat.usage.contextOfWindow", { tokens: "84k", percent: "42", window: "200k" }) }}

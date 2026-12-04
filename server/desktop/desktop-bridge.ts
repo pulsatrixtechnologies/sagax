@@ -105,7 +105,7 @@ export const LOCAL_MODEL_CHAT_PATHS = ["/models", "/chat/completions", "/message
 /** The media paths of D-20261129-059: the person's images and voice by
  * their own computer. Keep in step with LOCAL_MEDIA_PATHS in
  * electron/local-models.mjs (electron/local-models.node-test.mjs checks). */
-export const LOCAL_MEDIA_HTTP_PATHS = ["/images/generations", "/audio/speech", "/audio/transcriptions", "/voices"] as const;
+export const LOCAL_MEDIA_HTTP_PATHS = ["/images/generations", "/audio/speech", "/audio/transcriptions", "/voices", "/audio/voices"] as const;
 /** What any result may weigh, read before the job it answers is known. */
 export const DESKTOP_RESULT_BYTES = 4_000_000;
 /** A local model's result: a 12 MB image or an 8 MB spoken answer in base64. */

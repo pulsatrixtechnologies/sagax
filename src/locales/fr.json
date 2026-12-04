@@ -13602,6 +13602,8 @@
   "voiceProviders.none": "Ajoute une clé dans Fournisseurs, ou utilise une voix installée, pour choisir qui parle et qui écoute.",
   "voiceProviders.fallbackNote": "Seuls les fournisseurs dont tu as une clé sont proposés. Si l'un échoue ou atteint sa limite, un autre que tu as prend le relais tout seul, et l'onglet Événements de la conversation l'indique.",
   "voiceMode.keyLineProvider": "Voix : {provider} avec {key}",
+  "voiceProviders.localDefault": "Par défaut",
+  "voiceProviders.namedDefault": "{voice} (par défaut)",
   "voiceProviders.ownVoice": "{voice} (ta voix)",
   "voiceProviders.error.credits": "Le fournisseur choisi a besoin de crédits pour générer la voix.",
   "voiceProviders.error.key": "Le fournisseur choisi a refusé la clé ou ses permissions. Vérifie sa connexion dans Réglages > Fournisseurs.",

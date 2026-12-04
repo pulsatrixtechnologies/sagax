@@ -66,6 +66,7 @@ const CARRY = {
   "/audio/speech": { method: "POST", cap: 8_000_000 },
   "/audio/transcriptions": { method: "POST", cap: 1_000_000 },
   "/voices": { method: "GET", cap: 1_000_000 },
+  "/audio/voices": { method: "GET", cap: 1_000_000 },
 } satisfies Record<CarriedPath, { method: string | null; cap: number }>;
 const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
 
@@ -733,7 +734,8 @@ export class DesktopLocalModels {
       if (!media) return !chatModelKnown || endpoint.models.includes(model!);
       if (row.probes?.some((probe) => probe.id === meta.endpointId && probe.status === "offline")) return false;
       const published = readyMedia(endpoint)[use] ?? [];
-      return model === undefined ? httpPath === "/voices" && published.length > 0 : published.includes(model);
+      const voiceList = httpPath === "/voices" || httpPath === "/audio/voices";
+      return voiceList ? published.length > 0 : model !== undefined && published.includes(model);
     };
     // The computer the grant named, or the person's chat computer; when it
     // sleeps or is set to Never, another online computer of theirs that

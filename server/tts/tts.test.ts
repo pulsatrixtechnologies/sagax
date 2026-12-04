@@ -23,12 +23,9 @@ let refuse: { status: number; body: unknown } | null = null;
 
 const MP3 = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x11, 0x22, 0x33, 0x44]);
 const WAV = Buffer.from("RIFF....WAVEfmt ");
-/** flipped by tests that want the server to have no /v1/models route */
-let modelsFail = false;
 /** flipped by tests that want /v1/models to drop the connection */
 let modelsDrop = false;
-/** flipped by tests that want the server to have no /v1/audio/voices route */
-let audioVoicesFail = false;
+
 let stubBase = "";
 // The streamed-response case: the first chunk goes out at once, the rest only when the test releases them.
 let speakStreamed: { first: Buffer; rest: Buffer; release: Promise<void> } | null = null;
@@ -50,12 +47,13 @@ beforeAll(async () => {
       };
       if (refuse) return send(refuse.status, refuse.body);
       // /relay plays Cloud Pro's voice relay: same routes, another base URL
-      const path = (req.url ?? "").split("?")[0].replace(/^\/relay\//, "/");
+      const localVoice = req.url?.startsWith("/local/");
+      const path = (req.url ?? "").split("?")[0].replace(/^\/(relay|local)\//, "/");
       // A RESTRICTED key — the common real-world case. It can read voices
       // and speak, but has no user_read. Verifying against /user would
       // reject it, which is exactly the bug this stub exists to catch.
       if (path === "/v1/user") return send(401, { detail: { status: "missing_permissions" } });
-      if (path === "/v1/voices") {
+      if (path === "/v1/voices" && !localVoice) {
         return send(200, {
           voices: [{ voice_id: "v-1", name: "Rachel", labels: { accent: "american", description: "calm" } }],
         });
@@ -113,12 +111,11 @@ beforeAll(async () => {
         return res.end(WAV);
       }
       if (path === "/v1/audio/voices") {
-        if (audioVoicesFail) return send(404, { detail: "no audio voices route" });
         return send(200, {
           status: "ok",
           voices: [
-            { filename: "Emily.wav", display_name: "Emily" },
-            { filename: "Gianna.wav", display_name: "Gianna" },
+            { filename: "Ada.wav", display_name: "Ada" },
+            { filename: "Sage.wav", display_name: "Sage" },
           ],
         });
       }
@@ -127,8 +124,11 @@ beforeAll(async () => {
           req.socket?.destroy();
           return;
         }
-        if (modelsFail) return send(404, { detail: "no models route" });
-        return send(200, { data: [{ id: "alex" }, { id: "turbo-en" }] });
+        return send(200, { data: [
+          { id: "nimbus-chat" },
+          { id: "nimbus-reader", capabilities: ["audio.speech"] },
+          { id: "nimbus-reader-fr", capabilities: ["audio.speech"] },
+        ] });
       }
       send(404, { detail: "no such stub route" });
     });
@@ -535,7 +535,7 @@ describe("Chatterbox (local server)", () => {
     const { providerConfigured, voiceConfigured, voiceReady, describeVoice } = await voice();
     expect(providerConfigured(cfg(chatCfg()))).toBe(false);
     expect(providerConfigured(cfg(chatCfg({ baseUrl: stubBase })))).toBe(true);
-    expect(voiceConfigured(cfg(chatCfg({ baseUrl: stubBase })))).toBe(false);
+    expect(voiceConfigured(cfg(chatCfg({ baseUrl: stubBase })))).toBe(true);
     expect(voiceConfigured(cfg(chatCfg({ baseUrl: stubBase, voice: "alex" })))).toBe(true);
     expect(voiceReady(cfg(chatCfg({ baseUrl: stubBase })), "alex")).toBe(true);
     expect(voiceReady(cfg(chatCfg({ voice: "alex" })), "alex")).toBe(false);
@@ -563,24 +563,26 @@ describe("Chatterbox (local server)", () => {
     expect(call.method).toBe("POST");
     expect(call.url).toBe("/v1/audio/speech");
     expect(JSON.parse(call.body)).toEqual({
-      model: "chatterbox-turbo",
+      model: "nimbus-reader",
       input: "hello there",
       voice: "alex",
       response_format: "wav",
     });
     expect(call.headers["xi-api-key"]).toBeUndefined();
     expect(call.url).not.toContain("key");
+    await speak(cfg(chatCfg({ baseUrl: stubBase })), "use the server's default");
+    expect(JSON.parse(seen.at(-1)!.body)).not.toHaveProperty("voice");
   });
 
-  it("accepts a base that already ends in /v1, and honors the model setting", async () => {
+  it("accepts a base that already ends in /v1, and honors a published model preference", async () => {
     refuse = null;
     seen.length = 0;
     const { speak } = await voice();
-    await speak(cfg(chatCfg({ baseUrl: `${stubBase}/v1`, model: "chatterbox-multilingual", voice: "alex" })), "hi", "will");
+    await speak(cfg(chatCfg({ baseUrl: `${stubBase}/v1`, model: "nimbus-reader-fr", voice: "alex" })), "hi", "will");
 
     const call = seen.at(-1)!;
     expect(call.url).toBe("/v1/audio/speech");
-    expect(JSON.parse(call.body)).toMatchObject({ model: "chatterbox-multilingual", voice: "will" });
+    expect(JSON.parse(call.body)).toMatchObject({ model: "nimbus-reader-fr", voice: "will" });
   });
 
   it("surfaces the server's own refusal rather than a bare status", async () => {
@@ -605,35 +607,17 @@ describe("Chatterbox (local server)", () => {
     expect(message).toMatch(/couldn't reach the Chatterbox server/i);
   });
 
-  it("lists the server's models as voices, with audio/voices and Default as fallbacks", async () => {
-    refuse = null;
-    modelsFail = false;
-    modelsDrop = false;
-    audioVoicesFail = false;
+  it("keeps the voice list independent from the model route", async () => {
     const { listVoices } = await voice();
-    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
-      { id: "alex", label: "alex" },
-      { id: "turbo-en", label: "turbo-en" },
-    ]);
-    modelsFail = true;
-    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
-      { id: "Emily.wav", label: "Emily" },
-      { id: "Gianna.wav", label: "Gianna" },
-    ]);
-    modelsFail = false;
-    modelsDrop = true;
-    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
-      { id: "Emily.wav", label: "Emily" },
-      { id: "Gianna.wav", label: "Gianna" },
-    ]);
-    modelsDrop = false;
-    modelsFail = true;
-    audioVoicesFail = true;
-    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
-      { id: "default", label: "Default", description: "the server's built-in Chatterbox voice" },
-    ]);
-    modelsFail = false;
-    audioVoicesFail = false;
+    const expected = [{ id: "Ada.wav", label: "Ada" }, { id: "Sage.wav", label: "Sage" }];
+    const config = cfg(chatCfg({ baseUrl: `${stubBase}/local` }));
+    try {
+      expect(await listVoices(config)).toEqual(expected);
+      modelsDrop = true;
+      expect(await listVoices(config)).toEqual(expected);
+    } finally {
+      modelsDrop = false;
+    }
   });
 
   it("lists no voices without a server address, rather than calling out", async () => {
@@ -649,7 +633,6 @@ describe("Chatterbox (local server)", () => {
     expect(() => speak(cfg(chatCfg()), "hi")).toThrow(
       "Add the address of your Chatterbox server in Settings on the computer to turn on voice.",
     );
-    expect(() => speak(cfg(chatCfg({ baseUrl: stubBase })), "hi")).toThrow("Pick a voice in the agent profile.");
   });
 });
 

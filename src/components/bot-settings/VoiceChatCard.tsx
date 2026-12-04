@@ -52,6 +52,7 @@ export function VoiceChatCard({ bot, onPatch, readOnly = false }: { bot: Bot; on
           <span data-voice-chat="voice" className="inline-flex min-w-0">
             <PillSelect
               value={selectedVoice}
+              placeholder={voiceOptions[0]?.label}
               ariaLabel={t("voiceMode.voice")}
               disabled={!speaking}
               bordered

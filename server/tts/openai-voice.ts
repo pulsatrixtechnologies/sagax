@@ -13,6 +13,7 @@ import { OPENAI_DEFAULT_VOICE, OPENAI_TTS_VOICES } from "../../shared/voice-prov
 import { wavPcmStream24 } from "./installed-voice.ts";
 import { catalogVoiceWord } from "./catalog-voice-words.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
+import { DEFAULT_LOCAL_SPEECH_MODEL, listLocalSpeechVoices, readLocalSpeechModels, speechCatalogRequest } from "./local-speech-catalog.ts";
 import type { SynthesizeOptions } from "./grok.ts";
 
 export const OPENAI_VOICE_API = "https://api.openai.com/v1";
@@ -181,7 +182,12 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
   const doFetch = options.fetch ?? fetch;
   const ttsModel = () => options.ttsModel ?? (process.env.SAGAX_OPENAI_TTS_MODEL?.trim() || "gpt-4o-mini-tts");
 
-  async function request(path: string, init: RequestInit): Promise<Response> {
+  async function speechModel(key: string, signal?: AbortSignal): Promise<string> {
+    if (!options.catalog || options.ttsModel) return ttsModel();
+    return (await readLocalSpeechModels(api(), key, doFetch, signal))[0] ?? DEFAULT_LOCAL_SPEECH_MODEL;
+  }
+
+  async function request(path: string, init: RequestInit, listing = false): Promise<Response> {
     let response: Response;
     try {
       response = await doFetch(`${api()}${path}`, { ...init, redirect: "error" });
@@ -194,13 +200,13 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
       if (error instanceof Error && error.name === "AbortError") throw error;
       throw new Error(options.catalog ? catalogVoiceWord("unreachable") : "Could not reach OpenAI voice. Check your connection.");
     }
-    if (!response.ok) throw await openAiResponseError(response, options.catalog);
+    if (!response.ok && !(listing && [404, 405, 501].includes(response.status))) throw await openAiResponseError(response, options.catalog);
     return response;
   }
 
-  function speechBody(text: string, voice: string | undefined, format: "mp3" | "pcm" | "wav", speed?: number): string {
+  function speechBody(model: string, text: string, voice: string | undefined, format: "mp3" | "pcm" | "wav", speed?: number): string {
     return JSON.stringify({
-      model: ttsModel(),
+      model,
       input: text,
       voice: voice || (options.catalog ? undefined : OPENAI_DEFAULT_VOICE),
       response_format: format,
@@ -211,22 +217,7 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
   return {
     /** OpenAI's built-in voices: a fixed list, no request. */
     async listVoices(key: string): Promise<Voice[]> {
-      if (options.catalog) {
-        const response = await request("/voices", {
-          headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), accept: "application/json" },
-          signal: AbortSignal.timeout(8_000),
-        });
-        const body = await response.json() as { voices?: unknown; data?: unknown } | unknown[] | null;
-        const rows = Array.isArray(body) ? body : body?.voices ?? body?.data;
-        if (!Array.isArray(rows)) return [];
-        return rows.flatMap((row): Voice[] => {
-          if (typeof row === "string") return row ? [{ id: row, label: row }] : [];
-          const id = row?.id ?? row?.voice_id;
-          if (typeof id !== "string" || !id) return [];
-          const label = row.label ?? row.name;
-          return [{ id, label: typeof label === "string" && label ? label : id }];
-        });
-      }
+      if (options.catalog) return listLocalSpeechVoices((path) => request(path, speechCatalogRequest(key), true));
       return OPENAI_TTS_VOICES.map((id) => ({ id, label: id[0]!.toUpperCase() + id.slice(1) }));
     },
 
@@ -243,7 +234,7 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
       const response = await request("/audio/speech", {
         method: "POST",
         headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: options.catalog ? "audio/wav, audio/mpeg, audio/pcm, audio/s16le, application/octet-stream" : "audio/mpeg" },
-        body: speechBody(text, voice, options.catalog ? "wav" : "mp3", opts.speed),
+        body: speechBody(await speechModel(key), text, voice, options.catalog ? "wav" : "mp3", opts.speed),
         signal: AbortSignal.timeout(60_000),
       });
       if (options.catalog) return catalogSpeechAudio(response);
@@ -258,7 +249,7 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
       const response = await request("/audio/speech", {
         method: "POST",
         headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: options.catalog ? "audio/pcm, audio/s16le, audio/wav, application/octet-stream" : "application/octet-stream" },
-        body: speechBody(text, voice, "pcm", opts.speed),
+        body: speechBody(await speechModel(key, signal), text, voice, "pcm", opts.speed),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       const mime = responseMime(response);

@@ -268,6 +268,7 @@ export const LOCAL_MEDIA_PATHS = Object.freeze({
   "/audio/speech": Object.freeze({ method: "POST", body: "json", responseCap: 8_000_000 }),
   "/audio/transcriptions": Object.freeze({ method: "POST", body: "multipart", responseCap: 1_000_000 }),
   "/voices": Object.freeze({ method: "GET", body: null, responseCap: 1_000_000 }),
+  "/audio/voices": Object.freeze({ method: "GET", body: null, responseCap: 1_000_000 }),
 });
 /** Every path the bridge carries: the chat paths, then the media paths. */
 export const LOCAL_MODEL_PATHS = Object.freeze([...PATHS, ...Object.keys(LOCAL_MEDIA_PATHS)]);

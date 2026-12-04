@@ -49,6 +49,8 @@ describe("catalog speech preferences", () => {
     expect(effectiveVoiceChoice(preference, "demo")).toMatchObject({ tts: "computer", stt: server, voices: { ...voices, computer: "custom" } });
     expect(effectiveVoiceChoice(preference)).toMatchObject({ tts: server, stt: "computer", voices });
     expect(decodeProviderVoices(encodeProviderVoices(voices))).toEqual(voices);
+    const localDefaults = { computer: "", [server]: "", chatterbox: "sage:fr, Québec" };
+    expect(decodeProviderVoices(encodeProviderVoices(localDefaults))).toEqual(localDefaults);
     expect(decodeProviderVoices("server:studio:west:warm")).toEqual({ [server]: "warm" });
     expect(decodeProviderVoices("xai:eve,system:Voice (fr),bad%:ignored")).toEqual({ xai: "eve", system: "Voice (fr)" });
   });

@@ -68,7 +68,8 @@ export async function voiceProviderRoutes(
     }
     if (enabled && deps.mediaSourcesFor && (options.list || isCatalogVoiceProvider(picked))) {
       // A status read lists the catalog: no computer grant is issued until a voice is used.
-      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list: options.list === true }).catch(() => []);
+      const list = options.list === true;
+      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...(!list ? { provider: picked } : {}) }).catch(() => []);
       for (const source of sources) {
         const candidate = catalogVoiceCandidate(source, use, speaker);
         if (!candidate) continue;

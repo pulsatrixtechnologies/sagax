@@ -14,6 +14,7 @@ import {
 } from "../../../shared/voice-mode";
 import {
   effectiveVoiceChoice,
+  isLocalSpeechVoiceProvider,
   spokenVoice,
   type BotVoiceChoice,
   type ProviderVoices,
@@ -135,13 +136,14 @@ export function writeVoiceForBot(botId: string | undefined, voice: string, store
   const settings = readVoiceModeSettings(store);
   const choice = effectiveVoiceChoice(settings, botId);
   const provider: VoiceTtsProvider = resolvedProvider ?? spokenVoice(choice).provider;
+  const savedVoice = isLocalSpeechVoiceProvider(provider) ? voice : voice || undefined;
   if (botId) {
     const own = settings.bots?.[botId];
-    const voices = { ...own?.voices, [provider]: voice || undefined };
+    const voices = { ...own?.voices, [provider]: savedVoice };
     return writeVoiceModeSettings({ bots: { ...settings.bots, [botId]: { ...own, voices } } }, store);
   }
   if (provider === "xai") return writeVoiceModeSettings({ voice }, store);
-  return writeVoiceModeSettings({ voices: { ...settings.voices, [provider]: voice || undefined } }, store);
+  return writeVoiceModeSettings({ voices: { ...settings.voices, [provider]: savedVoice } }, store);
 }
 
 /** Change the person's own providers (Settings > Voice). */

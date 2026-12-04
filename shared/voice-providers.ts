@@ -31,6 +31,10 @@ export function isCatalogVoiceProvider(value: unknown): value is CatalogVoicePro
   return value === COMPUTER_PROVIDER_ID || (typeof value === "string" && /^server:[\w.:-]+$/.test(value));
 }
 
+export function isLocalSpeechVoiceProvider(provider: VoiceProviderId): boolean {
+  return provider === "chatterbox" || isCatalogVoiceProvider(provider);
+}
+
 export function voiceProviderLabel(provider: VoiceProviderId, label?: string): string {
   if (provider === "system") return "System voices";
   if (provider === "chatterbox") return "Chatterbox";
@@ -105,8 +109,8 @@ export const PROVIDER_VOICE_ID = /^[\w.-]{1,64}$/;
 
 /** Installed voice names can contain spaces, accents and parentheses. */
 export function isProviderVoiceId(provider: VoiceProviderId, value: string): boolean {
-  return isCatalogVoiceProvider(provider) ? value.length > 0 && value.length <= 128 && !/[\p{Cc}\p{Cs}]/u.test(value)
-    : provider === "system" || provider === "chatterbox"
+  return isLocalSpeechVoiceProvider(provider) ? value.length > 0 && value.length <= 128 && !/[\p{Cc}\p{Cs}]/u.test(value)
+    : provider === "system"
     ? value.length > 0 && value.length <= 128 && !/[\p{Cc},:]/u.test(value)
     : PROVIDER_VOICE_ID.test(value);
 }
@@ -135,7 +139,8 @@ export function cleanProviderVoices(value: unknown): ProviderVoices | undefined 
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const out: ProviderVoices = {};
   for (const [provider, voice] of Object.entries(value)) {
-    if (isVoiceTtsProvider(provider) && typeof voice === "string" && isProviderVoiceId(provider, voice)) out[provider] = voice;
+    if (!isVoiceTtsProvider(provider) || typeof voice !== "string") continue;
+    if (isProviderVoiceId(provider, voice) || (voice === "" && isLocalSpeechVoiceProvider(provider))) out[provider] = voice;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -222,8 +227,9 @@ export function voiceRoleAvailable(offered: readonly VoiceProviderId[] | undefin
 
 /** `voices` as a URL parameter (a live call's sockets): `xai:eve,openai:marin`. */
 export function encodeProviderVoices(voices: ProviderVoices): string {
-  return Object.entries(voices).filter(([, voice]) => voice).map(([provider, voice]) =>
-    `${encodeURIComponent(provider)}:${isCatalogVoiceProvider(provider) ? encodeURIComponent(voice!) : voice}`).join(",");
+  const valid = cleanProviderVoices(voices);
+  return Object.entries(valid ?? {}).map(([provider, voice]) =>
+    `${encodeURIComponent(provider)}:${isVoiceTtsProvider(provider) && isLocalSpeechVoiceProvider(provider) ? encodeURIComponent(voice!) : voice}`).join(",");
 }
 
 export function decodeProviderVoices(value: string | null | undefined): ProviderVoices | undefined {
@@ -236,7 +242,7 @@ export function decodeProviderVoices(value: string | null | undefined): Provider
     try {
       const provider = decodeURIComponent(part.slice(0, at));
       const raw = part.slice(at + 1);
-      if (isVoiceTtsProvider(provider)) record[provider] = isCatalogVoiceProvider(provider) ? decodeURIComponent(raw) : raw;
+      if (isVoiceTtsProvider(provider)) record[provider] = isLocalSpeechVoiceProvider(provider) ? decodeURIComponent(raw) : raw;
     } catch { /* Ignore a malformed entry and keep the other voices. */ }
   }
   return cleanProviderVoices(record);

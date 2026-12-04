@@ -14,6 +14,7 @@ import { LATENCY_STAGES, type LatencyStage } from "@/lib/voice-mode/latency";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { VoiceOption } from "@/lib/voice-mode/api";
+import { voiceOptionLabel } from "@/lib/voice-mode/provider-options";
 import { languageLabel, speedLabel } from "@/lib/voice-mode/settings";
 import { SwitchRow } from "../SettingsPrimitives";
 import { BotAvatar } from "../Avatar";
@@ -283,11 +284,11 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                 onClick={() => { onChange({ voice: "" }); onOpen(null); }}
                 className="flex min-w-0 flex-col items-start text-left"
               >
-                <span className="truncate text-[13px] font-medium text-ink">{t("voiceMode.notSet")}</span>
+                <span className="truncate text-[13px] font-medium text-ink">{t(voices.some((voice) => voice.id === "") ? "voiceProviders.localDefault" : "voiceMode.notSet")}</span>
                 {unsetSelected && <span className="sr-only">{t("voiceMode.selected")}</span>}
               </button>
             </li>
-            {voices.map((voice) => {
+            {voices.filter((voice) => voice.id).map((voice) => {
               const selected = settings.voice === voice.id;
               const playing = previewing?.id === voice.id;
               const blurb = voiceBlurb(voice);
@@ -327,7 +328,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                     onClick={() => { onChange({ voice: voice.id }); onOpen(null); }}
                     className="flex min-w-0 flex-col items-start text-left"
                   >
-                    <span className="truncate text-[13px] font-medium text-ink">{voice.label}</span>
+                    <span className="truncate text-[13px] font-medium text-ink">{voiceOptionLabel(voice)}</span>
                     {blurb ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary">{blurb}</span> : null}
                     {selected && <span className="sr-only">{t("voiceMode.selected")}</span>}
                   </button>

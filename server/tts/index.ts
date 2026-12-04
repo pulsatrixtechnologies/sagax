@@ -98,7 +98,7 @@ export function voiceConfigured(cfg: AppConfig): boolean {
   if (provider === "system") {
     return systemVoices.systemVoicesAvailable() && Boolean(cfg.tts?.voice);
   }
-  if (provider === "chatterbox") return Boolean(cfg.tts?.baseUrl?.trim() && cfg.tts?.voice);
+  if (provider === "chatterbox") return Boolean(cfg.tts?.baseUrl?.trim());
   if (provider === "fish") return Boolean(cfg.tts?.fishKey && cfg.tts?.voice);
   return Boolean(elevenLabs(cfg) && cfg.tts?.voice);
 }
@@ -112,7 +112,7 @@ export function voiceReady(cfg: AppConfig, voiceId?: string, access?: VoiceKeyAc
   if (provider === "system") {
     return systemVoices.systemVoicesAvailable() && Boolean(voiceId || cfg.tts?.voice);
   }
-  if (provider === "chatterbox") return Boolean(cfg.tts?.baseUrl?.trim() && (voiceId || cfg.tts?.voice));
+  if (provider === "chatterbox") return Boolean(cfg.tts?.baseUrl?.trim());
   if (provider === "fish") return Boolean(cfg.tts?.fishKey && (voiceId || cfg.tts?.voice));
   return Boolean(elevenLabs(cfg) && (voiceId || cfg.tts?.voice));
 }
@@ -197,9 +197,7 @@ export function speak(cfg: AppConfig, text: string, voiceId?: string, run?: syst
         "Add the address of your Chatterbox server in Settings on the computer to turn on voice.",
       );
     }
-    const voice = voiceId || cfg.tts?.voice;
-    if (!voice) throw new NoVoiceConfigured("voice");
-    return chatterbox.synthesizeChatterbox(text, voice, baseUrl, cfg.tts?.model);
+    return chatterbox.synthesizeChatterbox(text, voiceId ?? cfg.tts?.voice, baseUrl, cfg.tts?.model);
   }
   if (provider === "fish") {
     const key = cfg.tts?.fishKey;

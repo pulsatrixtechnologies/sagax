@@ -106,7 +106,7 @@ import {
   type VoiceSttProvider,
   type VoiceTtsProvider,
 } from "../../shared/voice-providers.ts";
-import { issuedKey, type MediaProviderSource } from "../media/provider-sources.ts";
+import { issuedKey, type MediaProviderSource, type MediaSourceOptions } from "../media/provider-sources.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
 import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
@@ -299,7 +299,7 @@ export interface VoiceModeDeps {
    * caller of the provider. */
   providerKeys?(provider: Exclude<VoiceTtsProvider, "xai">, speaker: VoiceSpeaker): Promise<VoiceKeyCandidate[]> | VoiceKeyCandidate[];
   /** The authenticated catalog transports for the speaker and the advertised model for each use. */
-  mediaSourcesFor?(principalId: string | null, use: "speech" | "transcription", context?: DeviceAskContext, options?: { list?: boolean }): Promise<MediaProviderSource[]>;
+  mediaSourcesFor?(principalId: string | null, use: "speech" | "transcription", context?: DeviceAskContext, options?: MediaSourceOptions): Promise<MediaProviderSource[]>;
   /** The installed TTS choice for clients still using /api/tts/*. */
   legacyChoice?(speaker: VoiceSpeaker): { provider: VoiceTtsProvider; voice?: string };
   /** #5180: Act as, personal keys, and a paid-key confirmation for this person.
@@ -1209,7 +1209,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const routes = await voiceKeysFor(deps, speaker, action === "realtime" ? { tts: "auto", stt: "auto" } : choice, { threadId: target.threadId || undefined, list: action === "status" });
   const { resolved, byProvider } = routes;
   let { ttsKeys, sttKeys } = routes;
-  const voiceFor = (provider: VoiceProviderId): string | undefined => choice.voices[provider as VoiceTtsProvider] || undefined;
+  const voiceFor = (provider: VoiceProviderId): string | undefined => choice.voices[provider as VoiceTtsProvider];
   const refusedCause = refusedCauseOf(resolved, ttsKeys, sttKeys);
   const voiceExtra = resolved.ok ? undefined : { error: resolved.error, ...(resolved.confirm ? { confirm: resolved.confirm } : {}) };
   if (action === "status") {

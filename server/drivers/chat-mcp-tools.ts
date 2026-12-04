@@ -7,6 +7,7 @@ import type { ValidateFunction } from "ajv";
 import { stripControlPlaneEnv } from "../config.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { createStdioStderrCapture, stdioStartSecrets } from "../sandbox/stdio-mcp-start-detail.ts";
 import { MESSAGE_FILE_MAX_BYTES } from "../messages/message-file.ts";
 import { augmentedPath } from "../env-path.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
@@ -88,9 +89,8 @@ export function chatToolName(server: string, tool: string): string {
 const STARTUP_MS = 8_000;
 const STARTUP_TIMED_OUT = "MCP startup timed out";
 const REQUEST_TIMED_OUT = "MCP request timed out; execution outcome may be uncertain";
-/** How much of a server's stderr is kept, and how much of its last line is
- * ever shown (port of OpenMausBot #5126). */
-const STDERR_TAIL_CHARS = 4_000, STDERR_LINE_CHARS = 300;
+/** Bound stderr retention and the single diagnostic line shown after a server exits. */
+const STDERR_TAIL_BYTES = 4_000, STDERR_LINE_CHARS = 300;
 /** Built-ins a turn goes on without, saying so: one dead helper never fails
  * every later turn. A turn can't run without the agents server. */
 const OPTIONAL_BUILT_INS: ReadonlySet<string> = new Set(["computer", "browser", "data", "messages"]);
@@ -197,14 +197,11 @@ export class ChatMcpClient {
   private closing?: Promise<void>;
   /** Why the session failed, for every later call to say. */
   private failure?: string;
-  private stderrTail = "";
-  /** The server's own environment values, masked out of what it last said. */
-  private readonly configured: string[];
   private pending = new Map<number, { method: string; resolve(value: unknown): void; reject(error: Error): void }>();
 
   constructor(server: Server, computerUse = false) {
     this.frameBytes = computerUse ? 32 * 1024 * 1024 : FRAME_BYTES;
-    this.configured = Object.values(server.env ?? {}).filter((value): value is string => typeof value === "string" && value.length >= 6);
+    const stderr = createStdioStderrCapture(stdioStartSecrets(server), STDERR_TAIL_BYTES);
     try {
       // The desktop shell inherits Finder's bare PATH, where `npx`-style
       // servers cannot find `node` and exit at once. Widen it the way the
@@ -215,28 +212,22 @@ export class ChatMcpClient {
     } catch { throw new Error("MCP server could not start; check its command and installation"); }
     this.child.stdout.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => this.onData(chunk));
-    // Only a bounded tail is kept, to say why the server stopped; it is masked
-    // before it is ever shown (lastWords).
-    this.child.stderr.on("data", (chunk: Buffer | string) => { this.stderrTail = `${this.stderrTail}${chunk}`.slice(-STDERR_TAIL_CHARS); });
+    this.child.stderr.on("data", stderr.write);
     this.child.on("error", () => this.fail(new Error("MCP server could not start; check its command and installation")));
-    // "close" follows the last of its output, so what it said on the way out
-    // is read first; a helper still holding stderr doesn't hold this up.
     this.child.on("exit", () => {
-      const stop = () => this.fail(new Error(`MCP server exited before the session closed.${this.lastWords()}`));
-      this.child.once("close", stop);
-      setTimeout(stop, 200).unref();
+      const message = "MCP server exited before the session closed.";
+      const failOnExit = () => {
+        if (this.closed) return;
+        this.child.stderr.off("data", stderr.write);
+        const tail = stderr.finish();
+        const whole = stderr.truncated ? tail.slice(tail.indexOf("\n") + 1 || tail.length) : tail;
+        const line = whole.split("\n").map((entry) => entry.trim()).filter(Boolean).at(-1);
+        this.fail(new Error(line ? `${message} It last said: ${line.slice(0, STDERR_LINE_CHARS)}` : message));
+      };
+      this.child.once("close", failOnExit);
+      setTimeout(failOnExit, 200).unref(); // A helper can keep stderr open after exit.
     });
     this.child.stdin.on("error", () => this.fail(new Error("MCP server input closed")));
-  }
-
-  /** The last line the server wrote to stderr. Its configured values and
-   * anything shaped like a secret are masked first, and a line cut off by
-   * the tail is never shown. */
-  private lastWords(): string {
-    const whole = this.stderrTail.length >= STDERR_TAIL_CHARS ? this.stderrTail.slice(this.stderrTail.indexOf("\n") + 1 || this.stderrTail.length) : this.stderrTail;
-    const masked = this.configured.reduce((text, value) => text.split(value).join("[redacted]"), whole);
-    const line = redactSecretsInText(masked).split("\n").map((entry) => entry.trim()).filter(Boolean).at(-1);
-    return line ? ` It last said: ${line.slice(0, STDERR_LINE_CHARS)}` : "";
   }
 
   private fail(error: Error): void {
@@ -252,7 +243,7 @@ export class ChatMcpClient {
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
-    // Port de OpenMausBot #3150 : read before the rejections below. Only a
+    // Check for pending calls before rejecting them below. Only a
     // call still in flight now can have an uncertain outcome; a slow exit
     // with nothing in flight changes nothing the turn did.
     const inFlight = this.pending.size > 0;
@@ -549,8 +540,8 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   let saveScrub = scrub;
   const { scope, servers, searchable, besideBrowser } = chatMcpServers(integrations, computerUse, toolScope);
   const clients: ChatMcpClient[] = [];
-  // A server the person configured, or an optional built-in (port of
-  // OpenMausBot #5126), is skipped when it cannot mount and the model is told;
+  // If a configured server or optional built-in cannot mount, skip it and tell
+  // the model so the other tools remain usable;
   // only the agents server still fails the turn.
   const skippable = new Set([...Object.keys(integrations?.custom ?? {}),
     ...OPTIONAL_BUILT_INS]);
@@ -617,9 +608,8 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       originalNames.add(tool.name);
       if (!object(tool.inputSchema) || tool.inputSchema.type !== "object") throw new Error("MCP tools require an object input schema");
       if (Buffer.byteLength(JSON.stringify(tool.inputSchema)) > SCHEMA_BYTES) throw new Error("MCP tool schema exceeds the 64KB limit");
-      // upstream #4701: a schema this checker cannot compile costs the server
-      // only that tool's strict check, never its other tools; the server still
-      // checks the call.
+      // If a tool schema cannot compile, use the checks this client supports
+      // and let the server validate the call. Other tools remain available.
       const { validate: schema, check } = serverToolValidator(tool.inputSchema);
       if (check !== "full") console.warn(`chat-mcp: "${server}" tool "${tool.name}": its input schema could not be compiled whole; ${check === "lenient" ? "a lenient copy is checked" : "only an object is checked"}, the server checks the rest`);
       const [listed] = schemaProfile ? fitToolList([tool], schemaProfile, (line) => console.warn(`chat-mcp: ${server}: ${line}`)) : [tool];
@@ -745,7 +735,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       // A searched URL server answers over the internet: its initialize and
       // whole tools/list get the URL budget; command servers keep theirs.
       const tools = await client.tools(signal, include, searchable.has(name) && name !== "agents" ? REMOTE_MCP_STARTUP_MS : STARTUP_MS);
-      // port of OpenMausBot #3111: a Local VM with no tools is an error, not a silent turn
+      // Report an empty Local VM mount so the turn can explain the missing tools.
       if (!tools.length && scope === undefined && descriptor === integrations?.localComputer) throw new Error("The Local VM listed no tools");
       // Harness mounts are known by the descriptor the harness passed, never
       // by a name a configured server could also claim.
@@ -1025,7 +1015,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
           await close();
           throw new ChatToolSessionError(reason);
         }
-        // port of OpenMausBot #5126: the server answered and said no, so it
+        // A tool error is a valid reply, so the server
         // stays. Any other failure ends that server for this turn, so a call
         // whose outcome is uncertain can't run twice on it, and every other
         // server carries on.

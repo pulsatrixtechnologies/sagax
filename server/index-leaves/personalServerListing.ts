@@ -28,7 +28,17 @@ async function personalServerListing(principalId: string) {
       if (answer.refused) pathState = personalHostRefusalReasonCached(host, principalId, server.url);
     }
     const row = { ...listing, ...(listing.kind === "remote" ? { tailnet } : {}), ...(pathState ? { pathState } : {}) };
-    if (server.kind !== "remote") return { ...row, auth: "none" as const, authState: host.userSandbox ? "ready" : "no_environment" };
+    if (server.kind !== "remote") {
+      const startError = server.kind === "stdio" && host.stdioRelay?.startFailureDetail
+        ? host.stdioRelay.startFailureDetail(principalId, listing.name, { argv: [server.command, ...server.args], env: server.env })
+        : undefined;
+      return {
+        ...row,
+        auth: "none" as const,
+        authState: host.userSandbox ? "ready" : "no_environment",
+        ...(startError && typeof startError.status === "string" ? { startError } : {}),
+      };
+    }
     if (server.auth === "github") return { ...row, authState: github ? "connected" : "needs_github" };
     if (server.auth === "token") return { ...row, authState: server.token ? "connected" : "needs_token" };
     // #3392: an address on GitHub with no sign-in goes with the person's

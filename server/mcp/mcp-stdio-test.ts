@@ -7,9 +7,11 @@
 // it says what failed (the command could not start, it exited with a code,
 // it refused the handshake, it did not answer in time).
 //
-// Never in an answer or a log: a variable's value, the arguments, the
-// command's stderr. A message the server writes itself is redacted against
-// the configured values before it is shown.
+// Never in an answer or a log: a variable's value or the arguments. When the
+// command stops before the handshake, its exit code and a bounded, redacted
+// stderr tail are shown (same detail as a start-failure notice). A message
+// the server writes itself is redacted against the configured values before
+// it is shown.
 //
 // An organization's server runs on the Sagax host, the way its bots run it;
 // a person's own server runs in that person's server environment
@@ -23,6 +25,7 @@ import { killCliTree, spawnCli } from "../procs.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { maskValues } from "../../shared/redact.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { createStdioStderrCapture, formatStdioStartWhy, stdioStartSecrets } from "../sandbox/stdio-mcp-start-detail.ts";
 
 export interface StdioTestServer {
   command: string;
@@ -50,14 +53,6 @@ interface Channel {
 function scrub(text: string, secrets: string[]): string {
   const out = maskValues(text, secrets.filter((secret) => secret.length >= 3), "[redacted]");
   return redactSecretsInText(out).replace(/\s+/g, " ").trim().slice(0, 300);
-}
-
-/** The values never to show: every variable's value and every argument
- * long enough to be a token. */
-function secretsOf(server: StdioTestServer): string[] {
-  return [...Object.values(server.env), ...server.args.filter((arg) => arg.length >= 8)]
-    .filter((value) => typeof value === "string" && value.length > 0)
-    .sort((a, b) => b.length - a.length);
 }
 
 function rpcMessage(error: unknown): string {
@@ -111,6 +106,16 @@ function handshake(channel: Channel, secrets: string[], options: StdioTestOption
       if (firstLine && typeof frame.sagaxStdioError === "string") {
         const message = typeof frame.message === "string" ? frame.message : frame.sagaxStdioError;
         fail("environment_refused", `The server environment could not start the command: ${scrub(message, secrets)}.`);
+        return;
+      }
+      if ((frame as { sagaxStdioEnded?: unknown }).sagaxStdioEnded === true) {
+        const ended = frame as { exitCode?: unknown; signal?: unknown; stderr?: unknown };
+        const why = formatStdioStartWhy({
+          ...(typeof ended.exitCode === "number" || ended.exitCode === null ? { exitCode: ended.exitCode as number | null } : {}),
+          ...(typeof ended.signal === "string" ? { signal: ended.signal } : {}),
+          ...(typeof ended.stderr === "string" ? { stderr: ended.stderr } : {}),
+        }, secrets);
+        fail("exited", `The command stopped before the MCP handshake finished (${why}).`);
         return;
       }
       firstLine = false;
@@ -172,7 +177,7 @@ function handshake(channel: Channel, secrets: string[], options: StdioTestOption
 
 /** Start the command on this host, run the handshake, stop it. */
 export function testStdioMcpCommand(server: StdioTestServer, options: StdioTestOptions = {}): Promise<TestResult> {
-  const secrets = secretsOf(server);
+  const secrets = stdioStartSecrets(server);
   let child: ReturnType<typeof spawnCli>;
   try {
     child = spawnCli(server.command, server.args, { cwd: process.cwd(), env: probeEnvironment(server), stdio: ["pipe", "pipe", "pipe"] });
@@ -180,18 +185,26 @@ export function testStdioMcpCommand(server: StdioTestServer, options: StdioTestO
     const code = (error as { code?: unknown })?.code;
     return Promise.resolve({ ok: false, reason: "spawn_failed", label: `Could not start the command${typeof code === "string" ? ` (${code})` : ""}. Check that it is installed and executable.` });
   }
+  const stderrCapture = createStdioStderrCapture(secrets);
   const channel: Channel = {
     write: (line) => { child.stdin.write(line); },
     listen: (handlers) => {
       child.stdout.on("data", handlers.data);
-      // Drained, never kept: stderr is native logs and may hold secrets.
-      child.stderr.resume();
+      child.stderr.on("data", stderrCapture.write);
       child.stdin.on("error", () => { /* a dying child's input: the close says why */ });
       child.once("error", (error) => {
         const code = (error as { code?: unknown }).code;
         handlers.failed(`Could not start the command${typeof code === "string" ? ` (${code})` : ""}. Check that it is installed and executable.`);
       });
-      child.once("close", (code, signal) => handlers.ended(code !== null ? `exit code ${code}` : `signal ${signal ?? "unknown"}`));
+      child.once("close", (code, signal) => {
+        const stderr = stderrCapture.finish();
+        const why = formatStdioStartWhy({
+          exitCode: code,
+          signal: signal ?? undefined,
+          ...(stderr.trim() ? { stderr } : {}),
+        }, secrets);
+        handlers.ended(why);
+      });
     },
     close: () => { void killCliTree(child).catch(reportBackgroundError); },
   };
@@ -201,7 +214,7 @@ export function testStdioMcpCommand(server: StdioTestServer, options: StdioTestO
 /** Open the command in a person's server environment, run the handshake,
  * close the stream (which stops the command there). */
 export async function testStdioMcpStream(open: () => Promise<Duplex>, server: StdioTestServer, options: StdioTestOptions = {}): Promise<TestResult> {
-  const secrets = secretsOf(server);
+  const secrets = stdioStartSecrets(server);
   let stream: Duplex;
   try {
     stream = await open();

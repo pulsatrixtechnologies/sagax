@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
@@ -684,6 +685,40 @@ describe("an exec the cluster did not complete says why (#3440)", () => {
       close: async () => { wss.close(); await new Promise<void>((resolve) => server.close(() => resolve())); },
     };
   }
+
+  it.each(["environment value", "long argument"])("masks a configured %s before cutting streamed stderr", async (source) => {
+    const secret = "fixture=private-example-suffix";
+    const padding = "x".repeat(5 * 1024 - 16);
+    const running = await wsServer((socket) => {
+      // Wait for stdin, so the client has installed its exec stream handlers.
+      socket.on("message", (data: Buffer) => {
+        if (data.subarray(1).toString("utf8") !== "start") return;
+        socket.send(Buffer.concat([Buffer.from([2]), Buffer.from(secret.slice(0, 14))]));
+        socket.send(Buffer.concat([Buffer.from([2]), Buffer.from(secret.slice(14) + padding)]));
+        socket.send(Buffer.concat([Buffer.from([3]), Buffer.from('{"status":"Failure","details":{"causes":[{"reason":"ExitCode","message":"127"}]}}')]));
+        socket.close();
+      });
+    });
+    const dir = mkdtempSync(join(tmpdir(), "sagax-k8s-"));
+    try {
+      const { sandbox, k8s, audit } = harness(dir);
+      const api = kubernetesApi(sandbox, k8s, running.client, audit);
+      const stream = await api.execStream("nimbus", {
+        Cmd: source === "long argument" ? ["demo-bin", secret] : ["demo-bin"],
+        Env: source === "environment value" ? [`DEMO_VALUE=${secret}`] : [],
+        User: "1000",
+        WorkingDir: "/workspace",
+        reportStdioEnded: true,
+      });
+      let output = "";
+      stream.on("data", (frame: Buffer) => { output += frame.toString("utf8"); });
+      stream.write("start");
+      await once(stream, "close");
+      expect(JSON.parse(output)).toEqual({ sagaxStdioEnded: true, exitCode: 127, stderr: `[redacted]${padding}` });
+    } finally {
+      await running.close();
+    }
+  });
 
   it("reads a failure status with no exit code as the cluster's reason", () => {
     expect(execStatusFailure('{"status":"Success"}')).toBeNull();

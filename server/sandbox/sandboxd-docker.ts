@@ -4,11 +4,19 @@
 import { request } from "node:http";
 import { Duplex } from "node:stream";
 
+import { createStdioStderrCapture, sagaxStdioEndedLine, stdioExecSecrets, stdioSignalFromExitCode } from "./stdio-mcp-start-detail.ts";
+
+export { sagaxStdioEndedLine };
+
 export interface ExecRequest {
   Cmd: string[];
   User: string;
   Env: string[];
   WorkingDir: string;
+  /** When true, push a sagaxStdioEnded JSON line (exit + stderr tail) before
+   * the stream ends. Only when the Sagax server asked for it on open, so an
+   * older server with a newer daemon never treats the frame as an MCP answer. */
+  reportStdioEnded?: boolean;
 }
 
 export interface ExecResult {
@@ -95,8 +103,10 @@ export interface DockerApi {
    * stdin, which is then closed; without it the stdin is empty. */
   exec(name: string, exec: ExecRequest, maxBytes: number, stdin?: Buffer): Promise<ExecResult>;
   /** One exec whose stdin and stdout stay open as a byte stream (the live
-   * view's relay to the desktop's VNC port, inside the sandbox). stdout is
-   * demultiplexed; stderr is dropped. Ending the stream closes the exec. */
+   * view's relay to the desktop's VNC port, or a person's MCP command).
+   * stdout is demultiplexed. When exec.reportStdioEnded is set, stderr is kept
+   * as a bounded tail and the exit code is reported on a final sagaxStdioEnded
+   * JSON line before the stream ends. Ending the stream closes the exec. */
   execStream(name: string, exec: ExecRequest): Promise<Duplex>;
   /** One interactive exec in a terminal (Tty): the in-chat terminal. Input
    * and output are one raw byte stream; `resize` sets the terminal's size.
@@ -153,10 +163,23 @@ export function demuxDockerStream(chunks: Buffer, maxBytes: number): { stdout: B
   return { stdout: Buffer.concat(out), stderr: Buffer.concat(err), truncated };
 }
 
+/** Push the optional end line, then end and destroy so callers waiting on
+ * close (stdio slot release, keep-awake) unblock. */
+export function endExecDuplex(stream: Duplex, endedLine?: string): void {
+  if (stream.destroyed) return;
+  try {
+    if (endedLine) stream.push(Buffer.from(endedLine));
+    stream.push(null);
+  } finally {
+    if (!stream.destroyed) stream.destroy();
+  }
+}
+
 /** Docker's multiplexed attach stream, decoded as it arrives: each frame is
  * an 8-byte header (stream id, 3 zero bytes, big-endian size) and a payload.
- * Only stdout (1) is passed on. */
-export function dockerStreamDemuxer(onStdout: (chunk: Buffer) => void): (chunk: Buffer) => void {
+ * stdout (1) is passed on; stderr (2) goes to onStderr when given (stdio MCP
+ * keeps a bounded tail for a start that fails before the first answer). */
+export function dockerStreamDemuxer(onStdout: (chunk: Buffer) => void, onStderr?: (chunk: Buffer) => void): (chunk: Buffer) => void {
   let pending: Buffer = Buffer.alloc(0);
   return (chunk) => {
     pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
@@ -167,6 +190,7 @@ export function dockerStreamDemuxer(onStdout: (chunk: Buffer) => void): (chunk: 
       const payload = pending.subarray(8, 8 + size);
       pending = pending.subarray(8 + size);
       if (stream === 1 && payload.length) onStdout(Buffer.from(payload));
+      else if (stream === 2 && payload.length && onStderr) onStderr(Buffer.from(payload));
     }
   };
 }
@@ -406,22 +430,58 @@ export function dockerApi(socketPath: string, pinnedVersion?: string): DockerApi
       };
     },
     async execStream(name, exec) {
+      // MCP stdio: only when the Sagax server asked (reportStdioEnded). An
+      // older server with a newer daemon must not see sagaxStdioEnded as an
+      // MCP answer. The desktop relay never asks, so the RFB stream stays clean.
+      const { reportStdioEnded, ...dockerExec } = exec;
+      const reportStartEnd = reportStdioEnded === true;
       const created = await json("POST", `/containers/${safeName(name)}/exec`, {
-        AttachStdin: true, AttachStdout: true, AttachStderr: false, Tty: false, Privileged: false, ...exec,
+        AttachStdin: true, AttachStdout: true, AttachStderr: reportStartEnd, Tty: false, Privileged: false, ...dockerExec,
       });
       const id = String(created.Id ?? "");
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Docker returned no exec id");
       const socket = await attachExec(id, false);
+      const stderrCapture = reportStartEnd ? createStdioStderrCapture(stdioExecSecrets(exec.Cmd, exec.Env)) : undefined;
       const stream = new Duplex({
         write(chunk: Buffer, _encoding, callback) { socket.write(chunk, callback); },
         final(callback) { socket.end(); callback(); },
         read() { socket.resume(); },
         destroy(error, callback) { socket.destroy(); callback(error); },
       });
-      const demux = dockerStreamDemuxer((chunk) => { if (!stream.push(chunk)) socket.pause(); });
+      const demux = dockerStreamDemuxer(
+        (chunk) => { if (!stream.push(chunk)) socket.pause(); },
+        stderrCapture?.write,
+      );
+      let finished = false;
+      const finish = async () => {
+        if (finished || stream.destroyed) return;
+        finished = true;
+        let ended: string | undefined;
+        try {
+          if (stderrCapture) {
+            let exitCode: number | null = null;
+            try {
+              const inspected = await json("GET", `/exec/${id}/json`) as { Running?: boolean; ExitCode?: number | null };
+              if (inspected.Running === false && typeof inspected.ExitCode === "number") exitCode = inspected.ExitCode;
+            } catch { /* best effort: the stream still ends */ }
+            const signal = typeof exitCode === "number" ? stdioSignalFromExitCode(exitCode) : undefined;
+            const stderr = stderrCapture.finish();
+            ended = sagaxStdioEndedLine({
+              ...(exitCode !== null ? { exitCode } : {}),
+              ...(signal ? { signal } : {}),
+              ...(stderr.trim() ? { stderr } : {}),
+            });
+          }
+        } finally {
+          // Slot release and keep-awake in sandboxd-core wait on close: destroy
+          // after the final push (and on close) so a dead server is not held
+          // for the relay's 120 s timeout with no failure recorded.
+          endExecDuplex(stream, ended);
+        }
+      };
       socket.on("data", demux);
-      socket.on("end", () => stream.push(null));
-      socket.on("close", () => { if (!stream.destroyed) stream.destroy(); });
+      socket.on("end", () => { void finish(); });
+      socket.on("close", () => { void finish(); });
       socket.on("error", (error) => stream.destroy(error));
       return stream;
     },

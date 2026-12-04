@@ -186,11 +186,12 @@ export function createSandboxdUpgradeHandler(service: SandboxService, verifier: 
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nconnection: Upgrade\r\nupgrade: ${SANDBOXD_STDIO_UPGRADE}\r\n\r\n`);
       void readFirstLine(socket, head).then(async ({ line, rest }) => {
         if (createHash("sha256").update(line).digest("hex") !== digest) throw new SandboxError(401, "unauthorized", "the command does not match its signature");
-        let spec: { argv?: unknown; env?: unknown };
-        try { spec = JSON.parse(line.toString("utf8")) as { argv?: unknown; env?: unknown }; } catch { throw new SandboxError(400, "bad_stdio", "invalid JSON"); }
+        let spec: { argv?: unknown; env?: unknown; reportEnded?: unknown };
+        try { spec = JSON.parse(line.toString("utf8")) as { argv?: unknown; env?: unknown; reportEnded?: unknown }; } catch { throw new SandboxError(400, "bad_stdio", "invalid JSON"); }
         const stream = await service.stdioStream(stdio[1]!, {
           argv: spec.argv as string[],
           ...(spec.env && typeof spec.env === "object" ? { env: spec.env as Record<string, string> } : {}),
+          ...(spec.reportEnded === true ? { reportEnded: true } : {}),
         });
         spliceUpgrade(socket, stream, rest);
       }).catch((error: unknown) => {

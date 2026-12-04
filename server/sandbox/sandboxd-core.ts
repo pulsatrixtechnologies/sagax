@@ -161,6 +161,9 @@ export function ttyArgv(cwd?: string): string[] {
 export interface SandboxStdioSpec {
   argv: string[];
   env?: Record<string, string>;
+  /** Ask the provisioner for a sagaxStdioEnded frame when the process stops
+   * before any MCP answer. Only a current Sagax server sets this. */
+  reportEnded?: boolean;
 }
 export const MAX_EXEC_TIMEOUT_SEC = 600;
 export const DEFAULT_EXEC_TIMEOUT_SEC = 120;
@@ -711,6 +714,7 @@ export class SandboxService {
     try {
       stream = await this.docker.execStream(sandboxNames(key).container, {
         Cmd: spec.argv, User: `${SANDBOX_UID}:${SANDBOX_UID}`, Env: env.map(([name, value]) => `${name}=${value}`), WorkingDir: SANDBOX_WORKSPACE,
+        ...(spec.reportEnded === true ? { reportStdioEnded: true } : {}),
       });
     } catch (error) {
       this.releaseStdioStream(key);

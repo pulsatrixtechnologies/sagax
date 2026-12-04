@@ -1,6 +1,7 @@
 // A tiny MCP server over stdio for the console's Test (server/mcp/mcp-stdio-test.test.ts).
 // FAKE_MCP_MODE: ok (two tools), refuse (initialize answers an error that
-// echoes FAKE_MCP_SECRET), exit (exits with code 3), hang (never answers).
+// echoes FAKE_MCP_SECRET), exit (exits with code 3), exit127 (stderr then
+// exit 127), hang (never answers).
 // FAKE_MCP_PID_FILE: where it writes its pid, so the test can see it stopped.
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -8,6 +9,10 @@ import { createInterface } from "node:readline";
 const mode = process.env.FAKE_MCP_MODE ?? "ok";
 if (process.env.FAKE_MCP_PID_FILE) writeFileSync(process.env.FAKE_MCP_PID_FILE, String(process.pid));
 process.stderr.write(`starting with ${process.env.FAKE_MCP_SECRET ?? ""}\n`);
+if (mode === "exit127") {
+  process.stderr.write("command not found: demo-bin\n");
+  process.exit(127);
+}
 if (mode === "exit") process.exit(3);
 process.stdout.write("a banner line that is not JSON-RPC\n");
 const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);

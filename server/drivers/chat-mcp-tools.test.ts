@@ -14,7 +14,7 @@ import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 import { wideSchema } from "../testing/oversized-tool-schema.ts";
 import { schemaBytes, toolSchemaProfile } from "../tool-schema-profile.ts";
 
-// Port de OpenMausBot #3150 : the real kill always runs (cleanup); the probe
+// The real kill always runs for cleanup. The probe
 // can only force its verdict and records the budget it was given.
 const killProbe = vi.hoisted(() => ({ override: false, deferOnce: false, stopped: false, budgets: [] as number[] }));
 vi.mock("../procs.ts", async (importOriginal) => {
@@ -591,7 +591,32 @@ describe("Chat MCP session", () => {
     expect(alive(f.read().pid)).toBe(false);
   });
 
-  // port of OpenMausBot #5126
+  it("keeps the last masked stderr line when a helper holds the pipe open after exit", async () => {
+    const probe = fixture(`if (message.method === "tools/list") {
+      const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { stdio: ["ignore", "ignore", process.stderr] });
+      helper.once("spawn", () => {
+        process.stderr.write("earlier line\\ndemo-bin failed with " + process.env.DEMO_VALUE, () => process.exit(127));
+      });
+      return;
+    }`);
+    probe.server.env.DEMO_VALUE = "fixture-private-value";
+    await expect(mountChatTools({ agents: probe.server } as SendTurnInput["integrations"], probe.controller.signal))
+      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. It last said: demo-bin failed with \[redacted\]$/);
+  });
+
+  it("masks a configured value crossing the stderr tail cut during startup", async () => {
+    const secret = "fixture=private-prefix-".repeat(200) + "\nprivate-example-suffix";
+    const probe = fixture(`if (message.method === "tools/list") {
+      const token = process.env.DEMO_VALUE;
+      process.stderr.write("discarded line\\n" + token + " demo-bin failed", () => process.exit(127));
+      return;
+    }`);
+    const agents = { ...probe.server, env: { ...probe.server.env, DEMO_VALUE: secret } };
+    await expect(mountChatTools({ agents } as SendTurnInput["integrations"], probe.controller.signal))
+      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. It last said: \[redacted\] demo-bin failed$/);
+  });
+
+  // A malformed tool list from an optional built-in must leave the other tools available.
   describe("a built-in the turn can go on without", () => {
     const broken = `if (message.method === "tools/list") { process.stdout.write('{"result":1}\\n'); continue; }`;
     it.each([
@@ -612,7 +637,7 @@ describe("Chat MCP session", () => {
     });
   });
 
-  describe("a server that fails during a turn (port of OpenMausBot #5126)", () => {
+  describe("a server that fails during a turn", () => {
     const warnings = () => vi.spyOn(console, "warn").mockImplementation(() => {});
     async function pair(body: string, env: Record<string, string> = {}) {
       const failing = fixture(body), healthy = fixture();
@@ -755,7 +780,7 @@ describe("Chat MCP session", () => {
     expect(alive(failed.read().pid)).toBe(false);
   });
 
-  it("goes on without a Local VM that lists no tools, saying so, and not when the owner's selection leaves none (ports of OpenMausBot #3111, #5126)", async () => {
+  it("goes on without a Local VM that lists no tools, saying so, and not when the owner's selection leaves none", async () => {
     const empty = fixture(`if(message.method === "tools/list") { reply(message,{tools:[]}); continue; }`);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -937,7 +962,7 @@ describe("Chat MCP session", () => {
 /** "Always allow this session" names the tool on its server as launched. */
 const grantFor = (server: string, tool: string) => expect.stringMatching(new RegExp(`^\\["${server}","[0-9a-f]{64}","${tool}"\\]$`));
 
-describe("Chat MCP shutdown verdict (port de OpenMausBot #3150)", () => {
+describe("Chat MCP shutdown verdict", () => {
   afterEach(() => {
     killProbe.override = false;
     killProbe.stopped = false;
@@ -990,7 +1015,7 @@ describe("Chat MCP shutdown verdict (port de OpenMausBot #3150)", () => {
   });
 });
 
-describe("Chat MCP x-mcp-header (port de OpenMausBot #3169)", () => {
+describe("Chat MCP x-mcp-header", () => {
   it("mounts a GitHub MCP style schema that tags header-routed arguments", async () => {
     const f = fixture("", { type: "object", properties: { value: { type: "string", "x-mcp-header": "X-MCP-Toolsets" } }, required: ["value"], additionalProperties: false });
     const session = await f.mount();
@@ -1001,7 +1026,7 @@ describe("Chat MCP x-mcp-header (port de OpenMausBot #3169)", () => {
   });
 });
 
-describe("Chat MCP x-google-enum-descriptions (port de OpenMausBot #3299)", () => {
+describe("Chat MCP x-google-enum-descriptions", () => {
   it("accepts Google MCP's x-google-enum-descriptions annotation and still enforces the enum", async () => {
     const toolSchema = {
       type: "object",
@@ -1300,8 +1325,8 @@ describe("Chat MCP schema validation", () => {
     expect(() => session.validate("audit_write", {value:invalid})).toThrow("input schema");
   });
 
-  // upstream #4701: one schema the checker cannot compile whole no longer
-  // costs the server its tools; what can be checked still is, the server checks the rest.
+  // A schema the local checker cannot compile must leave the tool usable
+  // with partial validation and let the server check the rest.
   it.each([
     ["an unknown format", { type: "object", properties: { value: { type: "string", format: "unregistered-format" } }, required: ["value"] }, "lenient"],
     ["an unknown keyword", { type: "object", properties: { value: { type: "string", unrecognizedAssertion: true } }, required: ["value"] }, "lenient"],
@@ -1324,7 +1349,7 @@ describe("Chat MCP schema validation", () => {
     } finally { warn.mockRestore(); }
   });
 
-  it("mounts a 2020-12 schema written without $schema and enforces it (upstream #4701)", async () => {
+  it("mounts a 2020-12 schema written without $schema and enforces it", async () => {
     const f = fixture("", { type: "object", properties: { app: { type: "string" }, value: { type: "string" } }, dependentRequired: { value: ["app"] } });
     const session = await f.mount();
     expect(session.skipped).toEqual([]);

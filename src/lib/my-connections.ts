@@ -59,7 +59,7 @@ export function personalServerError(failure: unknown): string {
 
 export type PersonalServer =
   | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
-  | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState };
+  | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState; /** Technical status and scrubbed stderr from the last failed start. */ startError?: { status: string; tail?: string } };
 
 export interface MyConnections {
   github: GithubStatus;

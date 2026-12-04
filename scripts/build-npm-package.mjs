@@ -62,10 +62,10 @@ cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 if (existsSync(join(root, "NOTICE"))) copyFileSync(join(root, "NOTICE"), join(out, "NOTICE"));
 // The core is Apache-2.0; business/ has its own license and additional
 // permission. LICENSING.md maps which part is under which (one package).
-if (existsSync(join(root, "LICENSING.md"))) copyFileSync(join(root, "LICENSING.md"), join(out, "LICENSING.md"));
+copyFileSync(join(root, "LICENSING.md"), join(out, "LICENSING.md"));
 mkdirSync(join(out, "licenses"), { recursive: true });
 for (const name of ["LICENSE", "ADDITIONAL-PERMISSION.md"]) {
-  if (existsSync(join(root, "business", name))) copyFileSync(join(root, "business", name), join(out, "licenses", `business-${name}`));
+  copyFileSync(join(root, "business", name), join(out, "licenses", `business-${name}`));
 }
 
 // The bin lives next to the bundle so serverEntry() finds index.js by path.

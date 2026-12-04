@@ -38,6 +38,16 @@ describe("iPad desktop shell wording", () => {
     });
   }
 
+  it("uses the shared localized license footer in both About views", () => {
+    const desktopAbout = readFileSync(join(root, "ios", "App", "Desktop", "DesktopAbout.swift"), "utf8");
+    const aboutPage = readFileSync(join(root, "ios", "App", "Features", "Settings", "AboutPage.swift"), "utf8");
+    const key = desktop.en!["about.copyright"];
+    expect(map[key!]).toBe("about.copyright");
+    expect(aboutPage).toContain(`String(localized: "${key}", bundle: AppStrings.bundle)`);
+    expect(aboutPage).toContain("AboutLicense.footer");
+    expect(desktopAbout).toContain("Text(verbatim: AboutLicense.footer)");
+  });
+
   // ios/parity/desktop-wording-sync.py never copies a desktop pt-br value
   // that still has an em or en dash over the iPad's own Portuguese.
   it("keeps every catalog value free of em and en dashes", () => {

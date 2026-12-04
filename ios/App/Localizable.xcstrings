@@ -118902,22 +118902,6 @@
         }
       }
     },
-    "© 2026 Pulsatrix Technologies inc. Open source under the Apache License 2.0.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "© 2026 Pulsatrix Technologies inc. Open source under the Apache License 2.0."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "© 2026 Pulsatrix Technologies inc. Open source sous licence Apache 2.0."
-          }
-        }
-      }
-    },
     "“%@” and its conversation will be deleted. This cannot be undone.": {
       "localizations": {
         "en": {

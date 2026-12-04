@@ -602,14 +602,18 @@ struct ScrollDragProbe: UIViewRepresentable {
 /// The app's own strings in the language chosen in Settings (or the
 /// system's), for the places that need a `String` rather than a `Text`.
 enum AppStrings {
-    static func localized(_ key: String) -> String {
+    static var bundle: Bundle {
         let stored = UserDefaults.standard.string(forKey: PrefKey.language) ?? AppLanguage.system.rawValue
         if let code = AppLanguage.resolved(stored).locale?.identifier,
            let path = Bundle.main.path(forResource: code, ofType: "lproj"),
            let bundle = Bundle(path: path) {
-            return bundle.localizedString(forKey: key, value: key, table: nil)
+            return bundle
         }
-        return Bundle.main.localizedString(forKey: key, value: key, table: nil)
+        return .main
+    }
+
+    static func localized(_ key: String) -> String {
+        bundle.localizedString(forKey: key, value: key, table: nil)
     }
 }
 

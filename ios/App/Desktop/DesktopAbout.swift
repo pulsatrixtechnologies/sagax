@@ -64,7 +64,7 @@ struct DesktopAboutModal: View {
             .background(theme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
             VStack(spacing: 0) {
-                Text("© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0.")
+                Text(verbatim: AboutLicense.footer)
                 Text("Based on OpenMausBot \(AboutLicense.basedOnVersion)")
             }
             .font(theme.font(12))

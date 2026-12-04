@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 const root = join(import.meta.dirname, "..");
 // A Windows checkout may hand back CRLF; the patterns below are written for LF.
@@ -16,6 +17,27 @@ function sandboxChart(file) {
 }
 
 describe("production image sources", () => {
+  const licenseLabel = "org.opencontainers.image.licenses";
+  const dualLicense = "Apache-2.0 AND PolyForm-Noncommercial-1.0.0";
+
+  it.each(["Dockerfile", "deploy/podman/Containerfile"])("ships both licenses in the runtime stage of %s", (file) => {
+    const dockerfile = read(file);
+    const runtime = dockerfile.slice(dockerfile.lastIndexOf("\nFROM "));
+    expect(runtime.split("\n")).toEqual(expect.arrayContaining([
+      "COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/",
+      "COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/",
+      "COPY --from=build --chown=maus:maus /src/business/LICENSE ./licenses/business-LICENSE",
+      "COPY --from=build --chown=maus:maus /src/business/ADDITIONAL-PERMISSION.md ./licenses/business-ADDITIONAL-PERMISSION.md",
+    ]));
+    expect(runtime).toContain(`${licenseLabel}="${dualLicense}"`);
+  });
+
+  it.each(["publish", "signing-proof"])("names both image licenses in the %s build labels", (job) => {
+    const workflow = parse(read(".github/workflows/docker.yml"));
+    const build = workflow.jobs[job].steps.find((step) => step.id === "build");
+    expect(build.with.labels.trim().split("\n")).toContain(`${licenseLabel}=${dualLicense}`);
+  });
+
   // The server reads SAGAX_DUCKDB_DIR (server/data/engine.ts); the old
   // OMB_ name only worked through the boot bridge, with a deprecation warning.
   it("names the DuckDB binding folder with the variable the server reads", () => {

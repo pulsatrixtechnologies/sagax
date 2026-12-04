@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const temporaryDirectories = [];
+const dualLicense = "Apache-2.0 AND PolyForm-Noncommercial-1.0.0";
 /** The assembler, the term scan it imports and its allowlist: a scratch checkout needs both next to each other. */
 const SCRIPTS = ["build-npm-package.mjs", "npm-package-terms.mjs", "npm-package-allowlist.json"];
 afterEach(() => {
@@ -28,7 +30,7 @@ describe("packaged native modules", () => {
     expect(nativelyRequired()).toEqual(["@duckdb/node-api", "@resvg/resvg-js"]);
   });
 
-  it("declares every natively required package in the npm manifest at the app's exact pin", () => {
+  it("declares the exact native dependency pins and ships the license files in the npm package", () => {
     const checkout = mkdtempSync(join(tmpdir(), "sagax-npm-package-"));
     temporaryDirectories.push(checkout);
     const pins = Object.fromEntries(nativelyRequired().map((name, i) => [name, `9.9.${i}`]));
@@ -39,11 +41,51 @@ describe("packaged native modules", () => {
     }
     mkdirSync(join(checkout, "scripts"));
     for (const script of SCRIPTS) copyFileSync(join(root, "scripts", script), join(checkout, "scripts", script));
-    execFileSync(process.execPath, [join(checkout, "scripts", "build-npm-package.mjs")], { stdio: "pipe" });
-    const manifest = JSON.parse(readFileSync(join(checkout, "release", "npm", "package.json"), "utf8"));
+    const licenseFiles = [
+      ["LICENSE", "LICENSE"],
+      ["NOTICE", "NOTICE"],
+      ["LICENSING.md", "LICENSING.md"],
+      ["business/LICENSE", "licenses/business-LICENSE"],
+      ["business/ADDITIONAL-PERMISSION.md", "licenses/business-ADDITIONAL-PERMISSION.md"],
+    ];
+    for (const [source] of licenseFiles) {
+      const path = join(checkout, source);
+      mkdirSync(join(path, ".."), { recursive: true });
+      copyFileSync(join(root, source), path);
+    }
+
+    const assemble = () => execFileSync(process.execPath, [join(checkout, "scripts", "build-npm-package.mjs")], { stdio: "pipe" });
+    assemble();
+    const output = join(checkout, "release", "npm");
+    const manifest = JSON.parse(readFileSync(join(output, "package.json"), "utf8"));
     expect(manifest.dependencies).toEqual(pins);
-    // The manifest takes the license from package.json, not from a constant.
     expect(manifest.license).toBe("LicenseRef-Fixture");
+    const [pack] = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+      cwd: output,
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }));
+    const packedPaths = pack.files.map(({ path }) => path);
+    for (const [source, target] of licenseFiles) {
+      expect(packedPaths).toContain(target);
+      expect(readFileSync(join(output, target))).toEqual(readFileSync(join(root, source)));
+    }
+    rmSync(join(checkout, "business", "LICENSE"));
+    expect(assemble).toThrow(/ENOENT.*business[\\/]LICENSE/);
+  });
+
+  it("includes both licenses in the shared desktop package resources", () => {
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    expect(manifest.license).toBe(dualLicense);
+
+    const config = parse(readFileSync(join(root, "electron-builder.yml"), "utf8"));
+    expect(config.extraResources).toEqual(expect.arrayContaining([
+      { from: "LICENSE", to: "licenses/Sagax-LICENSE.txt" },
+      { from: "NOTICE", to: "licenses/Sagax-NOTICE.txt" },
+      { from: "LICENSING.md", to: "licenses/Sagax-LICENSING.md" },
+      { from: "business/LICENSE", to: "licenses/Sagax-business-LICENSE.txt" },
+      { from: "business/ADDITIONAL-PERMISSION.md", to: "licenses/Sagax-business-ADDITIONAL-PERMISSION.md" },
+    ]));
   });
 
   it("refuses to assemble a package whose native dependency is not pinned exactly", () => {

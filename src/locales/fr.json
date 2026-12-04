@@ -1,5 +1,5 @@
 {
-  "voiceMode.call.realtimeVoiceHint": "Les appels utilisent les voix xAI. Les voix des autres fournisseurs servent à la lecture à voix haute.",
+  "voiceMode.call.realtimeVoiceHint": "Cet appel utilise la voix xAI en temps réel.",
   "voiceMode.call.voiceChange.pending": "Changement de voix entre les réponses…",
   "voiceMode.call.voiceChange.nextCall": "Cet appel garde sa voix. Ton choix sera utilisé au prochain appel.",
   "voiceMode.call.voiceChange.defaulted": "La voix choisie est indisponible. Cet appel utilise la voix par défaut.",

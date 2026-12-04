@@ -18,7 +18,7 @@
 // upload that fails is tried once more, then the turn reports `failed` so
 // the call tells the person; a turn is never dropped silently.
 import { encodeWav, TARGET_RATE, toPcm16 } from "./audio";
-import { noteVoiceKeyFrame, transcribeVoiceMode, VoiceModeRefused, voiceModeListenUrl } from "./api";
+import { LocalVoiceUnavailable, noteVoiceKeyFrame, transcribeVoiceMode, VoiceModeRefused, voiceModeListenUrl } from "./api";
 import { normalizedWords } from "./latency";
 
 /** Confident silence before one `finalize` probe. Four 32 ms frames. */
@@ -39,6 +39,8 @@ export interface LiveTranscriberOptions {
   /** injected in tests */
   socket?: (url: string) => WebSocket;
   transcribe?: typeof transcribeVoiceMode;
+  /** HTTP-only sources accept completed utterances. */
+  uploadOnly?: boolean;
   /** how long to wait for xAI's final words after finalize */
   finalTimeoutMs?: number;
   /** override the reconnect waits (tests) */
@@ -142,6 +144,7 @@ export class LiveTranscriber {
   /** Open the socket; false means turns will be uploaded whole (and the
    * socket is tried again in the background). */
   connect(timeoutMs = 6000): Promise<boolean> {
+    if (this.options.uploadOnly) return Promise.resolve(false);
     return new Promise((resolve) => {
       let settled = false;
       const done = (ok: boolean) => {
@@ -545,7 +548,7 @@ export class LiveTranscriber {
         utterance.text = "";
         utterance.failed = true;
         this.uploadError = error;
-        if (error instanceof VoiceModeRefused || this.closing) break;
+        if (error instanceof VoiceModeRefused || error instanceof LocalVoiceUnavailable || this.closing) break;
       }
     }
     this.settle(utterance);

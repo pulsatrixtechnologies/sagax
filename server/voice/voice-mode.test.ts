@@ -308,6 +308,56 @@ describe("catalog speech routes", () => {
     expect(realtime.openUpstream).not.toHaveBeenCalled();
   });
 
+  it.each(["computer", "server:studio"])("serves both call roles through %s without a cloud key", async (provider) => {
+    const source = { ...computer, id: provider, payer: "me" as const, key: undefined };
+    const { call, xai, usage } = harness({ serverKey: () => undefined, mediaSourcesFor: async () => [source] });
+    const remote = vi.fn(async (url: string, init: RequestInit) => {
+      expect(new Headers(init.headers).has("authorization")).toBe(false);
+      if (url.endsWith("/audio/transcriptions")) return Response.json({ text: "Say hello" });
+      if (url.endsWith("/voices")) return Response.json({ voices: ["Lumen", "Silva"] });
+      expect(JSON.parse(String(init.body))).toMatchObject({ input: "Hello", voice: "Silva" });
+      return new Response(new Uint8Array([4, 5]), { headers: { "content-type": "audio/pcm" } });
+    });
+    vi.stubGlobal("fetch", remote);
+    const root = "/api/bots/b-quasar/voice";
+    const catalog = await call({ method: "GET", path: root + "/voices?provider=" + provider });
+    expect(catalog.body.voices).toEqual([{ id: "Lumen", label: "Lumen" }, { id: "Silva", label: "Silva" }]);
+    const heard = await call({ method: "POST", path: root + "/transcribe?stt=" + provider + "&localCall=1", raw: WAV, contentType: "audio/wav" });
+    expect(heard.body.text).toBe("Say hello");
+    const reply = await call({ method: "POST", path: root + "/stream?localCall=1", body: { text: "Hello", tts: provider, voice: "Silva" } });
+    expect(reply.status).toBe(200);
+    expect(reply.headers?.["x-voice-provider"]).toBe(provider);
+    expect(xai.transcribe).not.toHaveBeenCalled();
+    expect(xai.synthesizeStream).not.toHaveBeenCalled();
+    expect(usage).toHaveLength(2);
+  });
+
+  it.each(["computer", "server:studio"])("returns one localized unreachable line for an unavailable %s catalog", async (provider) => {
+    for (const serverKey of [undefined, ORG_KEY]) {
+      const { call } = harness({ serverKey: () => serverKey });
+      const catalog = await call({ method: "GET", path: "/api/voice/voices?provider=" + provider + "&locale=fr" });
+      expect(catalog.status).toBe(404);
+      expect(catalog.body).toEqual({ voices: [], provider, code: "local_voice_unavailable", error: personWord("fr", "voiceProviders.error.unreachable") });
+    }
+  });
+
+  it("reports a disconnected local call source so the call can switch without a cloud speech request", async () => {
+    let online = true;
+    const { call, xai } = harness({ mediaSourcesFor: async () => online ? [computer] : [] });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("Disconnected"); }));
+    const root = "/api/bots/b-quasar/voice";
+    for (const connected of [true, false]) {
+      online = connected;
+      const heard = await call({ method: "POST", path: root + "/transcribe?stt=computer&localCall=1", raw: WAV, contentType: "audio/wav" });
+      const spoken = await call({ method: "POST", path: root + "/stream?localCall=1", body: { text: "Hello", tts: "computer" } });
+      for (const result of [heard, spoken]) {
+        expect(result.body).toEqual({ code: "local_voice_unavailable", error: catalogVoiceWord("unreachable") });
+      }
+    }
+    expect(xai.transcribe).not.toHaveBeenCalled();
+    expect(xai.synthesizeStream).not.toHaveBeenCalled();
+  });
+
   it("uses the paid fallback when the computer goes offline, and gives another person only their own catalog", async () => {
     let online = true;
     const other = { ...ada, session: { ...ada.session, principalId: "p-other" } };

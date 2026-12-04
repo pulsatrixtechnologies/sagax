@@ -143,7 +143,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 
 - A computer or compatible server serves speech or dictation when the person selects it for that role, for themselves or their bot. Auto keeps the existing vendor and installed-voice order (D-20261119-027).
 - At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
-- A call is a realtime voice session: never text to speech on a call, and never the dictation plus speech fallback (2026-11-02).
+- A desktop or web call with a selected computer or compatible speech server uses that source through the bot conversation, with one notice if the source is unreachable and the call switches to the realtime voice (2026-12-04, #6312).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).

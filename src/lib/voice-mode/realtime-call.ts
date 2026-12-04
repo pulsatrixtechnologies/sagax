@@ -359,7 +359,7 @@ export class RealtimeVoiceCall {
     switch (frame.type) {
       case "ready":
         this.ready = true;
-        this.set({ phase: "listening" });
+        this.set({ phase: this.held ? "held" : "listening" });
         // the call went on over another key (one of the person's own is out
         // of credits or rejected): told to the pill's listeners, as the
         // other voice sockets do, never a silent switch

@@ -1,29 +1,7 @@
-// A live voice call with a bot, like a phone call: the microphone stays open
-// for the whole call (full duplex), the person can talk over the bot: it is
-// ducked at once and stops as soon as their words are confirmed (barge-in;
-// a cough or a "mm-hmm" never cuts it), turns end on a short silence that adapts to the
-// person, ambient noise and the bot's own echo do not count as speech, and,
-// once enrolled, only the person's own voice does ("Only my voice").
-//
-//   microphone (getUserMedia: echo cancellation, noise suppression, auto
-//   gain, voice isolation where the browser offers it)
-//     -> 32 ms frames at 16 kHz
-//     -> Silero VAD (on this computer) + echo guard -> turn detector
-//     -> while a turn is spoken: PCM streamed to xAI speech to text through
-//        the server (GET /voice/listen); finalize the moment it ends
-//     -> speaker verification of the turn (on this computer, when enrolled)
-//     -> the words go to the BOT as an ordinary message (CallView dispatches
-//        the normal send: the bot's engine, tools, memory and approvals)
-//   the bot's answer, clause by clause as it is written
-//     -> "Streaming voice" (default): one socket for the call
-//        (GET /voice/speech, speech-stream.ts) to xAI's streaming text to
-//        speech, each clause sent the moment it is written; else, or when
-//        that socket fails, POST /voice/stream per sentence (the person's
-//        Voice, Speed and Language) -> Web Audio, the next sentence fetched
-//        while this one plays
-//
-// xAI is ears and a voice only; it never answers. call-machine.ts holds the
-// states and decides; this file runs the devices and the effects.
+// A full-duplex call with microphone capture, local voice activity and echo
+// detection, and barge-in. Recognized words go to the bot as ordinary messages.
+// The speech queue plays its answer as soon as each sentence is available.
+// call-machine.ts holds the states and decides, and this file runs the effects.
 import { loadVoiceModels as defaultModels, speakerModelUrl } from "./voice-models";
 import { streamVoiceModeSpeech } from "./api";
 import { type CallSettings } from "./call-settings";
@@ -166,6 +144,8 @@ export interface VoiceCallOptions {
   transcriber?: LiveTranscriber;
   models?: () => Promise<{ vad: VoiceProbability; embedder: SpeakerEmbedder | null }>;
   speech?: typeof streamVoiceModeSpeech;
+  /** Keep all sentences of a reply on the same local voice. */
+  localSpeech?: boolean;
   /** the streaming voice socket (default: one per call when the setting is
    * on and no `speech` is injected) */
   speechSocket?: SpeechSocket | null;
@@ -272,6 +252,7 @@ export class VoiceCall {
    * switches the voice mid-call. A deliberate change to another concrete
    * voice still takes effect (2026-10-22: voice switched at random). */
   private sessionVoice = "";
+  private replyVoice: VoiceModeSettings | null = null;
   /** The full text of the answer replyDone last finished. A late streaming
    * update that redelivers that same text after it is done is never spoken a
    * second time; cleared when a new turn starts (2026-10-22: voice
@@ -512,7 +493,7 @@ export class VoiceCall {
 
   /** Pre-synthesize the tool filler so the first tool has no TTS wait. */
   async prefetchFiller(text: string): Promise<void> {
-    if (!text.trim() || this.fillerCache.has(text) || this.closed) return;
+    if (this.o.localSpeech || !text.trim() || this.fillerCache.has(text) || this.closed) return;
     const speech = this.o.speech ?? this.speechSocket?.speak ?? streamVoiceModeSpeech;
     const spoken = await speech(this.o.botId, text, this.voiceSettings(), this.o.threadId(), new AbortController().signal);
     if (!spoken || this.closed) return;
@@ -562,6 +543,7 @@ export class VoiceCall {
     // and speaking it again would repeat the whole answer.
     if (this.reply === null && this.answered !== null && this.answered === kept) return;
     this.reply ??= this.sentences();
+    if (kept.trim() && this.o.localSpeech) this.replyVoice ??= this.o.voice();
     this.replyText = this.replyText.startsWith(kept) && this.reply?.position ? this.replyText : kept;
     this.applyTtsLead(this.reply.feed(this.replyText), this.replyText.slice(this.reply.position));
   }
@@ -575,6 +557,7 @@ export class VoiceCall {
     const rest = stream.finish(this.replyText.startsWith(kept) && stream.position ? this.replyText : kept);
     // the answer is done: its utterance ends (text.done)
     this.applyTtsLead(rest, "", true);
+    this.replyVoice = null;
     this.leadSent = null;
     // remember it, so a late streaming update of the same text is not spoken again
     this.answered = kept;
@@ -621,6 +604,7 @@ export class VoiceCall {
    * the voice id never changes from a per-utterance re-resolution: a settings
    * read that momentarily reports no voice keeps the one already chosen. */
   private voiceSettings(): VoiceModeSettings {
+    if (this.o.localSpeech) return this.replyVoice ?? this.o.voice();
     const live = this.o.voice();
     if (live.voice) this.sessionVoice = live.voice;
     const voice = live.voice || this.sessionVoice;
@@ -1245,6 +1229,7 @@ export class VoiceCall {
         this.speechWaiters = [];
         void this.player.cancel();
         this.reply = null;
+        this.replyVoice = null;
         this.replyText = "";
         this.answered = null;
         this.leadSent = null;
@@ -1286,6 +1271,7 @@ export class VoiceCall {
         // a new answer starts: what it plays is measured from here; the
         // last one's utterance, if it never got its end, ends now
         this.reply = null;
+        this.replyVoice = null;
         this.replyText = "";
         this.answered = null;
         this.endOpenReply();
@@ -1422,6 +1408,7 @@ export class VoiceCall {
       void this.player.cancel();
       this.player.resetLedger();
       this.reply = null;
+      this.replyVoice = null;
       this.replyText = "";
       this.answered = null;
       this.leadSent = null;
@@ -1495,6 +1482,7 @@ export class VoiceCall {
     // held until the turn really ends.
     this.lastSent = { text: stripFillers(text), endedAt: this.turn.endedAt, botSpoke: false };
     this.reply = null;
+    this.replyVoice = null;
     this.replyText = "";
     this.answered = null;
     this.endOpenReply();

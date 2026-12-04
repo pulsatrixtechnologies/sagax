@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
-import { readVoiceModeSettings, voiceSettingsForBot } from "./settings";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type CatalogVoiceProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readableError } from "../plain-error";
 import { activeLocale } from "../i18n";
 
@@ -86,6 +86,9 @@ function cleanRefusals(value: unknown): VoiceKeyRefusal[] {
     return key && PROVIDER_FAILURES.has(failure as VoiceProviderFailure) ? [{ ...key, failure: failure as VoiceProviderFailure }] : [];
   });
 }
+
+/** The selected local voice source could not be reached. */
+export class LocalVoiceUnavailable extends Error {}
 
 /** xAI (through the server) failed this request; `failure` says how, `key`
  * which key it is about (its source and last four, never more), `tried`
@@ -185,6 +188,7 @@ function providerOf(botId: string): VoiceTtsProvider | undefined {
 
 async function failure(res: Response): Promise<Error> {
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; out_of_credits?: boolean; cause?: VoiceModeRefusalCause; failure?: string; key?: unknown; tried?: unknown; card?: { keysUrl?: string; admin?: boolean } };
+  if (body.code === "local_voice_unavailable") return new LocalVoiceUnavailable(body.error);
   if (res.status === 403 && body.code === "voice_no_access" && body.cause) {
     return new VoiceModeRefused(body.error ?? "Voice mode is not available.", body.cause, body.card?.keysUrl, body.card?.admin === true);
   }
@@ -219,7 +223,8 @@ export type VoiceModeCheck =
  * the client never guesses availability on its own. */
 export async function checkVoiceMode(botId: string, signal?: AbortSignal): Promise<VoiceModeCheck> {
   try {
-    const res = await fetch(`${base(botId)}/status`, { signal, cache: "no-store" });
+    const { tts, stt } = voiceSettingsForBot(readVoiceModeSettings(), botId);
+    const res = await fetch(`${base(botId)}/status?${new URLSearchParams({ tts, stt })}`, { signal, cache: "no-store" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       return { state: "error", error: readableError(body.error ?? `HTTP ${res.status}`), missing: res.status === 404 && !body.error };
@@ -288,16 +293,17 @@ export async function streamVoiceModeSpeech(
   signal?: AbortSignal,
   stallMs = SPEECH_STALL_MS,
   retryMs = SPEECH_RETRY_MS,
+  localCall = false,
 ): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number } | null> {
   // xAI busy or a dropped connection before any audio: one more try, so a
   // blip is never a sentence lost nor a "try again" for the person
   try {
-    return await streamVoiceModeSpeechOnce(botId, text, settings, threadId, signal, stallMs);
+    return await streamVoiceModeSpeechOnce(botId, text, settings, threadId, signal, stallMs, localCall);
   } catch (error) {
     if (signal?.aborted || !transientVoiceFailure(error)) throw error;
     await new Promise<void>((resolve) => setTimeout(resolve, retryMs));
     if (signal?.aborted) throw error;
-    return streamVoiceModeSpeechOnce(botId, text, settings, threadId, signal, stallMs);
+    return streamVoiceModeSpeechOnce(botId, text, settings, threadId, signal, stallMs, localCall);
   }
 }
 
@@ -308,6 +314,7 @@ async function streamVoiceModeSpeechOnce(
   threadId: string | undefined,
   signal: AbortSignal | undefined,
   stallMs: number,
+  localCall: boolean,
 ): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number } | null> {
   const controller = new AbortController();
   const forward = () => controller.abort(signal?.reason);
@@ -318,7 +325,7 @@ async function streamVoiceModeSpeechOnce(
   const timer = setTimeout(stalled, stallMs);
   let res: Response;
   try {
-    res = await fetch(`${base(botId)}/stream`, {
+    res = await fetch(`${base(botId)}/stream${localCall ? "?localCall=1" : ""}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, ...voiceBody(botId, settings), ...(threadId ? { threadId } : {}) }),
@@ -456,8 +463,11 @@ export async function transcribeVoiceMode(
   threadId?: string,
   signal?: AbortSignal,
   timeoutMs = TRANSCRIBE_TIMEOUT_MS,
+  provider?: Exclude<VoiceSttChoice, "auto">,
 ): Promise<string> {
   const query = sttQuery(language, threadId, voiceLocale(), botId);
+  if (provider) query.set("stt", provider);
+  if (isCatalogVoiceProvider(provider)) query.set("localCall", "1");
   const controller = new AbortController();
   const forward = () => controller.abort(signal?.reason);
   if (signal?.aborted) forward();
@@ -527,6 +537,7 @@ export function useVoiceModeCheck(botId: string): VoiceModeCheck {
 
 /** Whether each desktop mascot can offer a realtime call to its bot. */
 export function useVoiceModeAvailable(botIds: string[]): Record<string, boolean> {
+  const settings = useVoiceModeSettings();
   const [, setTick] = useState(0);
   const key = botIds.join("|");
   useEffect(() => {
@@ -543,7 +554,7 @@ export function useVoiceModeAvailable(botIds: string[]): Record<string, boolean>
   }, [key]);
   return Object.fromEntries(botIds.map((botId) => {
     const check = voiceModeCheckNow(botId);
-    return [botId, check.state === "ready" && realtimeCallReady(check.status)];
+    return [botId, check.state === "ready" && Boolean(callVoiceRoute(check.status, botId, settings))];
   }));
 }
 
@@ -578,9 +589,26 @@ export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings,
   return `${origin.replace(/^http/, "ws")}${base(botId)}/realtime?${query}`;
 }
 
-/** A call needs the realtime voice (the maintainer, 2026-11-02): never text to speech. */
-export function realtimeCallReady(status: VoiceModeStatus | null | undefined): boolean {
-  return status?.available === true && status.realtime === true;
+export type CallVoiceRoute =
+  | { kind: "local"; tts: CatalogVoiceProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean }
+  | { kind: "realtime"; localUnavailable: boolean };
+
+/** Keep an explicit local speech choice on the call. A speech-only source
+ * keeps the separately selected transcription provider. */
+export function callVoiceRoute(
+  status: VoiceModeStatus | null | undefined,
+  botId: string,
+  settings = readVoiceModeSettings(),
+): CallVoiceRoute | null {
+  if (!status) return null;
+  const { tts, stt } = voiceSettingsForBot(settings, botId);
+  const local = isCatalogVoiceProvider(tts);
+  if (local && status.providers?.tts.includes(tts)) {
+    const hearing = status.providers.stt;
+    const ear = stt !== "auto" ? stt : hearing.includes(tts) ? tts : status.stt ?? hearing.find(isCatalogVoiceProvider);
+    if (ear && hearing.includes(ear)) return { kind: "local", tts, stt: ear, canFallback: status.realtime === true };
+  }
+  return status.realtime === true ? { kind: "realtime", localUnavailable: local } : null;
 }
 
 /** The person's providers for this bot, or for no bot (Settings > Voice):

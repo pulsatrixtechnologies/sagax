@@ -1,10 +1,3 @@
-// The call button on an organization server (server mode, or a browser on
-// the server). Voice mode with xAI is the only call there: no macOS
-// dictation helper and no "This computer" (PR #18), so the legacy call gate
-// ("Call unavailable ... Choose This computer") must never show. The server
-// decides (GET /api/bots/<id>/voice/status): available opens the voice bar;
-// otherwise the popover shows the speaker's private access card, with the
-// organization's key only for an admin, or why the server could not answer.
 import { useEffect, useId, useRef, useState } from "react";
 import { AudioLines, PhoneOff } from "lucide-react";
 
@@ -13,10 +6,12 @@ import { cn } from "@/lib/cn";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 import { endCall, startCall, useOnCall } from "@/lib/call";
 import { t } from "@/lib/i18n";
-import { realtimeCallReady, refreshVoiceMode, useVoiceModeCheck, type VoiceModeCheck } from "@/lib/voice-mode/api";
+import { callVoiceRoute, refreshVoiceMode, useVoiceModeCheck, type VoiceModeCheck } from "@/lib/voice-mode/api";
 import { useMenuMotion } from "../MenuMotion";
 import { openProviderKeyDialog } from "../settings/ProviderKeys";
 import { voiceAccessCardText } from "./VoiceModeBar";
+import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
+import { isCatalogVoiceProvider } from "../../../shared/voice-providers";
 
 export type VoiceUnavailableAction = "open-connections" | "add-key" | "retry";
 
@@ -29,14 +24,18 @@ export interface VoiceUnavailableView {
 }
 
 /** What the popover says when the voice bar cannot open. Pure. */
-export function voiceUnavailableView(check: VoiceModeCheck, options: { group?: boolean } = {}): VoiceUnavailableView | null {
+export function voiceUnavailableView(check: VoiceModeCheck, options: { group?: boolean; botId?: string; settings?: ReturnType<typeof readVoiceModeSettings> } = {}): VoiceUnavailableView | null {
   const title = t("voiceMode.unavailableTitle");
   if (options.group) return { title, lines: [t("voiceMode.groupUnavailable")], actions: [], cause: "group" };
   if (check.state === "loading") return { title, lines: [t("voiceMode.checking")], actions: [], cause: "loading" };
   if (check.state === "error") return { title, lines: [t("voiceMode.checkFailed", { error: check.error })], actions: ["retry"], cause: "error" };
-  if (realtimeCallReady(check.status)) return null;
-  // a voice without the realtime session is no call (the maintainer, 2026-11-02): say what it needs
-  if (check.status.available) return { title, lines: [t("voiceMode.realtimeNeededReason")], actions: ["open-connections"], cause: "realtime" };
+  const botId = options.botId ?? "";
+  const settings = options.settings ?? readVoiceModeSettings();
+  if (callVoiceRoute(check.status, botId, settings)) return null;
+  if (isCatalogVoiceProvider(voiceSettingsForBot(settings, botId).tts)) {
+    return { title, lines: [t("voiceProviders.error.unreachable")], actions: ["retry"], cause: "local_unavailable" };
+  }
+  if (check.status.available) return { title, lines: [t("voiceMode.needsXaiKeyReason")], actions: ["open-connections"], cause: "realtime" };
   const refusal = check.status.refusal ?? { cause: "no_credentials" as const };
   const admin = refusal.admin === true;
   const actions: VoiceUnavailableAction[] = [];
@@ -64,13 +63,15 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
   const { dispatch } = useStore();
   const check = useVoiceModeCheck(botId ?? "");
   const active = useOnCall() === targetId;
-  const available = !group && check.state === "ready" && realtimeCallReady(check.status);
+  const settings = useVoiceModeSettings();
+  const route = check.state === "ready" ? callVoiceRoute(check.status, botId ?? "", settings) : null;
+  const available = !group && Boolean(route);
   const [open, setOpen] = useState(false);
   const motion = useMenuMotion(open && !available && !active);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
-  const view = available ? null : voiceUnavailableView(check, { group });
+  const view = available ? null : voiceUnavailableView(check, { group, botId, settings });
   const keysUrl = check.state === "ready" ? check.status.refusal?.keysUrl : undefined;
 
   useEffect(() => {
@@ -110,14 +111,14 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
           // the server decides, every time: a key added meanwhile opens the bar at once
           if (botId && !group) {
             void refreshVoiceMode(botId).then((next) => {
-              if (next.state === "ready" && realtimeCallReady(next.status)) start();
+              if (next.state === "ready" && callVoiceRoute(next.status, botId ?? "")) start();
             });
           }
         }}
         aria-expanded={available ? undefined : open}
         aria-controls={available ? undefined : popoverId}
         data-call-target={targetId}
-        data-voice-mode={available ? "xai" : "unavailable"}
+        data-voice-mode={available ? route?.kind === "local" ? "local" : "xai" : "unavailable"}
         aria-label={label}
         title={label}
         data-composer-voice=""
@@ -181,7 +182,7 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
                   data-voice-action="retry"
                   onClick={() => {
                     void refreshVoiceMode(botId).then((next) => {
-                      if (next.state === "ready" && realtimeCallReady(next.status)) start();
+                      if (next.state === "ready" && callVoiceRoute(next.status, botId ?? "")) start();
                     });
                   }}
                   className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-raised"

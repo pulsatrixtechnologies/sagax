@@ -4,6 +4,7 @@
 // handed to the next turn.
 import { describe, expect, it, vi } from "vitest";
 
+import { LocalVoiceUnavailable } from "./api";
 import { LiveTranscriber } from "./stt-stream";
 import { VAD_FRAME } from "./vad";
 
@@ -67,6 +68,28 @@ async function ears(finalTimeoutMs = 300) {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+it("uploads local call audio without opening a cloud listening socket and returns an outage once", async () => {
+  const unavailable = new LocalVoiceUnavailable("The selected provider is not reachable. Check its connection.");
+  const socket = vi.fn(() => new Socket() as unknown as WebSocket);
+  const transcribe = vi.fn().mockResolvedValueOnce("Read this to me").mockRejectedValueOnce(unavailable);
+  const hearing = new LiveTranscriber({
+    botId: "quasar", threadId: () => "thread", language: () => "en",
+    uploadOnly: true, socket, transcribe,
+  });
+  expect(await hearing.connect()).toBe(false);
+  const finish = () => {
+    hearing.begin([]);
+    hearing.push(new Float32Array(VAD_FRAME).fill(0.05));
+    return hearing.finishHeard();
+  };
+  await expect(finish()).resolves.toEqual({ text: "Read this to me" });
+  await expect(finish()).resolves.toEqual({ text: "", failed: true });
+  expect(hearing.uploadError).toBe(unavailable);
+  expect(transcribe).toHaveBeenCalledTimes(2);
+  expect(socket).not.toHaveBeenCalled();
+  hearing.close();
+});
 
 describe("LiveTranscriber finalize", () => {
   it("keeps two identified turns with their own words when the second finishes first", async () => {

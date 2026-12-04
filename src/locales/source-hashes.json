@@ -20174,7 +20174,17 @@
       "capabilities.reason.tailnetOff": "dcf48a915f0277e0574993bc94043ca269bd25bd85aefa314db4e04512cd639d",
       "capabilities.reason.routeNotReady": "d711c6d974a6668a32fd947b8926e294e1578e6e890f99951e2bbcc5865d649f",
       "capabilities.reason.httpsRequired": "e2fa9838c35551460f691bfc9595844ac1ab53487cf0374747dd244a37d370cb",
-      "capabilities.reason.unresolved": "1bd2b21d3da1ef0508d1830adf9b109d77515e37937092cd7f40913ada91f30d"
+      "capabilities.reason.unresolved": "1bd2b21d3da1ef0508d1830adf9b109d77515e37937092cd7f40913ada91f30d",
+      "recordWindow.project.details": "5f770a8de37b95ee2d1358acc94fceb5e03c09241e79f6ec357be79ad3a5ebc1",
+      "recordWindow.project.budget": "1c6225ec7092ad2f4a4acd79f8fc6854aa10653763fb053a6cf2bb2d2a4148ab",
+      "recordWindow.project.progress": "8d531c47eb4c44563aa7941666c90757750f5e45908ef95fb878c5f309adcb13",
+      "recordWindow.project.billing": "6930605693e591cc74e13bfb0b4c68e4422b546d219eaaa6af16ce1ec7e24788",
+      "recordWindow.project.phases": "b4b0b75a774761b3c63ac250507efbb7ca51383efec56f30eb4cde9f7de2d613",
+      "recordWindow.project.tasks": "b3a60e61a5233d0506ac737405a2a45280349683cac68722f18d0b73eb495ef4",
+      "recordWindow.project.todo": "100ec1bc78a4cc8383c90b5c2e09d728972f5f45e0724782258f70dcb386ff12",
+      "recordWindow.project.otherTickets": "3af3a091f7a18d2df5d6f7da59e743e146e78adb4dca82545d73b46840b8c323",
+      "recordWindow.project.more": "5f4f590acbda8ee3ef5686113938693ce4ea990c751396e88a64d49ed3449460",
+      "recordWindow.project.truncated": "ff02dd781a4272e5d60e866d3f0f582a460a94c7aec8bfd8b0bb40605d9370b4"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

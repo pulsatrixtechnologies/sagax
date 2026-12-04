@@ -91,6 +91,7 @@ export interface RecordTitleEdit {
 export interface RecordWindowLayout {
   tabs?: ReactNode;
   body: ReactNode;
+  truncateTitle?: boolean;
   /** pills a kind adds to the head after the card's own (an invoice's lateness) */
   chips?: NonNullable<Card["chips"]>;
 }
@@ -400,7 +401,7 @@ function PersonRow({ person, fitKey }: { person: NonNullable<Card["people"]>[num
  * pointer crossing a card must not replace it); hovering shows the chip's own
  * hover tint and a tooltip. `slot` marks the card's own company slot (its
  * attribute is kept for the captures and the tests). */
-export function RecordRefChip({ name, refTo, onOpen, slot }: { name: string; refTo: RecordRef; onOpen: (ref: RecordRef, label: string) => void; slot?: "company" }) {
+export function RecordRefChip({ name, refTo, onOpen, slot, singleLine = false }: { name: string; refTo: RecordRef; onOpen: (ref: RecordRef, label: string) => void; slot?: "company"; singleLine?: boolean }) {
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
   return (
@@ -410,11 +411,10 @@ export function RecordRefChip({ name, refTo, onOpen, slot }: { name: string; ref
       dir="auto"
       title={name}
       {...(slot === "company" ? { "data-record-company-link": true } : { "data-record-ref-link": true })}
-      // the opened card: a long name goes on a second line inside its chip (the same pill on one line: 11px is half its 22px)
-      className={cn(REF_PILL_CLASS, roomy ? "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center whitespace-normal rounded-[11px] text-start font-sans text-[1em] no-underline" : "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center truncate font-sans text-[1em] no-underline")}
+      className={cn(REF_PILL_CLASS, roomy && !singleLine ? "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center whitespace-normal rounded-[11px] text-start font-sans text-[1em] no-underline" : "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center truncate font-sans text-[1em] no-underline")}
       onClick={() => onOpen(refTo, name)}
     >
-      <span className={roomy ? "min-w-0 break-words" : "truncate"}>{name}</span>
+      <span className={roomy && !singleLine ? "min-w-0 break-words" : "truncate"}>{name}</span>
     </button>
   );
 }
@@ -606,7 +606,7 @@ function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pi
   );
 }
 
-function Notes({ card, now, lang, description, above, pinned, stacked }: { card: Card; now: number; lang: string; description?: string; /** something sits above the activity in its pane */ above: boolean; pinned: boolean; stacked: boolean }) {
+export function Notes({ card, now, lang, description, above, pinned, stacked }: { card: Card; now: number; lang: string; description?: string; /** something sits above the activity in its pane */ above: boolean; pinned: boolean; stacked: boolean }) {
   const { notes } = card;
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
@@ -984,7 +984,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const chips = [...(card?.chips ?? []), ...(card ? layout?.chips ?? [] : [])];
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
-      : <p dir="auto" className={cn("shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
+      : <p dir="auto" className={cn("shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7", layout?.truncateTitle && "truncate", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
       if (missBody) return <div className="record-scroll min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {

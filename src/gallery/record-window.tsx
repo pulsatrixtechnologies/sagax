@@ -31,6 +31,7 @@ import { accountCompanyCard, accountConsole, accountContactCard } from "../lib/r
 import { seedPersonProducts } from "../lib/person-products";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { StoreProvider, type Bot, type Message } from "../state/store";
+import { projectConsole, respondToProject } from "../lib/record-project-fixtures";
 import { boardInvoiceConsole } from "../lib/record-board-invoice-fixtures";
 import { RECORD_ACTIONS } from "../../shared/record-actions";
 import { recordMarkdown, withoutRecordLinks } from "../../shared/record-cards";
@@ -238,13 +239,16 @@ function take(body: { field?: string; value?: string; action?: string; id?: stri
 }
 
 const lot3 = boardInvoiceConsole(lang, NOW, scene);
-seedPersonProducts([nimbusProduct()]);
+const projectGallery = scene.startsWith("project") ? projectConsole(lang, Date.now(), scene === "project-before") : undefined;
+seedPersonProducts([nimbusProduct(), ...(projectGallery?.products ?? [])]);
 const accounts = accountConsole(lang, NOW);
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  if (url.includes("/api/me/perspicax/products")) return json({ products: [nimbusProductRaw()] });
+  if (url.includes("/api/me/perspicax/products")) return json({ products: [nimbusProductRaw(), ...(projectGallery?.rawProducts ?? [])] });
+  const projectAnswer = projectGallery && respondToProject(new URL(url, location.href), projectGallery);
+  if (projectAnswer) return json(projectAnswer);
   const account = /\/api\/me\/records\/nimbus_desk\/(company|contact)\/\d+\/detail\?/.exec(url)?.[1];
   if (account) {
     // a console older than the company's sections: it has no detail for the kind
@@ -366,7 +370,7 @@ function Page() {
   return (
     <div className="min-h-screen bg-app p-6 text-ink">
       <div className="max-w-[44rem] text-[15px] leading-6" data-gallery-chat>
-        <ChatMarkdown text={scene === "board" || scene.startsWith("invoice") ? lot3.chat : CHAT} botId="bot-gallery" draftId="bot:bot-gallery:thread-gallery" message={{ threadId: "thread-gallery", messageId: "m-1" }} />
+        <ChatMarkdown text={projectGallery ? (scene === "project-schedule" ? projectGallery.scheduleChat : projectGallery.projectChat) : scene === "board" || scene.startsWith("invoice") ? lot3.chat : CHAT} botId="bot-gallery" draftId="bot:bot-gallery:thread-gallery" message={{ threadId: "thread-gallery", messageId: "m-1" }} />
       </div>
     </div>
   );

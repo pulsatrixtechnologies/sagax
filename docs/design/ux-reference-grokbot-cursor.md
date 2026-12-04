@@ -1500,6 +1500,10 @@ droite ; c'est une page comme Automations et la carte d'équipe).
     (`useMemoryManagerState.ts`, `useMemoryList.ts`). Captures :
     `node scripts/capture/my-profile.mjs --gallery memory`. Test d'inventaire :
     `src/components/memory-manager/memory.inventory.dom.test.ts`.
+  - Captures de référence pour les parcours de collection et de recherche (#6183) :
+    création depuis une collection ouverte ([sombre](../screenshots/my-profile/memory-review-6328/new-collection-dark.png), [clair](../screenshots/my-profile/memory-review-6328/new-collection-light.png)),
+    resélection d'une étiquette ([sombre](../screenshots/my-profile/memory-review-6328/repeat-tag-dark.png), [clair](../screenshots/my-profile/memory-review-6328/repeat-tag-light.png))
+    et vue Outils avec l'interrupteur fermé ([sombre](../screenshots/my-profile/memory-review-6328/tools-notes-dark.png), [clair](../screenshots/my-profile/memory-review-6328/tools-notes-light.png)).
 
 ### 2.22 Messages d'un autre bot (boîte d'entrée du bot)
 

@@ -140,7 +140,7 @@ export function cleanProviderVoices(value: unknown): ProviderVoices | undefined 
   const out: ProviderVoices = {};
   for (const [provider, voice] of Object.entries(value)) {
     if (!isVoiceTtsProvider(provider) || typeof voice !== "string") continue;
-    if (isProviderVoiceId(provider, voice) || (voice === "" && isLocalSpeechVoiceProvider(provider))) out[provider] = voice;
+    if (isProviderVoiceId(provider, voice) || (voice === "" && (provider === "xai" || isLocalSpeechVoiceProvider(provider)))) out[provider] = voice;
   }
   return Object.keys(out).length ? out : undefined;
 }

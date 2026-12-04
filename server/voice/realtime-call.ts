@@ -33,6 +33,7 @@
 //   - Nothing said on the call is logged: counters and milliseconds only.
 import { randomUUID } from "node:crypto";
 
+import { isProviderVoiceId, XAI_DEFAULT_VOICE } from "../../shared/voice-providers.ts";
 import { spokenConsent } from "../../shared/call-consent.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { grokVoiceFailure } from "../tts/grok.ts";
@@ -51,6 +52,7 @@ export const WORK_TIMEOUT_MS = 10 * 60_000;
  * reference apps' default; a stutter ("I'm, I'm") is one turn. */
 export const TURN_SILENCE_MS = 500;
 const MAX_OUTPUT_CHARS = 6_000;
+const VOICE_CHANGE_TIMEOUT_MS = 5_000;
 
 export function realtimeUrl(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.SAGAX_XAI_REALTIME_URL?.trim() ?? "";
@@ -139,7 +141,7 @@ export const REALTIME_TOOLS = [
 
 /** The session's configuration (session.update). */
 export function realtimeSessionUpdate(input: { bot: RealtimeBot; voice?: string; language?: string }) {
-  const voice = input.voice && /^[A-Za-z][\w-]{0,39}$/.test(input.voice) ? input.voice : undefined;
+  const voice = input.voice && isProviderVoiceId("xai", input.voice) ? input.voice : undefined;
   return {
     type: "session.update",
     session: {
@@ -252,6 +254,9 @@ export class RealtimeCallBridge {
   private lastHeard = "";
   private speechStoppedAt: number | null = null;
   private closed = false;
+  private waitingForReply = false;
+  private queuedVoice: string | undefined;
+  private voiceChange: { voice: string; eventId: string; timer: ReturnType<typeof setTimeout> } | undefined;
   private readyResolve!: (ok: boolean) => void;
   readonly ready: Promise<boolean> = new Promise((resolve) => { this.readyResolve = resolve; });
   lastError: string | undefined;
@@ -303,17 +308,42 @@ export class RealtimeCallBridge {
 
   /** A JSON frame from the page. */
   pageMessage(text: string): void {
-    let message: { type?: unknown } | null = null;
-    try { message = JSON.parse(text) as { type?: unknown }; } catch { return; }
-    if (message?.type === "interrupt") this.cut("interrupt");
+    let message: { type?: unknown; voice?: unknown } | null = null;
+    try { message = JSON.parse(text) as { type?: unknown; voice?: unknown }; } catch { return; }
+    if (message?.type === "voice-change" && typeof message.voice === "string") {
+      if (message.voice === "" || isProviderVoiceId("xai", message.voice)) {
+        this.queuedVoice = message.voice;
+        this.applyQueuedVoice();
+      }
+    } else if (message?.type === "interrupt") this.cut("interrupt");
     else if (message?.type === "ping") this.deps.sendText({ type: "pong" });
     else if (message?.type === "hangup") this.end("person");
+  }
+
+  private applyQueuedVoice(): void {
+    if (this.closed || this.current || this.waitingForReply || this.voiceChange || this.queuedVoice === undefined) return;
+    const voice = this.queuedVoice;
+    this.queuedVoice = undefined;
+    const eventId = randomUUID();
+    const timer = setTimeout(() => this.finishVoiceChange(false), VOICE_CHANGE_TIMEOUT_MS);
+    this.voiceChange = { voice, eventId, timer };
+    this.send({ type: "session.update", event_id: eventId, session: { voice: voice || XAI_DEFAULT_VOICE } });
+  }
+
+  private finishVoiceChange(applied: boolean): void {
+    const change = this.voiceChange;
+    if (!change) return;
+    clearTimeout(change.timer);
+    this.voiceChange = undefined;
+    this.deps.sendText({ type: "voice-changed", voice: change.voice, applied });
+    this.applyQueuedVoice();
   }
 
   /** The page went away, or the person hung up. */
   end(by: "person" | "bot" | "upstream" | "page" = "page", reason?: RealtimeDropReason): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.voiceChange?.timer);
     for (const entry of this.work.values()) entry.abort.abort();
     this.work.clear();
     try { this.upstream?.close(1000); } catch { /* already closed */ }
@@ -327,6 +357,7 @@ export class RealtimeCallBridge {
 
   private send(event: Record<string, unknown>): void {
     if (!this.upstream || this.upstream.readyState !== OPEN) return;
+    if (event.type === "response.create") this.waitingForReply = true;
     try { this.upstream.send(JSON.stringify(event)); } catch { /* the close handler ends the call */ }
   }
 
@@ -353,18 +384,27 @@ export class RealtimeCallBridge {
     }
     const type = String(event.type ?? "");
     switch (type) {
-      case "session.created":
       case "session.updated":
+        if (this.voiceChange && typeof event.session?.voice === "string") {
+          const voice = this.voiceChange.voice || XAI_DEFAULT_VOICE;
+          if (event.session.voice.toLowerCase() === voice.toLowerCase()) this.finishVoiceChange(true);
+        }
+        this.readyResolve(true);
+        return;
+      case "session.created":
       case "conversation.created":
         if (type !== "session.created") this.readyResolve(true);
         else if (this.upstream?.readyState === OPEN) this.readyResolve(true);
         return;
       case "input_audio_buffer.speech_started":
+        this.waitingForReply = false;
         this.speechStoppedAt = null;
         this.deps.sendText({ type: "hearing" });
         this.cut("speech");
+        this.applyQueuedVoice();
         return;
       case "input_audio_buffer.speech_stopped":
+        this.waitingForReply = true;
         this.speechStoppedAt = this.now();
         this.stats.turns++;
         this.deps.sendText({ type: "thinking" });
@@ -380,6 +420,7 @@ export class RealtimeCallBridge {
         const id = String(event.response?.id ?? event.response_id ?? "");
         if (!id) return;
         const state: ResponseState = { id, cancelled: false, audioBytes: 0 };
+        this.waitingForReply = false;
         this.responses.set(id, state);
         this.current = state;
         if (this.responses.size > 200) this.responses.delete(this.responses.keys().next().value!);
@@ -430,9 +471,14 @@ export class RealtimeCallBridge {
         if (state && (status === "cancelled" || status === "incomplete") && state.audioBytes > 0) state.cancelled = true;
         if (this.current?.id === id) this.current = null;
         this.deps.sendText({ type: "done", responseId: id });
+        this.applyQueuedVoice();
         return;
       }
       case "error": {
+        if (this.voiceChange && event.error?.event_id === this.voiceChange.eventId) {
+          this.finishVoiceChange(false);
+          return;
+        }
         const message = String(event.error?.message ?? "the realtime voice failed");
         const failure = grokVoiceFailure(message);
         this.lastError = message;

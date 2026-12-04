@@ -31,6 +31,7 @@ export interface RealtimeCallEvents {
   firstAudio: (ms: number) => void;
   /** a plain sentence for the pill (a refused key, the voice gone) */
   note: (text: string, code?: string) => void;
+  voiceChange: (status: "pending" | "applied" | "nextCall" | "defaulted") => void;
   ended: (by: string) => void;
 }
 
@@ -187,11 +188,15 @@ export class RealtimeVoiceCall {
   refused = false;
   /** the server said the call is ready */
   private ready = false;
+  private voice: string;
+  private socketVoice = "";
+  private supportsVoiceChange = false;
   /** the server's reason when the voice ended the call */
   private endedReason: unknown;
 
   constructor(options: RealtimeCallOptions) {
     this.o = options;
+    this.voice = new URL(options.url).searchParams.get("voice") ?? "";
   }
 
   on<K extends keyof RealtimeCallEvents>(name: K, cb: RealtimeCallEvents[K]): () => void {
@@ -263,14 +268,22 @@ export class RealtimeVoiceCall {
     const capture = new AudioWorkletNode(context, "sagax-realtime-capture");
     source.connect(capture);
     capture.port.onmessage = (event: MessageEvent<Float32Array>) => this.frame(event.data, context.sampleRate);
-    this.connect();
+    if (!this.closed) this.connect();
   }
 
   private connect(): void {
-    const socket = this.o.createSocket?.(this.o.url) ?? new WebSocket(this.o.url);
+    const url = new URL(this.o.url);
+    if (this.voice) url.searchParams.set("voice", this.voice);
+    else url.searchParams.delete("voice");
+    this.socketVoice = this.voice;
+    this.ready = false;
+    this.supportsVoiceChange = false;
+    const socket = this.o.createSocket?.(url.toString()) ?? new WebSocket(url);
+    if (this.ping) clearInterval(this.ping);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     socket.onmessage = (event) => {
+      if (this.socket !== socket || this.closed) return;
       if (typeof event.data === "string") this.onFrame(event.data);
       else this.play(event.data as ArrayBuffer);
     };
@@ -303,6 +316,21 @@ export class RealtimeVoiceCall {
     this.set({ phase: "ended" });
   }
 
+  setVoice(voice: string): void {
+    if (this.closed || this.voice === voice) return;
+    this.voice = voice;
+    if (this.ready) this.sendVoiceChange();
+  }
+
+  private sendVoiceChange(): void {
+    if (!this.supportsVoiceChange || this.socket?.readyState !== 1) {
+      this.emit("voiceChange", "nextCall");
+      return;
+    }
+    this.emit("voiceChange", "pending");
+    this.sendJson({ type: "voice-change", voice: this.voice });
+  }
+
   private sendJson(frame: Record<string, unknown>): void {
     if (this.socket?.readyState === 1) this.socket.send(JSON.stringify(frame));
   }
@@ -331,11 +359,17 @@ export class RealtimeVoiceCall {
     switch (frame.type) {
       case "ready":
         this.ready = true;
-        this.set({ phase: "listening" });
+        this.set({ phase: this.held ? "held" : "listening" });
         // the call went on over another key (one of the person's own is out
         // of credits or rejected): told to the pill's listeners, as the
         // other voice sockets do, never a silent switch
         noteVoiceKeyFrame(frame);
+        this.supportsVoiceChange = frame.voiceChanges === true;
+        if (this.voice !== this.socketVoice) this.sendVoiceChange();
+        else this.emit("voiceChange", frame.voiceReset ? "defaulted" : "applied");
+        return;
+      case "voice-changed":
+        if (frame.voice === this.voice) this.emit("voiceChange", frame.applied === true ? "applied" : "nextCall");
         return;
       case "hearing":
         this.set({ phase: "hearing" });

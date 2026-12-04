@@ -136,7 +136,7 @@ export function writeVoiceForBot(botId: string | undefined, voice: string, store
   const settings = readVoiceModeSettings(store);
   const choice = effectiveVoiceChoice(settings, botId);
   const provider: VoiceTtsProvider = resolvedProvider ?? spokenVoice(choice).provider;
-  const savedVoice = isLocalSpeechVoiceProvider(provider) ? voice : voice || undefined;
+  const savedVoice = provider === "xai" || isLocalSpeechVoiceProvider(provider) ? voice : voice || undefined;
   if (botId) {
     const own = settings.bots?.[botId];
     const voices = { ...own?.voices, [provider]: savedVoice };

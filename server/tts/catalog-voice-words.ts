@@ -13,6 +13,7 @@ const WORDS = {
   key: ["The selected provider rejected the key or its permissions. Check its connection in Settings > Providers.", "voiceProviders.error.key"],
   busy: ["The selected provider is rate-limiting speech. Wait a moment and try again.", "voiceProviders.error.busy"],
   voice: ["The selected provider could not find that voice. Pick another voice in Settings > Providers > Voice.", "voiceProviders.error.voice"],
+  defaulted: ["The selected voice is no longer available. The speech server used its default voice.", "voiceProviders.defaulted"],
   down: ["The selected provider is not reachable (HTTP {status}). Try again later.", "voiceProviders.error.down"],
   failed: ["The selected provider failed (HTTP {status}). Try again later.", "voiceProviders.error.failed"],
   timedOut: ["The selected provider timed out. Try again.", "voiceProviders.error.timedOut"],

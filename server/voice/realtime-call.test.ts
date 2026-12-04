@@ -83,6 +83,37 @@ describe("realtime call bridge", () => {
     expect(upstream.of("input_audio_buffer.append")[0]?.audio).toBe(Buffer.from([1, 2, 3, 4]).toString("base64"));
   });
 
+  it("keeps the current reply on its voice and changes the next reply in the same session", () => {
+    const { bridge, upstream, frames, audio } = setup({ voice: "nimbus" });
+    const reply = (id: string) => {
+      const configured = upstream.of("session.update").at(-1)?.session.voice;
+      upstream.emit({ type: "response.output_audio.delta", response_id: id, delta: pcm(configured === "lumen" ? 6 : 4) });
+    };
+    upstream.emit({ type: "response.created", response: { id: "first" } });
+    bridge.pageMessage(JSON.stringify({ type: "voice-change", voice: "lumen" }));
+    expect(upstream.of("session.update").map((event) => event.session.voice)).toEqual(["nimbus"]);
+    reply("first");
+    upstream.emit({ type: "response.done", response: { id: "first" } });
+    expect(upstream.of("session.update").map((event) => event.session.voice)).toEqual(["nimbus", "lumen"]);
+    upstream.emit({ type: "session.updated", session: { voice: "nimbus" } });
+    expect(frames.at(-1)?.type).toBe("done");
+    upstream.emit({ type: "session.updated", session: { voice: "lumen" } });
+    expect(frames.at(-1)).toEqual({ type: "voice-changed", voice: "lumen", applied: true });
+    upstream.emit({ type: "response.created", response: { id: "second" } });
+    reply("second");
+    expect(audio.map((chunk) => chunk.byteLength)).toEqual([4, 6]);
+    expect(upstream.readyState).toBe(1);
+  });
+
+  it("tells the caller when the provider has fixed the voice for this session", () => {
+    const { bridge, upstream, frames } = setup({ voice: "nimbus" });
+    bridge.pageMessage(JSON.stringify({ type: "voice-change", voice: "lumen" }));
+    const update = upstream.of("session.update").at(-1);
+    upstream.emit({ type: "error", error: { event_id: update?.event_id, message: "The voice is fixed." } });
+    expect(frames.at(-1)).toEqual({ type: "voice-changed", voice: "lumen", applied: false });
+    expect(upstream.readyState).toBe(1);
+  });
+
   it("a barge-in cuts the answer: its late audio is dropped, never replayed", () => {
     const { upstream, frames, audio } = setup();
     upstream.emit({ type: "response.created", response: { id: "r1" } });

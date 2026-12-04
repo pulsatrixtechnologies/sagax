@@ -1,8 +1,3 @@
-// The call button and the call dock. A call is a realtime voice session
-// (the maintainer, 2026-11-02: never text to speech): voice-mode/RealtimeCall.tsx runs
-// it on the configured realtime voice (server/voice/realtime-call.ts). Without
-// one, the button says so and opens the voice settings; the older macOS
-// dictation plus text to speech call is gone.
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { AudioLines, PhoneOff } from "lucide-react";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
@@ -17,13 +12,16 @@ import { localSystemVoiceActive } from "@/lib/local-voice";
 import { track } from "@/lib/analytics";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp } from "@/lib/call-capability";
-import { realtimeCallReady, useVoiceModeCheck, useVoiceModeStatus } from "@/lib/voice-mode/api";
+import { callVoiceRoute, useVoiceModeCheck, useVoiceModeStatus } from "@/lib/voice-mode/api";
 import { RealtimeCallEngine } from "./voice-mode/RealtimeCall";
 import { managedProfile } from "@/lib/profile-management";
 import { VoiceModeCallButton } from "./voice-mode/VoiceModeCallButton";
 import { t } from "@/lib/i18n";
 import type { VoiceModeStatus } from "../../shared/voice-mode";
-import { LiveCall } from "./voice-mode/LiveCall";
+import { isCatalogVoiceProvider } from "../../shared/voice-providers";
+import { useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
+import { LiveCall, LiveCallEngine } from "./voice-mode/LiveCall";
+import { liveCallNow, type LiveCallData } from "@/lib/voice-mode/live-call-store";
 
 /** An organization server: the server says so in voice mode's status, and
  * the session's viewer is managed by Perspicax. There, voice mode is the
@@ -97,31 +95,31 @@ export function CallTargetButton({
   const showThreads = useShowThreads();
   const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
   const active = useOnCall() === targetId;
-  // 2026-11-02 (the maintainer): a call is a realtime voice session, never text to
-  // speech: without the realtime voice the button says so and opens the
-  // voice settings; the dictation plus text to speech call is not offered.
-  const xaiVoice = realtimeCallReady(voiceMode);
+  const settings = useVoiceModeSettings();
+  const route = setupBotId ? callVoiceRoute(voiceMode, setupBotId, settings) : null;
+  const callReady = Boolean(route);
+  const localUnavailable = voiceMode && isCatalogVoiceProvider(voiceSettingsForBot(settings, setupBotId).tts);
   const realtimeOnly = !requireExplicitVoices;
   const nativeHelp = capabilitiesReady
     ? callCapabilityHelp(capabilities, Boolean(window.ogb?.speechStart))
     : null;
-  const capabilityHelp = xaiVoice
+  const capabilityHelp = callReady
     ? null
     : realtimeOnly
-      ? { label: t("voiceMode.realtimeNeededLabel"), reason: t("voiceMode.realtimeNeededReason") }
+      ? { label: t(localUnavailable ? "voiceMode.unavailableTitle" : "voiceMode.realtimeNeededLabel"), reason: t(localUnavailable ? "voiceProviders.error.unreachable" : "voiceMode.needsXaiKeyReason") }
       : nativeHelp && voiceMode && !voiceMode.available
         ? { label: t("voiceMode.needsXaiKeyLabel"), reason: t("voiceMode.needsXaiKeyReason") }
         : nativeHelp;
-  const supported = xaiVoice || (!realtimeOnly && capabilitiesReady && !capabilityHelp);
+  const supported = callReady || (!realtimeOnly && capabilitiesReady && !capabilityHelp);
   const localVoice = localSystemVoiceActive();
-  const configured = xaiVoice || localVoice || Boolean(tts?.configured);
+  const configured = callReady || localVoice || Boolean(tts?.configured);
   const everyTargetHasVoice = voices.length > 0 && voices.every((voice) => Boolean(voice));
   const voiceReady =
-    xaiVoice ||
+    callReady ||
     localVoice ||
     (configured && (requireExplicitVoices ? everyTargetHasVoice : Boolean(tts?.ready || everyTargetHasVoice)));
-  const unavailable = !active && (realtimeOnly ? !xaiVoice : (!capabilitiesReady && !xaiVoice) || !supported || !voiceReady);
-  const voiceSetupRequired = realtimeOnly ? !xaiVoice : capabilitiesReady && supported && !voiceReady;
+  const unavailable = !active && (realtimeOnly ? !callReady : (!capabilitiesReady && !callReady) || !supported || !voiceReady);
+  const voiceSetupRequired = realtimeOnly ? !callReady : capabilitiesReady && supported && !voiceReady;
   const [helpOpen, setHelpOpen] = useState(false);
   const helpMotion = useMenuMotion(Boolean(unavailable && helpOpen));
   const rootRef = useRef<HTMLDivElement>(null);
@@ -129,7 +127,7 @@ export function CallTargetButton({
   const helpId = useId();
   const label = active
     ? t("callView.hangUpOn", { name: targetName })
-    : xaiVoice
+    : callReady
       ? t("voiceMode.start", { name: targetName })
       : realtimeOnly && capabilityHelp
       ? capabilityHelp.label
@@ -143,7 +141,7 @@ export function CallTargetButton({
             ? t("callView.pickVoice")
             : t("callView.callName", { name: targetName });
 
-  const reason = xaiVoice
+  const reason = callReady
     ? ""
     : realtimeOnly && capabilityHelp
     ? capabilityHelp.reason
@@ -193,7 +191,7 @@ export function CallTargetButton({
         aria-expanded={unavailable ? helpOpen : undefined}
         aria-controls={unavailable ? helpId : undefined}
         data-call-target={targetId}
-        data-voice-mode={xaiVoice ? "xai" : undefined}
+        data-voice-mode={route?.kind === "local" ? "local" : callReady ? "xai" : undefined}
         aria-label={label}
         title={label}
         data-composer-voice=""
@@ -254,10 +252,30 @@ export function CallEngineHost() {
   // #3624: the bot on the line only, so another bot's frame renders nothing here
   const bot = useStoreSelector((state) => id ? state.bots.find((candidate) => candidate.id === id) : undefined);
   const voiceMode = useVoiceModeStatus(bot?.id ?? "");
-  if (!bot || voiceMode?.available !== true) return null;
-  // a call is a realtime voice session (the maintainer, 2026-11-02): never text to speech
-  if (!realtimeCallReady(voiceMode)) return null;
-  return <RealtimeCallEngine key={bot.id} bot={bot} />;
+  if (!bot || !voiceMode) return null;
+  return <BotCallEngine key={bot.id} bot={bot} status={voiceMode} />;
+}
+
+function BotCallEngine({ bot, status }: { bot: Bot; status: VoiceModeStatus }) {
+  const [route] = useState(() => callVoiceRoute(status, bot.id));
+  const [fallback, setFallback] = useState<{ previous: Pick<LiveCallData, "startedAt" | "state" | "transcript"> | null }>();
+  if (!route) return null;
+  if (route.kind === "local" && !fallback) {
+    return <LiveCallEngine bot={bot} route={route} onLocalUnavailable={() => {
+      const previous = liveCallNow();
+      const resume = previous?.botId === bot.id
+        ? { startedAt: previous.startedAt, state: previous.call.current, transcript: previous.transcript }
+        : null;
+      setFallback((current) => current ?? { previous: resume });
+    }} />;
+  }
+  return (
+    <RealtimeCallEngine
+      bot={bot}
+      priorCall={fallback?.previous}
+      localUnavailable={Boolean(fallback) || (route.kind === "realtime" && route.localUnavailable)}
+    />
+  );
 }
 
 /** The older call's full overlay. Voice mode docks its bar at the top of
@@ -278,9 +296,7 @@ const CALL_DOCK_EXIT_MS = 180;
  * hangs below that row over the thread. When the call ends the row folds
  * away (the call itself is already over by then). */
 export function VoiceCallDock({ bot }: { bot: Bot }) {
-  const active = useOnCall() === bot.id;
-  const voiceMode = useVoiceModeStatus(bot.id);
-  const live = active && voiceMode?.available === true;
+  const live = useOnCall() === bot.id;
   const motion = useMenuMotion(live);
   const dock = useRef<HTMLDivElement>(null);
   const height = useRef(0);

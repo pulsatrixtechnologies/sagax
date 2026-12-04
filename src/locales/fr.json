@@ -1,4 +1,9 @@
 {
+  "voiceMode.call.realtimeVoiceHint": "Cet appel utilise la voix xAI en temps réel.",
+  "voiceMode.call.voiceChange.pending": "Changement de voix entre les réponses…",
+  "voiceMode.call.voiceChange.nextCall": "Cet appel garde sa voix. Ton choix sera utilisé au prochain appel.",
+  "voiceMode.call.voiceChange.defaulted": "La voix choisie est indisponible. Cet appel utilise la voix par défaut.",
+  "voiceProviders.defaulted": "La voix choisie est indisponible. Le serveur de voix a utilisé sa voix par défaut.",
   "access.addKey": "Ajouter ma clé dans Perspicax",
   "access.engineMissing": "Ce bot utilise {engine}, qui n'est pas installé sur ce serveur.",
   "access.engineMissing.owner": "Demande à un admin.",

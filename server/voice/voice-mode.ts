@@ -1,43 +1,7 @@
-// Voice mode (the floating voice bar) on any server, solo or organization:
-// xAI does the voice, the bot stays the brain.
-//
-//   GET  /api/bots/<id>/voice/status      can this person talk to this bot by voice, and who pays
-//   GET  /api/bots/<id>/voice/voices      xAI's voices (labels only)
-//   POST /api/bots/<id>/voice/prepare     {text} -> {utterances}
-//   POST /api/bots/<id>/voice/speak       {text, voice?, speed?, language?, threadId?} -> audio/mpeg
-//   POST /api/bots/<id>/voice/transcribe  raw audio/wav (?language=&locale=&threadId=) -> {text}
-//   POST /api/bots/<id>/voice/stream      {text, voice?, speed?, language?, threadId?} -> raw PCM as xAI makes it
-//   GET  /api/bots/<id>/voice/listen      WebSocket (?language=&locale=&threadId=): PCM frames in, transcripts out
-//   GET  /api/bots/<id>/voice/speech      WebSocket (?voice=&speed=&language=&threadId=): clauses in, PCM out
-//   GET  /api/bots/<id>/voice/realtime    WebSocket (?voice=&language=&threadId=): a call, PCM16 24 kHz both ways,
-//                                         at xAI's realtime voice (server/voice/realtime-call.ts)
-//   POST /api/bots/<id>/voice/call        {threadId, callId, state: start|alive|end, language?}: the thread is on a call
-//                                         {threadId, callId, state: heard, audio}: a call turn's audio stages (ms)
-//   GET  /api/voice/status, GET /api/voice/voices, POST /api/voice/speak: the same for no bot (Settings > Voice)
-//
-// 2026-11-02 (the maintainer): a call is a realtime voice session, never text to
-// speech: GET /voice/realtime bridges the page to xAI's Voice Agent API and
-// the bot's work to its `work` function (server/voice/realtime-call.ts). The
-// paragraphs below describe the older pipeline, kept for reading a message
-// aloud and for clients that have not moved yet.
-// A live call (src/lib/voice-mode/call.ts) uses the last two: the person's
-// audio streams to xAI's streaming speech to text while they speak, and each
-// sentence of the bot's answer is synthesized as soon as the bot has written
-// it, its audio streamed back while xAI produces it. xAI is only ears and a
-// voice here, never the one who answers: no route calls a chat, responses or
-// realtime agent endpoint of xAI (server/voice/voice-mode.test.ts checks it).
-//
-// The microphone and the speaker are the person's own (the desktop app or a
-// browser); what they say goes to the bot as an ordinary message through the
-// usual send route, so the turn is theirs and the private-thread rules apply
-// exactly as for a typed message. These routes only turn speech into text
-// and text into speech, with xAI, and the key never leaves the server:
-// xAI's own guidance is to proxy speech to text through a backend rather
-// than put a key in a client
-// (https://docs.x.ai/developers/model-capabilities/audio/speech-to-text).
-// Its ephemeral client secrets (POST /v1/realtime/client_secrets) open only
-// the realtime speech-to-speech agent, where Grok itself would answer instead
-// of the bot, its tools, approvals and memory, so voice mode does not use them.
+// Voice mode on solo and organization servers. See docs/code/voice.md for the
+// routes. The bot answers the person's ordinary turn while the chosen source
+// transcribes the microphone and speaks the reply. Realtime calls use a separate
+// socket that bridges the microphone and the bot's work to the realtime voice.
 //
 // Who pays (the order of engine-credentials.ts, for the person who speaks):
 //   organization server: the speaker's own xAI voice key saved in Sagax
@@ -104,6 +68,7 @@ import {
   type VoiceProviderId,
   type VoiceSttChoice,
   type VoiceSttProvider,
+  type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../shared/voice-providers.ts";
 import { issuedKey, type MediaProviderSource, type MediaSourceOptions } from "../media/provider-sources.ts";
@@ -914,8 +879,7 @@ return async function realtime(req: IncomingMessage, res: import("node:http").Se
       const skipped = refusals.untold(who, tried);
       page.sendText(JSON.stringify({
         type: "ready",
-        sampleRate: REALTIME_SAMPLE_RATE,
-        callId,
+        sampleRate: REALTIME_SAMPLE_RATE, callId, voiceChanges: true,
         key: voiceKeyRef(candidate),
         ...(skipped.length ? { skipped } : {}),
         ...(voiceReset ? { voiceReset } : {}),
@@ -1114,6 +1078,10 @@ async function voiceKeysFor(
   return voiceProviderRoutes(deps, speaker, choice, resolved, options);
 }
 
+function isUnkeyedVoice(provider: VoiceTtsChoice): boolean {
+  return provider === "system" || provider === "chatterbox" || isCatalogVoiceProvider(provider);
+}
+
 /** Why voice mode cannot run for this person with these keys, or null. */
 function refusedCauseOf(resolved: VoiceKeys, ttsKeys: VoiceKeyCandidate[], sttKeys: VoiceKeyCandidate[]): VoiceModeRefusalCause | null {
   return ttsKeys.length && sttKeys.length
@@ -1214,6 +1182,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const voiceExtra = resolved.ok ? undefined : { error: resolved.error, ...(resolved.confirm ? { confirm: resolved.confirm } : {}) };
   if (action === "status") {
     const org = deps.organization ? { organization: true } : {};
+    const realtime = Boolean(deps.realtime && byProvider.get("xai")?.length && !speaker.disabled);
     let status: VoiceModeStatus;
     if (!refusedCause) {
       const ordered = refusals.order(who, ttsKeys);
@@ -1223,12 +1192,12 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       status = {
         provider: "xai", available: true, ...org, via: first.via, key: voiceKeyRef(first), keys,
         // Older native clients treat an absent flag on an available status as a live call.
-        realtime: Boolean(deps.realtime && byProvider.get("xai")?.length),
+        realtime,
         tts: speakingProvider(refusals, who, ttsKeys, true)!,
         stt: candidateProvider(firstStt) as VoiceSttProvider,
       };
     } else {
-      status = { provider: "xai", available: false, ...org, refusal: { cause: refusedCause, ...(admin ? { admin: true } : {}), ...(keysUrl ? { keysUrl } : {}), ...(voiceExtra?.error ? { error: voiceExtra.error } : {}), ...(voiceExtra?.confirm ? { confirm: voiceExtra.confirm } : {}) } };
+      status = { provider: "xai", available: false, ...org, ...(realtime ? { realtime } : {}), refusal: { cause: refusedCause, ...(admin ? { admin: true } : {}), ...(keysUrl ? { keysUrl } : {}), ...(voiceExtra?.error ? { error: voiceExtra.error } : {}), ...(voiceExtra?.confirm ? { confirm: voiceExtra.confirm } : {}) } };
     }
     const offered = <P extends VoiceProviderId>(serving: Map<P, VoiceCandidate[]>) => [...serving]
       .filter(([, candidates]) => candidates.some((candidate) => refusals.failure(who, voiceKeyRef(candidate)) !== "key"))
@@ -1253,13 +1222,16 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     return realtime(req, res, url, json, xaiKeys, refusals, who, usageFor, target, auth, blocked);
   }
   const roleOf = action === "transcribe" || action === "listen" ? "stt" : "tts";
+  const picked = choice[roleOf];
+  const localCall = url.searchParams.get("localCall") === "1"
+    && (action === "stream" || action === "transcribe") && isCatalogVoiceProvider(picked);
+  if (localCall) {
+    if (roleOf === "tts") ttsKeys = ttsKeys.filter((candidate) => candidateProvider(candidate) === picked);
+    else sttKeys = sttKeys.filter((candidate) => candidateProvider(candidate) === picked);
+  }
   const keys = roleOf === "stt" ? sttKeys : ttsKeys;
   if (legacy && action === "prepare") {
     return json(res, 200, { ready: keys.length > 0 && !speaker.disabled, utterances: deps.utterances(String((body as Record<string, unknown>).text ?? "")) });
-  }
-  // a voice alone (read aloud, the voice test) needs no ears
-  if (!keys.length) {
-    return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
   }
   /** a provider error without any of this person's keys */
   const allKeys = [...ttsKeys, ...sttKeys];
@@ -1269,11 +1241,20 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     url.searchParams.get("locale") ?? (typeof bodyRecord?.locale === "string" ? bodyRecord.locale : null) ?? acceptLanguage(req),
     url.searchParams.get("language") ?? (typeof bodyRecord?.language === "string" ? bodyRecord.language : null),
   );
+  const unreachable = () => ({
+    code: "local_voice_unavailable", error: catalogVoiceIn("unreachable", words),
+  });
+  if (!keys.length) {
+    if (action === "voices" && isUnkeyedVoice(picked)) return json(res, 404, { voices: [], provider: picked, ...unreachable() });
+    if (localCall && !speaker.disabled && refusedCause !== "payer_disabled") return json(res, 503, unreachable());
+    return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
+  }
   /** the provider refused or failed this request on every key it could:
    * logged (the kind of key, never the key) and answered with its
    * reason, its kind and the key it is about. */
   const failed = (what: string, error: unknown) => {
     if (error instanceof VoiceKeyFailure) {
+      if ((localCall || (action === "voices" && isUnkeyedVoice(picked))) && error.failure === "down") return unreachable();
       (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(candidateProvider(error.used), error.used.providerLabel)} ${what} failed (${error.used.via}, ${describeVoiceKey(error.used)}): ${error.message}`);
       return withConfirm(chainFailureBody(error.message, error.used, error.tried, words));
     }
@@ -1292,7 +1273,6 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     sayFallback(target.threadId, roleOf === "stt" ? "speech to text" : "voice", out.fellBack, out.used);
     return out;
   };
-  /** which key answered, for the page: a header on an HTTP answer */
   const keyHeaders = (used: VoiceKeyCandidate, skipped: VoiceKeyRefusal[]): Record<string, string> => ({
     "x-voice-key": voiceKeyHeader(voiceKeyRef(used)),
     "x-voice-provider": candidateProvider(used),
@@ -1316,7 +1296,10 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     const asked = url.searchParams.get("provider");
     const provider = (cleanTtsChoice(asked) && asked !== "auto" ? asked : candidateProvider(refusals.order(who, ttsKeys)[0]!.candidate)) as VoiceTtsProvider;
     const own = ttsKeys.filter((candidate) => candidateProvider(candidate) === provider && adapterOf(candidate)?.listVoices);
-    if (!own.length) return json(res, 404, { voices: [], provider, error: `No ${voiceProviderLabel(provider)} key serves you.` });
+    if (!own.length) {
+      const problem = isUnkeyedVoice(provider) ? unreachable() : { error: `No ${voiceProviderLabel(provider)} key serves you.` };
+      return json(res, 404, { voices: [], provider, ...problem });
+    }
     try {
       const { value, used, skipped } = await withVoiceKeys(who, own, refusals, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.listVoices!(candidate.key)), { log: deps.log ?? console.warn, what: "voices", scrub: scrubAll });
       for (const [name, value_] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value_);
@@ -1364,6 +1347,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       if (text.length > VOICE_MODE_MAX_TEXT) return json(res, 413, { error: `voice utterances are limited to ${VOICE_MODE_MAX_TEXT} characters` });
     }
     const options = { speed, language: ttsLanguage(language) };
+    const onDefault = (provider: VoiceProviderId) => isCatalogVoiceProvider(provider)
+      ? () => deps.notice?.(target.threadId, catalogVoiceIn("defaulted", words)) : undefined;
     if (action === "stream") {
       // nothing to say once made speakable (a code block, a link): silence
       if (!text) { res.writeHead(204, { "cache-control": "no-store" }); res.end(); return; }
@@ -1378,7 +1363,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       try {
         ({ value: audio, used, skipped } = await tryKeys<{ body: ReadableStream<Uint8Array>; sampleRate: number }>(action, streaming, (candidate) => {
           const provider = candidateProvider(candidate);
-          return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesizeStream!(text, voice, candidate.key, options, controller.signal)), deps.log ?? console.warn);
+          return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesizeStream!(text, voice, candidate.key, options, controller.signal)), deps.log ?? console.warn, onDefault(provider));
         }));
       } catch (error) {
         if (controller.signal.aborted) { if (!res.destroyed) res.end(); return; }
@@ -1413,7 +1398,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     try {
       const { value: audio, used, skipped } = await tryKeys<Audio>(action, speaking, (candidate) => {
         const provider = candidateProvider(candidate);
-        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn);
+        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn, onDefault(provider));
       });
       usageFor(used)(usageModel(candidateProvider(used), "tts"), text.length);
       res.writeHead(200, { "content-type": audio.mime, "content-length": String(audio.bytes.byteLength), "cache-control": "no-store", ...keyHeaders(used, skipped) });

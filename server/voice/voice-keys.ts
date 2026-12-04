@@ -222,6 +222,7 @@ export async function speakOnKnownVoice<T>(
   refusals: VoiceKeyRefusals,
   speak: (voice: string | undefined) => Promise<T>,
   log?: (line: string) => void,
+  onDefault?: () => void,
 ): Promise<T> {
   const voice = asked && refusals.voiceUnknown(who, voiceKeyRef(candidate), asked) ? undefined : asked;
   try {
@@ -230,9 +231,14 @@ export async function speakOnKnownVoice<T>(
     if (error instanceof Error && error.name === "AbortError") throw error;
     const message = error instanceof Error ? error.message : String(error);
     if (!voice || !retriesOnDefaultVoice(grokVoiceFailure(message), voice)) throw error;
-    refusals.rememberUnknownVoice(who, voiceKeyRef(candidate), voice);
     log?.(`[voice-mode] the ${describeVoiceKey(candidate)} does not know the voice "${voice}": asking it back on its own default voice`);
-    return await speak(undefined);
+    const audio = await speak(undefined);
+    const ref = voiceKeyRef(candidate);
+    if (!refusals.voiceUnknown(who, ref, voice)) {
+      refusals.rememberUnknownVoice(who, ref, voice);
+      onDefault?.();
+    }
+    return audio;
   }
 }
 

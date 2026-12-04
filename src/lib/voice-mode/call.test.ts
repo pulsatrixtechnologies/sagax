@@ -635,6 +635,27 @@ describe("VoiceCall", () => {
     await next;
   });
 
+  it("keeps a local reply on one voice and uses the panel choice for the next reply", async () => {
+    let voice = "lumen";
+    const t = await setup({ options: { localSpeech: true, voice: () => ({ voice, speed: 1, language: "en" }) } });
+    t.call.replyProgress("First sentence. And");
+    expect(t.speech).toHaveBeenCalledTimes(1);
+    voice = "silva";
+    const first = t.call.replyDone("First sentence. And here is the rest.");
+    expect(t.speech.mock.calls.map((entry) => (entry[2] as VoiceModeSettings).voice)).toEqual(["lumen", "lumen"]);
+    t.player.drain();
+    await first;
+    const second = t.call.replyDone("Here is a new answer.");
+    expect(t.speech.mock.lastCall?.[2]).toMatchObject({ voice: "silva" });
+    t.player.drain();
+    await second;
+    voice = "";
+    const third = t.call.replyDone("Use the server default.");
+    expect(t.speech.mock.lastCall?.[2]).toMatchObject({ voice: "" });
+    t.player.drain();
+    await third;
+  });
+
   it("pins the chosen voice for the session: a settings read that reports no voice keeps it", async () => {
     const live = { value: { voice: "ara", speed: 1, language: "fr" } as VoiceModeSettings };
     const t = await setup({ options: { voice: () => live.value } });

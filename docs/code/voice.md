@@ -6,15 +6,23 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
-## A call is a realtime voice session (2026-11-02)
+## Local and realtime calls
 
-Never text to speech on a call: `GET /voice/realtime` bridges the page to
-xAI's Voice Agent API (`server/voice/realtime-call.ts`); the bot's work is the
-`work` function, run as an ordinary turn (`server/voice/realtime-call-host.ts`).
-No realtime voice means no call, said plainly with the voice settings link;
-never restore the dictation plus text to speech call as a fallback. Audio of
-a cut response is dropped by response id; a permission is decided from the
-person's words, not the model's. `docs/voice-mode-xai.md`, first section.
+A desktop or web call follows the bot's effective speech choice for the
+person. A selected computer or compatible speech server speaks the bot's
+own reply through `POST /voice/stream`. The call uploads completed utterances
+to `POST /voice/transcribe` and sends the resulting text as an ordinary bot
+turn. A source that provides both roles can serve the entire call. A
+speech-only source uses the available transcription provider. The call
+settings save the voice for the selected provider, effective on the next
+reply.
+
+The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
+Voice Agent API. The bot's work still runs as an ordinary turn through
+`server/voice/realtime-call-host.ts`. When the selected local source is
+unreachable, the desktop call shows the existing unreachable notice and
+switches to realtime if available. Audio of a cut realtime response is
+dropped by response ID.
 
 ## iOS composer dictation streams over /voice/listen (2026-10-31, #1695)
 

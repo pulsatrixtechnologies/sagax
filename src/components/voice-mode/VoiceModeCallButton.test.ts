@@ -5,7 +5,7 @@ vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 });
 
-import { forgetVoiceModeStatus, refreshVoiceMode, voiceModeCheckNow } from "@/lib/voice-mode/api";
+import { callVoiceRoute, forgetVoiceModeStatus, refreshVoiceMode, voiceModeCheckNow } from "@/lib/voice-mode/api";
 import { voiceUnavailableView } from "./VoiceModeCallButton";
 
 const ready = (status: Record<string, unknown>) => ({ state: "ready" as const, status: { provider: "xai" as const, organization: true, ...status } as never });
@@ -15,11 +15,38 @@ describe("voice mode call button on an organization server", () => {
     expect(voiceUnavailableView(ready({ available: true, realtime: true, via: "org-key" }))).toBeNull();
   });
 
-  // 2026-11-02: a call is a realtime voice session, never text to speech
-  it("a voice without the realtime session is no call: it says what it needs", () => {
+  it.each(["computer", "server:studio"] as const)("routes a selected %s through the local call with or without a realtime key", (tts) => {
+    const settings = { voice: "", speed: 1, language: "auto", tts } as const;
+    for (const realtime of [true, false]) {
+      const check = ready({ available: true, realtime, providers: { tts: [tts], stt: [tts] } });
+      expect(callVoiceRoute(check.status, "quasar", settings)).toEqual({ kind: "local", tts, stt: tts, canFallback: realtime });
+      expect(voiceUnavailableView(check, { botId: "quasar", settings })).toBeNull();
+    }
+    const status = ready({ available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } }).status;
+    expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: true });
+    expect(callVoiceRoute(status, "quasar", { ...settings, tts: "xai" })).toEqual({ kind: "realtime", localUnavailable: false });
+  });
+
+  it("offers a single unreachable notice and retry if a local source has no realtime fallback", () => {
+    const settings = { voice: "", speed: 1, language: "auto", tts: "computer" } as const;
+    const check = ready({ available: false, refusal: { cause: "no_credentials" } });
+    expect(voiceUnavailableView(check, { settings })).toMatchObject({
+      lines: ["The selected provider is not reachable. Check its connection."],
+      actions: ["retry"],
+    });
+  });
+
+  it("uses the available transcription source for a speech-only server", () => {
+    const tts = "server:studio" as const;
+    const settings = { voice: "", speed: 1, language: "auto", tts } as const;
+    const status = ready({ available: true, realtime: true, stt: "openai", providers: { tts: [tts], stt: ["openai"] } }).status;
+    expect(callVoiceRoute(status, "quasar", settings)).toMatchObject({ kind: "local", tts, stt: "openai" });
+  });
+
+  it("explains how to configure the realtime voice for a cloud call", () => {
     const view = voiceUnavailableView(ready({ available: true, via: "org-key" }))!;
     expect(view.cause).toBe("realtime");
-    expect(view.lines.join(" ")).toMatch(/realtime voice, never text to speech/);
+    expect(view.lines).toEqual(["Add an xAI key in Settings > Providers. Grok voice uses it."]);
     expect(view.actions).toEqual(["open-connections"]);
   });
 

@@ -155,6 +155,35 @@ describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
     expect(JSON.parse(seen[1]!.body)).toEqual({ model: "studio-speech", input: "Bonjour", response_format: "wav" });
   });
 
+  it.each([
+    { format: "wav", stalledPath: "/v1/voices" },
+    { format: "pcm", stalledPath: "/v1/audio/voices" },
+  ])("keeps the selected voice for $format when $stalledPath stalls", async ({ format, stalledPath }) => {
+    const samples = Buffer.from([1, 0, 2, 0]);
+    const { api, seen } = await fake((req, res) => {
+      if (req.url === stalledPath) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.write('{"voices":');
+        res.setTimeout(1500, () => res.end('["Lumen"]}'));
+        return;
+      }
+      if (req.url !== "/v1/audio/speech") return res.writeHead(404).end();
+      res.writeHead(200, { "content-type": "audio/pcm" }).end(samples);
+    });
+    const voice = createOpenAiVoice({ api, ttsModel: "nimbus-reader", catalog: true });
+    if (format === "wav") {
+      const audio = await voice.synthesize("Bonjour", "Ada", "");
+      expect(Buffer.from(audio.bytes).subarray(44)).toEqual(samples);
+    } else {
+      const audio = await voice.synthesizeStream("Bonjour", "Ada", "", {}, AbortSignal.timeout(1000));
+      expect(await readAll(audio.body)).toEqual([...samples]);
+    }
+    expect(seen.map(({ url }) => url)).toEqual([
+      "/v1/voices", ...(format === "pcm" ? [stalledPath] : []), "/v1/audio/speech",
+    ]);
+    expect(JSON.parse(seen.at(-1)!.body)).toMatchObject({ voice: "Ada", response_format: format });
+  });
+
   it("normalizes a compatible server's WAV to mono 24 kHz and refuses MP3 on the PCM route", async () => {
     const wav = Buffer.alloc(48);
     wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);

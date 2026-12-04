@@ -6,6 +6,7 @@
 // there is never a second microphone or a second voice.
 import { useSyncExternalStore } from "react";
 
+import type { CatalogVoiceProvider } from "../../../shared/voice-providers";
 import type { CallState } from "./call-machine";
 
 /** What the pill and the mascot drive on a call, whichever engine runs it
@@ -52,6 +53,7 @@ export interface LiveCallData {
   state: CallState;
   /** the call runs on the realtime voice (no voiceprint, no pipeline settings) */
   realtime?: boolean;
+  localSpeech?: CatalogVoiceProvider;
   /** when the call started (Date.now()) */
   startedAt: number;
   heard: string;

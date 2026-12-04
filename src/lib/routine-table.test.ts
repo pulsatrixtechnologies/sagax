@@ -57,6 +57,14 @@ describe("routineRowsByNextRun (My profile's List, Today and Later)", () => {
     expect(groups.later.map((row) => row.routine.id).sort()).toEqual(["old", "paused", "trigger", "week"]);
     expect(groups.today.length + groups.later.length).toBe(routines.length);
   });
+  it("keeps a queued routine under Today when its next run is tomorrow", () => {
+    const scheduled = routine("queued", "Queued for work", { nextRunAt: noon + 24 * H });
+    const queuedRun = at(scheduled.id, "queued-run", "queued", 30);
+    const rows = routineTableRows([scheduled], [queuedRun], { botName });
+    const { today, later } = routineRowsByNextRun(rows, [queuedRun], noon);
+    expect(today).toEqual(rows);
+    expect(later).toEqual([]);
+  });
   it("each group keeps the list's own order", () => {
     const order = routineTableRows(routines, runs, { botName }).map((row) => row.routine.id);
     expect(groups.later.map((row) => row.routine.id)).toEqual(order.filter((id) => ["old", "paused", "trigger", "week"].includes(id)));

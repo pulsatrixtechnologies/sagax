@@ -49,7 +49,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     error, setError, visibleBots, scopedRoutines, scopedRuns, botChoices, running, unseenFailures,
     filteredRoutines, inFlightRuns, filteredRuns, routineOwnerOf, clearLogs, rowMenu, setRowMenu, renamingId, setRenamingId, viewerId,
     createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine, openRun, markRunSeen, openRoomOf, openCreate,
-    scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, liveSelected,
+    scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, setEditor, liveSelected,
   } = m;
   const logs = section === "logs";
   const [query, setQuery] = useState("");
@@ -104,11 +104,11 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     setOpenRunId(opening ? run.id : null);
     if (opening) markRunSeen(run);
   };
-  // The page's own back step (Escape, Cmd+[): the run opened in place closes first, then the routine or the call open
-  // beside the page; only then does the frame leave the view.
+  // Escape and Cmd+[ close the editor, open run or selected detail before leaving the view.
   useProfileInnerBack(() => {
+    if (editor) { setEditor(null); return true; }
     if (logs && openRunId) { setOpenRunId(null); return true; }
-    if (!editor && liveSelected && (liveSelected.kind === "call" || liveSelected.routine)) { setSelected(null); return true; }
+    if (liveSelected && (liveSelected.kind === "call" || liveSelected.routine)) { setSelected(null); return true; }
     return false;
   });
   // The app's own confirmation (ConfirmProvider): it sits above the frame, so its Escape cancels it and nothing else.

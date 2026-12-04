@@ -39,7 +39,7 @@ const { RoutinesPage } = await import("../lazy-screens");
 const { MyProfileHost } = await import("../my-profile/MyProfileHost");
 await RoutinesPage.preload();
 
-const NOW = Date.now();
+const NOW = new Date(2026, 10, 17, 12).getTime();
 const H = 3_600_000;
 const bots = [{ id: "ada", name: "Ada" }, { id: "nimbus", name: "Nimbus" }].map((bot) => ({
   ...bot, threadId: `${bot.id}-thread`, title: "", description: "", color: "blue", notifications: true, unread: false, busy: false, messages: [], modelSelection: { instanceId: "engine-one", model: "m" },
@@ -140,6 +140,8 @@ const press = async (init: KeyboardEventInit) => {
 const names = () => all("[data-routine-row] [data-card-row-open] > span:first-child").map((node) => node.textContent);
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   setLocale("en");
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
@@ -170,6 +172,7 @@ afterEach(() => {
   host.remove();
   delete (window as unknown as { ogb?: unknown }).ogb;
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("Routines in My profile: the frame and the title row", () => {
@@ -420,6 +423,28 @@ describe("Routines in My profile: the List", () => {
     expect(view()).toBe("routines");
     await press({ key: "Escape" });
     expect(view()).toBe("profile");
+  });
+
+  describe.each(["Escape", "Cmd+["])("%s", (shortcut) => {
+    it.each(["new", "duplicate"])("closes the %s editor beside the List before leaving the view", async (mode) => {
+      await mount();
+      if (mode === "new") {
+        await click('[data-routine-new="task"]');
+        await click('[data-quick-create] button[title="Choose repeating schedules and other options"]');
+      } else {
+        await click('[data-routine-id="r2"] [data-routine-row-more]');
+        await click('[data-anchored-menu] [data-routine-action="duplicate"]');
+      }
+      expect(find("[data-calendar-editor-panel]")).not.toBeNull();
+
+      Object.assign(window.ogb!, { platform: "darwin" });
+      const key = shortcut === "Escape" ? { key: "Escape" } : { key: "[", metaKey: true };
+      await press(key);
+      expect(view()).toBe("routines");
+      expect(find("[data-calendar-editor-panel]")).toBeNull();
+      await press(key);
+      expect(view()).toBe("profile");
+    });
   });
 
   it("the scheduled calls keep their card; a call opens its details", async () => {

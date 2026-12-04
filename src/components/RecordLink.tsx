@@ -120,10 +120,10 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
           dir="ltr"
           lang={lang}
           aria-label={plain ? undefined : chipName}
-          title={plain ? undefined : t("recordCard.chipTitle")}
+          title={plain ? undefined : text}
           aria-disabled={plain ? true : undefined}
           {...(plain ? { "data-record-plain": record.kind } : { "data-record-link": record.kind })}
-          className={plain ? "inline cursor-text break-words text-start" : cn(REF_PILL_CLASS, "cursor-pointer")}
+          className={plain ? "inline cursor-text break-words text-start" : cn(REF_PILL_CLASS, "max-w-full cursor-pointer")}
           onClick={(event) => {
             // Cmd or Ctrl + click opens the record in its product, as a link would
             if (event.metaKey || event.ctrlKey) {
@@ -135,7 +135,7 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
           }}
         >
           {plain ? null : product || kind ? <RecordProductMark product={productInfo} className="size-[13px] shrink-0 self-center rounded-[3px]" /> : <FileText size={13} aria-hidden="true" className="shrink-0 self-center text-ink-tertiary" />}
-          <span>{text}</span>
+          <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>
         </button>
       )}
     </HoverCard>

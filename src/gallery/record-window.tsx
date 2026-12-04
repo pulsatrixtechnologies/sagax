@@ -10,6 +10,7 @@
  *   frame     the shared pieces of the frame on their own (pods, the filtered grid, the list,
  *             the schedule cells, the add menu, a form), for the lots that build other kinds
  *   board, invoice, invoice-card   a chat naming a board and an invoice (src/lib/record-board-invoice-fixtures.ts)
+ *   chip-overflow   a chat reply with long record names in prose and a list
  *   &console=old  the console answers as before the window: no entry ids, no billing, no actions list,
  *             and no section for a company or a contact (their window is drawn from the card)
  *   &names=long  the ticket's left column with long values: a long company, site, board and agreement
@@ -18,6 +19,7 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatMarkdown } from "../components/ChatMarkdown";
+import { ChatView } from "../components/ChatView";
 import { RECORD_ACTION, RecordAddButton, RecordAvatar, RecordEntryForm, RecordPod, RecordRowActions, RecordWindowTabs } from "../components/record-window/RecordBlocks";
 import { RecordGrid, RecordList, type RecordColumn } from "../components/record-window/RecordGrid";
 import { RecordSplit } from "../components/record-window/RecordSplit";
@@ -28,9 +30,10 @@ import { NIMBUS_PRODUCT, nimbusProduct, nimbusProductRaw, answer, type Lang } fr
 import { accountCompanyCard, accountConsole, accountContactCard } from "../lib/record-account-fixtures";
 import { seedPersonProducts } from "../lib/person-products";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
-import { StoreProvider } from "../state/store";
+import { StoreProvider, type Bot, type Message } from "../state/store";
 import { boardInvoiceConsole } from "../lib/record-board-invoice-fixtures";
 import { RECORD_ACTIONS } from "../../shared/record-actions";
+import { recordMarkdown, withoutRecordLinks } from "../../shared/record-cards";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -289,6 +292,31 @@ const CHAT = lang === "fr"
   ? `Le billet [#${TICKET_ID}](sagax://record/nimbus_desk/ticket/${TICKET_ID}) attend la rencontre du 14 décembre avec [Acme Fabrication](sagax://record/nimbus_desk/company/7310) et [Ada Lindqvist](sagax://record/nimbus_desk/contact/2204).`
   : `Ticket [#${TICKET_ID}](sagax://record/nimbus_desk/ticket/${TICKET_ID}) waits for the December 14 meeting with [Acme Fabrication](sagax://record/nimbus_desk/company/7310) and [Ada Lindqvist](sagax://record/nimbus_desk/contact/2204).`;
 
+function ChipOverflowChat() {
+  const longName = L(
+    "Atelier Nimbus / Automatisation des essais de serre / Vérification des capteurs et documentation de la procédure de suivi pour la prochaine saison",
+    "Nimbus Workshop / Greenhouse test automation / Sensor verification and documentation of the follow-up procedure for the next growing season",
+  );
+  const listName = longName.replace(L("prochaine saison", "next growing season"), L("saison suivante", "following growing season"));
+  const short = recordMarkdown(L("Serre", "Greenhouse"), ref("ticket", "300126"));
+  const prose = recordMarkdown(longName, ref("ticket", "300125"));
+  const item = recordMarkdown(listName, ref("ticket", TICKET_ID));
+  const recordText = L(
+    `Voici le billet à préparer : ${prose}\n\n- 10 h 30 à 11 h : ${item}\n- 11 h à 11 h 30 : ${short}`,
+    `Here is the ticket to prepare: ${prose}\n\n- 10:30 to 11:00: ${item}\n- 11:00 to 11:30: ${short}`,
+  );
+  const messages: Message[] = [
+    { id: "question", role: "user", kind: "text", at: NOW, text: L("Quels billets sont au programme?", "Which tickets are on the schedule?") },
+    { id: "reply", role: "bot", kind: "text", at: NOW + 1000, parentId: "question", text: withoutRecordLinks(recordText), recordText },
+  ];
+  const bot: Bot = {
+    id: "bot-gallery", threadId: "thread-gallery", name: "Nimbus", title: "", description: "", color: "green",
+    notifications: false, unread: false, modelSelection: { instanceId: "gallery", model: "demo" },
+    messages, activeLeafId: "reply",
+  };
+  return <div className="flex h-dvh w-full overflow-hidden"><ChatView bot={bot} /></div>;
+}
+
 type Row = { id: string; kind: ScheduleKind; who: string; when: string; where: string };
 const ROWS: Row[] = [
   { id: "1", kind: "meeting", who: NOOR, when: fmt("2026-12-14T14:30"), where: L("À distance", "Remote") },
@@ -334,6 +362,7 @@ function Frame() {
 
 function Page() {
   if (scene === "frame") return <Frame />;
+  if (scene === "chip-overflow") return <ChipOverflowChat />;
   return (
     <div className="min-h-screen bg-app p-6 text-ink">
       <div className="max-w-[44rem] text-[15px] leading-6" data-gallery-chat>

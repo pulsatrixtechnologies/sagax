@@ -121,7 +121,7 @@ describe("the card", () => {
   it("prefetches after the rest and not on a crossing, but never opens on hover", async () => {
     await render(`[#481516](${LINK})`);
     const chip = chips()[0]!;
-    expect(chip.getAttribute("title")).toBe("Ouvrir la fiche");
+    expect(chip.getAttribute("title")).toBe("#481516");
     fire(chip, "pointerover");
     await advance(HOVER_INTENT_MS - 20);
     fire(chip, "pointerout");

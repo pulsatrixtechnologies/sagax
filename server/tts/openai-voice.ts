@@ -20,6 +20,7 @@ export const OPENAI_VOICE_API = "https://api.openai.com/v1";
 /** The PCM rate OpenAI answers with `response_format: "pcm"`. */
 export const OPENAI_PCM_RATE = 24_000;
 const BODY_MAX = 2_048;
+const SPEECH_VOICE_LOOKUP_MS = 250;
 
 export interface OpenAiVoiceOptions {
   /** the API base (tests: a fake server on loopback) */
@@ -206,9 +207,15 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
 
   async function verifyListedVoice(voice: string | undefined, key: string, signal?: AbortSignal): Promise<void> {
     if (!options.catalog || !voice) return;
-    const listed = await discoverLocalSpeechVoices((path) => request(path, speechCatalogRequest(key, signal), true)).catch(() => undefined);
+    // Both catalog paths share a short budget before playback starts.
+    const timeout = AbortSignal.timeout(SPEECH_VOICE_LOOKUP_MS);
+    const lookup = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const listed = await discoverLocalSpeechVoices((path) => {
+      lookup.throwIfAborted();
+      return request(path, speechCatalogRequest(key, lookup), true);
+    }).catch(() => undefined);
     signal?.throwIfAborted();
-    if (listed && !listed.some(({ id }) => id === voice)) throw new Error(catalogVoiceWord("voice"));
+    if (!timeout.aborted && listed && !listed.some(({ id }) => id === voice)) throw new Error(catalogVoiceWord("voice"));
   }
 
   function speechBody(model: string, text: string, voice: string | undefined, format: "mp3" | "pcm" | "wav", speed?: number): string {

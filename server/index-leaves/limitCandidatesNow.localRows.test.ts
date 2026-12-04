@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { botRecoveryBackups } from "../bots/bot-runtime-settings.ts";
 import type { AutoEngine } from "../models/model-auto.ts";
 import { pickLimitBackup, type LimitCandidate } from "../usage/limit-failover.ts";
+import { remoteLimitCandidates } from "../usage/peer-limit-resends.ts";
 import { createLimitCandidatesNow } from "./limitCandidatesNow.ts";
 
 const backup = { instanceId: "apiBackup", model: "local-model" };
@@ -28,6 +29,7 @@ function readPool(enabled: boolean, selection = backup): LimitCandidate[] {
     botmailConfined: () => false,
     autoEnginesFor: () => engines,
     botRecoveryBackups,
+    registry: new Map(),
     cfg: {},
   }))("bot-1", "thread-1", undefined);
 }
@@ -36,6 +38,7 @@ describe("usage-limit candidates for local models", () => {
   it.each([backup, networkBackup])("includes only the local model chosen in recovery settings ($model)", (selection) => {
     const candidates = readPool(true, selection);
     expect(candidates[0]?.models).toEqual([selection.model]);
+    expect(remoteLimitCandidates(candidates)).toEqual([]);
     expect(pickLimitBackup({
       from: { instanceId: "apiPrimary", driverKind: "openai-compat" },
       preferred: [selection],

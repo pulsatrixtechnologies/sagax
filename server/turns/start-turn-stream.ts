@@ -2,6 +2,7 @@
 // #1388 wave 4 step 3: startTurn stream post-dispatch leaf.
 // Takes TurnState + host; no closures over orchestrator locals.
 // Never imports server/index.ts.
+import { settleDirectFollowupCompletion } from "../index-leaves/settleDirectFollowup.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
@@ -26,7 +27,6 @@ export function createStreamStartTurn(host: StartTurnHost) {
     retireProviderTurn,
     retryDelegationsWaitingOn,
     revokeInternalCapabilityGeneration,
-    settleDirectCoordination,
     settleDirectFollowup,
     settlingResourceOwners,
     startScreenPoller,
@@ -58,9 +58,9 @@ export function createStreamStartTurn(host: StartTurnHost) {
       if (directFollowupSettlers.has(state.dispatchClaimId) && state.dispatch.value.turnId &&
         !directFollowupTurns.bind(state.threadId, state.dispatchClaimId, state.dispatch.value.turnId)) {
         // This exact queued turn completed before its dispatch ACK arrived.
-        const outcome = directFollowupTurns.takeEarlyCompletion(state.threadId, state.dispatch.value.turnId);
-        if (outcome) settleDirectCoordination(state.dispatchClaimId, outcome);
-        settleDirectFollowup(state.dispatchClaimId);
+        const completion = directFollowupTurns.takeEarlyCompletion(state.threadId, state.dispatch.value.turnId);
+        if (completion) settleDirectFollowupCompletion(host, state.dispatchClaimId, completion);
+        else settleDirectFollowup(state.dispatchClaimId);
       }
       clearDirectTurnDispatch(state.threadId, state.dispatchClaimId);
       // dispatched: the rewind is spent, and the old cursors are dead

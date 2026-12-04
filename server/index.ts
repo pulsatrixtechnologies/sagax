@@ -96,7 +96,6 @@ import { createUserComputerRouter } from "./computer/user-computers.ts";
 import { SharedComputerControl } from "./computer/shared-computer-control.ts";
 import {
   createCoordinator,
-  handoffReply,
   type ComposedTurn,
   type Coordinator,
   type HandoffOpener,
@@ -2139,7 +2138,7 @@ import { createStreamDigestEngine } from "./index-leaves/streamDigestEngine.ts";
 import { createStepUpGate } from "./index-leaves/stepUpGate.ts";
 import { createSlimMessage } from "./index-leaves/slimMessage.ts";
 import { createSettleInputRequests } from "./index-leaves/settleInputRequests.ts";
-import { createSettleDirectFollowup } from "./index-leaves/settleDirectFollowup.ts";
+import { completeDirectFollowup, createSettleDirectFollowup, type DirectFollowupCompletion, type DirectTurnOutcome } from "./index-leaves/settleDirectFollowup.ts";
 import { createSessionBearer } from "./index-leaves/sessionBearer.ts";
 import { createSecretMessage } from "./index-leaves/secretMessage.ts";
 import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts";
@@ -10621,21 +10620,8 @@ const directRequestOwners = new Map<string, {
 }>();
 // Stop revokes credentials before completion, but the receipt must retain its
 // exact provider-turn owner until that completion or explicit failure cleanup.
-/** `stalled`: the stall watchdog stopped the turn, so its work fails as
- * stalled, not as a provider error. */
-type DirectTurnOutcome = {
-  ok: boolean;
-  text: string;
-  /** The `NEEDS INPUT:` line, read off the reply before it was clipped (server/coordinator.ts handoffReply). */
-  question?: string | null;
-  stalled?: boolean;
-  evidence?: { toolCalls?: number; tools?: string[]; commands?: number; summary?: string; okToolCalls?: number };
-  cap?: { note: string; handoffPath?: string };
-  cards?: { question: string; ids: string[] };
-};
-
 /** Tools the harness saw on this thread since `sinceAt` (coordinated turn evidence for done_when). */
-const directFollowupTurns = new ProviderTurnGenerationRegistry<DirectTurnOutcome>();
+const directFollowupTurns = new ProviderTurnGenerationRegistry<DirectFollowupCompletion>();
 const directFollowupSettlers = new Map<string, { threadId: string; settle?: () => void }>();
 /** A turn the runtime dispatched (a teammate's, or a root's rerun, answered
  * or continued execution): which node it runs, and how its result gets back
@@ -10653,7 +10639,6 @@ const parkedSeats = new Map<string, string>();
 /** Today's lane prompts, verbatim: what a root's next execution opens with
  * after the person acted, the seat freed or the step cap stopped the turn. */
 const COMPUTER_FREE_NOTE = "Sagax computer update: the computer this conversation waited for is free again. Continue the task that parked waiting for it.";
-const STEP_CAP_NOTE = "Your previous turn stopped at the step limit; continue from where it stopped.";
 const teamSetupDecisionText = (request: TeamSetupRequest): string => {
   const notNow = request.suggestion && request.result?.state === "denied"
     ? " The user chose Not now for this suggested specialist. Do not suggest another specialist in this conversation unless they ask for one." : "";
@@ -18179,6 +18164,7 @@ const idleThreads = createIdleThreads({
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
+  limitFailover.observePeer(event);
   if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
   else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
   else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
@@ -18186,31 +18172,7 @@ bus.subscribe((event: RuntimeEvent) => {
   else if (event.type === "turn.completed") {
     watchdog.settle(event.threadId);
     revokeInternalCapabilityForProviderEvent(event);
-    if (event.turnId && store.botByThread(event.threadId)) {
-      // A turn that failed tells its requester why, and what it did first;
-      // either one carries the note on approvals nobody answered.
-      const reply = event.ok ? store.messagesFor(event.threadId).findLast(message =>
-        message.role === "bot" && message.kind === "text" && message.turnId === event.turnId)?.text : undefined;
-      const text = event.ok ? reply || event.stopReason || "The bot finished without a text reply"
-        : stoppedTurnText(event.threadId, event.turnId, undefined, event.stopReason);
-      // A step cap continues the same turn in place (decision 11): the
-      // handoff the driver wrote rides the outcome, and the runtime runs the
-      // node again with it, root or teammate alike.
-      const handoffPath = event.ok ? undefined : turnStops.read(event.threadId, event.turnId)?.handoffPath;
-      // The question the turn ended on is read off the whole reply, before the
-      // hand-back clip: a long reply that puts `NEEDS INPUT:` past 12 000
-      // characters would otherwise be handed on as finished work nobody is
-      // waiting on.
-      const summary = handoffReply(text);
-      const outcome: DirectTurnOutcome = { ok: event.ok, ...summary,
-        text: unansweredApprovals.annotate(event.threadId, event.turnId, summary.text, event.ok),
-        ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}) };
-      const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
-      if (owner) {
-        settleDirectCoordination(owner.generation, outcome);
-        settleDirectFollowup(owner.generation);
-      }
-    }
+    completeDirectFollowup(event, getLeafHost());
   } else if (event.type !== "session.exited") {
     watchdog.observe(event);
     coordinator.progress(event.threadId);

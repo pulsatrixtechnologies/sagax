@@ -6,6 +6,7 @@ import { keyVia } from "../engines/engine-credentials.ts";
 import { isModelRefusal } from "../models/model-auto.ts";
 import { deliverableNotification } from "../notify.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { limitKindOf } from "../usage/limit-reset-time.ts";
 export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
   const {
     bot, group, speaker, pushMessage, pushStoppedTurn,
@@ -92,8 +93,11 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         if (instance && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
           account: host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)), cause: verdict.cause,
           resetsAt: verdict.resetsAt, at: Date.now() });
-        engineLimited = Boolean(instance) && verdict.kind === "owner" && (verdict.cause === "credits"
+        const accountLimited = Boolean(instance) && verdict.kind === "owner" && (verdict.cause === "credits"
           || (verdict.cause === "usage_limit" && host.limitFailover.refusalHoldsEngine(event.threadId, event.limitScope === "model" ? "model" : undefined)));
+        const dispatch = host.limitFailover.dispatchOf?.(event.threadId);
+        const peerMayResend = dispatch?.peerRetry && !dispatch.local && limitKindOf(event.message);
+        engineLimited = accountLimited || Boolean(peerMayResend);
       }
 
       // A stop the person asked for is not a row in the chat.

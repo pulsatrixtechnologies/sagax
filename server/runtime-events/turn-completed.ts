@@ -178,6 +178,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // extra-usage often lands as waiting, never failed).
       const failureCause = host.turnFailureCause(event);
       const usageLimitShaped = Boolean(host.limitKindOf(failureCause, event.stopReason));
+      const limitDispatch = !event.ok ? host.limitFailover.dispatchOf?.(event.threadId) : undefined;
+      const peerLimit = limitDispatch?.peer === true && !limitDispatch.local;
       const routineForFailover = (() => {
         // A provider refusal now settles as blocked (routine reliability).
         // Keep it on the routine rerun path, never as a direct resend.
@@ -188,6 +190,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const limitTaken = !event.ok && !stopped && !lazyClaimAlreadyReported && !computerParked && Boolean(bot) &&
         host.limitFailover.turnFailed({ threadId: event.threadId, turnId: completedTurnId, cause: failureCause, stopReason: event.stopReason,
           routineRun: routineForFailover, engine: event.providerInstanceId ?? bot?.modelSelection.instanceId });
+      const peerResend = limitTaken && peerLimit && completedTurnId
+        ? host.limitFailover.peerResendOf(event.threadId, completedTurnId)
+        : undefined;
       // #4878: a caller waiting on this thread (a run_with_engine part, a
       // headless task) keeps waiting: the same work goes on here on the next
       // engine of the chain, never read as this turn's failure.
@@ -306,20 +311,22 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           }
         }
       }
-      if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
-        const broken = bot ?? (speaker ? host.store.bot(speaker.botId) : undefined);
-        if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
-      }
+      const handedOff = limitTaken && !peerResend;
+      const broken = !event.ok && !stopped && !handedOff && !emptyRetried && !signInHeld && !signedOutAgain &&
+        !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)
+        ? bot ?? (speaker ? host.store.bot(speaker.botId) : undefined)
+        : undefined;
+      let silentCause: string | null = null;
       // M-20261129-059: a direct turn that ended with nothing in its
       // conversation saying what happened says why in a failed-turn row
       // (server/turns/silent-turn.ts), never an empty answer.
       if (bot) {
         const routineTurn = Boolean(routineRun || host.routines?.runForThread(event.threadId));
-        const silentCause = silentTurnCause({
+        silentCause = silentTurnCause({
           ok: event.ok,
           stopped: stopped || cutCallTurn,
           rows: host.store.messagesFor(event.threadId),
-          handedOn: limitTaken || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked || failureAlreadyShown ||
+          handedOn: handedOff || emptyRetried || signInHeld || resentToBackup || lazyClaimAlreadyReported || computerParked || failureAlreadyShown ||
             emptyAfterWork || emptyAfterAnnounce || routineTurn || isShuttingDown() ||
             host.computerSelectionTurns?.get(event.threadId)?.selected === true ||
             Boolean(host.turnStops?.read(event.threadId, completedTurnId)?.handoffPath) ||
@@ -327,6 +334,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
             (event.ok && (internal || host.directRequestOwners.get(event.threadId)?.voiceCall === true)),
           harnessCause: host.turnStops?.read(event.threadId, completedTurnId)?.cause,
           failureCause,
+          replyIncomplete: peerLimit && usageLimitShaped,
           engine: event.providerInstanceId ?? bot.modelSelection?.instanceId,
           // its own 👍 on the person's message is the answer (reactions), when
           // this turn put it there, and a sign-in the composer can report with
@@ -336,11 +344,20 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           placedReaction: host.placedBotReactions?.get(`${event.threadId}:${bot.id}`),
           composerSays: composerSaysSignIn,
         });
-        if (silentCause) {
-          console.warn(`[silent-turn] ${event.threadId}: ended without words or a reason; its failed-turn row says: ${silentCause.slice(0, 160)}`);
-          host.store.appendMessage(event.threadId, { role: "bot", kind: "activity", tool: host.failedTurnTool(silentCause), ...(completedTurnId ? { turnId: completedTurnId } : {}) });
-        }
       }
+      const reportFailure = () => {
+        if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
+        if (!silentCause) return;
+        console.warn(`[silent-turn] ${event.threadId}: its failed-turn row says: ${silentCause.slice(0, 160)}`);
+        host.store.appendMessage(event.threadId, { role: "bot", kind: "activity", tool: host.failedTurnTool(silentCause), ...(completedTurnId ? { turnId: completedTurnId } : {}) });
+      };
+      if (peerResend) {
+        // Candidate lookup and dispatch can both fail. Give the refused turn
+        // its usual failure report if no backup actually takes it.
+        void peerResend.then((sent: boolean) => {
+          if (!sent && host.store.botByThread(event.threadId)?.id === bot.id) reportFailure();
+        }).catch(host.reportBackgroundError);
+      } else reportFailure();
       const lastReported = host.turnUsage.get(event.threadId);
       host.turnUsage.delete(event.threadId);
       const lastContext = host.turnContext.get(event.threadId);

@@ -7,7 +7,7 @@
  * an account at 100% of its week is blocked, except `state=extra` (Extra
  * Usage still free). `state=local`: every account blocked, a local model
  * free. No server. Not shipped in the app.
- * ?skin=<id>&lang=<code>&view=shapes|detail&accounts=<1|3|10>&state=free|blocked|extra|local&folds=open&shape=<shape> */
+ * ?skin=<id>&lang=<code>&view=shapes|detail&accounts=<1|3|10>&state=free|blocked|extra|local&shape=<shape> */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ComposerMeterView } from "../components/ComposerMeter";
@@ -69,7 +69,7 @@ const accountsOf = (list: PlanRow[]) => servingAccounts({
  * week at 100% that Extra Usage still serves, and every account blocked with
  * a local model free. */
 const sum = (weekly: number, fiveHour: number, over: Partial<UsageAccount> = {}): UsageAccount[] => [{
-  id: "sum", name: "sum", plan: null, fiveHour, weekly, hours: 5, serving: true, blocked: false, backAt: null, driver: "claude", ...over,
+  id: "sum", name: "sum", provider: "Claude", account: "sum", plan: null, fiveHour, weekly, hours: 5, serving: true, blocked: false, backAt: null, driver: "claude", ...over,
 }];
 const held = { blocked: true, backAt: NOW + 55 * H };
 const SITUATIONS = [
@@ -78,7 +78,7 @@ const SITUATIONS = [
   { accounts: sum(100, 12, held), context: 34 },
   { accounts: sum(30, 15), context: 92 },
   { accounts: sum(100, 12), context: 34 },
-  { accounts: [...sum(100, 12, { ...held, serving: false }), { id: "engine:local", name: "Ollama", plan: null, fiveHour: null, weekly: null, hours: 5, serving: true, blocked: false, backAt: null, driver: "" }], context: 34 },
+  { accounts: [...sum(100, 12, { ...held, serving: false }), { id: "engine:local", name: "Ollama", provider: "Ollama", account: "", plan: null, fiveHour: null, weekly: null, hours: 5, serving: true, blocked: false, backAt: null, driver: "" }], context: 34 },
 ];
 
 function Shapes() {
@@ -109,7 +109,6 @@ function Detail() {
           <span className="ml-auto flex min-w-0 items-center">
             <ComposerMeterView
               initialOpen="usage"
-              initialFolds={params.get("folds") === "open" ? { moreFree: true, limited: true } : undefined}
               now={NOW}
               shape={parseUsagePillShape(params.get("shape"))}
               context={{ percent: 42, detail: t("chat.usage.contextOfWindow", { tokens: "84k", percent: "42", window: "200k" }) }}

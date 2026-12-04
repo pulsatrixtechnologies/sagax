@@ -80,18 +80,19 @@ describe("the account menu's Usage ›", () => {
     ], toggle);
     expect(card.querySelectorAll("[data-usage-detail]")).toHaveLength(1);
     const rows = [...card.querySelectorAll<HTMLElement>("[data-usage-account]")];
-    // the account with the most room first
-    expect(rows.map((node) => node.dataset.usageAccount)).toEqual(["grok", "claude"]);
-    expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["Grok · ada@acme.test · Ultra", "Claude · ada@acme.test · Max"]);
-    expect([...rows[1]!.querySelectorAll("td[data-usage-col]")].map((cell) => cell.textContent)).toEqual(["31%", "89%", ""]);
+    // one group per provider (no bot serves here: by name), its name once
+    expect(rows.map((node) => node.dataset.usageAccount)).toEqual(["claude", "grok"]);
+    expect([...card.querySelectorAll("[data-usage-provider]")].map((node) => node.getAttribute("data-usage-provider"))).toEqual(["Claude", "Grok"]);
+    expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["ada@acme.test · Max", "ada@acme.test · Ultra"]);
+    expect([...rows[0]!.querySelectorAll("td[data-usage-col]")].map((cell) => cell.textContent)).toEqual(["31%", "89%", ""]);
     // an account with one window shows one, and says the other has no limit
-    expect([...rows[0]!.querySelectorAll("td[data-usage-col]")].map((cell) => cell.textContent)).toEqual(["no 5h limit", "40%", ""]);
+    expect([...rows[1]!.querySelectorAll("td[data-usage-col]")].map((cell) => cell.textContent)).toEqual(["no 5h limit", "40%", ""]);
     // no bot here: no account is marked as serving
     expect(card.querySelector("[data-serving]")).toBeNull();
     // one star per account, the favorite's on
     const stars = [...card.querySelectorAll<HTMLButtonElement>("[data-usage-favorite]")];
-    expect(stars.map((star) => star.dataset.usageFavorite)).toEqual(["off", "on"]);
-    flushSync(() => stars[0]!.click());
+    expect(stars.map((star) => star.dataset.usageFavorite)).toEqual(["on", "off"]);
+    flushSync(() => stars[1]!.click());
     expect(toggle).toHaveBeenCalledWith("grok");
     expect(document.querySelector('[data-submenu="usage"]')).not.toBeNull();
     // never a line per window

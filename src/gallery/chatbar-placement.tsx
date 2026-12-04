@@ -46,6 +46,8 @@ const accounts: UsageAccount[] = [
   {
     id: "claude",
     name: "Claude",
+    provider: "Claude",
+    account: "",
     plan: null,
     fiveHour: 20,
     weekly: 44,

@@ -1,17 +1,18 @@
-// The usage detail (owner 2026-11-26, M-20261126-095, M-20261126-096, #5406):
-// what a click on the usage pill opens, and what the account menu's Usage
-// draws. One row per account that can serve: the short session and the week
-// as columns (a slim meter and its figure), and the return time once, only
-// for a limit that is hit. The serving account is marked; the free accounts
-// come first, the accounts at their limit are folded below; past three rows
-// the free ones fold too; the height is fixed, an opened fold scrolls inside.
-// No sentence repeats what the bars say. An account is at its limit only when
-// the server's limit report says so (#5421): a week at 100% that Extra Usage
-// still serves stays among the free ones, in warning. The rows' order and folds are
-// `usageDetailLayout` (src/lib/usage-pill.ts); this component holds no store
-// and no fetch.
-import { useId, useState } from "react";
-import { ChevronDown, ChevronUp, Play } from "lucide-react";
+// The usage detail (owner 2026-11-26, M-20261126-095, M-20261126-096, #5406;
+// regrouped 2026-12-04, M-20261204-029, M-20261204-030, #6320): what a click on
+// the usage pill opens, and what the account menu's Usage draws. One group per
+// provider: its name once as the heading, then every account of that provider
+// as a row (the account only, no provider prefix): the short session and the
+// week as columns (a slim meter and its figure), the return time once, only
+// for a limit that is hit. The serving account is marked; inside a group the
+// free accounts come first, the accounts at their limit below. Nothing folds:
+// the panel scrolls inside when the rows pass its height. No sentence repeats
+// what the bars say. An account is at its limit only when the server's limit
+// report says so (#5421): a week at 100% that Extra Usage still serves stays
+// among the free ones, in warning. The groups' order is `usageDetailLayout`
+// (src/lib/usage-pill.ts); this component holds no store and no fetch.
+import { useEffect, useId, useRef, useState } from "react";
+import { Play } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -45,7 +46,8 @@ function Meter({ percent, label, blocked, resetsAt }: { percent: number; label: 
 function AccountRow({ account, favorite }: { account: UsageAccount; favorite?: PlanUsageViewProps["favorite"] }) {
   const session = t("usageDetail.session", { hours: account.hours });
   const week = t("usageDetail.week");
-  const name = account.plan ? `${account.name} · ${account.plan}` : account.name;
+  const label = account.account || t("usageDetail.sole");
+  const name = account.plan ? `${label} · ${account.plan}` : label;
   const note = account.row?.note ?? null;
   const unmetered = account.fiveHour === null && account.weekly === null;
   // an engine with no window: a key has no limit; one the plan report does
@@ -77,67 +79,53 @@ function AccountRow({ account, favorite }: { account: UsageAccount; favorite?: P
   );
 }
 
-function Fold({ label, open, onToggle, name }: { label: string; open: boolean; onToggle: () => void; name: string }) {
-  const Arrow = open ? ChevronUp : ChevronDown;
-  return (
-    <tr>
-      <td colSpan={4} className="p-0">
-        <button type="button" data-usage-fold={name} aria-expanded={open} onClick={onToggle}
-          className="flex h-8 w-full items-center gap-1 rounded-[10px] px-1.5 text-left text-[12px] leading-4 text-ink-secondary outline-none hover:bg-menu-hover focus-visible:bg-menu-hover">
-          <span>{label}</span>
-          <Arrow size={12} aria-hidden="true" />
-        </button>
-      </td>
-    </tr>
-  );
-}
-
 export interface UsageAccountsDetailProps {
   accounts: readonly UsageAccount[];
   /** The accounts' star (the plan the account menu's Usage row shows). */
   favorite?: PlanUsageViewProps["favorite"];
-  /** Tests and the gallery: render with a fold open. */
-  initialOpen?: { moreFree?: boolean; limited?: boolean };
   className?: string;
 }
 
-/** The accounts' table. Nothing with no account. */
-export function UsageAccountsDetail({ accounts, favorite, initialOpen, className }: UsageAccountsDetailProps) {
-  const layout = usageDetailLayout(accounts);
-  const [moreFree, setMoreFree] = useState(initialOpen?.moreFree ?? false);
-  // with nothing free the accounts at their limit are all there is to read
-  const [limited, setLimited] = useState<boolean | null>(initialOpen?.limited ?? null);
+/** The accounts' table, grouped by provider. Nothing with no account. */
+export function UsageAccountsDetail({ accounts, favorite, className }: UsageAccountsDetailProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  // the scrollbar is invisible at rest: the fold cuts through a row and that
+  // part fades while more rows wait below (the same rule as Usage ›, #4157)
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    const read = () => setMore(node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+    read();
+    node.addEventListener("scroll", read, { passive: true });
+    return () => node.removeEventListener("scroll", read);
+  }, [accounts]);
   if (!accounts.length) return null;
-  // one account: its row is the whole table, no fold says it twice
-  const alone = accounts.length === 1;
-  const limitedOpen = alone || (limited ?? layout.free.length === 0);
+  const layout = usageDetailLayout(accounts);
   const hours = accounts.find((account) => account.fiveHour !== null)?.hours ?? 5;
-  const free = layout.free.length + layout.moreFree.length;
+  const showBack = accounts.some((account) => account.blocked);
   return (
-    <div data-usage-detail="" className={cn("menu-scroll max-h-[188px] min-w-0 overflow-y-auto overscroll-contain text-[13px] leading-[18px] tabular-nums", className)}>
+    <div ref={scroller} data-usage-detail="" data-more={more ? "below" : undefined} className={cn("menu-scroll max-h-[204px] min-w-0 overflow-y-auto overscroll-contain text-[13px] leading-[18px] tabular-nums", className)}>
       <table aria-label={t("usageDetail.aria")} className="w-full border-collapse">
-        {/* the header stays in sight while an opened fold scrolls */}
+        {/* the header stays in sight while the rows scroll */}
         <thead className="sticky top-0 z-[1] bg-[var(--menu-fill)]">
           <tr className="text-[12px] leading-4 text-ink-secondary">
             {/* the count says who can still serve, never a plan (#5433): the
                 title says what "available" means */}
-            <th scope="col" data-usage-free="" title={t("usageDetail.freeTip")} className="h-7 whitespace-nowrap px-1.5 text-left font-normal">{t("usageDetail.free", { free, total: accounts.length })}</th>
+            <th scope="col" data-usage-free="" title={t("usageDetail.freeTip")} className="h-7 whitespace-nowrap px-1.5 text-left font-normal">{t("usageDetail.free", { free: layout.free, total: accounts.length })}</th>
             <th scope="col" className="h-7 whitespace-nowrap px-1.5 text-left font-normal">{t("usageDetail.session", { hours })}</th>
             <th scope="col" className="h-7 whitespace-nowrap px-1.5 text-left font-normal">{t("usageDetail.week")}</th>
-            <th scope="col" className="h-7 whitespace-nowrap px-1.5 text-left font-normal">{layout.limited.length > 0 && limitedOpen ? t("usageDetail.back") : null}</th>
+            <th scope="col" className="h-7 whitespace-nowrap px-1.5 text-left font-normal">{showBack ? t("usageDetail.back") : null}</th>
           </tr>
         </thead>
-        <tbody>
-          {layout.free.map((account) => <AccountRow key={account.id} account={account} favorite={favorite} />)}
-          {layout.moreFree.length > 0 && (
-            <Fold name="more-free" open={moreFree} onToggle={() => setMoreFree((open) => !open)} label={t("usageDetail.moreFree", { count: layout.moreFree.length })} />
-          )}
-          {moreFree && layout.moreFree.map((account) => <AccountRow key={account.id} account={account} favorite={favorite} />)}
-          {layout.limited.length > 0 && !alone && (
-            <Fold name="limited" open={limitedOpen} onToggle={() => setLimited(!limitedOpen)} label={t("usageDetail.atLimit", { count: layout.limited.length })} />
-          )}
-          {limitedOpen && layout.limited.map((account) => <AccountRow key={account.id} account={account} favorite={favorite} />)}
-        </tbody>
+        {layout.groups.map((group) => (
+          <tbody key={group.provider} data-usage-provider={group.provider}>
+            <tr>
+              <th scope="rowgroup" colSpan={4} className="h-6 px-1.5 pt-1 text-left text-[12px] font-medium leading-4 text-ink-secondary">{group.provider}</th>
+            </tr>
+            {group.accounts.map((account) => <AccountRow key={account.id} account={account} favorite={favorite} />)}
+          </tbody>
+        ))}
       </table>
     </div>
   );

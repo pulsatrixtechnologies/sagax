@@ -5,6 +5,7 @@
 // between). Escape and Cmd/Ctrl+[ go back in the panels that show it.
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { shortcutBackLabel } from "@/lib/back-shortcut";
 
@@ -67,5 +68,39 @@ export function Breadcrumb({ trail, current, onBack, backData }: {
         </ol>
       </nav>
     </div>
+  );
+}
+
+/** One record of the way the opened card came (M-20261119-084): the first is
+ * the chip's, the last the one on screen. An earlier one opens again. */
+export interface RecordCardCrumb {
+  label: string;
+  onOpen?: () => void;
+}
+
+/** The record window's navigation trail or the ancestry of the record on screen. */
+export function RecordBreadcrumb({ trail, compact = false, tabIndex }: {
+  trail: readonly RecordCardCrumb[];
+  compact?: boolean;
+  tabIndex?: number;
+}) {
+  return (
+    <nav aria-label={t(compact ? "breadcrumb.aria" : "recordCard.trail")} className={cn("w-full min-w-0 pb-1 text-[13px] leading-[18px] text-popover-ink-secondary", compact && "px-6 pb-4")} data-record-trail={compact ? undefined : ""}>
+      <ol className={cn("flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5", compact && "flex-nowrap")}>
+        {trail.map((crumb, index) => {
+          const current = !compact && index === trail.length - 1;
+          const words = cn("min-w-0", compact ? "truncate" : "break-words");
+          const title = compact ? crumb.label : undefined;
+          return (
+            <li key={index} className="flex min-w-0 items-center gap-x-1">
+              {index > 0 && <ChevronRight size={12} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />}
+              {current || !crumb.onOpen
+                ? <span dir="auto" className={cn(words, current && "text-popover-ink")} title={title} aria-current={current ? "page" : undefined}>{crumb.label}</span>
+                : <button type="button" tabIndex={tabIndex} dir="auto" className={cn(words, "rounded text-start hover:text-popover-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} title={title} onClick={crumb.onOpen} data-record-trail-step={compact ? undefined : index}>{crumb.label}</button>}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }

@@ -132,7 +132,7 @@ export interface LimitFailoverHostDeps {
   onCreditFallback?: (dispatch: LimitDispatch, threadId: string, backup: ModelSelection) => void;
   request: (threadId: string) => LimitRequest | undefined;
   /** Sends the person's message again on the thread's engine now; false
-   * when it is no longer the latest, or the thread is busy or gone. */
+   * when it is no longer the latest, or the thread is busy or gone. A coordinator answer satisfies an account retry. */
   resend: (botId: string, threadId: string, messageId: string, speaker: unknown, trigger: unknown,
     resume?: { turnId?: string; accountRetry?: AccountRetry }) => Promise<boolean>;
   /** Auto: the model this thread's turn ran on is not picked again for this

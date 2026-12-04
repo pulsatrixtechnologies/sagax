@@ -70,13 +70,12 @@ export function createAccountRetries(deps: LimitFailoverHostDeps, settled: (botI
               if (!backup) break;
               const accountRetry = { selection: backup, tried: [...tried] };
               try {
-                // A false result means the request moved on or already got its answer.
-                await deps.resend(botId, threadId, messageId, speaker, trigger, { turnId, accountRetry });
-                return;
+                const resent = await deps.resend(botId, threadId, messageId, speaker, trigger, { turnId, accountRetry });
+                if (resent) return;
               } catch {
                 console.warn(`[limit-failover] ${threadId}: account could not take the turn`);
-                tried.push(backup.instanceId);
               }
+              tried.push(backup.instanceId);
             }
           }
         } catch {

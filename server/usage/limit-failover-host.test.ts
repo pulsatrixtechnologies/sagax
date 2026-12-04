@@ -163,6 +163,37 @@ describe("a turn its engine's limit refused", () => {
       line: { kind: "exhausted", tried: [], cause: "signed_out" } }]);
   });
 
+  it.each([true, false])("continues after a sign-in resend fails to start (another account can start: %s)", async (canStart) => {
+    const w = world({ preferred: [{ instanceId: "claude-2" }, { instanceId: "personal" }] });
+    const attempts: unknown[] = [];
+    const notices: LimitFailoverLine[] = [];
+    w.deps.candidates = async () => [
+      { instanceId: "claude-2", driverKind: "claudeAgent", models: ["opus"], via: "subscription" },
+      { instanceId: "personal", driverKind: "claudeAgent", models: ["opus"], via: "subscription" },
+      { instanceId: "codex", driverKind: "codex", models: ["gpt"], via: "subscription" },
+    ];
+    w.deps.resend = async (_bot, _thread, messageId, _speaker, _trigger, resume) => {
+      attempts.push({ messageId, resume });
+      return canStart && resume?.accountRetry?.selection.instanceId === "personal";
+    };
+    w.deps.prepareReconnectNotice = (_thread, line) => () => { notices.push(line); };
+
+    w.dispatch();
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "401 Unauthorized" })).toBe(true);
+    await w.host.idle();
+
+    expect(attempts).toEqual([
+      { messageId: "m1", resume: { turnId: "turn-1",
+        accountRetry: { selection: { instanceId: "claude-2", model: "opus" }, tried: ["claude"] } } },
+      { messageId: "m1", resume: { turnId: "turn-1",
+        accountRetry: { selection: { instanceId: "personal", model: "opus" }, tried: ["claude", "claude-2"] } } },
+    ]);
+    const reconnect = { kind: "exhausted", tried: [], cause: "signed_out" };
+    expect(w.state.lines).toEqual(canStart ? [] : [{ threadId: "thread", replaced: "turn-1", line: reconnect }]);
+    expect(notices).toEqual(canStart ? [] : [reconnect]);
+    expect(w.host.accountRetryPending("thread")).toBe(false);
+  });
+
   it("leaves the failure as it is when a newer turn holds the thread", async () => {
     const w = world({ busy: true });
     w.dispatch();

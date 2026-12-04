@@ -32,7 +32,8 @@ export function createLimitFailoverResend(getHost: () => Record<string, any>, co
       while (coordinator.node(previous)?.status === "running" && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
       next = coordinator.continueRoot(previous, null);
     }
-    if (next === "answered") return false;
+    // An existing answer satisfies a sign-in retry without starting another turn.
+    if (next === "answered") return resume?.accountRetry !== undefined;
     if (resume?.accountRetry && (directRequestOwners.get(threadId) !== owner || owner?.stopped)) return false;
     // That root's own resume failed (the same limit) after its teammates
     // reported: the runtime runs the resume again with their results, now
@@ -58,7 +59,7 @@ export function createLimitFailoverResend(getHost: () => Record<string, any>, co
         ...(message.dataContext ? { dataContext: message.dataContext } : {})
       });
     } catch (error) {
-      if ((error as { code?: string }).code === "answered") return false;
+      if ((error as { code?: string }).code === "answered") return resume?.accountRetry !== undefined;
       throw error;
     }
     return true;

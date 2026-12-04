@@ -50,6 +50,8 @@ export interface ControlLeaseReleaseResult {
   released: boolean;
 }
 
+export const SHARED_LOCAL_VM_CONTROL_KEY = "computer:vm:shared";
+
 const NO_CONTROL: ControlSnapshot = { held: false, helpReason: null, heldSinceMs: null };
 /** Keep a shouted help reason card-sized; the transcript has the rest. */
 const MAX_REASON_CHARS = 280;
@@ -60,6 +62,8 @@ interface Entry {
   pleas: Array<{ reason: string; ref: ComputerHelpRef }>;
   /** Opaque workspace lease. It is deliberately absent from every snapshot. */
   controlLeaseId: string | null;
+  nativeViewer?: boolean;
+  viewerHandbackCardId?: string;
 }
 
 export class ComputerControl {
@@ -98,7 +102,7 @@ export class ComputerControl {
 
   /** Atomically take or re-check a workspace-owned hold. The opaque lease is
    * never returned in a snapshot, broadcast, or API response. */
-  acquireLease(botId: string, controlLeaseId: string): ControlLeaseResult {
+  acquireLease(botId: string, controlLeaseId: string, nativeViewer = false): ControlLeaseResult {
     const entry = this.entries.get(botId);
     if (entry?.heldSinceMs != null) {
       return {
@@ -107,7 +111,7 @@ export class ComputerControl {
         acquired: false,
       };
     }
-    this.entries.set(botId, { heldSinceMs: this.now(), pleas: entry?.pleas ?? [], controlLeaseId });
+    this.entries.set(botId, { heldSinceMs: this.now(), pleas: entry?.pleas ?? [], controlLeaseId, nativeViewer });
     return { snapshot: this.changed(botId), owned: true, acquired: true };
   }
 
@@ -133,7 +137,7 @@ export class ComputerControl {
    * not answering the card that asked. */
   release(botId: string): ControlSnapshot {
     const entry = this.entries.get(botId);
-    if (!entry || (entry.heldSinceMs === null && entry.pleas.length)) return this.snapshot(botId);
+    if (!entry || entry.nativeViewer || (entry.heldSinceMs === null && entry.pleas.length)) return this.snapshot(botId);
     this.drop(botId, entry);
     return this.changed(botId);
   }
@@ -176,6 +180,35 @@ export class ComputerControl {
     return settled;
   }
 
+
+  /** A shared desktop stays with the person until they explicitly answer
+   * its last open sign-in card. A chat answer only removes its own plea. */
+  settleSignInHelp(messageId: string, fallbackKey: string, explicitAnswer: boolean, viewerLeaseId?: string): boolean {
+    const pleaded = this.settleHelp(messageId);
+    let handedBack = false;
+    for (const key of pleaded.length ? pleaded : [fallbackKey]) {
+      const shared = key === SHARED_LOCAL_VM_CONTROL_KEY || key.startsWith("computer_");
+      if (shared && (!pleaded.length || !explicitAnswer || this.entries.get(key)?.pleas.length)) continue;
+      const entry = this.entries.get(key);
+      if (entry && (entry.nativeViewer || (viewerLeaseId && entry.controlLeaseId === viewerLeaseId))) {
+        if (!explicitAnswer || !pleaded.length || entry.pleas.length) continue;
+        // Keep the bot gated until Electron closes the window and releases this lease.
+        entry.nativeViewer = true;
+        entry.viewerHandbackCardId = messageId;
+      } else {
+        this.release(key);
+      }
+      handedBack = true;
+    }
+    return handedBack;
+  }
+
+  viewerHandbackPending(messageId: string, controlLeaseId: string): boolean {
+    for (const entry of this.entries.values()) {
+      if (entry.viewerHandbackCardId === messageId && entry.controlLeaseId === controlLeaseId && entry.pleas.length === 0) return true;
+    }
+    return false;
+  }
 
   /** Compatibility for internal-environments takeover: open a plea without a
    * transcript card ref yet, return a request id the DELETE can expire. */

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { LEGACY_ENV_PREFIX } from "../../electron/legacy-names.mjs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,12 +34,14 @@ import {
   resolveAgentBrowserBinary,
   setBrowserViewport,
 } from "./browser-engine.ts";
+import * as releases from "./browser-engine-release.ts";
 import { AGENT_BROWSER_VERSION, agentBrowserReleaseUrl, agentBrowserReleaseVersion, resolveAgentBrowserReleaseAsset } from "./browser-engine-release.ts";
 import { browserBundlePaths, browserBundleSpec, SUPPORTED_BROWSER_TARGETS } from "./browser-bundle-release.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 
 const posix = process.platform !== "win32";
 const scratch: string[] = [];
+vi.mock("./browser-engine-release.ts", { spy: true });
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return { ...actual, spawn: vi.fn(actual.spawn) };
@@ -75,7 +78,7 @@ describe("sizing the page of a launched browser", () => {
     queueMicrotask(() => { child.stdout.emit("data", output); child.emit("close", code); });
     return child as ReturnType<typeof spawn>;
   }
-  const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "omb-key", PATH: "/bin" };
+  const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "fixture-key", PATH: "/bin" };
 
   it("sets the standard viewport through the session's own launch environment", async () => {
     vi.mocked(spawn).mockImplementation(() => viewportChild(JSON.stringify({ success: true, data: { width: 1280, height: 720 } })));
@@ -102,7 +105,7 @@ describe("sizing the page of a launched browser", () => {
 
 describe("asking a running browser", () => {
   function engine(running: string[][], answer: unknown = { success: true, data: { cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" } }) {
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-running-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-running-"));
     scratch.push(home);
     vi.mocked(spawn).mockImplementation((_binary, args) => {
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
@@ -113,7 +116,7 @@ describe("asking a running browser", () => {
       });
       return child as ReturnType<typeof spawn>;
     });
-    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "omb-key", AGENT_BROWSER_HEADLESS: "1" };
+    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "fixture-key", AGENT_BROWSER_HEADLESS: "1" };
   }
 
   it("never launches a stopped browser just to ask it something", async () => {
@@ -128,7 +131,7 @@ describe("asking a running browser", () => {
     const env = engine([["work"]]);
     expect(await inRunningBrowser("/engine", env, ["get", "cdp-url"])).toEqual({ cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" });
     expect(vi.mocked(spawn).mock.calls[1]?.[1]).toEqual(["get", "cdp-url", "--json", "--no-webmcp"]);
-    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "omb-key", AGENT_BROWSER_HEADLESS: "1" });
+    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "fixture-key", AGENT_BROWSER_HEADLESS: "1" });
   });
 
   it("treats a browser that closed while being asked as stopped, and any other failure as an error", async () => {
@@ -139,7 +142,7 @@ describe("asking a running browser", () => {
 
 describe("deleting one browser session's saved logins", () => {
   function fixture(closeCode = 0) {
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-cleanup-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-cleanup-"));
     scratch.push(home);
     const directory = join(home, ".agent-browser", "sessions");
     mkdirSync(join(directory, ".tmp"), { recursive: true });
@@ -194,9 +197,28 @@ describe("deleting one browser session's saved logins", () => {
       expect(env).not.toHaveProperty("AGENT_BROWSER_NO_WEBMCP");
       expect(env).not.toHaveProperty("AGENT_BROWSER_PROFILE");
       expect(env?.AGENT_BROWSER_SOCKET_DIR).toBe("/fixture/sockets");
-      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "omb-managed-config.json"));
+      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "managed-browser-config.json"));
       expect(readFileSync(env!.AGENT_BROWSER_CONFIG!, "utf8")).toBe("{}\n");
     }
+  });
+
+  it("reads the former config once and keeps using the new config", async () => {
+    const { directory, options } = fixture();
+    const legacyPrefix = LEGACY_ENV_PREFIX.slice(0, -1).toLowerCase();
+    const legacy = join(directory, "..", `${legacyPrefix}-managed-config.json`);
+    const current = join(directory, "..", "managed-browser-config.json");
+    writeFileSync(legacy, '{"unexpected":true}');
+    const prepare = () => prepareBrowserSessionState("fixture-browser", "work", { ...options, persistent: false });
+    await expect(prepare()).rejects.toThrow(/configuration was changed/);
+    expect(existsSync(current)).toBe(false);
+
+    writeFileSync(legacy, "{ \n }\n");
+    await prepare();
+    expect(readFileSync(current, "utf8")).toBe("{}\n");
+    expect(readFileSync(legacy, "utf8")).toBe("{ \n }\n");
+    writeFileSync(legacy, '{"unexpected":true}');
+    await prepare();
+    expect(readFileSync(current, "utf8")).toBe("{}\n");
   });
 
   it("preserves state when closing the daemon fails", async () => {
@@ -344,7 +366,7 @@ describe("a browser daemon that will not close (#2603)", () => {
     setInterval(() => {}, 1000);`;
   async function engine(options: { close: (pids: { daemon: number; browser: number; helper: number }) => number | Promise<number>; via?: "symlink" | "resolved" | "unreaped"; daemon?: string }) {
     const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-hung-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-hung-"));
     scratch.push(home);
     const binaryPath = join(home, "agent-browser");
     symlinkSync(process.execPath, binaryPath);
@@ -487,7 +509,7 @@ describe("a browser daemon that will not close (#2603)", () => {
 
 describe("restoring exactly one browser profile", () => {
   function fixture() {
-    const home = mkdtempSync(join(tmpdir(), "omb-browser-restore-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-browser-restore-"));
     scratch.push(home);
     const directory = join(home, ".agent-browser", "sessions");
     mkdirSync(directory, { recursive: true });
@@ -580,7 +602,7 @@ describe("restoring exactly one browser profile", () => {
 
   it("does not overwrite an unexpected managed config or start a browser with it", async () => {
     const { directory, options } = fixture();
-    const path = join(directory, "..", "omb-managed-config.json");
+    const path = join(directory, "..", "managed-browser-config.json");
     writeFileSync(path, '{"profile":"/fixture/shared"}');
     await expect(prepareBrowserSessionState("fixture-browser", "work", options)).rejects.toThrow(/configuration was changed/);
     expect(readFileSync(path, "utf8")).toBe('{"profile":"/fixture/shared"}');
@@ -592,12 +614,12 @@ describe("finding the browser engine", () => {
   it("pins the native-verified Windows revision in both download and desktop manifests", () => {
     const asset = resolveAgentBrowserReleaseAsset("win32", "x64")!;
     expect(asset).toEqual({
-      target: "win32-x64", version: "0.36.0-omb.1",
-      asset: "agent-browser-win32-x64-0.36.0-omb.1.exe",
-      url: "https://github.com/pulsatrixtechnologies/sagax/releases/download/browser-engine-v0.36.0-omb.1/agent-browser-win32-x64-0.36.0-omb.1.exe",
+      target: "win32-x64", version: "0.36.0-patched.1",
+      asset: "agent-browser-win32-x64-0.36.0-patched.1.exe",
+      url: "https://api.github.com/repos/pulsatrixtechnologies/sagax/releases/assets/608069302",
       bytes: 13806080, sha256: "33bee834f6a6072ec8688b0914726e0262874d758f69f27e8baf7eaac6b5ed15",
     });
-    expect(agentBrowserReleaseVersion(asset)).toBe("0.36.0-omb.1");
+    expect(agentBrowserReleaseVersion(asset)).toBe("0.36.0-patched.1");
     expect(browserBundleSpec("win32-x64").engine).toEqual({
       version: asset.version, asset: asset.asset, url: asset.url,
       bytes: asset.bytes, sha256: asset.sha256, executable: "agent-browser.exe",
@@ -608,29 +630,60 @@ describe("finding the browser engine", () => {
   });
 
   it("does not reuse a pre-fix Windows managed install for a revised release", () => {
-    const dataDir = join(tmpdir(), "omb-versioned-browser-fixture");
+    const dataDir = join(tmpdir(), "sagax-versioned-browser-fixture");
     const old = join(dataDir, "tools", "agent-browser", "0.36.0", "agent-browser.exe");
     const revised = pinnedBinaryPath(dataDir, "win32", "x64");
-    expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-omb.1", "agent-browser.exe"));
+    expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-patched.1", "agent-browser.exe"));
     const files = new Set([old]);
     const options = { dataDir, platform: "win32" as const, arch: "x64", env: { PATH: "" }, exists: (file: string) => files.has(file) };
     expect(resolveAgentBrowserBinary(options)).toBeNull();
     files.add(revised);
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: revised, version: "0.36.0-omb.1" });
+    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: revised, version: "0.36.0-patched.1" });
     expect(resolveAgentBrowserBinary({ ...options, env: { PATH: "", SAGAX_AGENT_BROWSER_PATH: old } })).toBe(old);
+  });
+
+  it("copies a verified Windows engine to the neutral revision directory once", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-browser-migration-"));
+    scratch.push(dataDir);
+    const legacyPrefix = LEGACY_ENV_PREFIX.slice(0, -1).toLowerCase();
+    const legacyDirectory = join(dataDir, "tools", "agent-browser", `0.36.0-${legacyPrefix}.1`);
+    const legacy = join(legacyDirectory, "agent-browser.exe");
+    const current = pinnedBinaryPath(dataDir, "win32", "x64");
+    const options = { dataDir, platform: "win32" as const, arch: "x64", env: {}, managedOnly: true };
+    const bytes = Buffer.from("reviewed Windows browser fixture");
+    const asset = resolveAgentBrowserReleaseAsset("win32", "x64")!;
+    const release = vi.spyOn(releases, "resolveAgentBrowserReleaseAsset").mockReturnValue({
+      ...asset, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    try {
+      mkdirSync(legacyDirectory, { recursive: true });
+      writeFileSync(legacy, Buffer.alloc(bytes.length));
+      expect(resolveAgentBrowserBinary(options)).toBeNull();
+      expect(existsSync(current)).toBe(false);
+
+      writeFileSync(legacy, bytes);
+      expect(browserEngineStatus(options)).toEqual({ kind: "ready", binaryPath: current, version: "0.36.0-patched.1" });
+      expect(readFileSync(current)).toEqual(bytes);
+      expect(readFileSync(legacy)).toEqual(bytes);
+      writeFileSync(legacy, "changed fixture");
+      expect(resolveAgentBrowserBinary(options)).toBe(current);
+      expect(readFileSync(current)).toEqual(bytes);
+    } finally {
+      release.mockRestore();
+    }
   });
 
   it("retains default upstream versions and permits a pinned platform-specific asset URL", () => {
     const official = resolveAgentBrowserReleaseAsset("linux", "x64")!;
     expect(agentBrowserReleaseVersion(official)).toBe(AGENT_BROWSER_VERSION);
-    const revised = { ...official, version: "0.36.0-omb.1", url: "https://example.invalid/releases/download/fixed/fixture.exe" };
-    expect(agentBrowserReleaseVersion(revised)).toBe("0.36.0-omb.1");
+    const revised = { ...official, version: "0.38.2-fixture.1", url: "https://example.invalid/releases/download/fixed/fixture.exe" };
+    expect(agentBrowserReleaseVersion(revised)).toBe("0.38.2-fixture.1");
     expect(agentBrowserReleaseUrl(revised)).toBe(revised.url);
   });
 
   it.each(SUPPORTED_BROWSER_TARGETS)("uses the complete %s desktop bundle before old downloaded engines", (target) => {
     const [platform, arch] = target.split("-");
-    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "OMB resources"), PATH: "" };
+    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "Sagax resources"), PATH: "" };
     const bundle = browserBundlePaths(join(env.SAGAX_RESOURCES_PATH, "browser-engine"), target);
     const files = new Set([bundle.directory, bundle.engine, bundle.chrome, bundle.manifest, bundle.licenses]);
     const options = { env, platform: platform as NodeJS.Platform, arch, exists: (p: string) => files.has(p) };
@@ -652,7 +705,7 @@ describe("finding the browser engine", () => {
   });
 
   it("uses the x64 desktop bundle on Windows on Arm (emulated)", () => {
-    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "OMB resources"), PATH: "" };
+    const env = { SAGAX_RESOURCES_PATH: join(tmpdir(), "Sagax resources"), PATH: "" };
     const bundle = browserBundlePaths(join(env.SAGAX_RESOURCES_PATH, "browser-engine"), "win32-x64");
     const files = new Set([bundle.directory, bundle.engine, bundle.chrome, bundle.manifest, bundle.licenses]);
     const options = { env, platform: "win32" as NodeJS.Platform, arch: "arm64", exists: (p: string) => files.has(p) };
@@ -660,7 +713,7 @@ describe("finding the browser engine", () => {
   });
 
   it("mounts the bundled browser with no download and keeps explicit Chrome overrides", async () => {
-    const resources = mkdtempSync(join(tmpdir(), "omb-browser-resources-"));
+    const resources = mkdtempSync(join(tmpdir(), "sagax-browser-resources-"));
     scratch.push(resources);
     const host = { platform: "linux" as const, arch: "x64" };
     const env = { SAGAX_RESOURCES_PATH: resources, PATH: "" };
@@ -672,18 +725,18 @@ describe("finding the browser engine", () => {
     }
     expect(browserEngineStatus({ env, ...host })).toMatchObject({ kind: "ready", binaryPath: bundle.engine });
     const spec = agentBrowserIntegration({ binaryPath: bundle.engine, session: "isolated", encryptionKey: "key", env, ...host });
-    expect(spec.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe(bundle.chrome);
+    expect(spec.env).toMatchObject({ AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: bundle.chrome });
     expect(spec.env.AGENT_BROWSER_SESSION).toBe("isolated");
     expect(spec.env.AGENT_BROWSER_NO_WEBMCP).toBe("1");
     expect(spec.env).not.toHaveProperty("SAGAX_RESOURCES_PATH");
     const override = agentBrowserIntegration({ binaryPath: bundle.engine, session: "isolated", encryptionKey: "key", env: { ...env, AGENT_BROWSER_EXECUTABLE_PATH: "/explicit/chrome" }, ...host });
-    expect(override.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/explicit/chrome");
+    expect(override.env.SAGAX_MANAGED_CHROME).toBe("/explicit/chrome");
     // A spawn would fail because the fixture engine is not executable.
     await expect(ensureChrome(bundle.engine, { env, ...host })).resolves.toBeUndefined();
   });
 
   it("prefers the explicit path, then the pinned download, then PATH, and reports why when nothing is there", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-"));
     scratch.push(dataDir);
     const pinned = pinnedBinaryPath(dataDir);
     const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
@@ -709,7 +762,7 @@ describe("finding the browser engine", () => {
   });
 
   it("reports an unmanaged agent-browser's real version and warns when it is not the pin", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-unmanaged-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-unmanaged-"));
     scratch.push(dataDir);
     const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
     const binary = resolve(join(dataDir, "bin"), name);
@@ -744,7 +797,7 @@ describe("finding the browser engine", () => {
   });
 
   it("probes an unmanaged binary's version in the background, once per mtime, without blocking on a stalled binary", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-engine-probe-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-engine-probe-"));
     scratch.push(dir);
     const binary = join(dir, "agent-browser");
     writeFileSync(binary, "fixture");
@@ -798,7 +851,7 @@ describe("finding the browser engine", () => {
 
 describe("installing the browser engine", () => {
   it("downloads the pinned asset, verifies size and digest, and only then names the file", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-install-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-install-"));
     scratch.push(dataDir);
     const body = Buffer.from("#!/bin/sh\necho agent-browser\n");
     const asset = { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: createHash("sha256").update(body).digest("hex"), bytes: body.length };
@@ -807,7 +860,8 @@ describe("installing the browser engine", () => {
       dataDir,
       platform: "linux",
       asset,
-      fetchImpl: async (input) => {
+      fetchImpl: async (input, init) => {
+        expect(new Headers(init?.headers).get("Accept")).toBe("application/octet-stream");
         fetched.push(String(input));
         return new Response(body);
       },
@@ -819,7 +873,7 @@ describe("installing the browser engine", () => {
   });
 
   it("refuses a download whose bytes do not match the pin, and leaves nothing behind", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-bad-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-bad-"));
     scratch.push(dataDir);
     const asset = { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: "a".repeat(64), bytes: 5 };
     await expect(installAgentBrowserBinary({ dataDir, platform: "linux", asset, fetchImpl: async () => new Response(Buffer.from("hello")) })).rejects.toThrow(/SHA-256/u);
@@ -832,10 +886,10 @@ describe("what a bot gets", () => {
   // Without a gate the browser connects nowhere: Chrome fails every connection through port 0.
   const noGate = {
     AGENT_BROWSER_PROXY: "socks5://127.0.0.1:0", AGENT_BROWSER_PROXY_BYPASS: "<-loopback>",
-    AGENT_BROWSER_ARGS: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", ...credentialStoreFlags()].join("\n"),
+    AGENT_BROWSER_ARGS: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", ...credentialStoreFlags("linux")].join("\n"),
   };
 
-  // A saved session keeps its own Chrome profile (port of OpenMausBot #3141) and caps its disk cache.
+  // A saved session keeps its own Chrome profile and caps its disk cache.
   const kept = (session: string, dataDir?: string) => ({
     AGENT_BROWSER_PROFILE: browserProfileDirectory(session, dataDir),
     AGENT_BROWSER_ARGS: `${noGate.AGENT_BROWSER_ARGS}\n--disk-cache-size=67108864`,
@@ -855,10 +909,47 @@ describe("what a bot gets", () => {
     for (const key of ["AGENT_BROWSER_PROXY", "AGENT_BROWSER_PROXY_BYPASS", "AGENT_BROWSER_ARGS", "AGENT_BROWSER_PROFILE"]) expect(mine.env).not.toHaveProperty(key);
   });
 
+  it("passes the explicit sandbox override only to Chrome launched in a Linux container", () => {
+    const launch = { binaryPath: "/engine", session: "nimbus", encryptionKey: "fixture", persistent: false };
+    const env = { SAGAX_BROWSER_SANDBOX: "0" };
+    vi.stubEnv("KUBERNETES_SERVICE_HOST", "example.com");
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", undefined);
+    expect(agentBrowserIntegration({ ...launch, env, platform: "linux" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", "0");
+    expect(agentBrowserIntegration({ ...launch, env: {}, platform: "linux" }).env.AGENT_BROWSER_ARGS?.split("\n")).toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, env: {}, platform: "darwin" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+    expect(agentBrowserIntegration({ ...launch, platform: "linux", attach: { cdpUrl: "http://example.com" } }).env).not.toHaveProperty("AGENT_BROWSER_ARGS");
+
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", "1");
+    expect(agentBrowserIntegration({ ...launch, env, platform: "linux" }).env.AGENT_BROWSER_ARGS).not.toContain("--no-sandbox");
+  });
+
+  it.skipIf(process.platform === "win32")("strips automatic sandbox-disabling flags before executing Chrome", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-chrome-args-"));
+    scratch.push(dataDir);
+    const chrome = join(dataDir, "fake Chrome");
+    writeFileSync(chrome, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n", { mode: 0o700 });
+    const launch = { platform: "linux" as const, dataDir, binaryPath: "/engine", session: "fixture", encryptionKey: "fixture" };
+    const env = { AGENT_BROWSER_EXECUTABLE_PATH: chrome };
+    vi.stubEnv("KUBERNETES_SERVICE_HOST", "example.com");
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", undefined);
+    const defaults = agentBrowserIntegration({ ...launch, env }).env;
+    const args = ["--headless=new", "--no-sandbox", "--user-data-dir=/fixture/profile with spaces", "--no-sandbox=false", "about:blank"];
+    const sandboxed = spawnSync(defaults.AGENT_BROWSER_EXECUTABLE_PATH!, args, { env: defaults, encoding: "utf8" });
+    expect(sandboxed.status).toBe(0);
+    expect(sandboxed.stdout.trim().split("\n")).toEqual([args[0], args[2], args[4]]);
+
+    vi.stubEnv("SAGAX_BROWSER_SANDBOX", "0");
+    const optedIn = agentBrowserIntegration({ ...launch, env }).env;
+    expect(optedIn.AGENT_BROWSER_EXECUTABLE_PATH).toBe(chrome);
+    expect(optedIn.AGENT_BROWSER_ARGS).toContain("--no-sandbox");
+  });
+
   it("forwards the explicit Chrome path without copying arbitrary environment or overriding session isolation", () => {
     vi.stubEnv("AGENT_BROWSER_EXECUTABLE_PATH", "/process/chrome");
     const spec = agentBrowserIntegration({
-      binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key",
+      binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key", platform: "linux",
       env: {
         PATH: "/usr/bin", AGENT_BROWSER_EXECUTABLE_PATH: "/opt/trusted chrome/chrome",
         PRIVATE_WORKSPACE_SECRET: "synthetic-secret",
@@ -870,9 +961,9 @@ describe("what a bot gets", () => {
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
-      AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
+      AGENT_BROWSER_CONFIG: expect.stringContaining("managed-browser-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
-      AGENT_BROWSER_EXECUTABLE_PATH: "/opt/trusted chrome/chrome", ...noGate, ...kept("bot-1"),
+      AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: "/opt/trusted chrome/chrome", ...noGate, ...kept("bot-1"),
     });
   });
 
@@ -880,16 +971,16 @@ describe("what a bot gets", () => {
     vi.stubEnv("PATH", "/usr/bin");
     vi.stubEnv("AGENT_BROWSER_EXECUTABLE_PATH", "/opt/process-chrome/chrome");
     vi.stubEnv("PRIVATE_WORKSPACE_SECRET", "synthetic-process-secret");
-    const spec = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key" });
+    const spec = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key", platform: "linux" });
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
-      AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
+      AGENT_BROWSER_CONFIG: expect.stringContaining("managed-browser-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
-      AGENT_BROWSER_EXECUTABLE_PATH: "/opt/process-chrome/chrome", ...noGate, ...kept("bot-1"),
+      AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: "/opt/process-chrome/chrome", ...noGate, ...kept("bot-1"),
     });
     for (const env of [{}, { AGENT_BROWSER_EXECUTABLE_PATH: "" }]) {
-      const explicit = agentBrowserIntegration({ binaryPath: "/x", session: "s", encryptionKey: "k", env });
+      const explicit = agentBrowserIntegration({ binaryPath: "/x", session: "s", encryptionKey: "k", platform: "win32", env });
       expect(explicit.env.AGENT_BROWSER_EXECUTABLE_PATH).toBeUndefined();
       expect(explicit.env.PRIVATE_WORKSPACE_SECRET).toBeUndefined();
     }
@@ -922,7 +1013,7 @@ describe("what a bot gets", () => {
     expect(spec.args).toEqual(["mcp", "--tools", "core", "--no-webmcp"]);
     expect(spec.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_AUTO_CONNECT: "1", AGENT_BROWSER_RESTORE_SAVE: "never", AGENT_BROWSER_NO_WEBMCP: "1" });
     // Restoring would copy saved logins into the person's Chrome; a headless
-    // pin means nothing to a browser OMB did not launch.
+    // pin means nothing to an attached browser.
     for (const name of ["AGENT_BROWSER_RESTORE", "AGENT_BROWSER_CDP", "AGENT_BROWSER_HEADLESS", "AGENT_BROWSER_HEADED"]) expect(spec.env).not.toHaveProperty(name);
     // The built-in browser of the same session restores and saves as before.
     expect(agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "work", encryptionKey: "session-key", env: { PATH: "/usr/bin" } }).env)
@@ -977,7 +1068,7 @@ describe("what a bot gets", () => {
   });
 
   it("makes one encryption key per data dir, private, and reuses it", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-engine-key-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-engine-key-"));
     scratch.push(dataDir);
     const key = browserEngineEncryptionKey(dataDir);
     expect(key).toMatch(/^[0-9a-f]{64}$/u);
@@ -1039,7 +1130,7 @@ describe("agentBrowserFrame", () => {
   });
 });
 
-describe("a saved session keeps its own Chrome profile (port of OpenMausBot #3141)", () => {
+describe("a saved session keeps its own Chrome profile", () => {
   it("names one folder per session under agent-browser-profiles, outside browser/ and tools/", () => {
     const dataDir = "/data";
     const a = browserProfileDirectory("bot-1", dataDir);
@@ -1051,9 +1142,11 @@ describe("a saved session keeps its own Chrome profile (port of OpenMausBot #314
   });
 
   it("gives the profile to a saved session, not to a temporary browser, a meeting or My Chrome", () => {
-    const base = { binaryPath: "/x/agent-browser", encryptionKey: "k", env: { PATH: "/usr/bin" }, egressPort: 45123, dataDir: "/data" } as const;
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-browser-profile-"));
+    scratch.push(dataDir);
+    const base = { binaryPath: "/x/agent-browser", encryptionKey: "k", env: { PATH: "/usr/bin" }, egressPort: 45123, dataDir } as const;
     const saved = agentBrowserIntegration({ ...base, session: "bot-1" });
-    expect(saved.env.AGENT_BROWSER_PROFILE).toBe(browserProfileDirectory("bot-1", "/data"));
+    expect(saved.env.AGENT_BROWSER_PROFILE).toBe(browserProfileDirectory("bot-1", dataDir));
     expect(saved.env.AGENT_BROWSER_ARGS!.split("\n")).toContain("--disk-cache-size=67108864");
     expect(saved.env.AGENT_BROWSER_RESTORE_SAVE).toBe("auto");
     for (const guest of [
@@ -1068,7 +1161,7 @@ describe("a saved session keeps its own Chrome profile (port of OpenMausBot #314
   });
 
   it("lists the DevTools ports of Chromes on kept profiles beside the temporary ones", () => {
-    const root = mkdtempSync(join(tmpdir(), "omb-ports-"));
+    const root = mkdtempSync(join(tmpdir(), "sagax-browser-ports-"));
     scratch.push(root);
     const temp = join(root, "tmp"); const profiles = join(root, "profiles");
     mkdirSync(join(temp, "agent-browser-chrome-1"), { recursive: true }); mkdirSync(join(temp, "unrelated"), { recursive: true });

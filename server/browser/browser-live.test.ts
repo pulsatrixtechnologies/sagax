@@ -288,6 +288,29 @@ describe("authenticated browser viewer relay", () => {
     await expect(openS()).rejects.toThrow("browser engine is installed");
     expect(nativeClose).toHaveBeenCalledTimes(2);
   });
+  it.each([
+    "Running as root without --no-sandbox is not supported",
+    "No usable sandbox!",
+    "Failed to move to new namespace: Operation not permitted",
+  ])("reports a container sandbox failure on the browser stream: %s", async (stderr) => {
+    const res = new ResponseFixture();
+    live = new BrowserLive({ runtime, inContainer: () => true });
+    execute.mockRejectedValueOnce(Object.assign(new Error("Command failed"), { stderr }));
+    await live.open({ botId: "a", session: "s", owner: "a", isCurrent: () => true,
+      res: res as unknown as ServerResponse, spec: { command: "/engine", env: {} } });
+    expect(res.events("error")).toEqual([{ code: "container_sandbox", retryable: false }]);
+    expect(nativeClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a host sandbox failure without the container override", async () => {
+    const res = new ResponseFixture();
+    live = new BrowserLive({ runtime, inContainer: () => false });
+    execute.mockRejectedValueOnce(Object.assign(new Error("Command failed"), { stderr: "No usable sandbox!" }));
+    await live.open({ botId: "a", session: "s", owner: "a", isCurrent: () => true,
+      res: res as unknown as ServerResponse, spec: { command: "/engine", env: {} } });
+    expect(res.events("error")).toEqual([{ code: "chrome_sandbox", retryable: false }]);
+  });
+
   it("gates a reconnect on the pending session reset instead of racing the stuck daemon (#1383)", async () => {
     const openS = () => live.open({ botId: "a", session: "s", owner: "a", isCurrent: () => true,
       res: new ResponseFixture() as unknown as ServerResponse, spec: { command: "/engine", env: { AGENT_BROWSER_SESSION: "s" } } });

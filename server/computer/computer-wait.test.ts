@@ -9,6 +9,19 @@ import {
 } from "./computer-wait.ts";
 
 describe("computer wait wording", () => {
+  it("localizes shared Local VM waits with and without a named holder", () => {
+    const queue = { sharedVm: true, language: "fr-CA", position: 2, estimateMs: 2_000 };
+    expect(computerWaitingText({ name: "Ada", task: "Inventaire" }, queue)).toBe(
+      "En attente de la VM locale partagée (2e dans la file). Ada exécute Inventaire. Le travail reprendra quand les tours précédents seront terminés. Les dernières attentes ont duré 2 secondes.",
+    );
+    expect(computerWaitingText(null, { ...queue, position: 1, estimateMs: undefined })).toBe(
+      "En attente de la VM locale partagée (1er dans la file). Le travail reprendra quand cette VM sera libérée.",
+    );
+    expect(computerWaitingText({ name: "Ada" }, { ...queue, language: "en", position: 1, estimateMs: undefined })).toBe(
+      "Waiting for its turn on the shared Local VM (1st in queue). Ada is using it. Starts automatically when this VM is handed back.",
+    );
+  });
+
   it("reads as a queue position behind a named turn, never as an error", () => {
     expect(computerWaitingText({ name: "TCPR operator", task: "TCPR 3 hour capacity refill" })).toBe(
       "Waiting for its turn on this computer — TCPR operator is running TCPR 3 hour capacity refill. Starts automatically when that finishes.",

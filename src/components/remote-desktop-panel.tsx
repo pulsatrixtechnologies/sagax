@@ -1,11 +1,10 @@
-import { boatCapableEngine } from "@/lib/remote-desktop";
 import { useEffect, useRef, useState } from "react";
 import { CalendarClock, CalendarDays, Globe, ImageOff, Loader2, Monitor, Plus, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { usePageVisible } from "@/lib/page-visible";
-import { isRemoteScreenshotContention, localVmScreenshotSource, remoteScreenshotSource } from "@/lib/remote-desktop";
+import { boatCapableEngine, isRemoteScreenshotContention, localVmScreenshotSource, releaseDesktopViewerControl, remoteScreenshotSource } from "@/lib/remote-desktop";
 import type { Routine } from "@/lib/routines";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { api, ApiError, useStore, type Bot } from "@/state/store";
@@ -15,10 +14,20 @@ import { SignInBanner } from "./SignInRequestCard";
 
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
-function viewerAddress(raw: unknown): string {
-  if (typeof raw !== "string" || !raw) throw new Error("The host did not return a live desktop link");
-  if (raw.startsWith("/vps-viewer/")) return new URL(raw, window.location.origin).toString();
-  return raw;
+function viewerAddress(joined: { joinUrl?: unknown; socketPath?: unknown }): string {
+  if (typeof joined.joinUrl === "string" && joined.joinUrl) {
+    if (/^\/(?:desktop-viewer#|vps-viewer\/)/.test(joined.joinUrl)) return new URL(joined.joinUrl, window.location.origin).toString();
+    return joined.joinUrl;
+  }
+  if (typeof joined.socketPath === "string") {
+    const socket = new URL(joined.socketPath, window.location.origin);
+    const target = socket.pathname.match(/^\/api\/desktop-viewer\/(local\/bot-[a-f0-9]{64})\/websockify$/)?.[1];
+    if (target && socket.origin === window.location.origin) {
+      socket.searchParams.set("target", target);
+      return new URL(`/desktop-viewer#${socket.searchParams}`, window.location.origin).toString();
+    }
+  }
+  throw new Error("The host did not return a live desktop link");
 }
 
 function routineScheduleLabel(routine: Routine) {
@@ -187,47 +196,31 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
     setPending(true);
     setError(null);
     let tookControl = false;
-    // Set when another view holds the Local VM: this attempt opened nothing, so it must not close that view's viewer.
-    let heldElsewhere = false;
     const controlLeaseId = crypto.randomUUID();
+    const target = localVm ? `vm/${bot.id}` : bot.cloudBackend === "vps" ? `vps/${bot.id}` : undefined;
     try {
       if (!window.ogb?.desktopViewer) throw new Error("The desktop viewer is unavailable in this build");
-      const target = !localVm && bot.cloudBackend === "vps" ? `vps/${bot.id}` : undefined;
       const take = await api(`/api/bots/${bot.id}/computer/control`, {
         method: "POST",
-        body: JSON.stringify({ action: "take", controlLeaseId, ...(target ? { target } : {}) }),
+        body: JSON.stringify({ action: "take", controlLeaseId, nativeViewer: true, ...(target ? { target } : {}) }),
       }) as { owned?: boolean };
-      tookControl = take.owned !== false;
-      let joinPath = "computer/join";
-      if (localVm) {
-        if (take.owned === false) {
-          heldElsewhere = true;
-          throw new Error("Someone is already controlling this desktop in another view.");
-        }
-        joinPath = `local-computer/join?${new URLSearchParams({ controlLeaseId })}`;
-      }
+      if (take.owned !== true) throw new Error(t("remoteDesktop.controlHeldElsewhere"));
+      tookControl = true;
+      const joinPath = `${localVm ? "local-computer" : "computer"}/join?${new URLSearchParams({ controlLeaseId })}`;
       const joined = await api(`/api/bots/${bot.id}/${joinPath}`, {
         method: "POST",
         body: "{}",
       });
       const opened = await window.ogb.desktopViewer.open(
-        viewerAddress(joined.joinUrl),
+        viewerAddress(joined),
         `${bot.name}'s live desktop`,
         bot.id,
+        { id: controlLeaseId, target },
       );
       if (!opened) throw new Error("Sagax could not open the live desktop");
     } catch (cause) {
       if (tookControl) {
-        await api(`/api/bots/${bot.id}/computer/control`, {
-          method: "POST",
-          body: JSON.stringify({ action: "release", controlLeaseId }),
-        }).catch(() => {});
-      }
-      if (!heldElsewhere) {
-        await api(`/api/bots/${bot.id}/computer/viewer-close`, {
-          method: "POST",
-          body: "{}",
-        }).catch(() => {});
+        await releaseDesktopViewerControl(bot.id, { id: controlLeaseId, target }).catch(() => {});
       }
       setError(readableError(cause));
     } finally {

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** computerCallGate (#1388). Pure move from server/index.ts. */
+import { SHARED_LOCAL_VM_CONTROL_KEY } from "../computer/computer-control.ts";
 import { lazyClaimFailedText } from "../computer/auto-vm-claims.ts";
 import { computerPersonAwayText } from "../computer/computer-wait.ts";
 import { CONTROL_BUSY, CONTROL_HANDED_BACK, CONTROL_WAITED } from "../control-client.ts";
@@ -14,7 +15,10 @@ async function computerCallGate(internalCapability: InternalCapability, signal?:
   const deadline = askedAt + host.COMPUTER_CALL_WAIT_MS;
   let personHeld = false;
   for (;;) {
-    const snapshot = host.botComputerControlSnapshot(botId, internalCapability.teamComputerId);
+    const computer = host.turnComputerResources.get(threadId);
+    const sharedVm = computer?.owner.generation === generation && computer?.resource === SHARED_LOCAL_VM_CONTROL_KEY;
+    const snapshot = sharedVm ? host.computerControl.snapshot(SHARED_LOCAL_VM_CONTROL_KEY)
+      : host.botComputerControlSnapshot(botId, internalCapability.teamComputerId);
     const helpOpen = snapshot.helpReason !== null;
     const slot = host.autoVmClaims.get(threadId);
     const lazyClaim = slot && slot.owner.generation === generation ? slot : undefined;
@@ -44,7 +48,6 @@ async function computerCallGate(internalCapability: InternalCapability, signal?:
       }
       held = { held: true, helpOpen: false, blockedReason: lazyClaim.pendingReason ?? CONTROL_BUSY };
     } else {
-      const computer = host.turnComputerResources.get(threadId);
       if (computer && computer.owner.generation === generation && !host.claimTurnResource(computer.owner, computer.resource)) {
         held = { held: true, helpOpen: false, blockedReason: CONTROL_BUSY };
       } else if (!host.internalCapabilityIsActive(internalCapability)) {

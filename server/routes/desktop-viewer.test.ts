@@ -424,19 +424,22 @@ it("keeps the session and scope checks ahead of the lease, and closes a session'
   expect((await open(bound(), { cookie: `test_session=${member.token}` })).status).toBe(403);
   expect((await open(bound(), { cookie: "test_session=revoked" })).status).toBe(401);
   const mine = (await open(bound())).socket!;
+  const anotherLease = "viewer-next-abcdefghijkl";
+  leases.add(leaseKey(phoneTarget, "test-bot", anotherLease));
+  const replacement = (await open(bound(`botId=test-bot&controlLeaseId=${anotherLease}`))).socket!;
   const other = (await open(bound(`botId=other-bot&controlLeaseId=${lease}`))).socket!;
   const browser = (await open()).socket!;
   // Hand-back on one bot: only that bot's lease-bound viewer closes.
   const closedMine = once(mine, "close");
   expect(viewer.closeForOwner("nobody", "test-bot")).toBe(0);
-  expect(viewer.closeForOwner(admin.session.id, "test-bot")).toBe(1);
+  expect(viewer.closeForOwner(admin.session.id, "test-bot", lease)).toBe(1);
   // Asked again before the socket's close event: nothing left to close.
-  expect(viewer.closeForOwner(admin.session.id, "test-bot")).toBe(0);
+  expect(viewer.closeForOwner(admin.session.id, "test-bot", lease)).toBe(0);
   await closedMine;
   expect(other.destroyed).toBe(false);
   expect(browser.destroyed).toBe(false);
   // Sign-out: everything the session had open.
-  const rest = Promise.all([other, browser].map(socket => once(socket, "close")));
-  expect(viewer.closeForOwner(admin.session.id)).toBe(2);
+  const rest = Promise.all([replacement, other, browser].map(socket => once(socket, "close")));
+  expect(viewer.closeForOwner(admin.session.id)).toBe(3);
   await rest;
 });

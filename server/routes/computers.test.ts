@@ -4,6 +4,7 @@ import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { ComputerControl } from "../computer/computer-control.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import {
   createComputersRoutes,
@@ -260,11 +261,76 @@ describe("createComputersRoutes", () => {
     expect(deps.controlTaken).toHaveBeenCalledExactlyOnceWith(admin);
   });
 
+  it("closes a VPS viewer and its tunnel before releasing the lease after sign-in", async () => {
+    const control = new ComputerControl();
+    const activeLease = "viewer-current-abcdefghijkl";
+    const deps = baseDeps({
+      controlOwnsLease: (key, lease) => control.ownsLease(key, lease),
+      controlReleaseLease: (key, lease) => control.releaseLease(key, lease),
+      closeSessionViewers: vi.fn(() => {
+        expect(control.ownsLease("b1", activeLease)).toBe(true);
+        return 1;
+      }),
+      closeVpsTunnel: vi.fn(() => {
+        expect(control.ownsLease("b1", activeLease)).toBe(true);
+        return { closed: true };
+      }),
+    });
+    control.acquireLease("b1", activeLease, true);
+    control.requestHelp("b1", "sign in", { messageId: "card", botId: "b1", threadId: "t1", site: "example.com", place: "cloud" });
+    control.settleSignInHelp("card", "b1", true);
+    const close = (controlLeaseId: string) => call(deps, {
+      method: "POST",
+      path: "/api/bots/b1/computer/control",
+      headers: { "content-type": "application/json" },
+      body: { action: "release", target: "vps/b1", controlLeaseId, closeViewer: true },
+    });
+    expect((await close("viewer-stale-abcdefghijkl")).sent?.body).toMatchObject({ released: false, held: true });
+    expect(deps.closeSessionViewers).not.toHaveBeenCalled();
+    expect(deps.closeVpsTunnel).not.toHaveBeenCalled();
+    expect((await close(activeLease)).sent?.body).toMatchObject({ released: true, held: false });
+    expect(deps.closeSessionViewers).toHaveBeenCalledExactlyOnceWith(admin.session.id, "b1", activeLease);
+    expect(deps.closeVpsTunnel).toHaveBeenCalledExactlyOnceWith("b1");
+    expect((await close(activeLease)).sent?.body).toMatchObject({ released: false, held: false });
+    expect(deps.closeVpsTunnel).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the VPS tunnel open when releasing a local VM viewer on the same bot", async () => {
+    const control = new ComputerControl();
+    const vmKey = "local-vm";
+    const controlLeaseId = "viewer-current-abcdefghijkl";
+    const vpsLeaseId = "viewer-vps-abcdefghijkl";
+    control.acquireLease(vmKey, controlLeaseId, true);
+    control.acquireLease("b1", vpsLeaseId, true);
+    const deps = baseDeps({
+      bot: (id) => id === "b1"
+        ? { id, threadId: "t1", name: "Nimbus", computer: "vm", cloudBackend: "vps" }
+        : null,
+      controlKey: () => vmKey,
+      controlOwnsLease: (key, lease) => control.ownsLease(key, lease),
+      controlReleaseLease: (key, lease) => control.releaseLease(key, lease),
+      closeSessionViewers: vi.fn(() => 1),
+      closeVpsTunnel: vi.fn(() => ({ closed: true })),
+    });
+    const response = await call(deps, {
+      method: "POST",
+      path: "/api/bots/b1/computer/control",
+      headers: { "content-type": "application/json" },
+      body: { action: "release", target: "vm/b1", controlLeaseId, closeViewer: true },
+    });
+    expect(response.sent?.body).toMatchObject({ released: true, held: false });
+    expect(deps.closeSessionViewers).toHaveBeenCalledExactlyOnceWith(admin.session.id, "b1", controlLeaseId);
+    expect(deps.closeVpsTunnel).not.toHaveBeenCalled();
+    expect(control.ownsLease("b1", vpsLeaseId)).toBe(true);
+  });
+
   it("credits a lease only when it acquires control", async () => {
     const deps = baseDeps();
     const path = "/api/bots/b1/computer/control";
     const headers = { "content-type": "application/json" };
     const controlLeaseId = "01234567-89ab-4cde-8123-456789abcdef";
+    const wrongTarget = await call(deps, { path, method: "POST", headers, body: { action: "take", controlLeaseId, target: "vps/other-bot" } });
+    expect(wrongTarget.sent?.status).toBe(409);
     for (const action of ["release", "check", "dismiss-help"]) {
       expect((await call(deps, { path, method: "POST", headers, body: { action, controlLeaseId } })).sent?.status).toBe(200);
     }

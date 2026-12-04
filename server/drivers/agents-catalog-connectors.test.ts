@@ -9,6 +9,12 @@ import { availableTools, catalogProfileFromEnv, DEFERRED_AGENT_TOOL_NAMES, known
 import { CONNECTORS_TOOL_NAME } from "./agents-call-connectors.ts";
 
 type Env = Record<string, string>;
+it("omits the computer picker when the turn has no eligible message", () => {
+  const names = (env: NodeJS.ProcessEnv) => availableTools(catalogProfileFromEnv(env)).map((tool) => tool.name);
+  expect(names({})).toContain("select_computer");
+  expect(names({ SAGAX_SELECT_COMPUTER: "0" })).not.toContain("select_computer");
+});
+
 const PROFILES: Record<string, Env> = {
   direct: { SAGAX_ROOM_TURN: "1" },
   directSolo: {},

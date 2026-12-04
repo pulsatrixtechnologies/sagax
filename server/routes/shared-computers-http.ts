@@ -99,7 +99,8 @@ export function createSharedComputersRoutes(deps: SharedComputersRouteDeps): Rou
         if (deps.identityKind() === "perspicax" && !auth.session.principalId) {
           return json(res, 403, { error: "Sign in as a person to share your computer" });
         }
-        deps.sharedComputers.register(registration, { session: auth.session.id, person: deps.personKey(auth.session) }, secret);
+        const person = deps.sessionLendingPrincipal(auth) ?? deps.personKey(auth.session);
+        deps.sharedComputers.register(registration, { session: auth.session.id, person }, secret);
         return json(res, 200, { ok: true });
       }
       if (path === "/api/shared-computers/copy") {

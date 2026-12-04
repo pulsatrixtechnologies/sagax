@@ -261,7 +261,9 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
       // before the tools are listed (an owner's one-to-one turn only).
       // #4456: started at setup, beside the rest (start-turn-setup.ts)
       state.proactiveAskPrompt = await (state.proactiveAskPrepared ?? host.proactiveAskForTurn(state.bot, state.threadId, state.commsDepth, { warm: Boolean(state.warmOnly) }));
-      state.integrations.agents = agentsIntegration(state.bot.id, state.threadId, state.commsDepth, state.skillAuthoring, state.dispatchClaimId, state.opts?.coordination?.id, state.boundedCoordination, ownThreadCreation, state.worksInWorkspace, !engineHasNativeWebSearch(state.instance.driverKind, withholdHostToolsFor(state.instance), state.model));
+      state.integrations.agents = agentsIntegration(state.bot.id, state.threadId, state.commsDepth, state.skillAuthoring, state.dispatchClaimId, state.opts?.coordination?.id, state.boundedCoordination, ownThreadCreation, state.worksInWorkspace,
+        !engineHasNativeWebSearch(state.instance.driverKind, withholdHostToolsFor(state.instance), state.model),
+        computerSelectionTurns.has(state.threadId) || (state.warmOnly && state.maySelectComputer));
     }
     if (state.instance.adapter.capabilities.hooks === true && hooksEnabled()) {
       state.integrations.hooks = hooksIntegration(state.bot.id, state.threadId, state.dispatchClaimId);
@@ -302,8 +304,6 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     state.recallPrompt = state.integrations.agents && state.bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "";
     state.learnPrompt = state.skillAuthoring ? LEARN_PROMPT : "";
 
-    // (activeVpsThreads was already claimed above, before the provision or
-    // reuse await, so the backend guards saw this turn the whole time.)
     // Wait immediately before dispatch: resources are already claimed, but
     // the engine cannot edit the project until the snapshot has settled.
     // snapshot() absorbs failures, so checkpointing may delay but never fail

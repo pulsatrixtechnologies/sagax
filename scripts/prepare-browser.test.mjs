@@ -8,7 +8,7 @@ import { resolveAgentBrowserReleaseAsset } from "../server/browser/browser-engin
 import { BROWSER_LICENSE_FILES, browserExtractionCommand, bundleInventory, parsePrepareBrowserArgs, releaseBytes, stageBrowserTarget, targetsForPreparation, verifyAssetBytes, verifyBrowserBundle, verifyBundleInventory } from "./prepare-browser.mjs";
 
 const fixtures = [];
-function fixture() { const root = mkdtempSync(join(tmpdir(), "omb-browser-prepare-test-")); fixtures.push(root); return root; }
+function fixture() { const root = mkdtempSync(join(tmpdir(), "sagax-browser-prepare-test-")); fixtures.push(root); return root; }
 afterEach(() => { vi.unstubAllGlobals(); for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe("pinned desktop browser preparation", () => {
@@ -78,7 +78,7 @@ describe("pinned desktop browser preparation", () => {
     // Same-size tampering is a cache miss, never a dead end: the pinned
     // download repairs the entry.
     await expect(releaseBytes(asset, root)).resolves.toEqual(bytes);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(asset.url, { headers: { Accept: "application/octet-stream" }, redirect: "follow", signal: expect.any(AbortSignal) });
     expect(readFileSync(join(root, asset.asset))).toEqual(bytes);
     writeFileSync(join(root, asset.asset), Buffer.alloc(bytes.length));
     fetch.mockResolvedValueOnce(new Response(Buffer.alloc(bytes.length)));

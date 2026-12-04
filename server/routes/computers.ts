@@ -67,13 +67,13 @@ export interface ComputersRouteDeps {
   controlTake(key: string): object;
   controlRelease(key: string): object;
   controlDismissHelp(key: string): object;
-  controlAcquireLease(key: string, leaseId: string): { snapshot: object; owned: boolean; acquired: boolean };
+  controlAcquireLease(key: string, leaseId: string, nativeViewer: boolean): { snapshot: object; owned: boolean; acquired: boolean };
   controlReleaseLease(key: string, leaseId: string): { snapshot: object; released: boolean };
   controlOwnsLease(key: string, leaseId: string): boolean;
   controlKey(bot: ComputersBot): string;
   boatLifecycleBusy(key: string): boolean;
 
-  closeSessionViewers(sessionId: string, botId: string): number;
+  closeSessionViewers(sessionId: string, botId: string, leaseId?: string): number;
   closeVpsTunnel(botId: string): unknown;
 
   isComputerOwner(auth: RequestAuth): boolean;
@@ -93,7 +93,7 @@ export interface ComputersRouteDeps {
   vpsAction(action: "provision" | "remove" | "stop", botId: string): Promise<unknown>;
   botHasActiveTurn(botId: string): boolean;
   activeVpsThread(botId: string): boolean;
-  desktopViewerUrl(target: string, threadId?: string): string;
+  desktopViewerUrl(target: string, threadId?: string, lease?: { botId: string; controlLeaseId: string }): string;
   maxRemoteCommandLength(): number;
   boatProvision(botId: string, name: string): Promise<unknown>;
   boatJoinReady(botId: string): Promise<unknown>;
@@ -201,10 +201,11 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         if (!isJsonContentType(req)) {
           return json(res, 415, { error: "content-type must be application/json" });
         }
-        const body = await readBody(req) as { action?: unknown; controlLeaseId?: unknown };
+        const body = await readBody(req) as { action?: unknown; controlLeaseId?: unknown; target?: unknown; nativeViewer?: unknown; closeViewer?: unknown };
         const currentBot = deps.bot(bot.id);
         if (!currentBot) return json(res, 404, { error: "no such bot" });
-        const controlKey = deps.controlKey(currentBot);
+        const ownVps = body.target === `vps/${currentBot.id}`;
+        const controlKey = ownVps ? currentBot.id : deps.controlKey(currentBot);
         const leaseResult =
           body.controlLeaseId === undefined
             ? null
@@ -214,11 +215,19 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         }
         const controlLeaseId = leaseResult?.data;
         const action = String(body.action ?? "");
+        if (body.target !== undefined) {
+          const ownVm = body.target === `vm/${currentBot.id}`;
+          const targetMatches = (ownVm && currentBot.computer === "vm") ||
+            (ownVps && currentBot.cloudBackend === "vps");
+          if (!controlLeaseId || (!ownVm && !ownVps) || (action === "take" && !targetMatches)) {
+            return json(res, 409, { error: "This desktop does not match the bot's computer." });
+          }
+        }
         if (action === "take" && (deps.boatLifecycleBusy(bot.id) || deps.boatLifecycleBusy(controlKey))) {
           return json(res, 409, { error: "this bot's cloud computer is being changed — wait before taking control" });
         }
         if (action === "take" && controlLeaseId) {
-          const result = deps.controlAcquireLease(controlKey, controlLeaseId);
+          const result = deps.controlAcquireLease(controlKey, controlLeaseId, body.nativeViewer === true || body.target !== undefined);
           if (result.acquired) deps.controlTaken(auth);
           return json(res, 200, {
             ...result.snapshot,
@@ -227,6 +236,10 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
           });
         }
         if (action === "release" && controlLeaseId) {
+          if (body.closeViewer === true && deps.controlOwnsLease(controlKey, controlLeaseId)) {
+            if (auth.kind === "session") deps.closeSessionViewers(auth.session.id, currentBot.id, controlLeaseId);
+            if (ownVps) deps.closeVpsTunnel(currentBot.id);
+          }
           const result = deps.controlReleaseLease(controlKey, controlLeaseId);
           return json(res, 200, { ...result.snapshot, released: result.released });
         }
@@ -325,10 +338,14 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
           }
           if (m[2] === "join") {
             const remote = auth.kind !== "loopback";
+            const leaseId = url.searchParams.get("controlLeaseId");
+            if (leaseId !== null && (!controlLeaseIdSchema.safeParse(leaseId).success || !deps.controlOwnsLease(botId, leaseId))) {
+              return json(res, 409, { error: "Take control of this computer first" });
+            }
             const result = await deps.vpsJoin(botId, remote);
             return json(res, 200, {
               ...result,
-              joinUrl: remote ? deps.desktopViewerUrl(`vps/${botId}`, bot.threadId) : result.joinUrl,
+              joinUrl: remote ? deps.desktopViewerUrl(`vps/${botId}`, bot.threadId, leaseId ? { botId, controlLeaseId: leaseId } : undefined) : result.joinUrl,
             });
           }
           const action = m[2] === "provision" ? "provision" : m[2] === "remove" ? "remove" : "stop";

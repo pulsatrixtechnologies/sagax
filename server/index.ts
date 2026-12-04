@@ -90,7 +90,7 @@ import { createSkillsFindInternalRoutes } from "./routes/skills-find-internal.ts
 import { claudeSignedIn, resolveClaudeConfigDir, setSoloClaudeLinkedHandler } from "./drivers/claude.ts";
 import { claudeAccountLinked, soloClaudeAccountLinked, type SoloClaudeLinkCache } from "./engines/claude-account.ts";
 import { claudeActivityEvents, isClaudeComputerTool } from "./engines/claude-activity.ts";
-import { provenRequestPerson, SharedComputers, sharedComputerOperation } from "./computer/shared-computers.ts";
+import { provenRequestPerson, SharedComputers, sharedComputerOperation, singleComputerLender, singleOwnerLenderKey } from "./computer/shared-computers.ts";
 import { publishPersonalCopy, readPersonalCopy } from "./personal-copy.ts";
 import { createUserComputerRouter } from "./computer/user-computers.ts";
 import { SharedComputerControl } from "./computer/shared-computer-control.ts";
@@ -326,7 +326,7 @@ import {
 } from "./config.ts";
 import { claudeUserSkillsEnabled } from "./turn-settings.ts";
 import { sweepThreadEventLogsPaced } from "./threads/thread-retention.ts";
-import { ComputerControl } from "./computer/computer-control.ts";
+import { ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY } from "./computer/computer-control.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engines/engine-install.ts";
 import { createEngineTestedUpdates } from "./engines/engine-tested-update-host.ts";
@@ -1519,7 +1519,7 @@ import { assignBotHost, createTurnBell, createWorkerRoutes, destinationForBot, d
 import { createMachineRunRoutes, createMachineRuns } from "./machine-run.ts";
 import { createDeciderRoutes } from "./routes/decider.ts";
 import { createBrowserSiteRoutes } from "./routes/browser-sites.ts";
-import { createSignInCardRoutes } from "./routes/sign-in-cards.ts";
+import { createSignInCardRoutes, createSignInCardSettlement } from "./routes/sign-in-cards.ts";
 import { createRoomHoldRoutes } from "./routes/room-holds.ts";
 import { createThreadModelRoutes } from "./routes/thread-models.ts";
 import { createUndoRoutes } from "./routes/undo.ts";
@@ -2371,7 +2371,7 @@ import { createApprovalLevelOf } from "./index-leaves/approvalLevelOf.ts";
 import { createActiveGroupTurnForBot } from "./index-leaves/activeGroupTurnForBot.ts";
 import { createMcpServerSummary } from "./index-leaves/mcpServerSummary.ts";
 import { createDestinationOfCall } from "./index-leaves/destinationOfCall.ts";
-import { createCoordinatorSlotUse } from "./index-leaves/coordinatorSlotUse.ts";
+import { createCoordinatorSlotUse, parkedComputerSeatTaken } from "./index-leaves/coordinatorSlotUse.ts";
 import { createMemberBotFieldRefusal } from "./index-leaves/memberBotFieldRefusal.ts";
 import { createAgentApiSourceFile } from "./index-leaves/agentApiSourceFile.ts";
 import { createPrimaryAskedProposal } from "./index-leaves/primaryAskedProposal.ts";
@@ -9587,15 +9587,23 @@ function linePersonKey(message: Message | undefined): string | undefined {
  * nobody here. Deliberately not the usage ledger's trigger, which defaults to
  * the owner. */
 function sharedComputerPrincipal(capability: Pick<InternalCapability, "botId" | "threadId" | "generation">): string | null {
-  return provenRequestPerson(directRequestOwners.get(capability.threadId), capability.generation,
+  const principalId = provenRequestPerson(directRequestOwners.get(capability.threadId), capability.generation,
     (messageId) => linePersonKey(store.messagesFor(capability.threadId).find((message) => message.id === messageId)));
+  return principalId && (singleOwnerLenderKey({ principalId, admin: true }, selfHostedComputerLender()) ?? principalId);
 }
 
-/** Whose lent computers a status reader may see: on a Cloud home, only the
- * owner's own devices (admin sessions) see the lent Mac, never a guest or a
- * local process; elsewhere, the person behind the asking session. */
+function selfHostedComputerLender() {
+  if (IDENTITY.kind === "perspicax" || HOSTED_WORKSPACE) return null;
+  return singleComputerLender(emailSignInAllowList(), principals);
+}
+
 function sessionLendingPrincipal(auth: RequestAuth): string | null {
-  return auth.kind === "session" ? personKey(auth.session) : null;
+  if (auth.kind !== "session") return null;
+  const { session, scopes } = auth;
+  const fullAccess = scopes.includes("admin") && scopes.includes("client") &&
+    !session.ephemeral && !session.writer && !session.membershipAuthority && !session.idp && !session.owner;
+  return singleOwnerLenderKey({ principalId: session.principalId, email: session.email, admin: fullAccess }, selfHostedComputerLender())
+    ?? personKey(session);
 }
 
 /** Profile fields only the owner may change on a Cloud home: what rides the
@@ -10823,7 +10831,10 @@ function stopParkedCards(threadId: string): void {
   for (const message of store.messagesFor(threadId)) {
     if (!ids.has(message.id)) continue;
     if (message.secret) store.patchMessage(threadId, message.id, { secret: { ...message.secret, stopped: true } });
-    else if (message.signIn) store.patchMessage(threadId, message.id, { signIn: { ...message.signIn, stopped: true } });
+    else if (message.signIn) {
+      store.patchMessage(threadId, message.id, { signIn: { ...message.signIn, stopped: true } });
+      computerControl.settleHelp(message.id);
+    }
   }
 }
 
@@ -10885,6 +10896,7 @@ const turnPlaces = new Map<string, { botId: string; place: Surface }>();
 const settlingResourceOwners = new Map<string, string>();
 
 function claimTurnResource(owner: TurnOwner, resource: string): boolean {
+  if (resource === SHARED_LOCAL_VM_CONTROL_KEY && computerControl.snapshot(resource).held) return false;
   if (!turnResources.claim(resource, owner)) return false;
   turnResourceOwners.set(owner.threadId, owner);
   return true;
@@ -11469,7 +11481,9 @@ function perspicaxSubOf(principalId: string): string | null {
 // lives here; the proxies consult it over loopback with the boot token.
 const computerControlRevision = new Map<string, number>();
 const computerControl = new ComputerControl((key, snapshot) => {
-  const members = key.startsWith("computer_")
+  const members = key === SHARED_LOCAL_VM_CONTROL_KEY
+    ? store.bots.filter(bot => botComputerControlKey(bot) === key).map(bot => bot.id)
+    : key.startsWith("computer_")
     ? store.bots.filter(bot => inheritedTeamComputer(bot)?.id === key.slice("computer_".length)).map(bot => bot.id)
     : [key];
   for (const botId of members) {
@@ -14341,9 +14355,8 @@ const coordinator: Coordinator = createCoordinator({
     busy: n => {
       if (reviewHolds(n)) return true;
       // A root parked at the computer wait ceiling waits for its seat, not
-      // only for a free slot (#1651).
-      const seat = parkedSeats.get(n.id);
-      if (seat && !turnResources.free(seat)) return true;
+      // only for a free slot (#1651, #2204).
+      if (parkedComputerSeatTaken({ parkedSeats, turnResources, computerControl }, n.id)) return true;
       // A normal one-way send starts once its sender's turn ends (send_to_bot);
       // priority now starts at once when a slot is free.
       if (n.oneWay && n.priority !== "now" && n.parentId && ["source", "running"].includes(coordinator.node(n.parentId)?.status ?? "")) return true;
@@ -15324,8 +15337,8 @@ const desktopViewer = createDesktopViewer({
   // desktop being viewed: a lease on one bot opens no other bot's VM.
   lease: (id, botId, controlLeaseId, threadId) => {
     const bot = store.bot(botId);
-    if (!bot || viewerTargetId(localVmTargetForStatus(bot.id, threadId)) !== id) return;
-    const key = botComputerControlKey(bot);
+    if (!bot || (id.startsWith("vps/") ? id !== `vps/${bot.id}` || bot.cloudBackend !== "vps" : viewerTargetId(localVmTargetForStatus(bot.id, threadId)) !== id)) return;
+    const key = id.startsWith("vps/") ? bot.id : botComputerControlKey(bot);
     const holds = () => computerControl.ownsLease(key, controlLeaseId);
     return holds() ? holds : undefined;
   }
@@ -18882,6 +18895,7 @@ function teamComputerPrompt(computer: TeamComputerRecord | undefined): string {
 }
 
 function botComputerControlKey(bot: BotRecord): string {
+  if (bot.computer === "vm" && localVmMode(cfg) === "shared") return SHARED_LOCAL_VM_CONTROL_KEY;
   const computer = inheritedTeamComputer(bot);
   return computer ? teamComputerOwner(computer.id) : bot.id;
 }
@@ -23445,6 +23459,9 @@ function signInPlace(bot: BotRecord, threadId: string): Surface | null {
  * which no computer hold covers — the bot itself. */
 function signInControlKey(bot: BotRecord, threadId: string, place: Surface): string {
   if (place === "browser") return bot.id;
+  if (place === "vm" && localVmThreadTargets.get(threadId)?.key === SHARED_LOCAL_VM_TARGET.key) {
+    return SHARED_LOCAL_VM_CONTROL_KEY;
+  }
   const team = teamComputerTurns.get(threadId);
   return team?.botId === bot.id ? teamComputerOwner(team.computerId) : botComputerControlKey(bot);
 }
@@ -23484,51 +23501,13 @@ export function requestSignIn(from: BotRecord, threadId: string, rawSite: unknow
   return { messageId: message.id, site: target.site, place };
 }
 
-/** A sign-in card while it is visible on the conversation's chosen branch;
- * in a room, only the asking bot's own. */
-function signInMessage(botId: string, threadId: string, messageId: string): Message | null {
-  const owner = connectorThread(botId, threadId);
-  if (!owner) return null;
-  const message = store.activePath(threadId).find((candidate) => candidate.id === messageId);
-  if (owner.group && message?.from?.botId !== botId) return null;
-  return message?.kind === "signin" && message.signIn ? message : null;
-}
+const settleSignIn = createSignInCardSettlement({ store, connectorThread, handSignInPlaceBack, desktopHeld: (botId) => botComputerControlSnapshot(botId).held, viewerHandbackPending: (messageId, leaseId) => computerControl.viewerHandbackPending(messageId, leaseId), answerCardNode });
 
-/** Done or Cancel. The person hands back what they held for the sign-in,
- * its plea goes, and the bot resumes through the credential card's own
- * continuation. Pressing the same answer again only retries a resume that
- * failed; the other answer, or a superseded card, is refused. */
-function settleSignIn(botId: string, threadId: string, messageId: string, outcome: "done" | "cancelled"):
-  { status: number; body: Record<string, unknown> } {
-  const bot = store.bot(botId);
-  const message = signInMessage(botId, threadId, messageId);
-  if (!bot || !message?.signIn) return { status: 404, body: { error: "no such sign-in request" } };
-  const card = message.signIn;
-  if (card.superseded) return { status: 409, body: { error: "this sign-in request was superseded by a newer one" } };
-  if (card.answeredInChat) return { status: 409, body: { error: "this sign-in request was already answered in the chat" } };
-  const settled = signInOutcome(card);
-  if (settled && settled !== outcome) {
-    return { status: 409, body: { error: `this sign-in request was already ${settled === "done" ? "marked done" : "cancelled"}` } };
-  }
-  if (settled && card.resumed) return { status: 200, body: { [outcome]: true, resumed: true } };
-  if (!settled) handSignInPlaceBack(bot, message.id, card.place);
-  // The node parked on this card runs again with the sign-in's line, as a
-  // credential card's does (answerCardNode); `resumed` only once the
-  // runtime took the answer, so a second press, or one after a Stop, starts
-  // nothing.
-  const resumed = answerCardNode(threadId, message.id, signInResumePrompt(card.site, outcome));
-  store.patchMessage(threadId, message.id, {
-    signIn: { ...card, ...(outcome === "done" ? { done: true } : { cancelled: true }), ...(resumed ? { resumed: true, error: undefined } : {}) },
-  });
-  return { status: 200, body: { [outcome]: true, resumed } };
-}
-
-/** The person is through with the place the card lent them: its plea goes,
- * and the browser or computer goes back to the bot. */
-function handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface): void {
-  const pleaded = computerControl.settleHelp(messageId);
-  if (place === "browser") browserLive.handBack(currentBrowserSession(bot.id, bot.browserProfile));
-  else for (const key of pleaded.length ? pleaded : [botComputerControlKey(bot)]) computerControl.release(key);
+function handSignInPlaceBack(bot: BotRecord, messageId: string, place: Surface, explicitAnswer: boolean, viewerLeaseId?: string): boolean {
+  if (place !== "browser") return computerControl.settleSignInHelp(messageId, botComputerControlKey(bot), explicitAnswer, viewerLeaseId);
+  computerControl.settleHelp(messageId);
+  browserLive.handBack(currentBrowserSession(bot.id, bot.browserProfile));
+  return true;
 }
 
 /** The person's own line answers every sign-in request still open in their
@@ -23545,7 +23524,7 @@ function answerSignInsInChat(botId: string, threadId: string): void {
   for (const message of store.activePath(threadId)) {
     const card = message.signIn;
     if (message.kind !== "signin" || !card || card.stopped || !signInWaits(card)) continue;
-    handSignInPlaceBack(bot, message.id, card.place);
+    handSignInPlaceBack(bot, message.id, card.place, false);
     store.patchMessage(threadId, message.id, { signIn: { ...card, answeredInChat: true, error: undefined } });
     answered.push(message.id);
   }
@@ -37000,7 +36979,7 @@ ROUTES.push(createComputersRoutes({
   controlTake: (key) => computerControl.take(key),
   controlRelease: (key) => computerControl.release(key),
   controlDismissHelp: (key) => computerControl.dismissHelp(key),
-  controlAcquireLease: (key, leaseId) => computerControl.acquireLease(key, leaseId),
+  controlAcquireLease: (key, leaseId, nativeViewer) => computerControl.acquireLease(key, leaseId, nativeViewer),
   controlReleaseLease: (key, leaseId) => computerControl.releaseLease(key, leaseId),
   controlOwnsLease: (key, leaseId) => computerControl.ownsLease(key, leaseId),
   controlKey: (bot) => {
@@ -37008,7 +36987,7 @@ ROUTES.push(createComputersRoutes({
     return full ? botComputerControlKey(full) : bot.id;
   },
   boatLifecycleBusy: (key) => boatLifecycleBusyBots.has(key),
-  closeSessionViewers: (sessionId, botId) => desktopViewer.closeForOwner(sessionId, botId),
+  closeSessionViewers: (sessionId, botId, leaseId) => desktopViewer.closeForOwner(sessionId, botId, leaseId),
   closeVpsTunnel: (botId) => vps.closeVpsDesktopTunnel(botId),
   isComputerOwner: computerOwner,
   memberOwnsBot,

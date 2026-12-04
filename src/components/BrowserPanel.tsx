@@ -260,7 +260,9 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
       if (event instanceof MessageEvent) {
         try {
           const data = JSON.parse(event.data);
-          message = data.message || message;
+          if (data.code === "container_sandbox") message = t("browser.live.containerSandbox");
+          else if (data.code === "chrome_sandbox") message = t("browser.live.chromeSandbox");
+          else message = data.message || message;
           retryable = data.retryable === true;
         } catch { /* Malformed server errors require explicit reconnect. */ }
       }

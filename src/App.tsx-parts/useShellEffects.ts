@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { releaseDesktopViewerControl } from "@/lib/remote-desktop";
 import { openNotificationTarget, type AppSettingsSection } from "@/state/store";
 import { shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { useOrgMemoryAuto } from "@/lib/org-memory";
@@ -196,26 +197,13 @@ export function useShellEffects(shell: ShellNavigation) {
     });
   }, [dispatch]);
 
-  // The viewer outlives the bot panel and can target any bot, so release control
-  // here (always mounted) when a bot's viewer closes. release() is idempotent.
+  // A viewer can outlive its panel. Its close event carries the lease it took.
   useEffect(() => {
     return window.ogb?.desktopViewer?.onState((viewer) => {
-      if (viewer.open || !viewer.contextId) return;
+      if (viewer.open || !viewer.contextId || !viewer.lease) return;
       const botId = viewer.contextId;
-      void fetch(`/api/bots/${botId}/computer/control`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "release" }),
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((snap) => {
-          if (snap) dispatch({ type: "computerControl", botId, held: snap.held === true, helpReason: snap.helpReason ?? null });
-        })
-        .catch(() => {});
-      void fetch(`/api/bots/${botId}/computer/viewer-close`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{}",
+      void releaseDesktopViewerControl(botId, viewer.lease).then((snap) => {
+        if (snap.released) dispatch({ type: "computerControl", botId, held: snap.held, helpReason: snap.helpReason });
       }).catch(() => {});
     });
   }, [dispatch]);

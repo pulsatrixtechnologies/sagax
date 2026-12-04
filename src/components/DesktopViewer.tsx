@@ -37,6 +37,8 @@ export function DesktopViewer() {
   const params = new URLSearchParams(hash.slice(1));
   const target = params.get("target");
   const threadId = params.get("threadId");
+  const botId = params.get("botId");
+  const controlLeaseId = params.get("controlLeaseId");
   // The person's own server environment desktop: read-only unless they take
   // control (the server hands the view-only VNC password by default).
   const sandbox = target === "sandbox/me";
@@ -69,15 +71,20 @@ export function DesktopViewer() {
         if (!target || !/^(local\/(shared|bot-[a-f0-9]{64}|pool-\d+)|vps\/[\w-]+|sandbox\/me)$/.test(target)) return setConnection("invalid");
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
         if (target.startsWith("vps/")) {
-          const query = threadId ? `?${new URLSearchParams({ threadId })}` : "";
-          const joined = await fetch(`/api/bots/${target.slice(4)}/computer/join${query}`, {
+          const join = new URLSearchParams({ ...(threadId ? { threadId } : {}), ...(controlLeaseId ? { controlLeaseId } : {}) });
+          const joined = await fetch(`/api/bots/${target.slice(4)}/computer/join?${join}`, {
             method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal,
           });
           if (!joined.ok) throw new Error("join failed");
           if (controller.signal.aborted) return;
         }
         const path = `/api/desktop-viewer/${target}`;
-        const query = control ? "?control=1" : "";
+        const viewer = new URLSearchParams();
+        if (control) viewer.set("control", "1");
+        if (botId) viewer.set("botId", botId);
+        if (controlLeaseId) viewer.set("controlLeaseId", controlLeaseId);
+        if (threadId && botId && controlLeaseId) viewer.set("threadId", threadId);
+        const query = viewer.size ? `?${viewer}` : "";
         const response = await fetch(`${path}${query}`, {
           signal,
           credentials: "same-origin", cache: "no-store",
@@ -130,7 +137,7 @@ export function DesktopViewer() {
       window.removeEventListener("pageshow", restore);
       document.title = oldTitle;
     };
-  }, [target, threadId, attempt, control]);
+  }, [target, threadId, botId, controlLeaseId, attempt, control]);
 
   useEffect(() => {
     if (rfb.current) {

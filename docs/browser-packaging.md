@@ -84,15 +84,20 @@ same rules hold on the desktop, a server and Cloud:
 once their parent exits, and Chrome needs shared memory. Both Docker compose
 files and the Podman one set `init: true` and `shm_size: 512m`, as
 the desktop containers do (`--shm-size 512m`); a plain
-`docker run` wants `--init --shm-size=512m`. agent-browser 0.37.0 itself
-adds `--no-sandbox` and `--disable-dev-shm-usage` when it sees
-`/.dockerenv` or `/run/.containerenv`, runs as root or under CI, or finds
-docker, kubepods or lxc in `/proc/1/cgroup`. A runtime that shows none of
-these (a Kubernetes pod on cgroup v2, for one) needs `/dev/shm` room of its
-own (on Kubernetes, an `emptyDir` with `medium: Memory`). The image does
-not set `AGENT_BROWSER_ARGS`: Sagax hands its browsers a curated
-environment that would not carry it. On Fly Machines (the Cloud home) Fly's
-own init runs as PID 1.
+`docker run` wants `--init --shm-size=512m`. The browser engine can
+switch from shared memory to disk when available shared memory is small.
+The managed Chrome launcher strips any automatic `--no-sandbox` flag the
+engine adds.
+
+If Chrome reports a sandbox failure inside an isolated Linux container,
+the operator can set `SAGAX_BROWSER_SANDBOX=0` on the server and restart it.
+This uses the container as the isolation boundary. Only the server process
+environment can enable the override. It is off by default, including in the
+desktop app and on Linux hosts. On Linux, Sagax checks for `/.dockerenv`,
+`/run/.containerenv`, or a nonempty `KUBERNETES_SERVICE_HOST`. These markers
+can be present outside a container. With the override set, a false positive
+would launch Chrome without its sandbox, so the operator must confirm the
+isolation before using it. Attached browsers keep their own launch settings.
 
 ## Video recording
 
@@ -155,7 +160,7 @@ Windows uses an explicitly identified Sagax build of agent-browser
 0.36.0, with the handle-inheritance fix from
 [upstream PR #1781](https://github.com/vercel-labs/agent-browser/pull/1781).
 The official 0.38.2 release does not contain this fix, so Windows stays on the
-native-verified `0.36.0-omb.1` revision and does not yet get the new recording
+native-verified `0.36.0-patched.1` revision and does not yet get the new recording
 options. Do not replace it with the unpatched 0.38.2 Windows binary.
 The original binary can hang when a newly started background browser holds
 the tool call's output connection open. The backport changes that Windows
@@ -170,17 +175,16 @@ the normal application packaging workflow consumes it. Candidate testing does
 not replace the packaged-app tests. Published vendor bytes must not be
 overwritten; a changed build needs a new revision and reviewed pins.
 
-The pinned Windows bytes are hosted on Sagax's own release
-[`browser-engine-v0.36.0-omb.1`](https://github.com/pulsatrixtechnologies/sagax/releases/tag/browser-engine-v0.36.0-omb.1)
-(a pre-release not marked latest, so the in-app updater never offers it),
-with `SHA256SUMS`, the license and the patch. Packaging never downloads them
-from a third-party release page. To rebuild them without GitHub Actions, run
+The pinned Windows bytes are fetched by asset ID from the [Sagax release](https://api.github.com/repos/pulsatrixtechnologies/sagax/releases/402578910),
+which also includes `SHA256SUMS`, the license and the patch. The runtime and
+packager verify the same size and digest. To rebuild them without GitHub Actions, run
 `scripts/build-windows-browser-vendor.mjs` in a Linux x64 container (for
 example `docker run --platform linux/amd64` with Node 24, Rust 1.97.1,
 pnpm 11.1.3 and `mingw-w64`), then pin and host the new revision.
 
 The Windows revision has a separate managed installation directory so an old
-0.36.0 download is not mistaken for the patched engine. Desktop packages use
+0.36.0 download is not mistaken for the patched engine. Existing copies of
+the verified backport are reused under the new directory name. Desktop packages use
 their bundled engine. Explicit executable overrides remain user-managed.
 Remove the backport when an official release includes the fix and passes the
 same native cold-start and restart tests.

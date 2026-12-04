@@ -1,5 +1,6 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { isAccountEmail, type PrincipalRegistry } from "../auth/principals.ts";
 
 const folder = z.object({ id: z.string().uuid(), name: z.string().min(1).max(120), write: z.boolean() }).strict();
 export const sharedComputerRegistration = z.object({
@@ -24,6 +25,33 @@ type Operation = z.infer<typeof sharedComputerOperation>;
  * poll, answer and disconnect) and the person behind that session (only that
  * person's bot turns may see or use it). */
 export type SharedComputerOwner = { session: string; person: string };
+type SingleComputerLender = { operator: string; account: string; email: string };
+
+export function singleComputerLender(
+  { admins, members }: { admins: readonly string[]; members: readonly string[] },
+  principals: Pick<PrincipalRegistry, "byEmail" | "local" | "list">,
+): SingleComputerLender | null {
+  const email = admins[0];
+  if (admins.length !== 1 || members.length || !email || !isAccountEmail(email)) return null;
+  const account = principals.byEmail(email);
+  const operator = principals.local();
+  if (!account || !operator || (operator.email && operator.email !== email)) return null;
+  if (principals.list().some((person) => !person.mergedInto && person.id !== account.id && person.id !== operator.id)) return null;
+  return { operator: operator.id, account: account.id, email };
+}
+
+/** One person's full-access account and devices share a lender identity.
+ * The registration itself stays bound to the desktop's session. */
+export function singleOwnerLenderKey(
+  device: { principalId?: string; email?: string; admin: boolean },
+  owner: SingleComputerLender | null,
+): string | null {
+  if (!owner || !device.admin) return null;
+  if (device.principalId !== owner.operator && device.principalId !== owner.account) return null;
+  if (device.email && device.email.trim().toLowerCase() !== owner.email) return null;
+  return `lender_${createHash("sha256").update(JSON.stringify([owner.operator, owner.account, owner.email])).digest("base64url")}`;
+}
+
 export type SharedComputerStatus = {
   id: string; name: string; online: boolean; busy: boolean; lastSeenAt: number;
   scopes: { folders: { id: string; name: string; write: boolean }[]; terminal: boolean; screen: boolean };
@@ -92,6 +120,10 @@ export class SharedComputers {
     const old = this.computers.get(key);
     if (old) {
       this.authorize(registration.id, owner.session, secret);
+      if (old.owner.person !== owner.person) {
+        for (const job of old.jobs.values()) this.finish(old, job, failure("This computer's access changed. An in-flight action may have completed; inspect before retrying."));
+        old.owner.person = owner.person;
+      }
       old.registration = registration; old.seen = Date.now();
       return;
     }

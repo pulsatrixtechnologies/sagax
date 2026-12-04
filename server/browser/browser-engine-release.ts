@@ -4,6 +4,7 @@
 // vendor build below. Update pins through a reviewed native end-to-end run.
 // The Dockerfile retains the official Linux version.
 export const AGENT_BROWSER_VERSION = "0.38.2";
+export const WINDOWS_BROWSER_VERSION = "0.36.0-patched.1";
 
 export interface AgentBrowserReleaseAsset {
   /** `<platform>-<arch>`; Linux adds `-musl` on Alpine-style systems. */
@@ -49,9 +50,9 @@ const RELEASES = new Map<string, AgentBrowserReleaseAsset>([
       // Upstream 0.38.2 still lacks PR #1781 (open on 2026-10-03)'s Windows cold-start fix.
       // Retain the native-verified revision until its replacement is tested.
       // Hosted on our own vendor release (docs/browser-packaging.md).
-      target: "win32-x64", version: "0.36.0-omb.1",
-      asset: "agent-browser-win32-x64-0.36.0-omb.1.exe",
-      url: "https://github.com/pulsatrixtechnologies/sagax/releases/download/browser-engine-v0.36.0-omb.1/agent-browser-win32-x64-0.36.0-omb.1.exe",
+      target: "win32-x64", version: WINDOWS_BROWSER_VERSION,
+      asset: `agent-browser-win32-x64-${WINDOWS_BROWSER_VERSION}.exe`,
+      url: "https://api.github.com/repos/pulsatrixtechnologies/sagax/releases/assets/608069302",
       sha256: "33bee834f6a6072ec8688b0914726e0262874d758f69f27e8baf7eaac6b5ed15", bytes: 13806080,
     },
   ],

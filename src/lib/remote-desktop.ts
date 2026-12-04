@@ -1,6 +1,16 @@
-import type { InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { retryTransient } from "./plain-error";
 import { canWorkOnCloud, type CloudEngine } from "../../shared/cloud-computer";
 import { isCloudComputerBusyMessage } from "../../shared/computer-contention";
+
+/** Close this viewer's server resources and hand back its hold. */
+export async function releaseDesktopViewerControl(botId: string, lease: { id: string; target?: string }) {
+  const base = `/api/bots/${encodeURIComponent(botId)}/computer`;
+  return retryTransient(() => api<{ released: boolean; held: boolean; helpReason: string | null }>(`${base}/control`, {
+    method: "POST",
+    body: JSON.stringify({ action: "release", controlLeaseId: lease.id, target: lease.target, closeViewer: true }),
+  }));
+}
 
 /** Older hosts return only a message/status pair. Do not hide unrelated
  * 409s such as missing configuration or an incompatible desktop image. */

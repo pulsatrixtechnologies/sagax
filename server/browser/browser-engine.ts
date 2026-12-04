@@ -8,14 +8,18 @@
 //
 // Fail closed, say why: a missing engine reports `unavailable` with a
 // reason a person can act on, never a silently browserless bot.
+import { browserInContainer } from "./browser-container.ts";
+import { sandboxedChromeEnv } from "./chrome-launcher.ts";
 import { spawnChild, execChild } from "../process/spawn-helper.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
+import { LEGACY_ENV_PREFIX } from "../../electron/legacy-names.mjs";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
+import { readAtRestSync, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { browserBundlePaths } from "./browser-bundle-release.ts";
 import { browserProcessesRunning, browserProcessTree, releaseBrowserProfile, stopBrowserProcesses } from "./browser-processes.ts";
 import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport } from "./browser-runtime.ts";
@@ -23,12 +27,14 @@ import { SIGN_IN_PROMPT } from "../system-prompt.ts";
 import { gateChromeSettings } from "./egress/gate.ts";
 import {
   AGENT_BROWSER_VERSION,
+  WINDOWS_BROWSER_VERSION,
   agentBrowserReleaseUrl,
   agentBrowserReleaseVersion,
   resolveAgentBrowserReleaseAsset,
   type AgentBrowserReleaseAsset,
 } from "./browser-engine-release.ts";
 
+const legacyFilePrefix = LEGACY_ENV_PREFIX.slice(0, -1).toLowerCase();
 const ENGINE_DIR = "tools/agent-browser";
 const KEY_FILE = "browser-engine-key";
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
@@ -68,24 +74,37 @@ export function browserSessionsDirectory(env: NodeJS.ProcessEnv): string {
 }
 
 function managedBrowserConfigPath(env: NodeJS.ProcessEnv): string {
-  return join(browserSessionsDirectory(env), "..", "omb-managed-config.json");
+  return join(browserSessionsDirectory(env), "..", "managed-browser-config.json");
+}
+
+function hasEmptyBrowserConfig(path: string): boolean {
+  try {
+    if (/^\{[ \t\r\n]*\}$/u.test(readAtRestTextSync(path).trim())) return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+  throw new Error("The managed browser configuration was changed. Restore it to an empty JSON object before connecting.");
 }
 
 function ensureManagedBrowserConfig(env: NodeJS.ProcessEnv): string {
   const path = managedBrowserConfigPath(env);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  if (hasEmptyBrowserConfig(path)) return path;
+  const directory = dirname(path);
+  // Validate the old file before adopting the new name. Keep it for rollback.
+  hasEmptyBrowserConfig(join(directory, `${legacyFilePrefix}-managed-config.json`));
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
   try { writeFileSync(path, "{}\n", { flag: "wx", mode: 0o600 }); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    if (readFileSync(path, "utf8").trim() !== "{}") throw new Error("The managed browser configuration was changed. Restore it to an empty JSON object before connecting.");
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !hasEmptyBrowserConfig(path)) throw error;
   }
   return path;
 }
 
-/** The daemon-control environment: the session's own identity, never its
- * launch flags, and OMB's empty config instead of a user's or project's. The
- * native CLI prepends a launch even to `close` when launch flags are set, so
- * this keeps a command from launching (and restoring) a missing profile. */
+/** The daemon-control environment keeps the session identity and uses the
+ * app's empty config, with launch flags removed. The native CLI prepends a
+ * launch even to `close` when launch flags are set, so this keeps a command
+ * from launching (and restoring) a missing profile. */
 function daemonControlEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv | null {
   let configPath: string;
   try { configPath = ensureManagedBrowserConfig(env); }
@@ -409,6 +428,22 @@ export function pinnedBinaryPath(dataDir = DATA_DIR, platform: NodeJS.Platform =
   return join(dataDir, ENGINE_DIR, version, executableName(platform));
 }
 
+/** Copy an existing verified revision to its new path once, keeping rollback possible. */
+function migrateWindowsBrowserBinary(destination: string, asset: AgentBrowserReleaseAsset): boolean {
+  const legacyVersion = `0.36.0-${legacyFilePrefix}.1`;
+  const source = join(dirname(destination), "..", legacyVersion, executableName("win32"));
+  try {
+    if (statSync(source).size !== asset.bytes) return false;
+    const bytes = readAtRestSync(source);
+    if (bytes.length !== asset.bytes || createHash("sha256").update(bytes).digest("hex") !== asset.sha256) return false;
+    mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
+    writeFileAtomic(destination, bytes, { mode: 0o755 });
+    return true;
+  } catch {
+    return false; // The pinned installer can still repair a missing revision.
+  }
+}
+
 function onPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, exists: (p: string) => boolean): string | null {
   const pathValue = platform === "win32"
     ? Object.entries(env).findLast(([key]) => key.toUpperCase() === "PATH")?.[1]
@@ -472,6 +507,8 @@ export function resolveAgentBrowserBinary(options: BrowserLookupOptions = {}): s
   if (bundle && exists(bundle.directory)) return completePackage(bundle, exists) ? bundle.engine : null;
   const pinned = pinnedBinaryPath(options.dataDir, platform, options.arch);
   if (exists(pinned)) return pinned;
+  const asset = resolveAgentBrowserReleaseAsset(platform, options.arch);
+  if (platform === "win32" && asset?.version === WINDOWS_BROWSER_VERSION && migrateWindowsBrowserBinary(pinned, asset)) return pinned;
   if (options.managedOnly) return null;
   return onPath(env, platform, exists);
 }
@@ -501,7 +538,7 @@ export async function installAgentBrowserBinary(options: {
   timer.unref?.();
   let body: Buffer;
   try {
-    const response = await (options.fetchImpl ?? fetch)(url, { redirect: "follow", signal: controller.signal });
+    const response = await (options.fetchImpl ?? fetch)(url, { redirect: "follow", signal: controller.signal, headers: { Accept: "application/octet-stream" } });
     if (!response.ok) throw new Error(`the agent-browser download failed (HTTP ${response.status})`);
     const declared = Number(response.headers.get("content-length") ?? NaN);
     if (Number.isFinite(declared) && declared !== asset.bytes) throw new Error("the agent-browser download did not match its pinned size; nothing was installed");
@@ -695,10 +732,12 @@ export function agentBrowserIntegration(input: {
   // AGENT_BROWSER_HEADED; an explicit "0" pins the default so a daemon that
   // kept a headed launch config still comes back headless instead of failing
   // every launch until it is killed by hand (#1383).
-  const displayless = (input.platform ?? process.platform) === "linux" && !sourceEnv.DISPLAY && !sourceEnv.WAYLAND_DISPLAY;
+  const platform = input.platform ?? process.platform;
+  const displayless = platform === "linux" && !sourceEnv.DISPLAY && !sourceEnv.WAYLAND_DISPLAY;
   // main's single CDP target (browserEngineAttachCdpUrl) is the attach case
   // with a named target.
   const attach = input.attach ?? (input.attachCdpUrl ? { cdpUrl: input.attachCdpUrl } : undefined);
+  const noSandbox = process.env.SAGAX_BROWSER_SANDBOX === "0" && browserInContainer(platform);
   if (attach) {
     // The person's Chrome keeps its own sign-ins. Restoring would copy this
     // session's saved cookies into it, and saving would copy every cookie of
@@ -716,6 +755,9 @@ export function agentBrowserIntegration(input: {
       env.AGENT_BROWSER_HEADED = "0";
     }
     Object.assign(env, agentBrowserEgressEnv(input.egressPort ?? 0, input.platform ?? process.platform, input.meetingMedia === true));
+    if (noSandbox) {
+      env.AGENT_BROWSER_ARGS += "\n--no-sandbox";
+    }
     // A saved session (a bot's own browser or a shared profile) keeps its Chrome profile. The temporary browser,
     // meetings and My Chrome (attached, never launched here) are not saved, so they get none.
     if (input.persistent !== false) {
@@ -732,6 +774,11 @@ export function agentBrowserIntegration(input: {
   const bundle = packagedBrowser({ env: sourceEnv, platform: input.platform, arch: input.arch });
   if (!env.AGENT_BROWSER_EXECUTABLE_PATH && bundle && resolve(input.binaryPath) === bundle.engine && completePackage(bundle, existsSync)) {
     env.AGENT_BROWSER_EXECUTABLE_PATH = bundle.chrome;
+  }
+  if (!attach && !noSandbox && (platform === "linux" || platform === "darwin")) {
+    const launcher = join(input.dataDir ?? DATA_DIR, ENGINE_DIR, "sandboxed-chrome");
+    const lookupEnv = { HOME: sourceEnv.HOME ?? process.env.HOME, PATH: sourceEnv.PATH ?? process.env.PATH };
+    Object.assign(env, sandboxedChromeEnv(launcher, env.AGENT_BROWSER_EXECUTABLE_PATH, lookupEnv, platform));
   }
   return { command: input.binaryPath, args: ["mcp", "--tools", "core", "--no-webmcp"], env };
 }

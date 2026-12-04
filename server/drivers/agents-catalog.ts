@@ -73,6 +73,7 @@ export interface CatalogProfile {
    * would start another hop (PEER_HOP_ABSENT_TOOLS): the one stop against
    * A to B to C chains and loops. The routes refuse a second hop anyway. */
   peerHop?: boolean;
+  selectComputer?: boolean;
   /** In a coordinating turn, may the bot open separate jobs on itself. */
   ownThreadCreation: boolean;
   skillAuthoring: boolean;
@@ -161,6 +162,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     coordinating: !externalRuntime && env.SAGAX_ROOM_TURN === "1",
     room: !externalRuntime && env.SAGAX_GROUP_TURN === "1",
     ...(!externalRuntime && env.SAGAX_PEER_HOP === "1" ? { peerHop: true } : {}),
+    ...(env.SAGAX_SELECT_COMPUTER === "0" ? { selectComputer: false } : {}),
     ownThreadCreation: env.SAGAX_OWN_THREAD_CREATION === "1",
     skillAuthoring: env.SAGAX_SKILL_AUTHORING_ENABLED === "1",
     sharedComputers: env.SAGAX_SHARED_COMPUTERS_ENABLED === "1",
@@ -686,7 +688,8 @@ function coreCatalogTools(profile: CatalogProfile) {
   const BOT_SCOPED_TOOLS = TOOLS.filter((tool) =>
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
     (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log")) &&
-    (tool.name !== "group_memory_update" || profile.groupMemory === true));
+    (tool.name !== "group_memory_update" || profile.groupMemory === true) &&
+    (tool.name !== "select_computer" || profile.selectComputer !== false));
   const AUTHORING_TOOLS = profile.skillAuthoring
     ? BOT_SCOPED_TOOLS
     : BOT_SCOPED_TOOLS.filter((tool) => tool.name !== "skill_manage");

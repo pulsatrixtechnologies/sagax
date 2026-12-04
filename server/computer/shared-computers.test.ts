@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { provenRequestPerson, SharedComputers, sharedComputerScopeRefusal } from "./shared-computers.ts";
+import { provenRequestPerson, SharedComputers, sharedComputerScopeRefusal, singleOwnerLenderKey } from "./shared-computers.ts";
 import { SharedComputerControl } from "./shared-computer-control.ts";
 import { TurnResources } from "../turns/turn-resources.ts";
 
@@ -19,6 +19,22 @@ const nothingQueued = async (broker: SharedComputers, id: string) => {
   return poll;
 };
 describe("shared computer authority and lifecycle", () => {
+  it("lists the signed-in owner's desktop from their full-access paired phone", () => {
+    const broker = new SharedComputers(() => true);
+    const computer = registration();
+    const owner = { operator: "p_local", account: "p_ada", email: "ada@example.com" };
+    const desktop = { principalId: owner.account, email: owner.email, admin: true };
+    const phone = { principalId: owner.operator, admin: true };
+    const key = (device: { principalId: string; email?: string; admin: boolean }, server = owner) =>
+      singleOwnerLenderKey(device, server) ?? device.principalId;
+    broker.register(computer, { session: "desktop", person: key(desktop) }, secret);
+    expect(broker.status(key(phone))).toMatchObject([{ id: computer.id }]);
+    expect(broker.status(key({ ...phone, admin: false }))).toEqual([]);
+    expect(broker.status(key({ principalId: "p_guest", admin: true }))).toEqual([]);
+    expect(broker.status(key(phone, { ...owner, account: "p_other", email: "other@example.com" }))).toEqual([]);
+    broker.close();
+  });
+
   it("requires both the owning paired session and the connector secret", async () => {
     const broker = new SharedComputers(id => id === "owner");
     const computer = registration(); broker.register(computer, alice, secret);

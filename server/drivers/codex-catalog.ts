@@ -414,7 +414,12 @@ export async function readCodexModelCatalog(
   fetchImpl: typeof fetch = fetch,
   cli?: string,
 ): Promise<ModelCatalog> {
-  const official = (cli ? await readCodexAppServerModelCatalog(cli, env) : null) ?? STATIC_CODEX_MODELS;
+  // One read that came back empty is asked for again before the static list
+  // takes over: an app-server that was still starting answers nothing the
+  // first time.
+  let fromCli = cli ? await readCodexAppServerModelCatalog(cli, env) : null;
+  if (cli && fromCli === null) fromCli = await readCodexAppServerModelCatalog(cli, env);
+  const official = fromCli ?? STATIC_CODEX_MODELS;
   // Match the identity boundary: an explicitly relative CODEX_HOME or user
   // home must not load a catalog from a different directory.
   const home = codexHome(env);

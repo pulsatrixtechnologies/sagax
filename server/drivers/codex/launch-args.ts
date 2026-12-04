@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { ProviderSnapshot, SendTurnInput, TurnAccessInput } from "../../contracts.ts";
 import { splitCliString } from "../../env-path.ts";
+import { enginesPrefix, isAppInstalledCli, npmEngineUpdateCommand } from "../../engines/engine-install.ts";
 import { deniedNativeSkills } from "../../skills/native-skill-choices.ts";
 import { codexVersionBehind, readLatestCodexRelease } from "../codex-release.ts";
 import { plainRecord } from "./plain.ts";
@@ -29,13 +30,32 @@ export function codexUpdateCommand(cli: string, platform: NodeJS.Platform = proc
   return platform === "win32" ? `& ${command} update` : `${command} update`;
 }
 
+/** Codex's npm package: the one CodexDriver's install descriptor names. */
+export const CODEX_NPM_PACKAGE = "@openai/codex";
+
+/** The line the Codex card offers for an update. A bare `codex` is usually the
+ * copy this app installed in its own engines prefix, and `codex update` there
+ * moves npm's global copy instead, so the offer is the install into the app's
+ * prefix. Any other executable updates itself.
+ * `enginesCopy` names what PATH resolves to; only a test passes it. */
+export function codexUpdateOfferCommand(
+  cli: string,
+  latest: string,
+  platform: NodeJS.Platform = process.platform,
+  enginesCopy = isAppInstalledCli("codex"),
+): string {
+  return cli.trim() === "codex" && enginesCopy
+    ? npmEngineUpdateCommand(CODEX_NPM_PACKAGE, latest, enginesPrefix(), platform)
+    : codexUpdateCommand(cli, platform);
+}
+
 export async function codexReleaseUpdate(version: string, cli: string): Promise<ProviderSnapshot["update"] | undefined> {
   const latest = await readLatestCodexRelease();
   if (!latest || !codexVersionBehind(version, latest)) return undefined;
   return {
     title: `Update Codex to ${latest}`,
     message: `A newer stable Codex CLI is available (installed: ${version}). Update it, then refresh models. Model availability also depends on your signed-in account.`,
-    command: codexUpdateCommand(cli),
+    command: codexUpdateOfferCommand(cli, latest),
   };
 }
 

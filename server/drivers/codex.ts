@@ -63,6 +63,7 @@ export {
   codexAccessLaunch,
   codexShellDisabled,
   codexUpdateCommand,
+  codexUpdateOfferCommand,
   managedCodexArgs,
   ownerKeyCodexArgs,
 } from "./codex/launch-args.ts";

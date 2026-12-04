@@ -4229,6 +4229,34 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(done).toMatchObject({ ok: true, cost: 0.02, usage: { input: 24, output: 10, cachedInput: 4 } });
   });
 
+  it("starts the next turn in a fresh process after one of the person's MCP servers did not connect, so it reconnects", async () => {
+    const dump = join(scratch, "mcp-failed-reconnect.json");
+    await create(undefined, { FAKE_CLAUDE_MCP_FAILED: "blender", FAKE_CLAUDE_DUMP: dump });
+    const custom = { blender: { command: "/usr/bin/python3", args: ["/srv/blender.py"], env: {} } };
+    const threadId = "t-mcp-failed-reconnect";
+    const first = await instance.adapter.sendTurn({ threadId, text: "one", integrations: { custom } });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+    const failedLaunch = dumpedPid(dump);
+    const second = await instance.adapter.sendTurn({ threadId, text: "two", integrations: { custom } });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
+    // the CLI connects a server only when a process starts, so keeping the
+    // warm one is what stranded the server's tools for the whole thread
+    expect(dumpedPid(dump)).not.toBe(failedLaunch);
+  });
+
+  it("keeps the warm process when every MCP server connected", async () => {
+    const dump = join(scratch, "mcp-connected-stays.json");
+    await create(undefined, { FAKE_CLAUDE_DUMP: dump });
+    const custom = { blender: { command: "/usr/bin/python3", args: ["/srv/blender.py"], env: {} } };
+    const threadId = "t-mcp-connected-stays";
+    const first = await instance.adapter.sendTurn({ threadId, text: "one", integrations: { custom } });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+    const launch = dumpedPid(dump);
+    const second = await instance.adapter.sendTurn({ threadId, text: "two", integrations: { custom } });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
+    expect(dumpedPid(dump)).toBe(launch);
+  });
+
   it("holds on queued_turn_count 0 too: 2.1.282 reports 0 for words waiting on stdin, then runs them next", async () => {
     // The incident's own result frame said queued_turn_count: 0 and the CLI
     // started the steered message 58 ms later anyway — the field counts its
@@ -4867,6 +4895,19 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await instance.adapter.sendTurn({ threadId: "t-terminal", text: "go" });
 
     await recorder.until((e) => e.type === "turn.completed" && e.ok === false);
+    expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
+  }, 20_000);
+
+  it.skipIf(process.platform === "win32")("names the signal when the CLI dies after streaming, and never sends the turn again", async () => {
+    await create("signal-after-delta");
+    const turn = await instance.adapter.sendTurn({ threadId: "t-signaled", text: "go" });
+    const done = await recorder.until((e) => e.type === "turn.completed" && e.turnId === turn.turnId);
+    expect(done).toMatchObject({ ok: false, stopReason: "exit_before_result" });
+    // no exit code ever came back: the line names the signal, not "null",
+    // and the classification reads the CLI's own words, not our own line
+    expect(recorder.events).toContainEqual(expect.objectContaining({
+      type: "runtime.error", turnId: turn.turnId, message: "claude exited SIGTERM before result",
+    }));
     expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
   }, 20_000);
 

@@ -15,11 +15,11 @@
 // ~/.factory/settings.json selected. Model and autonomy are session config
 // options set over the wire (session/set_model, session/set_mode), which is
 // why both live in configureSession() below and NOT in spawnArgs.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { userHome } from "../../env-path.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 // FACTORY_HOME_OVERRIDE replaces the HOME the CLI resolves, NOT the data root:
@@ -94,11 +94,15 @@ export function ensureDroidInjectModel(
       row.id === id || (row.model === inject.model && row.baseUrl === host.baseUrl),
   );
   if (match) {
-    if (!match.id) {
-      match.id = id;
-      settings.customModels = custom;
-      writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+    if (match.id) {
+      // A reused row writes nothing, and a settings file that predates this
+      // tightening can still be readable by the group with a key in it.
+      makeEngineConfigPrivate(path);
+      return match.id;
     }
+    match.id = id;
+    settings.customModels = custom;
+    writePrivateEngineConfig(path, `${JSON.stringify(settings, null, 2)}\n`);
     return match.id;
   }
   custom.push({
@@ -110,7 +114,7 @@ export function ensureDroidInjectModel(
     provider: "generic-chat-completion-api",
   });
   settings.customModels = custom;
-  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+  writePrivateEngineConfig(path, `${JSON.stringify(settings, null, 2)}\n`);
   return id;
 }
 

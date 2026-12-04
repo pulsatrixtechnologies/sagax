@@ -128,6 +128,10 @@ export type ClaudeSession = {
   sawInit: boolean;
   /** Why the CLI refused `--resume` with an error result, for the log line. */
   resumeRefusal?: string;
+  /** Configured (`custom`) MCP servers the CLI could not connect when this
+   * process started: the CLI connects them only at process start, so the
+   * session is retired after the turn and the next one reconnects them. */
+  customMcpFailed?: string[];
   /** The last turn ended in failure: the CLI may have refused its
    * message before keeping it, so what the conversation holds of the
    * volatile half is not known (heldVolatile). */

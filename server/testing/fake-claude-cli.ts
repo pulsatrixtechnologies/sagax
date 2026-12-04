@@ -22,6 +22,8 @@
 //                      | usage-limit (the account's usage limit refused the
 //                        call: the api-error frame and result 2.1.295 sends,
 //                        code usage_limit_reached, carrying the refused window)
+//                      | signal-after-delta (one text delta, then SIGTERM:
+//                        the close carries a signal and no exit code)
 //   A prompt carrying [fake:api-error] plays that one turn as api-error.
 //   A prompt carrying [fake:subagent-api-error] starts a sub-agent (Agent)
 //                      that never reports back, then fails as api-error.
@@ -199,6 +201,9 @@
 //   FAKE_CLAUDE_CONTEXT_TOKENS report this latest-prompt size in a scripted
 //                      room-plan reply, for automatic compaction fixtures.
 //   FAKE_CLAUDE_MCP_LIST what `claude mcp list` prints (claude.ai connectors).
+//   FAKE_CLAUDE_MCP_FAILED comma-separated server names the `system/init`
+//                      frame lists with status "failed", as when a server of
+//                      the person's own never connected at process start.
 //   FAKE_CLAUDE_AUTH   in (default) | out | unsupported | malformed |
 //                      inherited-api-key | file (signed in while fake-auth.json
 //                      exists in the Claude config dir; `auth logout` removes it)
@@ -453,6 +458,14 @@ const argAfter = (flag: string): string | null => {
 };
 
 const out = (obj: unknown) => process.stdout.write(JSON.stringify(obj) + "\n");
+
+// FAKE_CLAUDE_MCP_FAILED "a,b": `system/init` lists these servers as failed,
+// the way the real CLI does when a server in --mcp-config never connected.
+// Unset adds no key, so every other frame stays byte for byte what it was.
+const failedMcpFrames = (): { mcp_servers?: Array<{ name: string; status: string }> } => {
+  const names = (process.env.FAKE_CLAUDE_MCP_FAILED || "").split(",").map((name) => name.trim()).filter(Boolean);
+  return names.length ? { mcp_servers: names.map((name) => ({ name, status: "failed" })) } : {};
+};
 
 // Snapshot probes: each answers on argv alone and exits without reading stdin.
 const probe = argv[0] === "--version" ? "version" : argv[0] === "--help" ? "help" : argv[0] === "auth" && argv[1] === "status" ? "auth" : null;
@@ -1113,6 +1126,15 @@ const playTurn = (prompt: JsonValue, late = false) => {
     process.stderr.write("fake-claude: simulated crash before result\n");
     process.exit(3);
   }
+  // A word streamed, then the process killed: no exit code ever comes back,
+  // only the signal.
+  if (mode === "signal-after-delta") {
+    const delta = { type: "content_block_delta", delta: { type: "text_delta", text: "half an answer" } };
+    process.stdout.write(`${JSON.stringify({ type: "stream_event", event: delta })}\n`, () => {
+      process.kill(process.pid, "SIGTERM");
+    });
+    return;
+  }
   // transient-failure script for retry tests. FAKE_CLAUDE_TRANSIENTS is how
   // many launches fail transiently (503-shaped stderr, exit 5); the count of
   // launches so far lives in a state FILE because child processes cannot
@@ -1129,7 +1151,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
     } catch {}
     const quota = Number(process.env.FAKE_CLAUDE_TRANSIENTS) || 0;
     writeFileSync(process.env.FAKE_CLAUDE_STATE, String(launched + 1));
-    out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools });
+    out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools, ...failedMcpFrames() });
     if (launched < quota) {
       if (process.env.FAKE_CLAUDE_PARTIAL_FAILS) {
         out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "half an answer" } } });
@@ -1150,7 +1172,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
   }
 
   // the real CLI re-announces init on every turn of a live process
-  out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools });
+  out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools, ...failedMcpFrames() });
   const limitedFile = process.env.FAKE_CLAUDE_LIMITED_FILE;
   const limited = limitedFile && existsSync(limitedFile) ? readFileSync(limitedFile, "utf8") : null;
   const rateLimit = limited !== null ? JSON.parse(limited) : process.env.FAKE_CLAUDE_RATE_LIMIT ? JSON.parse(process.env.FAKE_CLAUDE_RATE_LIMIT) : null;
@@ -1378,7 +1400,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.
 async function playVoiceTurn(prompt: JsonValue): Promise<void> {
   await voiceBoot;
   bootInitEmitted = true;
-  out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools });
+  out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools, ...failedMcpFrames() });
   replay(prompt);
   await pause(Number(process.env.FAKE_CLAUDE_FIRST_TOKEN_MS) || 0);
   const promptText = typeof prompt === "string" ? prompt : JSON.stringify(prompt);
@@ -1778,7 +1800,7 @@ const playReply = (prompt: JsonValue, mcpNote: string) => {
 const emitBootInit = () => {
   if (bootInitEmitted || turnRunning || lateTurnWaiting) return;
   bootInitEmitted = true;
-  out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools });
+  out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools, ...failedMcpFrames() });
 };
 if (mode === "voice") {
   void voiceBoot.then(emitBootInit);

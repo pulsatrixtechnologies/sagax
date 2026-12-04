@@ -54,6 +54,37 @@ function realpathOrSelf(path: string): string {
   }
 }
 
+/** Quote one token for a shell line, on either side of the Atlantic. */
+function shellQuote(token: string, platform: NodeJS.Platform): string {
+  return platform === "win32" ? `'${token.replaceAll("'", "''")}'` : `'${token.replaceAll("'", "'\\''")}'`;
+}
+
+/** npm's fixed argument list for installing `spec` (a `pkg@version`) into the
+ * app's own engines prefix. One list for the install from Settings and for the
+ * terminal line an engine card offers, so the two cannot drift. npm 11 skips a
+ * dependency's install script unless the package is named here, and engines
+ * like Codex ship their native binary as a platform optional dependency, so a
+ * user-level `omit=optional` must not leave it out. */
+export function npmInstallArgs(prefix: string, pkg: string, spec: string): string[] {
+  return ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, spec];
+}
+
+/** The line an engine card offers to update a copy the app installed itself: an
+ * engine's own updater (`codex update`) moves npm's global copy, not the one
+ * this app runs and finds first on PATH. Tokens that need no quoting stay
+ * bare, so the line reads like the install it is. */
+export function npmEngineUpdateCommand(
+  pkg: string,
+  version: string,
+  prefix = enginesPrefix(),
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const args = npmInstallArgs(prefix, pkg, `${pkg}@${version}`).map((token) => (
+    token.startsWith("-") || /^[\w./@=-]+$/u.test(token) ? token : shellQuote(token, platform)
+  ));
+  return ["npm", ...args].join(" ");
+}
+
 /** The npm package a driver's own install one-liner names, when it is one. */
 export function npmPackageOf(install: EngineInstall | undefined): string | null {
   const line = install?.command?.linux ?? install?.command?.darwin ?? install?.command?.win32;
@@ -383,15 +414,13 @@ async function installOnce(pkg: string, wanted: string, options: InstallOptions)
   };
   // Workspace credentials (xai/box/voice keys) are not npm's to see.
   stripWorkspaceCredentialEnv(env as Record<string, string | undefined>);
-  // npm 11 skips a dependency's install script unless the package is named
-  // here; the engines that need one (Claude Code) are exactly these.
-  // Engines like Codex ship their native binary as a platform optional
-  // dependency, so a user-level `omit=optional` must not leave it out.
+  // The flags themselves live in npmInstallArgs, shared with the line an
+  // engine card offers.
   // `wanted` is npmInstallSpec: the version this release was tested with by
   // default, so an engine the app installs runs what this build of the app
   // was tested against (#5699, D-20261115-054); a package the lock does not
   // name follows its source, as before.
-  const args = ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, wanted];
+  const args = npmInstallArgs(prefix, pkg, wanted);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   await runInstall(pkg, args, env, prefix, timeoutMs);
   // Whatever the boot registration did, the directory we just filled must

@@ -315,6 +315,28 @@ describe("LimitResetClock hold release", () => {
     expect(instance.limit("claude")?.held).toBeUndefined();
     instance.stop();
   });
+
+  // Codex names a reset further out than its real window; a fresh reading
+  // that spent it must tell the failovers waiting on that time, or they sit
+  // out an hour already over.
+  it("names the refused reset when fresh usage ends the hold before it", () => {
+    const codexAccounts = [{ id: "codex", name: "Codex", driver: "codex" as const, environment: {} }];
+    const released: Array<[string, number]> = [];
+    const instance = new LimitResetClock({
+      accounts: () => codexAccounts,
+      now: () => NOW,
+      onHoldReleased: (engine, heldUntil) => released.push([engine, heldUntil]),
+    });
+    instance.noteRefusal("codex", NOW + 23 * HOUR);
+    instance.noteUsage(report(codex([99, NOW + 2 * HOUR], [99, NOW + 23 * HOUR + 30_000])));
+    expect(released, "usage still showing the window that refused keeps the hold").toEqual([]);
+    instance.noteUsage({ fetchedAt: iso(NOW - 30_000), providers: [codex([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])] });
+    expect(released, "a read from before the refusal says nothing").toEqual([]);
+    instance.noteUsage(report(codex([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])));
+    expect(released).toEqual([["codex", NOW + 23 * HOUR]]);
+    expect(instance.blockedUntil("codex")).toBeNull();
+    instance.stop();
+  });
 });
 
 describe("LimitResetClock holds across a restart", () => {

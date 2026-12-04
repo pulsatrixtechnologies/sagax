@@ -93,6 +93,10 @@ export interface LimitClockOptions {
   onChange?: () => void;
   /** Usage was just read for these accounts (M-20261126-101: the same reading also refreshes the report's verdict). */
   onUsage?: (report: PlanUsageReport) => void;
+  /** Fresh usage showed this engine's refusal is over before the reset it
+   * named (`heldUntil`): a conversation waiting on that reset can go back
+   * at its next turn instead. */
+  onHoldReleased?: (engine: string, heldUntil: number) => void;
   now?: () => number;
   /** Where the refusals held now are kept, with the time each began, so a restart does not end a hold. Absent: memory only. */
   file?: string;
@@ -225,9 +229,11 @@ export class LimitResetClock {
         next.set(limit.engine, limit);
         // upstream #5199: a reading taken after the hold began that shows room ends it.
         if (fetchedAt >= (this.heldAt.get(limit.engine) ?? 0) && holdGone(row, limit, this.refusals.get(limit.engine))) {
+          const heldUntil = this.refusals.get(limit.engine);
           this.refusals.delete(limit.engine);
           this.heldAt.delete(limit.engine);
           released = true;
+          if (heldUntil !== undefined) this.options.onHoldReleased?.(limit.engine, heldUntil);
         }
       }
       if (limits.length > 1) for (const limit of limits) siblings.set(limit.engine, limits.map((one) => one.engine));

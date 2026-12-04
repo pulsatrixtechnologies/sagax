@@ -65,3 +65,16 @@ export function claudeAccountEmail(configDir: string | null | undefined): string
   }
   return undefined;
 }
+
+/** The person's own MCP servers this process could not connect: the CLI
+ * lists each one's startup state in `mcp_servers` on its `system/init`
+ * frame, and a server it could not reach stays out for the life of that
+ * process (it connects them only when a process starts). Names of the
+ * `custom` mounts only, never a harness server the person never set up. */
+export function failedCustomMcpNames(servers: unknown, custom: Readonly<Record<string, unknown>> | undefined): string[] {
+  if (!Array.isArray(servers) || !custom) return [];
+  return servers.flatMap((server) => {
+    const row = server && typeof server === "object" ? server as { name?: unknown; status?: unknown } : null;
+    return typeof row?.name === "string" && row.status === "failed" && Object.hasOwn(custom, row.name) ? [row.name] : [];
+  });
+}

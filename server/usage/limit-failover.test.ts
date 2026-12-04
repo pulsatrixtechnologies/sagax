@@ -312,6 +312,42 @@ describe("LimitFailoverStore", () => {
     expect(store.failover("bot", "t")).toBeUndefined();
   });
 
+  // An engine can name a reset further out than the window that refused it.
+  // When fresh usage shows that hold over, what was waiting on the named time
+  // goes back now instead of sitting it out.
+  it("moves a waiting failover and its resume when fresh usage ended that reset early", () => {
+    at.now = 1_000_000;
+    const store = make();
+    const home = { instanceId: "codex", model: "gpt" }, back = { instanceId: "grok", model: "grok-4.5" };
+    const reset = at.now + 23 * 3_600_000;
+    store.record({ botId: "a", threadId: "a", from: home, to: back, resetsAt: reset, at: at.now });
+    store.record({ botId: "b", threadId: "b", from: home, to: back, resetsAt: reset, at: at.now, modelOnly: true });
+    store.record({ botId: "c", threadId: "c", from: { instanceId: "claude", model: "opus" }, to: back, resetsAt: reset, at: at.now });
+    store.record({ botId: "d", threadId: "d", from: home, to: back, resetsAt: at.now + 2 * 3_600_000, at: at.now });
+    store.schedule({ kind: "message", botId: "a", threadId: "a", messageId: "m-a", engine: "codex", at: reset + store.afterResetMs });
+    store.schedule({ kind: "message", botId: "d", threadId: "d", messageId: "m-d", engine: "codex", at: at.now + 2 * 3_600_000 + store.afterResetMs });
+
+    // another engine's hold, and a reset of another one: nothing moves
+    expect(store.recoverHold("grok", reset)).toBe(0);
+    expect(store.recoverHold("codex", at.now + 9 * 3_600_000)).toBe(0);
+    // the hold that named this reset, read 30 s off: its row and its resume
+    expect(store.recoverHold("codex", reset + 30_000)).toBe(2);
+
+    // The row's reset lands a full buffer in the past: a hold only releases
+    // once the reset and the buffer have passed, so anything less would keep
+    // the conversation on the backup for another minute.
+    const movedRow = store.failover("a", "a");
+    expect(movedRow?.resetsAt).toBe(1_000_000 - store.afterResetMs);
+    expect(store.due(movedRow!), "the recovered hold is due at once").toBe(true);
+    expect(store.failover("b", "b")?.resetsAt, "a model-only limit still holds to its own reset").toBe(reset);
+    expect(store.failover("c", "c")?.resetsAt, "another engine's row waits its own reset").toBe(reset);
+    expect(store.failover("d", "d")?.resetsAt, "another reset waits").toBe(at.now + 2 * 3_600_000);
+    at.now += 1_000;
+    const due = store.takeDue().flatMap((row) => (row.kind === "message" ? [row.messageId] : []));
+    expect(due, "the waiting message goes again now").toEqual(["m-a"]);
+    expect(store.nextResumeAt()).toBe(1_000_000 + 2 * 3_600_000 + store.afterResetMs);
+  });
+
   // 2026-11-02 (review of the final pass): what held the engine the thread started on stays that engine's, whatever
   // moved the thread on since: a limit bound only to its model still holds until its reset, whoever refused after.
   it("keeps whether the thread's own limit bound only its model across a second move, and only from the first", () => {

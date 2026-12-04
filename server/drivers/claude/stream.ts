@@ -2,6 +2,7 @@
 import { appendNative } from "../native.ts";
 import { describeSpawnFailure } from "../../procs.ts";
 import { diagnosticClaudeUserMessage } from "./messages.ts";
+import { failedCustomMcpNames } from "./helpers.ts";
 import { handleClaudeContent } from "./stream-content.ts";
 import { handleClaudeResult } from "./stream-result.ts";
 import type { ClaudeTurnCtx } from "./turn-ctx.ts";
@@ -39,6 +40,14 @@ if (o?.type === "control_response") {
     waiter(response?.subtype === "success");
   }
   return;
+}
+// The person's own MCP servers this process could not reach. The CLI
+// connects them only when a process starts, so their tools never come
+// back here, however many times the person reconnects one in Settings:
+// the session is retired after this turn so the next process reconnects them.
+if (o?.type === "system" && o.subtype === "init") {
+  const mcpFailed = failedCustomMcpNames(o.mcp_servers, turn.integrations?.custom);
+  if (mcpFailed.length) session.customMcpFailed = mcpFailed;
 }
 // A warm process has no user turn. Record init (the resume cursor is
 // published only when a real turn attaches) and drop everything else,

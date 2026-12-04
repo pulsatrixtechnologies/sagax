@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../shared/image-generation.ts";
-import { stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
+import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { OPENCODE_PROVIDER_ENV, PROVIDER_CREDENTIAL_ENV } from "./provider-credential-env.ts";
@@ -2581,8 +2581,13 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
         const current =
           typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
         const merged = { ...current };
+        // The pinned model and provider belong to the workspace server itself:
+        // a connection added at its own address keeps the models it serves.
+        // The URL stays shared, it is the address to fall back on when the
+        // connection names none.
+        const workspaceServer = atWorkspaceServer(current.url, cfg.openaiCompat.url || process.env.OPENAI_COMPAT_URL);
         // A per-instance value always wins over the workspace default.
-        for (const [k, v] of Object.entries(defaults)) {
+        for (const [k, v] of Object.entries(defaults).filter(([key]) => key === "url" || workspaceServer)) {
           // Empty routing explicitly means "no upstream pin" for isolated
           // API connections. Do not replace it with a workspace provider.
           if (k === "provider" && typeof merged[k] === "string") continue;

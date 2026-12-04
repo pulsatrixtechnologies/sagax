@@ -2,7 +2,7 @@
 // Probe oMLX / Ollama / EXO / LM Studio / Unsloth, list whatever they
 // serve under Custom on every agent, and decode a pick back into a host
 // + API id the selected driver can inject.
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -190,6 +190,27 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
     if (fromFile) return fromFile;
   }
   return "local";
+}
+
+/** Take an engine config file that holds a provider key back to the server
+ *  user's alone, without touching its content. Drivers rewrite only what
+ *  changed, so a file this release found already written with a looser mode
+ *  needs this on its own. A chmod that a platform without modes cannot do is
+ *  no failure. */
+export function makeEngineConfigPrivate(path: string): void {
+  try {
+    chmodSync(path, 0o600);
+  } catch { /* no modes here (Windows) */ }
+}
+
+/** Write an engine config file that now holds a provider key.
+ *  A custom model row carries its `apiKey`, so the file the driver writes is
+ *  the server user's alone: mode 0600 on create, and a chmod for a file that
+ *  already existed with a looser mode. A platform without modes fails the
+ *  chmod, not the write. */
+export function writePrivateEngineConfig(path: string, text: string): void {
+  writeFileSync(path, text, { mode: 0o600 });
+  makeEngineConfigPrivate(path);
 }
 
 const CODEX_RESERVED_PROVIDERS = new Set(["openai", "ollama", "lmstudio"]);

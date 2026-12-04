@@ -1,7 +1,8 @@
-// Every source file over 1,000 lines is listed here with its line count, and
-// a count may only go down: a PR that grows one of these files, or adds a new
-// file over 1,000 lines, fails here. Lower a number when you shrink the file;
-// remove the line when it drops under 1,000. The split program
+// Every source file over 1,000 lines needs a pin here. A PR fails if a
+// listed file exceeds its pin, an existing pin increases, or an unlisted
+// file exceeds 1,000 lines.
+// After a push to main, CI lowers pins for smaller files and removes pins
+// for deleted files. The split program
 // (server/host/README.md) moves server/index.ts into modules of under 1,500
 // lines; nothing new may exceed HARD_CAP, and the files listed above the cap
 // are the ones that program takes apart. Tests, fixtures, goldens and
@@ -16,10 +17,8 @@
 // repaired, not listed: D-20261116-008, D-20261129-004), so the entry is
 // removed with this re-anchor and the test runs again.
 //
-// Nothing grew here: every number below is that file's own line count in
-// this commit, and from now on each count may only go down. The re-anchor
-// records where the split program (server/host/README.md) stands today; it
-// does not raise the ceiling, and it is not room to add a line.
+// The re-anchor used each file's measured size. Existing pins may only go
+// down. Files can shrink below their pins before CI lowers the pins on main.
 //
 // The five files that grew past their number after the re-anchor went back
 // under it by moving code out, and their numbers went down with them: a
@@ -42,11 +41,12 @@
 // the team storage and team memory scoping to
 // server/index-leaves/teamMemoryScope.ts.
 
-import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { countFileLines, PIN_FILE, readSizePins } from "./lower-size-pins.mjs";
 
 const ROOT = new URL("../../", import.meta.url);
+const MAIN_REF = "refs/remotes/origin/main";
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
@@ -140,27 +140,68 @@ function sourceFiles(): string[] {
     .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
 }
 
-const count = (file: string) => readFileSync(new URL(file, ROOT), "utf8").split("\n").length - 1;
+function readBasePins(): ReadonlyMap<string, number> | undefined {
+  const ref = spawnSync("git", ["show-ref", "--verify", "--quiet", MAIN_REF], { cwd: ROOT });
+  if (ref.status === 1) {
+    console.warn("origin/main is unavailable. Checking file sizes only. Fetch origin/main to check pin changes.");
+    return undefined;
+  }
+  if (ref.status !== 0) throw ref.error ?? new Error(`Cannot verify origin/main: ${ref.stderr}`);
+
+  const base = execFileSync("git", ["merge-base", "HEAD", MAIN_REF], { cwd: ROOT, encoding: "utf8" }).trim();
+  const source = execFileSync("git", ["show", `${base}:${PIN_FILE}`], { cwd: ROOT, encoding: "utf8" });
+  return readSizePins(source);
+}
+
+function raisedPinProblems(pins: Record<string, number>, basePins: ReadonlyMap<string, number>): string[] {
+  const problems: string[] = [];
+  for (const [file, pin] of Object.entries(pins)) {
+    const basePin = basePins.get(file);
+    if (basePin !== undefined && pin > basePin) {
+      problems.push(`${file}: pin increased from ${basePin} to ${pin} since the merge base with origin/main`);
+    }
+  }
+  return problems;
+}
 
 describe("source files stay a readable size", () => {
+  it("keeps existing pins at or below the merge base with origin/main", () => {
+    const basePins = readBasePins();
+    const problems = basePins ? raisedPinProblems(LINES, basePins) : [];
+    const files = new Set(sourceFiles());
+    for (const [file, pin] of Object.entries(LINES)) {
+      if (basePins && !basePins.has(file)) {
+        const lines = files.has(file) ? countFileLines(new URL(file, ROOT)) : 0;
+        if (lines <= LISTED_FROM || lines > HARD_CAP || pin !== lines) {
+          problems.push(`${file}: a new pin must match a source file with ${LISTED_FROM + 1} to ${HARD_CAP} lines`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it.each([
+    [1201, ["src/example.ts: pin increased from 1200 to 1201 since the merge base with origin/main"]],
+    [1200, []],
+    [1199, []],
+  ])("checks pin %i against the base pin of 1200", (pin, problems) => {
+    const basePins = readSizePins('const LINES: Record<string, number> = {\n  "src/example.ts": 1200,\n};\n');
+    expect(raisedPinProblems({ "src/example.ts": pin }, basePins)).toEqual(problems);
+  });
+
   it("no listed file grows, and no file over 1,000 lines goes unlisted", () => {
     const problems: string[] = [];
-    const seen = new Set<string>();
     for (const file of sourceFiles()) {
-      const lines = count(file);
+      const lines = countFileLines(new URL(file, ROOT));
       const pinned = LINES[file];
       if (pinned !== undefined) {
-        seen.add(file);
         if (lines > pinned) problems.push(`${file} grew to ${lines} lines (listed at ${pinned}): move code out, do not add here`);
-        if (lines < LISTED_FROM) problems.push(`${file} is ${lines} lines: remove its line from LINES`);
-        else if (lines < pinned) problems.push(`${file} is ${lines} lines: lower its number to ${lines}`);
       } else if (lines > LISTED_FROM) {
         problems.push(lines > HARD_CAP
           ? `${file} is ${lines} lines, over the ${HARD_CAP}-line cap: split it`
           : `${file} is ${lines} lines: a new file over ${LISTED_FROM} lines needs a line here and a reason in the PR`);
       }
     }
-    for (const file of Object.keys(LINES)) if (!seen.has(file)) problems.push(`${file} is gone: remove its line from LINES`);
     expect(problems, "See server/host/README.md").toEqual([]);
   });
 });

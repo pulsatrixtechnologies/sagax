@@ -1,0 +1,46 @@
+name: Lower file size pins
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lower-size-pins-main
+  cancel-in-progress: false
+
+jobs:
+  lower:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Include merges that landed while this run was queued.
+          ref: main
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Lower, scan, and publish file size pins
+        env:
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          PR_TITLE: "ci: lower file size pins"
+        run: |
+          pins=scripts/testing/file-size-ratchet.test.ts
+          node scripts/testing/lower-size-pins.mjs
+          git add -- "$pins"
+          if git diff --cached --quiet -- "$pins"; then
+            exit 0
+          fi
+
+          git diff --cached --no-color --no-ext-diff --no-textconv -- "$pins" > "$RUNNER_TEMP/size-pins.diff"
+          python3 scripts/ci/term-guard.py "$RUNNER_TEMP/size-pins.diff"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "$PR_TITLE" -- "$pins"
+          # Checkout uses GITHUB_TOKEN, so this push does not trigger a workflow.
+          git push origin HEAD:refs/heads/main

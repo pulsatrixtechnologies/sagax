@@ -142,6 +142,7 @@ beforeEach(() => {
   );
   git("add", "-A");
   git("commit", "-qm", "base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "-qb", "work");
   write("src/a.ts", "export const a = 2;\n");
   git("commit", "-qam", "change");
@@ -167,17 +168,28 @@ describe("pre-push", () => {
     const red = push(1);
     expect(red.code, red.out).not.toBe(0);
     expect(red.out).toContain("is not verify:merge's");
-    expect(red.calls).toBe("fast-gate --base main --only tests,related,extra-source-text,extra-parity-pairs\n");
+    expect(red.calls).toBe("pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts\n");
     rmSync(join(fakeBin, "calls"));
     const green = push(0);
     expect(green.code, green.out).toBe(0);
-    expect(green.calls).toBe("fast-gate --base main --only tests,related,extra-source-text,extra-parity-pairs\n");
+    expect(green.calls).toBe(
+      "pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts\n"
+      + "fast-gate --base main --only tests,related,extra-source-text,extra-parity-pairs\n",
+    );
   });
 
   it("runs verify:merge when no stamp exists", () => {
     const { code, out, calls } = push(1);
     expect(code, out).not.toBe(0);
     expect(calls).toBe("pnpm verify:merge --base main\n");
+  });
+
+  it("fetches origin/main when the local tracking ref is missing", () => {
+    git("remote", "add", "origin", ".");
+    git("update-ref", "-d", "refs/remotes/origin/main");
+    const { code, out } = push();
+    expect(code, out).toBe(0);
+    expect(git("rev-parse", "origin/main")).toBe(git("rev-parse", "main"));
   });
 });
 
@@ -215,7 +227,7 @@ describe("pre-push stamp before the queue (#4392)", () => {
     const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
     expect(code, out).not.toBe(0);
     expect(out).toContain("is not verify:merge's");
-    expect(calls).toBe("fast-gate --base main --only tests,related,extra-source-text,extra-parity-pairs\n");
+    expect(calls).toBe("pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts\n");
   });
 
   it("does not skip when only one of the pushed commits is stamped", () => {

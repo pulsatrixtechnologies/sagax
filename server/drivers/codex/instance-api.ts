@@ -9,7 +9,7 @@ import { probeCodexSkills } from "../harness-command-probe.ts";
 import { reviewCodexPermission } from "../codex-review.ts";
 import { CODEX_SIGN_IN_EXPIRED, codexUserError } from "../codex-errors.ts";
 import { codexAccountEmail } from "../codex-identity.ts";
-import { codexLoginStatus } from "../codex-login.ts";
+import { readCodexLogin } from "../codex-login.ts";
 import { decodeCodexSelection } from "../codex-catalog.ts";
 import { codexBackgroundProviderArgs, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "../codex-background-text.ts";
 import { DRIVER_KIND } from "./config.ts";
@@ -94,7 +94,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
   const previousCliVersion = bag.modelsCliVersion;
   bag.modelsCliVersion = version;
   if (previousCliVersion !== null && previousCliVersion !== version) await refreshModels();
-  const authenticated = await codexLoginStatus(config.cli, env) === "signed-in";
+  const login = await readCodexLogin(config.cli, env), authenticated = login.status === "signed-in";
   // Signed in as far as the CLI knows, but OpenAI refused it on a real turn.
   if (authenticated && loginRejected()) {
     return { state: "available", version, authenticated: false, reason: CODEX_SIGN_IN_EXPIRED,
@@ -102,13 +102,14 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
   }
   // Display identity only, so Settings can say whose ChatGPT account the
   // bots run on; the status command above stays the authority on sign-in.
-  const email = authenticated ? await codexAccountEmail(config.cli, env) : null;
+  // An API-key login has no ChatGPT email and no Sign out that can work.
+  const email = authenticated && !login.apiKey ? await codexAccountEmail(config.cli, env) : null;
   // childEnv drops OPENAI_API_KEY on purpose — turns run on the ChatGPT login
   return {
     state: "available",
     version,
     authenticated,
-    ...(email ? { account: { email } } : {}),
+    ...(login.apiKey ? { account: { method: "api-key" as const } } : email ? { account: { email } } : {}),
     update: await codexReleaseUpdate(version, config.cli),
     billing: "subscription",
   };

@@ -136,6 +136,39 @@ describe("provider login ownership", () => {
     await sessions.status("codex", "owner", "random-flow");
     await expect(sessions.start(instance, "other")).resolves.toMatchObject({ phase: "waiting" });
   });
+});
+
+describe("obsolete provider sign-in results", () => {
+  it.each(["cancel", "signOut"] as const)("does not announce success after a late poll returns past %s", async (action) => {
+    const heard: string[] = [];
+    const { instance, auth } = fixture();
+    const sessions = new ProviderAuthSessions({ signedIn: (instanceId) => heard.push(instanceId) });
+    await sessions.start(instance, "owner");
+    let finish!: (value: typeof auth) => void;
+    instance.getAuthentication.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const poll = sessions.status("codex", "owner", "random-flow");
+    if (action === "cancel") await sessions.cancel("codex", "owner", "random-flow");
+    else await sessions.signOut(instance, "owner");
+    finish({ ...auth, phase: "succeeded" });
+    await expect(poll).rejects.toMatchObject({ status: 404 });
+    expect(heard).toEqual([]);
+  });
+
+  it.each(["owner", "instance", "fleet"] as const)("does not announce a callback completion after revoking the %s", async (what) => {
+    const heard: string[] = [];
+    const { instance } = fixture();
+    const sessions = new ProviderAuthSessions({ signedIn: (instanceId) => heard.push(instanceId) });
+    await sessions.start(instance, "owner");
+    let finish!: () => void;
+    instance.completeAuthentication.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
+    const completing = sessions.complete("codex", "owner", "random-flow", "https://localhost/callback?code=x");
+    if (what === "owner") sessions.revokeOwner("owner");
+    else if (what === "instance") sessions.clearInstance("codex");
+    else sessions.clear();
+    finish();
+    await expect(completing).rejects.toMatchObject({ status: 404 });
+    expect(heard).toEqual([]);
+  });
 
   it("releases failed startup and does not retain already-signed-in flows", async () => {
     const { sessions, instance } = fixture();

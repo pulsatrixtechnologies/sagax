@@ -110,7 +110,7 @@ export function pingWasWarm(read: number, write: number): boolean {
 
 export function createCacheKeepWarm(deps: KeepWarmDeps) {
   const windows = new Map<string, Window>();
-  const lastPing = new Map<string, NonNullable<KeepWarmStatus["last"]>>();
+  const lastPing = new Map<string, { target: KeepWarmTarget; ping: NonNullable<KeepWarmStatus["last"]> }>();
   const stoppedWhy = new Map<string, string>();
   let disposed = false;
   /** Cold pings in a row, per bot and server-wide; a warm ping clears both. */
@@ -202,7 +202,10 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       return end(w, result.reason);
     }
     const warm = pingWasWarm(result.cacheRead, result.cacheWrite);
-    lastPing.set(w.target.threadId, { at: now, read: result.cacheRead, write: result.cacheWrite, costUsd: result.costUsd });
+    lastPing.set(w.target.threadId, {
+      target: { ...w.target },
+      ping: { at: now, read: result.cacheRead, write: result.cacheWrite, costUsd: result.costUsd },
+    });
     noteCold(w.target.botId, !warm);
     if (!warm) {
       return end(w, `the ping read ${fmtTokens(result.cacheRead)} and wrote ${fmtTokens(result.cacheWrite)} tokens: the cache was already gone`);
@@ -236,7 +239,7 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
     /** A turn completed: arm (or extend) the thread's window when it qualifies. */
     noteTurnCompleted(target: KeepWarmTarget, turn: { ok: boolean; stopReason?: string | null; contextTokens?: number }): void {
       if (disposed) return;
-      const existing = windows.get(target.threadId);
+      let existing = windows.get(target.threadId);
       const hadStopped = stoppedWhy.delete(target.threadId);
       const windowMs = deps.windowMs(target.botId);
       const quiet = (w: Window | undefined) => {
@@ -247,6 +250,17 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       if (windowMs === null || !turn.ok) return quiet(existing);
       if ((turn.contextTokens ?? 0) < MIN_CONTEXT_TOKENS) return quiet(existing);
       if (deps.ineligible(target)) return quiet(existing);
+      // A bot or engine switch on the same thread: drop the previous target's
+      // held session and last-ping status so a ping is never billed or shown
+      // against the wrong one.
+      const previousPing = lastPing.get(target.threadId);
+      if (previousPing && (previousPing.target.botId !== target.botId || previousPing.target.instanceId !== target.instanceId)) {
+        lastPing.delete(target.threadId);
+      }
+      if (existing && (existing.target.botId !== target.botId || existing.target.instanceId !== target.instanceId)) {
+        end(existing, null);
+        existing = undefined;
+      }
       const paused = coldPause(target.botId);
       if (paused) {
         quiet(existing);
@@ -284,7 +298,7 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
 
     status(threadId: string): KeepWarmStatus | undefined {
       const w = windows.get(threadId);
-      const last = lastPing.get(threadId);
+      const last = lastPing.get(threadId)?.ping;
       if (w) {
         return {
           state: "warm",

@@ -40,12 +40,12 @@ export interface ErrorClassification {
 const TRANSIENT_PATTERNS: Array<{ pattern: RegExp; reason: TransientReason }> = [
   { pattern: /\b(?:429|rate.?limit|too many requests)\b/i, reason: "rate_limited" },
   { pattern: /\boverloaded\b|\bcapacity\b/i, reason: "overloaded" },
-  { pattern: /\b5\d{2}\b|\binternal server error\b|\bbad gateway\b|\bservice unavailable\b/i, reason: "server_error" },
+  { pattern: /\b5\d{2}\b|\binternal server error\b|\binternal service failure\b|\bServiceUnavailableError\b|\bbad gateway\b|\bservice unavailable\b/i, reason: "server_error" },
   // Codex's ChatGPT workspace routing lookup (codex-cli 0.160); only its "unauthorized" variant is a sign-in problem.
   { pattern: /\bworkspace routing discovery (?:failed|timed out)\b/i, reason: "server_error" },
   {
     pattern:
-      /\b(?:econnreset|econnrefused|epipe|etimedout|eai_again|connection reset|connection refused|socket hang up|network error|fetch failed)\b/i,
+      /\b(?:econnreset|econnrefused|epipe|etimedout|eai_again|unexpected_eof_while_reading|connection reset|connection refused|socket hang up|network error|fetch failed)\b/i,
     reason: "connection_reset",
   },
   { pattern: /\btimeout(ed)?\b|\btimed? out\b/i, reason: "timeout" },
@@ -134,6 +134,8 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; reason: TerminalReason }> = [
   // interrupt/cancel vocabulary from the drivers' own stop paths — a turn the
   // user stopped must never come back as an auto-retry
   { pattern: /\b(?:interrupted|cancelled by user)\b/i, reason: "interrupted" },
+  // Certificate verification failures are permanent until the machine trust store changes.
+  { pattern: /\bcertificate[ _]verify[ _]failed\b/i, reason: "unknown" },
 ];
 
 /** A CLI exit report, as drivers assemble it from a child process's close
@@ -246,13 +248,17 @@ export function interruptibleDelay(ms: number, signal?: AbortSignal): BackoffWai
   let timer: ReturnType<typeof setTimeout> | null = null;
   let onCancel: (() => void) | null = null;
   const promise = new Promise<"elapsed" | "cancelled">((resolve) => {
-    timer = setTimeout(() => resolve("elapsed"), Math.max(1, ms));
-    timer.unref?.();
-    if (signal?.aborted) return resolve("cancelled");
-    onCancel = () => {
-      clearTimeout(timer!);
-      resolve("cancelled");
+    const settle = (result: "elapsed" | "cancelled") => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      if (onCancel) signal?.removeEventListener("abort", onCancel);
+      onCancel = null;
+      resolve(result);
     };
+    onCancel = () => settle("cancelled");
+    if (signal?.aborted) return settle("cancelled");
+    timer = setTimeout(() => settle("elapsed"), Math.max(1, ms));
+    timer.unref?.();
     signal?.addEventListener("abort", onCancel, { once: true });
   });
   return {

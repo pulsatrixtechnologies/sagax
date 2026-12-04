@@ -16,6 +16,7 @@ import { TOOL_SCHEMA_PROFILE_ENV, toolSchemaProfileFor } from "../../tool-schema
 import type { GateAnswer, GateAsk } from "../../approvals/mcp-gate-approval.ts";
 import { relayedToEnvironment } from "../../user-sandbox-proxy.ts";
 import type { AcpAskFinish, AcpSession, AcpSupport } from "./types.ts";
+import { copilotServerNames } from "./copilot.ts";
 
 export type AcpMcpDeps = {
   support: AcpSupport;
@@ -252,8 +253,15 @@ export function createAcpMcp(deps: AcpMcpDeps) {
       // that lists every other tool (the rest one search away); a gated one
       // notes what its server offered, for the count
       const keptOf = (name: string) => custom.has(name) ? connectorKeptGate(turn.integrations?.connectorsKept, name) : {};
-      if (turn.toolScope === undefined && !servers.some(renames) && !approvalGated && !servers.some(needsWithhold) && !servers.some((server) => keptOf(server.name).search)) return servers.map(withProfile);
-      return servers.filter((server) => turn.toolScope === undefined || canUseMcpServer(turn.toolScope, server.name)).map((server) => {
+      const renameForCopilot = (list: AcpMcpServer[]): AcpMcpServer[] => {
+        if (support.driverKind !== "copilotAgent") return list;
+        const names = copilotServerNames(list.map((server) => server.name));
+        return list.map((server, index) => ({ ...server, name: names[index]! }));
+      };
+      if (turn.toolScope === undefined && !servers.some(renames) && !approvalGated && !servers.some(needsWithhold) && !servers.some((server) => keptOf(server.name).search)) {
+        return renameForCopilot(servers.map(withProfile));
+      }
+      return renameForCopilot(servers.filter((server) => turn.toolScope === undefined || canUseMcpServer(turn.toolScope, server.name)).map((server) => {
         const withhold = withholdForConnector(server.name, agentsPreferred);
         const kept = keptOf(server.name);
         if (turn.toolScope === undefined && !renames(server) && !approvalGated && !withhold.length && !kept.search) return withProfile(server);
@@ -265,7 +273,7 @@ export function createAcpMcp(deps: AcpMcpDeps) {
           ...(kept.search ? { search: kept.search } : {}), ...(kept.offered ? { offered: kept.offered } : {}) });
         if (!gated) throw new Error(turn.toolScope === undefined && !approvalGated && !withhold.length && !kept.search ? "Tool names require an MCP gate." : "Tool selection requires an MCP gate.");
         return withProfile({ name: server.name, command: gated.command, args: gated.args, env: acpEnv(gated.env) });
-      });
+      }));
     };
 
 

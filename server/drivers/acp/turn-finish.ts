@@ -108,11 +108,13 @@ if (!state.settled) {
   // (server/usage/limit-failover-host.ts) via stopReason "quota".
   const usageLimit = (e as any)?.acpUsageLimit === true
     || (code === "quota_or_region_restriction" && LIMIT_WORDS.test(message));
+  const limitFacts = usageLimit ? support.limitFacts?.(message, cliTurn.model) : undefined;
   emit({
     ...base(threadId, turnId),
     type: "runtime.error",
     message: (accountError ? support.describeAccountError?.(code, cliTurn.model) : undefined) ?? engineFailureMessage(support.displayName, message) ?? message,
     ...(needsAuth ? { setup: true } : {}), ...((e as any)?.acpPromptStall === true ? { stalled: true } : {}),
+    ...(limitFacts?.limit === "model" ? { limitScope: "model" as const } : usageLimit ? { limit: "engine" as const } : {}),
   });
   // Internal RPC failures can leave a live child poisoned just
   // like a silent prompt. Evict before completion listeners can

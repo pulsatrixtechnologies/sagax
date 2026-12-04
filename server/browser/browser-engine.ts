@@ -866,6 +866,10 @@ function temporaryBrowserPrefix(dataDir: string): string {
   return `guest-${createHash("sha256").update(resolve(dataDir)).digest("hex").slice(0, 8)}-`;
 }
 
+export function isTemporaryBrowserSessionId(session: unknown): session is string {
+  return typeof session === "string" && /^guest-[0-9a-f]{8}-[0-9a-f]{16}$/.test(session);
+}
+
 export function isTemporaryBrowserSession(session: string, dataDir = DATA_DIR): boolean {
   return session.startsWith(temporaryBrowserPrefix(dataDir));
 }

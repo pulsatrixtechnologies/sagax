@@ -1904,6 +1904,7 @@ import { createStoredFamily } from "./index-leaves/storedFamily.ts";
 import { createStrictCardRule } from "./index-leaves/strictCardRule.ts";
 import { createSubjectVisible } from "./index-leaves/subjectVisible.ts";
 import { createSweepTemporaryAgents } from "./index-leaves/sweepTemporaryAgents.ts";
+import { observeBotErasure } from "./index-leaves/observeBotErasure.ts";
 import { createSweepThreadEventLogsDeferred } from "./index-leaves/sweepThreadEventLogsDeferred.ts";
 import { createTeamSetupApplyRefusal } from "./index-leaves/teamSetupApplyRefusal.ts";
 import { createThreadWarmRequest } from "./index-leaves/threadWarmRequest.ts";
@@ -15194,9 +15195,7 @@ store.onChange((change) => {
     }
     case "bot.deleted":
       sentThreads.delete(change.botId);
-      // its memory upkeep state (waiting turns, deferred batches, status),
-      // whatever path deleted it
-      // (a deletion during startup may come before the upkeep exists)
+      // Clear queued memory upkeep even when deletion happens during startup.
       try { memoryUpkeep.forgetBot(change.botId); }
       catch { console.error("[memory-upkeep] Could not forget deleted bot's upkeep state."); }
       try { cacheKeepWarm.cancelBot(change.botId); }
@@ -15211,8 +15210,7 @@ store.onChange((change) => {
           const label = (domain: string) => { try { return flowWatches.label(domain, language); } catch { return domain; } };
           watchChatLine(moved.botId, watchMovedLine(moved.domains.map(label), language));
         }
-      }
-      catch { console.error("[proactive-choices] Could not move a deleted bot's watch domains."); }
+      } catch { console.error("[proactive-choices] Could not move a deleted bot's watch domains."); }
       // Its plugins and the tokens saved for its marketplaces go with it.
       try { botPlugins.forgetBot(change.botId); }
       catch { console.error("[bot-plugins] Could not remove deleted bot's plugins."); }
@@ -15226,7 +15224,7 @@ store.onChange((change) => {
       catch { console.error("[artifacts] Could not remove deleted bot's artifacts."); }
       try { botTaskStore.removeBot(change.botId); }
       catch { console.error("[tasks] Could not remove deleted bot's task list."); }
-      broadcast({ kind: "bot.deleted", botId: change.botId });
+      if (!change.resumed) broadcast({ kind: "bot.deleted", botId: change.botId });
       break;
     case "group": {
       const group = store.group(change.groupId);
@@ -15243,6 +15241,7 @@ store.onChange((change) => {
       break;
   }
 });
+observeBotErasure({ store, principals, listedBotVisible, broadcast });
 originApprovals.subscribe();
 /** #4451: each waiting organization approval as a card in every admin's
  * conversation with their Primary Bot (server/approvals/admin-approval-views.ts),

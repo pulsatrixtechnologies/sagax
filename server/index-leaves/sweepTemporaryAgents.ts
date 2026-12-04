@@ -37,11 +37,14 @@ async function sweep(now: number, pass: Pass) {
   // #5949: first, the bot deletions a stop interrupted (a crash, a deploy
   // that stopped the process mid-way): 30 seconds after a start, then on
   // every sweep until none is left.
-  const resumed = await host.store.resumeBotDeletions((id) => finishBotResourceDeletion(host, id)).catch((error) => {
+  const resumed = await host.store.resumeBotDeletions((id, session) => finishBotResourceDeletion(host, id, session)).catch((error) => {
     console.warn(`[bots] could not finish an interrupted bot deletion: ${error instanceof Error ? error.message : String(error)}`);
     return 0;
   });
   if (resumed) console.log(`[bots] finished ${resumed} bot deletion(s) a stop had interrupted`);
+  await host.store.sweepOrphanTranscripts(now).catch((error) => {
+    console.warn(`[bots] could not sweep orphan transcripts: ${error instanceof Error ? error.message : String(error)}`);
+  });
   // A copy: a purge removes bots from the list while it is walked, one bot at
   // a time (each deletion is awaited before the next starts).
   for (const bot of host.store.bots.slice()) {

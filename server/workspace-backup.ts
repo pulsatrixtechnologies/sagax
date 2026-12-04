@@ -15,6 +15,7 @@ import { pipeline } from "node:stream/promises";
 import { isMainThread, Worker } from "node:worker_threads";
 import * as tar from "tar";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { isStoreId } from "./store-id.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { exportPlainCopy, isAtRestTemp, pauseAtRestMigration, useExportedContentKeys } from "./encryption/content-at-rest.ts";
 import { contentKeysForExport, unsealDatabaseCopy, type ExportedContentKey } from "./content-export.ts";
@@ -28,8 +29,8 @@ import { escapeAttribute, splitTranscriptAttachments } from "../src/lib/composer
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts";
 import {
-  CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath,
-  portableWorkspaceConfig, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
+  CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath,
+  portableWorkspaceConfig, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
 } from "./backup/workspace-backup-policy.ts";
 import { installationCapabilityBridge } from "./capabilities/installation-capability-bridge.ts";
 import {
@@ -205,9 +206,6 @@ function validRelative(path: string): boolean {
   return !!path && path.length <= 4096 && !isAbsolute(path) && !/[\\\0:]/.test(path) &&
     path.split("/").every((part) => !!part && part !== "." && part !== ".." && !/[. ]$/.test(part) &&
       !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
-}
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function entryExists(path: string): boolean {
   try { lstatSync(path); return true; }
@@ -459,7 +457,7 @@ export function confidentialEngineKeys(root: string, roster: unknown, sourceData
     for (const bot of roster) {
       if (!record(bot) || typeof bot.id !== "string" || !Array.isArray(bot.tasks)) continue;
       for (const task of bot.tasks) {
-        if (!record(task) || task.confidential !== true || typeof task.threadId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)) continue;
+        if (!record(task) || task.confidential !== true || !isStoreId(task.threadId)) continue;
         const keys = taskEngineKeys({
           threadId: task.threadId,
           resumeCursors: record(task.resumeCursors) ? task.resumeCursors : {},
@@ -489,17 +487,7 @@ export function confidentialBackupPath(path: string, threads: ReadonlyMap<string
 }
 
 function countJsonArray(path: string): number {
-  if (!existsSync(path)) return 0;
-  const value = privateJson(path);
-  if (!Array.isArray(value)) throw new Error("A workspace roster is not a valid JSON array.");
-  const ids = new Set<string>();
-  for (const item of value) {
-    if (!record(item) || typeof item.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(item.id) || ids.has(item.id)) throw new Error("A workspace roster contains an invalid or duplicate identifier.");
-    ids.add(item.id);
-    if (item.threadId !== undefined && (typeof item.threadId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(item.threadId))) throw new Error("A workspace roster contains an invalid thread identifier.");
-    if (item.tasks !== undefined && (!Array.isArray(item.tasks) || !item.tasks.every((task) => record(task) && typeof task.threadId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)))) throw new Error("A workspace roster contains invalid task records.");
-  }
-  return value.length;
+  return existsSync(path) ? countRosterRecords(privateJson(path)) : 0;
 }
 function databaseCounts(path: string): { threads: number; messages: number } {
   if (!existsSync(path)) return { threads: 0, messages: 0 };

@@ -5,17 +5,19 @@
 // routine runs), now go a slice at a time; a stop in the middle is finished
 // at the next start.
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSelection } from "../contracts.ts";
+import { browserSessionId } from "../browser/browser-engine.ts";
 import { DATA_DIR } from "../config.ts";
 import { dataEngine } from "../data/deps.ts";
 import { dataScopeAudience, dataScopeFolder, dataScopeKey } from "../data/scope.ts";
 import { DataSheetRegistry, SHEET_FILE } from "../data/sheet.ts";
+import { createForgetTemporaryBrowser } from "../index-leaves/forgetTemporaryBrowser.ts";
 import { createSweepTemporaryAgents } from "../index-leaves/sweepTemporaryAgents.ts";
 import * as mdb from "../messages/message-db.ts";
 import { routinesAfterThreadsDeleted } from "../routines/routine-threads-deleted.ts";
@@ -159,11 +161,12 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     expect(rowsOf("o")).toEqual(before);
     expect(before.messages).toBe(threads * TURNS * 2);
     expect(new Store(selection).bot(other.id)?.tasks).toHaveLength(threads + 1);
-    // each conversation said once, then each batch once; the bot last
+    // The bot leaves first, each conversation is reported once, then erasure completes.
     const deleted = changes.filter((change) => change.type === "thread.deleted").map((change) => (change as { threadId: string }).threadId);
     expect(new Set(deleted)).toEqual(new Set([helper.threadId, ...Array.from({ length: threads }, (_, i) => `h-${i}`)]));
     expect(deleted).toHaveLength(threads + 1);
-    expect(changes.at(-1)).toEqual({ type: "bot.deleted", botId: helper.id });
+    expect(changes[0]).toEqual({ type: "bot.deleted", botId: helper.id });
+    expect(changes.at(-1)).toEqual({ type: "bot.erased", botId: helper.id });
     const batches = changes.filter((change) => change.type === "threads.deleted").length;
     expect(batches).toBeGreaterThan(1);
     expect(batches).toBeLessThan(threads / 4);
@@ -173,6 +176,148 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     expect(routines.routineRequestReceipt("request-o")).not.toBeNull();
     expect(pendingBotDeletions()).toEqual([]);
   }, 180_000);
+
+  it("commits message ranges separately and resumes a partially erased conversation", async () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Removed" }, { seedMessages: false });
+    const other = store.createBot({ name: "Kept" }, { seedMessages: false });
+    const size = 12_000;
+    mdb.importThread(bot.threadId, Array.from({ length: size }, (_, index) => ({
+      id: `message-${index}`, role: "user", kind: "text", at: index, text: "text in the large conversation",
+    })), "message-11999");
+    mdb.importThread(other.threadId, [{ id: "kept", role: "user", kind: "text", at: 1, text: "keep this" }], "kept");
+    mdb.writeThreadRead(bot.threadId, "person:ada", "message-11999", 1);
+    const counts: number[] = [];
+    const range = mdb.deleteThreadMessageRange;
+    const erase = vi.spyOn(mdb, "deleteThreadMessageRange").mockImplementation((threadId, limit) => {
+      // Each scheduled callback must run before the next range is deleted.
+      if (counts.length === 3) throw new Error("fixture stop");
+      range(threadId, limit);
+      setImmediate(() => counts.push(mdb.countThreadMessagesUpTo(threadId, size)));
+    });
+    try {
+      await expect(store.deleteBotInSlices(bot.id)).rejects.toThrow("fixture stop");
+      expect(erase).toHaveBeenCalledTimes(4);
+    } finally {
+      erase.mockRestore();
+    }
+    expect(counts).toEqual([9952, 7904, 5856]);
+    expect(mdb.readThreadReads(bot.threadId)).toHaveProperty("person:ada");
+    expect(await new Store(selection).resumeBotDeletions()).toBe(1);
+    expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(0);
+    expect(mdb.readThreadReads(bot.threadId)).toEqual({});
+    expect(mdb.countThreadMessagesUpTo(other.threadId, size)).toBe(1);
+  });
+
+  it("removes a rollback bot synchronously and yields between ranges of its transcript", async () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Rollback" }, { seedMessages: false });
+    const size = 5_000;
+    mdb.importThread(bot.threadId, Array.from({ length: size }, (_, n) => ({
+      id: `row-${n}`, kind: "text", role: "user", text: "line", at: n + 1,
+    })) as never, null);
+    const events: StoreChange[] = [];
+    const done = new Promise<void>((resolve) => store.onChange((change) => {
+      events.push(change);
+      if (change.type === "bot.erased") resolve();
+    }));
+    const counts: number[] = [];
+    const range = mdb.deleteThreadMessageRange;
+    const sliced = vi.spyOn(mdb, "deleteThreadMessageRange").mockImplementation((id, limit) => {
+      counts.push(mdb.countThreadMessagesUpTo(id, size));
+      range(id, limit);
+    });
+    try {
+      expect(store.deleteBot(bot.id)).toBe(true);
+      expect(store.bot(bot.id)).toBeNull();
+      expect(events).toEqual([{ type: "bot.deleted", botId: bot.id }]);
+      expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(size);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(2_952);
+      await done;
+      expect(counts).toEqual([5_000, 2_952]);
+      expect(mdb.countThreadMessagesUpTo(bot.threadId, size)).toBe(0);
+    } finally {
+      sliced.mockRestore();
+    }
+  });
+
+  it("runs deletion listeners on resume and forwards the recorded erasure audience", async () => {
+    const audience = { principals: ["ada"], visibility: "everyone" } as const;
+    notePendingBotDeletion("gone", ["history"], undefined, { ...audience, principals: [...audience.principals] });
+    const restarted = new Store(selection);
+    const events: StoreChange[] = [];
+    restarted.onChange((change) => events.push(change));
+    expect(await restarted.resumeBotDeletions()).toBe(1);
+    expect(events.filter(({ type }) => type.startsWith("bot."))).toEqual([
+      { type: "bot.deleted", botId: "gone", resumed: true },
+      { type: "bot.erased", botId: "gone", audience },
+    ]);
+  });
+
+  it("sweeps old unmarked orphans in ranges and keeps recent or referenced transcripts", async () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Keeper" }, { seedMessages: false });
+    const room = store.createGroup("Room", [bot.id]);
+    const another = store.createTask(bot.id, "Other", false)!;
+    const now = Date.UTC(2026, 11, 3);
+    const retention = 30 * 24 * 60 * 60_000;
+    const old = now - retention;
+    const seed = (id: string, at: number, size = 1) => {
+      mdb.importThread(id, Array.from({ length: size }, (_, n) => ({
+        id: `row-${n}`, kind: "text", role: "user", text: "line", at,
+      })) as never, null);
+    };
+    const roomTask = store.createGroupTask(room.id, "Other room topic", false)!;
+    const held = [bot.threadId, another.threadId, room.threadId, roomTask.threadId, "marked"];
+    for (const id of held) seed(id, old - 1);
+    notePendingBotDeletion("pending-bot", ["marked"]);
+    seed("orphan", old, 5_000);
+    seed("recent", old + 1);
+    const legacy = join(DATA_DIR, "messages-legacy.json");
+    writeFileSync(legacy, "[]");
+    utimesSync(legacy, (old - 1000) / 1000, (old - 1000) / 1000);
+    const report = vi.spyOn(console, "log").mockImplementation(() => {});
+    const range = vi.spyOn(mdb, "deleteThreadMessageRange");
+    try {
+      await store.sweepOrphanTranscripts(now - 1);
+      expect(mdb.countThreadMessagesUpTo("orphan", 5_000)).toBe(5_000);
+      expect(range).not.toHaveBeenCalled();
+      expect(existsSync(legacy)).toBe(false);
+      await store.sweepOrphanTranscripts(now);
+      expect(range.mock.calls).toEqual([["orphan", 2048], ["orphan", 2048]]);
+      expect(mdb.countThreadMessagesUpTo("orphan", 1)).toBe(0);
+      for (const id of [...held, "recent"]) expect(mdb.countThreadMessagesUpTo(id, 1), id).toBe(1);
+      await store.sweepOrphanTranscripts(now);
+      expect(report.mock.calls.flat().filter((line) => String(line).includes("erased orphan transcript"))).toEqual([
+        "[bots] erased orphan transcript legacy after 30 days",
+        "[bots] erased orphan transcript orphan after 30 days",
+      ]);
+    } finally {
+      range.mockRestore();
+      report.mockRestore();
+    }
+  });
+
+  it("leaves the remaining ranges alone if a deletion mark appears during the sweep", async () => {
+    const store = new Store(selection);
+    const id = "orphan";
+    mdb.importThread(id, Array.from({ length: 5_000 }, (_, n) => ({
+      id: `row-${n}`, kind: "text", role: "user", text: "line", at: 1,
+    })) as never, null);
+    const range = mdb.deleteThreadMessageRange;
+    const sliced = vi.spyOn(mdb, "deleteThreadMessageRange").mockImplementation((threadId, limit) => {
+      range(threadId, limit);
+      notePendingBotDeletion("pending-bot", [threadId]);
+    });
+    try {
+      await store.sweepOrphanTranscripts(Date.UTC(2026, 11, 3));
+      expect(sliced).toHaveBeenCalledTimes(1);
+      expect(mdb.countThreadMessagesUpTo(id, 5_000)).toBe(2_952);
+    } finally {
+      sliced.mockRestore();
+    }
+  });
 
   it("does not fall to one conversation a slice when every slice has a fixed cost (50,000 send receipts)", async () => {
     // the shape of the review of #5958: 401 conversations, 50,000 send_prompt receipts on the server
@@ -246,10 +391,12 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     const restarted = new Store(selection);
     expect(restarted.bot(helper.id)).toBeNull();
     const told: StoreChange[] = [];
-    restarted.onChange((change) => { if (change.type === "bot.deleted") told.push(change); });
+    restarted.onChange((change) => { if (change.type === "bot.deleted" || change.type === "bot.erased") told.push(change); });
     expect(await restarted.resumeBotDeletions()).toBe(1);
-    // what listens for a deleted bot (its plugins, artifacts, approvals...) hears of it now
-    expect(told).toEqual([{ type: "bot.deleted", botId: helper.id }]);
+    expect(told).toEqual([
+      { type: "bot.deleted", botId: helper.id, resumed: true },
+      { type: "bot.erased", botId: helper.id },
+    ]);
     expect(rowsOf("h")).toEqual({ messages: 0, receipts: 0, sendReceipts: 0, followups: 0, reads: 0, leaves: 0 });
     expect(rowsOf("o").messages).toBe(threads * TURNS * 2);
     expect(existsSync(workspaceDir(helper.id))).toBe(false);
@@ -265,6 +412,7 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     const store = new Store(selection);
     const removed = store.createBot({ name: "Removed" });
     const kept = store.createBot({ name: "Kept" });
+    const session = browserSessionId(removed.id, "guest");
     const sheets = new DataSheetRegistry({ broadcast: () => {}, dropResult: async () => {} });
     const scope = (botId: string) => dataScopeKey({ botId, organization: true, ownerPrincipalId: "owner", principalId: "reader" })!;
     const removedKey = scope(removed.id), keptKey = scope(kept.id);
@@ -279,31 +427,36 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
       });
     };
     const removedFiles = files(removedKey), keptFiles = files(keptKey);
-    const deletion = store.deleteBotInSlices(removed.id, undefined, pause);
-    await vi.waitFor(() => expect(pause).toHaveBeenCalledWith(removed.id));
+    const deletion = store.deleteBotInSlices(removed.id, undefined, pause, session);
+    await vi.waitFor(() => expect(pause).toHaveBeenCalledWith(removed.id, session));
     expect(store.bot(removed.id)).toBeNull();
-    expect(pendingBotDeletions().map((entry) => entry.botId)).toEqual([removed.id]);
+    expect(pendingBotDeletions()).toEqual([{ botId: removed.id, threadIds: [removed.threadId], temporaryBrowser: session }]);
     // A sweep in the old process must leave the ongoing cleanup to its owner.
     expect(await store.resumeBotDeletions()).toBe(0);
     stop(new Error("fixture restart"));
     await expect(deletion).rejects.toThrow("fixture restart");
 
     const browsers = new Set([removed.id, kept.id]);
-    const forgetBrowser = vi.fn(async (id: string) => { browsers.delete(id); });
+    const forgetBrowser = vi.fn(async (id: string, savedSession?: string) => {
+      if (savedSession === session) browsers.delete(id);
+    });
     const restarted = new Store(selection);
     const sweep = createSweepTemporaryAgents(() => ({ store: restarted, forgetTemporaryBrowser: forgetBrowser, dataSheets: sheets }));
     const unavailable = vi.spyOn(dataEngine, "unavailable").mockReturnValue("fixture engine unavailable");
     const database = vi.spyOn(dataEngine, "deleteBot").mockRejectedValueOnce(new Error("fixture busy"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const now = vi.spyOn(Date, "now");
     try {
       // An unavailable database keeps its mark for the next pass.
       await sweep();
       expect(pendingBotDeletions().map((entry) => entry.botId)).toEqual([removed.id]);
       await sweep();
+      expect(database).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(Date.now() + 10 * 60_000);
       await sweep();
       expect(pendingBotDeletions()).toEqual([]);
       expect(database.mock.calls).toEqual([[removed.id], [removed.id]]);
-      expect(forgetBrowser.mock.calls).toEqual([[removed.id], [removed.id]]);
+      expect(forgetBrowser.mock.calls).toEqual([[removed.id, session], [removed.id, session]]);
       expect([...browsers]).toEqual([kept.id]);
       expect(removedFiles.some(existsSync)).toBe(false);
       expect(keptFiles.every(existsSync)).toBe(true);
@@ -315,20 +468,61 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
       database.mockRestore();
       unavailable.mockRestore();
       warn.mockRestore();
+      now.mockRestore();
     }
   });
 
-  it("announces the roster removal once when its database needs another pass", async () => {
+  it("closes the journaled temporary browser after its in-memory owner is gone", async () => {
+    const session = browserSessionId("removed", "guest");
+    const keptSession = browserSessionId("kept", "guest");
+    const temporaryBrowserSessions = new Map([["kept", keptSession]]);
+    const clearBrowserSessionState = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const close = vi.fn(async () => {});
+    const forget = createForgetTemporaryBrowser(() => ({
+      temporaryBrowserSessions,
+      usedBrowserSessions: new Map(),
+      browserEngineStatus: () => ({ kind: "ready", binaryPath: "fixture-browser" }),
+      browserEngineEncryptionKey: () => undefined,
+      augmentedPath: () => "",
+      clearBrowserSessionState,
+      browserRuntime: { close },
+    }));
+    expect(await forget("removed", keptSession)).toBe(false);
+    expect(clearBrowserSessionState).not.toHaveBeenCalled();
+    expect(await forget("removed", session)).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+    expect(await forget("removed", session)).toBe(true);
+    expect(clearBrowserSessionState.mock.calls.map(([, target]) => target)).toEqual([session, session]);
+    expect(close).toHaveBeenCalledExactlyOnceWith(session);
+    expect(temporaryBrowserSessions.get("kept")).toBe(keptSession);
+  });
+
+  it("announces the roster and room changes before erasure and reports completion after a retry", async () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Removed" });
-    const announced: string[] = [];
-    store.onChange((change) => { if (change.type === "bot.deleted") announced.push(change.botId); });
+    const other = store.createBot({ name: "Kept" });
+    const room = store.createGroup("Planning", [bot.id, other.id]);
+    const announced: StoreChange[] = [];
+    store.onChange((change) => announced.push(change));
     const finish = vi.fn(async () => true).mockResolvedValueOnce(false);
-    expect(await store.deleteBotInSlices(bot.id, undefined, finish)).toBe(true);
-    expect(announced).toEqual([bot.id]);
+    const deletion = store.deleteBotInSlices(bot.id, undefined, finish);
+    expect(announced).toEqual([{ type: "bot.deleted", botId: bot.id }, { type: "group", groupId: room.id }]);
+    expect(mdb.countThreadMessagesUpTo(bot.threadId, 1)).toBe(1);
+    expect(store.group(room.id)?.memberIds).toEqual([other.id]);
+    expect(await deletion).toBe(true);
+    expect(announced.some((change) => change.type === "bot.erased")).toBe(false);
     expect(pendingBotDeletions().map((entry) => entry.botId)).toEqual([bot.id]);
-    expect(await store.resumeBotDeletions(finish)).toBe(1);
-    expect(announced).toEqual([bot.id]);
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
+    try {
+      expect(await store.resumeBotDeletions(finish)).toBe(1);
+    } finally {
+      now.mockRestore();
+    }
+    expect(announced.filter((change) => change.type === "bot.deleted")).toEqual([
+      { type: "bot.deleted", botId: bot.id },
+      { type: "bot.deleted", botId: bot.id, resumed: true },
+    ]);
+    expect(announced.at(-1)).toEqual({ type: "bot.erased", botId: bot.id });
     expect(pendingBotDeletions()).toEqual([]);
   });
 

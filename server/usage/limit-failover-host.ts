@@ -15,6 +15,9 @@ import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limit
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
+import { createAccountRetries, personalProviderAccounts, reportUndispatchedRefusal, shouldRetrySignInAccount, spentPlanUntil, type AccountRetry } from "./sign-in-account-retry.ts";
+export type { AccountRetry } from "./sign-in-account-retry.ts";
+
 /** What a turn ran on, noted when it was dispatched. */
 export interface LimitDispatch {
   botId: string;
@@ -35,6 +38,7 @@ export interface LimitDispatch {
    * proactive wake's or a call's fast model, #1694): a limit that refuses it
    * is that model's or that engine's, not the conversation's. */
   detour?: true;
+  accountRetry?: AccountRetry;
 }
 
 /** The request a person's own message started (directRequestOwners). */
@@ -56,6 +60,8 @@ export interface LimitFailoverHostDeps {
    * organization's allowedEngines and policy, sign-ins and keys, the
    * approval mode and the tools the thread needs (autoEnginesFor). */
   candidates: (botId: string, threadId: string, speaker: unknown) => Promise<LimitCandidate[]>;
+  /** Whether this candidate can serve with the person's own account and a hosted model. */
+  personalAccount?: (candidate: LimitCandidate) => boolean;
   /** The same list from what is known now, without reading the engines again:
    * a routine run's failure decides at once who takes it over (routineLimit).
    * Absent: no routine run is taken over. */
@@ -107,6 +113,8 @@ export interface LimitFailoverHostDeps {
   threadSelection: (botId: string, threadId: string) => ModelSelection | null;
   /** The thread still runs a turn (the failed one settling, or a newer one). */
   busy: (botId: string, threadId: string) => boolean;
+  accountRetryFinished?: (botId: string) => void;
+  prepareReconnectNotice?: (threadId: string, line: LimitFailoverLine) => (() => void) | undefined;
   /** Moves the thread (not the bot); the refusal in words, or null once done. */
   /** `back`: the conversation goes back to the engine it left (a hidden
    * provider it was on stays its own, D-20261126-018). */
@@ -124,9 +132,9 @@ export interface LimitFailoverHostDeps {
   onCreditFallback?: (dispatch: LimitDispatch, threadId: string, backup: ModelSelection) => void;
   request: (threadId: string) => LimitRequest | undefined;
   /** Sends the person's message again on the thread's engine now; false
-   * when it is no longer the latest, or the thread is busy or gone. */
+   * when it is no longer the latest, or the thread is busy or gone. A coordinator answer satisfies an account retry. */
   resend: (botId: string, threadId: string, messageId: string, speaker: unknown, trigger: unknown,
-    resume?: { turnId?: string }) => Promise<boolean>;
+    resume?: { turnId?: string; accountRetry?: AccountRetry }) => Promise<boolean>;
   /** Auto: the model this thread's turn ran on is not picked again for this
    * payer before `until` (its usage limit's reset). */
   autoRefuse?: (threadId: string, payer: string, until: number) => void;
@@ -147,6 +155,8 @@ export interface LimitFailoverHostDeps {
 }
 
 export interface LimitFailoverHost {
+  /** A request is still being routed between personal accounts. */
+  accountRetryPending(threadId: string): boolean;
   /** #5014: what this thread's latest turn ran on and who pays, while it runs. */
   dispatchOf(threadId: string): LimitDispatch | undefined;
   /** Readiness uses the same selection as beforeTurn without moving a thread. */
@@ -273,22 +283,13 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
   };
   const same = (left: ModelSelection | null | undefined, right: ModelSelection | null | undefined) =>
     Boolean(left && right && left.instanceId === right.instanceId && left.model === right.model);
-  /** A spent plan window of this engine for this payer, still to reset. */
-  const planUntil = (payer: string, instanceId: string): number | null => {
-    try {
-      const at = deps.planLimitUntil?.(payer, instanceId) ?? null;
-      return at !== null && at > deps.now() ? at : null;
-    } catch {
-      return null;
-    }
-  };
+  const planUntil = (payer: string, instanceId: string) => spentPlanUntil(deps, payer, instanceId);
   /** Until when a refusal Sagax saw holds this engine for this payer: what
    * Auto, a backup and a run's takeover read (2026-11-02, a usage report at
    * 100 % can be wrong: extra usage left, an early reset). */
   const heldUntil = (payer: string, instanceId: string): number | null => store.blockedUntil(payer, instanceId);
-  /** A recorded usage limit or out-of-credit refusal. A signed-out engine is
-   * no limit: its turn stays put and asks for a sign-in (#2013), never a
-   * "Limit reached" move to a backup. */
+  /** Usage and credit holds can schedule a retry at reset. A refused sign-in
+   * follows account rotation in turnFailed, with no reset to schedule. */
   const limitRefusal = (botId: string, threadId: string, speaker: unknown, instanceId: string): EngineRefusal | undefined => {
     const refusal = deps.refusal?.(botId, threadId, speaker, instanceId);
     return refusal?.cause === "signed_out" ? undefined : refusal;
@@ -355,15 +356,19 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
    * another model of the same account first, never a weekly model limit and
    * never the organization's other means. */
   const pick = async (botId: string, threadId: string, speaker: unknown, from: LimitEngine, payer: string, ownHeld?: string,
-    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
+    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; accountModel?: string; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
     const preferred = deps.preferred(botId, threadId);
-    const candidates = await deps.candidates(botId, threadId, speaker);
+    const available = await deps.candidates(botId, threadId, speaker);
+    const candidates = options?.accountModel === undefined ? available :
+      personalProviderAccounts(available, from, options.accountModel, deps.personalAccount);
+    if (!candidates) return null;
     // modelScope keeps the same instance available for another of its models.
     const out = outOf(payer, candidates, false, options?.modelScope ? [] : [from]);
     if (ownHeld && !options?.modelScope) out.add(ownHeld);
     return pickLimitBackup({
       from, preferred, candidates, config: deps.config,
-      blocked: (instanceId) => out.has(instanceId) || Boolean(deps.refusal?.(botId, threadId, speaker, instanceId)),
+      blocked: (instanceId) => out.has(instanceId) || Boolean(deps.refusal?.(botId, threadId, speaker, instanceId)) ||
+        (options?.accountModel !== undefined && planUntil(payer, instanceId) !== null),
       usedPercent: (instanceId) => usedOf(payer, instanceId),
       ...rankFor(payer, from, candidates),
       ...(options?.skip ? { skip: options.skip } : {}),
@@ -745,22 +750,6 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     arm();
   };
 
-  /** #3530: a turn Sagax never saw dispatched (no engine, payer or person
-   * known for it) that a usage limit or a used-up credit refused. The
-   * runtime error wrote no row for it (it holds the engine), so the one line
-   * still says it: nothing is held, since no resend can be sent as its person. */
-  const undispatched = (threadId: string, turnId: string | undefined, cause: string | undefined, stopReason: string | null | undefined,
-    error: { message: string; resetsAt?: number; scope?: "model" } | undefined, engine: string | undefined): boolean => {
-    if (!engine) return false;
-    const credits = creditRefusal(error?.message, stopReason, error) || creditRefusal(cause, stopReason, error);
-    const kind: LimitKind | null = credits ? "quota" : limitKindOf(cause ?? error?.message, stopReason);
-    if (!kind) return false;
-    const name = deps.engineName(engine);
-    const line: LimitFailoverLine = credits ? { kind: "exhausted", tried: [name], cause: "credits" } : { kind: "exhausted", tried: [name], resetsAt: resetOf(kind, cause, error).resetsAt };
-    deps.replaceFailure(threadId, turnId, line, deps.now());
-    return true;
-  };
-
   const held = (botId: string, threadId: string) => {
     try {
       deps.messageHeld?.(botId, threadId);
@@ -785,7 +774,11 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     await deps.resend(dispatch.botId, threadId, own.messageId, dispatch.speaker, dispatch.trigger, turnId ? { turnId } : {});
   };
 
+  const retryAccounts = createAccountRetries(deps, settled, track, (threadId, dispatch, tried) =>
+    pick(dispatch.botId, threadId, dispatch.speaker, dispatch.engine, dispatch.payer, undefined, { skip: tried, accountModel: dispatch.selection.model }));
+
   const host: LimitFailoverHost = {
+    accountRetryPending: retryAccounts.pending,
     async backupFor(botId, threadId, speaker, from) {
       if (!deps.enabled()) return null;
       const engine = deps.engine(from);
@@ -1067,8 +1060,13 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       errors.delete(threadId);
       try {
         // A run whose limit routineLimit took: its words already say it.
-        if (!dispatch) return runLimitSettled.delete(threadId) ? false : undispatched(threadId, turnId, cause, stopReason, error, engine);
+        if (!dispatch) return runLimitSettled.delete(threadId) ? false : reportUndispatchedRefusal(deps, resetOf, threadId, turnId, cause, stopReason, error, engine, Boolean(routineRun));
         const message = cause ?? error?.message;
+        if (!routineRun && shouldRetrySignInAccount(dispatch, message, stopReason, error)) {
+          retryAccounts.start(threadId, turnId, dispatch);
+          return true;
+        }
+        if (dispatch.accountRetry) return false;
         // #3552: one verdict for credit, the one the runtime error took
         // (runtime-lifecycle's engineLimited, which writes no error row):
         // classifyRoutineFailure's cause. A local server has no credit.

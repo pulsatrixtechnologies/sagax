@@ -530,8 +530,8 @@ import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from ".
 import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
-import { billsEachUse, LimitFailoverStore } from "./usage/limit-failover.ts";
-import { createLimitFailoverHost, limitBackupRefusedText } from "./usage/limit-failover-host.ts";
+import { billsEachUse, LimitFailoverStore, personOwnAccount } from "./usage/limit-failover.ts";
+import { createLimitFailoverHost, limitBackupRefusedText, type AccountRetry } from "./usage/limit-failover-host.ts";
 import { sendBlockFor } from "../shared/send-state.ts";
 import { repeatsShownFailure } from "../shared/failure-dedup.ts";
 import { limitFailoverText, resetClockText, type LimitFailoverLine } from "../shared/limit-failover.ts";
@@ -1672,7 +1672,7 @@ import { createLimitTakeovers, LIMIT_TAKEOVER_GRACE_MS } from "./usage/limit-tak
 import { createWaitForChatRoomMember } from "./index-leaves/waitForChatRoomMember.ts";
 import { createStopCompanyInstances } from "./index-leaves/stopCompanyInstances.ts";
 import { createSpeakerTurnSelection } from "./index-leaves/speakerTurnSelection.ts";
-import { createNoteSignedOutTurn, createSignedOutTurnSelection } from "./index-leaves/signedOutTurnSelection.ts";
+import { createNoteSignedOutTurn } from "./index-leaves/signedOutTurnSelection.ts";
 import { createConfidentialPerspicaxRefusal } from "./index-leaves/confidentialPerspicaxRefusal.ts";
 import { createCloudRoutineReadiness } from "./index-leaves/cloudRoutineReadiness.ts";
 import { createBrowserIntegration } from "./index-leaves/browserIntegration.ts";
@@ -2019,6 +2019,7 @@ import { createOrgFullAccessRefusalFor } from "./index-leaves/orgFullAccessRefus
 import { createMarkThreadStopping } from "./index-leaves/markThreadStopping.ts";
 import { createLocalVmPayload } from "./index-leaves/localVmPayload.ts";
 import { createListedBotVisible } from "./index-leaves/listedBotVisible.ts";
+import { createLimitFailoverResend } from "./index-leaves/limitFailoverResend.ts";
 import { createLimitResumeText } from "./index-leaves/limitResumeText.ts";
 import { createLatestCompaction } from "./index-leaves/latestCompaction.ts";
 import { createInterruptRoutineGroupGoal } from "./index-leaves/interruptRoutineGroupGoal.ts";
@@ -6497,6 +6498,7 @@ bindLeafHost({
   get threadsWithActiveCoordination() { return threadsWithActiveCoordination; },
   get cacheKeepWarmStatus() { return cacheKeepWarmStatus; },
   get continuationHolds() { return continuationHolds; },
+  get turnContinuationPending() { return turnContinuationPending; },
   get HELD_ACTIVITY() { return HELD_ACTIVITY; },
   get wireTask() { return wireTask; },
   get wireBot() { return wireBot; },
@@ -7156,7 +7158,6 @@ bindLeafHost({
   get sendStateFor() { return sendStateFor; },
   get warmPayerAccountModels() { return warmPayerAccountModels; },
   get speakerTurnSelection() { return speakerTurnSelection; },
-  get signedOutTurnSelection() { return signedOutTurnSelection; },
   get noteSignedOutTurn() { return noteSignedOutTurn; },
   get engineSignedIn() { return engineSignedIn; },
   get serverEnginesUnknownLogged() { return serverEnginesUnknownLogged; },
@@ -8282,7 +8283,6 @@ const ownerModelOfflineRefusal = createOwnerModelOfflineRefusal(getLeafHost);
 const sendStateFor = createSendStateFor(getLeafHost);
 const warmPayerAccountModels = createWarmPayerAccountModels(getLeafHost);
 const speakerTurnSelection = createSpeakerTurnSelection(getLeafHost);
-const signedOutTurnSelection = createSignedOutTurnSelection(getLeafHost);
 const noteSignedOutTurn = createNoteSignedOutTurn(getLeafHost);
 const serverEngineAllowedFor = createServerEngineAllowedFor(getLeafHost);
 const autoCatalogLookup = createAutoCatalogLookup(getLeafHost);
@@ -13745,11 +13745,12 @@ let cacheKeepWarmStatus = (_threadId: string): KeepWarmStatus | undefined => und
  * server waits on them; a client sees them working until the continuation
  * starts or is dropped, so its wait does not settle between the two turns. */
 const continuationHolds = new Set<string>();
+const turnContinuationPending = (threadId: string) => continuationHolds.has(threadId) || limitFailover.accountRetryPending(threadId);
 const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot, botWaitingOn, botWaitingOnTeammates, threadHasMessages } = createBotWireViews({
   store,
   threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
   cacheKeepWarmStatus: (threadId) => cacheKeepWarmStatus(threadId),
-  continuationHolds,
+  turnContinuationPending,
   approvalLevelOf,
   threadBusy,
   outstandingDirect: (threadId) => coordinator.outstandingDirect(threadId),
@@ -14307,6 +14308,7 @@ const legacyHandoffsDropped = new Set<string>();
  * row (it outlives a restart), any other answer refuses it at the next tick.
  * The call that sent it (an external runtime, a send_to_bot) is not held. */
 /** The route check the coordinator runs before each dispatch and report. */
+const coordinationAccountRetries = new Map<string, AccountRetry>();
 const coordinator: Coordinator = createCoordinator({
   dataDir: DATA_DIR,
   // threads that turned confidential before their teammate work was
@@ -14411,6 +14413,7 @@ const coordinator: Coordinator = createCoordinator({
       // themselves (Stop cancels every park, decision 4) needs no line:
       // they pressed it, and the transcript already shows the stop.
       if (!parent) {
+        coordinationAccountRetries.delete(child.id);
         parkedSeats.delete(child.id);
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
@@ -14584,6 +14587,8 @@ const coordinator: Coordinator = createCoordinator({
       if (!node.parentId && !group && !resumed) return runRootTurn(node, bot, signal, composed);
       if (!node.parentId && group && !resumed) return runRoomRootTurn(node, group, bot, signal, composed);
       const parent = node.parentId ? coordinator.node(node.parentId) : undefined;
+      const accountRetry = !group && resumed ? coordinationAccountRetries.get(node.id) : undefined;
+      if (accountRetry) coordinationAccountRetries.delete(node.id);
       const sender = parent ? store.bot(parent.botId) : undefined;
       // The runtime composes the whole brief itself (one envelope, one
       // report, the restart note); the legacy tree leaves that to the host.
@@ -14615,7 +14620,7 @@ const coordinator: Coordinator = createCoordinator({
       // The runtime declined to relay (a sibling still at work, a withheld
       // result): this review answers, from a clean stream.
       if (resumed && relayShown.delete(node.threadId)) clearRelayedStream(node.threadId);
-      if (resumed && !group) {
+      if (resumed && !group && !accountRetry) {
         // A teammate's question resumes it while other work is still out:
         // named as a question, and no "results in" notification.
         const asking = composed.asked ?? [];
@@ -14690,6 +14695,7 @@ const coordinator: Coordinator = createCoordinator({
         // with (slice 5: MCP runs as that person, never as nobody or the owner).
         const hopSpeaker = parent && sender ? peerSpeaker(sender.id, parent.threadId) : turnSpeakers.get(node.threadId);
         void startTurn(bot.id, turnText, {
+          ...(accountRetry ? { accountRetry } : {}),
           threadId: node.threadId, cardContinuation: true, commsDepth: MAX_COMMS_DEPTH,
           ...(hopSpeaker ? { speaker: hopSpeaker } : {}),
           requestMessageId: directRequestOwners.get(node.threadId)?.generations.has(node.rootId)
@@ -16618,6 +16624,8 @@ const limitFailover = createLimitFailoverHost({
     }
     return limitCandidatesNow(botId, threadId, speaker);
   },
+  personalAccount: (candidate) => registry.get(candidate.instanceId)?.localModel !== true &&
+    (IDENTITY.kind === "perspicax" ? personOwnAccount(candidate) : candidate.via === "server"),
   candidatesNow: limitCandidatesNow,
   // A wake's or a call's fast model the limit refused is skipped by the
   // next fast pick for this payer (voicePickForTurn reads autoRefusalsFor).
@@ -16660,6 +16668,20 @@ const limitFailover = createLimitFailoverHost({
   },
   threadSelection: (botId, threadId) => store.projectBotForTask(botId, threadId)?.modelSelection ?? null,
   busy: threadBusy,
+  accountRetryFinished: (botId) => {
+    const bot = store.bot(botId);
+    if (bot) broadcast({ kind: "bot", bot: wireBot(bot) });
+  },
+  prepareReconnectNotice: (threadId, line) => {
+    const bot = store.botByThread(threadId);
+    if (!bot || isInternalTurn(threadId) || computerSelectionTurns.get(threadId)?.selected) return;
+    const request = directRequestOwners.get(threadId);
+    const personTurn = request?.origin?.kind === "user" && request.personLine === true;
+    const alerts = fyiReplyThreads.has(threadId) ? "fyi" : !silentReplyThreads.has(threadId);
+    return () => notify(withBotNotify(deliverableNotification("done", bot, threadId, limitLineWords(threadId, line), {
+      avatarUrl: bot.avatarUrl, ...(personTurn ? { personTurn: true } : {}),
+    }), alerts));
+  },
   switchThread: (botId, threadId, to, back) => {
     const current = store.projectBotForTask(botId, threadId);
     if (!current) return "the conversation is gone";
@@ -16698,58 +16720,7 @@ const limitFailover = createLimitFailoverHost({
     const ran = autoTurnsByThread.get(threadId)?.entry;
     if (ran) rememberAutoRefusal(payer, ran, until);
   },
-  resend: async (botId, threadId, messageId, speaker, trigger, resume) => {
-    const path = store.activePath(threadId);
-    const message = path.find((candidate) => candidate.id === messageId);
-    // Only the person's own latest line, never one a bot delivered.
-    if (!message || message.role !== "user" || message.kind !== "text" || !message.text || message.peerAsk) return false;
-    if (path.findLast((candidate) => candidate.role === "user" && candidate.kind === "text")?.id !== messageId) return false;
-    if (!store.taskByThread(botId, threadId) || threadBusy(botId, threadId)) return false;
-    // The person stopped it while it waited for the reset (or for a
-    // backup): Stop is final, it is never sent again.
-    const owner = directRequestOwners.get(threadId);
-    if (message.requestCancelled || (owner?.messageId === messageId && owner.stopped)) return false;
-    // The failed turn may have handed work out (coordinate_bots): its root
-    // continues with this turn. When that root's own resume already answers
-    // the request (its teammates settled first), sending it again would
-    // answer it twice.
-    // Read from the runtime's own record first: it outlives a restart.
-    const previous = coordinator.requestRoot(threadId, messageId) ?? (owner?.messageId === messageId ? owner.generation : undefined);
-    let next = previous ? coordinator.continueRoot(previous, null) : "none";
-    // The root's own resume is the turn that just failed on this limit, and
-    // the runtime has not seen its end yet (a backup takes over at once):
-    // "answered" then means "still finishing". Wait for it to settle, then
-    // decide again, so a failed resume runs again instead of being read as
-    // the request's answer (lot 3 gap a).
-    if (next === "answered" && previous && coordinator.node(previous)?.status === "running") {
-      const until = Date.now() + LIMIT_RESUME_SETTLE_MS;
-      while (coordinator.node(previous)?.status === "running" && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
-      next = coordinator.continueRoot(previous, null);
-    }
-    if (next === "answered") return false;
-    // That root's own resume failed (the same limit) after its teammates
-    // reported: the runtime runs the resume again with their results, now
-    // that an engine is free. Sending the request again would hand its work
-    // out a second time.
-    if (next === "resumed") return coordinator.continueRoot(previous!, randomUUID()) === "resumed";
-    const replyTo = message.replyToId ? path.find((candidate) => candidate.id === message.replyToId) : undefined;
-    // The same turn goes on: the next engine is told the steps it already
-    // took (as a fresh session is, server/context/context-renewal.ts), so it never
-    // runs them again. The person's message stays as they wrote it.
-    const text = resume?.turnId ? limitResumeText(threadId, resume.turnId, message.text) : message.text;
-    try {
-      await startTurn(botId, text, {
-        threadId, userMessage: message, ...(previous ? { continuesGeneration: previous } : {}), ...(speaker ? { speaker: speaker as TurnSpeaker } : {}),
-        ...(message.sender ? { sender: message.sender } : {}), ...(trigger ? { trigger: trigger as UsageTrigger } : {}),
-        ...(replyTo ? { replyTo } : {}), ...(message.via === "call" ? { via: "call" as const, ...(message.callId ? { callId: message.callId } : {}) } : {}),
-        ...(message.dataContext ? { dataContext: message.dataContext } : {})
-      });
-    } catch (error) {
-      if ((error as { code?: string }).code === "answered") return false;
-      throw error;
-    }
-    return true;
-  },
+  resend: createLimitFailoverResend(getLeafHost, coordinationAccountRetries),
   rerunRoutine: (routineId, fromRunId) => {
     const routine = routines?.getRoutine(routineId);
     if (!routine?.enabled || !routines) return false;
@@ -19512,8 +19483,6 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get showWaitingOnPersonChip() { return showWaitingOnPersonChip; },
   get signInRefusalHeld() { return signInRefusalHeld; },
   get signInRefusalResent() { return signInRefusalResent; },
-  get signedOutBackupResent() { return signedOutBackupResent; },
-  get signedOutTurnSelection() { return signedOutTurnSelection; },
   get soloGoals() { return soloGoals; },
   get stepFromToolEvent() { return stepFromToolEvent; },
   get stoppedRowSinceLastPerson() { return stoppedRowSinceLastPerson; },
@@ -20783,6 +20752,8 @@ async function startTurn(
     compactOnly?: boolean;
     /** Harness-only: never follow a backup failure with another attempt. */
     automaticRecoveryAttempted?: boolean;
+    /** Continue this request on a personal account for this turn only. */
+    accountRetry?: AccountRetry;
     /** Auto: this turn is work a bot handed out (a parallel task it opened). */
     autoWorker?: boolean;
     /** Auto: models a refusal took out of this turn's pick. */
@@ -24015,8 +23986,6 @@ const signInRefusalHeld = new Set<string>();
  * turn there ends well. A second refusal right after a good renew is not a
  * sign-in problem: it shows the engine's error, never the card. */
 const signInRefusalResent = new Set<string>();
-/** Threads whose refused turn was sent again once to the backup (turn-completed.ts). */
-const signedOutBackupResent = new Set<string>();
 /** #2057 (on #2040): settles a refused subscription sign-in. A turn that
  * can be sent again waits on the renew (bounded): renewed means the same
  * message goes again once and no card; failed means the card. Anything else
@@ -38264,6 +38233,7 @@ const startTurnRunner = createStartTurn({
   lightenColdPrompt,
   limitBackupRefusedInThread,
   limitFailover,
+  limitTakeovers,
   liveVoiceUtteranceByThread,
   llmThreadTitlesEnabled,
   localPrincipalId,
@@ -38448,7 +38418,6 @@ const startTurnRunner = createStartTurn({
   soloGoals,
   speakerPayerMode,
   speakerTurnSelection,
-  signedOutTurnSelection,
   noteSignedOutTurn,
   spokenLineFields,
   startScreenPoller,

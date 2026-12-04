@@ -13,6 +13,15 @@ const switched: LimitFailoverLine = { kind: "switched", from: "Claude", to: "Cod
 describe("the usage-limit line", () => {
   afterEach(() => { setLocale("en"); });
 
+  it("asks the reader to reconnect when no account answers", () => {
+    const line: LimitFailoverLine = { kind: "exhausted", tried: [], cause: "signed_out" };
+    expect(limitFailoverText(line, () => "")).toBe("Reconnect your account to continue.");
+    setLocale("en");
+    expect(limitFailoverLineText(line, NOW)).toBe("Reconnect your account to continue.");
+    setLocale("fr");
+    expect(limitFailoverLineText(line, NOW)).toBe("Reconnecte ton compte pour continuer.");
+  });
+
   it("reads in Quebec French, the reset in the reader's clock", () => {
     setLocale("fr");
     expect(limitFailoverLineText(switched, NOW)).toBe("Limite atteinte sur Claude : je continue sur Codex jusqu'à la réinitialisation (vers 14 h 05).");

@@ -20,13 +20,14 @@ function fixture() {
   const bob = store.createTask(bot.id, "Bob private conversation", false, undefined, undefined, undefined, BOB)!;
   const selections = new Map<string, string>();
   const holds = new Set<string>();
+  const turnContinuationPending = (threadId: string) => holds.has(threadId);
   const selectionKey = (botId: string, viewerId: string) => JSON.stringify([botId, viewerId]);
   const effectiveBotOwner = (record: BotRecord) => resolveBotOwner(record, ALICE);
   const { wireTask, listedTasks } = createBotWireViews({
     store,
     threadsWithActiveCoordination: () => new Set(),
     cacheKeepWarmStatus: () => undefined,
-    continuationHolds: holds,
+    turnContinuationPending,
     approvalLevelOf: () => null,
     threadBusy: () => false,
     outstandingDirect: () => [],
@@ -39,7 +40,7 @@ function fixture() {
     wireTask,
     listedTasks,
     viewerBotActivity: createViewerBotActivity(() => ({
-      store, viewerSelections: selections, continuationHolds: holds, HELD_ACTIVITY, effectiveBotOwner, selectionKey,
+      store, viewerSelections: selections, turnContinuationPending, HELD_ACTIVITY, effectiveBotOwner, selectionKey,
     })),
   };
   const activity = (person: string) => selectors.viewerBotActivity(bot, person);

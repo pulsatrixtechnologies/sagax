@@ -108,12 +108,11 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
     const start = index.indexOf("const startTurnRunner = createStartTurn({");
     expect(start).toBeGreaterThan(-1);
     const block = index.slice(start, index.indexOf("\n});", start));
-    for (const dep of ["signedOutTurnSelection", "noteSignedOutTurn"]) {
+    for (const dep of ["limitFailover", "limitTakeovers", "noteSignedOutTurn"]) {
       expect(block).toMatch(new RegExp(`^\\s+${dep},$`, "m"));
     }
-    const validate = readFileSync(join(here, "start-turn-prepare-validate.ts"), "utf8");
-    expect(validate).toMatch(/signedOutTurnSelection\(/);
     const finish = readFileSync(join(here, "start-turn-finish.ts"), "utf8");
+    expect(finish).toMatch(/host\.limitFailover\.turnFailed\(/);
     expect(finish).toMatch(/host\.noteSignedOutTurn\?\.\(/);
   });
 

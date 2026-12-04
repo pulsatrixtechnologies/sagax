@@ -9,7 +9,7 @@ function agentTurnState(agentId: string, threadId: string) {
 
   const task = host.store.taskByThread(agentId, threadId);
   if (task?.activity === "waiting-on-you") return "waiting";
-  const busy = host.threadBusy(agentId, threadId);
+  const busy = host.threadBusy(agentId, threadId) || host.turnContinuationPending?.(threadId);
   // 2026-11-08 (#2922): a live card of the CURRENT turn (created after its
   // prompt) the person must answer, in this thread or in a thread it handed
   // work to, means the turn waits on them even while the engine still counts

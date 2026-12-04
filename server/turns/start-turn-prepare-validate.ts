@@ -65,7 +65,6 @@ export function createPrepareValidateStartTurn(
     sharedBotForViewer,
     speakerPayerMode,
     speakerTurnSelection,
-    signedOutTurnSelection,
     store,
     threadPrewarm,
     toolScopeForTurn,
@@ -147,7 +146,7 @@ export function createPrepareValidateStartTurn(
   // A usage limit (server/usage/limit-failover-host.ts): back on the thread's own
   // engine once it reset, or onto a backup while it is known to refuse.
   // Never for a warm-up or a card's continuation of a running turn.
-  if (!state.opts?.warmOnly && !state.opts?.cardContinuation) {
+  if (!state.opts?.warmOnly && !state.opts?.cardContinuation && !state.opts?.accountRetry) {
     const limitSpeaker = resolveTurnSpeaker({
       speaker: state.opts?.speaker,
       sender: state.opts?.sender ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.sender),
@@ -211,18 +210,8 @@ export function createPrepareValidateStartTurn(
       turnModelRequested.delete(state.threadId);
     }
   }
-  // #3315: the engine is known to be signed out for this turn's payer: a
-  // backup the person chose takes this turn, and only this turn. The thread
-  // keeps the model the person chose, so the turn after a sign-in runs there.
-  if (!state.opts?.warmOnly && !state.opts?.cardContinuation && state.bot.modelSelection.auto !== true) {
-    const carried = signedOutTurnSelection(state.bot, state.threadId, resolveTurnSpeaker({
-      speaker: state.opts?.speaker,
-      sender: state.opts?.sender ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.sender),
-      peerAsk: state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk),
-      trigger: state.opts?.trigger,
-      automationSource: state.opts?.automationSource
-    }));
-    if (carried) state.bot = { ...state.bot, modelSelection: carried };
+  if (state.opts?.accountRetry) {
+    state.bot = { ...state.bot, modelSelection: state.opts.accountRetry.selection };
   }
   // Auto (docs/plans/2026-10-08-auto-model.md): this turn's model. A
   // person's turn runs on the orchestration model; work a bot handed out
@@ -278,7 +267,7 @@ export function createPrepareValidateStartTurn(
       automationSource: state.opts?.automationSource
     });
     state.voiceCallTurn = true;
-    state.voiceTurnPick = voicePickForTurn(state.bot, state.autoBaseSelection, voiceSpeaker,
+    state.voiceTurnPick = state.opts?.accountRetry ? null : voicePickForTurn(state.bot, state.autoBaseSelection, voiceSpeaker,
       cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId));
     if (state.voiceTurnPick) {
       state.bot = { ...state.bot, modelSelection: state.voiceTurnPick.selection };
@@ -300,7 +289,7 @@ export function createPrepareValidateStartTurn(
   // A wake a usage limit already moved (limitTakeover, above) runs on the
   // model that took it over, never on the fast pick that was refused.
   let wakePick = null;
-  if (!state.voiceTurnPick && !state.autoTurn && !state.opts?.warmOnly && proactiveWake && !state.limitTakeover) {
+  if (!state.voiceTurnPick && !state.autoTurn && !state.opts?.warmOnly && proactiveWake && !state.limitTakeover && !state.opts?.accountRetry) {
     wakePick = voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts?.speaker, automationSource: state.opts?.automationSource }), botmailConfined(state.threadId));
     if (wakePick) state.bot = { ...state.bot, modelSelection: wakePick.selection };
   }
@@ -388,7 +377,8 @@ export function createPrepareValidateStartTurn(
   // #2106: several subscription accounts of one provider offering the same
   // model collapse in the picker; at turn time pick the account that can
   // run it (credits from engine-refusals / managed MCP plugins when known).
-  {
+  // A sign-in retry already chose the account for this attempt.
+  if (!state.opts?.accountRetry) {
     const selection = state.bot.modelSelection;
     const home = registry.get(selection.instanceId);
     if (home && registry.access(selection.instanceId) !== "api") {

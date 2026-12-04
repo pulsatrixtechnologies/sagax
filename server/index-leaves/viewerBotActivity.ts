@@ -15,7 +15,7 @@ function viewerBotActivity(bot: BotRecord, viewerId: string) {
   const activity = host.store.activityOf(bot.id, include);
   // f9ddcfc437's wire-only continuation hold uses the same viewer scope
   // as real activity (9501572bf), never another person's private thread.
-  if (!activity.busy && host.store.tasks(bot.id).some((task) => !task.routineRunId && include(task) && host.continuationHolds.has(task.threadId))) return host.HELD_ACTIVITY;
+  if (!activity.busy && host.store.tasks(bot.id).some((task) => !task.routineRunId && include(task) && host.turnContinuationPending(task.threadId))) return host.HELD_ACTIVITY;
   return activity;
 
 }

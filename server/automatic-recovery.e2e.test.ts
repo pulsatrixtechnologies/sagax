@@ -7,10 +7,10 @@ import { launchVerificationServer, runControlOmb, verificationServerEnvironment 
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
+const spare = { ...backup, instanceId: "claudeSpare" };
 const transient = { code: -32603, message: "Internal error", data: { details: "Upstream connection timed out" } };
 const jsonLines = (path: string): any[] => existsSync(path)
   ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
@@ -28,12 +28,14 @@ async function codexModelsListed(api: (method: string, path: string) => Promise<
 }
 
 async function withRecoveryFixture(
-  options: { enabled?: boolean; method?: string; error?: unknown; afterOutput?: boolean; backupFails?: boolean; gated?: boolean; scripted?: boolean; claudeAuth?: "in" | "out"; codexBackup?: boolean },
+  options: { enabled?: boolean; method?: string; error?: unknown; afterOutput?: boolean; backupFails?: boolean; gated?: boolean; scripted?: boolean; claudeAuth?: "in" | "out"; codexBackup?: boolean; spareAccount?: "ready" | "refuses" },
   check: (fixture: {
     api: (method: string, path: string, body?: unknown, expectedStatus?: number) => Promise<any>;
     control: (...args: string[]) => Promise<any>;
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
+    sparePrompts: () => any[];
+    codexTurns: () => any[];
     backupReceipt: () => { argv: string[]; prompt: unknown; systemPrompt: string };
     dataDir: string; failureFile: string; gateFile: string; evidence: unknown[];
   }) => Promise<void>,
@@ -45,6 +47,8 @@ async function withRecoveryFixture(
   const gateFile = join(dataDir, "startup-release");
   const rpcFile = join(dataDir, "primary-rpc.jsonl");
   const backupFile = join(dataDir, "backup-prompts.jsonl");
+  const spareFile = join(dataDir, "spare-prompts.jsonl");
+  const codexFile = join(dataDir, "codex-startup.jsonl");
   const evidence: unknown[] = [{ url, options }];
   let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
@@ -84,12 +88,21 @@ async function withRecoveryFixture(
     config.instances.secondary = { ...config.instances.opencodeGo, displayName: "Second startup fixture" };
     if (options.codexBackup) config.instances.codex = {
       driver: "codex", config: { cli: fileURLToPath(new URL("./testing/fake-codex-app-server.ts", import.meta.url)) },
+      environment: { FAKE_CODEX_STARTUP_LOG: codexFile },
     };
     config.instances.claude.environment = {
       ...config.instances.claude.environment,
       FAKE_CLAUDE_PROMPTS: backupFile, FAKE_CLAUDE_TOOL_CALLS: "[]",
       FAKE_CLAUDE_MODE: options.backupFails ? "not-logged-in" : "happy",
       ...(options.claudeAuth ? { FAKE_CLAUDE_AUTH: options.claudeAuth } : {}),
+    };
+    if (options.spareAccount) config.instances[spare.instanceId] = {
+      ...config.instances.claude, displayName: "Spare account fixture",
+      environment: {
+        ...config.instances.claude.environment,
+        FAKE_CLAUDE_PROMPTS: spareFile,
+        FAKE_CLAUDE_MODE: options.spareAccount === "refuses" ? "not-logged-in" : "happy",
+      },
     };
     config.automaticRecovery = { enabled: options.enabled !== false, backup };
     writeFileSync(configPath, JSON.stringify(config));
@@ -106,7 +119,8 @@ async function withRecoveryFixture(
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
-      api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile),
+      api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile), sparePrompts: () => jsonLines(spareFile),
+      codexTurns: () => jsonLines(codexFile).filter((call) => call.event === "turn/start"),
       backupReceipt: () => {
         const { argv, prompt, systemPrompt } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
         return { argv, prompt, systemPrompt };
@@ -291,7 +305,7 @@ it.each([
   { name: "prompt already accepted", method: "session/prompt" },
   { name: "partial output", method: "session/prompt", afterOutput: true },
   { name: "authentication failure", error: { code: -32603, message: "Authentication required: invalid API key" }, signedOut: true },
-])("does not automatically replay when $name", async ({ name: _name, signedOut, ...options }) => {
+])("honors the recovery policy for $name", async ({ name: _name, signedOut, ...options }) => {
   await withRecoveryFixture(options, async ({ api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "No replay");
     const threadId = bot.activeTaskId;
@@ -300,23 +314,24 @@ it.each([
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "DO_NOT_REPLAY_THIS_9S");
     // The control surface calls a partial-output failure settled; the
     // transcript's terminal error is the failure evidence in that case.
-    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status)
-      .toBe(options.afterOutput ? "settled" : "failed");
+    if (signedOut) {
+      await expect.poll(async () => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages
+        .some((message: any) => message.text === "hello from fake acp" && message.turnSucceeded === true), { timeout: 30_000 }).toBe(true);
+      expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
+    } else {
+      expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status)
+        .toBe(options.afterOutput ? "settled" : "failed");
+    }
     expect(backupPrompts()).toHaveLength(0);
-    // A refused sign-in is not automatic recovery's to replay. It is the
-    // signed-out carry-on's (#4888, working since #4907): the refused message
-    // goes once to the person's own next backup, the bot's fallback (the
-    // second startup fixture, which refuses the same way), never a third time.
     const errors = calls().filter((call) => call.method.endsWith(".error"));
     expect(errors).toHaveLength(signedOut ? 2 : 1);
     expect(new Set(errors.map((call) => call.pid)).size).toBe(errors.length);
     const state = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
     expect(state.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ modelSelection: primary, busy: false });
-    const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
+    const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
     expect(messages.filter((message: any) => message.role === "user" && message.text === "DO_NOT_REPLAY_THIS_9S")).toHaveLength(1);
-    expect(messages.some((message: any) => message.tool?.ok === false)).toBe(true);
-    expect(messages.some((message: any) => message.tool?.name?.startsWith("recovery:"))).toBe(false);
-    expect(messages.filter((message: any) => /signed out, so Second startup fixture took over this turn/.test(message.tool?.name ?? ""))).toHaveLength(signedOut ? 1 : 0);
+    expect(messages.filter((message: any) => message.tool?.ok === false)).toHaveLength(signedOut ? 0 : 1);
+    expect(messages.some((message: any) => message.kind === "access" || message.tool?.name?.startsWith("recovery:"))).toBe(false);
   });
 }, 90_000);
 
@@ -339,107 +354,76 @@ it("rejects missing or unavailable backup settings through the API without chang
   });
 }, 90_000);
 
-it("stops after one failed backup instead of looping between engines", async () => {
-  await withRecoveryFixture({ backupFails: true }, async ({ api, control, calls, backupPrompts }) => {
-    const { bot } = await control("new-bot", "--name", "One backup attempt");
+function expectReconnectLine(messages: any[]) {
+  const failures = messages.filter((message) => message.tool?.ok === false);
+  expect(failures).toHaveLength(1);
+  expect(failures[0].tool).toMatchObject({ name: "error: Reconnect your account to continue.",
+    limitFailover: { kind: "exhausted", cause: "signed_out" } });
+  expect(messages.some((message) => message.kind === "access")).toBe(false);
+}
+
+it("continues quietly on another account when a startup backup refuses sign-in", async () => {
+  await withRecoveryFixture({ backupFails: true, spareAccount: "ready" }, async ({ api, control, calls, backupPrompts, sparePrompts }) => {
+    const { bot } = await control("new-bot", "--name", "Recover startup");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
-    await control("send", "--bot", bot.id, "--task", threadId, "--text", "ONLY_ONE_BACKUP_4T");
-    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
-    expect(backupPrompts()).toHaveLength(1);
-    expect(calls().filter((call) => call.method === "initialize.error")).toHaveLength(1);
-    const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
-    expect(messages.filter((message: any) => message.role === "user" && message.text === "ONLY_ONE_BACKUP_4T")).toHaveLength(1);
-    // Solo TurnAuthenticationRefusedError still writes the failed-turn row
-    // (start-turn-finish). Composer send-state also carries the signed-out block.
-    // Chat quiet for that path is #2013, out of scope for D-20261130-040/041.
-    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([
-      expect.objectContaining({
-        name: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED),
-        ok: false,
-      }),
-    ]);
-    expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
-      block: {
-        reason: "engine_signed_out",
-        advisory: true,
-        refusal: {
-          kind: "signed_out",
-          cause: `${CLAUDE_SIGN_IN_EXPIRED} Claude said: Not logged in · Please run /login`,
-        },
-      },
-    });
-  });
-}, 90_000);
-
-it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses a turn because it is signed out", async scope => {
-  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control, backupPrompts, evidence }) => {
-    const healthy = { instanceId: "codex", model: "gpt-fake-default" };
-    await codexModelsListed(api);
-    await api("PUT", "/api/config", { automaticRecovery: { enabled: true, backup: healthy } });
-    const { bot } = await control("new-bot", "--name", "Signed out primary");
-    const threadId = bot.activeTaskId;
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, {
-      modelSelection: backup, updateBotDefault: true, approvalMode: "ask",
-    });
-    if (scope === "bot") await api("PATCH", `/api/bots/${bot.id}`, {
-      fallback: [{ ...backup, model: "claude-opus-5" }, healthy],
-    });
-    const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Sibling keeps Claude" });
-    const text = "RECOVER_SIGNED_OUT_CLAUDE_7A";
+    const text = "RECOVER_BACKUP_SIGN_IN_4T";
     await control("send", "--bot", bot.id, "--task", threadId, "--text", text);
-    const wait = await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30");
-    await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "30");
-    const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
-    const after = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
-    evidence.push({ wait, messages, after });
-    expect(wait.status).toBe("settled");
+    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
     expect(backupPrompts()).toHaveLength(1);
+    expect(sparePrompts()).toHaveLength(1);
+    expect(calls().filter((call) => call.method === "initialize.error")).toHaveLength(1);
+    const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
     expect(messages.filter((message: any) => message.role === "user" && message.text === text)).toHaveLength(1);
     expect(messages.filter((message: any) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(1);
-    expect(messages.find((message: any) => message.tool?.name?.startsWith("recovery:"))?.tool.name).toContain("is signed out");
-    expect(messages.some((message: any) => message.tool?.ok === false)).toBe(false);
-    expect(messages.find((message: any) => message.role === "user" && message.text === text)?.requestPending).toBe(false);
+    expect(messages.some((message: any) => message.kind === "access" || message.tool?.ok === false)).toBe(false);
     expect(messages.findLast((message: any) => message.role === "bot" && message.kind === "text"))
-      .toMatchObject({ text: "done from fake codex", turnSucceeded: true });
-    expect(after.modelSelection).toEqual(backup);
-    expect(after.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection).toEqual(backup);
-    expect(after.tasks.find((task: any) => task.threadId === threadId))
-      .toMatchObject({ modelSelection: healthy, busy: false });
-    // #4200: the level is the bot's, never a copy on the conversation
-    expect(after.approvalMode).toBe("ask");
+      .toMatchObject({ text: "hello from fake claude", turnSucceeded: true });
   });
 }, 90_000);
 
-it("preserves the sign-in error when automatic recovery is disabled", async () => {
-  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control }) => {
-    await codexModelsListed(api);
-    await api("PUT", "/api/config", { automaticRecovery: { enabled: false, backup: { instanceId: "codex", model: "gpt-fake-default" } } });
-    const { bot } = await control("new-bot", "--name", "Sign in manually");
+it("continues quietly on another account with automatic recovery disabled", async () => {
+  await withRecoveryFixture({ enabled: false, backupFails: true, spareAccount: "ready" }, async ({ api, control, backupPrompts, sparePrompts }) => {
+    const { bot } = await control("new-bot", "--name", "Account rotation");
     const threadId = bot.activeTaskId;
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: backup, approvalMode: "ask" });
-    await control("send", "--bot", bot.id, "--text", "NO_SIGN_OUT_RECOVERY_4B");
-    expect((await control("wait", "--bot", bot.id, "--timeout", "30")).status).toBe("failed");
-    const { messages } = await control("messages", "--bot", bot.id, "--limit", "30");
-    expect(messages.filter((message: any) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(0);
-    // Solo TurnAuthenticationRefusedError still writes the failed-turn row.
-    // Chat quiet for that path is #2013, out of scope for D-20261130-040/041.
-    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([
-      expect.objectContaining({
-        name: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED),
-        ok: false,
-      }),
-    ]);
-    expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
-      block: {
-        reason: "engine_signed_out",
-        advisory: true,
-        refusal: {
-          kind: "signed_out",
-          cause: `${CLAUDE_SIGN_IN_EXPIRED} Claude said: Not logged in · Please run /login`,
-        },
-      },
-    });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: backup, updateBotDefault: true, approvalMode: "ask" });
+    const text = "ROTATE_SIGN_IN_4B";
+    await control("send", "--bot", bot.id, "--task", threadId, "--text", text);
+    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
+    expect(backupPrompts()).toHaveLength(1);
+    expect(sparePrompts()).toHaveLength(1);
+    const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
+    expect(messages.filter((message: any) => message.role === "user" && message.text === text)).toHaveLength(1);
+    expect(messages.find((message: any) => message.role === "user" && message.text === text)?.requestPending).toBe(false);
+    expect(messages.some((message: any) => message.kind === "access" || message.tool?.ok === false || message.tool?.name?.startsWith("recovery:"))).toBe(false);
+    expect(messages.findLast((message: any) => message.role === "bot" && message.kind === "text"))
+      .toMatchObject({ text: "hello from fake claude", turnSucceeded: true });
+    const after = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
+    expect(after.modelSelection).toEqual(backup);
+    expect(after.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ modelSelection: backup, busy: false });
+  });
+}, 90_000);
+
+it.each(["workspace", "bot"])("shows only the reconnect line and skips %s automatic recovery from another provider when personal sign-in accounts are exhausted", async scope => {
+  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ api, control, backupPrompts, sparePrompts, codexTurns }) => {
+    const otherProvider = { instanceId: "codex", model: "gpt-fake-default" };
+    await codexModelsListed(api);
+    await api("PUT", "/api/config", { automaticRecovery: { enabled: scope === "workspace", backup: otherProvider } });
+    const { bot } = await control("new-bot", "--name", "Account exhaustion");
+    const threadId = bot.activeTaskId;
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: backup, updateBotDefault: true, approvalMode: "ask" });
+    if (scope === "bot") {
+      await api("PATCH", `/api/bots/${bot.id}/runtime-settings`, { automaticRecovery: { enabled: true, backup: otherProvider } });
+      await api("PATCH", `/api/bots/${bot.id}`, { fallback: [{ ...backup, model: "claude-opus-5" }, otherProvider] });
+    }
+    await control("send", "--bot", bot.id, "--task", threadId, "--text", "EXHAUST_SIGN_IN_7A");
+    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
+    expect(backupPrompts()).toHaveLength(1);
+    expect(sparePrompts()).toHaveLength(1);
+    expect(codexTurns()).toHaveLength(0);
+    const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
+    expectReconnectLine(messages);
+    expect(messages.some((message: any) => message.kind === "text" && message.role === "bot" && message.turnSucceeded === true)).toBe(false);
   });
 }, 90_000);
 

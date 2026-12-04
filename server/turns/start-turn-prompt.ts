@@ -355,7 +355,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // ("Another server"): neither has a usage limit, so its 429 is a busy
       // queue and the failover must never put the person's message off (#5933).
       ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
-      ...(state.fastDetour ? { detour: true as const } : {})
+      ...(state.fastDetour ? { detour: true as const } : {}),
+      ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {})
     });
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,

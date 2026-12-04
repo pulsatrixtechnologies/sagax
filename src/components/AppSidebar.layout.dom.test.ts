@@ -9,10 +9,11 @@
 //     footer's avatar menu and apps grid); the saved density is untouched,
 //     the edge and ⌘B leave it alone;
 //   - 1338 px: the person's density, restored as it was.
-import { act, createElement, useState } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, AppState, Bot } from "@/state/store";
+import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -42,7 +43,7 @@ function matchMedia(query: string) {
 }
 
 const { AppSidebar } = await import("./AppSidebar");
-const { BotEditorStore, initialState } = await import("@/state/store");
+const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const prefs = await import("@/lib/sidebar-preferences");
 const { setLocale } = await import("@/lib/i18n");
 setLocale("en");
@@ -60,8 +61,17 @@ let root: Root;
 let container: HTMLDivElement;
 
 function Shell() {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  return createElement("div", { "data-app-shell-row": "", "data-drawer-state": drawerOpen ? "open" : "closed" },
+  const { drawerOpen, setDrawerOpen, noteDrawerAction } = useBotListDrawer({
+    selectedId: state.selectedId,
+    botThread: state.bots.find((bot) => bot.id === state.selectedId)?.threadId,
+    view: state.activeView,
+    pluginsOpen: state.pluginsOpen,
+    settingsOpen: state.settingsOpen,
+  });
+  return createElement("div", {
+    "data-app-shell-row": "", "data-drawer-state": drawerOpen ? "open" : "closed",
+    onClickCapture: drawerOpen ? noteDrawerAction : undefined,
+  },
     createElement(AppSidebar, { drawerOpen, onDrawerOpenChange: setDrawerOpen, composeOpen: false, onCompose: () => {} }));
 }
 
@@ -250,6 +260,21 @@ describe("the sidebar at 700 px (the automatic rail)", () => {
 });
 
 describe("the sidebar at 390 px (a phone)", () => {
+  it.each(["Enter", " "])("closes the drawer when %j opens a bot conversation", async (key) => {
+    viewport.width = 390;
+    await draw();
+    await act(async () => { drawerButton().click(); });
+    expect(drawerButton().getAttribute("aria-expanded")).toBe("true");
+    row("iris").focus();
+    await act(async () => {
+      row("iris").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+    state = dispatched.reduce(reducer, state);
+    await draw();
+    expect(state.selectedId).toBe("iris");
+    expect(drawerButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("is a drawer: menu button, scrim, Escape closes it and gives focus back", async () => {
     prefs.setSidebarDensity("comfortable");
     viewport.width = 390;

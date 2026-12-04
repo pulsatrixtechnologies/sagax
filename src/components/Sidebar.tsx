@@ -1702,6 +1702,7 @@ export function BotListItem({
   onMenu,
   startRename = false,
   onRenameStarted,
+  onConversationOpen,
   selection,
   query = "",
 }: {
@@ -1715,6 +1716,7 @@ export function BotListItem({
   onMenu: (menu: MenuState) => void;
   startRename?: boolean;
   onRenameStarted?: () => void;
+  onConversationOpen?: () => void;
 }) {
   const dispatch = useStoreDispatch();
   const config = useStoreSelector((current) => current.config);
@@ -1893,16 +1895,15 @@ export function BotListItem({
   const onContextMenu = (event: React.MouseEvent) => {
     openBotContextMenu(onMenu, bot.id, event);
   };
-  // Threads off: an untouched extra thread never strands the person; the row
-  // lands back on their latest conversation (see thread-home.ts).
-  // With threads hidden a server that names the bot's main thread decides
-  // (openBot, server/threads/main-thread.ts); an older one without it keeps that rule.
+  // With threads hidden, use the server's main thread when available.
+  // Older servers fall back to the latest conversation (see thread-home.ts).
   const openConversation = () => navigate(() => {
     // 2026-11-09: a bot that waits on the person opens on the card it waits
     // on, wherever in the conversation it sits (openNotificationTarget, #2909)
     if (waiting && bot.waitingOn) openNotificationTarget(dispatch, { botId: bot.id, threadId: bot.waitingOn.threadId, cardId: bot.waitingOn.messageId }, { bots: [bot], groups: [] }, showThreads, { runDetail: false });
     else if (showThreads || bot.mainThreadId) openBot(dispatch, bot, showThreads);
     else for (const action of openBotConversationActions(bot, showThreads)) dispatch(action);
+    onConversationOpen?.();
   });
   const onSelect = (event: React.MouseEvent) => {
     if (renaming) return;
@@ -2480,12 +2481,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         // snap (rail in or out) is drawn with transforms (animateSidebarSnap).
         // Below the drawer boundary only: the sidebar leaves the flow and
         // slides in over the chat. Above it the rail (or own density) stays
-        // in the flow. Scoped with max-drawer: rather than cancelled with
-        // drawer: on purpose — Tailwind v4 emits the native `translate`
-        // property, and any value other than `none` turns this element into
-        // a containing block for its `fixed` descendants. Cancelling it with
-        // a `drawer:` prefix still emits a value, which silently reparents a
-        // fixed overlay on desktop.
+        // in the flow. Keep translate scoped to max-drawer: so the desktop
+        // sidebar cannot become a containing block for fixed overlays.
         "max-drawer:absolute max-drawer:inset-y-0 max-drawer:left-0 max-drawer:z-40",
         "max-drawer:transition-transform max-drawer:duration-200",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
@@ -2559,6 +2556,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               onMenu={actions.setMenu}
               startRename={actions.renameBotId === primaryRow.id}
               onRenameStarted={() => actions.setRenameBotId(null)}
+              onConversationOpen={open ? onClose : undefined}
               selection={multi.selectionFor(primaryRow.id)}
             />
           </div>
@@ -2613,7 +2611,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           teamMenuReturn={sections.teamMenuReturn}
           setTeamMenu={sections.setTeamMenu}
           drag={dnd}
-          renderBot={(props) => <VirtualBotListItem {...props} />}
+          renderBot={(props) => <VirtualBotListItem {...props} onConversationOpen={open ? onClose : undefined} />}
           renderGroup={(props) => <VirtualGroupListItem {...props} />}
         />
       </div>

@@ -105,9 +105,11 @@ export function useShellNavigation() {
   // yet", and flashing the setup screen at every launch would be worse.
   const noEngines = useStoreSelector((current) => current.connected && current.instances.length > 0 &&
     !current.instances.some((instance) => instance.snapshot.state === "available"));
-  // An OMB Cloud home with none of the person's own engines signed in yet:
+  // An organization cloud home with none of the person's own engines signed in yet:
   // its first run, and every bot until then, is the engine sign-in.
 
+  // Sidebar scopes its drawer positioning and translate to max-drawer:.
+  // On wider screens an emitted translate would reparent fixed overlays.
   const { drawerOpen, setDrawerOpen, noteDrawerAction } = useBotListDrawer({
     selectedId: state.selectedId,
     botThread: bot?.threadId,

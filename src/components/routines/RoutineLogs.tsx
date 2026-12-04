@@ -4,21 +4,20 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PAGE_FIELD_LABEL, PageFilters } from "@/components/content-page";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { isRoutineProblemRun, routineRunMatchesStatus, type RoutineRun, type RoutineRunStatusFilter } from "@/lib/routines";
-import { routineAutoPausedText, routineDateTime, routineRunDuration, routineRunLabel, routineRunPreview, routineRunTime, routineRunTone } from "@/lib/routine-display";
+import { isRoutineProblemRun, type RoutineRun, type RoutineRunStatusFilter } from "@/lib/routines";
+import { routineAutoPausedText, routineDateTime, routineRunDuration, routineRunLabel, routineRunPreview, routineRunTone } from "@/lib/routine-display";
 import { formatUsd } from "@/lib/usage";
-import { RUNS_PERIOD_MS } from "@/lib/routine-figures";
 import { ActivityStatusIcon } from "../bot-settings/ActivityCard";
 import { runActivityStatus } from "./RoutineRunDetail";
 
-/** 2026-10-29: the period a person narrows the logs to. */
-export type RoutineLogPeriod = "all" | "day" | "week" | "month";
+export type { RoutineLogPeriod };
 /** Every control of the filter row is 36px tall, the height of the header's buttons; focus shows on the keyboard only. */
 const SELECT = "h-9 min-w-0 max-w-[200px] truncate rounded-lg border border-hairline/50 bg-panel px-3 text-[12px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 /** Mark all as read and Clear logs: quiet buttons at the row's right end. */
 const QUIET = "h-9 shrink-0 rounded-lg px-3 text-[12px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-40 disabled:hover:bg-transparent";
 import type { Bot } from "@/state/store";
 import { RoutineOwnerBadge } from "./RoutineScopeBar";
+import { ROUTINE_LOG_PAGE, ROUTINE_LOG_STATUSES, useRoutineLogFilters, type RoutineLogPeriod } from "./useRoutineLogFilters";
 
 export function RoutineLogs({ runs, bots, ownerOf, viewerPrincipalId, loading, error, routineId, status, onStatusChange, onClearRoutine, onRoutineChange, onClearLogs, onMarkAllSeen, botId: botIdGiven, onBotChange, botChoices: botChoicesGiven, scopeControl, scopeActive = 0, initialPeriod = "all", onOpen, now = Date.now() }: {
   runs: RoutineRun[];
@@ -51,31 +50,18 @@ export function RoutineLogs({ runs, bots, ownerOf, viewerPrincipalId, loading, e
   initialPeriod?: RoutineLogPeriod;
   onOpen: (run: RoutineRun) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(50);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [botLocal, setBotLocal] = useState("");
-  const botId = botIdGiven ?? botLocal;
-  const setBot = onBotChange ?? setBotLocal;
-  const [period, setPeriod] = useState<RoutineLogPeriod>(initialPeriod);
-  // The routines and bots the logs can narrow to: the ones that ran, a
-  // deleted routine included (its runs stay, #1567).
-  const routineChoices = [...new Map(runs.map((run) => [run.routineId, run.routineName])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const botChoices = botChoicesGiven ?? [...new Set(runs.map((run) => run.botId))].map((id) => ({ id, name: bots.find((bot) => bot.id === id)?.name ?? ownerOf?.(runs.find((run) => run.botId === id)!)?.bot?.name ?? t("routines.unavailableBot") })).sort((a, b) => a.name.localeCompare(b.name));
-  const since = period === "all" ? -Infinity : now - RUNS_PERIOD_MS[period];
-  const filtered = runs.filter((run) => (!routineId || run.routineId === routineId) && (!botId || run.botId === botId) && routineRunTime(run) >= since && routineRunMatchesStatus(run, status)
-    && `${run.routineName} ${bots.find((bot) => bot.id === run.botId)?.name ?? ""} ${run.output ?? ""} ${run.error ?? ""} ${run.attention ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => routineRunTime(b) - routineRunTime(a));
-  const statusSelect = (stacked: boolean) => <select aria-label={t("routines.filterStatus")} value={status} onChange={(event) => { onStatusChange(event.target.value as RoutineRunStatusFilter); setLimit(50); }} className={cn(SELECT, stacked && "w-full max-w-none")}><option value="all">{t("routines.allStatuses")}</option><option value="problems">{t("routines.status.problems")}</option>{(["queued", "running", "waiting", "completed", "failed", "blocked", "missed", "nothing_to_report", "cancelled"] as const).map((value) => <option key={value} value={value}>{t(`routines.status.${value}`)}</option>)}</select>;
-  const routineSelect = (stacked: boolean) => onRoutineChange && routineChoices.length > 1 ? <select data-logs-routine aria-label={t("routines.logs.filterRoutine")} value={routineId ?? ""} onChange={(event) => { onRoutineChange(event.target.value || undefined); setLimit(50); }} className={cn(SELECT, stacked && "w-full max-w-none")}><option value="">{t("routines.logs.allRoutines")}</option>{routineChoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select> : null;
-  const botSelect = (stacked: boolean) => botChoices.length > 1 ? <select data-logs-bot aria-label={t("routines.logs.filterBot")} value={botId} onChange={(event) => { setBot(event.target.value); setLimit(50); }} className={cn(SELECT, stacked && "w-full max-w-none")}><option value="">{t("approvals.filter.allBots")}</option>{botChoices.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}</select> : null;
-  const periodSelect = (stacked: boolean) => <select data-logs-period aria-label={t("routines.logs.period")} value={period} onChange={(event) => { setPeriod(event.target.value as RoutineLogPeriod); setLimit(50); }} className={cn(SELECT, stacked && "w-full max-w-none")}>{(["all", "day", "week", "month"] as const).map((value) => <option key={value} value={value}>{t(`routines.logs.period.${value}`)}</option>)}</select>;
+  const { query, setQuery, limit, setLimit, botId, setBot, period, setPeriod, routineChoices, botChoices, filtered } = useRoutineLogFilters({ runs, bots, ownerOf, routineId, status, botId: botIdGiven, onBotChange, botChoices: botChoicesGiven, initialPeriod, now });
+  const statusSelect = (stacked: boolean) => <select aria-label={t("routines.filterStatus")} value={status} onChange={(event) => { onStatusChange(event.target.value as RoutineRunStatusFilter); setLimit(ROUTINE_LOG_PAGE); }} className={cn(SELECT, stacked && "w-full max-w-none")}><option value="all">{t("routines.allStatuses")}</option><option value="problems">{t("routines.status.problems")}</option>{ROUTINE_LOG_STATUSES.map((value) => <option key={value} value={value}>{t(`routines.status.${value}`)}</option>)}</select>;
+  const routineSelect = (stacked: boolean) => onRoutineChange && routineChoices.length > 1 ? <select data-logs-routine aria-label={t("routines.logs.filterRoutine")} value={routineId ?? ""} onChange={(event) => { onRoutineChange(event.target.value || undefined); setLimit(ROUTINE_LOG_PAGE); }} className={cn(SELECT, stacked && "w-full max-w-none")}><option value="">{t("routines.logs.allRoutines")}</option>{routineChoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select> : null;
+  const botSelect = (stacked: boolean) => botChoices.length > 1 ? <select data-logs-bot aria-label={t("routines.logs.filterBot")} value={botId} onChange={(event) => { setBot(event.target.value); setLimit(ROUTINE_LOG_PAGE); }} className={cn(SELECT, stacked && "w-full max-w-none")}><option value="">{t("approvals.filter.allBots")}</option>{botChoices.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}</select> : null;
+  const periodSelect = (stacked: boolean) => <select data-logs-period aria-label={t("routines.logs.period")} value={period} onChange={(event) => { setPeriod(event.target.value as RoutineLogPeriod); setLimit(ROUTINE_LOG_PAGE); }} className={cn(SELECT, stacked && "w-full max-w-none")}>{(["all", "day", "week", "month"] as const).map((value) => <option key={value} value={value}>{t(`routines.logs.period.${value}`)}</option>)}</select>;
   const activeCount = scopeActive + (status !== "all" ? 1 : 0) + (routineId ? 1 : 0) + (botId ? 1 : 0) + (period !== "all" ? 1 : 0);
   const field = (label: string, control: ReactNode) => control && <div className="block"><span className={PAGE_FIELD_LABEL}>{label}</span>{control}</div>;
   // The log's one set of filters: the scope segment inline, the rest in one Filters popover with a count.
   return <section className="w-full space-y-4 px-6 pb-6 pt-4 max-sm:px-4" aria-label={t("routines.logs")}>
     <div data-logs-toolbar="" className="relative flex flex-wrap items-center gap-2">
-      <label className="flex h-9 min-w-[200px] max-w-[320px] flex-1 items-center gap-2 rounded-lg border border-hairline/50 bg-panel px-3 text-ink-secondary focus-within:ring-2 focus-within:ring-accent/60"><Search size={14} /><input aria-label={t("routines.searchLogs")} placeholder={t("routines.searchLogs")} value={query} onChange={(event) => { setQuery(event.target.value); setLimit(50); }} className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none" /></label>
+      <label className="flex h-9 min-w-[200px] max-w-[320px] flex-1 items-center gap-2 rounded-lg border border-hairline/50 bg-panel px-3 text-ink-secondary focus-within:ring-2 focus-within:ring-accent/60"><Search size={14} /><input aria-label={t("routines.searchLogs")} placeholder={t("routines.searchLogs")} value={query} onChange={(event) => { setQuery(event.target.value); setLimit(ROUTINE_LOG_PAGE); }} className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none" /></label>
       {scopeControl?.("scope")}
       <div className="max-sm:[&_details]:static max-sm:[&_details>div]:left-0 max-sm:[&_details>div]:right-0 max-sm:[&_details>div]:w-auto"><PageFilters name="logs" labelled activeCount={activeCount}>
         {scopeControl && <div>{scopeControl("fields")}</div>}
@@ -105,6 +91,6 @@ export function RoutineLogs({ runs, bots, ownerOf, viewerPrincipalId, loading, e
         {run.autoPaused && <p data-run-auto-paused className="mt-1.5 flex pl-[27px] items-center gap-1.5 text-[12px] font-medium text-warning"><CirclePause size={13} aria-hidden="true" />{routineAutoPausedText(run.autoPaused.failures)}</p>}
       </button>;
     })}</div>
-    {filtered.length > limit && <button type="button" onClick={() => setLimit((current) => current + 50)} className="rounded-lg bg-raised px-4 py-2 text-[12px] text-ink">{t("routines.loadMore")}</button>}
+    {filtered.length > limit && <button type="button" onClick={() => setLimit((current) => current + ROUTINE_LOG_PAGE)} className="rounded-lg bg-raised px-4 py-2 text-[12px] text-ink">{t("routines.loadMore")}</button>}
   </section>;
 }

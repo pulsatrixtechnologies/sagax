@@ -12,7 +12,7 @@
 // and never another person's bot (a wider scope shows them, but they are not the
 // person's to change). A delete says so with its Undo, like the bot panel's.
 import { Bot as BotIcon, ChevronLeft, ChevronRight, Folder, FolderInput, FolderPlus, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { BotAvatar } from "@/components/Avatar";
@@ -23,12 +23,14 @@ import { api, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { flipRoutine } from "@/lib/routine-toggle";
 import { postFolderAction, folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
+import { deleteFolderAcrossBots, folderReach, ownsRoutine, renameFolderAcrossBots, restoreFolders } from "@/lib/routine-folders-across-bots";
 import { collapsedRoutineGroups, groupRoutinesAcrossFolders, groupRoutinesByBot, routineGroupHealth, saveCollapsedRoutineGroups, botGroupKey, folderGroupKey, type RoutineGroupBy } from "@/lib/routine-grouping";
 import type { RoutineTableRow } from "@/lib/routine-table";
 import { orderedRoutineFolders, routineFolderKey, type RoutineFolderUndo } from "../../../shared/routine-folders";
 import { FolderMenuItems, FolderNameInput, FolderNotices, SectionMenuBody } from "./RoutineFolders";
-import { routineRowActions, RoutineMenuPortal, RoutineRowMenuItems } from "./RoutineRowMenu";
-import { GroupBand, RoutineTableHead, RoutineTableRowView, type ColumnsMode, type RowMenu } from "./RoutineTable";
+import { RoutineRow, RoutineRowsCard } from "./RoutineCardRow";
+import { routineRowActions, RoutineMenuPortal, RoutineRowMenuConnected, RoutineRowMenuItems } from "./RoutineRowMenu";
+import { GroupBand, RoutineTableHead, type ColumnsMode, type RowMenu, type RowProps } from "./RoutineTable";
 import { useRoutineFolders } from "./useRoutineFolders";
 
 interface Shared {
@@ -99,14 +101,12 @@ export function RoutineGroupedTable({ groupBy, rows, allRoutines, runs, bots, ..
   }, [groupBy, byFolder, bots, folderOrders, allRoutines]);
   const folderBlocks = [...byFolder.filter((group) => group.folder !== null), ...emptyFolders.map((folder) => ({ folder, routines: [] as Routine[] })), ...byFolder.filter((group) => group.folder === null)];
   // The person's own bots only: a routine of another person's bot, shown in a wider scope, is never theirs to change.
-  const own = useCallback((routine: Routine) => routine.canEdit !== false && bots.some((bot) => bot.id === routine.botId)
-    && !(routine.owner?.id && shared.viewerPrincipalId && routine.owner.id.toLowerCase() !== shared.viewerPrincipalId.toLowerCase()), [bots, shared.viewerPrincipalId]);
+  const own = useCallback((routine: Routine) => ownsRoutine(routine, bots, shared.viewerPrincipalId), [bots, shared.viewerPrincipalId]);
   const undo = async () => {
     if (!notice) return;
     setBusy(true);
     try {
-      const answers = await Promise.all(notice.undos.map((snapshot) => postFolderAction(dispatch, { action: "restore", botId: snapshot.botId, undo: snapshot })));
-      if (answers.every((answer) => answer.ok)) setNotice(null);
+      if (await restoreFolders(dispatch, notice.undos)) setNotice(null);
     } finally { setBusy(false); }
   };
   return <>
@@ -164,11 +164,21 @@ function useRowMenu(folderOf: (routine: Routine) => readonly string[], bots: rea
       : band?.(menu)}
   </RoutineMenuPortal>;
   const onRowMenu: RowMenu = useCallback((routine, at, trigger) => setMenu({ kind: "row", routine, x: at.x, y: at.y, trigger }), []);
-  return { menu, setMenu, close, portal, dispatch, onRowMenu };
+  // My profile: the row's own "⋯" (RowMenu) holds the same items; it reads this render's handlers when it opens.
+  const latest = useRef({ shared, folderOf });
+  latest.current = { shared, folderOf };
+  const menuItems = useCallback<NonNullable<RowProps["menuItems"]>>((routine, closeMenu) => {
+    const live = latest.current;
+    return <RoutineRowMenuConnected routine={routine} close={closeMenu}
+      onOpen={() => live.shared.onOpen(routine)} onDuplicate={() => live.shared.onDuplicate(routine)} onRename={() => live.shared.onRenameStart(routine)}
+      onViewRuns={() => live.shared.onViewRuns(routine)} onOpenRoom={live.shared.openRoomOf?.(routine)}
+      moveTo={folderMoveTargets(routine, live.folderOf(routine), (folder) => void moveRoutinesToFolder(dispatch, routine.botId, [routine], folder))} />;
+  }, [dispatch]);
+  return { menu, setMenu, close, portal, dispatch, onRowMenu, menuItems };
 }
 
-const rowProps = (shared: Shared, onRowMenu: RowMenu | undefined, columns: ColumnsMode) => ({
-  columns, now: shared.now, viewerPrincipalId: shared.viewerPrincipalId, onOpen: shared.onOpen, onOpenRun: shared.onOpenRun, onRowMenu,
+const rowProps = (shared: Shared, onRowMenu: RowMenu | undefined, columns: ColumnsMode, menuItems?: RowProps["menuItems"]) => ({
+  columns, now: shared.now, viewerPrincipalId: shared.viewerPrincipalId, onOpen: shared.onOpen, onOpenRun: shared.onOpenRun, onRowMenu, menuItems: onRowMenu ? menuItems : undefined,
 });
 
 /** One bot's block: its band, then its rows by folder then name. */
@@ -194,15 +204,15 @@ function BotBlock({ first, bot, rows, allRoutines, runs, order, collapsed, onTog
   return <KnownBotBlock className={className} bot={bot} name={name} lead={lead} rows={rows} sorted={sorted} allRoutines={allRoutines} running={running} failing={failing} collapsed={collapsed} onToggle={onToggle} {...shared} />;
 }
 
-function BotBlockBody({ className, id, band, rows, shared, onRowMenu, extra, after, drag }: { className: string; id: string; band: ReactNode; rows: RoutineTableRow[]; shared: Shared; onRowMenu: RowMenu | undefined; extra?: ReactNode; after?: ReactNode;
+function BotBlockBody({ className, id, band, rows, shared, onRowMenu, menuItems, extra, after, drag }: { className: string; id: string; band: ReactNode; rows: RoutineTableRow[]; shared: Shared; onRowMenu: RowMenu | undefined; menuItems?: RowProps["menuItems"]; extra?: ReactNode; after?: ReactNode;
   /** Drag and drop of a row onto a folder, and Alt+Up / Alt+Down (the bot's own folder logic) */
   drag?: { start: (routine: Routine, event: React.PointerEvent<HTMLElement>) => void; step: (routine: Routine, direction: -1 | 1) => void; target: string | null } }) {
   return <div role="rowgroup" data-routine-group-bot={id} className={className}>
     {band}
     {extra}
-    {rows.map((row) => <RoutineTableRowView key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "folder")}
+    <RoutineRowsCard>{rows.map((row) => <RoutineRow key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "folder", menuItems)}
       {...(drag ? { onDragStart: drag.start, onStep: drag.step, dropSection: { active: drag.target !== null && routineFolderKey(row.routine.folder ?? "") === routineFolderKey(drag.target) } } : {})}
-      renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />)}
+      renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />)}</RoutineRowsCard>
     {after}
   </div>;
 }
@@ -212,10 +222,10 @@ function KnownBotBlock({ className, bot, name, lead, rows, sorted, allRoutines, 
 }) {
   const routines = useMemo(() => rows.map((row) => row.routine), [rows]);
   const f = useRoutineFolders({ bot, routines, allRoutines: allRoutines as Routine[] });
-  const { setMenu, close, portal, onRowMenu } = useRowMenu(() => f.folders, [bot], shared);
+  const { setMenu, close, portal, onRowMenu, menuItems } = useRowMenu(() => f.folders, [bot], shared);
   const canManage = f.editable && f.supported;
   return <BotBlockBody className={className} id={bot.id} shared={shared}
-    onRowMenu={f.editable ? onRowMenu : undefined}
+    onRowMenu={f.editable ? onRowMenu : undefined} menuItems={menuItems}
     drag={f.editable && f.canDrag ? { start: f.startDrag, step: f.step, target: f.dropTarget } : undefined}
     band={<GroupBand data-routine-group-header={name} lead={lead} name={name} count={rows.length} running={running} failing={failing} collapsed={collapsed} onToggle={onToggle}
       menuLabel={canManage ? t("routines.group.botMenu", { name }) : undefined} onMenu={canManage ? (at, trigger) => setMenu({ kind: "band", x: at.x, y: at.y, trigger }) : undefined} />}
@@ -264,39 +274,27 @@ function FolderBlock({ first, folder, rows, allRoutines, runs, bots, folderOrder
 }) {
   const routines = useMemo(() => rows.map((row) => row.routine), [rows]);
   const sorted = useMemo(() => [...rows].sort((a, b) => a.routine.name.localeCompare(b.routine.name)), [rows]);
-  const { setMenu, close, portal, dispatch, onRowMenu } = useRowMenu((routine) => orderedRoutineFolders(folderOrders?.[routine.botId] ?? [], []), bots, shared);
+  const { setMenu, close, portal, dispatch, onRowMenu, menuItems } = useRowMenu((routine) => orderedRoutineFolders(folderOrders?.[routine.botId] ?? [], []), bots, shared);
   const [renaming, setRenaming] = useState(false);
   const name = folder ?? t("routines.group.noFolder");
-  // Every routine of this folder the person owns: not only the rows shown.
-  const scope = useMemo(() => folder === null ? [] : [...new Map([...allRoutines, ...routines].filter((routine) => routine.folder && routineFolderKey(routine.folder) === routineFolderKey(folder) && own(routine)).map((routine) => [routine.id, routine])).values()], [folder, allRoutines, routines, own]);
-  // The person's bots that have this folder: those with a routine in it, and those whose folder list names it (an empty one).
-  const botIds = useMemo(() => folder === null ? [] : [...new Set([
-    ...scope.map((routine) => routine.botId),
-    ...bots.filter((bot) => (folderOrders?.[bot.id] ?? []).some((name) => routineFolderKey(name) === routineFolderKey(folder))).map((bot) => bot.id),
-  ])], [folder, scope, bots, folderOrders]);
+  // Every routine of this folder the person owns (not only the rows shown), and the person's bots that have it.
+  const { scope, botIds } = useMemo(() => folder === null ? { scope: [], botIds: [] } : folderReach(folder, [...allRoutines, ...routines], bots, folderOrders, own), [folder, allRoutines, routines, bots, folderOrders, own]);
   const editable = folder !== null && botIds.length > 0;
   const anyOn = scope.some((routine) => routine.enabled);
   const pending = useMemo(() => new Set<string>(), []);
-  const everyBot = async (action: (botId: string) => Promise<unknown>) => { for (const botId of botIds) await action(botId); };
   const remove = async () => {
     if (folder === null) return;
-    const done: RoutineFolderUndo[] = [];
-    for (const botId of botIds) {
-      const snapshot: RoutineFolderUndo = { botId, folders: orderedRoutineFolders(folderOrders?.[botId] ?? [], allRoutines.filter((routine) => routine.botId === botId)),
-        routines: scope.filter((routine) => routine.botId === botId).map((routine) => ({ id: routine.id, name: routine.name, folder: routine.folder })) };
-      const result = await postFolderAction(dispatch, { action: "delete", botId, name: folder });
-      if (result.ok) done.push(snapshot);
-    }
+    const done = await deleteFolderAcrossBots(dispatch, folder, { scope, botIds }, folderOrders, allRoutines);
     if (done.length) onDeleted({ text: t("routineFolders.deleted", { name: folder }), undos: done });
   };
   return <div role="rowgroup" data-routine-group-folder={folder ?? ""} className={first ? "" : "mt-6"}>
     {renaming && folder !== null
       ? <div role="row" className="rounded-lg bg-inset px-3 py-1.5"><FolderNameInput initial={folder} label={t("routineFolders.renameLabel")} onCancel={() => setRenaming(false)}
-        onSave={async (to) => { await everyBot((botId) => postFolderAction(dispatch, { action: "rename", botId, from: folder, to })); setRenaming(false); }} /></div>
+        onSave={async (to) => { await renameFolderAcrossBots(dispatch, botIds, folder, to); setRenaming(false); }} /></div>
       : <GroupBand data-routine-group-header={name} lead={<Folder size={16} data-routine-folder-icon="" />} name={name} count={rows.length} running={settled(runs, routines)} failing={routineGroupHealth(routines, runs).failing} collapsed={collapsed} onToggle={onToggle}
         menuLabel={editable ? t("routineFolders.folderMenu", { name }) : undefined} onMenu={editable ? (at, trigger) => setMenu({ kind: "band", x: at.x, y: at.y, trigger }) : undefined} />}
-    {(collapsed ? [] : sorted).map((row) => <RoutineTableRowView key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "bot")}
-      renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />)}
+    <RoutineRowsCard>{(collapsed ? [] : sorted).map((row) => <RoutineRow key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "bot", menuItems)}
+      renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />)}</RoutineRowsCard>
     {!collapsed && folder !== null && rows.length === 0 && <div role="row"><div role="cell" data-routine-folder-empty="" className="py-2.5 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</div></div>}
     {portal((_menu) => folder === null ? null : <>
       <button type="button" role="menuitem" autoFocus data-routine-folder-action="rename" className={menuRow("idle")} onClick={() => { close(false); setRenaming(true); }}><Pencil size={14} aria-hidden="true" />{t("routineFolders.rename")}</button>

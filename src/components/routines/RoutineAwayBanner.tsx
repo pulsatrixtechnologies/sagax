@@ -3,9 +3,13 @@
 // I'm here" that skipped runs meanwhile, each with how many and when. Run it
 // now (the routine's ordinary Run now) or mark it seen (POST
 // /api/routines/:id/away-seen); nothing shows while there is nothing to say.
+// Inside My profile's frame it is the mock-up's notice at the top of the List:
+// a warm tinted card, Got it as a quiet pill and Run now as the small filled one.
 import { useState } from "react";
 import { CirclePause, Play } from "lucide-react";
 
+import { PAGE_PRIMARY_SMALL_BUTTON, useProfileLook } from "@/components/content-page";
+import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
 import { api, type Action } from "@/state/store";
@@ -29,6 +33,7 @@ export function RoutineAwayBanner({ routines, dispatch, request = api }: {
   request?: typeof api;
 }) {
   const reports = awayReports(routines);
+  const framed = useProfileLook();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   if (reports.length === 0) return null;
@@ -49,16 +54,16 @@ export function RoutineAwayBanner({ routines, dispatch, request = api }: {
   };
   const when = (at: number) => new Date(at).toLocaleString(activeLocale(), { dateStyle: "short", timeStyle: "short" });
   return (
-    <section data-routines-away aria-labelledby="routines-away-title" className="mx-4 mt-3 rounded-xl border border-hairline/50 bg-panel px-4 py-3">
+    <section data-routines-away aria-labelledby="routines-away-title" className={framed ? "rounded-[14px] bg-warning/10 px-4 py-3" : "mx-4 mt-3 rounded-xl border border-hairline/50 bg-panel px-4 py-3"}>
       <div className="flex items-start gap-3">
         <CirclePause size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-secondary" />
         <div className="min-w-0 flex-1">
-          <h2 id="routines-away-title" className="text-[13px] font-semibold text-ink">{t("routines.away.title")}</h2>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{t("routines.away.intro")}</p>
+          <h2 id="routines-away-title" className={framed ? "text-[14px] font-medium leading-5 text-ink" : "text-[13px] font-semibold text-ink"}>{t("routines.away.title")}</h2>
+          <p className={framed ? "text-[13px] leading-5 text-ink-secondary" : "mt-0.5 text-[12px] leading-relaxed text-ink-secondary"}>{t("routines.away.intro")}</p>
           <ul className="mt-2 space-y-1.5">
             {reports.map((routine) => (
-              <li key={routine.id} data-routine-away={routine.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
-                <span className="min-w-0 flex-1 truncate text-ink">
+              <li key={routine.id} data-routine-away={routine.id} className={cn("flex flex-wrap items-center gap-y-1", framed ? "gap-x-2 text-[13px] leading-5" : "gap-x-3 text-[12.5px]")}>
+                <span className={framed ? "min-w-[180px] flex-1 text-ink" : "min-w-0 flex-1 truncate text-ink"}>
                   {routine.name}
                   <span className="text-ink-secondary"> · {awaySkipsLabel(routine.awaySkips!.count)} · {when(routine.awaySkips!.firstAt)}{routine.awaySkips!.lastAt !== routine.awaySkips!.firstAt ? ` · ${when(routine.awaySkips!.lastAt)}` : ""}</span>
                 </span>
@@ -67,12 +72,12 @@ export function RoutineAwayBanner({ routines, dispatch, request = api }: {
                     await request(`/api/routines/${routine.id}/run`, { method: "POST" });
                     await seen(routine.id);
                   })}
-                  className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-accent hover:bg-raised disabled:opacity-40">
+                  className={framed ? cn(PAGE_PRIMARY_SMALL_BUTTON, "order-2 gap-1") : "flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-accent hover:bg-raised disabled:opacity-40"}>
                   <Play size={12} aria-hidden="true" />{t("routines.away.runNow")}
                 </button>
                 <button type="button" disabled={busy !== null} data-routine-away-seen
                   onClick={() => void act(routine.id, () => seen(routine.id))}
-                  className="rounded-md px-2 py-1 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40">
+                  className={framed ? "ui-button h-7 px-3 disabled:opacity-40" : "rounded-md px-2 py-1 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"}>
                   {t("routines.away.dismiss")}
                 </button>
               </li>

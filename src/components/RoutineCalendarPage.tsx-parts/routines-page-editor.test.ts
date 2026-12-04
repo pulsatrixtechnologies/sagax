@@ -7,7 +7,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 describe("Routines page opens the same routine page as the bot chat (D-20261127-005)", () => {
   it("mounts RoutinePanelPage for an existing routine, not EventDetails", () => {
-    const view = readFileSync(join(here, "RoutinesPageView.tsx"), "utf8");
+    // The page's panels live in their own part (#6181), mounted by the page and by its look inside My profile.
+    expect(readFileSync(join(here, "RoutinesPageView.tsx"), "utf8")).toContain("<RoutinesPagePanels");
+    const view = readFileSync(join(here, "RoutinesPagePanels.tsx"), "utf8");
     expect(view).toContain('from "@/components/bot-settings/RoutinePanelPage"');
     expect(view).toContain("<RoutinePanelPage");
     expect(view).toContain('data-routine-panel-page=""');

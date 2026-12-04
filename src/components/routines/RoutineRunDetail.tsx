@@ -1,4 +1,3 @@
-import { RoutineReadinessList, routineReadinessLine } from "./RoutineReadiness";
 import { RunActivityState } from "./RunActivityState";
 export { useRunActivity } from "./RunActivityState";
 // One routine run, the way a person reads it (2026-10-29): a state header
@@ -16,26 +15,23 @@ export { useRunActivity } from "./RunActivityState";
 // The steps and the conversation come from the run's activity entry
 // (GET /api/bots/:id/activity/item?runId=, the same one History shows).
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { CalendarClock, ChevronDown, ChevronRight, CircleAlert, CirclePlay, FileText, History, Loader2, MessageSquareText, RotateCcw, Square } from "lucide-react";
+import { CalendarClock, History, Loader2, MessageSquareText, RotateCcw, Square } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { type Bot, type Group } from "@/state/store";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { waitsOnTeammates } from "../../../shared/routines";
 import { type BotActivityDetail, type BotActivityStatus } from "@/lib/bot-activity";
-import { routineAutoPausedText, routineDateTime, routineQueuePosition, routineResultText, routineRunBlockedLine, routineRunError, routineRunLabel, routineRunProblems, routineRunTone } from "@/lib/routine-display";
-import { RunResultDetails, TeammateThreadLinks } from "../RoutineRunCard";
+import { routineDateTime, routineRunLabel, routineRunProblems, routineRunTone } from "@/lib/routine-display";
 import { formatUsd } from "@/lib/usage";
-import { ChatMarkdown } from "../ChatMarkdown";
-import { StepBoundary, stepFallbackText } from "../MessageBoundary";
-import { ActivityStepGroups } from "../task/ActivityStepGroups";
 import { TaskComposer } from "../task/TaskComposer";
 import { activityJobStage, TaskStatusHeader } from "../task/TaskStatusHeader";
-import { useWaitingNotPinned, WaitingOnYou, waitingKind, type WaitingNote } from "../task/WaitingOnYou";
+import { waitingKind } from "../task/WaitingOnYou";
 import { type WaitingItem } from "@/lib/use-waiting-cards";
 import { activityChip } from "../bot-settings/ActivityWindow";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 import { RoutineConfiguration } from "./RoutineConfiguration";
+import { RunAttention, RunFold, RunResult, RunSteps, runThreadId, runWaitingItems } from "./RoutineRunBlocks";
 
 const ActivityConversation = lazy(() => import("../bot-settings/ActivityConversation"));
 /** From this width the run shows its result and its steps side by side. */
@@ -56,20 +52,6 @@ export function runActivityStatus(run: Pick<RoutineRun, "status" | "waitingOn" |
 }
 
 export type RunView = "result" | "steps" | "conversation" | "configuration";
-
-function Fold({ id, label, count, defaultOpen = false, children }: { id: string; label: string; count?: number; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <section data-run-fold={id} className="border-t border-hairline/40 pt-3">
-      <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={`run-fold-${id}`} className="flex w-full items-center gap-1.5 text-left text-[13px] font-medium text-ink hover:text-accent-text">
-        {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-        {label}
-        {count !== undefined && <span className="rounded-full bg-raised px-1.5 text-[10.5px] text-ink-secondary">{count}</span>}
-      </button>
-      {open && <div id={`run-fold-${id}`} className="mt-3">{children}</div>}
-    </section>
-  );
-}
 
 export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewerPrincipalId, now = Date.now(), wide = false, detail = null, detailError = false, waiting = [], onOpenThread, editable = true, canRunAgain = false, inFlight = false, working = false, canContinue = false, onReply, onStop, onRunAgain, onResume, onContinue, onOpenRoutine, onLogs, renderConversation, error }: {
   run: RoutineRun;
@@ -111,16 +93,12 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
 }) {
   // The task header uses the waiting status to word the reason.
   const status = run.status === "waiting" ? "waiting" : runActivityStatus(run);
-  // 2026-11-01: completed, but not all of it went right.
-  const problems = routineRunProblems(run);
-  const queue = runs ? routineQueuePosition(run, runs) : null;
-  const queuePlace = queue && queue.count > 1 ? t("routineRun.queuePosition", { position: queue.position, count: queue.count }) : "";
   const live = ["queued", "running", "waiting"].includes(run.status);
   const bot = bots.find((candidate) => candidate.id === run.botId);
   const isRoomGoal = run.target === "room-goal";
   const group = groups.find((candidate) => candidate.id === run.groupId);
   const cost = run.cost != null && run.cost > 0 ? formatUsd(run.cost) : null;
-  const threadId = detail?.threadId ?? run.threadId ?? run.executionThreadId;
+  const threadId = runThreadId(run, detail);
   const steps = detail?.steps ?? [];
   const hasConversation = Boolean(threadId && renderConversation && !run.redacted);
   const views: RunView[] = wide ? ["steps", ...(hasConversation ? ["conversation" as const] : []), "configuration"] : [];
@@ -128,23 +106,10 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
   // first, the conversation one tab away.
   const [chosen, setChosen] = useState<RunView>("steps");
   const view = views.includes(chosen) ? chosen : views[0];
-  const quiet = run.status === "completed" && run.quiet;
-  const reported = Boolean(run.output?.trim()) && !run.redacted;
-  // 2026-11-03: a blocked run says why in one plain line (its row's line);
-  // any other error in plain words, never a lone "{".
-  const blocked = run.status === "blocked";
-  const readinessBlocker = run.readiness?.find(check => !check.ok);
-  const errorText = blocked && readinessBlocker ? routineReadinessLine(readinessBlocker) : blocked ? routineRunBlockedLine(run) : run.error ? routineResultText(routineRunError(run.error)).text || routineRunError(run.error) : undefined;
-  const readable = reported ? routineResultText(run.output) : null;
   const canReply = Boolean(onReply && live && threadId && editable && !run.redacted);
 
-  // What waits on the person: the thread's own cards when they could be
-  // read, else what the run says it waits on (its attention line).
   const teamWait = run.status === "waiting" && !run.redacted && waitsOnTeammates(run);
-  const waitingItems: readonly (WaitingItem | WaitingNote)[] = run.status !== "waiting" || run.redacted ? []
-    : waiting.length > 0 ? waiting
-    : teamWait ? []
-    : [{ kind: "note", text: run.attention || t("routineCalendar.runWaiting"), botId: run.botId, ...(threadId && onOpenThread ? { threadId } : {}) }];
+  const waitingItems = runWaitingItems(run, waiting, threadId, onOpenThread);
   // Quiet destructive: icon + label, not a loud red pill (Grok Bot bar).
   const stopButton = live && editable && onStop
     ? <button type="button" data-run-stop onClick={onStop} disabled={working} title={t("routineRun.stop")} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[12.5px] text-danger hover:bg-danger/10 disabled:opacity-50">{working ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Square size={12} aria-hidden="true" fill="currentColor" />}{t("routineRun.stop")}</button>
@@ -155,8 +120,6 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
   // only a run has: when it was due, what started it, its cost, and that
   // its routine is gone.
   const waitingFor = waitingKind(waitingItems) ?? (teamWait ? "teammates" : undefined);
-  // #4204: an ask a pinned card holds is drawn there only
-  const waitingShown = useWaitingNotPinned(waitingItems);
   const header = (
     <div data-run-state={run.status} className="flex flex-col gap-1.5">
       <TaskStatusHeader
@@ -175,7 +138,7 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
         className="px-0 pb-0 pr-0 pt-0 [&_h2]:sr-only"
       />
       <div data-run-meta className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-ink-secondary">
-        {(run.quiet || run.goalStatus || run.retried || run.status === "missed" || run.status === "blocked" || problems) && <><span data-run-state-label className={cn("font-medium", routineRunTone(run))}>{routineRunLabel(run)}</span><span aria-hidden="true">·</span></>}
+        {(run.quiet || run.goalStatus || run.retried || run.status === "missed" || run.status === "blocked" || routineRunProblems(run)) && <><span data-run-state-label className={cn("font-medium", routineRunTone(run))}>{routineRunLabel(run)}</span><span aria-hidden="true">·</span></>}
         <time dateTime={new Date(run.scheduledFor).toISOString()}>{routineDateTime(run.scheduledFor)}</time>
         <span aria-hidden="true">·</span>
         <span>{t(`routines.trigger.${run.triggerSource ?? (run.manual ? "manual" : "schedule")}`)}</span>
@@ -186,42 +149,9 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
     </div>
   );
 
-  const attention = (
-    <>
-      {waitingShown.length > 0 && <div data-run-waiting><WaitingOnYou items={waitingShown} threadId={threadId ?? ""} botFor={(id) => bots.find((candidate) => candidate.id === id)} onCancel={() => onStop?.()} onOpenThread={onOpenThread} /></div>}
-      {run.status === "queued" && (run.attention || queuePlace) && <div data-run-deferred className="rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 text-[12.5px] text-accent-text"><span className="font-medium">{t("routineRun.deferred")}</span>{run.attention && <> · {run.attention}</>}{queuePlace && <> · <span data-run-queue-position>{queuePlace}</span></>}</div>}
-      {problems && <div data-run-problems role="status" className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-warning"><CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span className="min-w-0 whitespace-pre-wrap"><span className="font-medium">{t("routines.status.completedWithProblems")}</span>{"\n"}{problems}</span></div>}
-      {run.status !== "waiting" && errorText && <div data-run-error={blocked ? "blocked" : "failed"} role="alert" className={cn("flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-relaxed", blocked ? "border-warning/30 bg-warning/10 text-warning" : "border-danger/30 bg-danger/10 text-danger")}><CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span className="min-w-0 whitespace-pre-wrap">{errorText}</span></div>}
-      {run.readiness && !run.redacted && <Fold id="readiness" label={t("routineReadiness.action")}><RoutineReadinessList checks={run.readiness} /></Fold>}
-      {run.handedTo && run.handedTo.length > 0 && !run.redacted && <TeammateThreadLinks handedTo={run.handedTo} onOpenThread={onOpenThread} />}
-      {run.autoPaused && <div data-run-auto-paused className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[12.5px] text-warning"><span className="font-medium">{routineAutoPausedText(run.autoPaused.failures)}</span>{onResume && <button type="button" data-routine-resume onClick={onResume} disabled={working} className="inline-flex items-center gap-1 rounded-md bg-warning/15 px-2 py-0.5 font-medium hover:bg-warning/25 disabled:opacity-50"><CirclePlay size={11} aria-hidden="true" />{t("routines.autoPause.resume")}</button>}</div>}
-      {detail?.note && run.status !== "waiting" && !errorText && <p className="rounded-lg bg-warning/10 px-3 py-2 text-[12.5px] text-ink">{detail.note}</p>}
-      {error && <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[11.5px] text-danger">{error}</div>}
-    </>
-  );
-
-  // A failed, missed, cancelled or waiting run without a report: the state
-  // card already says it, no empty result card under it.
-  const showResult = reported || quiet || run.redacted || !["failed", "missed", "cancelled", "waiting"].includes(run.status);
-  const result = showResult && (
-    <section data-run-result aria-label={t("routineRun.result")} className="rounded-xl border border-hairline/40 bg-card px-4 py-3">
-      {run.redacted ? <p className="text-[12.5px] text-ink-secondary">{t("routines.scope.redacted")}</p>
-        : reported ? <div className="chat-markdown max-w-[72ch] text-[13.5px] leading-relaxed text-ink"><ChatMarkdown text={readable?.structured ? readable.text : run.output!} />{readable?.details && <RunResultDetails details={readable.details} />}</div>
-        : quiet ? <p className="text-[12.5px] text-ink-secondary">{t("routineRun.quiet")}</p>
-        : run.status === "running" || run.status === "queued" ? <p className="flex items-center gap-2 text-[12.5px] text-ink-secondary"><Loader2 size={13} className="animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />{t(run.status === "running" ? "routineRun.resultPending" : "routineRun.resultQueued")}</p>
-        : <p className="text-[12.5px] text-ink-secondary">{t("routines.noOutput")}</p>}
-    </section>
-  );
-
-  const stepsBlock = run.redacted ? <p className="text-[12.5px] text-ink-secondary">{t("routines.scope.redacted")}</p>
-    : detail === null ? (detailError ? <p className="text-[12.5px] text-ink-secondary">{t("routineRun.stepsUnavailable")}</p> : <p className="flex items-center gap-2 text-[12.5px] text-ink-secondary"><Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("routineRun.stepsLoading")}</p>)
-    : steps.length === 0 ? <p className="text-[12.5px] text-ink-secondary">{detail.threadId ? t("botPanel.activity.stepsEmpty") : t("routineRun.stepsUnavailable")}</p>
-    : <>
-        <StepBoundary stepId={run.id} fallbackText={stepFallbackText(steps[0])}>
-          <ActivityStepGroups steps={steps} truncated={detail.stepsTruncated} />
-        </StepBoundary>
-        {detail.files.length > 0 && <ul className="mt-3 flex flex-col gap-1" aria-label={t("botPanel.activity.files")}>{detail.files.map((file) => <li key={file} className="flex min-w-0 items-center gap-2 text-[12px] text-ink"><FileText size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" /><span className="min-w-0 truncate font-mono" title={file}>{file}</span></li>)}</ul>}
-      </>;
+  const attention = <RunAttention run={run} runs={runs} bots={bots} detail={detail} waitingItems={waitingItems} working={working} error={error} onStop={onStop} onResume={onResume} onOpenThread={onOpenThread} />;
+  const result = <RunResult run={run} />;
+  const stepsBlock = <RunSteps run={run} detail={detail} detailError={detailError} />;
 
   const configuration = <RoutineConfiguration routine={routine} run={run} bots={bots} groups={groups} viewerPrincipalId={viewerPrincipalId} compact={!wide} />;
 
@@ -283,8 +213,8 @@ export function RoutineRunDetail({ run, runs, routine, bots, groups = [], viewer
         {header}
         {attention}
         {result}
-        <Fold id="steps" label={t("botPanel.activity.steps")} count={steps.length || undefined} defaultOpen={run.status === "failed" || run.status === "running"}>{stepsBlock}</Fold>
-        <Fold id="configuration" label={t("routineRun.configuration")}>{configuration}</Fold>
+        <RunFold id="steps" label={t("botPanel.activity.steps")} count={steps.length || undefined} defaultOpen={run.status === "failed" || run.status === "running"}>{stepsBlock}</RunFold>
+        <RunFold id="configuration" label={t("routineRun.configuration")}>{configuration}</RunFold>
       </div>
       {composer}
       {footer}

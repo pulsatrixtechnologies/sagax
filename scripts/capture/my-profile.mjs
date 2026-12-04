@@ -6,8 +6,9 @@
  * Every shot is also checked: no horizontal scroll of the page, and an open menu stays inside the window (8px from
  * its edges) and inside the frame's column; the findings go to checks.json beside the images, and the script exits
  * non-zero when one fails. Headless Chrome only (Playwright, channel chrome): no window opens.
- * A shot's `click` presses that control first (a row's "⋯"), as a person would.
- * Usage: node scripts/capture/my-profile.mjs [--out DIR] [--port N] [--prefix after] [--gallery blocks]
+ * A shot's `click` presses that control first (a row's "⋯"), as a person would; `wait` is what it must show (a shot
+ * that never shows it is a finding); `height` is the window's height for that one shot.
+ * Usage: node scripts/capture/my-profile.mjs [--out DIR] [--port N] [--prefix after] [--gallery blocks] [--shot NAME]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chromium> to use an installed browser instead of Chrome)
  */
 import { spawn } from "node:child_process";
@@ -21,6 +22,7 @@ const outDir = resolve(arg("--out") ?? join(root, "docs", "screenshots", "my-pro
 const port = Number(arg("--port") ?? 5294);
 const prefix = arg("--prefix") ?? "after";
 const only = arg("--gallery");
+const onlyShot = arg("--shot");
 const skins = [{ id: "pulsatrix", label: "dark" }, { id: "daylight", label: "light" }];
 const langs = ["en", "fr"];
 const viewports = [{ width: 1280, height: 900 }, { width: 700, height: 900 }, { width: 390, height: 844 }];
@@ -37,6 +39,26 @@ const GALLERIES = {
       { name: "blocks-menu-primary", query: "view=blocks&menu=primary", menu: "[data-gallery-new] > [role=menu]" },
       { name: "blocks-empty", query: "view=empty" },
       { name: "blocks-banner", query: "view=banner" },
+    ],
+  },
+  // Routines, the List and the Run logs (#6181): the real page on the real reducer, in the profile's frame
+  routines: {
+    page: "my-profile-routines.html",
+    ready: "[data-page-header]",
+    height: 1500,
+    shots: [
+      { name: "routines", query: "view=routines&away=1" },
+      { name: "routines-menu-toolbar", query: "view=routines&menu=more&org=1&wake=1&limit=1", menu: "[data-automations-menu] > [role=menu]" },
+      { name: "routines-menu-row", query: "view=routines", click: "[data-routine-row-more]", menu: "[data-anchored-menu]" },
+      { name: "routines-menu-new", query: "view=routines&menu=new", menu: "[data-routines-new] > [role=menu]" },
+      { name: "routines-group-bot", query: "view=routines&group=bot" },
+      { name: "routines-group-folder", query: "view=routines&group=folder" },
+      { name: "routines-empty", query: "view=routines&empty=1" },
+      { name: "routines-logs", query: "view=routines-logs&run=x-backup", wait: "[data-run-log-detail]" },
+      // a long report opened in place: whole, down to the table that ends it (the record keeps 2,000 characters)
+      { name: "routines-logs-report", query: "view=routines-logs&run=x-brief", wait: "[data-run-log-detail] [data-run-result] table", height: 2400 },
+      { name: "routines-logs-menu-toolbar", query: "view=routines-logs&menu=more&org=1", menu: "[data-logs-menu] > [role=menu]" },
+      { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
 };
@@ -88,16 +110,22 @@ try {
     if (only && only !== id) continue;
     for (const viewport of viewports) {
       for (const skin of skins) {
-        const context = await browser.newContext({ viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light" });
+        // a gallery of long views asks for a taller window, so a shot shows the whole view
+        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light" });
         const page = await context.newPage();
         page.on("pageerror", (error) => findings.push({ shot: id, problem: `page error: ${error.message}` }));
         for (const lang of langs) {
           for (const shot of gallery.shots) {
+            if (onlyShot && onlyShot !== shot.name) continue;
             const name = `${prefix}-${shot.name}-${viewport.width}-${skin.label}-${lang}`;
+            // a shot of one long view asks for its own height
+            await page.setViewportSize({ width: viewport.width, height: shot.height ?? gallery.height ?? viewport.height });
             await page.goto(`http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`, { waitUntil: "load" });
             await page.waitForSelector(gallery.ready, { timeout: 60_000 });
             if (shot.click) await page.locator(shot.click).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
+            // a shot that never reached its state is a finding, never a picture saved as if it were right
+            if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
             await page.waitForTimeout(400);
             await page.screenshot({ path: join(outDir, `${name}.png`) });
             for (const problem of await page.evaluate(CHECK, shot.menu ?? null)) findings.push({ shot: name, problem });

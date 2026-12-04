@@ -45,6 +45,23 @@ export function saveRoutineGroupBy(viewerId: string | null | undefined, value: R
   write(ROUTINE_GROUP_BY_KEY, all);
 }
 
+/** My profile's List (#6181, the approved mock-up): one more grouping, by next run (Today, Later), and it is the
+ * default there. None is then a choice the person made, so it is kept as one (the Routines page reads it as its own
+ * default, which None is). */
+export type RoutineListGroupBy = RoutineGroupBy | "next";
+
+export function routineListGroupBy(viewerId: string | null | undefined): RoutineListGroupBy {
+  const saved = read(ROUTINE_GROUP_BY_KEY)[person(viewerId)];
+  return saved === "folder" || saved === "bot" || saved === "none" ? saved : "next";
+}
+
+export function saveRoutineListGroupBy(viewerId: string | null | undefined, value: RoutineListGroupBy): void {
+  const all = read(ROUTINE_GROUP_BY_KEY);
+  if (value === "next") delete all[person(viewerId)];
+  else all[person(viewerId)] = value;
+  write(ROUTINE_GROUP_BY_KEY, all);
+}
+
 /** The folded sections of the grouped list: "bot:<id>" and "folder:<key>". */
 export function collapsedRoutineGroups(viewerId: string | null | undefined): Set<string> {
   const saved = read(ROUTINE_GROUPS_COLLAPSED_KEY)[person(viewerId)];

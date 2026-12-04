@@ -53,7 +53,7 @@ import {
   niceTime,
   scheduleLabel,
 } from "@/lib/schedule-label";
-import { PillSelect, Switch } from "./SettingsPrimitives";
+import { PillSelect } from "./SettingsPrimitives";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
 import {
   type Routine,
@@ -97,6 +97,9 @@ import { AttachmentChips, BotPicker, formatWithAiRequest } from "./RoutineCalend
 import { EventEditorBody } from "./RoutineCalendarPage.tsx-parts/EventEditorBody";
 import { useRoutinesPage } from "./RoutineCalendarPage.tsx-parts/useRoutinesPage";
 import { RoutinesPageView } from "./RoutineCalendarPage.tsx-parts/RoutinesPageView";
+import { RoutinesProfileView } from "./routines/RoutinesProfileView";
+import { RoutineWakeBar } from "./routines/RoutineWake";
+import { useProfileLook } from "./content-page";
 
 export { formatWithAiRequest, routineEditorAt };
 
@@ -1038,48 +1041,8 @@ export function RoutineEditor({
 
 export const RoutinesPage = memo(function RoutinesPage(props: { onBack: () => void; onOpenRoom: (id: string) => void; embedded?: boolean; fill?: boolean }) {
   const m = useRoutinesPage(props);
-  return RoutinesPageView(m, { CalendarGrid, QuickComposer, EventEditor, EventDetails, RoutineWakeBar });
+  // Inside My profile's frame the page is the profile's own (the List and the Run logs, #6181); elsewhere, today's.
+  const framed = useProfileLook();
+  if (framed) return <RoutinesProfileView m={m} chrome={{ QuickComposer, EventEditor, EventDetails }} />;
+  return <RoutinesPageView m={m} chrome={{ CalendarGrid, QuickComposer, EventEditor, EventDetails, RoutineWakeBar }} />;
 });
-
-/** Desktop only: the one lever the app has against a sleeping computer.
- * The scheduler runs inside the local server, so while the Mac sleeps no
- * routine fires; the shell holds a power assertion for the hour before a
- * due routine and while one runs, plugged in only, and this row shows it. */
-function RoutineWakeBar() {
-  const bridge = typeof window !== "undefined" ? window.ogb?.routines : undefined;
-  const [state, setState] = useState<DesktopRoutineWake | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!bridge) return;
-    let cancelled = false;
-    const load = () => bridge.wakeState().then((next) => { if (!cancelled) setState(next); }).catch(() => {});
-    void load();
-    const timer = window.setInterval(load, 30_000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [bridge]);
-  if (!bridge || !state) return null;
-  const status = !state.keepAwake
-    ? t("routineCalendar.wakeOff")
-    : state.onBattery
-      ? t("routineCalendar.wakeBattery")
-      : state.hold
-        ? state.reason === "running" ? t("routineCalendar.wakeRunning") : state.at ? t("routineCalendar.wakeDue", { time: niceTime(state.at) }) : t("routineCalendar.wakeDueHour")
-        : t("routineCalendar.wakeIdle");
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-hairline/35 bg-panel/60 px-4 py-2">
-      <div className="min-w-0 text-[12px] leading-relaxed text-ink-secondary">
-        <span className="font-medium text-ink">{t("routineCalendar.wakeLabel")}</span> {status}
-      </div>
-      <Switch
-        checked={state.keepAwake}
-        disabled={busy}
-        aria-label={t("routineCalendar.wakeAria")}
-        onClick={() => {
-          setBusy(true);
-          bridge.keepAwake(!state.keepAwake).then(setState).catch(() => {}).finally(() => setBusy(false));
-        }}
-        className="shrink-0 disabled:cursor-wait disabled:opacity-50"
-      />
-    </div>
-  );
-}

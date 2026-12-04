@@ -13,7 +13,10 @@
 //
 // Lot L1 (#6130) draws the bar from the app's existing pieces; the shared
 // page blocks (lot L2, ProfileFrame) take its place. Each view's own page
-// comes with its lot (profile-view-slots.tsx).
+// comes with its lot (profile-view-slots.tsx): a view whose lot has landed
+// draws itself inside the shared frame (ProfileViewFrame, a "framed" slot), so
+// the host draws no bar for it and the frame alone answers Escape and Cmd+[,
+// with the view's own back step the host holds (ProfileHostContext).
 import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import { ChevronLeft } from "lucide-react";
 
@@ -31,6 +34,7 @@ import { PersonAvatar } from "../MessageAuthor";
 import { profileInitials, profileLabel } from "../SidebarProfileMenu";
 import { WindowCloseButton } from "../WindowCloseButton";
 import { PROFILE_VIEW_SLOTS, type ProfileViewContext } from "./profile-view-slots";
+import { ProfileHostContext } from "./ProfileViewFrame";
 
 /** The person on the pill, as the account row names them. */
 function usePillPerson(): { name: string; initials: string; avatarUrl?: string } {
@@ -78,6 +82,8 @@ export function MyProfileHost({ organization, onRoutinesBack, onOpenRoom }: {
 }) {
   const dispatch = useStoreDispatch();
   const view = useStoreSelector(currentProfileView) ?? "profile";
+  const slot = PROFILE_VIEW_SLOTS[view];
+  const framed = slot.framed === true;
   const hostRef = useRef<HTMLDivElement>(null);
   const innerBack = useRef<(() => boolean) | null>(null);
   const close = useCallback(() => dispatch({ type: "showChat" }), [dispatch]);
@@ -88,7 +94,8 @@ export function MyProfileHost({ organization, onRoutinesBack, onOpenRoom }: {
   // A view's own back step belongs to that view only.
   useEffect(() => {
     const host = hostRef.current;
-    if (host && !host.contains(document.activeElement)) host.focus({ preventScroll: true });
+    // A framed view: the frame itself takes the keys.
+    if (host && !host.contains(document.activeElement)) (host.querySelector<HTMLElement>("[data-profile-frame]") ?? host).focus({ preventScroll: true });
     return () => { innerBack.current = null; };
   }, [view]);
 
@@ -108,12 +115,12 @@ export function MyProfileHost({ organization, onRoutinesBack, onOpenRoom }: {
       tabIndex={-1}
       data-my-profile=""
       data-my-profile-view={view}
-      onKeyDown={onKeyDown}
+      onKeyDown={framed ? undefined : onKeyDown}
       className="relative flex h-full min-w-0 flex-1 flex-col bg-app outline-none"
     >
-      <ProfileHostBar view={view} onBack={back} onProfile={toProfile} onClose={close} />
+      {!framed && <ProfileHostBar view={view} onBack={back} onProfile={toProfile} onClose={close} />}
       <div data-my-profile-body="" className="flex min-h-0 flex-1 flex-col">
-        {PROFILE_VIEW_SLOTS[view](context)}
+        <ProfileHostContext value={context}>{slot(context)}</ProfileHostContext>
       </div>
     </div>
   );

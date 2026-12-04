@@ -181,7 +181,6 @@ topic") in the same stream, never a new place.
 - Per-person streams: `streamCandidates` applies `privateRecallFilter`, so on
   a shared or organization bot each person's digest and recall hold only
   their own threads (covered by PT-5 in `server/org/org-private-threads.e2e.test.ts`).
-  On a Cloud home, `cloudOwnerOnlyThread` applies as for recall.
 - AI-client hidden conversations: never a segment, never in the digest or
   `recall_topic`. (They keep their existing line in the recent-work brief,
   which predates this work.)

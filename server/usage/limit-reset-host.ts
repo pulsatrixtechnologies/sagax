@@ -19,6 +19,24 @@ import type { PlanAccount, PlanUsageReport } from "./plan-usage.ts";
 /** The server's own engine accounts. */
 export const SERVER_LIMIT_SCOPE = "server";
 
+/** Fresh usage can end a Codex refusal before the reset that refusal named:
+ * the conversations waiting on that reset go back at their next turn, and
+ * what was scheduled for it is pulled forward.
+ * Codex only: the other engines' named reset is their own clock, and a
+ * reading that shows room is no promise the window closed at its start. */
+export function codexHoldRelease(deps: {
+  driverKind: (engine: string) => string | undefined;
+  /** How many waiting rows went back. */
+  recoverHold: (engine: string, heldUntil: number) => number;
+  tick: () => Promise<unknown>;
+  report: (error: unknown) => void;
+}): (engine: string, heldUntil: number) => void {
+  return (engine, heldUntil) => {
+    if (deps.driverKind(engine) !== "codex") return;
+    if (deps.recoverHold(engine, heldUntil) > 0) void deps.tick().catch(deps.report);
+  };
+}
+
 type LimitRoutine = { id: string; botId?: string; schedule: RoutineSchedule; enabled?: boolean; nextRunAt?: number | null };
 
 /** What the routes read: one person's limits, each engine from the clock of whoever pays that person's turns on it. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "./openai-compat-url.ts";
+import { atWorkspaceServer, stripOpenAiEndpointSuffix, workspaceDefaultEntries } from "./openai-compat-url.ts";
 
 describe("stripOpenAiEndpointSuffix (#2022)", () => {
   it("keeps a pasted endpoint as its API base", () => {
@@ -49,5 +49,19 @@ describe("atWorkspaceServer", () => {
     expect(atWorkspaceServer("https://workspace.example.test:8443/v1", workspace), "a port of its own").toBe(false);
     expect(atWorkspaceServer("http://workspace.example.test/v1", workspace), "another scheme").toBe(false);
     expect(atWorkspaceServer("https://workspace.example.test/api/v1", workspace), "another path").toBe(false);
+  });
+});
+
+describe("workspaceDefaultEntries", () => {
+  const workspace = "https://workspace.example.test/v1";
+  const defaults = { url: workspace, model: "demo-model", provider: "demo-provider" };
+
+  it("gives a connection at the workspace server every default", () => {
+    expect(workspaceDefaultEntries(defaults, undefined, workspace)).toEqual(Object.entries(defaults));
+    expect(workspaceDefaultEntries(defaults, workspace, workspace)).toEqual(Object.entries(defaults));
+  });
+
+  it("gives a connection at another server only the shared URL", () => {
+    expect(workspaceDefaultEntries(defaults, "https://other.example.test/v1", workspace)).toEqual([["url", workspace]]);
   });
 });

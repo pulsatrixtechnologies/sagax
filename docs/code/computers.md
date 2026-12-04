@@ -9,6 +9,22 @@ now means the section of that title in one of the files of `docs/code/`.
 "The Computer tab" below names the computer view: the bot panel has no
 Computer tab, Activity > Computer opens that view (2026-11-05, #2085, #2125).
 
+## External coding sessions
+
+See [Coding sessions on your computer](../coding-sessions.md) for the engine
+matrix and desktop setting. The Electron hook channel in
+`electron/agent-sessions/` keeps the session inbox. The embedded server gets
+its channel address over its private parent port. Remote servers use the
+existing desktop and personal computer sharing connections with the published
+`agentSessions` capability.
+
+The built-in agents tools call `server/routes/internal-agent-sessions.ts`
+with the turn's capability. The route resolves the speaker and bot owner,
+uses existing device access and approval, and binds a returned message ID to
+that person and bot. It sends only explicit inbox operations through the
+bridge. Hooks exchange folder labels, message contents and addressed replies
+with the desktop. They leave prompts and transcripts on the coding client.
+
 ## Web work stays out of sight; this computer's screen is announced (2026-10-28)
 
 A bot on Auto, asked for "the latest video of" someone, opened Chrome on the

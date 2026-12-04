@@ -65,7 +65,7 @@ async function handleSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: In
   const { res, json, capability, readBody } = ctx;
   const parsed = sharedComputerOperation.safeParse(await readBody());
   if (!deps.lendingEnabled()) return json(res, 404, { error: "unknown internal endpoint" });
-  if (!parsed.success) return json(res, 400, { error: "Invalid shared computer operation" });
+  if (!parsed.success || parsed.data.action === "agent_sessions") return json(res, 400, { error: "Invalid shared computer operation" });
   if (["computer_tools", "computer_call"].includes(parsed.data.action) && deps.computerOff(capability.botId)) {
     return json(res, 403, {
       error: "This bot has no computer. Change its Computer setting to use a shared computer's apps and screen.",

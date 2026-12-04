@@ -94,7 +94,7 @@ setUiLayout(seed);
 
 const NOW = Date.UTC(2026, 10, 27, 18, 0, 0);
 const accounts: UsageAccount[] = [{
-  id: "claude", name: "Claude", plan: null, fiveHour: 20, weekly: 44,
+  id: "claude", name: "Claude", provider: "Claude", account: "", plan: null, fiveHour: 20, weekly: 44,
   hours: 5, serving: true, blocked: false, backAt: null, driver: "claudeAgent",
 }];
 

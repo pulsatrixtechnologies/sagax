@@ -33,6 +33,34 @@ export function parseAllowList(value: string | undefined | null): string[] {
     .filter(Boolean);
 }
 
+const SIGN_IN_ENV = { admins: ADMIN_EMAILS_ENV, members: MEMBER_EMAILS_ENV } as const;
+
+export function signInFromEnv(env: NodeJS.ProcessEnv = process.env): Partial<SignInAllowList> {
+  const lists: Partial<SignInAllowList> = {};
+  for (const role of ["admins", "members"] as const) {
+    const entries = parseAllowList(env[SIGN_IN_ENV[role]]);
+    if (entries.length) lists[role] = entries;
+  }
+  return lists;
+}
+
+/** Check both lists before saving any fields. An echoed environment list is a no-op. */
+export function editableSignInLists(asked: Partial<SignInAllowList>, env: NodeJS.ProcessEnv = process.env):
+  { lists: Partial<SignInAllowList> } | { variable: string } {
+  const pinned = signInFromEnv(env);
+  const lists = { ...asked };
+  for (const role of ["admins", "members"] as const) {
+    const fixed = pinned[role];
+    const requested = asked[role];
+    if (!fixed || !requested) continue;
+    const current = new Set(fixed);
+    const next = new Set(parseAllowList(requested.join(",")));
+    if (current.size !== next.size || [...next].some((entry) => !current.has(entry))) return { variable: SIGN_IN_ENV[role] };
+    delete lists[role];
+  }
+  return { lists };
+}
+
 export function allowedScopes(rawEmail: string, list: SignInAllowList): Scope[] | null {
   const email = rawEmail.trim().toLowerCase();
   if (!email.includes("@")) return null;

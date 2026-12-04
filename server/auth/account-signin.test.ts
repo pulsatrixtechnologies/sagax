@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { allowedScopes, createEmailSignIn, createServerEmailSignIn, parseAllowList, signInEnabled } from "./account-signin.ts";
+import { allowedScopes, createEmailSignIn, createServerEmailSignIn, editableSignInLists, parseAllowList, signInEnabled } from "./account-signin.ts";
 import { EmailOtpStore } from "../mail/email-otp.ts";
 import { startControlPlaneStub } from "../testing/control-plane-stub.ts";
 
@@ -8,6 +8,15 @@ describe("the sign-in allow-list", () => {
   it("splits on commas, spaces and newlines and ignores case", () => {
     expect(parseAllowList(" Her@Example.test, @Agentada.test\nstaff@example.test ")).toEqual(["her@example.test", "@agentada.test", "staff@example.test"]);
     expect(parseAllowList(undefined)).toEqual([]);
+  });
+
+  it("keeps an environment list out of a save that echoes it while changing the other list", () => {
+    const env = { SAGAX_SIGNIN_EMAILS: "Owner@example.test @example.test", SAGAX_SIGNIN_MEMBER_EMAILS: " " };
+    expect(editableSignInLists({ admins: ["@example.test", "OWNER@example.test", "owner@example.test"], members: [] }, env)).toEqual({
+      lists: { members: [] },
+    });
+    expect(editableSignInLists({ admins: [] }, env)).toEqual({ variable: "SAGAX_SIGNIN_EMAILS" });
+    expect(editableSignInLists({ members: ["member@example.test"] }, env)).toEqual({ lists: { members: ["member@example.test"] } });
   });
 
   it("maps addresses and @domains to scopes, and never matches a look-alike domain", () => {

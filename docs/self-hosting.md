@@ -1171,8 +1171,10 @@ An entry is an address or `@domain` (everyone at that domain). Admins get
 the same access as a pairing code from `sagax serve`; users get the
 chat-only scope, the same as `sagax pair --client`. The same lists live
 in `config.json` under `signIn.admins` and `signIn.members` and can be changed
-through the settings API without a restart; the environment variables win
-when set, which is how a container or a service unit is bootstrapped.
+through the settings API without a restart. An environment variable that
+names at least one entry controls its own list. Empty variables leave
+Settings in charge. The settings API returns HTTP 409 if a change would
+be overridden by the environment.
 
 Your server mints the code, emails it through the mail provider you
 configure (below), checks the answer, and then issues its own session

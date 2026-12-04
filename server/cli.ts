@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 
 import { phonePairingLink } from "../shared/pairing-link.ts";
 import { reportableServerVersion } from "./environment.ts";
-import { parseAllowList } from "./auth/account-signin.ts";
+import { parseAllowList, signInFromEnv } from "./auth/account-signin.ts";
 import { appendAdminAction, flushAdminActivity, sharedSignIn } from "./activity/admin-activity.ts";
 import { bindDecisionRetention, decisionRetentionDays } from "./decision-log.ts";
 import { hostedWorkspaceConfigured } from "./enterprise.ts";
@@ -617,7 +617,7 @@ export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): P
 
 /** The sign-in allow-list, edited straight in config.json: the server reads
  * it per request, so this works with the server running or stopped and
- * needs no restart. Environment variables (SAGAX_SIGNIN_EMAILS) win when set.
+ * needs no restart. Nonempty sign-in environment lists win.
  * Written the way the server writes it (atomic, 0600), touching only the
  * one key, so nothing else in the file moves. */
 export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
@@ -637,7 +637,7 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
   const list = (value: unknown) => parseAllowList(Array.isArray(value) ? value.map(String).join(",") : "");
   const admins = list(Reflect.get(current, "admins"));
   const members = list(Reflect.get(current, "members"));
-  const overridden = process.env.SAGAX_SIGNIN_EMAILS !== undefined || process.env.SAGAX_SIGNIN_MEMBER_EMAILS !== undefined;
+  const overridden = Object.keys(signInFromEnv()).length > 0;
   const write = async (next: { admins: string[]; members: string[] }) => {
     mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
     writeFileAtomic(file, `${JSON.stringify({ ...raw, signIn: next }, null, 2)}\n`, { mode: 0o600 });
@@ -663,7 +663,7 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
     }
     for (const entry of admins) io.log(`${entry.padEnd(40)} full access`);
     for (const entry of members) io.log(`${entry.padEnd(40)} chat and approvals`);
-    if (overridden) io.log("(SAGAX_SIGNIN_EMAILS / SAGAX_SIGNIN_MEMBER_EMAILS are set in the environment and win over this list while the server runs)");
+    if (overridden) io.log("(Nonempty environment sign-in lists take precedence while the server runs)");
     return 0;
   }
   const entry = (options.email ?? "").trim().toLowerCase();
@@ -683,7 +683,7 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
   }
   await write(options.chatOnly ? { admins: without(admins), members: [...without(members), entry] } : { admins: [...without(admins), entry], members: without(members) });
   io.log(`${entry} can sign in at /pair with an emailed code (${options.chatOnly ? "chat and approvals" : "full access"})`);
-  if (overridden) io.log("note: SAGAX_SIGNIN_EMAILS / SAGAX_SIGNIN_MEMBER_EMAILS are set in the environment and win over this list while the server runs");
+  if (overridden) io.log("note: Nonempty environment sign-in lists take precedence while the server runs");
   return 0;
 }
 

@@ -1,6 +1,6 @@
 // #3656: the "no access" notice is a row of the history, drawn like a bot's
 // message, tied to the person's message that got no answer and to its time,
-// and marked resolved once the access works again.
+// and removed once the access works again.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -24,7 +24,7 @@ const claude = (myTurns: MyEngine["myTurns"]): MyEngine => ({
 });
 
 const row = (transcript: Message[], message: Message = card) =>
-  renderToStaticMarkup(createElement(AccessNoticeRow, { message, transcript, viewer, onSignIn: () => {} }));
+  renderToStaticMarkup(createElement(AccessNoticeRow, { message, place: accessNoticePlace(message, transcript, null, ME), viewer, onSignIn: () => {} }));
 
 afterEach(() => setLocale("en"));
 
@@ -38,13 +38,8 @@ describe("the no access notice in the history (#3656)", () => {
     expect(html).toContain("data-access-sign-in");
   });
 
-  it("is marked resolved once the bot answered again, keeping its words and dropping its actions", () => {
-    const html = row([asked, card, { ...asked, id: "u2", at: answer.at - 1_000 }, answer]);
-    expect(html).toContain("data-access-notice=\"resolved\"");
-    expect(html).toContain("Resolved: Claude access is back.");
-    expect(html).toContain("You don&#x27;t have Claude access for this message");
-    expect(html).not.toContain("data-access-sign-in");
-    expect(html).not.toContain("data-access-add-key");
+  it("renders nothing once the bot answered again on the same engine", () => {
+    expect(row([asked, card, { ...asked, id: "u2", at: answer.at - 1_000 }, answer])).toBe("");
   });
 
   it("stays open when the bot answered on another engine: the card's access is not back", () => {
@@ -105,7 +100,7 @@ describe("the no access notice in the history (#3656)", () => {
     expect(accessNoticePlace({ ...roomCard, requestMessageId: "u1" }, [theirs, mineAsk, roomCard], null, ME, true).failed).toBe(mineAsk);
     // another viewer is never told "your": the card shows its own time
     expect(accessNoticePlace(roomCard, transcript, null, OTHER, true).mine).toBe(false);
-    const html = renderToStaticMarkup(createElement(AccessNoticeRow, { message: roomCard, transcript, viewer: { principalId: OTHER, admin: false }, room: true }));
+    const html = renderToStaticMarkup(createElement(AccessNoticeRow, { message: roomCard, place: accessNoticePlace(roomCard, transcript, null, OTHER, true), viewer: { principalId: OTHER, admin: false } }));
     expect(html).not.toContain("About your");
     expect(html).toContain(formatTime(roomCard.at));
   });
@@ -136,8 +131,7 @@ describe("the no access notice in the history (#3656)", () => {
 
   it("speaks French", () => {
     setLocale("fr");
-    const html = row([asked, card, answer]);
+    const html = row([asked, card]);
     expect(html).toContain(`À propos de ton message de ${formatTime(asked.at)}`);
-    expect(html).toContain("Réglé : l&#x27;accès Claude est revenu.");
   });
 });

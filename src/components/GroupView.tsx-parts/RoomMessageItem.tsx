@@ -14,6 +14,7 @@ import { MessageBoundary } from "../MessageBoundary";
 import { QuestionCard } from "../QuestionCard";
 import { ApprovalCard, approvalCardStaysInChat } from "../ApprovalCard";
 import { OptionCard } from "../OptionCard";
+import type { AccessNoticePlace } from "@/lib/access-notice";
 import { AccessNoticeRow } from "../AccessCard";
 import { GoalRunCard, goalRunPlace } from "../GoalRunCard";
 import { delegateModelLabel } from "../DelegationList";
@@ -47,6 +48,7 @@ type RunMeta = {
 
 export function RoomMessageItem({
   message: m,
+  accessPlace,
   run,
   newDay,
   divider,
@@ -74,6 +76,7 @@ export function RoomMessageItem({
   dispatch,
 }: {
   message: Message;
+  accessPlace?: AccessNoticePlace;
   run: RunMeta;
   newDay: boolean;
   divider: ReactNode;
@@ -158,11 +161,10 @@ export function RoomMessageItem({
           <OptionCard botId={m.from.botId} threadId={group.threadId} groupId={group.id} message={m} />
         </MessageBoundary>
       </div>
-    ) : m.kind === "access" && m.access ? (
+    ) : m.kind === "access" && accessPlace ? (
       <AccessNoticeRow
         message={m}
-        transcript={transcript}
-        room
+        place={accessPlace}
         viewer={{ principalId: state.config?.viewer?.principalId ?? null, admin: state.config?.viewer?.role === "admin" || state.config?.viewer?.role === "owner" }}
         onSignIn={() => dispatch({ type: "toggleAppSettings", open: true, section: "providers" })}
       />

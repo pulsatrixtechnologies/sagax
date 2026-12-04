@@ -6,6 +6,7 @@ import { useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { equalRows, peerBots, peerGroups } from "@/state/view-slices";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { isAppleMobileWebClient } from "@/lib/tool-activity-rows";
+import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { repeatedFailureIds } from "../../../shared/failure-dedup";
 import { groupTranscript, isHiddenStatusActivity, isTurnStoppedNotice } from "@/lib/activity-runs";
 import { inputRequestsDrawnElsewhere } from "@/lib/pending-question";
@@ -90,6 +91,7 @@ export const MessagesList = memo(function MessagesList({
   const getState = useStoreGetter();
   const { botId, threadId, botName, hasMore, bots, focus, showToolCalls, locale, dispatch, botDmIds } = useChatRows();
   const showThreads = useShowThreads();
+  const accessPlaces = useAccessNoticePlaces(messages, transcript, config?.viewer?.principalId ?? null);
   const appleMobileWeb = isAppleMobileWebClient();
   // #3681: an ask the pinned card over the box holds is drawn there only
   const held = usePinnedHeld();
@@ -136,7 +138,7 @@ export const MessagesList = memo(function MessagesList({
       !repeats.has(message.id) && !drawnElsewhere.has(message.id) && (message.kind === "options" || !held.has(message.id)) && !isTurnStoppedNotice(message) && !isHiddenStatusActivity(message)
       // a failed routine run and a routine's access card pass as a banner
       // (TransientNotice), never a row (shared/transient-notices.ts)
-      && !isTransientChatNotice(message)
+      && !isTransientChatNotice(message) && !accessPlaces.get(message.id)?.resolved
       // #3990: a routine run's row that only says how it went (with
       // problems, works again, nothing to report), stored ones included,
       // stays in the routine's run log, never the chat
@@ -194,7 +196,7 @@ export const MessagesList = memo(function MessagesList({
     // Two or more "Go to conversation" lines in a row become one chip.
     return collapseGotoLines(incoming, (item) => silentChatItem(item, showToolCalls),
       showThreads ? gotoTargetOf : unifiedGotoTargetOf) as ListedItem[];
-  }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held]);
+  }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces]);
   const windowIds = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
@@ -287,6 +289,7 @@ export const MessagesList = memo(function MessagesList({
       {items.map((item, i) => withCloudAgents(i, (
         <MessagesListItem
           item={item}
+          accessPlace={item.kind === "message" ? accessPlaces.get(item.message.id) : undefined}
           pinnedHistory={item.kind === "message" && held.has(item.message.id)}
           index={i}
           eager={i >= eagerFrom || i === dividerIndex || (focusedId !== null && listedItemMessages(item).some((row) => row.id === focusedId))}

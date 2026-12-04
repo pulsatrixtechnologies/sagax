@@ -28,6 +28,7 @@ import { PagePublishCard } from "../PublishedPages";
 import { SagaxArtifactChatCard } from "../artifacts/SagaxArtifactChatCard";
 import { OutboundCard } from "../OutboundCard";
 import { ListeningRowLine } from "../ListeningCard";
+import type { AccessNoticePlace } from "@/lib/access-notice";
 import { AccessNoticeRow } from "../AccessCard";
 import { SecretRequestCard } from "../SecretRequestCard";
 import { SignInRequestCard } from "../SignInRequestCard";
@@ -87,6 +88,7 @@ export const DRAWN_TAIL_ROWS = 3;
 
 export function MessagesListItem({
   item,
+  accessPlace,
   index,
   items,
   windowIds,
@@ -129,6 +131,7 @@ export function MessagesListItem({
    * unread rows. The others wait until the scroller brings them near. */
   eager: boolean;
   item: ListedItem;
+  accessPlace?: AccessNoticePlace;
   index: number;
   items: ListedItem[];
   windowIds: Set<string>;
@@ -452,10 +455,10 @@ export function MessagesListItem({
     switch (m.kind === "widget" && !m.widget ? "text" : m.kind) {
       case "access":
         // #3656: a row of the history, tied to the message that got no answer
-        return m.access ? (
+        return accessPlace ? (
           <AccessNoticeRow
             message={m}
-            transcript={transcript}
+            place={accessPlace}
             viewer={{ principalId: config?.viewer?.principalId ?? null, admin: config?.viewer?.role === "admin" || config?.viewer?.role === "owner" }}
             onSignIn={() => dispatch({ type: "toggleAppSettings", open: true, section: "providers" })}
           />

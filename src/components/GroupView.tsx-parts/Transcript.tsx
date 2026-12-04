@@ -8,6 +8,7 @@ import { PersonAvatar } from "../MessageAuthor";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
 import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { botNames } from "../ToolActivity";
+import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { roomActivityVisible } from "@/lib/room-activity";
 import { viewerActorId } from "@/lib/viewer";
 import { personDisplayName, personInitials, roomAuthor, continuesRun } from "@/lib/room-authors";
@@ -94,6 +95,7 @@ export const Transcript = memo(function Transcript({
   const showToolCalls = showToolCallRows(state.config);
   const owners = useMemo(() => ({ bots: state.bots, groups: state.groups }), [state.bots, state.groups]);
   const showThreads = useShowThreads();
+  const accessPlaces = useAccessNoticePlaces(messages, transcript, state.config?.viewer?.principalId ?? null, true);
   const memberOf = (id?: string) => members.find((b) => b.id === id);
   const mentionPeers = useMemo<MentionPeer[]>(
     () => [...members, ...personMentionPeers(group, people ?? new Map(), viewerActorId(state.config))],
@@ -123,6 +125,7 @@ export const Transcript = memo(function Transcript({
       !repeats.has(message.id) &&
       !held.has(message.id) &&
       !isTransientChatNotice(message) &&
+      !accessPlaces.get(message.id)?.resolved &&
       // #3990: a run's row that only says how it went stays in the run log
       !routineRunRowOutOfChat(message, counted) &&
       (message.kind !== "digest" || showDigests) &&
@@ -161,7 +164,7 @@ export const Transcript = memo(function Transcript({
     return collapseGotoLines(listed, (item) =>
       item.kind === "run" && !showToolCalls && !item.messages.some((step) => shownCwWidget(step.tool)),
       showThreads ? gotoTargetOf : unifiedGotoTargetOf) as RoomItem[];
-  }, [messages, showToolCalls, showDigests, pairChannel, members, transcript, owners, showThreads, held]);
+  }, [messages, showToolCalls, showDigests, pairChannel, members, transcript, owners, showThreads, held, accessPlaces]);
   const windowIds = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
   // Seen by: each participant once, under the last line they have read.
   const seen = useMemo(() => {
@@ -391,6 +394,7 @@ export const Transcript = memo(function Transcript({
           <RoomMessageItem
             key={item.message.id}
             message={item.message}
+            accessPlace={accessPlaces.get(item.message.id)}
             run={runs[i]!}
             newDay={newDay}
             divider={divider}

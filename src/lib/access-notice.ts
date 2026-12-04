@@ -1,14 +1,15 @@
 // #3656: a turn that could not run for lack of access (src/components/
 // AccessCard.tsx) is a row of the conversation's history, never a live
 // status. It belongs to the person's message that got no answer (the
-// nearest one of theirs above it), and it reads as resolved once the access
+// nearest one of theirs above it), and it leaves the transcript once the access
 // works again: a later answer of the same bot that ran on the card's own
 // engine (in a room where each person pays, an answer to that person's own
 // ask), or, for a card about the viewer's own access, their engine now
 // running their turns
 // (GET /api/me/engines, src/lib/perspicax-org.ts).
 import type { Message } from "@/state/store";
-import type { MyEngine } from "@/lib/perspicax-org";
+import { useMemo } from "react";
+import { useMyEngines, type MyEngine } from "@/lib/perspicax-org";
 import type { WireAccessCard } from "../../shared/wire";
 
 export interface AccessNoticePlace {
@@ -19,7 +20,7 @@ export interface AccessNoticePlace {
   laterAsks: number;
   /** The failed message is the viewer's own: the caption may say "your". */
   mine: boolean;
-  /** The access works again: the card keeps its words, without its actions. */
+  /** The access works again: omit the card from the transcript. */
   resolved: boolean;
 }
 
@@ -102,4 +103,18 @@ export function accessNoticePlace(card: Message, transcript: readonly Message[],
   // "your" only to that person: in a 1:1 chat the conversation is the viewer's own
   const mine = Boolean(failed) && (person ? (!room || same(viewerPrincipalId, person)) : !room);
   return { ...(failed ? { failed } : {}), laterAsks, mine, resolved: answeredSince || ownAccessBack(access, engines, viewerPrincipalId) };
+}
+
+/** Compute placement before grouping transcript rows so a settled card leaves no row. */
+export function useAccessNoticePlaces(messages: readonly Message[], transcript: readonly Message[], viewerPrincipalId: string | null, room = false) {
+  const engines = useMyEngines();
+  return useMemo(() => {
+    const places = new Map<string, AccessNoticePlace>();
+    for (const message of messages) {
+      if (message.kind === "access" && message.access) {
+        places.set(message.id, accessNoticePlace(message, transcript, engines, viewerPrincipalId, room));
+      }
+    }
+    return places;
+  }, [messages, transcript, engines, viewerPrincipalId, room]);
 }

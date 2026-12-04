@@ -8,6 +8,7 @@ import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MyEngine } from "@/lib/perspicax-org";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
 import type { ApprovalModeSelector } from "./ApprovalModeSelector";
 import type { ModelPicker } from "./ModelPicker";
@@ -15,15 +16,20 @@ import type { ModelPicker } from "./ModelPicker";
 const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   showToolCalls: false,
+  engines: null as MyEngine[] | null,
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, config: fixture.showToolCalls ? { features: { showToolCalls: true } } : null,
+    state: { ...original.initialState, config: { viewer: { principalId: "pr_ada", role: "member" }, features: { showToolCalls: fixture.showToolCalls } },
       instances: [{ instanceId: "test", driverKind: "codex", displayName: "Test" } as InstanceInfo] },
     dispatch: fixture.dispatch,
   }) };
 });
+vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
+  useMyEngines: () => fixture.engines,
+}));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false, reasonCode: "x", message: "" } }, ready: true }),
@@ -65,6 +71,7 @@ const runs = () => host.querySelectorAll('[data-testid="activity-run"]');
 beforeEach(() => {
   fixture.dispatch.mockClear();
   fixture.showToolCalls = false;
+  fixture.engines = null;
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })));
   host = document.createElement("div");
   document.body.append(host);
@@ -179,4 +186,24 @@ describe("a live turn's texts in the person's chat (#4437)", () => {
       { ...note("n2", 5_000, "Yes."), turnTerminal: true }]));
     for (const text of [SHORT, "Checking 1040.", "Yes."]) expect(inBubble(text)).toBe(true);
   });
+});
+
+it("removes the sign-in card's whole transcript row when the account reconnects", () => {
+  const signIn: Message = {
+    id: "sign-in", role: "bot", kind: "access", at: 2_000,
+    access: { reason: "sign_in", engine: "Claude", instanceId: "claude", botId: bot.id, botName: "Nimbus", ownerPrincipalId: "pr_ada", payerPrincipalId: "pr_ada" },
+  };
+  const messageRow = '[data-mid="sign-in"]';
+  fixture.engines = [{
+    instanceId: "claude", driver: "claudeAgent", displayName: "Claude", installed: true,
+    subscription: { supported: true, signedIn: false }, myKey: false, orgKey: false, myTurns: "none",
+  }];
+  const messages = [ask, signIn];
+  render({ ...bot, messages });
+  expect(host.querySelector(`${messageRow} [data-access-sign-in]`)).not.toBeNull();
+
+  fixture.engines = [{ ...fixture.engines[0]!, subscription: { supported: true, signedIn: true }, myTurns: "subscription" }];
+  render({ ...bot, messages });
+  expect(host.querySelector(messageRow)).toBeNull();
+  expect(host.querySelector('[data-mid="ask"]')?.textContent).toContain(ask.text);
 });

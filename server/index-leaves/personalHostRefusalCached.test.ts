@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTH_KEY_PREFIX } from "../../shared/bot-tailscale.ts";
 import { BotTailscaleService, botTailscaleScope } from "../bots/bot-tailscale.ts";
 import type { SandboxTailscaleExec } from "../bots/bot-tailscale-sandbox.ts";
+import { attachTailnetRoute, closeTailnetRoute } from "../people/personal-mcp-route.ts";
 import { createPersonalHostAnswerCached, createPersonalHostRefusalCached, personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
 
 const FUNNEL_URL = "https://box.example.ts.net/mcp";
@@ -17,7 +18,10 @@ const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 /** what the check remembers for one person and address, and for how long */
 type HostChecks = Map<string, { at: number; route: string; refused: boolean; reason: string | null; dialable?: boolean }>;
 const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+afterEach(async () => {
+  await closeTailnetRoute();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 function tempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "sagax-host-refusal-"));
@@ -45,13 +49,13 @@ async function joinTailnet(dataDir: string, principalId: string): Promise<void> 
   await service.join(scope, { computerId: `sandbox:${principalId}`, keyKind: "ephemeral" });
 }
 
-/** `routeReady`: this launch can dial a tailnet address (the route lot,
- * docs/plans/2026-12-01-personal-mcp-tailnet.md); without it no turn mounts one. */
-function host(dataDir: string, options: { routeReady?: boolean } = {}, checks: HostChecks = new Map()) {
+/** `checks`: what this launch remembers of its answers, so a test can read the
+ * reason back the way a screen does. Whether the launch can dial at all is the
+ * route's own state (`routeAttached` below), not a field of the host. */
+function host(dataDir: string, checks: HostChecks = new Map()) {
   return {
     IDENTITY: { kind: "perspicax" },
     DATA_DIR: dataDir,
-    ...(options.routeReady ? { tailnetRouteReady: true } : {}),
     personalHostChecks: checks,
   };
 }
@@ -67,17 +71,29 @@ async function withFakeResolver() {
     },
   }));
   try {
-    return await import("./personalHostRefusalCached.ts");
+    return {
+      fresh: await import("./personalHostRefusalCached.ts"),
+      freshRoute: await import("../people/personal-mcp-route.ts"),
+    };
   } finally {
     vi.doUnmock("node:dns/promises");
   }
+}
+
+/** This launch can dial a tailnet address: the route is attached, as it is at
+ * boot for an install that has server environments (server/index.ts). A launch
+ * without it keeps every tailnet address out of the turns. No call is dialed in
+ * this file: only the mount's answer is asked here. */
+function routeAttached(): void {
+  attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
 }
 
 describe("personalHostRefusalCached", () => {
   it("takes the tailnet address for its person and refuses it for another", async () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
-    const check = createPersonalHostRefusalCached(() => host(dir, { routeReady: true }));
+    routeAttached();
+    const check = createPersonalHostRefusalCached(() => host(dir));
     expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
     expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
     // the cached answer is that person's own, not the first one written
@@ -88,8 +104,9 @@ describe("personalHostRefusalCached", () => {
   it("never takes anyone's network for a server with no person (a plugin's own)", async () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
-    const fresh = await withFakeResolver();
-    const check = fresh.createPersonalHostRefusalCached(() => host(dir, { routeReady: true }));
+    const { fresh, freshRoute } = await withFakeResolver();
+    freshRoute.attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
+    const check = fresh.createPersonalHostRefusalCached(() => host(dir));
     expect(await check(TAILNET_URL)).toBe(true);
     expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
   });
@@ -108,7 +125,8 @@ describe("personalHostRefusalCached", () => {
   });
 
   it("refuses a tailnet address for a person with nothing stored", async () => {
-    const check = createPersonalHostRefusalCached(() => host(tempDir(), { routeReady: true }));
+    const check = createPersonalHostRefusalCached(() => host(tempDir()));
+    routeAttached();
     expect(await check(TAILNET_URL, "pr_ada")).toBe(true);
   });
 
@@ -121,13 +139,15 @@ describe("personalHostRefusalCached", () => {
     await joinTailnet(dir, "pr_ada");
     const noPath: HostChecks = new Map();
     const onPath: HostChecks = new Map();
-    const noPathCheck = createPersonalHostRefusalCached(() => host(dir, {}, noPath));
-    const onPathCheck = createPersonalHostRefusalCached(() => host(dir, { routeReady: true }, onPath));
+    const noPathCheck = createPersonalHostRefusalCached(() => host(dir, noPath));
+    const onPathCheck = createPersonalHostRefusalCached(() => host(dir, onPath));
     const reasonOn = (checks: HostChecks, principal: string, url: string) => personalHostRefusalReasonCached({ personalHostChecks: checks }, principal, url);
 
     // their network is up, this launch cannot dial it yet
     expect(await noPathCheck(TAILNET_URL, "pr_ada")).toBe(true);
     expect(reasonOn(noPath, "pr_ada", TAILNET_URL)).toBe("route_not_ready");
+    // the path opens, as it does at boot for an install with server environments
+    routeAttached();
     // their node is not on that network: another reason, still not a private address
     expect(await onPathCheck(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reasonOn(onPath, "pr_nimbus", TAILNET_URL)).toBe("tailnet_off");
@@ -164,21 +184,20 @@ describe("personalHostRefusalCached", () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
     const checks: HostChecks = new Map();
-    let routeReady = false;
-    const check = createPersonalHostRefusalCached(() => host(dir, { routeReady }, checks));
+    const check = createPersonalHostRefusalCached(() => host(dir, checks));
     const reason = (principal: string, url = TAILNET_URL) => personalHostRefusalReasonCached({ personalHostChecks: checks }, principal, url);
 
     expect(await check(TAILNET_URL, "pr_ada")).toBe(true);
     expect(reason("pr_ada")).toBe("route_not_ready");
-    // the path arrives: the next look answers again, in the same minute
-    routeReady = true;
-    expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
-    expect(reason("pr_ada")).toBeUndefined();
-    // a refusal of another reason answers the same, path or no path: their node
-    // being off is not a fact a path arriving fixes
+    // their node is not on that network: another reason, and the mount would
+    // answer the same way with a path, so a path arriving changes nothing
     expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reason("pr_nimbus")).toBe("tailnet_off");
-    routeReady = false;
+    // the path arrives, as it does at boot: the next look answers again, in the
+    // same minute, and the person whose node was up gets their server
+    routeAttached();
+    expect(await check(TAILNET_URL, "pr_ada")).toBe(false);
+    expect(reason("pr_ada")).toBeUndefined();
     expect(await check(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reason("pr_nimbus")).toBe("tailnet_off");
   });
@@ -192,9 +211,8 @@ describe("personalHostRefusalCached", () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
     const checks: HostChecks = new Map();
-    let routeReady = false;
-    const fresh = await withFakeResolver();
-    const answer = fresh.createPersonalHostAnswerCached(() => host(dir, { routeReady }, checks));
+    const { fresh, freshRoute } = await withFakeResolver();
+    const answer = fresh.createPersonalHostAnswerCached(() => host(dir, checks));
     expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
     // a person with no node of theirs reads the same public address the same way
     expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null });
@@ -202,9 +220,10 @@ describe("personalHostRefusalCached", () => {
     expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "host", refused: true, reason: "route_not_ready" });
     expect(await answer("http://100.64.9.9:9001/mcp", "pr_ada")).toEqual({ route: "tailnet", refused: true, reason: "route_not_ready" });
     // the path arrives: the kept answer is asked again, not served for five minutes
-    routeReady = true;
+    freshRoute.attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
     expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
     expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null });
+    await freshRoute.closeTailnetRoute();
   });
 
   // The mount takes the route from the answer of the check, never from a second
@@ -213,7 +232,8 @@ describe("personalHostRefusalCached", () => {
   it("carries the route its check chose with every answer, cached or not", async () => {
     const dir = tempDir();
     await joinTailnet(dir, "pr_ada");
-    const answer = createPersonalHostAnswerCached(() => host(dir, { routeReady: true }));
+    routeAttached();
+    const answer = createPersonalHostAnswerCached(() => host(dir));
     expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
     expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
     // no node of theirs: the host would dial it, and http never goes in the clear

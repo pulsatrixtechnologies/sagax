@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** personalHostRefusalCached (#1388). Pure move from server/index.ts. */
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
+import { personalTailnetRouteReady } from "./personalTailnetRoute.ts";
 import { personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
 import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
@@ -48,18 +49,19 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
   // theirs, so the same address is reachable in one person's turn and refused
   // in another's (server/people/personal-tailnet.ts).
   const key = personalHostCheckKey(principalId, url);
-  // Whether this launch can dial a tailnet address for this person: the route
-  // lot attaches that path (a call that starts on the host and ends inside
-  // their own environment, docs/plans/2026-12-01-personal-mcp-tailnet.md), and
-  // only then does a launcher set this. Without it a tailnet address is saved
-  // and stays out of the turns, so a turn is never handed a server whose calls
-  // cannot be answered.
+  // Whether this launch can dial a tailnet address for this person: the path
+  // (a call that starts on the host and ends inside their own environment,
+  // server/people/personal-mcp-route.ts, docs/plans/2026-12-01-personal-mcp-tailnet.md)
+  // is wired when this install has server environments to dial through
+  // (personalTailnetRoute.ts). Without it a tailnet address is saved and stays
+  // out of the turns, so a turn is never handed a server whose calls cannot be
+  // answered.
   // It is asked before the cache is read, because it is the one fact here that
   // changes while the server runs: a boot that checked an address before the
   // path arrived would otherwise keep that answer for five minutes, and leave a
   // connected person unmounted or a name of their network on the host's route.
   // Their own node is not such a fact, so the five minutes stand for it.
-  const dialable = host.tailnetRouteReady === true;
+  const dialable = personalTailnetRouteReady(host);
   const seen = host.personalHostChecks.get(key);
   const staleWithoutPath = seen !== undefined && seen.dialable !== dialable && personalMcpOnTailnet(url);
   if (seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null };

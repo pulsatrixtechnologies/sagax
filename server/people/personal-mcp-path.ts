@@ -80,6 +80,17 @@ export function personalMcpRoute(url: string, person: { tailnet: boolean; dialab
   return "host";
 }
 
+/** The header a call of the tailnet route presents: the route key of the path's
+ * person. Each conversation is handed one value and keeps it, and a key is
+ * bound to its person, not to that conversation: it opens any path that person
+ * holds and no path of anyone else (server/people/personal-mcp-route.ts). It
+ * rides in a mounted server's headers and is part of an engine's launch
+ * contract like any header of theirs, so an engine never outlives its key. It
+ * is for that route only: this server's own client posts nowhere but the
+ * origin it was mounted for (server/mcp/mcp-http.ts), and a redirect that
+ * leaves that origin goes without it (server/public-fetch.ts). */
+export const TAILNET_ROUTE_KEY_HEADER = "x-sagax-route-key";
+
 /** The key of one person's own address check. The same address answers per
  * person and never for everyone on the server at once: their tailnet is theirs,
  * and another person's turn must not read it as reachable. A person with no id

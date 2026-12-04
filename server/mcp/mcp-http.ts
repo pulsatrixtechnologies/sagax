@@ -430,12 +430,17 @@ export class RemoteMcpClient {
           await readSse(response, connection.signal, (event) => {
             if (event.event === "endpoint") {
               if (!settled) {
-                let endpoint: string;
-                try { endpoint = new URL(event.data, this.target.url).toString(); }
+                // The posts of a stream go where its server lives: an endpoint
+                // on another origin is refused, so no stream can send this
+                // client's posts (and the headers they carry) anywhere else.
+                const origin = new URL(this.target.url).origin;
+                let endpoint: URL;
+                try { endpoint = new URL(event.data, this.target.url); }
                 catch { throw new McpHttpError("protocol", "invalid endpoint event"); }
+                if (endpoint.origin !== origin) throw new McpHttpError("protocol", "event stream endpoint changed origin");
                 settled = true;
                 signal.removeEventListener("abort", abortOpening);
-                resolveEndpoint(endpoint);
+                resolveEndpoint(endpoint.href);
               }
               return undefined;
             }

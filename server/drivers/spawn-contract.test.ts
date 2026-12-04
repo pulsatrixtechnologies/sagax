@@ -28,6 +28,18 @@ describe("spawn contract", () => {
     expect(servers.agents.env.SAGAX_COMMS_TOKEN).toBe("one");
   });
 
+  // A personal server on the person's tailnet carries its route key in its
+  // headers. The key is the conversation's, the same at every turn while it
+  // lives, so it is part of the contract like any header of theirs: the same key
+  // keeps a warm process, and a key that was replaced launches the engine again
+  // with the new one. A mask here would leave a warm process holding a key that
+  // opens nothing, for as long as it stays warm.
+  it("keeps the tailnet route key in the contract, so no process outlives its key", () => {
+    const turn = (key: string) => ({ lab: { type: "http", url: "http://127.0.0.1:4100/0123456789abcdef0123456789abcdef", headers: { Authorization: "Bearer theirs", "x-sagax-route-key": key } } });
+    expect(JSON.stringify(withoutTurnTokens(turn("k1")))).toBe(JSON.stringify(withoutTurnTokens(turn("k1"))));
+    expect(contractChanges(withoutTurnTokens(turn("k1")), withoutTurnTokens(turn("k2")))).toEqual(["lab.headers.x-sagax-route-key"]);
+  });
+
   it("masks the turn depth and the agents switches, and says when a live process covers a turn", () => {
     const servers = (depth: string, route: string, files = true) => ({ agents: { env: {
       SAGAX_COMMS_TOKEN: `x${depth}`, SAGAX_TURN_DEPTH: depth, SAGAX_ROUTE_MESSAGES: route, SAGAX_OWN_THREAD_CREATION: route,

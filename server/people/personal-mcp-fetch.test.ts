@@ -29,9 +29,11 @@ const { createPersonOAuth, personalRemoteSpec } = await import("../index-leaves/
 const { McpOAuthManager, McpOAuthVault } = await import("../mcp/mcp-oauth.ts");
 const { PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnectionsError, principalDir } = await import("./person-connections.ts");
 const { personalMcpFetch } = await import("./personal-mcp-fetch.ts");
+const { closeTailnetRoute } = await import("./personal-mcp-route.ts");
 
 const dirs: string[] = [];
-afterEach(() => {
+afterEach(async () => {
+  await closeTailnetRoute();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   delete process.env.SAGAX_PERSONAL_MCP_ALLOW_PRIVATE;
   vi.unstubAllGlobals();
@@ -105,11 +107,14 @@ describe("personalMcpFetch", () => {
   });
 });
 
-// The whole path a person takes: their own node is connected, they save a
-// tailnet address with OAuth sign-in, and this launch has no path into their
-// network. The add path, the sign-in manager and the per-person tailnet store
-// are the real ones; only the network is watched.
-describe("saving a tailnet address with OAuth sign-in, with no path into their network", () => {
+// The whole path a person takes: their own node is connected and they save a
+// tailnet address with OAuth sign-in. The add path, the sign-in manager, the
+// per-person tailnet store and the route are the real ones; only the network is
+// watched. This install has server environments, so the route into their
+// network is wired at the first question (personalTailnetRoute.ts).
+describe("saving a tailnet address with OAuth sign-in", () => {
+  /** a request to a path of the route: this machine's loopback, a token, no address of theirs */
+  const ROUTED = /^(GET|POST) http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/;
   async function joinTailnet(dataDir: string, principalId: string): Promise<void> {
     const exec: SandboxTailscaleExec = {
       async exec(input) {
@@ -140,7 +145,7 @@ describe("saving a tailnet address with OAuth sign-in, with no path into their n
     return { h, saved };
   }
 
-  it("saves it, and this host sends no request of its own to it: no probe, no metadata, no sign-in start", async () => {
+  it("saves it, and every request of the sign-in goes to the route into their network, never to the address itself", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-personal-fetch-"));
     dirs.push(dir);
     await joinTailnet(dir, "pr_ada");
@@ -150,24 +155,47 @@ describe("saving a tailnet address with OAuth sign-in, with no path into their n
     const add = createAddPersonalMcpServer(() => h);
     for (const [name, url] of [["range", "http://100.64.0.9:8080/mcp"], ["named", "http://files.example.ts.net:8080/mcp"]]) {
       await add("pr_ada", { name, url, auth: "oauth" });
-      // the sign-in a person starts from their row goes through the same manager
-      const manager = (h.personOAuth as (principalId: string) => SignInManager)("pr_ada");
-      await manager.probe(name, personalRemoteSpec({ type: "http", url }), AbortSignal.timeout(5_000)).catch(() => undefined);
     }
     expect(saved).toEqual(["pr_ada range http://100.64.0.9:8080/mcp oauth", "pr_ada named http://files.example.ts.net:8080/mcp oauth"]);
+    // the probe, and the metadata documents it led to (the challenge named one
+    // on a tailnet address): all of it on the route, nothing dialed by this host
+    expect(sent.length).toBeGreaterThan(2);
+    expect(sent.filter((line) => !ROUTED.test(line))).toEqual([]);
+  });
+
+  // The same address for a person with no node of theirs: refused when saved,
+  // and nothing is sent anywhere.
+  it("sends nothing for a person whose own node is not connected", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-personal-fetch-"));
+    dirs.push(dir);
+    await joinTailnet(dir, "pr_ada");
+    const { sent, inner } = recorder();
+    vi.stubGlobal("fetch", inner);
+    const { h, saved } = host(dir);
+    await expect(createAddPersonalMcpServer(() => h)("pr_nimbus", { name: "range", url: "http://100.64.0.9:8080/mcp", auth: "oauth" })).rejects.toMatchObject({ code: "tailnet_off" });
+    const manager = (h.personOAuth as (principalId: string) => SignInManager)("pr_nimbus");
+    await manager.probe("range", personalRemoteSpec({ type: "http", url: "http://100.64.0.9:8080/mcp" }), AbortSignal.timeout(5_000)).catch(() => undefined);
+    expect(saved).toEqual([]);
     expect(sent).toEqual([]);
   });
 
-  it("still probes a public address under ts.net from this host, as before this rule", async () => {
+  // A public address under ts.net (a Tailscale Funnel): this host's own request
+  // for a person with no node, as before this rule, and their node's once their
+  // node is connected and a path exists.
+  it("probes a public address under ts.net from this host for a person with no node, and through their node otherwise", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-personal-fetch-"));
     dirs.push(dir);
     await joinTailnet(dir, "pr_ada");
     const { sent, inner } = recorder();
     vi.stubGlobal("fetch", inner);
     const { h } = host(dir);
-    await createAddPersonalMcpServer(() => h)("pr_ada", { name: "funnel", url: "https://box.example.ts.net/mcp", auth: "oauth" });
+    await createAddPersonalMcpServer(() => h)("pr_nimbus", { name: "funnel", url: "https://box.example.ts.net/mcp", auth: "oauth" });
     expect(sent[0]).toBe("POST https://box.example.ts.net/mcp");
     // the challenge named a metadata document on a tailnet address: never fetched from here
     expect(sent.filter((line) => line.includes("100.64.0.9"))).toEqual([]);
+    sent.length = 0;
+    await createAddPersonalMcpServer(() => h)("pr_ada", { name: "funnel", url: "https://box.example.ts.net/mcp", auth: "oauth" });
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter((line) => !ROUTED.test(line))).toEqual([]);
   });
 });

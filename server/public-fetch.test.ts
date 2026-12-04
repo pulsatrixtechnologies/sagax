@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { guardedFetch } from "./public-fetch.ts";
 
@@ -19,5 +21,68 @@ describe("guardedFetch", () => {
 
     const wire = async () => new Response(null, { status: 302, headers: { location: "http://168.63.129.16/machine" } });
     await expect(guardedFetch("https://example.test/start", {}, wire)).rejects.toThrow(/public internet/);
+  });
+
+  // A redirect that stays on the origin of the first request names no new
+  // destination (the usual 307 from /mcp to /mcp/): it is asked the way the
+  // first request was, method and body kept, even when that origin is a local
+  // route. Any other origin is still checked: another port of the same loopback
+  // name, another scheme, another name.
+  it("follows a redirect inside the origin it already asked, and no other", async () => {
+    const calls: string[] = [];
+    const inner: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push(`${init?.method ?? "GET"} ${url} ${String(init?.body ?? "")}`.trim());
+      if (url.endsWith("/mcp")) return new Response(null, { status: 307, headers: { location: "/token/mcp/" } });
+      if (url.endsWith("/mcp/")) return new Response("answered", { status: 200 });
+      if (url.endsWith("/out")) return new Response(null, { status: 307, headers: { location: "http://127.0.0.1:9100/elsewhere" } });
+      if (url.endsWith("/tls")) return new Response(null, { status: 307, headers: { location: "https://127.0.0.1:9001/mcp/" } });
+      return new Response(null, { status: 404 });
+    };
+    const answer = await guardedFetch("http://127.0.0.1:9001/token/mcp", { method: "POST", body: "{}" }, inner);
+    expect(await answer.text()).toBe("answered");
+    expect(calls).toEqual(["POST http://127.0.0.1:9001/token/mcp {}", "POST http://127.0.0.1:9001/token/mcp/ {}"]);
+    await expect(guardedFetch("http://127.0.0.1:9001/out", {}, inner)).rejects.toThrow(/public internet/);
+    await expect(guardedFetch("http://127.0.0.1:9001/tls", {}, inner)).rejects.toThrow(/public internet/);
+    expect(calls).toHaveLength(4);
+  });
+
+  // The route key of a server on a person's tailnet opens that person's paths
+  // on this host's own route. A redirect that leaves the origin it was sent to
+  // is asked without it; their own token travels as it did before. The public
+  // address is never dialed here: the request that would dial it is a double.
+  it("drops the tailnet route key from a redirect that leaves its origin", async () => {
+    const sent: Array<Record<string, string>> = [];
+    vi.resetModules();
+    vi.doMock("node:http", async (original) => ({
+      ...(await original<typeof import("node:http")>()),
+      request: (_url: URL, options: { headers: Record<string, string> }, onAnswer: (incoming: EventEmitter) => void) => {
+        sent.push(options.headers);
+        const request = new EventEmitter() as EventEmitter & { write(): void; end(): void };
+        request.write = () => {};
+        request.end = () => {
+          const incoming = Object.assign(new EventEmitter(), { headers: {}, statusCode: 200 });
+          onAnswer(incoming);
+          incoming.emit("end");
+        };
+        return request;
+      },
+    }));
+    try {
+      const fresh = await import("./public-fetch.ts");
+      const inner: typeof fetch = async () => new Response(null, { status: 307, headers: { location: "http://140.82.112.21/mcp" } });
+      const headers = { authorization: "Bearer theirs", "x-sagax-route-key": "k".repeat(32) };
+      const answer = await fresh.guardedFetch("http://127.0.0.1:9001/token/mcp", { method: "POST", body: "{}", headers }, inner);
+      expect(answer.status).toBe(200);
+      expect(sent).toEqual([{ authorization: "Bearer theirs" }]);
+    } finally {
+      vi.doUnmock("node:http");
+      vi.resetModules();
+    }
+  });
+
+  it("stops a redirect that never leaves its origin after a few hops", async () => {
+    const loop: typeof fetch = async () => new Response(null, { status: 307, headers: { location: "/again" } });
+    await expect(guardedFetch("http://127.0.0.1:9001/start", {}, loop)).rejects.toThrow(/Too many redirects/);
   });
 });

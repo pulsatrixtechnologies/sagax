@@ -4,7 +4,8 @@
 // follows the rule of a plugin's GitHub server (#3385): it carries the GitHub
 // connection of the turn's person, and a person without one gets no server
 // and the turn's line that says so (githubWithheldPrompt).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { attachTailnetRoute, closeTailnetRoute, ROUTE_KEY_HEADER } from "../people/personal-mcp-route.ts";
 import { createMountPersonalMcp } from "./mountPersonalMcp.ts";
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
 import type { GithubConnection, PersonalMcpServer } from "../people/person-connections.ts";
@@ -210,28 +211,63 @@ describe("a person's own stdio server waits on warm then joins (#5976)", () => {
 
 // A personal server inside one person's Tailscale network: its address is
 // private to that person, so the mount asks the address check about the turn's
-// person and never about the server as a whole. Example names only.
+// person and never about the server as a whole, and what an engine is handed is
+// a path of this machine, never their address. Example names only.
 const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 
 describe("a personal server on the turn's person's tailnet mounts for that person only", () => {
   const people = { a: { servers: { lab: remote(TAILNET_URL) } }, b: { servers: { lab: remote(TAILNET_URL) } } };
 
-  it("asks the address check with the turn's person, not with the address alone", async () => {
+  afterEach(async () => { await closeTailnetRoute(); });
+
+  it("asks the address check with the turn's person, and mounts a path of this machine", async () => {
     const asked: Array<[string, string | undefined]> = [];
     // the person whose own network answers: a's node takes it, b has none
     const refusal: Check = async (url, principal) => {
       asked.push([url, principal]);
       return principal === "a" ? { route: "tailnet", refused: false, reason: null } : { route: "host", refused: true, reason: "tailnet_off" };
     };
-    const a = await mount(people, "a", refusal);
-    const b = await mount(people, "b", refusal);
-    // the host never dials an address their node must dial: until a path into
-    // their network exists, it is left out of the turn, and the turn says why
-    expect(a.custom.lab).toBeUndefined();
-    expect(a.leftOut).toEqual([{ name: "lab", reason: "route_not_ready" }]);
-    expect(b.custom.lab).toBeUndefined();
-    expect(b.leftOut).toEqual([{ name: "lab", reason: "tailnet_off" }]);
+    // the route of this launch: only the mount's address is asked here, no call is dialed
+    attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
+    const mounted = await mount(people, "a", refusal);
+    expect(mounted.custom.lab).toMatchObject({ type: "http" });
+    expect(mounted.custom.lab.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/);
+    // with its person's route key for this conversation, in the headers, never in the url
+    expect(mounted.custom.lab.headers[ROUTE_KEY_HEADER]).toMatch(/^[0-9a-f]{32}$/);
+    // their own address stays in their store: an engine never holds it
+    expect(JSON.stringify(mounted.custom)).not.toContain("workstation");
+    const other = await mount(people, "b", refusal);
+    expect(other.custom.lab).toBeUndefined();
+    expect(other.leftOut).toEqual([{ name: "lab", reason: "tailnet_off" }]);
     expect(asked).toEqual([[TAILNET_URL, "a"], [TAILNET_URL, "b"]]);
+  });
+
+  // An engine kept warm between turns is launched once, and holds what that
+  // launch handed it. So every turn of one conversation is handed the same
+  // server, key included: its launch contract never changes, and the key the
+  // engine holds is the key the route still honours. Another conversation, on
+  // another engine, holds a key of its own.
+  it("hands every turn of a conversation the same mount, so a warm engine keeps a key that works", async () => {
+    attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
+    const allowed: Check = async () => ({ route: "tailnet", refused: false, reason: null });
+    const turn = async (threadId: string, generation: string) => {
+      const integrations: { custom?: Record<string, any> } = {};
+      await createMountPersonalMcp(() => host(people, allowed))(integrations, { botId: "b1", threadId, generation, customMcp: true, principal: "a" });
+      return integrations.custom?.lab;
+    };
+    const first = await turn("t1", "g1");
+    for (let later = 2; later <= 40; later++) expect(await turn("t1", `g${later}`), `turn ${later}`).toEqual(first);
+    const elsewhere = await turn("t2", "g1");
+    expect(elsewhere.url).toBe(first.url);
+    expect(elsewhere.headers[ROUTE_KEY_HEADER]).not.toBe(first.headers[ROUTE_KEY_HEADER]);
+  });
+
+  it("mounts no tailnet server at all when this launch has no path into their network", async () => {
+    // nothing attached: even an address check that says yes cannot hand an engine
+    // an address this host cannot join, and the host never dials it itself
+    const result = await mount(people, "a", async () => ({ route: "tailnet", refused: false, reason: null }));
+    expect(result.custom.lab).toBeUndefined();
+    expect(result.leftOut).toEqual([{ name: "lab", reason: "route_not_ready" }]);
   });
 
   // One list says which servers the address check left out and why; the turn's

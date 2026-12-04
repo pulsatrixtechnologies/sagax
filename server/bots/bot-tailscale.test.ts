@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AUTH_KEY_PREFIX, SAGAX_TAILSCALE_TAG } from "../../shared/bot-tailscale.ts";
 import { FakeTailscaleControl } from "./bot-tailscale-control.ts";
-import { BotTailscaleError, BotTailscaleService, botTailscaleScope, type BotTailscaleServiceOptions } from "./bot-tailscale.ts";
+import { BotTailscaleError, BotTailscaleService, TAILNET_SIGHTING_MS, botTailscaleScope, type BotTailscaleServiceOptions } from "./bot-tailscale.ts";
 import type { SandboxTailscaleExec } from "./bot-tailscale-sandbox.ts";
 
 const KEY = Buffer.alloc(32, 7);
@@ -83,6 +83,34 @@ describe("BotTailscaleService", () => {
     expect(disconnected.phase).toBe("ready");
     expect(disconnected.device).toBeNull();
     expect(disconnected.credentials?.kind).toBe("oauth");
+  });
+
+  // The per-turn answer about a person's own network (server/people/personal-tailnet.ts)
+  // reads this store, so a live look must sight the node and the bound must close it.
+  it("a node that answered is sighted, and a sighting past its bound stops answering", async () => {
+    const exec: SandboxTailscaleExec = {
+      async exec(input) {
+        if (input.argv[1] === "status") {
+          return { exitCode: 0, stdout: JSON.stringify({ BackendState: "Running", Self: { HostName: "workstation", DNSName: "workstation.example.ts.net.", TailscaleIPs: ["100.64.9.9"] } }), stderr: "" };
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    };
+    const { dir, svc } = service(new FakeTailscaleControl(), async () => exec);
+    const scope = botTailscaleScope(true, "pr_ada")!;
+    await svc.setup(scope, { mode: "authKey", authKey: `${AUTH_KEY_PREFIX}AAAAAAAAada1` });
+    await svc.join(scope, { computerId: "sandbox:ada", keyKind: "ephemeral" });
+    expect(svc.tailnetState(scope).connected).toBe(true);
+    // nobody looked since: the store stays a memory, and the turn's answer says no
+    expect(svc.tailnetState(scope, Date.now() + TAILNET_SIGHTING_MS + 60_000).connected).toBe(false);
+    // a call that came back through their node sights it again, without exec
+    svc.markSighted(scope);
+    expect(svc.tailnetState(scope, Date.now() + TAILNET_SIGHTING_MS - 60_000).connected).toBe(true);
+    // a launch with no sandbox to ask (a turn's mount) reads that same store and
+    // still says no once the bound has passed: the calendar never says yes alone
+    const quiet = new BotTailscaleService(dir, { keySource: () => ({ kind: "key", key: KEY }) });
+    expect(quiet.tailnetState(scope, Date.now() + TAILNET_SIGHTING_MS + 60_000).connected).toBe(false);
+    expect(quiet.tailnetState(scope).connected).toBe(true);
   });
 
   it("refuses a bad auth key and isolates people", async () => {

@@ -59,6 +59,13 @@ interface StoredCredentials {
   hint: string;
 }
 
+/** How long a sighting of a person's node answers for. What renews it is a
+ * live look, never the calendar: their own Tailscale page, or a call that came
+ * back through their node (server/people/personal-mcp-route.ts). A day: an
+ * environment that idle-stopped took their node with it anyway, and a turn that
+ * uses one of their servers sights it again. */
+export const TAILNET_SIGHTING_MS = 24 * 60 * 60_000;
+
 interface StoredJoin {
   computerId: string;
   computerLabel: string;
@@ -67,6 +74,11 @@ interface StoredJoin {
   hostname: string;
   device: BotTailscaleDeviceView | null;
   error: string | null;
+  /** The last time this process saw this node on the network: a join that
+   * answered, a status read, or a call that came back through it
+   * (`markSighted`). A store written before any of that has none, and reads as
+   * unseen until the next sighting. */
+  seenAt?: number;
   /** Cached OAuth access token (short lived). Never returned. */
   accessToken?: string;
   accessTokenExpiresAt?: number;
@@ -220,8 +232,12 @@ export class BotTailscaleService {
     const computers = await this.computers(scope);
     const state = this.read(scope);
     if (!state.credentials) return emptyBotTailscaleView(computers);
-    // Refresh pending devices when we can talk to the sandbox.
-    if (state.join && (state.join.device?.pendingApproval || !state.join.device) && this.sandboxExecFor) {
+    // Refresh a device when we can talk to the sandbox and the store no longer
+    // says something current: a pending approval, no device yet, or a sighting
+    // past its bound (server/people/personal-tailnet.ts asks that question per
+    // turn, cheaply, and never execs itself).
+    const stale = this.now() - (state.join?.seenAt ?? 0) > TAILNET_SIGHTING_MS;
+    if (state.join && (state.join.device?.pendingApproval || !state.join.device || stale) && this.sandboxExecFor) {
       try {
         const exec = await this.sandboxExecFor(state.join.computerId, scope);
         if (exec) {
@@ -229,6 +245,7 @@ export class BotTailscaleService {
           if (current) {
             state.join.device = current;
             state.join.error = null;
+            if (!current.pendingApproval) state.join.seenAt = this.now();
             this.write(scope, state);
           }
         }
@@ -370,6 +387,7 @@ export class BotTailscaleService {
           });
           join.device = device;
           join.error = null;
+          if (!device.pendingApproval) join.seenAt = this.now();
           this.write(scope, state);
         } catch (error) {
           join.error = error instanceof Error ? error.message : "Join failed.";
@@ -445,15 +463,32 @@ export class BotTailscaleService {
   /** Whether this person's node is on their tailnet, read from their own
    * sealed state and from nobody else's: no exec, so no computer is woken to
    * answer. `connected` is the answer their Connect apps page already shows
-   * (a live join, a device no admin is waiting on, no error). A store this
-   * launch cannot open throws, and the caller reads it as not connected: their
-   * own servers stay unmounted instead of reaching another place. */
-  tailnetState(scope: BotTailscaleScope): { connected: boolean; name: string | null } {
+   * (a live join, a device no admin is waiting on, no error) **and** a sighting
+   * that is still young: the store says what their page last saw, not what the
+   * node is doing this minute, and a node that died, left or lost its ephemeral
+   * key since then would keep answering. Past the bound it reads as not
+   * connected until a page, or a call that came back through their node, sights
+   * it again. A store this launch cannot open throws, and the caller reads it as
+   * not connected: their own servers stay unmounted instead of reaching another
+   * place. */
+  tailnetState(scope: BotTailscaleScope, at = this.now()): { connected: boolean; name: string | null } {
     const state = this.read(scope);
     const join = state.join;
     const device = join?.device ?? null;
-    const connected = Boolean(join && device && !device.pendingApproval && !join.error);
+    const seen = at - (join?.seenAt ?? 0) <= TAILNET_SIGHTING_MS;
+    const connected = Boolean(join && device && seen && !device.pendingApproval && !join.error);
     return { connected, name: connected ? device?.name ?? null : null };
+  }
+
+  /** A call came back through their node: their network is up right now. Kept
+   * at most once a minute, so a busy turn does not rewrite the store. */
+  markSighted(scope: BotTailscaleScope, at = this.now()): void {
+    const state = this.read(scope);
+    const join = state.join;
+    if (!join || join.device?.pendingApproval || join.error) return;
+    if (join.seenAt !== undefined && at - join.seenAt < 60_000) return;
+    join.seenAt = at;
+    this.write(scope, state);
   }
 
   private viewSync(scope: BotTailscaleScope, state: StoredState, computers?: BotTailscaleComputerOption[]): BotTailscaleView {

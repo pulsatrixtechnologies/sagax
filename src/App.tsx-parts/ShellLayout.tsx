@@ -65,6 +65,7 @@ export function ShellLayout(shell: ShellNavigation) {
     remoteClient,
     drawerOpen,
     setDrawerOpen,
+    noteDrawerAction,
     uiLocale,
     setPaletteOpen,
     composeOpen,
@@ -105,7 +106,7 @@ export function ShellLayout(shell: ShellNavigation) {
   const screenPanelOpen = useScreenPanelOpen();
 
   return (
-    <div className="flex h-full flex-col" data-app-shell="">
+    <div className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
       {/* What's new is a centred window above the update dialog. Both sit outside the layout flow. */}
       <ReleaseNotesPrompt />
       {/* About: centred modal from Settings > About, the profile menu, the app menu. */}

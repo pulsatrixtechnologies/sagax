@@ -1,3 +1,4 @@
+import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -52,12 +53,6 @@ export function useShellNavigation() {
     current.bots.filter((bot) => !bot.hidden && botShowsUnread(bot)).length +
     current.groups.filter((group) => group.unread).length);
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  // Phone-only drawer state. From the drawer boundary up, none of these
-  // properties are emitted at all — Sidebar scopes every phone class with
-  // max-drawer: rather than cancelling them with drawer:, which would still
-  // emit a translate value and turn the aside into a containing block for its
-  // fixed descendants (see Sidebar.tsx's className comment).
-  const [drawerOpen, setDrawerOpen] = useState(false);
   // Apply this device's language, else the server's default, the moment
   // either changes; "" follows the system. The epoch bump re-renders
   // extracted strings — t() reads a module variable, so React needs this nudge.
@@ -110,8 +105,19 @@ export function useShellNavigation() {
   // yet", and flashing the setup screen at every launch would be worse.
   const noEngines = useStoreSelector((current) => current.connected && current.instances.length > 0 &&
     !current.instances.some((instance) => instance.snapshot.state === "available"));
-  // An OMB Cloud home with none of the person's own engines signed in yet:
+  // An organization cloud home with none of the person's own engines signed in yet:
   // its first run, and every bot until then, is the engine sign-in.
+
+  // Sidebar scopes its drawer positioning and translate to max-drawer:.
+  // On wider screens an emitted translate would reparent fixed overlays.
+  const { drawerOpen, setDrawerOpen, noteDrawerAction } = useBotListDrawer({
+    selectedId: state.selectedId,
+    botThread: bot?.threadId,
+    groupThread: group?.threadId,
+    view: state.activeView,
+    pluginsOpen: state.pluginsOpen,
+    settingsOpen: state.settingsOpen,
+  });
 
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
   // and the reference design's ⌘B sidebar · ⌘I composer · ⌘⇧F search · ⌘⇧N group chat (appShortcutFor;
@@ -165,6 +171,7 @@ export function useShellNavigation() {
         const target = bots[Number(e.key) - 1];
         if (target) {
           e.preventDefault();
+          setDrawerOpen(false);
           navigate(() => openBot(dispatch, target, showThreads));
         }
       } else if (e.shiftKey && (e.key === "[" || e.key === "]")) {
@@ -172,23 +179,15 @@ export function useShellNavigation() {
         const next = bots[(idx + (e.key === "]" ? 1 : -1) + bots.length) % bots.length];
         if (next) {
           e.preventDefault();
+          setDrawerOpen(false);
           navigate(() => openBot(dispatch, next, showThreads), e.key === "]" ? "forward" : "back");
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.selectedId, state.shortcutsOpen, composeOpen, showThreads, dispatch]);
+  }, [getState, state.selectedId, state.shortcutsOpen, composeOpen, showThreads, dispatch, setDrawerOpen]);
 
-  // Picking a conversation closes the drawer: on a phone the chat is what you
-  // asked for, and leaving the list up would hide it. Watching activeView too
-  // catches re-selecting the bot that is already current from another view —
-  // the reducer switches the view without changing selectedId. pluginsOpen
-  // and settingsOpen cover the same idea from a different trigger: close the
-  // drawer whenever an action opens something over the chat.
-  useEffect(() => {
-    setDrawerOpen(false);
-  }, [state.selectedId, bot?.threadId, group?.threadId, state.activeView, state.pluginsOpen, state.settingsOpen]);
   useEffect(() => {
     setComposeOpen(false);
   }, [state.selectedId, state.activeView]);
@@ -260,6 +259,7 @@ export function useShellNavigation() {
     remoteClient,
     drawerOpen,
     setDrawerOpen,
+    noteDrawerAction,
     uiLocale,
     paletteOpen,
     setPaletteOpen,

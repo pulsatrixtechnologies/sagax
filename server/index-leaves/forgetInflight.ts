@@ -7,10 +7,10 @@ function forgetInflight(messageId: string) {
   const host = getHost();
 
   host.inflightWorkerAuthors.delete(messageId);
-  for (const [deviceId, ids] of host.inflightWorkerTurns) {
+  for (const [key, ids] of host.inflightWorkerTurns) {
     const next = ids.filter((id) => id !== messageId);
-    if (next.length) host.inflightWorkerTurns.set(deviceId, next);
-    else host.inflightWorkerTurns.delete(deviceId);
+    if (next.length) host.inflightWorkerTurns.set(key, next);
+    else host.inflightWorkerTurns.delete(key);
   }
 
 }

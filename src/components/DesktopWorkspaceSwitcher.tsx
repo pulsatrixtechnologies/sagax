@@ -34,7 +34,7 @@ export function DesktopWorkspaceSwitcher() {
     <button type="button" aria-label={t("settings.thisComputer.switch", { name })} aria-haspopup="menu" aria-expanded={open}
       title={title}
       onClick={openMenu}
-      className="flex w-full items-center gap-2 rounded-lg py-2 text-left text-[13px] font-medium text-ink hover:bg-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus px-2"
+      className="flex w-full items-center gap-2 rounded-lg py-2 text-left text-[13px] font-medium text-ink hover:bg-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus px-2"
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
       <Icon size={16} className="shrink-0 text-ink-secondary" />
       <span className="min-w-0 flex-1 truncate">{name}</span>

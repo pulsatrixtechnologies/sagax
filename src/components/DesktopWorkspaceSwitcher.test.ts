@@ -11,6 +11,7 @@ it("names the saved-server switcher with the product word, not workspace", () =>
   const html = renderToStaticMarkup(createElement(DesktopWorkspaceSwitcher));
   expect(html).toContain('aria-label="Switch server: Servers"');
   expect(html).toContain(">Servers<");
+  expect(html).toMatch(/<button[^>]*class="[^"]* focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus /);
   expect(html).not.toMatch(/workspace/i);
 });
 

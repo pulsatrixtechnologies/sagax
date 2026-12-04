@@ -121,6 +121,7 @@ describe("who the computer's models are shared with", () => {
     expect(html).toContain('aria-label="Remove Support"');
     // one word for a team in this block, the one its title uses
     expect(html).toContain("Search people and teams");
+    expect(html).toMatch(/<input type="search"[^>]+class="[^"]*\btext-\[13px\] leading-\[18px\]/);
     expect(html).not.toMatch(/groups?\b/i);
   });
 

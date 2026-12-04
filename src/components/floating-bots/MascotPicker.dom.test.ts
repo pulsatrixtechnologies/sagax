@@ -201,6 +201,9 @@ describe("the mascot picker's panel", () => {
       const tablist = host.querySelector("[data-mascot-picker-tabs]")!;
       const tabs = [...tablist.querySelectorAll<HTMLElement>("[data-mascot-picker-tab]")];
       expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
+      for (const tab of tabs) {
+        expect([...tab.classList]).toEqual(expect.arrayContaining(["text-[13px]", "leading-[18px]", "px-1.5", "py-1"]));
+      }
       const reset = host.querySelector<HTMLElement>("[data-mascot-picker-reset]")!;
       expect(reset.parentElement).toBe(tablist.parentElement);
       const end = layOut([...tabs, reset]);

@@ -26,7 +26,7 @@ vi.mock("../DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({ capabilities: { host: { homeDir: undefined } } }),
 }));
 
-const { AccessSection } = await import("./AccessSection");
+const { AccessSection, WorkingFolder } = await import("./AccessSection");
 const { SettingsSurfaceProvider } = await import("../SettingsPrimitives");
 
 // WorkingFolder (moved into this file) reads window.ogb?.pickFolder directly
@@ -182,6 +182,14 @@ describe("AccessSection on the profile page (plain surface)", () => {
     expect(markup).not.toMatch(BORDER);
     expect(markup).not.toContain("underline");
     expect(markup).not.toContain("ui-button-primary");
+  });
+
+  it("keeps the plain working-folder field at 18px line height", () => {
+    const folder = createElement(WorkingFolder, { bot: makeBot() });
+    const plain = renderToStaticMarkup(createElement(SettingsSurfaceProvider, { surface: "plain", children: folder }));
+    const bordered = renderToStaticMarkup(folder);
+    expect(plain).toMatch(/<input[^>]+class="[^"]*\btext-\[12\.5px\]\/\[18px\]/);
+    expect(bordered).toMatch(/<input[^>]+class="[^"]*\btext-\[12\.5px\]"/);
   });
 
   it("labels every card with its grey label", () => {

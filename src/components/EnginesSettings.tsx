@@ -160,7 +160,7 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
         aria-label={t("engines.customAria", { name: instance.displayName })}
         spellCheck={false}
         disabled={busy}
-        className={cn(FIELD, "font-mono text-[12px] placeholder:font-sans")}
+        className={cn(FIELD, "font-mono text-[12px]/[18px] placeholder:font-sans")}
       />
       {probe && !probe.ok && probe.message && (
         <div role="alert" className="flex gap-1.5 text-[12px] leading-4 text-warning">
@@ -312,7 +312,7 @@ export function EngineRow({ instance, mine, member = false, issuer = "", bare = 
   // (its CLI and its updates) is the admins' to change.
   // On an organization server an engine whose own tools cannot be held back
   // never runs a turn there (409 host_tools); its card says why.
-  const hostToolsNote = (member || mine !== undefined) && orgRefusesEngine(instance) && <OrgHostToolsNote instance={instance} className="mb-3 text-[12px]" />;
+  const hostToolsNote = (member || mine !== undefined) && orgRefusesEngine(instance) && <OrgHostToolsNote instance={instance} className="mb-3 text-[12px]/relaxed" />;
   // The technical block of the engine: its CLI, version, update and reset.
   const advanced = (
     <>

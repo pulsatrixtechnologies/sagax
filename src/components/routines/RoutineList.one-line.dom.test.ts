@@ -117,3 +117,9 @@ describe("a running routine in the bot panel: the clock turns into the spinner (
     expect(host.querySelector('[data-routine-id="cron-on"] [data-routine-clock]')?.getAttribute("data-routine-clock")).toBe("danger");
   });
 });
+
+it.each([true, false])("keeps the routine title on an 18px line with leadingClock=%s", (leadingClock) => {
+  const host = render({ leadingClock });
+  const title = host.querySelector('[data-routine-id="cron-on"] [data-routine-title]');
+  expect(title?.getAttribute("class")).toBe(`block truncate text-ink text-[${leadingClock ? 14 : 13}px]/[18px]`);
+});

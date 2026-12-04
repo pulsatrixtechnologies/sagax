@@ -152,7 +152,7 @@ export function OrgTeamSecrets() {
                   </EditorField>
                 )}
                 <EditorField label={t("orgSecrets.env")}>
-                  <input className={cn(FIELD, "font-mono text-[12px]")} dir="ltr" value={envName} onChange={(event) => setEnvName(event.target.value)} placeholder="SHOP_TOKEN" aria-label={t("orgSecrets.env")} autoComplete="off" spellCheck={false} />
+                  <input className={cn(FIELD, "font-mono text-[12px]/[18px]")} dir="ltr" value={envName} onChange={(event) => setEnvName(event.target.value)} placeholder="SHOP_TOKEN" aria-label={t("orgSecrets.env")} autoComplete="off" spellCheck={false} />
                 </EditorField>
                 <EditorField label={t("orgSecrets.value")}>
                   <input className={FIELD} dir="ltr" type="password" value={value} onChange={(event) => setValue(event.target.value)} aria-label={t("orgSecrets.value")} autoComplete="off" spellCheck={false} />

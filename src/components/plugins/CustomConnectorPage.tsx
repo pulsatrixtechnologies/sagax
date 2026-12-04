@@ -31,7 +31,7 @@ export function connectorUrl(value: string): string {
 }
 
 // measured on Grok Bot's form (DPR 2): 28px fields, 14px radius, 14px text
-const fieldClass = cn(PLUGINS.outlineField, "h-[28px] rounded-[14px] px-[8px] py-0 text-[13px]");
+const fieldClass = cn(PLUGINS.outlineField, "h-[28px] rounded-[14px] px-[8px] py-0");
 const labelClass = "mb-[6px] block text-[13px] leading-5 text-ink-secondary";
 
 export function CustomConnectorPage({ mcp, onBack, trail }: {

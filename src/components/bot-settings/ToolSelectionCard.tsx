@@ -145,6 +145,7 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
   };
   const keepOpen = open === KEEP_GROUP;
   const field = plain ? PLAIN_FIELD : inputCls;
+  const advancedField = cn(field, "mt-1 font-mono", plain ? "text-[12px]/[18px]" : "text-[12px]");
   const example = engineKind === "piAgent" ? "native:read\nnative:edit\nnative:write"
     : engineKind === "grokAgent" ? "native:read_file\nnative:search_replace\nnative:write"
       : support === "mcp" ? "native:*\nmcp:mail:read_notes" : "native:ask_user\nmcp:mail:read_notes";
@@ -241,11 +242,11 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
           onChange={(next) => change({ custom: true, onlyListed: next })} />
         <label className="text-[13px] text-ink-secondary">{t("botAccess.tools.allow")}
           <textarea aria-label={t("botAccess.tools.allow")} disabled={!fields.custom || !fields.onlyListed} rows={3} spellCheck={false}
-            className={cn(field, "mt-1 font-mono text-[12px] disabled:opacity-50")} placeholder={example} value={fields.allow} onChange={event => change({ allow: event.target.value })} />
+            className={cn(advancedField, "disabled:opacity-50")} placeholder={example} value={fields.allow} onChange={event => change({ allow: event.target.value })} />
         </label>
         {fields.custom && fields.onlyListed && lines(fields.allow).length === 0 && <p className="text-[12px] text-ink-secondary">{t("botAccess.tools.emptyHint")}</p>}
         <label className="text-[13px] text-ink-secondary">{t("botAccess.tools.exclude")}
-          <textarea aria-label={t("botAccess.tools.exclude")} rows={2} spellCheck={false} className={cn(field, "mt-1 font-mono text-[12px]")}
+          <textarea aria-label={t("botAccess.tools.exclude")} rows={2} spellCheck={false} className={advancedField}
             placeholder="mcp:mail:send" value={fields.deny} onChange={event => change({ custom: true, deny: event.target.value })} />
         </label>
         <p className="text-[12px] text-ink-secondary">{t("botAccess.tools.syntax")}</p>

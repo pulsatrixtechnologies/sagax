@@ -253,7 +253,7 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
           <Upload size={14} aria-hidden="true" />
           {phase === "reading" ? t("botPanel.skills.upload.reading") : t("botPanel.skills.upload.button")}
         </button>}
-        {!hideButton && <span className={cn("leading-snug text-ink-secondary", plain ? "text-[12px]" : "text-[11.5px]")}>{t("botPanel.skills.upload.help")}</span>}
+        {!hideButton && <span className={plain ? "text-[12px]/snug text-ink-secondary" : "text-[11.5px]/snug text-ink-secondary"}>{t("botPanel.skills.upload.help")}</span>}
         {hideButton && phase === "reading" && <span role="status" className="text-[12px] leading-4 text-ink-secondary">{t("botPanel.skills.upload.reading")}</span>}
       </div>
       {items && (

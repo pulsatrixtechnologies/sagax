@@ -49,6 +49,7 @@ describe("X post cards (#4638)", () => {
     expect(html).toContain("data-x-quote");
     expect(html).toContain("Example Two");
     expect(html).toContain("The quoted post");
+    expect(html.match(/class="flex min-w-0 items-center gap-1 text-\[15px\] leading-5"/g)).toHaveLength(2);
   });
   it("stacks several posts with dividers and never loads a foreign picture unasked", () => {
     const html = renderToStaticMarkup(createElement(XPostList, { posts: timelinePosts("en") }));
@@ -126,6 +127,7 @@ describe("the posted card and the stack (#4640)", () => {
     expect(html).toContain("@example_two");
     expect(html).toContain("data-x-parent");
     expect(html).toContain("The quoted post");
+    expect(html.match(/class="flex min-w-0 items-center gap-1 text-\[15px\] leading-5"/g)).toHaveLength(2);
   });
   it("fans several posts of a turn: the front card, the others behind, a label, and a click on the label opens them all", () => {
     const posts = [0, 1, 2].map((index) => postedPost("en", index));

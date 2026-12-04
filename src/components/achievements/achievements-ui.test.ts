@@ -2,28 +2,35 @@
 // the unlock toast, the catalog's icons, the page, and its own page.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppState } from "@/state/store";
+import { BotEditorStore, initialState, type AppState } from "@/state/store";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import type { AchievementSnapshot } from "../../../shared/achievements";
 import { resetAchievementsForTests } from "@/lib/achievements";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState> }));
-vi.mock("@/state/store", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: vi.fn() }) };
-});
-
 import { SidebarProfileMenu } from "../SidebarProfileMenu";
 import { AchievementToast } from "./AchievementToaster";
 import { AchievementsPage } from "./AchievementsPage";
 import { AchievementsScreen, ACHIEVEMENTS_SCREEN_CATEGORIES, achievementCategoryCounts } from "./AchievementsScreen";
-import { SECTIONS } from "../SettingsModal";
+import { SECTIONS } from "../settings/settings-nav";
 import { ACHIEVEMENT_ICONS } from "./icons";
 import { MemberCard, memberCardRows, publicMemberRows } from "./MemberCard";
+
+const fixture = { state: {} as Partial<AppState> };
+
+function renderToStaticMarkup(children: ReactNode): string {
+  const value = {
+    state: { ...initialState, ...fixture.state },
+    dispatch: vi.fn(),
+    flushBotPatches: async () => null,
+    refreshInstances: async () => {},
+    refreshModels: async () => {},
+  };
+  return renderStatic(createElement(BotEditorStore, { value, children }));
+}
 
 function snapshot(partial: Partial<AchievementSnapshot> = {}): AchievementSnapshot {
   return {

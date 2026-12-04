@@ -4069,6 +4069,36 @@ fr and en, with a check that no menu leaves the page). Tests:
 `src/components/content-page.test.ts`, `src/lib/topbar-parity.test.ts`,
 `src/components/my-profile/ProfileFrame.dom.test.ts`.
 
+### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
+
+The desktop and web view uses the shared frame from 8.15. The title row
+has one primary action, "Card settings". Under it, the summary shows level
+progress, points to the next level, the unlocked count, total points and
+the current streak when there is one.
+
+- The toolbar has All, Unlocked and Locked, search, and "⋯". The menu holds
+  Categories with unlocked and total counts, Reward, Clear filters when a
+  filter is active, and "Card and unlock settings ›". Both settings entries
+  open Edit profile, where the card preview and the existing card and
+  notification controls are grouped.
+- Recent unlocks open their row. Category cards fold independently and show
+  their progress and counts in their headers. The shared rows retain the
+  badge, description, points, rarity, unlock share, locked progress and
+  reward previews. The detail opens under its row. Locked secrets keep
+  their hint and mask their name, points, progress and rewards.
+- Escape dismisses an open menu. Escape and Cmd/Ctrl+[ close an open
+  achievement before going back to My profile. The top bar follows 8.15.
+- Search results can be reset from the empty state. Loading and an
+  unsupported server each have their own message. The Tools page remains
+  pixel-identical with the profile switch off.
+
+The app supplies the icons, shared chrome and skin colors. The live
+catalog determines category counts, rarity and rewards. The native
+screens follow in their own lot.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery achievements --out DIR`.
+Inventory: `src/components/achievements/achievements.inventory.dom.test.ts`.
+
 ### 8.15.7 My profile: Routines, the List and the Run logs (owner's mock-up version 12, D-20261202-016, #6181)
 
 Routines inside the profile's frame is the Routines page's own model

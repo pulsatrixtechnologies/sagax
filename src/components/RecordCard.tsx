@@ -605,7 +605,7 @@ function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pi
   );
 }
 
-function Notes({ card, now, lang, description, above, pinned, stacked }: { card: Card; now: number; lang: string; description?: string; /** something sits above the activity in its pane */ above: boolean; pinned: boolean; stacked: boolean }) {
+export function Notes({ card, now, lang, description, above, pinned, stacked }: { card: Card; now: number; lang: string; description?: string; /** something sits above the activity in its pane */ above: boolean; pinned: boolean; stacked: boolean }) {
   const { notes } = card;
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);

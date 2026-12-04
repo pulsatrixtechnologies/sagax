@@ -32,6 +32,8 @@ import { accountWindow } from "@/components/record-window/account/AccountWindow"
 import type { AccountTab } from "@/components/record-window/account/account-model";
 import { boardWindow, type BoardView } from "@/components/record-window/board/BoardWindow";
 import { invoiceWindow, type InvoiceView } from "@/components/record-window/invoice/InvoiceWindow";
+import { ProjectWindow } from "@/components/record-window/project/ProjectWindow";
+import { isProjectRecord, useProjectDetail } from "@/components/record-window/project/project-detail";
 import { usePluginWindow } from "@/components/record-window/plugins/PluginWindow";
 import { useStoreOptional } from "@/state/store";
 import { recordKey, recordMarkdown, type RecordRef } from "../../shared/record-cards";
@@ -213,7 +215,9 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
   });
   const refreshPlugin = useRef(plugin.refresh);
   refreshPlugin.current = plugin.refresh;
-  const refresh = useCallback(() => { refreshCard(); refreshDetail(); refreshPlugin.current?.(); }, [refreshCard, refreshDetail]);
+  const isProject = isProjectRecord(current.ref);
+  const project = useProjectDetail(current.ref, isProject && pinned && Boolean(read.card), read.card?.dates?.updated);
+  const refresh = useCallback(() => { refreshCard(); refreshDetail(); refreshPlugin.current?.(); project.refresh(); }, [refreshCard, refreshDetail, project.refresh]);
   const link = recordMarkdown(current.label, current.ref);
   // what the person set in a window (its tab, a board's filters), kept while this card is open:
   // coming back to a record on the way finds it as it was left
@@ -224,6 +228,7 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
   const now = Date.now();
   const layout = (() => {
     if (!read.card) return undefined;
+    if (isProject && project.available) return { truncateTitle: true, body: <ProjectWindow card={read.card} detail={project} now={now} /> };
     if (current.ref.kind === "ticket") {
       return detail.detail ? {
         body: <TicketWindow card={read.card} detail={detail.detail} type={type} now={now}
@@ -251,7 +256,7 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
       label={current.label}
       kindName={recordKindName(kind)}
       product={product ? { name: product.name, ...(product.icon?.url ? { iconUrl: product.icon.url } : {}) } : undefined}
-      read={detail.detail || plugin.layout ? { ...read, refresh } : read}
+      read={detail.detail || plugin.layout || isProject ? { ...read, refresh } : read}
       window={!read.card ? undefined : account ? accountWindow({
         kind: account, card: read.card, detail: detail.detail, type, now,
         tab: tabs[key], onTab: (tab) => setTabs((now) => ({ ...now, [key]: tab })), idPrefix: `record-${account}-${current.ref.id.replace(/[^A-Za-z0-9_-]/g, "_")}`,

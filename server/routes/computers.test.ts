@@ -295,6 +295,35 @@ describe("createComputersRoutes", () => {
     expect(deps.closeVpsTunnel).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the VPS tunnel open when releasing a local VM viewer on the same bot", async () => {
+    const control = new ComputerControl();
+    const vmKey = "local-vm";
+    const controlLeaseId = "viewer-current-abcdefghijkl";
+    const vpsLeaseId = "viewer-vps-abcdefghijkl";
+    control.acquireLease(vmKey, controlLeaseId, true);
+    control.acquireLease("b1", vpsLeaseId, true);
+    const deps = baseDeps({
+      bot: (id) => id === "b1"
+        ? { id, threadId: "t1", name: "Nimbus", computer: "vm", cloudBackend: "vps" }
+        : null,
+      controlKey: () => vmKey,
+      controlOwnsLease: (key, lease) => control.ownsLease(key, lease),
+      controlReleaseLease: (key, lease) => control.releaseLease(key, lease),
+      closeSessionViewers: vi.fn(() => 1),
+      closeVpsTunnel: vi.fn(() => ({ closed: true })),
+    });
+    const response = await call(deps, {
+      method: "POST",
+      path: "/api/bots/b1/computer/control",
+      headers: { "content-type": "application/json" },
+      body: { action: "release", target: "vm/b1", controlLeaseId, closeViewer: true },
+    });
+    expect(response.sent?.body).toMatchObject({ released: true, held: false });
+    expect(deps.closeSessionViewers).toHaveBeenCalledExactlyOnceWith(admin.session.id, "b1", controlLeaseId);
+    expect(deps.closeVpsTunnel).not.toHaveBeenCalled();
+    expect(control.ownsLease("b1", vpsLeaseId)).toBe(true);
+  });
+
   it("credits a lease only when it acquires control", async () => {
     const deps = baseDeps();
     const path = "/api/bots/b1/computer/control";

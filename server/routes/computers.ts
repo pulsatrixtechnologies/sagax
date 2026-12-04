@@ -204,7 +204,8 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         const body = await readBody(req) as { action?: unknown; controlLeaseId?: unknown; target?: unknown; nativeViewer?: unknown; closeViewer?: unknown };
         const currentBot = deps.bot(bot.id);
         if (!currentBot) return json(res, 404, { error: "no such bot" });
-        const controlKey = body.target === `vps/${currentBot.id}` ? currentBot.id : deps.controlKey(currentBot);
+        const ownVps = body.target === `vps/${currentBot.id}`;
+        const controlKey = ownVps ? currentBot.id : deps.controlKey(currentBot);
         const leaseResult =
           body.controlLeaseId === undefined
             ? null
@@ -216,7 +217,6 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         const action = String(body.action ?? "");
         if (body.target !== undefined) {
           const ownVm = body.target === `vm/${currentBot.id}`;
-          const ownVps = body.target === `vps/${currentBot.id}`;
           const targetMatches = (ownVm && currentBot.computer === "vm") ||
             (ownVps && currentBot.cloudBackend === "vps");
           if (!controlLeaseId || (!ownVm && !ownVps) || (action === "take" && !targetMatches)) {
@@ -238,7 +238,7 @@ export function createComputersRoutes(deps: ComputersRouteDeps): RouteHandler {
         if (action === "release" && controlLeaseId) {
           if (body.closeViewer === true && deps.controlOwnsLease(controlKey, controlLeaseId)) {
             if (auth.kind === "session") deps.closeSessionViewers(auth.session.id, currentBot.id, controlLeaseId);
-            if (body.target === `vps/${currentBot.id}` || currentBot.cloudBackend === "vps") deps.closeVpsTunnel(currentBot.id);
+            if (ownVps) deps.closeVpsTunnel(currentBot.id);
           }
           const result = deps.controlReleaseLease(controlKey, controlLeaseId);
           return json(res, 200, { ...result.snapshot, released: result.released });

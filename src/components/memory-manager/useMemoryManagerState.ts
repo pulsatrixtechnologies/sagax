@@ -15,6 +15,7 @@ import type { CollectionItem, CollectionSummary } from "./MemoryCollections";
 import { readPins } from "./memory-manager-helpers";
 import { memoryScopeKey, readMemoryScope, writeMemoryScope, type MemoryView } from "./memory-manager-scope";
 import type { Place, TrashRow } from "./memory-manager-types";
+import type { MemorySearchRequest } from "./useMemoryList";
 import { useMemoryExplorer } from "./useMemoryExplorer";
 import { useMemoryManagerActions } from "./useMemoryManagerActions";
 import { useMemoryManagerDerived } from "./useMemoryManagerDerived";
@@ -94,7 +95,7 @@ export function useMemoryManagerState(options: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switcherQuery, setSwitcherQuery] = useState("");
-  const [listQuery, setListQuery] = useState<string | undefined>();
+  const [listQuery, setListQuery] = useState<MemorySearchRequest>();
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ entry: PageRow; detail: MemoryNoteDetail | null } | null>(null);
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
@@ -162,7 +163,7 @@ export function useMemoryManagerState(options: {
     mac, view, setView, place, screen, setScreen, sources, bodies, vocabulary, pxReason, note, setNote, noteEntry, busy, error, notice, setNotice,
     pins, createTarget, setCreateTarget, createFolder, setCreateFolder, createTitle, setCreateTitle, newFolder,
     moveTopic, setMoveTopic, moveScope, setMoveScope, renaming, setRenaming, switcherOpen, setSwitcherOpen,
-    listQuery, setListQuery, mapFocus, setMapFocus, preview, setPreview, collections, setCollections,
+    listQuery, mapFocus, setMapFocus, preview, setPreview, collections, setCollections,
     importOpen, setImportOpen, setCollectionItems, openCollection, setOpenCollection, refresh,
   };
 }

@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { LIST_VIEWS, type ListSort, type ListView, type PageRow, type PageTier } from "@/lib/memory-page";
 import { listViewLabels, MemoryListFilters } from "./MemoryListFilters";
 import { AuthorBadge, excerptLabel, FIELD, GHOST_BUTTON, MiniSegment, OUTLINE_BUTTON, PRIMARY_BUTTON, relLabel, Swatch, TagChip } from "./memory-ui";
-import { useMemoryList } from "./useMemoryList";
+import { useMemoryList, type MemorySearchRequest } from "./useMemoryList";
 
 export interface ListTemplate {
   key: string;
@@ -80,7 +80,7 @@ export function MemoryNotesList({
   headExtra?: React.ReactNode;
   busy: boolean;
   loading: boolean;
-  initialQuery?: string;
+  initialQuery?: MemorySearchRequest;
   /** A Perspicax folder in Manual order: the new order of its notes (their ids), by dragging. */
   onReorder?: (ids: string[]) => Promise<void>;
   /** Perspicax collections the person may edit (the bulk bar's "Add to collection"). */

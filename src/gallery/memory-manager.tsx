@@ -246,11 +246,6 @@ function vaultZip(): File {
   return new File([...parts, ...central, end.buf] as BlobPart[], "Field Notes.zip", { type: "application/zip" });
 }
 
-/** My profile's captures: the first team entry is a plain term of the lab. */
-function teamEntries<Entry extends { id: string; name: string; detail: string }>(entries: Entry[]): Entry[] {
-  return profile ? entries.map((entry) => (entry.id === "tm1" ? { ...entry, name: "NAS", detail: "The lab's network storage, backed up every Friday." } : entry)) : entries;
-}
-
 const originalFetch = window.fetch.bind(window);
 window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -301,12 +296,12 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     return json({
       section: "",
       label: "General",
-      entries: teamEntries([
-        { id: "tm1", kind: "term", name: "OMB", detail: "Open MAUS Bot, the old name of the app.", aliases: [], status: "accepted", source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 50 * D }, updatedAt: now - 10 * D, ...(own ? { movedFrom: "General" } : {}) },
+      entries: [
+        { id: "tm1", kind: "term", name: "NAS", detail: "The lab's network storage, backed up every Friday.", aliases: [], status: "accepted", source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 50 * D }, updatedAt: now - 10 * D, ...(own ? { movedFrom: "General" } : {}) },
         { id: "tm2", kind: "place", name: "Lab", detail: "The shared lab on the second floor.", aliases: [], status: "accepted", source: { botId: "nova", botName: "Nova", threadId: "t", at: now - 70 * D }, updatedAt: now - 30 * D },
         ...(decided.has("tm3") ? [] : [{ id: "tm3", kind: "decision", name: "Friday backups", detail: "Back up every Friday at 18:00.", aliases: [], status: "accepted", source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 2 * D }, updatedAt: now - 2 * D }]),
         { id: "tm4", kind: "person", name: "Front desk", detail: "Answers ext 100 on weekdays.", aliases: [], status: "accepted", source: { botId: "nova", botName: "Nova", threadId: "t", at: now - 15 * D }, updatedAt: now - 15 * D },
-      ]),
+      ],
     });
   }
   if (url.includes("/api/me/memory/tree")) return json(PX);

@@ -240,6 +240,17 @@ describe("Memory in My profile: the inventory", () => {
     expect(host.querySelector("[data-memory-collection-form]")).not.toBeNull();
   });
 
+  it("opens the new collection form when a collection is already open", async () => {
+    await place('[data-memory-nav="collections"]');
+    await click("[data-memory-collection-row]");
+    expect(find("[data-memory-collection-items]")).not.toBeNull();
+
+    const newCollection = all("[data-memory-new-collection]").find((button) => !button.closest("[hidden]"));
+    await click(newCollection);
+    expect(find("[data-memory-collection-items]")).toBeNull();
+    expect(find("[data-memory-collection-form]")).not.toBeNull();
+  });
+
   it("Notes, Map, Tags, Quality: the toolbar segment; the three other tabs open today's views in the frame", async () => {
     const tab = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>("[data-memory-views] button")).find((button) => !button.closest("[hidden]") && button.textContent === label)!;
     expect(Array.from(notes().querySelectorAll("[data-memory-views] button")).map((button) => button.textContent)).toEqual(["Notes", "Map", "Tags", "Quality"]);
@@ -255,6 +266,15 @@ describe("Memory in My profile: the inventory", () => {
     await click(Array.from(host.querySelectorAll<HTMLButtonElement>("[data-memory-tags-view] button")).find((button) => button.textContent?.includes("work")));
     expect(state.profileView.view).toBe("memory");
     expect(notes().querySelector<HTMLInputElement>("[data-memory-search]")!.value).toBe("tag:work");
+    expect(titles().sort()).toEqual(["BriefMy memory / notes · Keep every claim with its source.", "RunbookOps / runbooks · Restore one VM each month."]);
+
+    const search = notes().querySelector<HTMLInputElement>("[data-memory-search]")!;
+    await type(search, "Agenda");
+    expect(titles()).toEqual(["AgendaMy memory / notes · Monday"]);
+    await click(tab("Tags"));
+    await click(find('[data-memory-tags-top] button[title="work"]'));
+    expect(notes().querySelector("[data-memory-search]")).toBe(search);
+    expect(search.value).toBe("tag:work");
     expect(titles().sort()).toEqual(["BriefMy memory / notes · Keep every claim with its source.", "RunbookOps / runbooks · Restore one VM each month."]);
   });
 

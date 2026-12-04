@@ -35,7 +35,7 @@ export function MemoryProfilePage() {
   const memory = useMemoryManagerState({ nav, onSwitcher: () => { if (nav.onNote) nav.setScreen({ kind: "list" }); } });
   const {
     view, place, screen, setScreen, note, noteEntry, busy, loading, lookup, openNote, openKey, goPlace, targets, pxSource,
-    scopeRows, scopeTiers, bodies, scopeReview, mapFocus, startCreate, stats, vocabulary, setListQuery, quality, active, writes, scopeJournal, botSources,
+    scopeRows, scopeTiers, bodies, scopeReview, mapFocus, startCreate, stats, vocabulary, openTag, quality, active, writes, scopeJournal, botSources,
     createTarget, setCreateTarget, createFolder, setCreateFolder, createTitle, setCreateTitle, newFolder, createTargetRow, createNote,
     moveScope, setMoveScope, moveTopic, setMoveTopic, pxTiers, runMove, importOpen, setImportOpen, importDestinations, importWriters, meTier, setNotice, refresh,
     openCollection, setOpenCollection, setCollections, setCollectionItems, switcherOpen, setSwitcherOpen,
@@ -85,7 +85,11 @@ export function MemoryProfilePage() {
     if (target.closest("[data-memory-create-form], [data-memory-move], [data-memory-collection-form]") && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) event.preventDefault();
   };
 
-  const newCollection = pxSource ? () => { goPlace({ kind: "collections" }, true); setCollectionDraft((count) => count + 1); } : undefined;
+  const newCollection = pxSource ? () => {
+    goPlace({ kind: "collections" }, true);
+    setOpenCollection(null);
+    setCollectionDraft((count) => count + 1);
+  } : undefined;
   const header = <MemoryProfileHeader memory={memory} onNewCollection={newCollection} />;
   const toList = () => setScreen({ kind: "list" });
 
@@ -150,7 +154,7 @@ export function MemoryProfilePage() {
               <MemoryMapView rows={scopeRows} tiers={scopeTiers} bodies={bodies} review={scopeReview} focusKey={mapFocus} onOpen={(key) => openKey(key)} onOpenNote={(key) => openKey(key)} onNew={targets.length ? () => startCreate() : undefined} />
             </div>
           )}
-          {view === "tags" && <MemoryTagsView stats={stats} vocabulary={vocabulary} onTag={(tag) => { goPlace(place, true); setListQuery(`tag:${/\s/.test(tag) ? `"${tag}"` : tag}`); }} />}
+          {view === "tags" && <MemoryTagsView stats={stats} vocabulary={vocabulary} onTag={openTag} />}
           {view === "quality" && (
             <MemoryQualityView
               stats={quality}

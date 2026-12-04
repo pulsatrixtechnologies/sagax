@@ -20,6 +20,9 @@ import {
   type PageTier,
 } from "@/lib/memory-page";
 
+/** Each navigation to a search can reapply it after the person edits the field, even for the same text. */
+export type MemorySearchRequest = { query: string };
+
 export function useMemoryList({ rows, archived, tiers, bodies, fixedView, canSelect, initialQuery, onReorder }: {
   /** The place's notes, before the view, the search and the filters. */
   rows: PageRow[];
@@ -30,18 +33,18 @@ export function useMemoryList({ rows, archived, tiers, bodies, fixedView, canSel
   /** Trash and Archived: their rows only, no named view. */
   fixedView?: boolean;
   canSelect: (entry: PageRow) => boolean;
-  initialQuery?: string;
+  initialQuery?: MemorySearchRequest;
   /** A Perspicax folder in Manual order: the new order of its notes (their ids), by dragging. */
   onReorder?: (ids: string[]) => Promise<void>;
 }) {
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const [view, setView] = useState<ListView>("active");
-  const [query, setQuery] = useState(initialQuery ?? "");
+  const [query, setQuery] = useState(initialQuery?.query ?? "");
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [sort, setSort] = useState<ListSort>("updated");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  useEffect(() => { if (initialQuery != null) setQuery(initialQuery); }, [initialQuery]);
+  useEffect(() => { if (initialQuery) setQuery(initialQuery.query); }, [initialQuery]);
 
   const now = Date.now();
   const tierName = useMemo(() => new Map(tiers.map((tier) => [tier.key, tier.name])), [tiers]);

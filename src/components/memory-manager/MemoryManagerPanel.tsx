@@ -48,7 +48,7 @@ export function MemoryManagerPanel() {
   const {
     mac, view, setView, place, screen, setScreen, bodies, vocabulary, note, setNote, noteEntry, busy, error, notice, setNotice,
     pins, createTarget, setCreateTarget, createFolder, setCreateFolder, createTitle, setCreateTitle, newFolder,
-    moveTopic, setMoveTopic, moveScope, setMoveScope, renaming, setRenaming, setSwitcherOpen, listQuery, setListQuery,
+    moveTopic, setMoveTopic, moveScope, setMoveScope, renaming, setRenaming, setSwitcherOpen, listQuery, openTag,
     mapFocus, setMapFocus, preview, setPreview, collections, setCollections, importOpen, setImportOpen, setCollectionItems,
     openCollection, setOpenCollection, refresh,
     pxSource, pxTiers, botSources, meTier, tiers, tierByKey, factsByBot, rowByKey, archivedRows, pxTrashRows, trashRows, counts, placeRows,
@@ -178,7 +178,7 @@ export function MemoryManagerPanel() {
             )}
             {view === "tags" && (
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <MemoryTagsView stats={stats} vocabulary={vocabulary} onTag={(tag) => { goPlace(place, true); setListQuery(`tag:${/\s/.test(tag) ? `"${tag}"` : tag}`); }} />
+                <MemoryTagsView stats={stats} vocabulary={vocabulary} onTag={openTag} />
               </div>
             )}
             {view === "quality" && (

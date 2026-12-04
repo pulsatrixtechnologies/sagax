@@ -16,6 +16,7 @@ import { outwardDetailIn, restartSentenceKey, RESUMING_STEP } from "../../shared
 import { turnCauseIn, turnCauseSentenceKey } from "../../shared/turn-cause-words.ts";
 import { localModelFailureIn, localModelFailureSentenceKey } from "../../shared/local-model-failure-words.ts";
 import { parseWorkspaceLine, workspaceLineWords } from "../../shared/workspace-line.ts";
+import { engineSignInKey } from "../../shared/engine-sign-in-words.ts";
 import { connectorRefusalIn } from "../../shared/connector-refusal.ts";
 import { runStatusReason, type RunStatusNote } from "../../shared/person-attention.ts";
 
@@ -86,6 +87,8 @@ export function serverLineIn(language: string | undefined, text: string): string
   if (workspace) return workspaceLineWords(workspace, say);
   const asked = ASKED_BY.exec(words);
   if (asked) return `${asked[1]} ${say("chat.askLine.incoming")}`;
+  const signIn = engineSignInKey(words);
+  if (signIn) return say(signIn);
   const turnCause = turnCauseSentenceKey(words);
   if (turnCause) return turnCauseIn(turnCause, say);
   const localModel = localModelFailureSentenceKey(words);

@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
+import { applyInstanceProviderCredentials } from "../provider-credential-env.ts";
 import { laterStartup, openStartupModelCatalog, writeStartupModelCache } from "../models/startup-model-catalog.ts";
 import { hostedWorkspaceConfigured } from "../enterprise.ts";
 import { ChatGptPlanAuthController } from "./chatgpt-plan-auth.ts";
@@ -100,12 +101,9 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         PATH: augmentedPath(),
         NPM_CONFIG_LOGLEVEL: "error",
       };
-      // The CLI owns its own ChatGPT login; a leaked API key silently flips
-      // billing to pay-as-you-go (agentcal).
-      delete env.OPENAI_API_KEY;
-      // The harness process may hold workspace credentials (xai/box/voice
-      // keys, env-injected at boot); none of them are this CLI's to see.
       stripWorkspaceCredentialEnv(env);
+      // Keep the CLI's ChatGPT login from switching to API billing.
+      applyInstanceProviderCredentials(env, input.environment, "OPENAI_API_KEY");
       delete env.SAGAX_CHATGPT_TOKEN;
       // upstream #4063: only a plan launch sets its own bridge (codex/plan-token.ts)
       delete env.SAGAX_CODEX_AUTH_SOCKET;

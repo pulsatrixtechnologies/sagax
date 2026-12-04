@@ -17,42 +17,35 @@
 // which is the route Mistral's own ACP setup documents (docs/acp-setup.md,
 // "necessary if you setup Mistral Vibe manually"). Vibe keeps its key in
 // $VIBE_HOME/.env (default ~/.vibe), loaded at startup.
-import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
+import { readAtRestTextSync } from "../../encryption/content-at-rest.ts";
 
-import type { ModelCatalog, TurnAccessInput } from "../../contracts.ts";
+import type { ModelCatalog } from "../../contracts.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { discoverAcpModels } from "./custom-model-catalog.ts";
+import { ENGINE_SIGN_IN_NOTES } from "../../../shared/engine-sign-in-words.ts";
+import { namedEngineAccess } from "./named-engine-access.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
 
 /** The picker row that leaves Vibe on the model its own setup picked. */
 const VIBE_DEFAULT = { id: "agent-default", label: "Mistral Vibe default" };
 
-/** Organization server (M-20261128-333): MISTRAL_API_KEY in this process is
- * the workspace's Mistral key (Settings saves it there, syncCredentialEnv), so
- * the organization's. It never pays a member's turn on its own: it is cleared
- * for each turn, and only the payer's own key comes back, or the
- * organization's key on a turn the admin let it pay (via org-key, which
- * resolveEngineAccess grants only behind the admin's switch). A turn with a
- * home of its own runs Vibe there (VIBE_HOME), never in the server's ~/.vibe. */
-export function vibeApplyAccess(
-  env: Record<string, string | undefined>,
-  access: TurnAccessInput,
-  instanceEnvironment: Record<string, string> | undefined,
-): void {
-  delete env.MISTRAL_API_KEY;
-  if (access.engineHome) {
-    mkdirSync(access.engineHome, { recursive: true, mode: 0o700 });
-    env.VIBE_HOME = access.engineHome;
+/** Detect the credentials available to the CLI without exposing their values. */
+export function vibeSignedIn(env: Record<string, string | undefined>): boolean {
+  if (env.MISTRAL_API_KEY?.trim()) return true;
+  const home = env.VIBE_HOME || (process.platform === "win32" ? env.USERPROFILE : env.HOME) || homedir();
+  const path = join(env.VIBE_HOME ? home : join(home, ".vibe"), ".env");
+  try {
+    return Boolean(parseEnv(readAtRestTextSync(path)).MISTRAL_API_KEY?.trim());
+  } catch {
+    return false;
   }
-  if (access.via === "subscription") return;
-  const key = access.via === "org-key" ? instanceEnvironment?.MISTRAL_API_KEY : access.environment?.MISTRAL_API_KEY;
-  if (key) env.MISTRAL_API_KEY = key;
 }
 
-/** French, then English: the note reaches the chat as the turn's error. */
-export const VIBE_LOGIN_NOTE = "Mistral Vibe n'est pas connecté : lance `vibe` une fois et connecte-toi, ou définis MISTRAL_API_KEY. "
-  + "Mistral Vibe is not signed in: run `vibe` once and sign in, or set MISTRAL_API_KEY.";
+export const VIBE_LOGIN_NOTE = ENGINE_SIGN_IN_NOTES.vibe;
 
 const support: AcpSupport = {
   driverKind: "vibeAgent",
@@ -78,12 +71,12 @@ const support: AcpSupport = {
   // The binary speaks ACP on stdio with no mode flag (see the header note).
   spawnArgs: () => [],
   credentialEnv: ["MISTRAL_API_KEY"],
-  applyAccess: vibeApplyAccess,
+  ...namedEngineAccess("MISTRAL_API_KEY", "VIBE_HOME"),
   pickAuthMethod: () => null,
   // `browser-auth` opens Mistral AI Studio in a browser; a turn runs on the
   // login the CLI already holds, and anything else is the turn's to report.
   authFailure: "continue",
-  isAuthenticated: () => true,
+  isAuthenticated: vibeSignedIn,
   resolveModels: (env, config) => discoverAcpModels(env, config.cli, [], { passthrough: VIBE_DEFAULT, custom: true, variants: true }),
   selectModel: { configId: "model", agentDefault: VIBE_DEFAULT.id, allowLegacy: true },
   modelVariants: true,

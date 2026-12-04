@@ -267,10 +267,13 @@ export function subscriptionDriver(driver: string): driver is SubscriptionDriver
   return driver === "claudeAgent" || driver === "codex" || driver === "grokAgent" || driver === "kimiAgent";
 }
 
+const NAMED_ENGINE_HOME_DRIVERS = new Set(["vibeAgent", "kiroAgent", "commandCodeAgent"]);
+
 /** Drivers whose engine home is set per turn (engineHome), not a
  * Claude config dir or a CODEX_HOME. */
-export function homeDriver(driver: string): driver is "grokAgent" | "kimiAgent" | "geminiAgent" | "piAgent" | "opencodeGo" {
-  return driver === "grokAgent" || driver === "kimiAgent" || driver === "geminiAgent" || driver === "piAgent" || driver === "opencodeGo";
+export function homeDriver(driver: string): boolean {
+  return driver === "grokAgent" || driver === "kimiAgent" || driver === "geminiAgent" || driver === "piAgent" || driver === "opencodeGo"
+    || NAMED_ENGINE_HOME_DRIVERS.has(driver);
 }
 
 /** What the server knows of a person: their Perspicax subject and whether
@@ -848,7 +851,10 @@ export async function materializeEngineAccess(input: EngineCredentialInput, plan
   if (keyVia(plan.via) && plan.localKey && payer) {
     const signIn = (plan.claudeAccount || plan.grokAccount || plan.codexAccount) ? await accountSignInEnvironment(deps, payer, driver, plan) : null;
     const label = signIn ? `+${accountSignInLabel(plan)}` : "";
-    return { ok: true, plan, access: { via: plan.via, identity: `${plan.via}:${payer}:local${label}`, localKeyPrincipal: payer, ...(signIn ? { environment: signIn } : {}) } };
+    const home = NAMED_ENGINE_HOME_DRIVERS.has(driver)
+      ? { engineHome: join(deps.dataDir, "principals", payer, `${driver}-key`) }
+      : {};
+    return { ok: true, plan, access: { via: plan.via, identity: `${plan.via}:${payer}:local${label}`, localKeyPrincipal: payer, ...(signIn ? { environment: signIn } : {}), ...home } };
   }
   if (keyVia(plan.via) && plan.provider && payer) {
     const facts = payerFacts(input, payer);

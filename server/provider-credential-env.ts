@@ -33,6 +33,21 @@ export const PROVIDER_CREDENTIAL_ENV = [
   "COMMAND_CODE_API_KEY",
 ] as const;
 
+/** Run after workspace filtering so explicitly configured provider keys that
+ * share a workspace variable name can still reach their own instance. */
+export function applyInstanceProviderCredentials(
+  env: NodeJS.ProcessEnv,
+  instanceEnvironment: NodeJS.ProcessEnv,
+  excluded?: typeof PROVIDER_CREDENTIAL_ENV[number],
+): void {
+  for (const key of Object.keys(env)) {
+    if (PROVIDER_CREDENTIAL_ENV.some((name) => name === key.toUpperCase())) delete env[key];
+  }
+  for (const [key, value] of Object.entries(instanceEnvironment)) {
+    if (PROVIDER_CREDENTIAL_ENV.some((name) => name !== excluded && name === key.toUpperCase())) env[key] = value;
+  }
+}
+
 /** Provider keys OpenCode reads from its environment, as it does in a
  * terminal: with ANTHROPIC_API_KEY set, `opencode` lists Anthropic's models.
  * Keys Sagax saves for another engine (xAI, Mistral, the workspace

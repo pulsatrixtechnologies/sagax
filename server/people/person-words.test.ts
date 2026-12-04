@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
+import { ENGINE_SIGN_IN_NOTES } from "../../shared/engine-sign-in-words.ts";
 import { botTextIn, personLanguageCode, personWord, serverLineIn } from "./person-words.ts";
 import { MCP_CREDENTIALS_REFUSED } from "../../shared/connector-refusal.ts";
 import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
@@ -129,4 +130,10 @@ describe("a turn that failed on the person's own model server, in the reader's l
   it("leaves words that name no local server exactly as they are", () => {
     expect(serverLineIn("fr-CA", "xAI HTTP 502: upstream unreachable")).toBe("xAI HTTP 502: upstream unreachable");
   });
+});
+
+it.each(Object.values(ENGINE_SIGN_IN_NOTES))("says the engine sign-in note in the reader's language: %s", (note) => {
+  expect(serverLineIn("en", note)).toBe(note);
+  expect(serverLineIn("fr-CA", note)).toContain("n’est pas connecté.");
+  expect(serverLineIn("fr-CA", note)).not.toContain("is not signed in");
 });

@@ -682,11 +682,31 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(failed).toMatchObject({ ok: false });
   });
 
+  it.each<{ label: string; environment: Record<string, string> }>([
+    { label: "keeps", environment: { MISTRAL_API_KEY: "instance-mistral", GEMINI_API_KEY: "instance-gemini" } },
+    { label: "has no", environment: {} },
+  ])("$label custom provider credentials according to the instance environment", async ({ environment }) => {
+    vi.stubEnv("MISTRAL_API_KEY", "inherited-mistral");
+    vi.stubEnv("GEMINI_API_KEY", "inherited-gemini");
+    const dump = join(scratch, "custom-provider.json");
+    await create({ environment: { ...environment, OPENAI_API_KEY: "instance-openai", FAKE_CODEX_DUMP: dump } });
+
+    await instance.adapter.sendTurn({ threadId: "custom-provider", text: "hello" });
+    await recorder.until((event) => event.type === "turn.completed");
+    const { env } = JSON.parse(readFileSync(dump, "utf8"));
+    expect(env.MISTRAL_API_KEY).toBe(environment.MISTRAL_API_KEY);
+    expect(env.GEMINI_API_KEY).toBe(environment.GEMINI_API_KEY);
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+  });
+
   it("runs the handshake and normalizes a full turn", async () => {
     await create();
     const dump = join(scratch, "dump.json");
     process.env.FAKE_CODEX_DUMP = dump;
     process.env.OPENAI_API_KEY = "sk-should-not-leak";
+    vi.stubEnv("KIRO_API_KEY", "fixture-kiro");
+    vi.stubEnv("COMMAND_CODE_API_KEY", "fixture-command");
+    vi.stubEnv("GEMINI_API_KEY", "fixture-gemini");
     // workspace credentials the harness may hold (env-injected at boot by
     // the desktop shell) must never ride into the CLI child
     process.env.BOX_TOKEN = "box-should-not-leak";
@@ -745,6 +765,10 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(processIsAlive(seen.pid)).toBe(true);
     expect(seen.env.OPENAI_API_KEY).toBeUndefined();
+    expect(seen.env.KIRO_API_KEY).toBeUndefined();
+    expect(seen.env.COMMAND_CODE_API_KEY).toBeUndefined();
+    expect(seen.env.GEMINI_API_KEY).toBeUndefined();
+    vi.unstubAllEnvs();
     expect(seen.env.BOX_TOKEN).toBeUndefined();
     expect(seen.env.SAGAX_TTS_KEY).toBeUndefined();
     for (const name of Object.keys(CONTROL_PLANE_FIXTURE)) expect(seen.env[name]).toBeUndefined();

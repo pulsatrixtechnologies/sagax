@@ -22,15 +22,15 @@ import type { ModelCatalog } from "../../contracts.ts";
 import { cliSignedIn } from "./cli-sign-in.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { discoverAcpModels } from "./custom-model-catalog.ts";
+import { ENGINE_SIGN_IN_NOTES } from "../../../shared/engine-sign-in-words.ts";
+import { namedEngineAccess } from "./named-engine-access.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
 
 /** The picker row that leaves Command Code on the model its own setup picked. */
 const COMMAND_CODE_DEFAULT = { id: "agent-default", label: "Command Code default" };
 
-/** French, then English: the note reaches the chat as the turn's error. */
-export const COMMAND_CODE_LOGIN_NOTE = "Command Code n'est pas connecté : lance `cmd login` dans un terminal, ou définis COMMAND_CODE_API_KEY. "
-  + "Command Code is not signed in: run `cmd login` in a terminal, or set COMMAND_CODE_API_KEY.";
+export const COMMAND_CODE_LOGIN_NOTE = ENGINE_SIGN_IN_NOTES.commandCode;
 
 const support: AcpSupport = {
   driverKind: "commandCodeAgent",
@@ -56,6 +56,7 @@ const support: AcpSupport = {
   },
   spawnArgs: () => ["acp"],
   credentialEnv: ["COMMAND_CODE_API_KEY"],
+  ...namedEngineAccess("COMMAND_CODE_API_KEY"),
   pickAuthMethod: () => null,
   // `command-code-cli` reuses the terminal login; nothing to drive in a turn.
   authFailure: "continue",

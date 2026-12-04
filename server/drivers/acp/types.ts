@@ -405,6 +405,8 @@ export interface AcpSupport {
   /** Refuse a first-party cloud turn before spawning when snapshot auth is
    * false. Local injected models deliberately bypass this subscription gate. */
   requireAuthenticationBeforeSpawn?: boolean;
+  /** A scoped turn must bring an authorized key. A host keyring is not a payer. */
+  scopedCredentialEnv?: string;
   /** Classify provider-native failures without coupling the core to messages. */
   classifyError?(error: unknown): ProviderErrorCode | undefined;
   /** A session/prompt error saying the agent never reached its model; startup recovery then holds the ACK for it (upstream #3752). */

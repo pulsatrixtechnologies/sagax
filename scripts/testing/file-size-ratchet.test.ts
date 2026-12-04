@@ -121,7 +121,7 @@ const LINES: Record<string, number> = {
   "server/drivers/pi-mcp-extension.ts": 1074,
   "server/workspace/workspace.ts": 1070,
   "server/runtime-coordinator.ts": 1067,
-  "server/drivers/claude.ts": 1061,
+  "server/drivers/claude.ts": 1005,
   "server/auth/sessions.ts": 1053,
   "server/routes/internal-requests-handlers.ts": 1041,
   "server/drivers/chat-mcp-tools.ts": 1029,

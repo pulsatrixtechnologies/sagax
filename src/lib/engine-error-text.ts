@@ -11,6 +11,7 @@ import {
   NO_ENGINE_MESSAGE,
   NO_ENGINE_PERSON,
 } from "../../shared/bot-engine-error";
+import { engineSignInKey } from "../../shared/engine-sign-in-words";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../shared/model-access-disabled";
 import { outwardDetailIn, restartSentenceKey } from "../../shared/restart-words";
 import { turnCauseIn, turnCauseSentenceKey } from "../../shared/turn-cause-words";
@@ -24,6 +25,8 @@ export function localizedEngineCause(text: string): string | null {
   // #1450: a model turned off on the account that pays for it
   if (text === MODEL_ACCESS_DISABLED_MESSAGE) return t("composer.error.modelAccessDisabled");
   // M-20261129-059: a turn that stopped or ended silent (#5758)
+  const signIn = engineSignInKey(text);
+  if (signIn) return t(signIn);
   const turnCause = turnCauseSentenceKey(text);
   if (turnCause) return turnCauseIn(turnCause, (key, vars) => t(key as LocaleKey, vars));
   // A turn that failed on a model server on the person's own network: the

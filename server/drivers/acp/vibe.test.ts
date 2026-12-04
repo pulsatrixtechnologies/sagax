@@ -3,7 +3,7 @@
 // qualified on (vibe-acp 3.1.4 answers initialize with no mode flag). The
 // scripted fake ACP CLI stands in for the vendor binary; no Mistral account and
 // no paid turn is needed here.
-import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { HARNESS_TOOL_NAME } from "../../../shared/harness-matrix.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
-import { VIBE_LOGIN_NOTE, VibeAgentDriver, vibeApplyAccess } from "./vibe.ts";
+import { VIBE_LOGIN_NOTE, VibeAgentDriver, vibeSignedIn } from "./vibe.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
 
@@ -74,32 +74,17 @@ describe("Mistral Vibe engine (#5700)", () => {
     expect(launch.env.MISTRAL_API_KEY).toBe("vibe-fixture-key");
   });
 
-  it("never runs a member's turn on the workspace's Mistral key (review of #5773, point 4, M-20261128-333)", () => {
-    const workspace = () => ({ MISTRAL_API_KEY: "workspace-mistral-key", KEEP: "yes" } as Record<string, string | undefined>);
-    // a member's own key (Perspicax, or pasted for them): theirs, not the workspace's
-    let env = workspace();
-    vibeApplyAccess(env, { via: "speaker-key", identity: "speaker-key:p1:fp", environment: { MISTRAL_API_KEY: "member-key" } }, undefined);
-    expect(env).toEqual({ MISTRAL_API_KEY: "member-key", KEEP: "yes" });
-    // no key of their own: none at all, never the workspace's
-    env = workspace();
-    vibeApplyAccess(env, { via: "speaker-key", identity: "speaker-key:p1:local", localKeyPrincipal: "p1" }, undefined);
-    expect(env.MISTRAL_API_KEY).toBeUndefined();
-    env = workspace();
-    vibeApplyAccess(env, { via: "subscription", identity: "subscription:p1", environment: { MISTRAL_API_KEY: "ignored" } }, undefined);
-    expect(env.MISTRAL_API_KEY).toBeUndefined();
-    // the organization's key only on a turn the admin let it pay (org-key), from the instance's own environment
-    env = workspace();
-    vibeApplyAccess(env, { via: "org-key", identity: "org-key" }, { MISTRAL_API_KEY: "org-instance-key" });
-    expect(env.MISTRAL_API_KEY).toBe("org-instance-key");
-    env = workspace();
-    vibeApplyAccess(env, { via: "org-key", identity: "org-key" }, {});
-    expect(env.MISTRAL_API_KEY).toBeUndefined();
-    // a turn with a home of its own runs Vibe there, never in the server's ~/.vibe
-    const home = join(scratch, "member-vibe-home");
-    env = workspace();
-    vibeApplyAccess(env, { via: "speaker-key", identity: "speaker-key:p1:fp", engineHome: home }, undefined);
-    expect(env.VIBE_HOME).toBe(home);
-    expect(existsSync(home)).toBe(true);
+  it("recognizes the exported key and the selected Vibe home's dotenv key", () => {
+    const home = join(scratch, ".vibe");
+    mkdirSync(home);
+    const file = join(home, ".env");
+    expect(vibeSignedIn({ HOME: scratch, VIBE_HOME: home })).toBe(false);
+    writeFileSync(file, "# MISTRAL_API_KEY=ignored\nOTHER_KEY=fixture\nMISTRAL_API_KEY='  '\n");
+    expect(vibeSignedIn({ VIBE_HOME: home })).toBe(false);
+    writeFileSync(file, 'export MISTRAL_API_KEY="fixture-key" # set by CLI\n');
+    expect(vibeSignedIn({ VIBE_HOME: home })).toBe(true);
+    expect(vibeSignedIn({ VIBE_HOME: join(scratch, "separate") })).toBe(false);
+    expect(vibeSignedIn({ VIBE_HOME: join(scratch, "separate"), MISTRAL_API_KEY: "fixture-key" })).toBe(true);
   });
 
   it("an organization turn starts vibe-acp without the server's MISTRAL_API_KEY; a solo turn keeps it", async () => {
@@ -111,9 +96,14 @@ describe("Mistral Vibe engine (#5700)", () => {
         environment: { FAKE_ACP_DUMP: dump }, config: { cli: FAKE_CLI, fullAuto: false },
       });
       recorder = recordEvents(instance.adapter);
-      const member = await instance.adapter.sendTurn({ threadId: "vibe-org-chat", text: "hi", access: { via: "speaker-key", identity: "speaker-key:p1:local", localKeyPrincipal: "p1" } });
+      const engineHome = join(scratch, "member");
+      const member = await instance.adapter.sendTurn({ threadId: "vibe-org-chat", text: "hi", access: { via: "speaker-key", identity: "speaker-key:p1:member", engineHome, environment: { MISTRAL_API_KEY: "member-key" } } });
       await recorder.until((event) => event.type === "turn.completed" && event.turnId === member.turnId);
-      expect((JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env.MISTRAL_API_KEY).toBeUndefined();
+      expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ MISTRAL_API_KEY: "member-key", VIBE_HOME: engineHome });
+      expect(existsSync(engineHome)).toBe(true);
+      const refused = await instance.adapter.sendTurn({ threadId: "vibe-org-refused", text: "hi", access: { via: "speaker-key", identity: "speaker-key:p1:missing", engineHome } });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === refused.turnId)).toMatchObject({ ok: false, stopReason: "auth_required" });
+      expect(recorder.events).toContainEqual(expect.objectContaining({ turnId: refused.turnId, type: "runtime.error", setup: true, message: VIBE_LOGIN_NOTE }));
       // a solo server has no access: its owner's own key, as before
       const solo = await instance.adapter.sendTurn({ threadId: "vibe-solo-chat", text: "hi" });
       await recorder.until((event) => event.type === "turn.completed" && event.turnId === solo.turnId);
@@ -123,17 +113,13 @@ describe("Mistral Vibe engine (#5700)", () => {
     }
   });
 
-  it("says its sign-in in French and English, with no dash (review of #5773, point 5)", () => {
-    expect(VIBE_LOGIN_NOTE).toContain("Mistral Vibe n'est pas connecté");
-    expect(VIBE_LOGIN_NOTE).toContain("Mistral Vibe is not signed in");
-    expect(VIBE_LOGIN_NOTE).not.toMatch(/[\u2013\u2014]/u);
-  });
-
-  it("is available with a working CLI, because the login stays the CLI's", async () => {
+  it("reports the installed CLI as signed out until its home has a key", async () => {
     instance = await VibeAgentDriver.create({
       instanceId: "vibe-engine-snapshot", displayName: "Mistral Vibe", enabled: true,
-      environment: {}, config: { cli: FAKE_CLI, fullAuto: false },
+      environment: { VIBE_HOME: scratch, MISTRAL_API_KEY: "" }, config: { cli: FAKE_CLI, fullAuto: false },
     });
-    expect(await instance.snapshot()).toMatchObject({ state: "available" });
+    expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: false });
+    writeFileSync(join(scratch, ".env"), "MISTRAL_API_KEY=fixture-key\n");
+    expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: true });
   });
 });

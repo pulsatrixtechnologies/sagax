@@ -7,6 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,7 +16,7 @@ const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
-const outDir = resolve(arg("--out", "/Users/Workspace/artifacts/release-2026-11-27/advanced-in-general"));
+const outDir = resolve(arg("--out", join(tmpdir(), "sagax-advanced-in-general-captures")));
 const port = Number(arg("--port", "5327"));
 const settle = Number(arg("--wait", "900"));
 const langs = ["en", "fr"];

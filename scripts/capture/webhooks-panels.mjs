@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Headless screenshots of Automations > Webhooks without modals
- * (2026-11-01, lot 2 of docs: /Users/Workspace/plans/2026-11-01-sagax-ux-no-modals.md):
+ * (2026-11-01, UX lot 2):
  * the sentence builder with the list, and the WebhookEditor in the right
  * DetailPanel. Gallery `src/gallery/webhooks-ux.html` (three fictional
  * triggers; the gallery answers /api itself). Headless Chromium only: no

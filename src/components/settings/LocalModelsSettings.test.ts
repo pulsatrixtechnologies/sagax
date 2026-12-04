@@ -15,9 +15,9 @@ const row = (label: string, port: number) => ({ id: label, label, baseUrl: `http
 
 describe("loopback servers summary", () => {
   it("counts the servers and names the first three", () => {
-    const rows = [row("DwarfStar", 8002), row("llama-server", 9337), row("Bonsai", 9338), row("Ollama", 11434)];
-    expect(endpointsSummary(rows)).toBe("4 local servers · DwarfStar, llama-server, Bonsai, …");
-    expect(endpointsSummary([row("DwarfStar", 8002)])).toBe("1 local server · DwarfStar");
+    const rows = [row("Splash", 8002), row("llama-server", 9337), row("Local server", 9338), row("Ollama", 11434)];
+    expect(endpointsSummary(rows)).toBe("4 local servers · Splash, llama-server, Local server, …");
+    expect(endpointsSummary([row("Splash", 8002)])).toBe("1 local server · Splash");
     expect(endpointsSummary([])).toBe("0 local servers");
   });
 
@@ -28,7 +28,7 @@ describe("loopback servers summary", () => {
 
 describe("loopback server probe status", () => {
   const ep = (id: string, port: number) => ({ id, label: id, baseUrl: `http://127.0.0.1:${port}/v1` });
-  const published = [{ id: "desk8002", label: "DwarfStar", models: ["a", "b"] }];
+  const published = [{ id: "desk8002", label: "Splash", models: ["a", "b"] }];
   const probes = [
     { id: "desk8002", status: "answered" as const },
     { id: "desk8000", status: "needs_key" as const },
@@ -50,7 +50,7 @@ describe("loopback server probe status", () => {
 });
 
 describe("per-endpoint API key editor", () => {
-  const endpoint = { id: "desk8000", label: "oMLX", baseUrl: "http://127.0.0.1:8000/v1" };
+  const endpoint = { id: "desk8000", label: "Splash", baseUrl: "http://127.0.0.1:8000/v1" };
   const render = (hasKey: boolean) =>
     renderToStaticMarkup(createElement(EndpointKeyEditor, { endpoint, hasKey, onChange: () => {} }));
 

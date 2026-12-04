@@ -1,4 +1,4 @@
-// A local model reads as its name alone ("Ornith-1.5-122B-oQ4e-mtp"), never
+// A local model reads as its name alone ("Harbor-Swift-v2-Long-Context"), never
 // ":8000: name" nor "Server: name" (2026-10-26). Who shares it (another
 // person's computer) and its server (only when two servers of one computer
 // share a name) go on a quiet second line under the name, which wraps rather

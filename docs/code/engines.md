@@ -1132,7 +1132,7 @@ yet (its effort pickers do offer only the model's own levels).
 
 Local rows (`host::model` inject ids, `local: true` on the option) show under
 a Local group below the engine's own models, in Simple and Advanced
-(`src/lib/local-models.ts`). Labels read "DwarfStar: Qwen3.8 Flash Next" from
+(`src/lib/local-models.ts`). Labels read "Splash: Harbor Swift" from
 the server's `/v1/models` `name`; several ids under one name keep what tells
 them apart ("... Flash Next Chat", "... Reasoner"; the id in parentheses when
 they share no stem) and `context_length` becomes `contextWindow`.
@@ -1140,7 +1140,7 @@ they share no stem) and `context_length` becomes `contextWindow`.
 - Which engines run them: `shared/local-model-engines.ts`. pi, Codex, Grok
   CLI, Kimi, Qwen, Droid, Hermes and OpenCode take an OpenAI-compatible base
   URL. Claude Code runs a loopback row (solo: the server answers
-  `/v1/messages`, as DwarfStar, Ollama, LM Studio and llama-server do) and a
+  `/v1/messages`, as Ollama, LM Studio and llama-server do) and a
   desktop row when the desktop's probe saw `/v1/messages` answer on that
   server (`anthropic: true` on the published endpoint and the option; else the
   row is left out). Any other engine keeps its own endpoint. #3294: the

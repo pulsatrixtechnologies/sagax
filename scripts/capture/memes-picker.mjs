@@ -7,12 +7,13 @@
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const arg = (name) => { const index = process.argv.indexOf(name); return index >= 0 ? process.argv[index + 1] : undefined; };
-const outDir = resolve(arg("--out") ?? "/Users/Workspace/artifacts/sagax-gif-2121");
+const outDir = resolve(arg("--out") ?? join(tmpdir(), "sagax-memes-picker-captures"));
 const port = Number(arg("--port") ?? 5186);
 // --bar PREFIX: English only, as PREFIX-composer-bar-<theme>.png (the + menu with its GIF row, and the picker)
 const bar = arg("--bar");

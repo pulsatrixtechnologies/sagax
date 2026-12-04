@@ -104,23 +104,23 @@ final class ConnectAppsTests: XCTestCase {
 
     func testMarketplacePluginsFoldWhatTheyBrought() {
         var withMarket = sources
-        withMarket.servers.append(ConnectAppServer(name: "devjc-notes", url: "https://notes.example.com/mcp", source: "devjc"))
-        withMarket.skills.append(LibrarySkill(name: "triage", source: "devjc", enabled: false))
-        withMarket.marketplaces = [Marketplace(name: "devjc", plugins: [
-            .init(name: "notes", description: "Notes for bots", version: "1.0.0", installed: true, servers: ["devjc-notes"], skills: ["triage"]),
+        withMarket.servers.append(ConnectAppServer(name: "demo-harbor-notes", url: "https://notes.example.com/mcp", source: "demo-harbor"))
+        withMarket.skills.append(LibrarySkill(name: "triage", source: "demo-harbor", enabled: false))
+        withMarket.marketplaces = [Marketplace(name: "demo-harbor", plugins: [
+            .init(name: "notes", description: "Notes for bots", version: "1.0.0", installed: true, servers: ["demo-harbor-notes"], skills: ["triage"]),
             .init(name: "figma-kit", description: "Design helpers", category: "design"),
         ])]
         let items = ConnectApps.items(withMarket)
         let keyed = byKey(items)
-        XCTAssertEqual(keyed["plugin:notes@devjc"]?.version, "1.0.0")
-        XCTAssertEqual(keyed["plugin:figma-kit@devjc"]?.action, .add)
-        XCTAssertEqual(keyed["plugin:figma-kit@devjc"]?.category, .design)
-        XCTAssertEqual(keyed["mcp:devjc-notes"]?.parent, "plugin:notes@devjc")
-        XCTAssertEqual(keyed["skill:triage"]?.parent, "plugin:notes@devjc")
-        let section = ConnectApps.sections(items, query: "", extraSources: ["devjc"]).first { $0.id == .source("devjc") }
-        XCTAssertEqual(section?.items.map(\.key), ["plugin:notes@devjc", "plugin:figma-kit@devjc"])
-        XCTAssertTrue(ConnectApps.installed(items).map(\.key).contains("plugin:notes@devjc"))
-        XCTAssertFalse(ConnectApps.installed(items).map(\.key).contains("mcp:devjc-notes"))
+        XCTAssertEqual(keyed["plugin:notes@demo-harbor"]?.version, "1.0.0")
+        XCTAssertEqual(keyed["plugin:figma-kit@demo-harbor"]?.action, .add)
+        XCTAssertEqual(keyed["plugin:figma-kit@demo-harbor"]?.category, .design)
+        XCTAssertEqual(keyed["mcp:demo-harbor-notes"]?.parent, "plugin:notes@demo-harbor")
+        XCTAssertEqual(keyed["skill:triage"]?.parent, "plugin:notes@demo-harbor")
+        let section = ConnectApps.sections(items, query: "", extraSources: ["demo-harbor"]).first { $0.id == .source("demo-harbor") }
+        XCTAssertEqual(section?.items.map(\.key), ["plugin:notes@demo-harbor", "plugin:figma-kit@demo-harbor"])
+        XCTAssertTrue(ConnectApps.installed(items).map(\.key).contains("plugin:notes@demo-harbor"))
+        XCTAssertFalse(ConnectApps.installed(items).map(\.key).contains("mcp:demo-harbor-notes"))
     }
 
     func testOneRowPerAppAcrossSources() {

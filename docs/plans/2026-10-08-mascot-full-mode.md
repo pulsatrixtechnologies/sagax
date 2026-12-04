@@ -4,7 +4,7 @@ Backlog design for the full "ChatGPT Pets + Voice + pointer" experience of the S
 
 
 Research and design note, 2026-10-08. Asked by the owner on 2026-10-08. No code changed.
-Repo read: `pulsatrixtechnologies/sagax`, main clone `/Users/Repository/pti/Sagax/main` at `9d404a7cf`.
+Repo read: `pulsatrixtechnologies/sagax`, main at `9d404a7cf`.
 
 ---
 

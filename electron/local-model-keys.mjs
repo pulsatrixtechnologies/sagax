@@ -1,6 +1,6 @@
 // Per-loopback-server API keys for the models that run on this person's own
 // computer (Settings > Computer > Local models). Some local servers answer
-// anonymously (Ollama, LM Studio); others (oMLX/Ornith at 127.0.0.1:8000)
+// anonymously (Ollama, LM Studio); others
 // require an API key and refuse the anonymous "local" bearer with 401.
 //
 // The key the person types here NEVER leaves this computer:

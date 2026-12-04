@@ -24,8 +24,8 @@ final class ModelMenuTests: XCTestCase {
             instance("claude", models: [("sonnet", "Sonnet"), ("opus", "Opus")]),
             instance("codex", authenticated: false, models: [("gpt", "GPT")]),
             instance("qwen", state: "missing", models: [("coder", "Coder")]),
-            instance("pi", models: [("ds::llama", "Llama")], local: true, server: "DwarfStar"),
-            instance("grok", models: [("ds::llama", "Llama")], local: true),
+            instance("pi", models: [("splash::harbor-swift", "Harbor Swift")], local: true, server: "Splash"),
+            instance("grok", models: [("splash::harbor-swift", "Harbor Swift")], local: true),
         ]
     }
 
@@ -54,8 +54,8 @@ final class ModelMenuTests: XCTestCase {
         XCTAssertEqual(menu.map(\.key), ["top", "claude", ModelMenu.localSectionKey], "signed out and not installed providers go")
         XCTAssertEqual(menu[1].rows.map(\.modelId), ["sonnet", "opus"])
         XCTAssertEqual(menu[1].rows.first { $0.current }?.modelId, "opus")
-        XCTAssertEqual(menu[2].rows.map(\.label), ["Llama"], "a local model once, by its name alone")
-        XCTAssertEqual(menu[2].rows.first?.detail, "DwarfStar")
+        XCTAssertEqual(menu[2].rows.map(\.label), ["Harbor Swift"], "a local model once, by its name alone")
+        XCTAssertEqual(menu[2].rows.first?.detail, "Splash")
     }
 
     // M-20261119-015: two Claude accounts, each with its own list: every row
@@ -121,11 +121,11 @@ final class ModelMenuTests: XCTestCase {
     }
 
     func testASharedLocalModelNamesWhoSharesIt() {
-        let option = ModelOption(id: "d::ornith", label: "Ornith-1.5-122B-oQ4e-mtp", custom: true, local: true, sharedBy: "Camille Tremblay")
-        XCTAssertEqual(option.label, "Ornith-1.5-122B-oQ4e-mtp", "the name stays whole, no suffix")
+        let option = ModelOption(id: "d::harbor", label: "Harbor-Swift-v2-Long-Context", custom: true, local: true, sharedBy: "Camille Tremblay")
+        XCTAssertEqual(option.label, "Harbor-Swift-v2-Long-Context", "the name stays whole, no suffix")
         XCTAssertTrue(option.subtext?.contains("Camille Tremblay") == true, option.subtext ?? "")
-        XCTAssertEqual(option.id, "d::ornith", "the technical id stays")
-        XCTAssertNil(ModelOption(id: "d::ornith", label: "Ornith-1.5-122B-oQ4e-mtp").subtext)
+        XCTAssertEqual(option.id, "d::harbor", "the technical id stays")
+        XCTAssertNil(ModelOption(id: "d::harbor", label: "Harbor-Swift-v2-Long-Context").subtext)
         XCTAssertEqual(ModelOption(id: "d::g", label: "Gemma-4", server: "oMLX").subtext, "oMLX")
     }
 

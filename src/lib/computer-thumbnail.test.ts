@@ -33,7 +33,7 @@ describe("computer thumbnail", () => {
   });
 
   it("compares host names the way macOS shows them", () => {
-    expect(sameHost("Jean-Christophes-Macbook-Pro.local", "jean-christophes-macbook-pro")).toBe(true);
+    expect(sameHost("Studio-Laptop.local", "studio-laptop")).toBe(true);
     expect(sameHost("Mac", "Other")).toBe(false);
     expect(sameHost("", "")).toBe(false);
   });

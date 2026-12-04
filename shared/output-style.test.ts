@@ -51,7 +51,7 @@ describe("key/sentence table check", () => {
   it("keeps real tabular data: three columns, or two columns of values", () => {
     const hours = "| Billet | Date | Heures |\n|---|---|---|\n| #297048 | 2026-11-02 | 1,5 |\n| #298455 | 2026-11-03 | 0,75 |";
     const values = "| Billet | Heures |\n|---|---|\n| #297048 | 1,5 |\n| #298455 | 0,75 |";
-    const labels = "| Machine | Statut |\n|:--|--:|\n| FS-01 | En ligne |\n| NAS | Hors ligne |";
+    const labels = "| Machine | Statut |\n|:--|--:|\n| Studio-Server | En ligne |\n| NAS | Hors ligne |";
     for (const table of [hours, values, labels]) {
       expect(findKeySentenceTables(table)).toEqual([]);
       expect(rewriteKeySentenceTables(table)).toBe(table);

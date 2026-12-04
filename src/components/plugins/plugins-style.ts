@@ -1,6 +1,5 @@
 // The Plugins window's own look (#2104, JC 2026-11-06: identical to Grok
-// Bot's Connect Apps): sizes measured on the reference captures (DPR 2,
-// /Users/Workspace/artifacts/sagax-plugins-2104/grokbot-ref). Tokens only, so
+// Bot's Connect Apps): sizes measured on the reference captures (DPR 2). Tokens only, so
 // the skins still recolour it. Browse Bots and the persona editor keep
 // CATEGORY_MODAL.
 import { cn } from "@/lib/cn";

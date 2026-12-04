@@ -1,7 +1,7 @@
 [
   {
     "file": "before-desktop-dark-chat.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "desktop-dark-chat",
     "skin": "pulsatrix",
     "width": 1338,
@@ -13,7 +13,7 @@
   },
   {
     "file": "before-desktop-dark-stage.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "desktop-dark-stage",
     "skin": "pulsatrix",
     "width": 1338,
@@ -79,7 +79,7 @@
   },
   {
     "file": "before-desktop-light-stage.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "desktop-light-stage",
     "skin": "daylight",
     "width": 1338,
@@ -126,7 +126,7 @@
   },
   {
     "file": "before-desktop-dark-beside.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "desktop-dark-beside",
     "skin": "pulsatrix",
     "width": 1338,
@@ -174,7 +174,7 @@
   },
   {
     "file": "before-desktop-dark-stage-fr.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "desktop-dark-stage-fr",
     "skin": "pulsatrix",
     "width": 1338,
@@ -222,7 +222,7 @@
   },
   {
     "file": "before-w700-dark-stage.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "w700-dark-stage",
     "skin": "pulsatrix",
     "width": 700,
@@ -277,7 +277,7 @@
   },
   {
     "file": "before-w390-light-stage.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "w390-light-stage",
     "skin": "daylight",
     "width": 390,
@@ -343,7 +343,7 @@
   },
   {
     "file": "before-w390-dark-stage.png",
-    "tree": "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/base-tree",
+    "tree": "baseline worktree",
     "name": "w390-dark-stage",
     "skin": "pulsatrix",
     "width": 390,

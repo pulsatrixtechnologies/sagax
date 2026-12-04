@@ -263,7 +263,7 @@ describe("anonymization of a /feedback report (#3299)", () => {
     "ada@nimbus-plumbing.ca", "billing@nimbus-plumbing.ca", "nimbus-plumbing.ca", "portal.nimbus-plumbing.ca",
     "48213", "Printer down at the north office", "SRV-DC01", "Ada's MacBook Pro", "ada-iphone",
     "ghp_abcdefghijklmnopqrstuvwxyz0123456789AB", "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789", "xoxb-1234567890-abcdefghij",
-    "/Users/ada", "Clients/Nimbus", "C:\\Users\\Ada", "\\\\FS01\\Clients", "/Volumes/Shared/Nimbus",
+    "/Users/ada", "Clients/Nimbus", "C:\\Users\\Ada", "\\\\STUDIO-SERVER\\Clients", "/Volumes/Shared/Nimbus",
     "514-555-0199", "10.0.0.4", "192.168.1.20", "3f2a9c1e-8b7d-4e6f-9a0b-1c2d3e4f5a6b", "@gracehopper",
     // names the server does not know, with no quotes around them, in the
     // error, the server log, the app log and a connector's tool name
@@ -274,7 +274,7 @@ describe("anonymization of a /feedback report (#3299)", () => {
     const { service, store, calls, logs } = setup({ token: "server-token" });
     store.appendMessage("t-main", { role: "user", kind: "text", text: "Atlas, open ticket #48213 \"Printer down at the north office\" for Nimbus Plumbing and mail ada@nimbus-plumbing.ca" });
     store.appendMessage("t-main", { role: "bot", kind: "text", text: "Done, Ada Lovelace. I wrote to billing@nimbus-plumbing.ca." });
-    store.appendMessage("t-main", { role: "user", kind: "text", text: "Now save the report in /Users/ada/Clients/Nimbus/q3.xlsx and on \\\\FS01\\Clients\\Nimbus, call Grace Hopper at 514-555-0199" });
+    store.appendMessage("t-main", { role: "user", kind: "text", text: "Now save the report in /Users/ada/Clients/Nimbus/q3.xlsx and on \\\\STUDIO-SERVER\\Clients\\Nimbus, call Grace Hopper at 514-555-0199" });
     store.appendMessage("t-main", { role: "bot", kind: "activity", text: "", tool: { name: "mcp__northwind_crm__get_agreement", ok: false }, turnId: "turn-1" } as never);
     store.appendMessage("t-main", {
       role: "bot", kind: "activity", text: "", turnId: "turn-1",

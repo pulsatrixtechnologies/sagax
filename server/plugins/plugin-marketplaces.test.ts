@@ -35,7 +35,7 @@ const SKILL = "---\nname: release-notes\ndescription: Writes release notes.\n---
 function marketplaceRepo(root: string) {
   write(root, {
     ".claude-plugin/marketplace.json": {
-      name: "devjc", owner: { name: "Owner" },
+      name: "demo-harbor", owner: { name: "Owner" },
       plugins: [
         { name: "notes", source: "./plugins/notes", description: "Notes server and a skill", version: "1.2.0" },
         { name: "remote-one", source: { source: "github", repo: "acme/remote-plugin" }, description: "Elsewhere" },
@@ -58,7 +58,7 @@ describe("marketplace manifest", () => {
     const root = join(dir, "repo");
     marketplaceRepo(root);
     const manifest = readMarketplaceManifest(root);
-    expect(manifest.name).toBe("devjc");
+    expect(manifest.name).toBe("demo-harbor");
     expect(manifest.plugins.map((plugin) => [plugin.name, plugin.source.kind])).toEqual([
       ["notes", "path"], ["remote-one", "git"], ["by-url", "git"],
     ]);
@@ -128,22 +128,22 @@ describe("the installation's marketplaces", () => {
     });
     const view = await markets.add({ source: "example-org/marketplace", ref: "main" }, undefined);
     expect(clones).toEqual(["https://github.com/example-org/marketplace.git"]);
-    expect(view).toMatchObject({ name: "devjc", source: "example-org/marketplace", ref: "main" });
+    expect(view).toMatchObject({ name: "demo-harbor", source: "example-org/marketplace", ref: "main" });
     expect(view.plugins.map((plugin) => plugin.name)).toEqual(["notes", "remote-one", "by-url"]);
-    const read = await markets.readPlugin("devjc", "notes", undefined);
+    const read = await markets.readPlugin("demo-harbor", "notes", undefined);
     expect(read.plan.agents.map((agent) => agent.file)).toEqual(["helper.md"]);
     expect(read.manifest).toMatchObject({ name: "notes", version: "1.2.0" });
     // I1: reading a plugin leaves nothing behind and installs nothing
     expect(readdirSync(join(dir, "data", "marketplaces", "plugins")).filter((name) => name.startsWith(".read-"))).toEqual([]);
     expect((await markets.list())[0]!.plugins[0]).toMatchObject({ installed: false });
-    const prepared = await markets.prepare("devjc", "notes", undefined);
-    expect(prepared.dir).toBe(join(dir, "data", "marketplaces", "plugins", "devjc", "notes"));
+    const prepared = await markets.prepare("demo-harbor", "notes", undefined);
+    expect(prepared.dir).toBe(join(dir, "data", "marketplaces", "plugins", "demo-harbor", "notes"));
     expect(prepared.plan.servers.map((server) => server.name)).toEqual(["notes", "search"]);
-    await markets.recordInstall("devjc", "notes", { version: prepared.version, servers: ["notes", "search"], skills: ["release-notes"] });
+    await markets.recordInstall("demo-harbor", "notes", { version: prepared.version, servers: ["notes", "search"], skills: ["release-notes"] });
     expect((await markets.list())[0]!.plugins[0]).toMatchObject({ installed: true, servers: ["notes", "search"], skills: ["release-notes"] });
-    await expect(markets.remove("devjc")).rejects.toMatchObject({ code: "has_plugins" });
-    expect((await markets.recordUninstall("devjc", "notes")).servers).toEqual(["notes", "search"]);
-    await markets.remove("devjc");
+    await expect(markets.remove("demo-harbor")).rejects.toMatchObject({ code: "has_plugins" });
+    expect((await markets.recordUninstall("demo-harbor", "notes")).servers).toEqual(["notes", "search"]);
+    await markets.remove("demo-harbor");
     expect(await markets.list()).toEqual([]);
   });
 
@@ -180,11 +180,11 @@ describe("the installation's marketplaces", () => {
     });
     const viewer = { principal: "person-1" };
     const view = await markets.add({ source: "other/plugins" }, "person-1", { viewer });
-    expect(view).toMatchObject({ name: "devjc", visibility: "private" });
-    await expect(markets.setVisibility("devjc", "org", viewer)).rejects.toMatchObject({ code: "marketplace_not_allowed" });
-    await expect(markets.prepare("devjc", "notes", "person-1", viewer)).rejects.toMatchObject({ code: "marketplace_not_allowed" });
+    expect(view).toMatchObject({ name: "demo-harbor", visibility: "private" });
+    await expect(markets.setVisibility("demo-harbor", "org", viewer)).rejects.toMatchObject({ code: "marketplace_not_allowed" });
+    await expect(markets.prepare("demo-harbor", "notes", "person-1", viewer)).rejects.toMatchObject({ code: "marketplace_not_allowed" });
     // fetched again, it stays the person's own
-    await expect(markets.refresh("devjc", "person-1", { viewer })).resolves.toMatchObject({ visibility: "private" });
+    await expect(markets.refresh("demo-harbor", "person-1", { viewer })).resolves.toMatchObject({ visibility: "private" });
   });
 });
 
@@ -202,26 +202,26 @@ describe("updating an installed plugin in place", () => {
     marketplaceRepo(source);
     const markets = store(source);
     await markets.add({ source: "acme/marketplace" }, undefined);
-    const prepared = await markets.prepare("devjc", "notes", undefined);
+    const prepared = await markets.prepare("demo-harbor", "notes", undefined);
     expect(prepared.revision).toMatch(/^sha256:[0-9a-f]{64}$/);
-    await markets.recordInstall("devjc", "notes", { version: prepared.version, revision: prepared.revision, servers: ["notes", "search"], serverNames: { notes: "notes", search: "search" }, skills: ["release-notes"] });
+    await markets.recordInstall("demo-harbor", "notes", { version: prepared.version, revision: prepared.revision, servers: ["notes", "search"], serverNames: { notes: "notes", search: "search" }, skills: ["release-notes"] });
     expect((await markets.list())[0]!.plugins[0]).not.toHaveProperty("updateAvailable");
 
     write(source, { "plugins/notes/skills/release-notes/SKILL.md": `${SKILL}\nNow with dates.\n` });
-    await markets.refresh("devjc", undefined);
+    await markets.refresh("demo-harbor", undefined);
     expect((await markets.list())[0]!.plugins[0]).toMatchObject({ version: "1.2.0", updateAvailable: true });
 
     const manifest = JSON.parse(readFileSync(join(source, ".claude-plugin/marketplace.json"), "utf8")) as { plugins: Array<{ version?: string }> };
     manifest.plugins[0]!.version = "1.3.0";
     write(source, { ".claude-plugin/marketplace.json": manifest });
-    await markets.refresh("devjc", undefined);
+    await markets.refresh("demo-harbor", undefined);
     expect((await markets.list())[0]!.plugins[0]).toMatchObject({ version: "1.3.0", installedVersion: "1.2.0", updateAvailable: true });
 
-    const next = await markets.prepare("devjc", "notes", undefined);
-    const updated = await markets.recordUpdate("devjc", "notes", { version: next.version, revision: next.revision, servers: ["notes"], serverNames: { notes: "notes" }, skills: [] });
+    const next = await markets.prepare("demo-harbor", "notes", undefined);
+    const updated = await markets.recordUpdate("demo-harbor", "notes", { version: next.version, revision: next.revision, servers: ["notes"], serverNames: { notes: "notes" }, skills: [] });
     expect(updated).toMatchObject({ version: "1.3.0", servers: ["notes"], skills: [], installedAt: 1_000, updatedAt: 1_000 });
     expect((await markets.list())[0]!.plugins[0]).not.toHaveProperty("updateAvailable");
-    await expect(markets.recordUpdate("devjc", "remote-one", { servers: [], serverNames: {}, skills: [] })).rejects.toThrow();
+    await expect(markets.recordUpdate("demo-harbor", "remote-one", { servers: [], serverNames: {}, skills: [] })).rejects.toThrow();
   });
 
   it("compares only what both sides know", () => {
@@ -264,18 +264,18 @@ describe("updating an installed plugin in place", () => {
 
   it("keeps the person's values, switch and turned-off tools over the plugin's new entry", () => {
     const remote = updatedServerEntry(
-      { type: "http", url: "https://old.test/mcp", headers: { Authorization: "mine" }, enabled: false, disabledTools: ["delete"], source: "devjc" },
+      { type: "http", url: "https://old.test/mcp", headers: { Authorization: "mine" }, enabled: false, disabledTools: ["delete"], source: "demo-harbor" },
       { type: "http", url: "https://new.test/mcp", headers: { "X-Plugin": "1", Authorization: "placeholder" } },
-      "devjc",
+      "demo-harbor",
     );
-    expect(remote).toEqual({ type: "http", url: "https://new.test/mcp", headers: { "X-Plugin": "1", Authorization: "mine" }, enabled: false, disabledTools: ["delete"], source: "devjc" });
+    expect(remote).toEqual({ type: "http", url: "https://new.test/mcp", headers: { "X-Plugin": "1", Authorization: "mine" }, enabled: false, disabledTools: ["delete"], source: "demo-harbor" });
     const command = updatedServerEntry(
-      { command: "node", args: ["a.js"], env: { TOKEN: "mine" }, enabled: true, source: "devjc" },
+      { command: "node", args: ["a.js"], env: { TOKEN: "mine" }, enabled: true, source: "demo-harbor" },
       { command: "node", args: ["b.js"], env: { MODE: "fast" } },
-      "devjc",
+      "demo-harbor",
     );
-    expect(command).toEqual({ command: "node", args: ["b.js"], env: { MODE: "fast", TOKEN: "mine" }, enabled: true, source: "devjc" });
-    expect(updatedServerEntry({ type: "http", url: "https://a.test", headers: {}, enabled: true }, { command: "node" }, "devjc")).toMatchObject({ enabled: false });
+    expect(command).toEqual({ command: "node", args: ["b.js"], env: { MODE: "fast", TOKEN: "mine" }, enabled: true, source: "demo-harbor" });
+    expect(updatedServerEntry({ type: "http", url: "https://a.test", headers: {}, enabled: true }, { command: "node" }, "demo-harbor")).toMatchObject({ enabled: false });
   });
 });
 
@@ -315,10 +315,10 @@ describe("per-marketplace visibility (private to a person vs org-wide)", () => {
     const view = await markets.add({ source: "alice/marketplace" }, "alice");
     expect(view).toMatchObject({ visibility: "private", mine: true });
     // alice sees it; bob does not; it is not reachable by bob
-    expect((await markets.list(alice)).map((market) => market.name)).toEqual(["devjc"]);
+    expect((await markets.list(alice)).map((market) => market.name)).toEqual(["demo-harbor"]);
     expect(await markets.list(bob)).toEqual([]);
-    expect(markets.canAccess("devjc", alice)).toBe(true);
-    expect(markets.canAccess("devjc", bob)).toBe(false);
+    expect(markets.canAccess("demo-harbor", alice)).toBe(true);
+    expect(markets.canAccess("demo-harbor", bob)).toBe(false);
   });
 
   it("stops bob from reaching alice's private marketplace (install, refresh, remove)", async () => {
@@ -326,12 +326,12 @@ describe("per-marketplace visibility (private to a person vs org-wide)", () => {
     marketplaceRepo(source);
     const markets = makeStore(source);
     await markets.add({ source: "alice/marketplace" }, "alice");
-    await expect(markets.prepare("devjc", "notes", "bob", bob)).rejects.toMatchObject({ code: "not_found" });
-    await expect(markets.refresh("devjc", "bob", { viewer: bob })).rejects.toMatchObject({ code: "not_found" });
-    await expect(markets.remove("devjc", bob)).rejects.toMatchObject({ code: "not_found" });
-    await expect(markets.setVisibility("devjc", "org", bob)).rejects.toMatchObject({ code: "not_found" });
+    await expect(markets.prepare("demo-harbor", "notes", "bob", bob)).rejects.toMatchObject({ code: "not_found" });
+    await expect(markets.refresh("demo-harbor", "bob", { viewer: bob })).rejects.toMatchObject({ code: "not_found" });
+    await expect(markets.remove("demo-harbor", bob)).rejects.toMatchObject({ code: "not_found" });
+    await expect(markets.setVisibility("demo-harbor", "org", bob)).rejects.toMatchObject({ code: "not_found" });
     // the owner can still prepare
-    await expect(markets.prepare("devjc", "notes", "alice", alice)).resolves.toMatchObject({ dir: expect.any(String) });
+    await expect(markets.prepare("demo-harbor", "notes", "alice", alice)).resolves.toMatchObject({ dir: expect.any(String) });
   });
 
   it("lets the owner share a marketplace org-wide, then everyone sees it", async () => {
@@ -340,10 +340,10 @@ describe("per-marketplace visibility (private to a person vs org-wide)", () => {
     const markets = makeStore(source);
     await markets.add({ source: "alice/marketplace" }, "alice");
     expect(await markets.list(bob)).toEqual([]);
-    const shared = await markets.setVisibility("devjc", "org", alice);
+    const shared = await markets.setVisibility("demo-harbor", "org", alice);
     expect(shared).toMatchObject({ visibility: "org" });
-    expect((await markets.list(bob)).map((market) => market.name)).toEqual(["devjc"]);
-    expect(markets.canAccess("devjc", bob)).toBe(true);
+    expect((await markets.list(bob)).map((market) => market.name)).toEqual(["demo-harbor"]);
+    expect(markets.canAccess("demo-harbor", bob)).toBe(true);
     // bob sees it but it is not "his" to change the visibility of
     expect((await markets.list(bob))[0]).toMatchObject({ mine: false });
   });
@@ -354,7 +354,7 @@ describe("per-marketplace visibility (private to a person vs org-wide)", () => {
     const markets = makeStore(source);
     const view = await markets.add({ source: "alice/marketplace" }, "alice", { visibility: "org" });
     expect(view).toMatchObject({ visibility: "org" });
-    expect((await markets.list(bob)).map((market) => market.name)).toEqual(["devjc"]);
+    expect((await markets.list(bob)).map((market) => market.name)).toEqual(["demo-harbor"]);
   });
 
   it("migrates: a marketplace stored before visibility existed becomes private to its owner", async () => {
@@ -365,7 +365,7 @@ describe("per-marketplace visibility (private to a person vs org-wide)", () => {
     // rewrite state.json without the visibility field, as an old install had it
     const statePath = join(dir, "data", "marketplaces", "state.json");
     const state = JSON.parse(readFileSync(statePath, "utf8")) as { marketplaces: Record<string, Record<string, unknown>> };
-    delete state.marketplaces.devjc!.visibility;
+    delete state.marketplaces["demo-harbor"]!.visibility;
     writeFileSync(statePath, JSON.stringify(state));
     const fresh = makeStore(source);
     expect((await fresh.list(alice))[0]).toMatchObject({ visibility: "private", mine: true });
@@ -377,10 +377,10 @@ describe("uninstalling a plugin's skills", () => {
   it("removes a library skill only when it came from that marketplace", async () => {
     const { installLibrarySkill, listLibrarySkills, removeLibrarySkillFrom } = await import("../skills/skill-library.ts");
     const root = join(dir, "library");
-    expect("error" in installLibrarySkill({ name: "release-notes", instructions: SKILL, source: "devjc", root })).toBe(false);
+    expect("error" in installLibrarySkill({ name: "release-notes", instructions: SKILL, source: "demo-harbor", root })).toBe(false);
     expect(removeLibrarySkillFrom("release-notes", "other", root)).toEqual({ removed: false });
     expect(listLibrarySkills(root).map((skill) => skill.name)).toEqual(["release-notes"]);
-    expect(removeLibrarySkillFrom("release-notes", "devjc", root)).toEqual({ removed: true });
+    expect(removeLibrarySkillFrom("release-notes", "demo-harbor", root)).toEqual({ removed: true });
     expect(listLibrarySkills(root)).toEqual([]);
   });
 });
@@ -412,12 +412,12 @@ describe("#3636: a pull never loses a record written while it runs", () => {
     const slow = slowStore(source);
     await slow.markets.add({ source: "acme/marketplace" }, undefined);
     slow.hold();
-    const pulling = slow.markets.pull("devjc", undefined);
+    const pulling = slow.markets.pull("demo-harbor", undefined);
     await slow.started;
-    const recording = slow.markets.recordInstall("devjc", "notes", { version: "1.2.0", servers: ["notes"], skills: [] });
+    const recording = slow.markets.recordInstall("demo-harbor", "notes", { version: "1.2.0", servers: ["notes"], skills: [] });
     slow.release();
     await Promise.all([pulling, recording]);
-    expect(slow.markets.installed().map((plugin) => plugin.key)).toEqual(["notes@devjc"]);
+    expect(slow.markets.installed().map((plugin) => plugin.key)).toEqual(["notes@demo-harbor"]);
   });
 
   it("an uninstall recorded while a pull is in flight stays uninstalled", async () => {
@@ -425,11 +425,11 @@ describe("#3636: a pull never loses a record written while it runs", () => {
     marketplaceRepo(source);
     const slow = slowStore(source);
     await slow.markets.add({ source: "acme/marketplace" }, undefined);
-    await slow.markets.recordInstall("devjc", "notes", { version: "1.2.0", servers: ["notes"], skills: [] });
+    await slow.markets.recordInstall("demo-harbor", "notes", { version: "1.2.0", servers: ["notes"], skills: [] });
     slow.hold();
-    const pulling = slow.markets.pull("devjc", undefined);
+    const pulling = slow.markets.pull("demo-harbor", undefined);
     await slow.started;
-    const removing = slow.markets.recordUninstall("devjc", "notes");
+    const removing = slow.markets.recordUninstall("demo-harbor", "notes");
     slow.release();
     await Promise.all([pulling, removing]);
     expect(slow.markets.installed()).toEqual([]);
@@ -441,12 +441,12 @@ describe("#3636: a pull never loses a record written while it runs", () => {
     const slow = slowStore(source);
     await slow.markets.add({ source: "acme/marketplace" }, undefined);
     slow.hold();
-    const pulling = slow.markets.pull("devjc", undefined);
+    const pulling = slow.markets.pull("demo-harbor", undefined);
     await slow.started;
     slow.markets.adopt({ name: "other", record: { source: "acme/other", url: "https://github.com/acme/other.git", addedAt: 1, updatedAt: 1 } });
     slow.release();
     await pulling;
-    expect(slow.markets.names()).toEqual(["devjc", "other"]);
+    expect(slow.markets.names()).toEqual(["demo-harbor", "other"]);
   });
 });
 
@@ -462,9 +462,9 @@ describe("#3636: the date of the clone in hand", () => {
     });
     await markets.add({ source: "acme/marketplace" }, undefined);
     clock = 10 * day;
-    await markets.setVisibility("devjc", "org");
-    expect(markets.record("devjc")!.updatedAt).toBe(10 * day);
-    expect(markets.clonedAt("devjc")).toBe(day);
+    await markets.setVisibility("demo-harbor", "org");
+    expect(markets.record("demo-harbor")!.updatedAt).toBe(10 * day);
+    expect(markets.clonedAt("demo-harbor")).toBe(day);
   });
 
   it("falls back to the clone folder's date for a record from before, never to updatedAt", async () => {
@@ -477,9 +477,9 @@ describe("#3636: the date of the clone in hand", () => {
     await markets.add({ source: "acme/marketplace" }, undefined);
     const file = join(dir, "data", "marketplaces", "state.json");
     const state = JSON.parse(readFileSync(file, "utf8")) as { marketplaces: Record<string, Record<string, unknown>> };
-    delete state.marketplaces.devjc!.pulledAt;
+    delete state.marketplaces["demo-harbor"]!.pulledAt;
     writeFileSync(file, JSON.stringify(state));
-    expect(markets.clonedAt("devjc")).toBe(Math.floor(statSync(markets.repoPath("devjc")).mtimeMs));
-    expect(markets.clonedAt("devjc")).not.toBe(5);
+    expect(markets.clonedAt("demo-harbor")).toBe(Math.floor(statSync(markets.repoPath("demo-harbor")).mtimeMs));
+    expect(markets.clonedAt("demo-harbor")).not.toBe(5);
   });
 });

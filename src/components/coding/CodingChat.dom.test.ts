@@ -296,6 +296,8 @@ describe("CodingChatSheet", () => {
     const stop = column.querySelector<HTMLButtonElement>("[data-coding-stop-header]")!;
     expect(stop).not.toBeNull();
     expect(column.querySelectorAll("[data-coding-stop]")).toHaveLength(1);
+    // D-20261204-015: the chat's activity line Stop stays out; the header holds it here
+    expect(column.querySelector("[data-turn-stop]")).toBeNull();
     flushSync(() => stop.click());
     expect(props.onStop).toHaveBeenCalledTimes(1);
     mountSheet("finished");

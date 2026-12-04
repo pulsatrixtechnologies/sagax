@@ -82759,6 +82759,22 @@
         }
       }
     },
+    "Stop this turn": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter ce tour"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar este turno"
+          }
+        }
+      }
+    },
     "Stopped": {
       "localizations": {
         "en": {

@@ -181,6 +181,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   en mots simples (« Lecture de ton courriel »), jamais un nom d'outil. Elle ne
   montre jamais les mots du bot (#4437) : une phrase que le bot écrit pendant le tour
   est une bulle dès son premier mot, au bureau comme au téléphone.
+  Elle porte le petit Stop du tour (D-20261204-015, #6316) : un disque de 20 px
+  après le temps écoulé, visible au survol de la ligne ou au focus clavier, toujours
+  sur un écran tactile (iPhone, iPad). Pendant que la réponse s'écrit dans sa bulle,
+  la ligne s'efface et seul son Stop reste là où elle était, révélé de la même façon
+  (toute la bande), jusqu'à la fin du tour ; au téléphone, sous la bulle qui s'écrit. La barre du compositeur n'a plus de Stop ;
+  Échap dans un champ vide et un message « stop » arrêtent toujours le tour.
 - Rangée du tour (#3581, #4437) : comme dans la référence (chaque message du bot est
   sa propre rangée, les appels d'outils ne sont jamais mêlés aux textes), chaque texte
   que le bot écrit à la personne pendant un tour est sa propre bulle, dans l'ordre,
@@ -268,10 +274,11 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
 - **Sections et boutons à soi (M-20261203-037, #6268)** : la personne cache et
   déplace les sections de l'onglet Activité (À venir, Suggestions, Ordinateur,
   Clavardage vocal, Tâches, Tâche, Sessions à distance, Permissions, provenance du
-  paquet), les boutons ronds du haut (engrenage, partager, fermer) et le bouton
-  Arrêter de la barre de message. Une seule préférence, la disposition de toute
-  l'app (`sagax.uiLayout.v1`, zones `botPanelSections` et `botPanelButtons`, Arrêter
-  dans `composerBar`), qui suit la personne d'un appareil à l'autre. Deux entrées :
+  paquet) et les boutons ronds du haut (engrenage, partager, fermer). La barre de
+  message n'a plus de bouton Arrêter (D-20261204-015) : la ligne d'activité au-dessus
+  le porte. Une seule préférence, la disposition de toute
+  l'app (`sagax.uiLayout.v1`, zones `botPanelSections` et `botPanelButtons`), qui suit
+  la personne d'un appareil à l'autre. Deux entrées :
   clic droit > Personnaliser, où chaque section prend un cadre pointillé avec, en
   haut à droite, la poignée, Monter, Descendre et l'œil (la section ne prend ni clic
   ni focus pendant ce temps), puis Enregistrer ; et Réglages > Apparence > Plus
@@ -279,10 +286,8 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   « Boutons de la barre de message », la même liste dans le même ordre, avec
   Réinitialiser. L’œil de Suggestions et de Permissions applique leur préférence
   de visibilité dès le clic, dans Personnaliser comme dans « Disposition du panneau du bot ».
-  Arrêter caché,
-  Échap dans une zone de message vide arrête quand même le
-  tour ; Fermer caché, Échap et le bouton du panneau en haut de la conversation le
-  ferment ; les deux rangées le disent. Par défaut : l'ordre d'avant, tout affiché.
+  Fermer caché, Échap et le bouton du panneau en haut de la conversation le
+  ferment ; sa rangée le dit. Par défaut : l'ordre d'avant, tout affiché.
   Captures : galerie `src/gallery/bot-panel-customize.html`.
 - **Bibliothèque** : groupes datés (Épinglés, Cette semaine, Plus ancien), chaque groupe
   une carte de rangées fines (icône de type, nom du fichier ou de la page). Vide : une
@@ -2107,7 +2112,9 @@ Rules that hold at every width:
   and the bot's alike; tables, charts and cards take the wide cap
   (min(94%, 780px)).
 - Composer: one capsule on the column's edges; the model chip sits inside it,
-  just before the voice button (M-20261126-104), the mode's icon then its name; it shows while
+  just before the voice button (M-20261126-104), the mode's icon then its name
+  (a model picked by hand: the model alone, the provider and the account in its
+  tooltip, M-20261204-023); it shows while
   the capsule is at least 560px wide (35rem) and folds into the + menu's
   Model row below that.
 - Mode menu (owner, 2026-11-19, #5088; 2026-11-23, M-20261123-040,

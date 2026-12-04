@@ -34,6 +34,9 @@
 //     tool_result_read, its description trimmed to 592 bytes of the 719 first
 //     drafted. The widest profile sits at 160,953; a big result then costs one
 //     narrow query instead of pages, which is the saving this buys.
+//     2026-12-06 (#6242): 163_000 for the conversation_only flag of
+//     propose_page (the private Sagax copy of a Claude Artifact), measured
+//     first; no description was trimmed. The widest profile sits at 162,031.
 import { COMPACT_CORE_AGENT_TOOL_NAMES } from "./agents-catalog.ts";
 import { isOpenApiTool } from "../mcp/openapi-tools.ts";
 import { BRIDGE_USE_TOOL } from "../../shared/searched-tool-call.ts";
@@ -45,8 +48,10 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * 2026-11-28 (#5597): raised to 161_000 for same_conversation /
  * webhook_payload_filter on the routine tools (trimmed descriptions first).
  * 2026-11-29 (#5657): 162_000 for the query argument of tool_result_read,
- * description trimmed first, widest profile measured at 160,953. */
-export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 162_000;
+ * description trimmed first, widest profile measured at 160,953.
+ * 2026-12-06 (#6242): 163_000 for the conversation_only flag of propose_page,
+ * measured first; widest profile measured at 162,031. */
+export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 163_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
 export const AGENTS_CATALOG_BUDGET_TOLERANCE = 0.02;

@@ -1017,23 +1017,23 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const match = /^\/api\/pages\/([\w-]+)(?:\/(publish|decline|revoke)|\/versions\/(\d+))?$/.exec(path);
     if (!match) return PASS;
     const page = deps.pages.get(match[1]!);
-    // Another person's page reads exactly like a missing one.
-    const shared = Boolean(page) && !mine(auth, page!) && sharedWith(auth, page!);
-    if (!page || (!mine(auth, page) && !shared) || (page.conversationOnly && deps.ownerActive?.(page) === false)) {
-      return json(res, 404, { error: "This page does not exist.", code: "not_found" });
-    }
-    // #3128: a member of the share reads it; its creator and the bot's owner
-    // remove it; nothing else of another person's page is theirs to change
-    if (shared) {
-      if (method === "GET" && !match[2] && match[3] === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
-      if (method === "DELETE" && !match[2] && match[3] === undefined && deps.mayRemoveShared?.(auth, page)) {
-        deps.pages.remove(page.id);
-        return json(res, 200, { ok: true });
-      }
-      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
-    }
+    const owned = page ? mine(auth, page) : false;
+    const shared = page ? sharedWith(auth, page) : false;
     const action = match[2];
     const versionPath = match[3];
+    const deleting = method === "DELETE" && !action && versionPath === undefined;
+    if (!page || (!owned && !shared) || (page.conversationOnly && !(owned && deleting) && deps.ownerActive?.(page) === false)) {
+      return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+    }
+    if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
+      deps.pages.remove(page.id);
+      return json(res, 200, { ok: true });
+    }
+    // #3128: recipients can read a shared page.
+    if (shared) {
+      if (method === "GET" && !action && versionPath === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
+      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
+    }
     const answer = (result: PageRecord | PageError) => failed(result)
       ? json(res, result.status, { error: result.error, code: result.code })
       : json(res, 200, { page: wire(result, req) });
@@ -1046,10 +1046,6 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 200, { version: { n: version.n, kind: version.kind, title: version.title, state: version.state, previewPath: `${PAGE_PREVIEW_PREFIX}${page.id}/${version.n}` } });
     }
     if (!action && method === "GET") return json(res, 200, { page: wire(page, req) });
-    if (!action && method === "DELETE") {
-      deps.pages.remove(page.id);
-      return json(res, 200, { ok: true });
-    }
     const by = deps.owner(auth);
     if (!action && method === "PATCH") {
       const body = await readBody(req) as Record<string, unknown> | null;

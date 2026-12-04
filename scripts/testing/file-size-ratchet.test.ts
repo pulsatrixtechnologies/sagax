@@ -51,7 +51,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39552,
+  "server/index.ts": 39548,
   "server/routines/routines.ts": 6771,
   "electron/main.mjs": 6230,
   "server/store.ts": 4550,
@@ -101,7 +101,7 @@ const LINES: Record<string, number> = {
   "server/attachments/attachments.ts": 1178,
   "server/routes/internal-environments-handlers.ts": 1191,
   "electron/updater-coordinator.node-test.mjs": 1222,
-  "server/usage/plan-usage.ts": 1221,
+  "server/usage/plan-usage.ts": 1210,
   "server/auth/oidc-rp.ts": 1211,
   "src/components/RecordCard.tsx": 1193,
   "electron/desktop-bridge.node-test.mjs": 1189,

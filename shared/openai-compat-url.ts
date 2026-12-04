@@ -43,3 +43,12 @@ export function atWorkspaceServer(url: unknown, workspaceUrl: string | undefined
   if (typeof url !== "string" || !url.trim()) return true;
   return serverAddress(url) === serverAddress(workspaceUrl || "https://openrouter.ai/api/v1");
 }
+
+/** The workspace defaults a connection inherits. The pinned model and provider
+ * belong to the workspace server itself: a connection added at its own address
+ * keeps the models it serves. The URL stays shared, it is the address to fall
+ * back on when the connection names none. */
+export function workspaceDefaultEntries<T>(defaults: Record<string, T>, url: unknown, workspaceUrl: string | undefined): [string, T][] {
+  const workspaceServer = atWorkspaceServer(url, workspaceUrl);
+  return Object.entries(defaults).filter(([key]) => key === "url" || workspaceServer);
+}

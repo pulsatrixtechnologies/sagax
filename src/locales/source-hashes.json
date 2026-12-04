@@ -20269,7 +20269,17 @@
       "capabilities.reason.computerOutdated": "a43613cdbc1eb3fd1cfbc0dead4a55fd1475a39d8d01d26fc73a39b41a997b12",
       "capabilities.reason.computerEngine": "b1fedda28f9e93246f4c945eb834583671e22726d46736fb3f5b5ccc2bf0261c",
       "capabilities.reason.httpsOnComputer": "45646f70c3ee24f15df6a5ccaa4f4802fdf5a2929597f47fc5e70a2c2f838320",
-      "capabilities.reason.oauthOnComputer": "53aa7b8e59b2d5f3fad2bd910d529189e066db328d11e7dc7205291af059a12a"
+      "capabilities.reason.oauthOnComputer": "53aa7b8e59b2d5f3fad2bd910d529189e066db328d11e7dc7205291af059a12a",
+      "recordWindow.project.details": "5f770a8de37b95ee2d1358acc94fceb5e03c09241e79f6ec357be79ad3a5ebc1",
+      "recordWindow.project.budget": "1c6225ec7092ad2f4a4acd79f8fc6854aa10653763fb053a6cf2bb2d2a4148ab",
+      "recordWindow.project.progress": "8d531c47eb4c44563aa7941666c90757750f5e45908ef95fb878c5f309adcb13",
+      "recordWindow.project.billing": "6930605693e591cc74e13bfb0b4c68e4422b546d219eaaa6af16ce1ec7e24788",
+      "recordWindow.project.phases": "b4b0b75a774761b3c63ac250507efbb7ca51383efec56f30eb4cde9f7de2d613",
+      "recordWindow.project.tasks": "b3a60e61a5233d0506ac737405a2a45280349683cac68722f18d0b73eb495ef4",
+      "recordWindow.project.todo": "100ec1bc78a4cc8383c90b5c2e09d728972f5f45e0724782258f70dcb386ff12",
+      "recordWindow.project.otherTickets": "3af3a091f7a18d2df5d6f7da59e743e146e78adb4dca82545d73b46840b8c323",
+      "recordWindow.project.more": "5f4f590acbda8ee3ef5686113938693ce4ea990c751396e88a64d49ed3449460",
+      "recordWindow.project.truncated": "ff02dd781a4272e5d60e866d3f0f582a460a94c7aec8bfd8b0bb40605d9370b4"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

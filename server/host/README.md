@@ -29,9 +29,12 @@
    already covers the behaviour. A loader hook that rewrote index.ts rewrites
    the new file.
 7. **Size is enforced.** `scripts/testing/file-size-ratchet.test.ts` lists every
-   source file over 1,000 lines; a listed count may only go down, nothing new
-   may pass 1,000 without a line there, and nothing may pass 2,000. New modules
-   here stay under 1,500 lines, most under 800.
+   source file over 1,000 lines. Pull requests must stay within existing pins
+   and cannot raise them above the values at the merge base with `origin/main`.
+   New files over 1,000 lines need a pin and a reason in the PR, and new files
+   may not exceed 2,000 lines. After each push to main, CI lowers pins to the
+   measured line counts and removes pins for deleted files. New modules here
+   stay under 1,500 lines, most under 800.
 8. **Routes** keep the rules in `server/routes/README.md` (a `createXRoutes`
    factory, one `ROUTES.push`, `PASS` when not yours) and the route ratchet in
    `scripts/testing/index-route-ratchet.test.ts` goes down with every move.

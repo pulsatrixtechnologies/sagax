@@ -337,6 +337,11 @@ fi
 SAGAX_VERIFY_SHA="$SHA"
 export SAGAX_VERIFY_SHA
 
+# The size ratchet compares pins with the merge base against origin/main.
+if ! git show-ref --verify --quiet refs/remotes/origin/main; then
+  git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+fi
+
 # Gate the diff against the branch's real base: SAGAX_VERIFY_BASE, else the
 # candidate (origin/main or an origin/feat/next-*) with the fewest commits of
 # HEAD not on it. Against origin/main a release-train branch drags hundreds of
@@ -366,6 +371,7 @@ esac
 if [ -f "$STAMP" ]; then
   TEST_SIDE="tests,related,extra-source-text,extra-parity-pairs"
   echo "pre-push: the stamp for $SHA_SHORT is not verify:merge's (no tests ran): ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $TEST_SIDE"
+  $NICE pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts
   $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
   exit 0
 fi

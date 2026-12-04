@@ -287,6 +287,7 @@ export function catalogPlan(files, root) {
  * policy row, a golden or a budget. They fail for the PR that merged last,
  * so every PR runs them. */
 export const GUARD_TESTS = [
+  "scripts/testing/file-size-ratchet.test.ts",
   "scripts/testing/index-route-ratchet.test.ts",
   // #2086: JC product rules (unified chat, Always allow, no unrequested caution, fr dashes/UUIDs)
   // also #2081 / #2096 / #2098 / #2106 chat rules; #2091 Always allow / settings-driven guards

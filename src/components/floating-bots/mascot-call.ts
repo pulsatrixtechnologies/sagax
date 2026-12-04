@@ -9,7 +9,7 @@ import type { LiveCallData } from "@/lib/voice-mode/live-call-store";
 import type { CallSettings } from "@/lib/voice-mode/call-settings";
 import type { VoiceModeSettings } from "../../../shared/voice-mode";
 import type { CallPhase } from "@/lib/voice-mode/call-machine";
-import type { FloatingCall, FloatingCallAction, FloatingCallLevels, FloatingPose } from "./protocol";
+import type { FloatingCall, FloatingCallAction, FloatingPose } from "./protocol";
 
 /** What the mascot's settings card shows besides the settings themselves (the brain keeps it). */
 export interface MascotCallPanel {
@@ -57,22 +57,6 @@ export function callPose(phase: CallPhase, own: FloatingPose): FloatingPose {
   if (phase === "thinking") return "think";
   if (phase === "held") return "sleep";
   return own === "celebrate" || own === "alert" ? own : "idle";
-}
-
-/** How loud an analyser is now, 0..1 (the same scale as the app's waveform). */
-export function analyserLevel(analyser: Pick<AnalyserNode, "getByteTimeDomainData"> | null | undefined, data: Uint8Array<ArrayBuffer>): number {
-  if (!analyser) return 0;
-  analyser.getByteTimeDomainData(data);
-  let peak = 0;
-  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs((data[i] ?? 128) - 128) / 128);
-  return Math.min(1, peak * 2.5);
-}
-
-/** The levels sent to the window, a little rounded so a quiet line sends nothing new. */
-export function callLevels(live: LiveCallData | null, data: Uint8Array<ArrayBuffer>): FloatingCallLevels {
-  if (!live || live.state.phase === "held" || live.state.phase === "connecting") return { bot: 0, mic: 0 };
-  const round = (value: number) => Math.round(value * 50) / 50;
-  return { bot: round(analyserLevel(live.call.analysers.bot, data)), mic: live.state.muted ? 0 : round(analyserLevel(live.call.analysers.mic, data)) };
 }
 
 export interface MascotCallDeps {

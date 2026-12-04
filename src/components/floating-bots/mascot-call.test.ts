@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentCall, endCall, startCall } from "@/lib/call";
 import { liveCallNow, publishLiveCall, retractLiveCall, type LiveCallData } from "@/lib/voice-mode/live-call-store";
 import type { VoiceCall } from "@/lib/voice-mode/call";
+import { callLevels, subscribeCallLevels } from "@/lib/voice-mode/call-levels";
 import { DEFAULT_CALL_SETTINGS } from "@/lib/voice-mode/call-settings";
 import { DEFAULT_VOICE_MODE_SETTINGS } from "../../../shared/voice-mode";
 import { Balloon } from "./Balloon";
 import { FloatingBotView } from "./FloatingBotView";
 import { MascotCallCardView, MascotCallPill, pushLevel } from "./MascotCall";
-import { callLevels, callPose, mascotCallSnapshot, NO_PANEL, runMascotCallEvent, type MascotCallDeps } from "./mascot-call";
+import { callPose, mascotCallSnapshot, NO_PANEL, runMascotCallEvent, type MascotCallDeps } from "./mascot-call";
 import { isFloatingEvent, mascotFields, type FloatingCall, type FloatingSnapshot } from "./protocol";
 
 function fakeCall(enrolled = false) {
@@ -141,6 +142,35 @@ describe("a voice call with the desktop mascot", () => {
     muted.state = { ...muted.state, muted: true };
     expect(callLevels(muted, data).mic).toBe(0);
     expect(pushLevel([0.1, 0.2, 0.3], 0.9, 3)).toEqual([0.2, 0.3, 0.9]);
+  });
+
+  it("samples the matching call once for all its surfaces and clears the levels when it ends", () => {
+    vi.useFakeTimers();
+    const call = fakeCall();
+    const sample = vi.spyOn(call.analysers.bot!, "getByteTimeDomainData");
+    const row = vi.fn();
+    const chip = vi.fn();
+    const other = vi.fn();
+    const stops = [subscribeCallLevels("bot_a", row), subscribeCallLevels("bot_a", chip), subscribeCallLevels("bot_b", other)];
+    try {
+      vi.advanceTimersByTime(100);
+      expect(sample).not.toHaveBeenCalled();
+      publishLiveCall(liveFor("bot_a", "speaking", call));
+      vi.advanceTimersByTime(50);
+      expect(sample).toHaveBeenCalledOnce();
+      expect(row).toHaveBeenCalledOnce();
+      expect(chip).toHaveBeenCalledWith(row.mock.calls[0]![0]);
+      expect(other).not.toHaveBeenCalled();
+
+      publishLiveCall(null);
+      expect(row).toHaveBeenLastCalledWith({ bot: 0, mic: 0 });
+      expect(chip).toHaveBeenLastCalledWith({ bot: 0, mic: 0 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      stops.forEach((stop) => stop());
+      publishLiveCall(null);
+      vi.useRealTimers();
+    }
   });
 
   it("takes only known call actions back from a window", () => {

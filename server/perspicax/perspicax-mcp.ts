@@ -21,13 +21,46 @@
 //     for this turn ended" (a disabled person mid-turn, S5-10);
 //   - no token is ever logged or put in an error.
 import { wholeToolList } from "../mcp/whole-tool-list.ts";
+import {
+  perspicaxReplayable,
+  roleRecoveryFrame,
+  perspicaxReadOnlyToolsOf,
+  perspicaxSessionLost,
+  withNote,
+  blockWith,
+  successfulToolAnswer,
+  toolError,
+  dryRunCall,
+  type PerspicaxRelayAnswer,
+  type SentFrame,
+  type ReopenedSession,
+  type PerspicaxToolAnswer,
+  toolNameOf,
+  type Json,
+  telephonyBlock,
+  isObject,
+  readBounded,
+  rewriteResponseId,
+  rpcError,
+} from "./mcp-relay-protocol.ts";
+import { boardListRead, listSizeOf, holidayRead, missingPermission, routineRoleWriteStop, WRITE_STOP_NEXT } from "./mcp-role-policy.ts";
+import { type WatchableResource, watchableFrom } from "./mcp-watchable-resources.ts";
+export {
+  perspicaxReplayable,
+  perspicaxReadOnlyToolsOf,
+  perspicaxSessionLost,
+  type PerspicaxRelayAnswer,
+  type PerspicaxToolAnswer,
+} from "./mcp-relay-protocol.ts";
+export { boardListRead, listSizeOf, routineRoleWriteStop } from "./mcp-role-policy.ts";
+export { type WatchableResource, watchableFrom } from "./mcp-watchable-resources.ts";
 import { resolutionProposal, closeNamesSentence, closeServedNames, readToolPages, resolveServedTool } from "../mcp/mcp-tool-resolve.ts";
 import { classifyProactiveActionKind } from "../proactive/proactive.ts";
 import { servedSpelling, unknownToolText, withCloseNames, twilioToolsOf, apiNamesOf, apiIdsOf, apiGroupsOf, reviewedReadsOf, parseMcpBody, withFailureWords, withElicitation, isGoForm } from "./perspicax-mcp-helpers.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { guardToolCall, type GuardOptions } from "../mcp/mcp-permissions.ts";
 import { MiB, warmResources, type WarmResourceBudget, type WarmResourceLease } from "../resources/warm-resources.ts";
-import { telephonyRefusal, voiceToolCall } from "../telephony-guard.ts";
+import { voiceToolCall } from "../telephony-guard.ts";
 import { placeArgsFromVoiceCall } from "../../shared/outbound-call.ts";
 import type { SubjectTokenOutcome } from "../auth/idp-session.ts";
 import type { ExchangeResult } from "./perspicax-link.ts";
@@ -209,63 +242,6 @@ export interface PerspicaxMcpOptions {
 const TURN_PEOPLE_MAX = 5_000;
 /** HTTP answers of an edge whose upstream is down for a moment. */
 const TRANSIENT_HTTP = new Set([502, 503]);
-/** Requests that only read, safe to send again on a new session. */
-const READ_ONLY_METHODS = new Set(["tools/list", "resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get", "ping", "completion/complete"]);
-
-/** Whether a frame may be sent again after a new session: a read-only method,
- * tools/call of a Perspicax tool reviewed as read-only (grok-read-only-tools.ts)
- * or one Perspicax itself lists as read-only (`readOnly`: its tools/list
- * `readOnlyHint`, not destructive), or a Pulsatrix Flow action call that
- * cannot write (no `confirm: true`: Perspicax sends an action's writes only
- * on a confirmed call holding its batch key, so a call without it answers
- * reads, a dry run, a choice or needs_confirmation).
- * 2026-11-03 (production): a session dropped during a long turn, and
- * cw_psa_find_schedule_entries, cw_psa_get_ticket and flow_action
- * free-slot-find, all reads, came back "did not replay this call because it
- * can change data". Writes, sends and unknown tools are still never replayed. */
-export function perspicaxReplayable(frame: Record<string, unknown>, readOnly?: ReadonlySet<string>): boolean {
-  const method = frame.method;
-  if (typeof method !== "string") return false;
-  if (READ_ONLY_METHODS.has(method)) return true;
-  if (method !== "tools/call") return false;
-  const params = frame.params;
-  const record = params && typeof params === "object" && !Array.isArray(params) ? params as Record<string, unknown> : {};
-  const name = record.name;
-  if (typeof name !== "string") return false;
-  if (PERSPICAX_READ_ONLY_TOOLS.has(name) || readOnly?.has(name) === true) return true;
-  const args = record.arguments && typeof record.arguments === "object" && !Array.isArray(record.arguments) ? record.arguments as Record<string, unknown> : {};
-  return name === "flow_action" && args.confirm !== true;
-}
-
-/** Calls that let the caller inspect or replace a role after its explicit
- * selection could not be restored. Everything else must keep that selection
- * or remain unsent; silently using the account's default surface can have
- * different vendor permissions. */
-function roleRecoveryFrame(frame: Json): boolean {
-  if (frame.method === "tools/list") return true;
-  if (frame.method !== "tools/call" || !isObject(frame.params)) return false;
-  return frame.params.name === "identity_switch" || frame.params.name === "profile_use";
-}
-
-/** The tools a tools/list answer marks read-only (`readOnlyHint` true and
- * not `destructiveHint`): Perspicax derives them from the vendor method. */
-export function perspicaxReadOnlyToolsOf(body: unknown): string[] {
-  const result = isObject(body) && isObject(body.result) ? body.result : null;
-  const tools = result && Array.isArray(result.tools) ? result.tools : [];
-  return tools
-    .filter((tool): tool is Json => isObject(tool) && typeof tool.name === "string" && isObject(tool.annotations)
-      && tool.annotations.readOnlyHint === true && tool.annotations.destructiveHint !== true)
-    .map((tool) => String(tool.name));
-}
-
-/** Perspicax (rmcp streamable HTTP, legacy session mode) answers 404
- * "Session not found" for a session it no longer has (idle past its keep-alive,
- * or a restart), and 422 "Unexpected message, expect initialize request" for a
- * call that carries no session. Both mean: initialize again. */
-export function perspicaxSessionLost(status: number, text: string): boolean {
-  if (status === 404) return true;
-  return status === 422 && /expect initialize/i.test(text);
-}
 
 interface Entry {
   budget?: WarmResourceLease;
@@ -375,173 +351,6 @@ function vendorWriteTool(name: string): boolean {
   return VENDOR_TOOL.test(name) || name === "flow_action";
 }
 
-/** The note a model reads in front of an answer (a text block first). */
-/** #2960 (QA 0.8.67 G1): a list of tickets or boards across boards, the only
- * read whose answer depends on the boards a role sees. Not one record (a
- * ticket by id), not a sub-resource (a ticket's notes, a board's statuses,
- * with or without `parent`), not a list already narrowed to one board. */
-const BOARD_LISTS = new Set(["service/tickets", "service/boards", "project/tickets"]);
-const BOARD_LIST_TOOLS = new Set(["cw_psa_find_tickets", "cw_psa_find_project_tickets"]);
-export function boardListRead(name: string, args: Record<string, unknown>): boolean {
-  const tool = name.replace(/_{2,}/g, "_");
-  if (tool === "cw_psa_get_ticket") return false;
-  if (typeof args.id === "number" || (typeof args.id === "string" && args.id.trim() !== "")) return false;
-  if (args.parent !== undefined && args.parent !== null && args.parent !== "") return false;
-  for (const key of ["board", "boardId", "board_id"]) {
-    const value = args[key];
-    if (typeof value === "number" || (typeof value === "string" && value.trim() !== "") || isObject(value)) return false;
-  }
-  const conditions = [args.conditions, args.where, args.filter].filter((value): value is string => typeof value === "string").join(" ");
-  if (/\bboard\s*\/\s*(id|name)\s*(=|in\b)/i.test(conditions)) return false;
-  const resource = [args.resource, args.path, args.endpoint].find((value): value is string => typeof value === "string" && value.trim() !== "");
-  if (resource === undefined) return BOARD_LIST_TOOLS.has(tool);
-  const path = resource.trim().toLowerCase().replace(/\./g, "/").replace(/^\/+|\/+$/g, "").replace(/\?.*$/, "");
-  return BOARD_LISTS.has(path);
-}
-
-/** #3062: how many records a list answer holds: the vendor's `total` (or
- * `count`) when it gives one, else the length of its items. Undefined: not a
- * list answer Sagax can compare. */
-export function listSizeOf(body: unknown): number | undefined {
-  if (!isObject(body) || !isObject(body.result) || body.result.isError === true) return undefined;
-  const result = body.result;
-  const sizeOf = (value: unknown): number | undefined => {
-    if (Array.isArray(value)) return value.length;
-    if (!isObject(value)) return undefined;
-    for (const key of ["total", "count", "totalCount"]) {
-      const number = value[key];
-      if (typeof number === "number" && Number.isFinite(number)) return number;
-    }
-    for (const key of ["items", "results", "data"]) {
-      if (Array.isArray(value[key])) return (value[key] as unknown[]).length;
-    }
-    return undefined;
-  };
-  const structured = sizeOf(result.structuredContent);
-  if (structured !== undefined) return structured;
-  for (const part of Array.isArray(result.content) ? result.content : []) {
-    if (!isObject(part) || part.type !== "text" || typeof part.text !== "string") continue;
-    try {
-      const size = sizeOf(JSON.parse(part.text));
-      if (size !== undefined) return size;
-    } catch { /* not JSON */ }
-  }
-  return undefined;
-}
-
-/** #4838: the permission path of a holiday calendar read (schedule/holidays,
- * schedule/holidayLists). */
-function holidayRead(path: string): boolean {
-  return /^schedule\/(?:holidaylists|holidays)(?:\/|$)/i.test(path);
-}
-
-function withNote(answer: PerspicaxRelayAnswer, note: string): PerspicaxRelayAnswer {
-  if (!isObject(answer.body) || !isObject(answer.body.result)) return answer;
-  const result = answer.body.result;
-  const content = Array.isArray(result.content) ? result.content : [];
-  return { ...answer, body: { ...answer.body, result: { ...result, content: [{ type: "text", text: note }, ...content] } } };
-}
-
-/** A refusal the model must read as a block (#2577): the note in front of a
- * tool result, or a JSON-RPC error turned into a tool error with it. */
-function blockWith(answer: PerspicaxRelayAnswer, id: unknown, note: string): PerspicaxRelayAnswer {
-  if (isObject(answer.body) && isObject(answer.body.result)) return withNote(answer, note);
-  const error = isObject(answer.body) && isObject(answer.body.error) ? answer.body.error : null;
-  const message = error && typeof error.message === "string" ? error.message.slice(0, 300) : "";
-  return toolError(id, message ? `${note}\nVendor answer: ${message}` : note);
-}
-
-function successfulToolAnswer(answer: PerspicaxRelayAnswer): boolean {
-  return answer.status === 200 && isObject(answer.body) && isObject(answer.body.result) && answer.body.result.isError !== true;
-}
-
-function toolError(id: unknown, text: string): PerspicaxRelayAnswer {
-  return { status: 200, body: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } } };
-}
-
-/** #3694: a dry run (`_dry_run` or `dry_run`) attempts nothing at the vendor,
- * so its refusal never arms the role logic, and a bot's dry `voice_call` goes
- * as it is (#3701: the one dry run check). */
-function dryRunCall(args: Record<string, unknown>): boolean {
-  return args._dry_run === true || args.dry_run === true;
-}
-
-/** #3694: the permission a refused call needs, named only when the
- * permission table knows its path; never built from the resource string. */
-function missingPermission(permission: CwPermission): string {
-  if (permission.module) return `Missing permission: ${permission.module} > ${permission.func}${permission.path ? ` (${permission.path})` : ""}, ${permission.operation}.`;
-  if (permission.path) return `The resource ${permission.path} is not known; the vendor's answer says what refused it.`;
-  return "The vendor's answer says what refused it.";
-}
-
-/** Incident 2026-11-19 (D-20261119-055): the one line a routine that acts
- * as a role gets when a write would leave under another identity. `now`: the
- * identity the connection has instead ("" when the role is named but did
- * not take). */
-export function routineRoleWriteStop(role: string, now: string): string {
-  const where = now ? `this connection acts as ${now}, not as ${role}` : `the role ${role} could not be taken for this run (the person the routine runs as may not hold it, or it lapsed)`;
-  return `STOP: not written. This routine writes only as ${role}, and ${where}. Nothing was sent under another identity. Stop this run now and say in one line that it wrote nothing because ${role} was not available; do not retry this write under another role or as the person.`;
-}
-
-/** #3694 (rule d7-403-switch-role): what a bot may still do after the STOP
- * of one refused write. */
-const WRITE_STOP_NEXT = "Tell the person. Send this write again only when the person asks for it: it needs a role that holds that permission (the person decides, by a saved rule or a card) or an administrator of the vendor who gives it. Everything else goes on: other calls, and switching roles (identity_switch, clear included) for other work, are fine.";
-
-/** #4250: one resource the person can watch: a URI, or a URI template
- * whose `{...}` parts the person fills in. */
-export interface WatchableResource {
-  uri: string;
-  name?: string;
-  template?: true;
-}
-
-/** The watchable resources of a `resources/list` and a
- * `resources/templates/list` answer: perspicax:// only, at most 100. */
-export function watchableFrom(listed: unknown, templates: unknown): WatchableResource[] {
-  const out: WatchableResource[] = [];
-  const seen = new Set<string>();
-  const add = (uri: unknown, name: unknown, template: boolean) => {
-    if (typeof uri !== "string" || !/^perspicax:\/\/\S{1,188}$/i.test(uri) || seen.has(uri) || out.length >= 100) return;
-    seen.add(uri);
-    const label = typeof name === "string" ? name.replace(/\p{Cc}+/gu, " ").trim().slice(0, 120) : "";
-    out.push({ uri, ...(label ? { name: label } : {}), ...(template ? { template: true as const } : {}) });
-  };
-  const result = (body: unknown) => isObject(body) && isObject(body.result) ? body.result : null;
-  const resources = result(listed)?.resources;
-  if (Array.isArray(resources)) for (const entry of resources) if (isObject(entry)) add(entry.uri, entry.name ?? entry.title, false);
-  const shapes = result(templates)?.resourceTemplates;
-  if (Array.isArray(shapes)) for (const entry of shapes) if (isObject(entry)) add(entry.uriTemplate, entry.name ?? entry.title, true);
-  return out;
-}
-
-export interface PerspicaxRelayAnswer {
-  status: number;
-  /** A JSON body, absent for 202. */
-  body?: unknown;
-  /** The bridge emits notifications/tools/list_changed before this body. */
-  toolsChanged?: true;
-}
-
-type SentFrame =
-  | { response: Response; text: string }
-  | "ended"
-  | "unreachable"
-  | "selection_unavailable";
-
-interface ReopenedSession { body: Json }
-
-/** The answer of a Perspicax tool the harness calls itself (callTool): the
- * tool's structured result and whether it is a tool error, or why no call
- * was made. */
-export type PerspicaxToolAnswer =
-  | { ok: true; isError: boolean; value: unknown }
-  | { ok: false; code: "profile_not_mounted" | "access_ended" | "unreachable" | "rpc_error"; error: string };
-
-/** The tool a tools/call frame names, or "". */
-function toolNameOf(frame: unknown): string {
-  return isObject(frame) && isObject(frame.params) && typeof frame.params.name === "string" ? frame.params.name : "";
-}
-
 /** One short-lived routine connection (withRoutineSession). */
 export interface PerspicaxRoutineSession {
   /** Every tool the connection serves. */
@@ -567,16 +376,6 @@ const RETRY_EXCHANGE_MS = 400;
  * session DELETE is bounded at 5 s) before it exchanges a token of its own. */
 const RETIRE_WAIT_MS = 6_000;
 
-type Json = Record<string, unknown>;
-
-/** The telephony guard's refusal for a bot's own Twilio call
- * (server/telephony-guard.ts), or null. */
-function telephonyBlock(frame: Json, twilioTools: ReadonlySet<string> | undefined): string | null {
-  if (frame.method !== "tools/call") return null;
-  const params = isObject(frame.params) ? frame.params : {};
-  return telephonyRefusal(String(params.name ?? ""), params.arguments, twilioTools ? { twilioTools } : {});
-}
-
 /** 2026-10-27: how long the product names of an api_list answer are kept. */
 const API_NAMES_TTL_MS = 30 * 60_000;
 /** Bounds the bots whose product names are kept. */
@@ -593,71 +392,6 @@ const API_LIST_FAILURE_TTL_MS = 60_000;
 const API_LIST_CATALOGS_MAX = 4;
 /** One api_list answer, as kept per bot. */
 type ApiNamesEntry = { at: number; names: Map<string, string>; reviewed: Set<string>; groups: Map<string, string[]>; products: Map<string, string[]>; ids: Set<string>; catalog?: string };
-
-function isObject(value: unknown): value is Json {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-/** The body of an answer, bounded. On an SSE stream, each request the server
- * sends (`method` and `id`) is handed to `onRequest` as it arrives, so a
- * call that waits on the client's answer can go on. Notifications (no id)
- * such as tools/list_changed go to `onNotification`. */
-async function readBounded(
-  response: Response,
-  max: number,
-  onRequest?: (request: Json) => Promise<void>,
-  onNotification?: (frame: Json) => void,
-): Promise<string> {
-  const declared = Number(response.headers.get("content-length") ?? "0");
-  if (declared > max) throw new Error("the Perspicax answer is too large");
-  if (!response.body) return "";
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const stream = (onRequest !== undefined || onNotification !== undefined)
-    && (response.headers.get("content-type") ?? "").includes("text/event-stream");
-  let size = 0;
-  let text = "";
-  let scanned = 0;
-  const pending: Promise<void>[] = [];
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(reportBackgroundError);
-      throw new Error("the Perspicax answer is too large");
-    }
-    text += decoder.decode(value, { stream: true });
-    if (!stream) continue;
-    // every complete line since the last read
-    const end = text.lastIndexOf("\n");
-    if (end < scanned) continue;
-    for (const line of text.slice(scanned, end).split(/\r?\n/)) {
-      if (!line.startsWith("data:")) continue;
-      let frame: unknown;
-      try { frame = JSON.parse(line.slice(5).trim()); } catch { continue; }
-      if (!isObject(frame) || typeof frame.method !== "string") continue;
-      if (typeof frame.id === "string" || typeof frame.id === "number") {
-        if (onRequest) pending.push(onRequest(frame).catch(reportBackgroundError));
-      } else if (onNotification) {
-        onNotification(frame);
-      }
-    }
-    scanned = end + 1;
-  }
-  await Promise.all(pending);
-  return text + decoder.decode();
-}
-
-/** Rebind a cached or internally reopened JSON-RPC result to the caller's request id. */
-function rewriteResponseId(body: unknown, id: unknown): unknown {
-  if (!isObject(body)) return body;
-  return { ...body, id };
-}
-
-function rpcError(id: unknown, code: number, message: string): Json {
-  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
-}
 
 export class PerspicaxMcp {
   private readonly options: PerspicaxMcpOptions;

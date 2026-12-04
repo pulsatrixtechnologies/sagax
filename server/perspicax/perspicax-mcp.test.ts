@@ -6,7 +6,8 @@ import type { McpAuditRecord } from "../mcp/mcp-permissions.ts";
 import { WarmResourceBudget, MiB } from "../resources/warm-resources.ts";
 import type { SubjectTokenOutcome } from "../auth/idp-session.ts";
 import type { ExchangeResult } from "./perspicax-link.ts";
-import { PERSPICAX_ACCESS_ENDED, PERSPICAX_KEEPALIVE_PER_PERSON, PERSPICAX_ROUTINE_RETRY_MS, PERSPICAX_SESSION_RESET, PERSPICAX_UNAVAILABLE_WHY, PerspicaxMcp, parseMcpBody, perspicaxReadOnlyToolsOf, perspicaxReplayable, reviewedReadsOf, perspicaxSessionLost, perspicaxUnavailableRow, perspicaxUnavailableWhy, withFailureWords, type PerspicaxMcpLink, type PerspicaxMcpOptions } from "./perspicax-mcp.ts";
+import { perspicaxReadOnlyToolsOf } from "./mcp-relay-protocol.ts";
+import { PERSPICAX_ACCESS_ENDED, PERSPICAX_KEEPALIVE_PER_PERSON, PERSPICAX_ROUTINE_RETRY_MS, PERSPICAX_SESSION_RESET, PERSPICAX_UNAVAILABLE_WHY, PerspicaxMcp, parseMcpBody, reviewedReadsOf, perspicaxUnavailableRow, perspicaxUnavailableWhy, withFailureWords, type PerspicaxMcpLink, type PerspicaxMcpOptions } from "./perspicax-mcp.ts";
 
 const ISS = "https://px.example.test";
 const ALICE = "pr_alice";
@@ -769,29 +770,6 @@ describe("PerspicaxMcp: a session Perspicax dropped", () => {
     await h.mcp.relay({ ...turn, botId: "x" , frame: { jsonrpc: "2.0", method: "notifications/initialized" } });
     return { server, h, relay: (frame: unknown, generation = turn.generation) => h.mcp.relay({ threadId: turn.threadId, generation, botId: "x", frame }) };
   }
-
-  it("classifies the losses and the replayable frames", () => {
-    expect(perspicaxSessionLost(404, "Not Found: Session not found")).toBe(true);
-    expect(perspicaxSessionLost(422, "Unexpected message, expect initialize request")).toBe(true);
-    expect(perspicaxSessionLost(422, "something else")).toBe(false);
-    expect(perspicaxSessionLost(500, "")).toBe(false);
-    expect(perspicaxReplayable(call("cw_psa_query", 1))).toBe(true);
-    expect(perspicaxReplayable(call("memory_search", 1))).toBe(true);
-    expect(perspicaxReplayable(call("memory_find", 1))).toBe(true);
-    expect(perspicaxReplayable({ jsonrpc: "2.0", id: 1, method: "tools/list" })).toBe(true);
-    for (const name of ["cw_psa_write", "cw_psa_action", "memory_write", "memory_save", "memory_remove", "memory_suggestions", "sagax_send", "unknown"]) {
-      expect(perspicaxReplayable(call(name, 1)), name).toBe(false);
-    }
-    // a Flow action writes only on a confirmed call: without confirm it reads
-    expect(perspicaxReplayable(call("flow_action", 1))).toBe(true);
-    expect(perspicaxReplayable({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "flow_action", arguments: { name: "free-slot-find", params: { member: "osprey", minutes: 60 } } } })).toBe(true);
-    expect(perspicaxReplayable({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "flow_action", arguments: { name: "schedule-slot-create", params: {}, confirm: true } } })).toBe(false);
-    // what Perspicax lists as read-only
-    const readOnly = new Set(["cw_psa_find_schedule_entries"]);
-    expect(perspicaxReplayable(call("cw_psa_find_schedule_entries", 1))).toBe(false);
-    expect(perspicaxReplayable(call("cw_psa_find_schedule_entries", 1), readOnly)).toBe(true);
-    expect(perspicaxReplayable(call("cw_psa_update_ticket", 1), readOnly)).toBe(false);
-  });
 
   const LISTED = [
     { name: "cw_psa_find_schedule_entries", annotations: { readOnlyHint: true, destructiveHint: false } },

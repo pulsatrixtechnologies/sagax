@@ -21,14 +21,14 @@ export const LICENSE_URL = `${APP_REPOSITORY}/blob/main/LICENSING.md`;
  * files on this tree (LICENSING.md, #6262): the core is under the Apache
  * License 2.0 (LICENSE), the business features (business/) and the Apple
  * apps (ios/) under the PolyForm Noncommercial License 1.0.0 with the
- * Pulsatrix Additional Permission. A license change updates only these
- * constants (and the locale strings and the iOS About that quote them).
+ * Pulsatrix Additional Permission and the app store distribution condition.
+ * The locale strings and the iOS About mirror this line.
  */
 export const APP_LICENSE_ID = "Apache License 2.0" as const;
 export const APP_BUSINESS_LICENSE_ID = "PolyForm Noncommercial License 1.0.0" as const;
 /** English About copyright line; locales may translate around these ids. */
 export const APP_LICENSE_FOOTER_EN =
-  `© 2026 Pulsatrix Technologies inc. Core open source under the ${APP_LICENSE_ID}; business features and Apple apps under the ${APP_BUSINESS_LICENSE_ID}.`;
+  `© 2026 Pulsatrix Technologies inc. The core uses the ${APP_LICENSE_ID}. Business features and Apple apps use the ${APP_BUSINESS_LICENSE_ID} with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.`;
 
 /** The installed desktop release. Browser and development pages use their build version. */
 export function desktopAppVersion(): string {

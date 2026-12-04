@@ -468,7 +468,7 @@
   "Version %@": "about.version",
   "Documentation": "about.docs",
   "License": "about.license",
-  "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0.": "about.copyright",
+  "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.": "about.copyright",
   "Based on OpenMausBot %@": "about.basedOn",
   "What's new": "releaseNotes.whatsNewTitle",
   "Version": "releaseNotes.versionPicker",

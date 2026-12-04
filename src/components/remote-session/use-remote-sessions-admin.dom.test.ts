@@ -24,13 +24,13 @@ let root: Root;
 let el: HTMLDivElement;
 let reload: () => void = () => {};
 
-function Probe() {
-  reload = useUnattendedHosts().reload;
+function Probe({ poll }: { poll?: boolean }) {
+  reload = useUnattendedHosts({ poll }).reload;
   return null;
 }
 
 const hostReads = () => reads.urls.filter((url) => url === HOSTS).length;
-const mount = async () => { await act(async () => { root.render(createElement(Probe)); }); };
+const mount = async (poll?: boolean) => { await act(async () => { root.render(createElement(Probe, { poll })); }); };
 const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
 const show = async (next: DocumentVisibilityState) => {
   visibility = next;
@@ -62,6 +62,15 @@ describe("useUnattendedHosts: the enrolled computers list", () => {
     expect(hostReads()).toBe(2);
     await wait(30_000);
     expect(hostReads()).toBe(4);
+  });
+
+  it("a summary reads once without polling and still supports an explicit reload", async () => {
+    await mount(false);
+    expect(hostReads()).toBe(1);
+    await wait(60_000);
+    expect(hostReads()).toBe(1);
+    await act(async () => { reload(); });
+    expect(hostReads()).toBe(2);
   });
 
   it("reads nothing while the page is hidden, then once at once when it shows again", async () => {

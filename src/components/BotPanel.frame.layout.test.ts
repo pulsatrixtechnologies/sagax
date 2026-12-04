@@ -1,8 +1,7 @@
 // The docked bot panel and the chat column are two sibling panels in one
 // app frame (owner, 2026-10-08): the same header height above both, so their
 // top edges and header circles line up in every skin; on Pulsatrix Light,
-// two light cards with the same top, bottom, radius and border, one gap
-// apart, the panel's right margin equal to the chat card's left margin; and
+// light cards one gap apart, with the bot banner flush at the panel top; and
 // a stored panel width never pushes the panel past the window's right edge.
 // These read the sources: the shared tokens and classes are the contract.
 import { readFileSync } from "node:fs";
@@ -79,6 +78,14 @@ describe("Pulsatrix Light inset frame", () => {
     expect(card()).toContain("border-radius: var(--radius-xl);");
     expect(card()).toContain("border: 1px solid var(--color-hairline);");
     expect(card()).not.toMatch(/box-shadow/);
+  });
+
+  it("extends the bot banner to the panel top under the header controls (#6265)", () => {
+    expect(botPanel).toContain('className="content-card-body absolute inset-0');
+    expect(botPanel).toContain("bg-transparent!");
+    const botCard = rule(styles, '[data-skin="pulsatrix-light"] [data-panel-bot] > .content-card-body');
+    expect(botCard).toContain("margin-top: 0;");
+    expect(botCard).toContain("border-top: 0;");
   });
 
   it("gives the chat card the gap on its left too, so the panel's right margin equals it", () => {

@@ -2588,6 +2588,14 @@
   margin-left: var(--app-frame-gap);
 }
 
+/* The bot banner starts at the panel edge, under the overlaid controls. */
+[data-skin="pulsatrix-light"] [data-panel-bot] > .content-card-body {
+  margin-top: 0;
+  border-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 /* Every column resize handle (sidebar edge, docked settings panels, the
    computer panel). Invisible at rest: the column's own 0.5px hairline border
    is the edge. A 6px hit area centred on that border; a 2px accent line

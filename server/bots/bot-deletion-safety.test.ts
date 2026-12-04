@@ -21,6 +21,11 @@ import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { clearPendingBotDeletion, eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
 import { botFolder, BOTS_DIR, removeBotFolder } from "./bot-folder.ts";
 
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return { ...fs, readFileSync: vi.fn(fs.readFileSync) };
+});
+
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const HOSTILE_IDS = ["", ".", "..", "a/b", "../keep", "/abs", "a\\b", "a\0b"];
 /** What was said about bot-deletions.json. */
@@ -219,20 +224,23 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     expect(fileLines(warn)).toEqual([expect.stringContaining("1 of 3 entries dropped (1: a bot id that is not a store id)")]);
   });
 
-  it("reads a large file fast, acts on none over its cap, and counts what it drops in one line", async () => {
+  it("reads a large journal once, skips reading over its cap, and counts what it drops in one line", async () => {
     const file = join(DATA_DIR, "bot-deletions.json");
     // 40,000 marks, as many bots
     writeFileSync(file, JSON.stringify(Array.from({ length: 40_000 }, (_, i) => ({ botId: `gone-${i}`, threadIds: [`t-${i}`] }))));
-    const started = performance.now();
+    const reads = vi.mocked(readFileSync);
+    reads.mockClear();
     expect(pendingBotDeletions()).toHaveLength(40_000);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(reads.mock.calls).toEqual([[file, "utf8"]]);
 
     // a file over the cap: left as it is, said once, nothing resumed from it
     const big = JSON.stringify([{ botId: "gone-a", threadIds: ["ta-1"] }]).padEnd(PENDING_FILE_CAP + 1, " ");
     writeFileSync(file, big);
     const erase = vi.fn();
+    reads.mockClear();
     expect(pendingBotDeletions()).toEqual([]);
     expect(await resumeBotDeletions(() => [], () => [], erase, () => {})).toBe(0);
+    expect(reads).not.toHaveBeenCalled();
     expect(erase).not.toHaveBeenCalled();
     expect(readFileSync(file, "utf8")).toBe(big);
     expect(fileLines(warn)).toEqual([expect.stringContaining("over 4 MiB")]);

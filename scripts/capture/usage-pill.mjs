@@ -25,6 +25,8 @@ const arg = (name, fallback) => {
 const outDir = resolve(arg("--out", join(here, "docs", "screenshots", "usage-pill-5406")));
 const port = Number(arg("--port", "5361"));
 const lang = arg("--lang", "fr");
+const width = Number(arg("--width", "820"));
+const only = arg("--only", "");
 
 async function waitForServer(url, ms = 120_000) {
   const start = Date.now();
@@ -59,7 +61,6 @@ try {
     ["3", "accounts=3"],
     ["3-blocked", "accounts=3&state=blocked"],
     ["10", "accounts=10"],
-    ["10-folds-open", "accounts=10&folds=open"],
     ["1-extra", "accounts=1&state=extra"],
     ["3-local", "accounts=3&state=local"],
   ];
@@ -84,7 +85,8 @@ try {
     });
     await shapes.close();
     for (const [name, query] of details) {
-      const page = await open(`view=detail&${query}`, { width: 820, height: 520 });
+      if (only && !only.split(",").includes(name)) continue;
+      const page = await open(`view=detail&${query}`, { width, height: 520 });
       await page.waitForSelector('[data-composer-meter-detail="usage"] [data-usage-account]');
       await page.waitForTimeout(300);
       const file = `detail-${name}-${lang}-${scheme}.png`;
@@ -98,7 +100,6 @@ try {
             pill: document.querySelector('[data-composer-meter-half="usage"]')?.textContent,
             header: detail?.querySelector("[data-usage-free]")?.textContent,
             rows: [...(detail?.querySelectorAll("[data-usage-account]") ?? [])].map((row) => `${row.hasAttribute("data-serving") ? "> " : ""}${[...row.children].map((cell) => cell.textContent).join(" | ")}`),
-            folds: [...(detail?.querySelectorAll("[data-usage-fold]") ?? [])].map((fold) => `${fold.textContent} [${fold.getAttribute("aria-expanded")}]`),
             tableHeight: table ? Math.round(table.getBoundingClientRect().height) : null,
             tableScrolls: table ? table.scrollHeight > table.clientHeight : null,
             actions: [...(detail?.querySelectorAll('[role="menuitem"]') ?? [])].map((node) => node.textContent),

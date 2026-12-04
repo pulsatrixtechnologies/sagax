@@ -29,7 +29,7 @@
 
 import { createHash } from "node:crypto";
 
-import { approvalAction, describeApproval, parseArgs, parseToolId, type ApprovalWords, ENGLISH_WORDS } from "../../shared/approval-describe.ts";
+import { approvalAction, describeApproval, parseApprovalRuleTool, parseArgs, parseToolId, type ApprovalWords, ENGLISH_WORDS } from "../../shared/approval-describe.ts";
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { sagaxFolder } from "../../shared/human-id.ts";
 import { singleProgramOf } from "../../shared/read-only-command.ts";
@@ -111,9 +111,8 @@ export interface RuleCall {
  * A renamed Sagax tool reads as its current name, so a rule saved on the
  * old name keeps covering it (shared/agent-tool-renames.ts). */
 export function normalizeRuleTool(tool: string): string {
-  const trimmed = tool.trim();
-  const parsed = parseToolId(trimmed);
-  return parsed.server ? currentRuleToolId(`${parsed.server}__${parsed.name}`.toLowerCase()) : trimmed;
+  const parsed = parseApprovalRuleTool(tool);
+  return parsed.server ? currentRuleToolId(`${parsed.server}__${parsed.name}`) : parsed.name;
 }
 
 /** Argument keys that name WHERE a call acts, in the order they are kept.
@@ -426,9 +425,9 @@ export function credentialReadOf(call: Pick<RuleCall, "tool" | "input">): boolea
  * change to two or more records at once, then a message that leaves the
  * organization (email, SMS, call). */
 export function destructiveKindOf(call: Pick<RuleCall, "tool" | "input" | "hints">): DestructiveKind | undefined {
-  const parsed = parseToolId(call.tool);
+  const parsed = parseApprovalRuleTool(call.tool);
   // Grok's gateway escapes action separators (delete_5fmail_5fmessage).
-  // Read that action for risk without changing the tool identity a rule names.
+  // Use the decoded action when describing its risk.
   const gateway = parseGrokGatewayToolId(call.tool);
   const action = gateway?.tool.replace(/-/g, "_");
   const described = describeApproval(gateway ? `mcp__${gateway.server}__${action}` : call.tool, call.input, call.hints);
@@ -447,13 +446,10 @@ export function destructiveKindOf(call: Pick<RuleCall, "tool" | "input" | "hints
   const shellLine = shellLineOf(args);
   if (shellLine && readShell(shellLine).actions.has("delete")) return "delete";
   const writes = described.risk === "write" || described.risk === "execute" || connectorWrite !== null;
-  if (BULK_TOOL.test(parseToolId(call.tool).name)) return "bulk";
+  if (BULK_TOOL.test(parsed.name)) return "bulk";
   if (args && writes && ID_LIST_KEYS.some((key) => Array.isArray(args[key]) && (args[key] as unknown[]).length >= 2)) return "bulk";
-  const bare = call.tool.startsWith("mcp__") ? call.tool : (() => {
-    const parsed = parseToolId(call.tool);
-    return parsed.server ? `mcp__${parsed.server}__${parsed.name}` : call.tool;
-  })();
-  if (isOutboundTool(bare)) return "external-message";
+  const qualified = parsed.server ? `mcp__${parsed.server}__${parsed.name}` : call.tool;
+  if (isOutboundTool(qualified) || (gateway && isOutboundTool(`mcp__${call.tool.replace(/^mcp__/i, "")}`))) return "external-message";
   const resource = typeof args?.resource === "string" ? args.resource.replace(/\./g, "/").replace(/\/+$/, "") : "";
   if (resource && MESSAGE_RESOURCE.test(resource) && (described.risk === "write" || described.risk === "execute")) {
     const op = typeof args?.operation === "string" ? args.operation.toLowerCase() : typeof args?.method === "string" ? args.method.toLowerCase() : "";

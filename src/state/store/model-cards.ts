@@ -95,6 +95,8 @@ export interface OptionCardData {
   heldRule?: { description: string };
   /** The owner's rule saved when answering this card. */
   ruleSaved?: { id: string; behavior: "allow" | "ask" | "deny"; description: string };
+  /** This device could not save the rule when answering this card. */
+  ruleSaveError?: string;
   /** the Allow rule saved when this card was answered (server/index.ts) */
   alwaysAllowed?: string;
   allowSession?: boolean;

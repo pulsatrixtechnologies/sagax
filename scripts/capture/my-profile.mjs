@@ -8,7 +8,8 @@
  * non-zero when one fails. Headless Chrome only (Playwright, channel chrome): no window opens.
  * A shot's `click` presses that control first (a row's "⋯"), as a person would; `wait` is what it must show (a shot
  * that never shows it is a finding); `height` is the window's height for that one shot.
- * Usage: node scripts/capture/my-profile.mjs [--out DIR] [--port N] [--prefix after] [--gallery blocks] [--shot NAME]
+ * A menu's `visibleFields` must be inside its visible area before any scrolling.
+ * Usage: node scripts/capture/my-profile.mjs [--out DIR] [--port N] [--prefix after] [--gallery blocks] [--shot NAME[,NAME…]]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chromium> to use an installed browser instead of Chrome)
  */
 import { spawn } from "node:child_process";
@@ -22,7 +23,7 @@ const outDir = resolve(arg("--out") ?? join(root, "docs", "screenshots", "my-pro
 const port = Number(arg("--port") ?? 5294);
 const prefix = arg("--prefix") ?? "after";
 const only = arg("--gallery");
-const onlyShot = arg("--shot");
+const onlyShots = arg("--shot")?.split(",");
 const skins = [{ id: "pulsatrix", label: "dark" }, { id: "daylight", label: "light" }];
 const langs = ["en", "fr"];
 const viewports = [{ width: 1280, height: 900 }, { width: 700, height: 900 }, { width: 390, height: 844 }];
@@ -61,6 +62,46 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
+  memory: {
+    page: "memory-manager.html",
+    ready: '[data-gallery-ready="1"]',
+    shots: [
+      { name: "memory", query: "profile=1&view=notes", wait: "[data-memory-notes]:not([hidden]) [data-memory-note-row]" },
+      { name: "memory-create", query: "profile=1&view=create", wait: "[data-memory-create-form]" },
+      { name: "memory-move", query: "profile=1&view=move", wait: "[data-memory-move]" },
+      { name: "memory-switcher", query: "profile=1&view=switcher", wait: "[data-memory-switcher]" },
+      { name: "memory-bulk", query: "profile=1&view=bulk" },
+      { name: "memory-menu-new", query: "profile=1&view=new", menu: "[data-memory-notes]:not([hidden]) [data-memory-new] > [role=menu]" },
+      { name: "memory-menu-sources", query: "profile=1&view=sources", menu: "[data-memory-notes]:not([hidden]) [data-memory-sources-menu] > [role=menu]" },
+      { name: "memory-menu-folder", query: "profile=1&view=folder", menu: "[data-memory-notes]:not([hidden]) [data-memory-sources-menu] > [role=menu]" },
+      {
+        name: "memory-menu-more",
+        query: "profile=1&view=more",
+        menu: "[data-memory-notes]:not([hidden]) [data-memory-menu] > [role=menu]",
+        click: "[data-memory-notes]:not([hidden]) [data-memory-filter-tags] button",
+        visibleFields: [
+          "[data-memory-list-view]", "[data-memory-filter-age]", "[data-memory-list-sort]",
+          "[data-memory-filter-tiers] legend", "[data-memory-filter-tags] legend",
+          "[data-memory-filter-authors] legend", "[data-memory-filter-authors] label",
+          "[data-memory-filter-clear]", "[data-memory-menu-trash]",
+        ],
+      },
+      { name: "memory-row-menu", query: "profile=1&view=row-menu", menu: "[data-anchored-menu]" },
+      { name: "memory-review", query: "profile=1&view=review" },
+      { name: "memory-trash", query: "profile=1&view=trash" },
+      { name: "memory-collections", query: "profile=1&view=collections" },
+      { name: "memory-search-empty", query: "profile=1&view=search" },
+      { name: "memory-note", query: "profile=1&view=note", wait: "[data-memory-note]" },
+      { name: "memory-note-menu-more", query: "profile=1&view=note-more", menu: "[data-memory-note-menu] > [role=menu]" },
+      { name: "memory-note-edit", query: "profile=1&view=note-edit", wait: "[data-memory-note] [data-memory-rename]" },
+      { name: "memory-note-proposal", query: "profile=1&view=proposal" },
+      { name: "memory-note-gone", query: "profile=1&view=gone" },
+      { name: "memory-map", query: "profile=1&view=map" },
+      { name: "memory-tags", query: "profile=1&view=tags" },
+      { name: "memory-quality", query: "profile=1&view=quality" },
+    ],
+  },
 };
 
 async function waitForServer(url, ms = 180_000) {
@@ -80,7 +121,7 @@ vite.stdout?.on("data", (chunk) => { log += chunk; });
 vite.stderr?.on("data", (chunk) => { log += chunk; });
 
 /** In the page: what a shot must not show (a horizontal scroll, a menu past the window's or the column's edge). */
-const CHECK = (menuSelector) => {
+const CHECK = ({ menuSelector, visibleFields }) => {
   const problems = [];
   const view = { width: document.documentElement.clientWidth, height: window.innerHeight };
   if (document.documentElement.scrollWidth > view.width + 1) problems.push(`the page scrolls sideways (${document.documentElement.scrollWidth} > ${view.width})`);
@@ -91,6 +132,21 @@ const CHECK = (menuSelector) => {
     if (!menu) problems.push(`no open menu (${menuSelector})`);
     else {
       const box = menu.getBoundingClientRect();
+      for (const selector of visibleFields) {
+        const field = menu.querySelector(selector);
+        const rect = field?.getBoundingClientRect();
+        let top = Math.max(0, box.top);
+        let bottom = Math.min(view.height, box.bottom);
+        for (let ancestor = field?.parentElement; ancestor && ancestor !== menu; ancestor = ancestor.parentElement) {
+          if (getComputedStyle(ancestor).overflowY === "visible") continue;
+          const clip = ancestor.getBoundingClientRect();
+          top = Math.max(top, clip.top);
+          bottom = Math.min(bottom, clip.top + ancestor.clientHeight);
+        }
+        if (!rect || rect.height === 0 || rect.top < top - 0.5 || rect.bottom > bottom + 0.5) {
+          problems.push(`the open menu clips the field ${selector}`);
+        }
+      }
       if (box.left < 8 || box.right > view.width - 8) problems.push(`the menu leaves the window: ${Math.round(box.left)} to ${Math.round(box.right)} of ${view.width}`);
       const column = document.querySelector("[data-profile-frame-column]")?.getBoundingClientRect();
       if (column && (box.left < column.left - 0.5 || box.right > column.right + 0.5)) problems.push(`the menu leaves the column: ${Math.round(box.left)} to ${Math.round(box.right)}, column ${Math.round(column.left)} to ${Math.round(column.right)}`);
@@ -116,11 +172,15 @@ try {
         page.on("pageerror", (error) => findings.push({ shot: id, problem: `page error: ${error.message}` }));
         for (const lang of langs) {
           for (const shot of gallery.shots) {
-            if (onlyShot && onlyShot !== shot.name) continue;
+            if (onlyShots && !onlyShots.includes(shot.name)) continue;
             const name = `${prefix}-${shot.name}-${viewport.width}-${skin.label}-${lang}`;
             // a shot of one long view asks for its own height
             await page.setViewportSize({ width: viewport.width, height: shot.height ?? gallery.height ?? viewport.height });
-            await page.goto(`http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`, { waitUntil: "load" });
+            // the dev server reloads a page while it optimizes a dependency it meets for the first time: ask again
+            const url = `http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`;
+            for (let attempt = 0; ; attempt += 1) {
+              try { await page.goto(url, { waitUntil: "load" }); break; } catch (error) { if (attempt >= 2) throw error; await page.waitForTimeout(1500); }
+            }
             await page.waitForSelector(gallery.ready, { timeout: 60_000 });
             if (shot.click) await page.locator(shot.click).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
@@ -128,7 +188,7 @@ try {
             if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
             await page.waitForTimeout(400);
             await page.screenshot({ path: join(outDir, `${name}.png`) });
-            for (const problem of await page.evaluate(CHECK, shot.menu ?? null)) findings.push({ shot: name, problem });
+            for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [] })) findings.push({ shot: name, problem });
           }
         }
         await context.close();

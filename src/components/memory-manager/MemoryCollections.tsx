@@ -54,7 +54,9 @@ export async function addToCollection(id: string, notes: Array<{ scope: string; 
   await pxMemory(`/collections/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ items }) });
 }
 
-export function MemoryCollections({ onOpenNote, onChanged, onSelect, openId }: {
+export function MemoryCollections({ onOpenNote, onChanged, onSelect, openId, startCreating = false }: {
+  /** Open on the new collection's form ("New collection" of My profile's "+ New note"). */
+  startCreating?: boolean;
   /** A collection's note pressed: the note, by its tier and id. */
   onOpenNote: (scope: string, id: string) => void;
   onChanged?: () => void;
@@ -66,7 +68,7 @@ export function MemoryCollections({ onOpenNote, onChanged, onSelect, openId }: {
   const [list, setList] = useState<CollectionSummary[] | null>(null);
   const [open, setOpen] = useState<CollectionDetail | null>(null);
   const [items, setItems] = useState<CollectionItem[]>([]);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(startCreating);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);

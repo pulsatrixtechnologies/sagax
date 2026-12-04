@@ -40,18 +40,13 @@ export function catalogTemplateTools(snap: string): boolean {
   return snap.includes("Import") && snap.includes("Share a team");
 }
 
-/** The sidebar foot's round apps-grid button (FootConnectApps): its
- * accessible name is the English connectApps.title, read from the locale so
- * a rename of the window cannot leave the smokes clicking a stale name. */
-export const CONNECT_APPS_BUTTON: string = (JSON.parse(
+const EN = JSON.parse(
   readFileSync(new URL("../../src/locales/en.json", import.meta.url), "utf8"),
-) as Record<string, string>)["connectApps.title"]!;
+) as Record<string, string>;
 
-/** The title bar's "..." of Connect Apps (#4453): Refresh, Bot templates,
- * Published pages and Sources. Read from the locale like the foot button. */
-export const CONNECT_APPS_MORE: string = (JSON.parse(
-  readFileSync(new URL("../../src/locales/en.json", import.meta.url), "utf8"),
-) as Record<string, string>)["connectApps.more.aria"]!;
+/** Accessible names from the renderer's English locale. */
+export const CONNECT_APPS_BUTTON = EN["connectApps.title"]!;
+export const BOT_TEMPLATES_BUTTON = EN["connectApps.botTemplates"]!;
 
 /** View all or a bot detail. The hosted home is heading "Browse Bots", and
  * its Back returns to Connect Apps, so that Back is not a step to click. */
@@ -61,7 +56,7 @@ export function nestedTemplatesCatalog(snap: string): boolean {
     && (snap.includes("Browse Bots") || snap.includes('heading "Templates"'));
 }
 
-/** Open Connect Apps, then Bot templates (its "..." menu). Import / Share a team are on that
+/** Open Connect Apps, then Bot templates in the search row. Import / Share a team are on that
  * catalogue's Templates section. A catalogue already open on a detail walks
  * Back until those tools show; the home's own Back is left alone. */
 export async function openTemplatesCatalog(flow: CatalogFlow): Promise<void> {
@@ -79,9 +74,7 @@ export async function openTemplatesCatalog(flow: CatalogFlow): Promise<void> {
       await flow.click("Back");
       return false;
     }
-    // #4453: Bot templates is an item of the title bar's "..." menu
-    if (next.includes('menuitem "Bot templates"')) await flow.click("Bot templates");
-    else if (next.includes(`button "${CONNECT_APPS_MORE}"`)) await flow.click(CONNECT_APPS_MORE);
+    if (next.includes(`button "${BOT_TEMPLATES_BUTTON}"`)) await flow.click(BOT_TEMPLATES_BUTTON);
     return false;
   }, 12_000, "Browse Bots template tools");
 }

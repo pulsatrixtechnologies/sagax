@@ -18,6 +18,7 @@ import { RECORD_CARD_WIDTH_KEY, RECORD_WINDOWS_KEY } from "@/lib/record-window-l
 import { ChatMarkdown } from "./ChatMarkdown";
 import { RecordLink } from "./RecordLink";
 import { BotEditorStore, type useStore } from "@/state/store";
+import { linkSeenRecords } from "../../shared/record-cards";
 
 vi.mock("@/lib/app-links", async (original) => ({ ...(await original<typeof import("@/lib/app-links")>()), openExternalLink: vi.fn(async () => {}) }));
 vi.mock("@/lib/drafts", async (original) => ({ ...(await original<typeof import("@/lib/drafts")>()), appendComposerDraft: vi.fn() }));
@@ -84,6 +85,65 @@ describe("the chip", () => {
     expect(host.querySelector("a")).toBeNull();
     expect(chip!.getAttribute("aria-label")).toBe("Billet #481516, Nimbus Desk, appuie sur Entrée pour les détails");
     expect(chip!.querySelector("img, div")).not.toBeNull();
+  });
+
+  it("shortens a linked project schedule name and opens its breadcrumb records", async () => {
+    const product = "nimbus_desk";
+    const schedule = { product, kind: "schedule_entry", id: "101" };
+    const ticket = { product, kind: "project_ticket", id: "102" };
+    const name = "Acme / Nimbus rollout / Setup / Check the mirrors";
+    const task = "Calibrate the primary mirror";
+    const raw = (kind: string, id: string, title: string) => ({
+      product: { id: product, name: "Nimbus Desk" }, kind: { id: kind, name: kind }, id, number: title, title,
+    });
+    const scheduleCard = {
+      ...raw(schedule.kind, schedule.id, name),
+      fields: [{ label: "Billet", type: "ref", value: task, ref: ticket }],
+    };
+    const projectTicket = {
+      ...raw(ticket.kind, ticket.id, task),
+      company: { name: "Acme Optical", ref: { product, kind: "company", id: "103" } },
+      fields: [
+        { label: "Projet", value: "Observatory upgrade", type: "ref", ref: { product, kind: "project", id: "104" } },
+        { label: "Phase", value: "Verification" },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const url = String(input);
+      if (url.includes("/detail")) return new Response(null, { status: 404 });
+      reads.push(url);
+      if (url.includes("/project_ticket/102")) return json(answer(projectTicket));
+      if (url.includes("/company/103")) return json(answer(raw("company", "103", "Acme Optical")));
+      return json(answer(scheduleCard));
+    }));
+    await render(linkSeenRecords(name, [{ ...schedule, label: name, current: true }]));
+    await advance(0);
+    const [chip] = chips();
+    expect(chip?.textContent).toContain(task);
+    expect(chip?.textContent).not.toContain("Nimbus rollout");
+    expect(chip?.title).toBe(name);
+    await act(async () => chip?.click());
+    const window = document.querySelector("[data-record-window]")!;
+    expect(window.querySelector("[data-record-head]")?.textContent).toBe("schedule_entry" + task);
+    expect(window.querySelector(`p[title="${name}"]`)?.textContent).toBe(task);
+    expect(window.querySelector("[data-record-pane=left]")?.textContent).toContain(name);
+    const breadcrumb = window.querySelector("nav")!;
+    expect([...breadcrumb.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Acme Optical", "Observatory upgrade", "Verification"]);
+    expect([...breadcrumb.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Acme Optical", "Observatory upgrade"]);
+    expect(window.querySelector("[data-record-copy]")?.getAttribute("aria-label")).toBe("Copier le nom");
+    await act(async () => breadcrumb.querySelector("button")?.click());
+    expect(reads.some((url) => url.includes("/company/103"))).toBe(true);
+  });
+
+  it("keeps a service schedule name with slashes", async () => {
+    const name = "Acme / Support / Site / Check the printer";
+    reply = () => json(answer({
+      ...ticketCard(Date.now(), "fr"), kind: { id: "schedule_entry", name: "Entrée d’horaire" }, id: "101",
+      title: name, number: name, chips: [{ label: "S", tone: "open" }],
+    }));
+    await render(`[${name}](sagax://record/nimbus_desk/schedule_entry/101)`);
+    await advance(0);
+    expect(chips()[0]?.textContent).toBe(name);
   });
 
   it("draws a link to an unknown product as a chip with a generic mark", async () => {

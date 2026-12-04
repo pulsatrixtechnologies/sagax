@@ -47,6 +47,8 @@ import { ArrowLeft, ArrowUpRight, Building2, Check, ChevronRight, CircleAlert, C
 
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
+import { RecordBreadcrumb, type RecordCardCrumb } from "./Breadcrumb";
+import { useProjectScheduleDisplay } from "@/lib/project-schedule-display";
 import { copyText } from "@/lib/copy-text";
 import { activeLocale, t } from "@/lib/i18n";
 import { formatAbsolute, formatClock, formatFull, formatLateness, formatRelative, isGuid, percentValue, sameText } from "@/lib/record-card-format";
@@ -78,13 +80,6 @@ export interface RecordCardProduct {
   name: string;
   /** the product's mark (the product list's `icon.url`, https); none: the neutral tile */
   iconUrl?: string;
-}
-
-/** One record of the way the opened card came (M-20261119-084): the first is
- * the chip's, the last the one on screen. An earlier one opens again. */
-export interface RecordCardCrumb {
-  label: string;
-  onOpen?: () => void;
 }
 
 /** The title written in place: the product lets the person write it. */
@@ -494,7 +489,7 @@ type FactRow = { label: string; value: ReactNode; gap?: boolean; key: string };
 /** The dates and key fields as one description list. In the opened card the
  * company and the people lead it (`lead`), each under its label like any fact,
  * and facts that have the card's whole width lay two a row from 40rem (`pairs`). */
-function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], pairs = false }: { card: Card; now: number; lang: string; part?: "all" | "dates" | "fields"; chipRows?: NonNullable<Card["chips"]>; lead?: FactRow[]; pairs?: boolean }) {
+function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail = [], pairs = false }: { card: Card; now: number; lang: string; part?: "all" | "dates" | "fields"; chipRows?: NonNullable<Card["chips"]>; lead?: FactRow[]; tail?: FactRow[]; pairs?: boolean }) {
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   const tz = card.tz;
@@ -537,6 +532,7 @@ function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], pairs 
     const label = t(`recordCard.edit.${key}` as "recordCard.edit.board");
     rows.push({ key: `edit-${key}`, label, value: <RecordFieldSelect edit={edit} current={t("recordCard.edit.notSet")} label={label} triggerClass={roomy ? ROOMY_FIELD_UNSET : undefined} />, gap: dateCount > 0 && index === 0 && !(card.fields ?? []).length });
   });
+  rows.push(...tail);
   const shown = part === "all" ? rows : part === "dates" ? rows.slice(0, dateCount) : rows.slice(dateCount).map((row) => ({ ...row, gap: false }));
   if (!shown.length) return null;
   if (roomy) {
@@ -677,43 +673,19 @@ function Notes({ card, now, lang, description, above, pinned, stacked }: { card:
   );
 }
 
-/** The records opened on the way (M-20261119-084): each earlier one a link
- * back to it, the one on screen last, in words. Long names go on a second
- * line, never cut. */
-function Trail({ trail }: { trail: readonly RecordCardCrumb[] }) {
-  const tab = useContext(TabContext);
-  return (
-    <nav aria-label={t("recordCard.trail")} className="w-full min-w-0 pb-1 text-[13px] leading-[18px] text-popover-ink-secondary" data-record-trail="">
-      <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
-        {trail.map((crumb, index) => {
-          const last = index === trail.length - 1;
-          return (
-            <li key={index} className="flex min-w-0 items-center gap-x-1">
-              {index > 0 && <ChevronRight size={12} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />}
-              {last || !crumb.onOpen
-                ? <span dir="auto" className={cn("min-w-0 break-words", last && "text-popover-ink")} aria-current={last ? "page" : undefined}>{crumb.label}</span>
-                : <button type="button" tabIndex={tab} dir="auto" className="min-w-0 break-words rounded text-start hover:text-popover-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={crumb.onOpen} data-record-trail-step={index}>{crumb.label}</button>}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
-function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, skeleton = false, chips = card?.chips ?? [] }: Pick<RecordCardProps, "label" | "kindName" | "product" | "onClose" | "onBack" | "trail"> & { card: Card | null; pinned: boolean; skeleton?: boolean; /** the chips this head has room for (the last ones give way first) */ chips?: NonNullable<Card["chips"]> }) {
+function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, skeleton = false, shortLabel, chips = card?.chips ?? [] }: Pick<RecordCardProps, "label" | "kindName" | "product" | "onClose" | "onBack" | "trail"> & { card: Card | null; pinned: boolean; skeleton?: boolean; shortLabel?: string; /** the chips this head has room for (the last ones give way first) */ chips?: NonNullable<Card["chips"]> }) {
   const tab = useContext(TabContext);
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   // a head chip that is a picker: the chip's own height and words
   const pill = roomy ? "h-6 rounded-full px-2.5" : "h-5 rounded-full";
   const kind = card?.kind.name ?? kindName ?? t("recordCard.kindFallback");
-  const shown = card?.number ?? label;
+  const shown = shortLabel ?? card?.number ?? label;
   // a number that is the title, or begins it (a company's or a project's name), is said once; a GUID never
-  const hidden = isGuid(shown) || (card ? card.title.trim().toLowerCase().startsWith(shown.trim().toLowerCase()) : false);
+  const hidden = isGuid(shown) || (!shortLabel && card ? card.title.trim().toLowerCase().startsWith(shown.trim().toLowerCase()) : false);
   return (
     <div className={cn("relative flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2.5", pinned && onClose && "pe-9", roomy && "gap-x-2.5 gap-y-1.5 px-6 pt-5", roomy && onClose && "pe-14")} data-record-head>
-      {roomy && trail && trail.length > 1 && <Trail trail={trail} />}
+      {roomy && trail && trail.length > 1 && <RecordBreadcrumb trail={trail} tabIndex={tab} />}
       {onBack && (
         <button type="button" tabIndex={tab} className={cn(ICON_BUTTON, "-ms-1.5 -my-1 size-6", roomy && "-ms-2 size-8")} aria-label={t("recordCard.back")} title={t("recordCard.back")} onClick={onBack}>
           <ArrowLeft size={roomy ? 16 : 14} aria-hidden="true" className="rtl:-scale-x-100" />
@@ -721,7 +693,7 @@ function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, 
       )}
       <RecordProductMark product={card ? { name: card.product.name, iconUrl: product?.iconUrl } : product} iconUrl={card?.product.icon?.url} className={roomy ? MARK_ROOMY : MARK} />
       <span className={cn("min-w-0 shrink-0", roomy ? "text-popover-ink-secondary text-[13px] leading-6" : "text-[12px] leading-5 text-popover-ink-secondary")}>{kind}</span>
-      {!hidden && <span dir="ltr" className={cn("shrink-0 font-mono", roomy ? "[unicode-bidi:isolate] text-[14px] leading-6" : "text-[13px] leading-5 [unicode-bidi:isolate]")} title={shown}>{shown}</span>}
+      {!hidden && <span dir="ltr" className={cn(shortLabel ? "min-w-24 flex-1 truncate" : "shrink-0 font-mono", roomy ? "[unicode-bidi:isolate] text-[14px] leading-6" : "text-[13px] leading-5 [unicode-bidi:isolate]")} title={shown}>{shown}</span>}
       <span className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-1", roomy && "gap-1.5")}>
         {edits?.status && card?.state ? <RecordFieldSelect edit={edits.status} current={card.state.label} leading={<span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} />} label={t("recordCard.related.status")} triggerClass={cn(BUTTON_BASE, pill, TONE_CLASS[card.state.tone])} /> : card?.state && <Chip className={cn(TONE_CLASS[card.state.tone], "shrink-0")} title={card.state.label}><span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} /><span className="truncate">{card.state.label}</span></Chip>}
         {edits?.priority && card?.priority ? <RecordFieldSelect edit={edits.priority} current={card.priority.label} leading={(card.priority.level === "urgent" || card.priority.level === "high") && <TriangleAlert size={12} aria-hidden="true" className={LEVEL_GLYPH[card.priority.level]} />} label={t("recordCard.edit.priority")} triggerClass={cn(BUTTON_BASE, pill, LEVEL_CLASS[card.priority.level])} /> : card?.priority && <PriorityChip priority={card.priority} />}
@@ -845,7 +817,7 @@ const MISS: Record<RecordCardMiss["state"], { icon: typeof Lock; sentence: strin
   org_refused: { icon: ShieldAlert, sentence: "recordCard.state.orgRefused" },
 };
 
-function CopyNumber({ text, className = BUTTON, label, first }: { text: string; className?: string; label?: boolean; first?: boolean }) {
+function CopyNumber({ text, className = BUTTON, label, first, copyName }: { text: string; copyName?: boolean; className?: string; label?: boolean; first?: boolean }) {
   const [done, setDone] = useState(false);
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
@@ -856,7 +828,7 @@ function CopyNumber({ text, className = BUTTON, label, first }: { text: string; 
       setTimeout(() => setDone(false), 1_500);
     });
   };
-  const name = done ? t("recordCard.copied") : t("recordCard.copy");
+  const name = done ? t("recordCard.copied") : t(copyName ? "recordCard.copyName" : "recordCard.copy");
   const size = roomy ? 16 : 14;
   return (
     <button type="button" tabIndex={tab} className={className} aria-label={label ? undefined : name} title={name} onClick={run} data-record-copy {...(first ? { "data-hover-card-first": "" } : {})}>
@@ -896,7 +868,7 @@ function Shell({ wrap, width, frameClass, data, busy, children }: { wrap: RefObj
 }
 
 /** The foot of a card: open on the web, ask, copy the number, "up to date at", refresh. */
-function Actions({ card, read, copy, onAsk, split, roomy, loading }: { card: Card; read: RecordCardProps["read"]; copy: string; onAsk?: () => void; split: boolean; roomy: boolean; loading: boolean }) {
+function Actions({ card, read, copy, onAsk, split, roomy, loading, copyName }: { card: Card; copyName?: boolean; read: RecordCardProps["read"]; copy: string; onAsk?: () => void; split: boolean; roomy: boolean; loading: boolean }) {
   const tab = useContext(TabContext);
   const lang = activeLocale();
   const first = { "data-hover-card-first": "" };
@@ -919,7 +891,7 @@ function Actions({ card, read, copy, onAsk, split, roomy, loading }: { card: Car
           <span className={split || roomy ? "@max-[34rem]:hidden" : "hidden"}>{t("recordCard.ask")}</span>
         </button>
       )}
-      <CopyNumber text={copy} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} first={!openUrl && !onAsk} />
+      <CopyNumber text={copy} copyName={copyName} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} first={!openUrl && !onAsk} />
       <span className={cn("ms-auto flex shrink-0 items-center", roomy ? "ps-1 text-popover-ink-secondary gap-1.5 text-[13px] leading-[18px]" : "gap-0.5 ps-1 text-[12px] leading-4 text-popover-ink-secondary")}>
         {clockText && <time dateTime={clockText} className={cn("whitespace-nowrap", split || roomy ? "@max-[34rem]:hidden" : "hidden")}>{upToDate}</time>}
         <button type="button" tabIndex={tab} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} aria-label={upToDate ? `${t("recordCard.refresh")}. ${upToDate}` : t("recordCard.refresh")} title={upToDate ? `${upToDate} (${t("recordCard.refresh")})` : t("recordCard.refresh")} onClick={read.refresh} data-record-refresh>
@@ -939,7 +911,8 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
   const now = clock ?? Date.now();
   const { card, miss, loading } = read;
   const productName = card?.product.name ?? product?.name;
-  const copy = numberToCopy(card, record, label);
+  const schedule = useProjectScheduleDisplay(record, card);
+  const copy = schedule?.fullName ?? numberToCopy(card, record, label);
   const description = card?.description?.text;
   const hasNotes = Boolean(card && (card.notes.items.length > 0 || (card.notes.total ?? 0) > card.notes.items.length || card.notes.state === "forbidden" || card.notes.state === "unavailable"));
   const hasLines = Boolean(card?.lines && (card.lines.items.length > 0 || (card.lines.total ?? 0) > card.lines.items.length || card.lines.state === "forbidden" || card.lines.state === "unavailable"));
@@ -964,7 +937,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
   const productLabel = productName ?? product?.name;
 
   const head = (skeleton = false, chips?: NonNullable<Card["chips"]>) => (
-    <Head card={card} label={label} kindName={kindName} product={product} onClose={onClose} onBack={onBack} pinned={pinned} trail={trail} skeleton={skeleton} {...(chips ? { chips } : {})} />
+    <Head card={card} label={label} kindName={kindName} product={product} onClose={onClose} onBack={onBack} pinned={pinned} trail={trail} skeleton={skeleton} shortLabel={schedule?.task} {...(chips ? { chips } : {})} />
   );
 
   // no card: one icon, one sentence and its one action
@@ -1011,7 +984,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const chips = [...(card?.chips ?? []), ...(card ? layout?.chips ?? [] : [])];
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
-      : <p dir="auto" className="shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7" title={card.title}>{card.title}</p>);
+      : <p dir="auto" className={cn("shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
       if (missBody) return <div className="record-scroll min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {
@@ -1052,7 +1025,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
       const facts = (
         <div data-record-pane="left" className="flex flex-col gap-4 px-6 py-5">
           {shortText && <p dir="auto" className="whitespace-pre-line break-words" data-record-description>{markdownPreview(description!)}</p>}
-          <Facts card={card} now={now} lang={lang} chipRows={narrowHead ? chips.slice(1) : []} lead={lead} pairs={!right} />
+          <Facts card={card} now={now} lang={lang} chipRows={narrowHead ? chips.slice(1) : []} lead={lead} tail={schedule ? [{ key: "name", label: t("recordCard.related.name"), value: <span dir="auto" className="break-words">{schedule.fullName}</span> }] : undefined} pairs={!right} />
         </div>
       );
       // each side scrolls on its own (M-20261127-124); a record with nothing to say has its facts only
@@ -1078,15 +1051,19 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const loadingTitle = words
       ? <p dir="auto" className="shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7" title={words}>{words}</p>
       : <div className="shrink-0 px-6 pb-5 pt-2.5"><Bar className="h-7 w-3/5" /></div>;
+    const ancestry = schedule?.trail.map(({ label, ref }) => {
+      const open = openerFor({ open: onOpenRecord, can: canOpenRecord }, ref);
+      return { label, onOpen: open && ref ? () => open(ref, label) : undefined };
+    });
     return providers(
         <RecordWindow
           type={type}
           frameRef={wrap}
           data={data}
           busy={card ? loading : !miss}
-          head={<>{head(!card && !miss, narrowHead ? chips.slice(0, 1) : chips)}{title ?? (!card && !miss ? loadingTitle : <div className="pb-4" />)}</>}
+          head={<>{head(!card && !miss, narrowHead ? chips.slice(0, 1) : chips)}{title ?? (!card && !miss ? loadingTitle : <div className="pb-4" />)}{ancestry?.length ? <RecordBreadcrumb trail={ancestry} compact /> : null}</>}
           tabs={card ? layout?.tabs : undefined}
-          foot={card ? <Actions card={card} read={read} copy={copy} onAsk={onAsk} split={split} roomy loading={loading} /> : undefined}
+          foot={card ? <Actions card={card} read={read} copy={copy} copyName={Boolean(schedule)} onAsk={onAsk} split={split} roomy loading={loading} /> : undefined}
         >
           {body}
         </RecordWindow>,
@@ -1178,9 +1155,9 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     return (
       <>
         {head(false, headChips)}
-        <p dir="auto" className="line-clamp-2 shrink-0 break-words px-3 pb-2 pt-0.5 text-[15px] font-semibold leading-5" title={card.title}>{card.title}</p>
+        <p dir="auto" className="line-clamp-2 shrink-0 break-words px-3 pb-2 pt-0.5 text-[15px] font-semibold leading-5" title={card.title}>{schedule?.task ?? card.title}</p>
         {panes}
-        <Actions card={card} read={read} copy={copy} onAsk={onAsk} split={split} roomy={false} loading={loading} />
+        <Actions card={card} read={read} copy={copy} copyName={Boolean(schedule)} onAsk={onAsk} split={split} roomy={false} loading={loading} />
       </>
     );
   })();

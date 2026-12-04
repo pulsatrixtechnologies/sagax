@@ -15802,6 +15802,7 @@
   "recordCard.ask": "Demander",
   "recordCard.askTitle": "Demander au bot à propos de cette fiche",
   "recordCard.copy": "Copier le numéro",
+  "recordCard.copyName": "Copier le nom",
   "recordCard.copied": "Copié",
   "recordCard.refresh": "Actualiser",
   "recordCard.upToDate": "À jour à {time}",

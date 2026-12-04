@@ -103,7 +103,7 @@ const LINES: Record<string, number> = {
   "electron/updater-coordinator.node-test.mjs": 1222,
   "server/usage/plan-usage.ts": 1210,
   "server/auth/oidc-rp.ts": 1211,
-  "src/components/RecordCard.tsx": 1193,
+  "src/components/RecordCard.tsx": 1170,
   "electron/desktop-bridge.node-test.mjs": 1189,
   "server/bots/bot-zip.ts": 1171,
   "server/data/tools.ts": 1111,

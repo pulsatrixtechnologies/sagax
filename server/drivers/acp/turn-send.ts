@@ -82,6 +82,7 @@ export function createSendTurn(deps: SendTurnDeps) {
         };
         const current: AcpTurn = {
           turnId,
+          mcpAbort: new AbortController(),
           turn: cliTurn,
           turnConfig,
           controlsHost,
@@ -108,8 +109,12 @@ export function createSendTurn(deps: SendTurnDeps) {
           }),
         };
 
-        const interrupt = () => {
+        const stopTurn = () => {
           state.stopped = true;
+          current.mcpAbort.abort();
+        };
+        const interrupt = () => {
+          stopTurn();
           if (session.sessionId) {
             session.acp.send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: session.sessionId } });
             if (current.interruptTimer) clearTimeout(current.interruptTimer);
@@ -126,7 +131,7 @@ export function createSendTurn(deps: SendTurnDeps) {
             closeSession(threadId, "stop");
           }
         };
-        active.set(threadId, { stop: () => { state.stopped = true; closeSession(threadId, "stop"); }, interrupt, turnId, asks });
+        active.set(threadId, { stop: () => { stopTurn(); closeSession(threadId, "stop"); }, interrupt, turnId, asks });
         emit({ ...base(threadId, turnId), type: "turn.started" });
         session.current = current;
 

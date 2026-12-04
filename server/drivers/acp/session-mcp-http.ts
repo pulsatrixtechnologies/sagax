@@ -8,7 +8,7 @@ import type { AcpStdioMount } from "./instance-mcp.ts";
 /** Serve the resolved built-in mounts, including any Sagax permission gate
  * already wrapped around them. The engine gets a session-only bearer, and
  * never receives the proxy's environment variables over HTTP. */
-export async function mountBuiltinMcpHttp(mounts: AcpStdioMount[], names: ReadonlySet<string>, active: () => boolean) {
+export async function mountBuiltinMcpHttp(mounts: AcpStdioMount[], names: ReadonlySet<string>, activeTurn: () => AbortSignal | undefined) {
   const builtin = mounts.filter(({ name }) => names.has(name));
   if (!builtin.length) return;
   const token = randomBytes(32).toString("hex");
@@ -29,16 +29,33 @@ export async function mountBuiltinMcpHttp(mounts: AcpStdioMount[], names: Readon
       }
       if (method === "ping") return result({});
       if (method !== "tools/list" && method !== "tools/call") return error(-32601, "Method not found.");
-      if (method === "tools/call" && !active()) return error(-32603, "The tool session has no active turn.");
+      const turn = method === "tools/call" ? activeTurn() : undefined;
+      const noActiveTurn = () => error(-32603, "The tool session has no active turn.");
+      if (method === "tools/call" && (!turn || turn.aborted)) return noActiveTurn();
       try {
         let connection = clients.get(mount.name);
         if (!connection) {
-          const client = new ChatMcpClient({ ...mount, env: Object.fromEntries(mount.env.map(({ name, value }) => [name, value])) });
+          const env = Object.fromEntries(mount.env.map(({ name, value }) => [name, value]));
+          const client = new ChatMcpClient({ ...mount, env }, mount.name === "browser" || mount.name === "computer");
           connection = { client, ready: client.tools(abort.signal) };
           clients.set(mount.name, connection);
         }
         const tools = await connection.ready;
-        return result(method === "tools/list" ? { tools } : await connection.client.call(method, params, abort.signal, 16 * 60_000, { keepOnRpcError: true }));
+        if (method === "tools/list") return result({ tools });
+        // Discovery is shared by the session. The call still belongs to the turn that asked.
+        if (!turn || turn.aborted || activeTurn() !== turn || abort.signal.aborted) return noActiveTurn();
+
+        // Aborting a call closes its stdio client. The next turn needs a fresh connection.
+        const signal = AbortSignal.any([turn, abort.signal]);
+        const forgetConnection = () => {
+          if (turn.aborted && clients.get(mount.name) === connection) clients.delete(mount.name);
+        };
+        signal.addEventListener("abort", forgetConnection, { once: true });
+        try {
+          return result(await connection.client.call(method, params, signal, 16 * 60_000, { keepOnRpcError: true }));
+        } finally {
+          signal.removeEventListener("abort", forgetConnection);
+        }
       } catch {
         return error(-32603, "The tool proxy could not complete the request.");
       }

@@ -51,6 +51,7 @@ export type AcpAskFinish = (
  *  requests and updates that arrive between turns see `current: null`. */
 export interface AcpTurn {
   turnId: string;
+  mcpAbort: AbortController;
   /** the model-resolved turn (see resolveTurnModel) */
   turn: SendTurnInput;
   turnConfig: AcpConfig;

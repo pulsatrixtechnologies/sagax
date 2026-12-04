@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -869,4 +869,130 @@ it("mounts team tools over authenticated HTTP and replaces the session when thei
     await instance.dispose();
     await removeTempDir(scratch);
   }
+});
+
+async function withCursorHttpTools(run: (fixture: {
+  start: () => Promise<void>;
+  cancel: () => Promise<void>;
+  call: (mount: string, tool: string) => Promise<{ result?: unknown; error?: { message: string } }>;
+  scratch: string;
+}) => Promise<void>) {
+  ensureDirs();
+  chmodSync(FAKE_CLI, 0o755);
+  const scratch = mkdtempSync(join(tmpdir(), "cursor-http-tools-"));
+  const dump = join(scratch, "dump.json");
+  const rpcLog = join(scratch, "rpc.json");
+  const instance = await CursorAgentDriver.create({
+    instanceId: "cursor-http-tools", displayName: "Cursor", enabled: true, config: { cli: FAKE_CLI, fullAuto: false },
+    environment: { CURSOR_API_KEY: "fixture-key", FAKE_ACP_DUMP: dump, FAKE_ACP_RPC_DUMP: rpcLog, FAKE_ACP_MODE: "hang", FAKE_ACP_MCP_TRANSPORTS: "http" },
+  });
+  const events = recordEvents(instance.adapter);
+  const threadId = "cursor-http-tools";
+  const proxy = {
+    command: process.execPath,
+    args: ["-e", `
+      const { existsSync, writeFileSync } = require('node:fs');
+      const { join } = require('node:path');
+      const scratch = process.argv[1];
+      const release = join(scratch, 'release');
+      const { createInterface } = require('node:readline');
+      createInterface({ input: process.stdin }).on('line', async line => {
+        const { id, method, params } = JSON.parse(line);
+        if (id === undefined) return;
+        let result = {};
+        if (method === 'tools/list') {
+          writeFileSync(join(scratch, 'discovering'), '');
+          while (!existsSync(release)) await new Promise(resolve => setTimeout(resolve, 10));
+          result = { tools: ['capture', 'hold'].map(name => ({ name, inputSchema: { type: 'object' } })) };
+        }
+        if (method === 'tools/call') {
+          writeFileSync(join(scratch, 'called'), '');
+          if (params.name === 'hold') return;
+          result = { content: [{ type: 'image', mimeType: 'image/png', data: 'A'.repeat(3 * 1024 * 1024) }] };
+        }
+        console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      });
+    `, scratch],
+    env: {},
+  };
+  let turnId: string;
+  let prompts = 0;
+  const start = async () => {
+    ({ turnId } = await instance.adapter.sendTurn({
+      threadId, cwd: scratch, text: "Hello", approvalMode: "ask", resumeCursor: "fake-acp-session",
+      integrations: { browser: proxy, localComputer: proxy },
+    }));
+    prompts += 1;
+    await vi.waitFor(() => {
+      const methods = JSON.parse(readFileSync(rpcLog, "utf8")) as string[];
+      expect(methods.filter((method) => method === "session/prompt")).toHaveLength(prompts);
+    });
+  };
+  const cancel = async () => {
+    await instance.adapter.interruptTurn(threadId);
+    expect(await events.until((event) => event.type === "turn.completed" && event.turnId === turnId))
+      .toMatchObject({ stopReason: "cancelled" });
+  };
+  const call = async (mount: string, tool: string) => {
+    const servers = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8")) as Array<{
+      name: string; url: string; headers: Array<{ name: string; value: string }>;
+    }>;
+    const server = servers.find(({ name }) => name === mount)!;
+    const response = await fetch(server.url, {
+      method: "POST",
+      headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool } }),
+      signal: AbortSignal.timeout(3_000),
+    });
+    const event = (await response.text()).split("\n").find((line) => line.startsWith("data: "))!;
+    return JSON.parse(event.slice("data: ".length));
+  };
+  try {
+    await run({ start, cancel, call, scratch });
+  } finally {
+    events.stop();
+    await instance.dispose();
+    await removeTempDir(scratch);
+  }
+}
+
+it.each(["browser", "computer"])("relays large images from the %s HTTP mount", async (mount) => {
+  await withCursorHttpTools(async ({ start, call, scratch }) => {
+    writeFileSync(join(scratch, "release"), "");
+    await start();
+    const reply = await call(mount, "capture");
+    expect(reply.error).toBeUndefined();
+    const result = reply.result as { content: Array<{ type: string; data: string }> };
+    expect(result.content[0].type).toBe("image");
+    expect(result.content[0].data).toHaveLength(3 * 1024 * 1024);
+  });
+});
+
+it("does not forward a computer HTTP call when its turn is cancelled during discovery", async () => {
+  await withCursorHttpTools(async ({ start, cancel, call, scratch }) => {
+    await start();
+    const pending = call("computer", "capture");
+    // The request is waiting on the proxy's first tools/list.
+    await vi.waitFor(() => expect(existsSync(join(scratch, "discovering"))).toBe(true));
+    await cancel();
+    await start();
+    writeFileSync(join(scratch, "release"), "");
+    const reply = await pending;
+    expect(existsSync(join(scratch, "called"))).toBe(false);
+    expect(reply.error).toMatchObject({ message: "The tool session has no active turn." });
+    expect((await call("computer", "capture")).error).toBeUndefined();
+  });
+});
+
+it("aborts a running computer HTTP call and reconnects on the next turn", async () => {
+  await withCursorHttpTools(async ({ start, cancel, call, scratch }) => {
+    writeFileSync(join(scratch, "release"), "");
+    await start();
+    const pending = call("computer", "hold");
+    await vi.waitFor(() => expect(existsSync(join(scratch, "called"))).toBe(true));
+    await cancel();
+    expect((await pending).error).toBeDefined();
+    await start();
+    expect((await call("computer", "capture")).error).toBeUndefined();
+  });
 });

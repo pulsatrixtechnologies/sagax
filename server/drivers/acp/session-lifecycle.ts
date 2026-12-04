@@ -128,6 +128,7 @@ export function createSettle(deps: LifecycleDeps) {
       }
     }
     current.state.settled = true;
+    current.mcpAbort.abort();
     current.acknowledge();
     current.stopQuietWatch?.();
     if (current.interruptTimer) clearTimeout(current.interruptTimer);

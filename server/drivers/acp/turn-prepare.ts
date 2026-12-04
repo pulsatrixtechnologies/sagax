@@ -253,7 +253,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       if (support.builtinMcpHttp && init?.agentCapabilities?.mcpCapabilities?.http === true && !live.mcpHttp) {
         const names = new Set(["agents", "browser", "data", "messages", "computer"].filter((name) =>
           name === "computer" ? Boolean(turn.integrations?.localComputer) : Boolean(turn.integrations?.[name as "agents" | "browser" | "data" | "messages"])));
-        const mounted = await mountBuiltinMcpHttp(mcpServers, names, () => Boolean(live.current && !live.current.state.stopped && !live.current.state.settled));
+        const mounted = await mountBuiltinMcpHttp(mcpServers, names, () => live.current?.mcpAbort.signal);
         if (live.closing || live.dead) {
           mounted?.close();
           throw new Error("session closed");

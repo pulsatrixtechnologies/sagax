@@ -25,7 +25,7 @@ import { t } from "@/lib/i18n";
 import { RECORD_CARD_TTL_MS, recordCardLanguage } from "@/lib/record-cards";
 import { forgetDetailSections, prefetchDetailSections, resetDetailSections, useDetailSections } from "@/components/record-window/useDetailSections";
 import {
-  readDetailCounts, readDetailPage, readFieldChoices, readNoteImage, writeAction, writeField,
+  attachmentOf, readDetailCounts, readDetailPage, readFieldChoices, readNoteImage, recordImageMarkdown, writeAction, writeField,
   RECORD_TITLE_FIELD, RecordDetailMissing, type DetailPage, type DetailPageOf, type DetailSection, type RecordChoice, type RecordDetailCounts, type RecordEditField,
 } from "@/lib/record-detail";
 import type { RecordRef } from "../../shared/record-cards";
@@ -193,6 +193,7 @@ export interface RecordDetail {
   want: (tabs: readonly DetailSection[]) => void;
   write: (action: RecordAction) => Promise<void>;
   choices: (field: RecordActionChoice) => Promise<RecordChoice[]>;
+  attachImage?: (file: File) => Promise<string>;
   /** a note's image, read as the person through the card's detail route (never the product from the browser) */
   readImage?: (src: string) => Promise<Blob>;
   /** an attachment that could not be downloaded */
@@ -334,6 +335,16 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
 
   const detail = useMemo<RecordDetail | undefined>(() => {
     if (!source || missing) return undefined;
+    const write = async (action: RecordAction) => {
+      const result = await writeAction(source.record, action);
+      if (live.current !== source.token) return result;
+      reread(CHANGES[action.action.split(".")[0]!] ?? []);
+      // the counts, the card's own facts (its hours) and a note's time follow the write
+      forgetRecordCounts(source.record, source.lang);
+      setRevision((value) => value + 1);
+      changed.current();
+      return result;
+    };
     return {
       counts,
       floors,
@@ -344,14 +355,10 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
       // what the session already read of this record shows at once, the window's own state over it (M-20261129-031)
       section: <K extends DetailSection>(tab: K) => (section(tab) ?? { loading: true, error: "" }) as unknown as DetailSectionState<K>,
       want,
-      write: async (action) => {
-        await writeAction(source.record, action);
-        if (live.current !== source.token) return;
-        reread(CHANGES[action.action.split(".")[0]!] ?? []);
-        // the counts, the card's own facts (its hours) and a note's time follow the write
-        forgetRecordCounts(source.record, source.lang);
-        setRevision((value) => value + 1);
-        changed.current();
+      write: async (action) => { await write(action); },
+      attachImage: async (file) => {
+        const { document } = await write({ action: "attachment.add", set: await attachmentOf(file) });
+        return recordImageMarkdown(source.record, document);
       },
       choices: (field) => {
         const known = choiceCache.current.get(field);

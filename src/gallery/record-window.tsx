@@ -94,6 +94,7 @@ const attachments = [
   { id: "43", name: "grille-tarifaire.xlsx", size: "38 Ko", date: L("26 nov.", "Nov 26") },
   { id: "44", name: "invitation.ics", size: "2 Ko", date: L("26 nov.", "Nov 26") },
 ];
+const attachmentBytes = new Map<string, { name: string; contentType: string; base64: string }>();
 const fieldsState = { status: { label: L("En attente", "Waiting"), tone: "waiting" as const }, priority: { label: L("3 : Moyenne", "3: Medium"), level: "normal" as const } };
 
 const money = (value: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol" }).format(value);
@@ -219,7 +220,16 @@ function take(body: { field?: string; value?: string; action?: string; id?: stri
     }
     case "configuration.add": { const choice = CHOICES.configuration!.find((one) => one.value === set.configuration); if (choice) configurations.push({ id, name: choice.label, type: L("Poste de travail", "Workstation"), status: L("Actif", "Active") }); break; }
     case "configuration.remove": configurations.splice(configurations.findIndex((one) => one.id === body.id), 1); break;
-    case "attachment.add": attachments.unshift({ id, name: String(set.name), size: "1 Ko", date: dayText(now) }); break;
+    case "attachment.add": {
+      const name = String(set.name);
+      const contentType = String(set.content_type);
+      attachments.unshift({ id, name, size: "1 Ko", date: dayText(now) });
+      attachmentBytes.set(id, { name, contentType: "application/octet-stream", base64: String(set.base64) });
+      return { updated: true, document: {
+        id, name, contentType,
+        url: `/api/v1/pulsabot/people/me/products/${NIMBUS_PRODUCT}/records/ticket/${TICKET_ID}/detail?section=download&field=${id}`,
+      } };
+    }
     case "attachment.remove": attachments.splice(attachments.findIndex((one) => one.id === body.id), 1); break;
   }
 }
@@ -249,7 +259,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/detail?")) {
     const query = new URL(url, window.location.href).searchParams;
     if (!url.includes(`/ticket/${TICKET_ID}/`)) return new Response(null, { status: 404 });
-    if (init?.method === "POST") { take(JSON.parse(String(init.body))); return json({ updated: true }); }
+    if (init?.method === "POST") return json(take(JSON.parse(String(init.body))) ?? { updated: true });
     switch (query.get("section")) {
       case "counts": return json({
         counts: { time: time.length, expenses: expenses.length, configurations: configurations.length, activities: activities.length, attachments: attachments.length },
@@ -257,7 +267,7 @@ window.fetch = async (input, init) => {
         ...(oldConsole ? {} : { actions: RECORD_ACTIONS }),
       });
       case "choices": return json({ choices: CHOICES[query.get("field") ?? ""] ?? CHOICES.status, next: null });
-      case "download": return json({ name: "contrat-adhesion.pdf", contentType: "application/pdf", base64: btoa("PDF") });
+      case "download": return json(attachmentBytes.get(query.get("field") ?? "") ?? { name: "contrat-adhesion.pdf", contentType: "application/pdf", base64: btoa("PDF") });
       default: return json({ ...section(query.get("section") ?? ""), next: null });
     }
   }

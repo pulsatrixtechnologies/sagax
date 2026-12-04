@@ -33,7 +33,7 @@ import { api, ApiError } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
 import { downloadBlob } from "@/lib/diagram-view";
 import { recordCardLanguage } from "@/lib/record-cards";
-import { RECORD_LEVELS, RECORD_TITLE_FIELD, RECORD_TONES, validRecordRef } from "../../shared/record-cards";
+import { RECORD_LEVELS, RECORD_TITLE_FIELD, RECORD_TONES, recordLinkText, validRecordId, validRecordRef } from "../../shared/record-cards";
 import type { RecordLevel, RecordRef, RecordTone } from "../../shared/record-cards";
 import { RECORD_BILLING, RECORD_FILE_MAX, parseRecordActions, type RecordAction, type RecordActionChoice, type RecordActionName, type RecordBilling } from "../../shared/record-actions";
 
@@ -700,13 +700,54 @@ export async function readFieldChoices(ref: RecordRef, field: RecordEditField | 
   return all;
 }
 
+export const RECORD_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+const RECORD_DOCUMENT_ROOT = "/api/v1/pulsabot/people/me/products/";
+
+function recordDocumentPrefix(ref: RecordRef): string {
+  return `${RECORD_DOCUMENT_ROOT}${ref.product}/records/${ref.kind}/${ref.id}/detail?section=download&field=`;
+}
+
+function recordDocumentId(ref: RecordRef, url: string): string | undefined {
+  const prefix = recordDocumentPrefix(ref);
+  if (!url.startsWith(prefix)) return;
+  const id = url.slice(prefix.length);
+  return validRecordId(id) ? id : undefined;
+}
+
+/** Persist the document address returned by the upload, scoped to this record. */
+export function recordImageMarkdown(ref: RecordRef, document: unknown): string {
+  const url = isObject(document) ? text(document.url) : "";
+  if (!isObject(document) || recordDocumentId(ref, url) !== text(document.id)) {
+    throw new RecordActionRefused(t("recordWindow.notes.imageLinkMissing"));
+  }
+  const name = recordLinkText(text(document.name)) || t("recordCard.related.noteImage");
+  return `![${name}](${url})`;
+}
+
+/** Some downloads come back as generic binaries. Identify only supported raster formats. */
+async function recordImageType(blob: Blob): Promise<string | undefined> {
+  const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const marker = String.fromCharCode(...header);
+  if (marker.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (marker.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (marker.startsWith("GIF87a") || marker.startsWith("GIF89a")) return "image/gif";
+  if (marker.startsWith("RIFF") && marker.slice(8) === "WEBP") return "image/webp";
+}
+
 /** An image a note names, through the card's own detail path (the console
  * reads it with the person's key): the browser never calls the product and
  * never holds a key. Only an image comes back (png, jpeg, gif or webp). */
 export async function readNoteImage(ref: RecordRef, src: string): Promise<Blob> {
-  const { blob } = await readDetailBytes(ref, "image", src);
-  if (!/^image\/(png|jpeg|gif|webp)$/.test(blob.type)) throw new Error("not an image");
-  return blob;
+  const documentId = recordDocumentId(ref, src);
+  if (!documentId && src.startsWith(RECORD_DOCUMENT_ROOT)) throw new Error("not a document of this record");
+  const { blob } = documentId ? await readDetailBytes(ref, "download", documentId) : await readDetailBytes(ref, "image", src);
+  if (RECORD_IMAGE_TYPES.includes(blob.type)) return blob;
+  if (documentId && (!blob.type || blob.type === "application/octet-stream")) {
+    const type = await recordImageType(blob);
+    if (type) return blob.slice(0, blob.size, type);
+  }
+  throw new Error("not an image");
 }
 
 export async function writeField(ref: RecordRef, field: RecordEditField | typeof RECORD_TITLE_FIELD, value: string): Promise<void> {
@@ -718,7 +759,7 @@ export async function writeField(ref: RecordRef, field: RecordEditField | typeof
 const NOT_TAKEN = new Set(["action_unknown", "detail_invalid", "field_unknown"]);
 
 /** One action of the record window, written as the person (shared/record-actions.ts). */
-export async function writeAction(ref: RecordRef, action: RecordAction): Promise<void> {
+export async function writeAction(ref: RecordRef, action: RecordAction): Promise<{ document: unknown }> {
   let answer: unknown;
   try {
     answer = await call<unknown>(recordDetailPath(ref, {}), { method: "POST", body: JSON.stringify(action) });
@@ -729,6 +770,7 @@ export async function writeAction(ref: RecordRef, action: RecordAction): Promise
     throw error;
   }
   if (!isObject(answer) || answer.updated !== true) throw new Error("not updated");
+  return { document: answer.document };
 }
 
 /** A file read for an attachment: its name, type and base64; too large a file is refused before anything is sent. */

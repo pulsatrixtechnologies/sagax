@@ -61,7 +61,7 @@ function AccountNote({ note, detail, when }: { note: TicketNote; detail: RecordD
     <>
       {/* edited in the sheet inside the window, the note drawn under it (M-20261129-033) */}
       {editing && id && (
-        <RecordTextSheet data={{ "data-record-note-edit": "" }} title={t("recordWindow.edit", { name: t("recordWindow.notes.noteOf", { name }) })} initial={note.body}
+        <RecordTextSheet detail={detail} data={{ "data-record-note-edit": "" }} title={t("recordWindow.edit", { name: t("recordWindow.notes.noteOf", { name }) })} initial={note.body}
           saveLabel={t("recordWindow.save")} save={(text) => detail.write({ action: "note.update", id, set: { text } })} onClose={() => setEditing(false)} />
       )}
       <div className="flex min-w-0 items-start gap-3">
@@ -94,7 +94,7 @@ export function AccountNotesTab({ detail, when }: { detail: RecordDetail; when: 
   return (
     <Panel name="notes">
       {adding && (
-        <RecordTextSheet data={{ "data-record-note-form": "" }} title={t("recordWindow.notes.new")} saveLabel={t("recordWindow.account.addNote")}
+        <RecordTextSheet detail={detail} data={{ "data-record-note-form": "" }} title={t("recordWindow.notes.new")} saveLabel={t("recordWindow.account.addNote")}
           save={(text) => detail.write({ action: "note.add", set: { text } })} onClose={() => setAdding(false)} />
       )}
       {!state.page ? <SectionStatus state={state} /> : (

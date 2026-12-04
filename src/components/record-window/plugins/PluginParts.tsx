@@ -172,7 +172,7 @@ export function PluginNotes({ detail, now }: { detail: PluginDetail; now: number
   const lang = activeLocale();
   // written and edited in the sheet inside the window (M-20261129-033)
   const form = (note?: PluginNote) => (
-    <RecordTextSheet data={{ "data-record-note-form": "" }} initial={note?.text ?? ""} placeholder={t("recordWindow.plugin.notePlaceholder")}
+    <RecordTextSheet detail={detail} data={{ "data-record-note-form": "" }} initial={note?.text ?? ""} placeholder={t("recordWindow.plugin.notePlaceholder")}
       title={note ? t("recordWindow.edit", { name: t("recordWindow.notes.noteOf", { name: note.author || t("recordCard.related.unknownAuthor") }) }) : t("recordWindow.notes.new")}
       saveLabel={note ? t("recordWindow.save") : t("recordWindow.notes.send")}
       save={(text) => detail.write(note?.id ? { action: "note.update", id: note.id, set: { text } } : { action: "note.add", set: { text, kind: "discussion" } })}
@@ -193,7 +193,7 @@ export function PluginNotes({ detail, now }: { detail: PluginDetail; now: number
                   <span className="font-medium"><RecordName name={note.author} recordRef={note.authorRef} /></span>
                   <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{note.when ?? (note.at ? formatRelative(note.at, now, lang, undefined) : "")}</span>
                 </span>
-                <RecordMarkdown text={note.text} />
+                <RecordMarkdown text={note.text} readImage={detail.readImage} />
               </div>
               <RecordRowActions name={t("recordWindow.notes.noteOf", { name: note.author })}
                 onEdit={note.id && detail.can("note.update") ? () => setEditing(note.id!) : undefined}

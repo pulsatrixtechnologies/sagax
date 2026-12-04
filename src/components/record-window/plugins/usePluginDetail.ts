@@ -15,7 +15,7 @@
 // offers none.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordCardLanguage } from "@/lib/record-cards";
-import { detailRouteMissing, readDetailBytes, recordDetailPath, writeAction } from "@/lib/record-detail";
+import { attachmentOf, detailRouteMissing, readDetailBytes, readNoteImage, recordDetailPath, recordImageMarkdown, writeAction } from "@/lib/record-detail";
 import { api, ApiError } from "@/state/store";
 import type { RecordRef } from "../../../../shared/record-cards";
 import { parseRecordActions, type RecordAction, type RecordActionName } from "../../../../shared/record-actions";
@@ -36,6 +36,8 @@ export interface PluginDetail {
   /** read these sections now (a tab opened) */
   want: (names: readonly string[]) => void;
   write: (action: RecordAction) => Promise<void>;
+  attachImage: (file: File) => Promise<string>;
+  readImage: (src: string) => Promise<Blob>;
   /** a file's bytes (an attachment, a recording, an image), through the same route */
   bytes: (section: string, field: string) => Promise<Blob>;
   refresh: () => void;
@@ -101,8 +103,8 @@ export function usePluginDetail(ref: RecordRef, enabled: boolean, onChanged: () 
   const { section: sectionOf, want: wantNow, refresh: refreshSections, loadWanted, reread, live } = sections;
   const changed = useRef(onChanged);
   changed.current = onChanged;
-  // one write of the same action at a time (the two Isolate buttons of a threat ask once)
-  const inflight = useRef(new Map<string, Promise<void>>());
+  // one write of the same action at a time for this record
+  const inflight = useMemo(() => source ? new Map<string, ReturnType<typeof writeAction>>() : undefined, [source]);
   const servedNow = useRef(served);
   servedNow.current = served;
 
@@ -129,6 +131,7 @@ export function usePluginDetail(ref: RecordRef, enabled: boolean, onChanged: () 
   }, [source, revision, loadWanted]);
 
   const bytes = useCallback(async (section: string, field: string) => (await readDetailBytes(source!.record, section, field)).blob, [source]);
+  const readImage = useCallback((src: string) => readNoteImage(source!.record, src), [source]);
   // stable: a tab's effect asks again only when its tab or the console's answer changes
   const want = useCallback((names: readonly string[]) => wantNow(names, servedNow.current === true), [wantNow]);
   const refresh = useCallback(() => {
@@ -137,7 +140,22 @@ export function usePluginDetail(ref: RecordRef, enabled: boolean, onChanged: () 
   }, [refreshSections]);
 
   return useMemo<PluginDetail | undefined>(() => {
-    if (!source) return undefined;
+    if (!source || !inflight) return undefined;
+    const write = (action: RecordAction) => {
+      const key = JSON.stringify(action);
+      const running = inflight.get(key);
+      if (running) return running;
+      const run = writeAction(source.record, action).then((result) => {
+        if (live.current === source.token) {
+          reread(CHANGES[action.action.split(".")[0]!] ?? []);
+          setRevision((value) => value + 1);
+          changed.current();
+        }
+        return result;
+      }).finally(() => { inflight.delete(key); });
+      inflight.set(key, run);
+      return run;
+    };
     return {
       served,
       counts,
@@ -148,22 +166,14 @@ export function usePluginDetail(ref: RecordRef, enabled: boolean, onChanged: () 
         return served === false ? { loading: false, error: "", refused: true } : { loading: served === undefined || SECTION.test(name), error: "" };
       },
       want,
-      write: (action) => {
-        const key = JSON.stringify(action);
-        const running = inflight.current.get(key);
-        if (running) return running;
-        const run = (async () => {
-          await writeAction(source.record, action);
-          if (live.current !== source.token) return;
-          reread(CHANGES[action.action.split(".")[0]!] ?? []);
-          setRevision((value) => value + 1);
-          changed.current();
-        })().finally(() => { inflight.current.delete(key); });
-        inflight.current.set(key, run);
-        return run;
+      write: async (action) => { await write(action); },
+      attachImage: async (file) => {
+        const { document } = await write({ action: "attachment.add", set: await attachmentOf(file) });
+        return recordImageMarkdown(source.record, document);
       },
+      readImage,
       bytes,
       refresh,
     };
-  }, [source, served, counts, actions, sectionOf, want, reread, refresh, live, bytes]);
+  }, [source, served, counts, actions, sectionOf, want, reread, refresh, live, bytes, readImage, inflight]);
 }

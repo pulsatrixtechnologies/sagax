@@ -2,9 +2,9 @@
 // (M-20261127-140): every row read tolerantly (a row without its parts is
 // dropped, an unknown value is left out), and a console that serves no detail
 // for a kind (`kind_unknown`) reads as no detail route, so its card is shown.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/state/store";
-import { detailRouteMissing, parseDetailCounts, parseDetailPage } from "./record-detail";
+import { detailRouteMissing, parseDetailCounts, parseDetailPage, readNoteImage, recordImageMarkdown, writeAction } from "./record-detail";
 import { parseRecordAction } from "../../shared/record-actions";
 
 const ref = { product: "nimbus_desk", kind: "ticket", id: "300124" };
@@ -99,5 +99,48 @@ describe("a console that serves no detail for a kind", () => {
     expect(detailRouteMissing(new ApiError("", 404, { state: "unavailable" }))).toBe(true);
     expect(detailRouteMissing(new ApiError("", 404, { state: "unavailable", code: "record_unknown" }))).toBe(false);
     expect(detailRouteMissing(new ApiError("", 500, { code: "kind_unknown" }))).toBe(false);
+  });
+});
+
+describe("images attached to a record note", () => {
+  const url = "/api/v1/pulsabot/people/me/products/nimbus_desk/records/ticket/300124/detail?section=download&field=45";
+
+  it("uses the created document address and makes its name literal Markdown", async () => {
+    const document = { id: "45", name: "screen[1].png", url };
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ updated: true, document }));
+    try {
+      const answer = await writeAction(ref, { action: "attachment.add", set: { name: document.name, content_type: "image/png", base64: "AA==" } });
+      expect(recordImageMarkdown(ref, answer.document)).toBe(`![screen\\[1\\].png](${url})`);
+      expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/records\/nimbus_desk\/ticket\/300124\/detail/), expect.objectContaining({ method: "POST" }));
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it("refuses a missing, mismatched or unrelated download address", () => {
+    for (const document of [undefined, {}, { id: "46", url }, { id: "45", url: url.replace("300124", "300125") }, { id: "45", url: `https://example.com${url}` }]) {
+      expect(() => recordImageMarkdown(ref, document)).toThrow();
+    }
+  });
+
+  it("reads a document through the current record and keeps the existing inline image reader", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ contentType: "image/png", base64: "AA==" }));
+    try {
+      expect((await readNoteImage(ref, url)).type).toBe("image/png");
+      expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/api/me/records/nimbus_desk/ticket/300124/detail?section=download&field=45"), expect.anything());
+      const legacy = "https://desk.example/image.png";
+      await readNoteImage(ref, legacy);
+      expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining(`section=image&field=${encodeURIComponent(legacy)}`), expect.anything());
+      await expect(readNoteImage({ ...ref, id: "300125" }, url)).rejects.toThrow();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      fetch.mockResolvedValueOnce(Response.json({ contentType: "application/octet-stream", base64: "iVBORw0KGgo=" }));
+      expect((await readNoteImage(ref, url)).type).toBe("image/png");
+      fetch.mockResolvedValueOnce(Response.json({ contentType: "application/octet-stream", base64: "AA==" }));
+      await expect(readNoteImage(ref, url)).rejects.toThrow("not an image");
+      fetch.mockResolvedValueOnce(Response.json({ contentType: "image/svg+xml", base64: "AA==" }));
+      await expect(readNoteImage(ref, url)).rejects.toThrow("not an image");
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

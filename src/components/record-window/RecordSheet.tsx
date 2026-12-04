@@ -23,10 +23,12 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialogCard } from "@/components/ConfirmDialog";
+import { RecordMarkdown } from "@/components/RecordMarkdown";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { DialogFrame, PILL, PRIMARY_PILL } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
-import { actionFailure } from "@/lib/record-detail";
+import { actionFailure, RecordActionRefused, RECORD_IMAGE_TYPES } from "@/lib/record-detail";
+import type { RecordDetail } from "@/components/useRecordDetail";
 import { RECORD_NOTE_MAX } from "../../../shared/record-actions";
 
 /** Where a record window's sheets open: a node inside its frame (RecordWindow provides it). */
@@ -60,7 +62,13 @@ export function useRecordSheetHold(): { hold: RecordSheetHold; request: (closeWi
 /** What the sheet's editor reads: `leave` goes as Escape does (asked first when something changed), the editor's
  * own Escape; `compact`, a sheet too narrow for the whole toolbar on one row, takes the everyday buttons (More keeps
  * the rest), so the text keeps its room. */
-const RecordSheetContext = createContext<{ leave: () => void; compact: boolean }>({ leave: () => {}, compact: false });
+const RecordSheetContext = createContext({
+  leave: () => {},
+  compact: false,
+  saving: false,
+  setUploading: (_value: boolean) => {},
+  setImageError: (_value: string) => {},
+});
 export const useRecordSheet = () => useContext(RecordSheetContext);
 
 /** Under this width the editor's whole toolbar takes two rows. */
@@ -121,7 +129,7 @@ export interface RecordSheetProps {
   data?: Record<`data-${string}`, string>;
 }
 
-export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, onSave, onClose, tools, status, children, below, data }: RecordSheetProps) {
+export function RecordSheet({ title, dirty, busy: saving = false, saveLabel, canSave, onSave, onClose, tools, status, children, below, data }: RecordSheetProps) {
   const host = useContext(RecordSheetHost);
   const titleId = useId();
   const frame = useRef<HTMLDivElement>(null);
@@ -130,6 +138,9 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   const slot = useRef<HTMLDivElement>(null);
   const compact = useEditorFill(slot);
   const [asking, setAsking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const busy = saving || uploading;
   const hold = useContext(RecordSheetHoldContext);
   const latest = useRef({ dirty, busy, onClose, asking });
   latest.current = { dirty, busy, onClose, asking };
@@ -243,14 +254,17 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
         footerDivider
         footer={
           <>
-            {(tools || status) && <span className="me-auto flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]" data-record-sheet-tools="">{tools}{status}</span>}
+            {(tools || status || uploading || imageError) && <span className="me-auto flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]" data-record-sheet-tools="">{tools}{status}
+              {uploading && <span role="status">{t("composer.placeholder.attaching")}</span>}
+              {imageError && <span role="alert" className="text-danger">{imageError}</span>}
+            </span>}
             <button type="button" className={PILL} onClick={sheetLeave} disabled={busy} data-record-sheet-cancel="">{t("recordWindow.cancel")}</button>
             <button type="button" className={PRIMARY_PILL} onClick={onSave} disabled={!canSave || busy} data-record-sheet-save="">{saveLabel}</button>
           </>
         }
       >
         <div ref={slot} className="flex min-h-0 flex-1 flex-col" data-record-sheet-editor="">
-          <RecordSheetContext.Provider value={{ leave: sheetLeave, compact }}>{children}</RecordSheetContext.Provider>
+          <RecordSheetContext.Provider value={{ leave: sheetLeave, compact, saving, setUploading, setImageError }}>{children}</RecordSheetContext.Provider>
         </div>
         {below}
       </DialogFrame>
@@ -274,29 +288,58 @@ export function RecordSheet({ title, dirty, busy = false, saveLabel, canSave, on
   return host ? createPortal(sheet, host) : sheet;
 }
 
+type RecordSheetDetail = Pick<RecordDetail, "can" | "attachImage" | "readImage">;
+
 /** The text in the sheet: the app's one markdown editor, filling the sheet, its Escape the sheet's. Plain Markdown in,
  * the same out: the editor adds no escape. */
-export function RecordSheetEditor({ value, onChange, placeholder, readOnly, maxLength = RECORD_NOTE_MAX }: {
+export function RecordSheetEditor({ value, onChange, placeholder, readOnly, detail, maxLength = RECORD_NOTE_MAX }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   readOnly?: boolean;
   maxLength?: number;
+  detail?: RecordSheetDetail;
 }) {
-  const { leave, compact } = useRecordSheet();
+  const { leave, compact, saving, setUploading, setImageError } = useRecordSheet();
+  const attach = detail?.can("attachment.add") ? detail.attachImage : undefined;
+  const upload = async (files: File[], space: number) => {
+    if (!attach) return "";
+    setImageError("");
+    setUploading(true);
+    const links: string[] = [];
+    try {
+      for (const file of files) {
+        if (!RECORD_IMAGE_TYPES.includes(file.type)) throw new RecordActionRefused(t("recordWindow.notes.imageType"));
+        const separator = links.length ? "\n\n" : "";
+        if (space <= separator.length) throw new RecordActionRefused(t("recordWindow.notes.imageTooLong"));
+        const link = await attach(file);
+        if (separator.length + link.length > space) throw new RecordActionRefused(t("recordWindow.notes.imageTooLong"));
+        links.push(link);
+        space -= separator.length + link.length;
+      }
+    } catch (failure) {
+      setImageError(actionFailure(failure));
+    } finally {
+      setUploading(false);
+    }
+    return links.join("\n\n");
+  };
   return (
     <MarkdownEditor value={value} onChange={onChange} onEscape={leave} ariaLabel={t("recordWindow.notes.text")} placeholder={placeholder}
-      maxLength={maxLength} minHeight={64} fillModal compact={compact} autoFocus readOnly={readOnly} dataField="record-note" />
+      maxLength={maxLength} minHeight={64} fillModal compact={compact} autoFocus readOnly={readOnly || saving} dataField="record-note"
+      images={attach ? { accept: RECORD_IMAGE_TYPES.join(","), label: t("recordWindow.notes.addImage"), upload } : undefined}
+      renderPreview={(text) => <RecordMarkdown text={text} readImage={detail?.readImage} />} />
   );
 }
 
 /** A note with no control of its own (a company's, a contact's, another plugin's record's), edited or written whole
  * in the sheet: `save` writes it, the sheet goes once it is written and stays, saying why, when it is not. */
-export function RecordTextSheet({ title, initial = "", saveLabel, placeholder, save, onClose, data }: {
+export function RecordTextSheet({ title, initial = "", saveLabel, placeholder, save, onClose, data, detail }: {
   title: string;
   initial?: string;
   saveLabel: string;
   placeholder?: string;
+  detail?: RecordSheetDetail;
   save: (text: string) => Promise<void>;
   onClose: () => void;
   data?: Record<`data-${string}`, string>;
@@ -321,7 +364,7 @@ export function RecordTextSheet({ title, initial = "", saveLabel, placeholder, s
   return (
     <RecordSheet title={title} dirty={text !== initial} busy={busy} saveLabel={saveLabel} canSave={ready} onSave={() => { void write(); }} onClose={onClose}
       status={error ? <span role="alert" className="text-danger">{error}</span> : undefined} data={data}>
-      <RecordSheetEditor value={text} onChange={setText} placeholder={placeholder} />
+      <RecordSheetEditor value={text} onChange={setText} placeholder={placeholder} detail={detail} />
     </RecordSheet>
   );
 }

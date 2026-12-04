@@ -37,7 +37,7 @@ const H = 3_600_000;
 const bot = {
   id: "osprey", threadId: "t-osprey",
   name: long ? "Osprey of the northern operations desk" : "Osprey",
-  title: long ? (fr ? "Coordonnateur des opérations et des rapports hebdomadaires" : "Operations and weekly reports coordinator") : (fr ? "Recherche" : "Research"),
+  title: params.get("notitle") === "1" ? "" : long ? (fr ? "Coordonnateur des opérations et des rapports hebdomadaires" : "Operations and weekly reports coordinator") : (fr ? "Recherche" : "Research"),
   description: "", notifications: true, color: "green", unread: false, mascotLook: { character: params.get("character") ?? "shape" },
   messages: [], tasks: [], computer: "local", modelSelection: { instanceId: "x", model: "x" },
 } as unknown as Bot;

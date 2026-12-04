@@ -1513,6 +1513,7 @@ import { OFFICE_IMAGE_MAX_COUNT, OFFICE_IMAGES_MAX_TOTAL_BYTES, officeKind, offi
 import { archiveInlineTexts, archiveNote, extractedFolderName, localExtractedPath, recoverArchiveUpload, sandboxArchiveArgv, storedArchiveManifest } from "./attachments/attachment-archives.ts";
 import { BOT_WORKPLACE_PREFERENCE, DESKTOP_BRIDGE_MCP_NAME, parseBotWorkplace } from "../shared/bot-workplace.ts";
 import { accessCardAudience, accessCardForViewer, engineNameForViewer, keyEngineProvider, orgKeyEngineName, signInExpiredCard, accessCardVisibleTo, adminApprovalDecision, claudeAiOwnerScopedServer, engineAccessNotice, engineAccountConnectorCall, fileViewToolPaths, keyRefusedCard, memberBotAdminApproval, memberBotAdminReason, memberOwnedBot, personPlaceServer, perspicaxOwnerScopedServer, resolveTurnSpeaker, routineAccessNotifications, routineLineage, speakerPrincipal, type EngineAccessRefusal, type TurnSpeaker } from "./engines/engine-access.ts";
+import { createWorkerLifecycle } from "./worker-lifecycle.ts";
 import { assignBotHost, createTurnBell, createWorkerRoutes, destinationForBot, directMachinePlan, enqueueOfflineTurn, expireWorkers, failPulledOnAuthorCancel, machineLog, machineTurnActivity, selectionOnMachine, type DeviceQueuedTurn, type Worker } from "./workers.ts";
 import { createMachineRunRoutes, createMachineRuns } from "./machine-run.ts";
 import { createDeciderRoutes } from "./routes/decider.ts";
@@ -14034,12 +14035,12 @@ const machineApprovals = new Map<string, {
 const machineProgressIds = new Map<string, string>();
 /** deviceId last registered by a session, or by a loopback user id. The
  * device map names the one session that is the current worker for that
- * device. A client does not send deviceId. */
+ * device for that person. A client does not send deviceId. */
 const sessionDeviceIds = new Map<string, string>();
 const loopbackDeviceIds = new Map<string, string>();
 const deviceOwnerSession = new Map<string, string>();
 let queuedWorkerTurns: DeviceQueuedTurn[] = [];
-/** Message ids a device already pulled and has not finished. */
+/** Message ids pulled by each person and device, still in flight. */
 const inflightWorkerTurns = new Map<string, string[]>();
 const inflightWorkerAuthors = new Map<string, string>();
 
@@ -31454,6 +31455,24 @@ if (IDENTITY.kind === "perspicax") {
   // Slice 6: routine delegation exists only on an organization server.
   ROUTES.push(createRoutineDelegationStubRoutes());
 }
+const workerLifecycle = createWorkerLifecycle({
+  workers: () => registeredWorkers,
+  replace: (workers) => { registeredWorkers = workers; },
+  sessionDeviceIds, loopbackDeviceIds, deviceOwnerSession, inflightWorkerTurns, inflightWorkerAuthors,
+  failWorkerTurns,
+  finishDirectTurn: (messageId, detail) => {
+    const held = machineTurnDone.get(messageId);
+    if (!held) return;
+    const bot = store.bot(held.botId);
+    store.appendMessage(held.threadId, {
+      role: "bot",
+      kind: "activity",
+      ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
+      tool: { name: detail, ok: false }
+    });
+    finishMachineTurn(messageId, { ok: false, text: detail });
+  },
+});
 ROUTES.push(createWorkerRoutes({
   workers: () => registeredWorkers,
   replace: (workers) => { registeredWorkers = workers; },
@@ -31461,25 +31480,9 @@ ROUTES.push(createWorkerRoutes({
   replaceQueued: (queued) => { queuedWorkerTurns = queued; },
   userId: channelActorId,
   authorId: (auth) => auth.kind === "session" ? personKey(auth.session) : channelActorId(auth),
-  rememberDevice: ({ sessionId, userId, deviceId }) => {
-    if (sessionId) sessionDeviceIds.set(sessionId, deviceId);
-    else if (userId) loopbackDeviceIds.set(userId, deviceId);
-    deviceOwnerSession.set(deviceId, sessionId ?? "");
-  },
-  onTurnPulled: ({ deviceId, messageIds, authorIds }) => {
-    if (!messageIds.length) return;
-    const prev = inflightWorkerTurns.get(deviceId) ?? [];
-    const added = messageIds.filter((id) => !prev.includes(id));
-    inflightWorkerTurns.set(deviceId, [...prev, ...added]);
-    for (const id of added) {
-      const author = authorIds[messageIds.indexOf(id)] ?? "";
-      if (author) inflightWorkerAuthors.set(id, author);
-    }
-  },
-  onWorkerSocketClose: ({ deviceId, messageIds }) => {
-    const held = new Set(inflightWorkerTurns.get(deviceId) ?? []);
-    failWorkerTurns(messageIds.filter((id) => held.has(id)));
-  },
+  rememberDevice: workerLifecycle.rememberDevice,
+  onTurnPulled: workerLifecycle.onTurnPulled,
+  onWorkerSocketClose: workerLifecycle.onWorkerSocketClose,
   onAuthorCancel: ({ messageId, authorId }) => {
     const decision = failPulledOnAuthorCancel({
       messageId,
@@ -31499,27 +31502,7 @@ setInterval(() => {
   // A turn held for a computer that never took it speaks for itself: the
   // person is not left watching a conversation that says nothing (#6019).
   noticeMachineWaits(Date.now());
-  const next = expireWorkers(registeredWorkers, Date.now());
-  if (next === registeredWorkers) return;
-  const offline = next.filter((worker, index) => !worker.online && registeredWorkers[index]?.online);
-  registeredWorkers = next;
-  for (const worker of offline) {
-    const ids = [...(inflightWorkerTurns.get(worker.deviceId) ?? [])];
-    for (const messageId of ids) {
-      if (!machineTurnDone.has(messageId)) continue;
-      const held = machineTurnDone.get(messageId)!;
-      const bot = store.bot(held.botId);
-      store.appendMessage(held.threadId, {
-        role: "bot",
-        kind: "activity",
-        ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
-        tool: { name: "The turn failed because the computer went offline.", ok: false }
-      });
-      finishMachineTurn(messageId, { ok: false, text: "The turn failed because the computer went offline." });
-    }
-    const left = inflightWorkerTurns.get(worker.deviceId) ?? [];
-    if (left.length) failWorkerTurns(left, "The turn failed because the computer went offline.");
-  }
+  workerLifecycle.sweepOffline(Date.now());
 }, 15_000).unref?.();
 /** A principal's sign-in email. The local operator without one takes the
  * profile email, and it is synced onto the principal, so the owner is shown

@@ -80,11 +80,13 @@ vi.mock("@/lib/thread-preferences", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/panel-visibility", () => ({
-  useShowSuggestions: () => fixture.showSuggestions,
+  useBotPanelSectionVisibility: () => ({
+    suggestions: { shown: fixture.showSuggestions, toggle: () => fixture.setShowSuggestions(!fixture.showSuggestions) },
+    permissions: { shown: fixture.showPermissions, toggle: () => fixture.setShowPermissions(!fixture.showPermissions) },
+  }),
   setShowSuggestions: fixture.setShowSuggestions,
   useShowAllHistory: () => fixture.showAllHistory,
   setShowAllHistory: fixture.setShowAllHistory,
-  useShowPermissions: () => fixture.showPermissions,
   setShowPermissions: fixture.setShowPermissions,
 }));
 vi.mock("@/lib/run-card-preferences", () => ({

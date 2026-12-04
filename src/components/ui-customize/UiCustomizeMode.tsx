@@ -29,7 +29,7 @@ import {
   subscribeUiLayout,
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
-import { stepInList } from "@/lib/ui-layout/bot-panel-order";
+import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
 import type { UiLayoutV1, UsagePlacement, ZoneId } from "@/lib/ui-layout/types";
 
 /** What the gesture (or the keyboard) pointed at: one element of a zone, or the
@@ -172,7 +172,9 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     setDraft((current) => moveInZone(current, zoneId, id, toIndex));
   }, []);
   const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
-    setDraft((current) => nudgeInZone(current, zoneId, id, delta));
+    setDraft((current) => zoneId === "composerBar"
+      ? stepComposerItem(current, id, delta)
+      : nudgeInZone(current, zoneId, id, delta));
   }, []);
   const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
     setDraft((current) => stepInList(current, zoneId, id, delta, list));

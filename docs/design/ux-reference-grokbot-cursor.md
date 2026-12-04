@@ -277,8 +277,9 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   ni focus pendant ce temps), puis Enregistrer ; et Réglages > Apparence > Plus
   d'apparence, « Disposition du panneau du bot » (onglets, sections, boutons) et
   « Boutons de la barre de message », la même liste dans le même ordre, avec
-  Réinitialiser. Dans les réglages, la visibilité de Suggestions et de Permissions
-  se règle avec l’œil dans « Disposition du panneau du bot ». Arrêter caché,
+  Réinitialiser. L’œil de Suggestions et de Permissions applique leur préférence
+  de visibilité dès le clic, dans Personnaliser comme dans « Disposition du panneau du bot ».
+  Arrêter caché,
   Échap dans une zone de message vide arrête quand même le
   tour ; Fermer caché, Échap et le bouton du panneau en haut de la conversation le
   ferment ; les deux rangées le disent. Par défaut : l'ordre d'avant, tout affiché.

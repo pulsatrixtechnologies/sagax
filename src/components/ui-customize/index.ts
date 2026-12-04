@@ -7,5 +7,5 @@ export {
 } from "./UiCustomizeMode";
 export { UiCustomizeChrome } from "./UiCustomizeChrome";
 export { UiCustomizeContextMenu } from "./UiCustomizeMenu";
-export { UiMovable, uiMovableTag } from "./UiMovable";
+export { UiMovable, stepMovable, uiMovableTag } from "./UiMovable";
 export { UiMovableBlock } from "./UiMovableBlock";

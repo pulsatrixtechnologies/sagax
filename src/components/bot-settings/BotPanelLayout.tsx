@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
+import { useBotPanelSectionVisibility } from "@/lib/panel-visibility";
 import { botPanelButtonOrder, botPanelSectionOrder } from "@/lib/ui-layout/bot-panel-order";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib/ui-layout/registry";
@@ -29,11 +30,13 @@ function useZone(zoneId: ZoneId) {
 export function BotPanelSections({ offered }: { offered: Offered<BotPanelSectionId> }) {
   const { zone } = useZone("botPanelSections");
   const zoneProps = useUiZoneProps("botPanelSections");
+  const visibility = useBotPanelSectionVisibility();
   const ids = botPanelSectionOrder(zone).filter((id) => offered[id] !== undefined);
   return (
     <div data-bot-panel-sections="" {...zoneProps} className="flex flex-col gap-5 px-4 pb-6 max-lg:px-2">
       {ids.map((id) => (
-        <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)} list={ids}>
+        <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
+          list={ids} visibility={visibility[id]}>
           {offered[id]}
         </UiMovableBlock>
       ))}

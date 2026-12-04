@@ -90,6 +90,24 @@ describe("the message bar's Stop in the person's layout (M-20261203-037)", () =>
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
   });
 
+  it("moves only Stop across the field in either direction with the arrow keys", async () => {
+    render(true);
+    flushSync(() => begin!());
+    const stop = () => $('[data-composer-movable="stop"]')!;
+    const move = async (key: "ArrowLeft" | "ArrowRight") => {
+      flushSync(() => stop().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(document.activeElement).toBe(stop());
+    };
+    const bands = () => [...host.querySelectorAll(".composer-band")].map((band) =>
+      [...band.querySelectorAll("[data-composer-movable]")].map((button) => button.getAttribute("data-composer-movable")));
+    const initial = bands();
+    await move("ArrowLeft");
+    expect(bands()).toEqual([[...initial[0]!, "stop"], initial[1]!.slice(1)]);
+    await move("ArrowRight");
+    expect(bands()).toEqual(initial);
+  });
+
   it("sits first right of the field by default, and shows while the bar is arranged even with no turn running", () => {
     render(true);
     expect($("[data-composer-actions] [data-composer-stop]")).not.toBeNull();

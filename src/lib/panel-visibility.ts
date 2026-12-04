@@ -9,8 +9,7 @@
 //    the Coding / Activity section titles, the command palette ("<bot>
 //    history") and the bot panel.
 //  - the Permissions section (missing permission alert, Details >
-//    Permissions): hidden by default (JC, 2026-11-07); Settings > Appearance
-//    > Sidebar shows it again.
+//    Permissions): hidden by default. The Bot panel layout row restores it.
 import { useSyncExternalStore } from "react";
 import { localChoice } from "./local-choice";
 
@@ -66,6 +65,16 @@ export function useShowAllHistory(): boolean {
 export function setShowPermissions(on: boolean): void { permissionsChoice.set(on ? "1" : "0"); }
 export function useShowPermissions(): boolean {
   return useSyncExternalStore(permissionsChoice.subscribe, () => permissionsChoice.get() === "1", () => false);
+}
+
+/** The sections whose eye controls a standalone visibility preference. */
+export function useBotPanelSectionVisibility(): Partial<Record<string, { shown: boolean; toggle: () => void }>> {
+  const suggestions = useShowSuggestions();
+  const permissions = useShowPermissions();
+  return {
+    suggestions: { shown: suggestions, toggle: () => setShowSuggestions(!suggestions) },
+    permissions: { shown: permissions, toggle: () => setShowPermissions(!permissions) },
+  };
 }
 
 // The command palette asks the open bot panel to show a bot's history, even

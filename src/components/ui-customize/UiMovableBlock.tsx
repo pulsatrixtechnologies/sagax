@@ -8,7 +8,7 @@
 // keyboard, in the order the sections stand. A section with nothing to show
 // right now says its name in the frame, so it can still be moved or hidden.
 import { type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, EyeOff, GripVertical } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isHideable } from "@/lib/ui-layout/registry";
@@ -16,13 +16,14 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize } from "./UiCustomizeMode";
 import { jigglePhase, movableDragProps, stepMovable, uiMovableTag } from "./UiMovable";
 
-export function UiMovableBlock({ zoneId, id, label, list, children }: {
+export function UiMovableBlock({ zoneId, id, label, list, visibility, children }: {
   zoneId: ZoneId;
   id: string;
   /** The element's name, as Settings lists it. */
   label: string;
   /** The ids the surface draws, in order: the moves step among them. */
   list: readonly string[];
+  visibility?: { shown: boolean; toggle: () => void };
   children: ReactNode;
 }) {
   const api = useUiCustomize();
@@ -34,6 +35,8 @@ export function UiMovableBlock({ zoneId, id, label, list, children }: {
   const at = list.indexOf(id);
   const step = (delta: -1 | 1) => stepMovable(api, zoneId, id, delta, list, `[data-ui-movable-step="${delta < 0 ? "up" : "down"}"]`);
   const button = "ui-icon-button size-7";
+  const shown = visibility?.shown ?? true;
+  const eyeLabel = t(shown ? "ui.customize.hideItem" : "ui.customize.showItem", { name: label });
   return (
     <div
       {...uiMovableTag(zoneId, id)}
@@ -59,10 +62,11 @@ export function UiMovableBlock({ zoneId, id, label, list, children }: {
           aria-label={t("ui.customize.moveDownItem", { name: label })} title={t("ui.customize.moveDown")} className={button}>
           <ChevronDown size={15} aria-hidden="true" />
         </button>
-        {isHideable(zoneId, id) && (
-          <button type="button" data-ui-movable-hide={id} onClick={() => api.hide(zoneId, id)}
-            aria-label={t("ui.customize.hideItem", { name: label })} title={t("ui.customize.hide")} className={button}>
-            <EyeOff size={15} aria-hidden="true" />
+        {(visibility || isHideable(zoneId, id)) && (
+          <button type="button" data-ui-movable-hide={shown ? id : undefined} data-ui-movable-show={shown ? undefined : id}
+            onClick={visibility?.toggle ?? (() => api.hide(zoneId, id))}
+            aria-label={eyeLabel} title={eyeLabel} className={button}>
+            {visibility?.shown ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
           </button>
         )}
       </div>

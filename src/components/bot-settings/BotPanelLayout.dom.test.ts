@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { setShowPermissions, setShowSuggestions, useShowPermissions, useShowSuggestions } from "@/lib/panel-visibility";
 import { hideInZone } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { botPanelSectionOrder } from "@/lib/ui-layout/bot-panel-order";
@@ -26,6 +27,8 @@ function Probe() {
 
 let closed = 0;
 function Panel() {
+  const suggestions = useShowSuggestions();
+  const permissions = useShowPermissions();
   return h("div", null,
     h(BotPanelHeadButtons, { offered: {
       gear: h("button", { type: "button", "data-gear": "" }, "Gear"),
@@ -34,11 +37,13 @@ function Panel() {
     } }),
     h(BotPanelSections, { offered: {
       routines: h("section", { "data-s": "routines" }, h("button", { type: "button" }, "A routine")),
-      suggestions: h("section", { "data-s": "suggestions" }, "Suggested"),
+      suggestions: suggestions ? h("section", { "data-s": "suggestions" },
+        h("button", { type: "button", "data-suggestions-hide": "", onClick: () => setShowSuggestions(false) }, "Hide")) : null,
       voiceChat: h("section", { "data-s": "voiceChat" }, "Voice"),
       taskList: h("section", { "data-s": "taskList" }, "Tasks"),
       // a section that draws nothing still gets its bar in the mode
       remoteSessions: null,
+      permissions: permissions ? h("section", { "data-s": "permissions" }, "Permissions") : null,
     } }),
     h(Probe),
   );
@@ -60,6 +65,8 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve
 beforeEach(() => {
   setLocale("en");
   resetUiLayoutStoreForTests();
+  setShowSuggestions(true);
+  setShowPermissions(false);
   closed = 0;
 });
 afterEach(() => {
@@ -96,13 +103,17 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     mount();
     flushSync(() => api!.begin());
     const bars = [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")];
-    expect(bars.map((bar) => bar.getAttribute("data-ui-movable"))).toEqual(["routines", "suggestions", "voiceChat", "taskList", "remoteSessions"]);
+    expect(bars.map((bar) => bar.getAttribute("data-ui-movable"))).toEqual(["routines", "suggestions", "voiceChat", "taskList", "remoteSessions", "permissions"]);
     // the section takes no click and no focus while it is moved
     expect(bars[0]!.querySelector("[data-ui-movable-body]")?.hasAttribute("inert")).toBe(true);
-    // first: no Move up; last: no Move down; Suggested keeps its own switch, so no eye
+    // The boundary movement buttons remain present and disabled.
+    for (const bar of bars) {
+      expect(bar.querySelector("[data-ui-movable-handle]")).not.toBeNull();
+      expect(bar.querySelectorAll("[data-ui-movable-step]")).toHaveLength(2);
+      expect(bar.querySelectorAll("[data-ui-movable-hide], [data-ui-movable-show]")).toHaveLength(1);
+    }
     expect((bars[0]!.querySelector('[data-ui-movable-step="up"]') as HTMLButtonElement).disabled).toBe(true);
-    expect((bars[4]!.querySelector('[data-ui-movable-step="down"]') as HTMLButtonElement).disabled).toBe(true);
-    expect(bars[1]!.querySelector("[data-ui-movable-hide]")).toBeNull();
+    expect((bars.at(-1)!.querySelector('[data-ui-movable-step="down"]') as HTMLButtonElement).disabled).toBe(true);
     expect(bars[2]!.querySelector("[data-ui-movable-hide]")?.getAttribute("aria-label")).toBe("Hide Voice chat");
     expect(bars[2]!.querySelector('[data-ui-movable-step="up"]')?.getAttribute("aria-label")).toBe("Move Voice chat up");
 
@@ -121,6 +132,31 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     expect(botPanelSectionOrder(saved).slice(0, 5)).toEqual(["routines", "suggestions", "computer", "taskList", "voiceChat"]);
     expect(saved.hidden).toEqual(["remoteSessions"]);
     expect(host.querySelector("[data-ui-movable-block]")).toBeNull();
+  });
+
+  it("hides and shows Suggested and Permissions through their shared visibility switches", () => {
+    mount();
+    click(host.querySelector("[data-suggestions-hide]"));
+    flushSync(() => api!.begin());
+
+    for (const [id, label] of [["suggestions", "Suggested"], ["permissions", "Permissions"]]) {
+      const block = host.querySelector(`[data-ui-movable-block][data-ui-movable="${id}"]`)!;
+      const eye = block.querySelector("[data-ui-movable-show]");
+      expect(eye?.getAttribute("aria-label")).toBe(`Show ${label}`);
+      expect(sections()).not.toContain(id);
+      click(eye);
+      expect(sections()).toContain(id);
+      expect(block.querySelector("[data-ui-movable-hide]")).toBe(eye);
+      expect(eye?.getAttribute("aria-label")).toBe(`Hide ${label}`);
+      click(eye);
+      expect(sections()).not.toContain(id);
+      expect(block.querySelector("[data-ui-movable-show]")).toBe(eye);
+      click(eye);
+    }
+
+    flushSync(() => api!.save());
+    expect(sections()).toEqual(["routines", "suggestions", "voiceChat", "taskList", "permissions"]);
+    expect(getUiLayout().zones.botPanelSections).toEqual(defaultUiLayout().zones.botPanelSections);
   });
 
   it("Cancel drops the draft", () => {

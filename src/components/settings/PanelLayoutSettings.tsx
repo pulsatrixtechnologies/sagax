@@ -11,7 +11,7 @@ import { ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { setShowPermissions, setShowSuggestions, useShowPermissions, useShowSuggestions } from "@/lib/panel-visibility";
+import { setShowPermissions, setShowSuggestions, useBotPanelSectionVisibility } from "@/lib/panel-visibility";
 import { resetList, resetZone, stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
 import { hideInZone, restoreInZone } from "@/lib/ui-layout/draft";
 import { PANEL_TAB_IDS } from "@/lib/ui-layout/bot-page-order";
@@ -127,15 +127,13 @@ const sectionLabel = (id: string) => t(BOT_PANEL_SECTION_LABEL_KEYS[id as keyof 
  * its round buttons, how many are hidden, and the Reset of all three. */
 export function useBotPanelLayout() {
   const layout = useUiLayout();
-  const suggestions = useShowSuggestions();
-  const permissions = useShowPermissions();
+  const visibility = useBotPanelSectionVisibility();
   const tabs = zoneItems(layout, "botPage", PANEL_TAB_IDS, (id) => t(`ui.customize.item.${id.replace(":", ".")}` as LocaleKey));
-  const own: Record<string, [boolean, (on: boolean) => void]> = { suggestions: [suggestions, setShowSuggestions], permissions: [permissions, setShowPermissions] };
   // "Tasks" and "Task" are two sections: a grey line tells them apart
   const sectionNote = (id: string) => id === "taskList" || id === "coding" ? t(`settings.botPanelLayout.note.${id}` as LocaleKey) : undefined;
   const sections = zoneItems(layout, "botPanelSections", BOT_PANEL_SECTION_IDS, sectionLabel, sectionNote).map((item) => {
-    const mine = own[item.id];
-    return mine ? { ...item, hidden: !mine[0], toggle: () => mine[1](!mine[0]) } : item;
+    const section = visibility[item.id];
+    return section ? { ...item, hidden: !section.shown, toggle: section.toggle } : item;
   });
   const buttons = zoneItems(layout, "botPanelButtons", BOT_PANEL_BUTTON_IDS,
     (id) => t(BOT_PANEL_BUTTON_LABEL_KEYS[id as keyof typeof BOT_PANEL_BUTTON_LABEL_KEYS] as LocaleKey),

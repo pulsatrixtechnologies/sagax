@@ -33,6 +33,7 @@ export const ALLOWED_CONDITIONAL_HELPERS = [
   "pulseCompat", // symbolEffect is iOS 17
   "scrollAnchorCompat", // defaultScrollAnchor is iOS 17
   "scrollClipDisabledCompat", // scrollClipDisabled is iOS 17
+  "topScrollEdgeEffectHiddenCompat", // scrollEdgeEffectHidden is iOS 26
   "onHardwareReturn", // onKeyPress is iOS 17
   "DesktopMenuTourAnchor", // the guided tour's anchor, iPad only
   "desktopPopoverOnCompact", // iPad shell only

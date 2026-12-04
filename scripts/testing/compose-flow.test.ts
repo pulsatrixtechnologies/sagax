@@ -2,7 +2,7 @@
 // lock the snapshot decisions openTemplatesCatalog makes without a browser.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONNECT_APPS_BUTTON, CONNECT_APPS_MORE, catalogTemplateTools, nestedTemplatesCatalog, openTemplatesCatalog, type CatalogFlow } from "./compose-flow.ts";
+import { CONNECT_APPS_BUTTON, BOT_TEMPLATES_BUTTON, catalogTemplateTools, nestedTemplatesCatalog, openTemplatesCatalog, type CatalogFlow } from "./compose-flow.ts";
 
 const EN = JSON.parse(readFileSync(new URL("../../src/locales/en.json", import.meta.url), "utf8")) as Record<string, string>;
 
@@ -39,7 +39,7 @@ describe("openTemplatesCatalog", () => {
     const viewAll = ['button "Back"', 'heading "Templates"', "Browse Bots"].join("\n");
     expect(nestedTemplatesCatalog(viewAll)).toBe(true);
     expect(nestedTemplatesCatalog(HOME)).toBe(false);
-    expect(nestedTemplatesCatalog(`dialog "${CONNECT_APPS_BUTTON}"\nmenuitem "Bot templates"`)).toBe(false);
+    expect(nestedTemplatesCatalog(`dialog "${CONNECT_APPS_BUTTON}"\nbutton "${BOT_TEMPLATES_BUTTON}"`)).toBe(false);
   });
 
   it("clicks the sidebar foot's button by the name the app shows, connectApps.title", () => {
@@ -49,18 +49,15 @@ describe("openTemplatesCatalog", () => {
     expect(CONNECT_APPS_BUTTON).toBe("Connect apps");
   });
 
-  it("opens Connect Apps, then its \"...\" menu, then Bot templates, and stops once Import and Share a team show", async () => {
-    // #4453: Bot templates is an item of the title bar's "..." menu, named
-    // connectApps.more.aria, not a button of the page.
-    expect(CONNECT_APPS_MORE).toBe(EN["connectApps.more.aria"]);
+  it("opens Connect Apps and its Bot templates button, then waits for Import and Share a team", async () => {
+    expect(BOT_TEMPLATES_BUTTON).toBe(EN["connectApps.botTemplates"]);
     const { flow: catalog, clicks } = flow([
       `button "${CONNECT_APPS_BUTTON}"`,
-      `dialog "${CONNECT_APPS_BUTTON}"\nbutton "${CONNECT_APPS_MORE}"`,
-      `dialog "${CONNECT_APPS_BUTTON}"\nmenuitem "Bot templates"`,
+      `dialog "${CONNECT_APPS_BUTTON}"\nbutton "${BOT_TEMPLATES_BUTTON}"`,
       HOME,
     ]);
     await openTemplatesCatalog(catalog);
-    expect(clicks).toEqual([CONNECT_APPS_BUTTON, CONNECT_APPS_MORE, "Bot templates"]);
+    expect(clicks).toEqual([CONNECT_APPS_BUTTON, BOT_TEMPLATES_BUTTON]);
   });
 
   it("leaves the hosted home's Back alone", async () => {

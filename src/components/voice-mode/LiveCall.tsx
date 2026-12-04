@@ -280,6 +280,7 @@ export function LiveCall({ bot }: { bot: Bot }) {
   return (
     <VoiceModeBar
       bot={bot}
+      realtime={data.realtime}
       call={data.call}
       state={data.state}
       heard={data.heard}

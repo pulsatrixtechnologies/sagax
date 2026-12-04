@@ -914,8 +914,7 @@ return async function realtime(req: IncomingMessage, res: import("node:http").Se
       const skipped = refusals.untold(who, tried);
       page.sendText(JSON.stringify({
         type: "ready",
-        sampleRate: REALTIME_SAMPLE_RATE,
-        callId,
+        sampleRate: REALTIME_SAMPLE_RATE, callId, voiceChanges: true,
         key: voiceKeyRef(candidate),
         ...(skipped.length ? { skipped } : {}),
         ...(voiceReset ? { voiceReset } : {}),
@@ -1257,7 +1256,6 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   if (legacy && action === "prepare") {
     return json(res, 200, { ready: keys.length > 0 && !speaker.disabled, utterances: deps.utterances(String((body as Record<string, unknown>).text ?? "")) });
   }
-  // a voice alone (read aloud, the voice test) needs no ears
   if (!keys.length) {
     return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
   }
@@ -1292,7 +1290,6 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     sayFallback(target.threadId, roleOf === "stt" ? "speech to text" : "voice", out.fellBack, out.used);
     return out;
   };
-  /** which key answered, for the page: a header on an HTTP answer */
   const keyHeaders = (used: VoiceKeyCandidate, skipped: VoiceKeyRefusal[]): Record<string, string> => ({
     "x-voice-key": voiceKeyHeader(voiceKeyRef(used)),
     "x-voice-provider": candidateProvider(used),
@@ -1364,6 +1361,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       if (text.length > VOICE_MODE_MAX_TEXT) return json(res, 413, { error: `voice utterances are limited to ${VOICE_MODE_MAX_TEXT} characters` });
     }
     const options = { speed, language: ttsLanguage(language) };
+    const onDefault = (provider: VoiceProviderId) => isCatalogVoiceProvider(provider)
+      ? () => deps.notice?.(target.threadId, catalogVoiceIn("defaulted", words)) : undefined;
     if (action === "stream") {
       // nothing to say once made speakable (a code block, a link): silence
       if (!text) { res.writeHead(204, { "cache-control": "no-store" }); res.end(); return; }
@@ -1378,7 +1377,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       try {
         ({ value: audio, used, skipped } = await tryKeys<{ body: ReadableStream<Uint8Array>; sampleRate: number }>(action, streaming, (candidate) => {
           const provider = candidateProvider(candidate);
-          return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesizeStream!(text, voice, candidate.key, options, controller.signal)), deps.log ?? console.warn);
+          return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesizeStream!(text, voice, candidate.key, options, controller.signal)), deps.log ?? console.warn, onDefault(provider));
         }));
       } catch (error) {
         if (controller.signal.aborted) { if (!res.destroyed) res.end(); return; }
@@ -1413,7 +1412,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     try {
       const { value: audio, used, skipped } = await tryKeys<Audio>(action, speaking, (candidate) => {
         const provider = candidateProvider(candidate);
-        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn);
+        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn, onDefault(provider));
       });
       usageFor(used)(usageModel(candidateProvider(used), "tts"), text.length);
       res.writeHead(200, { "content-type": audio.mime, "content-length": String(audio.bytes.byteLength), "cache-control": "no-store", ...keyHeaders(used, skipped) });

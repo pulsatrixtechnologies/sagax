@@ -13,7 +13,7 @@ import { OPENAI_DEFAULT_VOICE, OPENAI_TTS_VOICES } from "../../shared/voice-prov
 import { wavPcmStream24 } from "./installed-voice.ts";
 import { catalogVoiceWord } from "./catalog-voice-words.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
-import { DEFAULT_LOCAL_SPEECH_MODEL, listLocalSpeechVoices, readLocalSpeechModels, speechCatalogRequest } from "./local-speech-catalog.ts";
+import { DEFAULT_LOCAL_SPEECH_MODEL, discoverLocalSpeechVoices, listLocalSpeechVoices, readLocalSpeechModels, speechCatalogRequest } from "./local-speech-catalog.ts";
 import type { SynthesizeOptions } from "./grok.ts";
 
 export const OPENAI_VOICE_API = "https://api.openai.com/v1";
@@ -204,6 +204,13 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
     return response;
   }
 
+  async function verifyListedVoice(voice: string | undefined, key: string, signal?: AbortSignal): Promise<void> {
+    if (!options.catalog || !voice) return;
+    const listed = await discoverLocalSpeechVoices((path) => request(path, speechCatalogRequest(key, signal), true)).catch(() => undefined);
+    signal?.throwIfAborted();
+    if (listed && !listed.some(({ id }) => id === voice)) throw new Error(catalogVoiceWord("voice"));
+  }
+
   function speechBody(model: string, text: string, voice: string | undefined, format: "mp3" | "pcm" | "wav", speed?: number): string {
     return JSON.stringify({
       model,
@@ -231,6 +238,7 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
     },
 
     async synthesize(text: string, voice: string | undefined, key: string, opts: SynthesizeOptions = {}): Promise<Audio> {
+      await verifyListedVoice(voice, key);
       const response = await request("/audio/speech", {
         method: "POST",
         headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: options.catalog ? "audio/wav, audio/mpeg, audio/pcm, audio/s16le, application/octet-stream" : "audio/mpeg" },
@@ -245,6 +253,7 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
 
     /** Raw 16-bit PCM at 24 kHz, streamed as OpenAI makes it. */
     async synthesizeStream(text: string, voice: string | undefined, key: string, opts: SynthesizeOptions = {}, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number }> {
+      await verifyListedVoice(voice, key, signal);
       const timeout = AbortSignal.timeout(60_000);
       const response = await request("/audio/speech", {
         method: "POST",

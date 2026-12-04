@@ -78,7 +78,7 @@ const LINES: Record<string, number> = {
   "src/components/LocalComputerSection.tsx": 1641,
   "server/computer/vps-computer.ts": 1638,
   "src/components/CursorAvatar.tsx": 1607,
-  "server/voice/voice-mode.ts": 1581,
+  "server/voice/voice-mode.ts": 1580,
   "server/computer/boat.ts": 1520,
   "server/drivers/pi.ts": 1517,
   "scripts/mcp-server.ts": 1495,

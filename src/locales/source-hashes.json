@@ -3552,6 +3552,11 @@
       "usage.headline.renews": "c86308bb960de5d634ce65186933356434b8a66723753c93f26a3025bc90938a"
     },
     "fr": {
+      "voiceMode.call.realtimeVoiceHint": "041f5a6def71da351c09dcbaf552c5d4bfa3fafec48b397e8384cce17967361c",
+      "voiceMode.call.voiceChange.pending": "a6405d9b2340f9a1767a617e88239f3f3cb3ecde89d410d10111b61c03cd0d8e",
+      "voiceMode.call.voiceChange.nextCall": "14054250687bcac2d6f32f7eca73db961c90ecafbc7aedee5ce0f01c79b8c59a",
+      "voiceMode.call.voiceChange.defaulted": "6199db0a60624878945831f78569c686a06b5c2fca676e5abd16545b77cd0ec8",
+      "voiceProviders.defaulted": "31a156a596b7e5aa342349aa0c0868fe522e1fc55f06c0be421cb0bee58ab9b3",
       "access.addKey": "8a9f02fd9bdb83ac02d3240dcade949d6f3ffa2fc0b3df528e348bb4d29ae639",
       "access.engineMissing": "ed0d34e37647c1cf65fcbce8339c33eabc515b4ca7ed8c6f1806c3bbe03abf38",
       "access.engineMissing.owner": "83a6d7f7088c39f0b5856a79a521a00777c5f1305c17497f1d1e3664e804e8e2",

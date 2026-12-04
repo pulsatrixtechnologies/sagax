@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readableError } from "../plain-error";
 import { activeLocale } from "../i18n";
@@ -573,8 +573,7 @@ export function voiceModeSpeechUrl(botId: string, settings: VoiceModeSettings, t
  * read the app in, not the OS language (#5222). */
 export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings, threadId?: string, origin = typeof location === "undefined" ? "http://localhost" : location.origin, locale = voiceTextLocale()): string {
   const view = voiceSettingsForBot(settings, botId);
-  // The realtime call still speaks on xAI, independent of catalog read-aloud.
-  const voice = isCatalogVoiceProvider(view.tts) ? view.voices.xai : view.voice;
+  const voice = view.voices?.xai;
   const query = new URLSearchParams({ language: view.language, ...(voice ? { voice } : {}), ...(locale ? { locale } : {}), ...(threadId ? { threadId } : {}) });
   return `${origin.replace(/^http/, "ws")}${base(botId)}/realtime?${query}`;
 }

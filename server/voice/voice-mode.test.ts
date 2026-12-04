@@ -202,10 +202,12 @@ describe("catalog speech routes", () => {
     const model = { id: "nimbus-reader", capabilities: ["audio.speech"] };
     const chat = { id: "nimbus-chat", capabilities: ["chat.completions"] };
     const bodies: unknown[] = [];
+    let listedVoices = ["ada", "sage"];
+    const notice = vi.fn();
     const gateway = createServer(async (req, res) => {
       const path = req.url;
       if (path === "/v1/models") return res.end(JSON.stringify({ data: [chat, model] }));
-      if (path === "/v1/voices") return res.end(JSON.stringify({ voices: ["ada", "sage"], default: "sage", languages: { sage: ["fr-CA"] } }));
+      if (path === "/v1/voices") return res.end(JSON.stringify({ voices: listedVoices, default: "sage", languages: { sage: ["fr-CA"] } }));
       if (path !== "/v1/audio/speech") return res.writeHead(404).end();
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -225,8 +227,8 @@ describe("catalog speech routes", () => {
         ownSpeechServers: (person) => member(person) ? [{ id, name: "Nimbus", url: baseUrl, models: [] }] : [],
       });
       const { call } = harness({
-        serverKey: () => undefined, orgMeansForMembers: () => false, mediaSourcesFor,
-        preference: () => ({ tts: provider, voices: { [provider]: "ada" }, bots: { "b-quasar": { voices: { [provider]: "" } } } }),
+        serverKey: () => undefined, orgMeansForMembers: () => false, mediaSourcesFor, notice,
+        preference: () => ({ tts: provider, voices: { [provider]: "ada" } }),
       });
       const status = await call({ method: "GET", path: "/api/voice/status?tts=auto&stt=auto" });
       expect(status.body.providers).toMatchObject({ tts: ["computer", provider], labels: { [provider]: "Nimbus" } });
@@ -236,7 +238,15 @@ describe("catalog speech routes", () => {
       }
       const spoken = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour" } });
       expect(spoken.status).toBe(200);
-      expect(bodies).toEqual([{ model: model.id, input: "Bonjour", response_format: "wav" }]);
+      const request = { model: model.id, input: "Bonjour", response_format: "wav" };
+      expect(bodies).toEqual([{ ...request, voice: "ada" }]);
+      listedVoices = ["sage"];
+      for (let i = 0; i < 2; i++) {
+        const next = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour" } });
+        expect(next.status).toBe(200);
+      }
+      expect(bodies.slice(1)).toEqual([request, request]);
+      expect(notice.mock.calls).toEqual([["t-ada", personWord("en", "voiceProviders.defaulted")]]);
       expect(await mediaSourcesFor("p-sage", "speech", undefined, { list: true })).toEqual([]);
     } finally {
       gateway.closeAllConnections();
@@ -250,7 +260,7 @@ describe("catalog speech routes", () => {
       preference: () => ({ tts: "server:studio", voices: { "server:studio": "reader:fr" }, bots: { "b-quasar": { tts: "computer", voices: { computer: "warm" } } } }),
     });
     const remote = vi.fn(async (input: string, init: RequestInit) => {
-      if (input.endsWith("/voices")) return Response.json({ voices: ["reader:fr"] });
+      if (input.endsWith("/voices")) return Response.json({ voices: [input.startsWith(computer.baseUrl) ? "warm" : "reader:fr"] });
       const onComputer = input.startsWith(computer.baseUrl);
       expect(JSON.parse(String(init.body))).toMatchObject({ voice: onComputer ? "warm" : "reader:fr", model: onComputer ? computer.model : server.model });
       expect(new Headers(init.headers).get("authorization")).toBe(onComputer ? "Bearer fixture-grant" : null);
@@ -271,7 +281,7 @@ describe("catalog speech routes", () => {
       expect(spoken.headers?.["content-type"]).toBe("audio/wav");
     }
     expect(usage.map((row) => row.model)).toEqual(["server-tts", "computer-tts"]);
-    expect(remote.mock.calls.map(([url]) => url)).toEqual([server.baseUrl + "/voices", server.baseUrl + "/audio/speech", computer.baseUrl + "/audio/speech"]);
+    expect(remote.mock.calls.map(([url]) => url)).toEqual([server.baseUrl + "/voices", server.baseUrl + "/voices", server.baseUrl + "/audio/speech", computer.baseUrl + "/voices", computer.baseUrl + "/audio/speech"]);
   });
 
   it("reports the person's and bot's catalog choices independently of live-call availability", async () => {

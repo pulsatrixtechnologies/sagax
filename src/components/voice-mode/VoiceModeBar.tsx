@@ -168,11 +168,14 @@ const ICON = 18;
 type Panel = "settings" | "transcript" | null;
 
 export function VoiceModeBar(props: VoiceModeBarProps) {
-  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices } = props;
+  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices, realtime } = props;
   const { dispatch } = useStore();
   // the voice of the provider this bot speaks with for this person
   const stored = useVoiceModeSettings();
-  const settings = useMemo(() => voiceSettingsForBot(stored, bot.id), [stored, bot.id]);
+  const readAloud = useMemo(() => voiceSettingsForBot(stored, bot.id), [stored, bot.id]);
+  const settings = useMemo(() => realtime
+    ? { ...readAloud, tts: "xai" as const, voice: readAloud.voices.xai ?? "" }
+    : readAloud, [readAloud, realtime]);
   const callSettings = useCallSettings();
   // which xAI key the voice runs on (its source and last four, never more)
   const voiceStatus = useVoiceModeStatus(bot.id);
@@ -196,7 +199,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
   const gear = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
   const cardId = useId();
-  const callOptions = useMemo(() => providerCallOptions(settings.tts), [settings.tts]);
+  const callOptions = useMemo(() => providerCallOptions(readAloud.tts), [readAloud.tts]);
   const accent = mascotHex(bot.color);
 
   // another provider picked: its own voices
@@ -215,14 +218,14 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
     }
     if (!settingsOpen || voices !== null) return;
     const controller = new AbortController();
-    fetchVoiceModeVoices(bot.id, controller.signal).then(
-      (list) => setVoices(list),
+    fetchVoiceModeVoices(bot.id, controller.signal, realtime ? "xai" : undefined).then(
+      (list) => { if (!controller.signal.aborted) setVoices(list); },
       (error: unknown) => {
         if (!controller.signal.aborted) setVoicesError(readableError(error));
       },
     );
     return () => controller.abort();
-  }, [bot.id, settingsOpen, voices, galleryVoices]);
+  }, [bot.id, settingsOpen, voices, galleryVoices, realtime]);
 
   // Expanded, the card closes on Escape (an open list first) or a click
   // anywhere outside the pill.
@@ -337,6 +340,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
 
   const body = (which: Exclude<Panel, null>) => which === "settings" ? (
     <>
+      {realtime && <p className="px-1 text-[12px] text-ink-secondary">{t("voiceMode.call.realtimeVoiceHint")}</p>}
       <VoiceModeSettingsPanel
         settings={settings}
         voices={voices}
@@ -345,7 +349,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
         previewing={previewing}
         onOpen={setList}
         onChange={({ voice, ...rest }) => {
-          if (voice !== undefined) writeVoiceForBot(bot.id, voice);
+          if (voice !== undefined) writeVoiceForBot(bot.id, voice, undefined, realtime ? "xai" : undefined);
           if (Object.keys(rest).length) writeVoiceModeSettings(rest);
         }}
         onPreview={preview}

@@ -1254,12 +1254,9 @@ import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts"
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
-import { PageStore } from "./pages/page-store.ts";
-import { PageFiles } from "./pages/page-files.ts";
+import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
-import { PageDataApprovals } from "./pages/page-data-approvals.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
-import { PageLinkApprovals } from "./pages/page-link-approvals.ts";
 import { createBotSource } from "./pages/sources/bot.ts";
 import { pageBotSourceVisible } from "./pages/sources/page-bot-visible.ts";
 import { createTeamBoardSource } from "./pages/sources/team-board.ts";
@@ -13057,30 +13054,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-// Ask first answers of page data reads: "Always allow" kept on disk per person
-// (the organization's Always allow policy, as for a bot's card: off, no
-// page card offers or keeps "Always allow")
-const pageDataApprovals = new PageDataApprovals(join(DATA_DIR, "page-data-approvals.json"), Date.now, () => customRules.orgPolicy().alwaysAllow);
-// "Always allow this site" answers of a page's link card, per person, page and origin; a revoke forgets them
-const pageLinkApprovals = new PageLinkApprovals(join(DATA_DIR, "page-link-approvals.jsonl"));
-// #3413 lot 3: the collections a page's script keeps (sagax.store), counted
-// in the page person's share; a revoke or a delete takes them, like the state
-const pageStore = new PageStore(join(DATA_DIR, "page-store"));
-// #3413 lot 5: the files a page's readers add, counted the same way
-const pageFiles = new PageFiles(join(DATA_DIR, "page-files"));
-publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId));
-publishedPages.onRevoked((pageId) => {
-  pageLinkApprovals.forgetPage(pageId);
-  pageStore.forget(pageId);
-  pageFiles.forget(pageId);
-});
-// a deleted page takes its link and data approvals with it
-publishedPages.onRemoved((pageId) => {
-  pageLinkApprovals.forgetPage(pageId);
-  pageDataApprovals.forgetPage(pageId);
-  pageStore.forget(pageId);
-  pageFiles.forget(pageId);
-});
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);

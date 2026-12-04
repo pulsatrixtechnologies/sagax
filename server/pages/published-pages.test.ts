@@ -155,7 +155,7 @@ const serviceLoopback: RequestAuth = { kind: "loopback", scopes: ["client"], tru
 
 /** organization: the person is the session's principal; a one-person
  * server: only the computer's owner (here, a session without principal). */
-function routes(pages: PublishedPages, organization = true) {
+function routes(pages: PublishedPages, organization = true, ownerActive?: () => boolean) {
   return createPublishedPageRoutes({
     pages,
     owner: (auth) => organization && auth.kind === "session" ? auth.session.principalId : undefined,
@@ -165,6 +165,7 @@ function routes(pages: PublishedPages, organization = true) {
     origin: () => "https://sagax.example.com",
     reachable: () => true,
     now: () => now,
+    ...(ownerActive ? { ownerActive } : {}),
   });
 }
 
@@ -257,6 +258,25 @@ describe("approval before anything is served", () => {
     expect(reopened.get(id)).toMatchObject({ threadId: "t1", ownerId: "pr_ada", status: "draft", access: "private", conversationOnly: true });
     expect(reopened.get(id)?.linkId).toBeUndefined();
     expect(reopened.propose({ ...parsed.value, pageId: id, botId: "bot1", threadId: "t2", ownerId: "pr_ada" })).toMatchObject({ code: "not_found" });
+  });
+
+  it("lets only the owner delete a conversation-only page after losing conversation access", async () => {
+    const { pages, dir } = store();
+    const made = pages.propose({ botId: "bot1", threadId: "t1", ownerId: "pr_ada", title: "Rapport", kind: "html", content: HTML, conversationOnly: true });
+    if (!made.ok) throw new Error(made.error);
+    const { id } = made.page;
+    const path = `/api/pages/${id}`;
+    const handler = routes(pages, true, () => false);
+    const owner = session("pr_ada");
+
+    expect((await call(handler, owner, "GET", "/api/pages")).body?.pages).toEqual([]);
+    expect((await call(handler, owner, "GET", path)).status).toBe(404);
+    expect((await call(handler, owner, "PATCH", path, { title: "Updated" })).status).toBe(404);
+    expect((await call(handler, session("pr_nimbus"), "DELETE", path)).status).toBe(404);
+    expect((await call(handler, owner, "DELETE", `${path}/versions/1`)).status).toBe(404);
+    expect(await call(handler, owner, "DELETE", path)).toEqual({ status: 200, body: { ok: true } });
+    expect(pages.get(id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
   });
 
   it("the card route refuses in a room and when the server has no pages", () => {

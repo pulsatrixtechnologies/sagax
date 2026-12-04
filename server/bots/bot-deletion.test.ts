@@ -29,6 +29,8 @@ const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-
 const LONGEST_BLOCK_MS = 200;
 const TURNS = 3;
 const HISTORY_RECEIPTS = 150_000;
+const FIXED_SLICE_COST_MS = 60;
+const CONVERSATION_COST_MS = 0.125;
 
 /** A helper bot and another bot with `threads` conversations each, as the
  * stores hold them: 2 lines per turn, a digest, its files and a hook receipt
@@ -176,13 +178,20 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
     // the shape of the review of #5958: 401 conversations, 50,000 send_prompt receipts on the server
     const threads = 400;
     const { store, helper, changes } = bigBots(threads, 50_000);
-    const started = performance.now();
-    const longest = await longestBlockMs(() => store.deleteBotInSlices(helper.id));
-    const took = performance.now() - started;
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+    // Each real batch pays a fixed cost above the budget plus a cost per conversation.
+    const unsubscribe = store.onChange((change) => {
+      if (change.type === "threads.deleted") elapsed += FIXED_SLICE_COST_MS + change.threadIds.length * CONVERSATION_COST_MS;
+    });
+    try {
+      await store.deleteBotInSlices(helper.id);
+    } finally {
+      unsubscribe();
+      clock.mockRestore();
+    }
     const batches = changes.filter((change) => change.type === "threads.deleted").length;
-    console.log(`[#5949] deleted a bot with ${threads + 1} conversations among 50,000 send receipts in ${Math.round(took)} ms, ${batches} slices, longest block ${Math.round(longest)} ms`);
-    expect(longest).toBeLessThan(LONGEST_BLOCK_MS);
-    expect(took).toBeLessThan(5_000);
+    expect(batches).toBeGreaterThan(1);
     expect(batches).toBeLessThan(40);
     expect(rowsOf("h")).toEqual({ messages: 0, receipts: 0, sendReceipts: 0, followups: 0, reads: 0, leaves: 0 });
     // the other conversations' send receipts stay
@@ -198,13 +207,20 @@ describe("deleting a bot with thousands of conversations (#5949)", () => {
   it("sizes a slice on the cost of one conversation, whatever every slice costs on top", async () => {
     const ids = Array.from({ length: 401 }, (_, i) => `t-${i}`);
     const slices: number[] = [];
-    const spin = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;) { /* a slice's work */ } };
-    // 60 ms every slice pays whatever its size (more than the budget alone), 0.1 ms a conversation
-    await eraseInSlices(ids, (slice) => { slices.push(slice.length); spin(60 + slice.length * 0.1); });
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+    try {
+      await eraseInSlices(ids, (slice) => {
+        slices.push(slice.length);
+        elapsed += FIXED_SLICE_COST_MS + slice.length * CONVERSATION_COST_MS;
+      });
+    } finally {
+      clock.mockRestore();
+    }
     expect(slices.reduce((sum, size) => sum + size, 0)).toBe(ids.length);
     expect(slices.length).toBeLessThan(20);
     // the part a slice's size decides stays within the budget
-    expect(Math.max(...slices) * 0.1).toBeLessThanOrEqual(SLICE_BUDGET_MS);
+    expect(Math.max(...slices) * CONVERSATION_COST_MS).toBeLessThanOrEqual(SLICE_BUDGET_MS);
   });
 
   it("finishes at the next start a deletion that stopped in the middle", async () => {

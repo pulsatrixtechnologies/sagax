@@ -125,6 +125,8 @@ if (!state.settled) {
   if (!needsAuth && !accountError && ((e as any)?.acpPromptStall === true || (e as any)?.acpUsageLimit === true || (e as any)?.acpSessionFailure === true
       || code === "upstream_outage" || contextFull) && session.child.exitCode === null && !session.closing) {
     closeSession(threadId, contextFull ? "context-full" : ((e as any)?.acpPromptStall === true ? "prompt-stall" : "rpc-failure"));
+  } else if (needsAuth && support.signInRequest && !session.closing) {
+    closeSession(threadId, "sign-in-required");
   } else if (approvalUnconfirmed && session.child.exitCode === null && !session.closing) {
     // Fail closed: the session may still hold a looser mode from
     // an earlier turn. Nothing was prompted; the next turn starts

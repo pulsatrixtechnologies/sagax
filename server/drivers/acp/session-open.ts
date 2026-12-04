@@ -13,6 +13,7 @@ import {
 import {
   acpNativeIncomingLogMessage,
   acpRpcError,
+  acpSignInStderr,
 } from "./helpers.ts";
 import { questionRequestFor } from "./question-requests.ts";
 import { noteEngineExited } from "./turn-latency.ts";
@@ -76,11 +77,20 @@ export function createOpenSession(deps: OpenSessionDeps) {
   ): AcpSession => {
 
     const commandCwd = permissionLaunchCwd(cwd);
+    support.beforeSpawn?.();
     const child = spawnCli(launch.command, argv, {
       cwd,
       env,
       stdio: ["pipe", "pipe", "pipe"],
     }, "bot");
+    support.processStarted?.(child);
+    let signInRequired: Error | undefined;
+    const rejectSignIn = () => {
+      if (signInRequired) return signInRequired;
+      signInRequired = new Error(support.loginNote);
+      support.signInRequest?.required(env);
+      return signInRequired;
+    };
     let nextId = 1;
     const privateResponses = new Set<number>();
     const rpcPending = new Map<
@@ -115,6 +125,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       idleMessage?: string | (() => string),
     ) =>
       new Promise<any>((resolve, reject) => {
+        if (signInRequired) { reject(signInRequired); return; }
         const id = nextId++;
         if (method === "_x.ai/mcp/list") privateResponses.add(id);
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -323,7 +334,8 @@ export function createOpenSession(deps: OpenSessionDeps) {
             if (pend.timer) clearTimeout(pend.timer);
             if (pend.idleTimer) clearTimeout(pend.idleTimer);
             if (msg.error) {
-              pend.reject(acpRpcError(msg.error, pend.method));
+              const error = acpRpcError(msg.error, pend.method);
+              pend.reject(support.signInRequest?.rpcError(msg.error) ? rejectSignIn() : error);
             } else {
               pend.resolve(msg.result);
             }
@@ -349,6 +361,10 @@ export function createOpenSession(deps: OpenSessionDeps) {
       }
     });
 
+    if (support.signInRequest) {
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", acpSignInStderr(support.signInRequest.stderrLine, () => acp.failAll(rejectSignIn())));
+    }
     child.stderr.on("data", (c) => {
       if (!support.redactStderr) session.stderr += c;
       if (session.stderr.length > 8192) session.stderr = session.stderr.slice(-8192);

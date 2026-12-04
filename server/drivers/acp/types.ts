@@ -411,6 +411,14 @@ export interface AcpSupport {
   requireAuthenticationBeforeSpawn?: boolean;
   /** A scoped turn must bring an authorized key. A host keyring is not a payer. */
   scopedCredentialEnv?: string;
+  signInRequest?: {
+    stderrLine(line: string): boolean;
+    rpcError(error: unknown): boolean;
+    required(env: NodeJS.ProcessEnv): void;
+  };
+  beforeSpawn?(): void;
+  processStarted?(child: ReturnType<typeof import("../../procs.ts").spawnCli>): void;
+  sessionSetupParams?(init: any): Record<string, unknown>;
   /** Classify provider-native failures without coupling the core to messages. */
   classifyError?(error: unknown): ProviderErrorCode | undefined;
   /** A session/prompt error saying the agent never reached its model; startup recovery then holds the ACK for it (upstream #3752). */

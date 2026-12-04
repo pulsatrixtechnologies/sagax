@@ -261,7 +261,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       // native tools. Otherwise session/new would keep the CLI defaults.
       const selectionParams = (narrowsNativeTools(turn.toolScope) || turn.withholdHostTools === true) && support.toolScopeSessionParams
         ? support.toolScopeSessionParams(turn, init, sessionServers.length > 0, { config: turnConfig, env, cwd }) : {};
-      return { sessionServers, selectionParams };
+      return { sessionServers, selectionParams: { ...selectionParams, ...support.sessionSetupParams?.(init) } };
     };
 
     // A call / composer prewarm (warmOnly): pay the handshake, establish the

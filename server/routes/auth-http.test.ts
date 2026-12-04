@@ -1,8 +1,12 @@
 // Characterization: public email/pair refusals and post-gate session routes.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
-import type { RequestAuth } from "../auth/request-auth.ts";
+import { resolveRequestAuth, sessionPrincipal, type RequestAuth } from "../auth/request-auth.ts";
+import { SessionRegistry } from "../auth/sessions.ts";
 import {
   createAuthPublicRoutes,
   createAuthSessionRoutes,
@@ -84,6 +88,7 @@ function sessionDeps(over: Partial<AuthSessionRouteDeps> = {}): AuthSessionRoute
     profileManagement: null,
     sessionPersonFields: () => ({}),
     viewerIsOperator: () => true,
+    actorPrincipalId: (auth) => sessionPrincipal(auth) ?? "",
     orgAdminCaller: () => false,
     mayActOnPerson: () => false,
     ...over,
@@ -314,5 +319,66 @@ describe("createAuthSessionRoutes", () => {
     await route(call.context);
     expect(call.sent[0]?.status).toBe(200);
     expect(call.headersOut["set-cookie"]).toMatch(/Max-Age=0/);
+  });
+});
+
+describe("personal device sessions", () => {
+  it("lists and revokes only the caller's sessions through the member auth gate", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "device-sessions-"));
+    try {
+      const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
+      const revoke = vi.fn();
+      sessions.onSessionRevoked(revoke);
+      const ada = sessions.issue({ label: "Ada browser", principalId: "person:ada", scopes: ["client"] });
+      const tablet = sessions.issue({ label: "Ada tablet", principalId: "person:ada", scopes: ["admin", "client"] });
+      const nimbus = sessions.issue({ label: "Nimbus browser", principalId: "person:nimbus", scopes: ["client"] });
+      const paired = sessions.issue({ label: "Paired phone", scopes: ["client"] });
+      const otherPairing = sessions.issue({ label: "Paired tablet", scopes: ["client"] });
+      const route = createAuthSessionRoutes(sessionDeps({ sessions }));
+
+      const request = async (method: string, path: string, token?: string) => {
+        const url = new URL(path, "https://example.test");
+        const req = {
+          method,
+          headers: { host: url.host, ...(token && { authorization: `Bearer ${token}` }) },
+          socket: { remoteAddress: "192.0.2.1" },
+        } as unknown as IncomingMessage;
+        const gate = resolveRequestAuth(req, { sessions, cookieName: "sgx", streamPath: "/api/events", url });
+        if (!gate.auth) return { status: gate.status, body: { error: gate.error } };
+        const call = authedCtx(path, method, gate.auth);
+        await route(call.context);
+        return call.sent[0]!;
+      };
+      const list = "/api/me/sessions";
+      expect(await request("GET", list)).toMatchObject({ status: 403 });
+      expect(await request("GET", "/api/auth/sessions", ada.token)).toMatchObject({ status: 403 });
+      expect(await request("GET", list, ada.token)).toEqual({
+        status: 200, body: { current: ada.session.id, sessions: [ada.session, tablet.session] },
+      });
+      expect(await request("GET", list, nimbus.token)).toEqual({
+        status: 200, body: { current: nimbus.session.id, sessions: [nimbus.session] },
+      });
+      expect(await request("GET", list, paired.token)).toEqual({
+        status: 200, body: { current: paired.session.id, sessions: [paired.session] },
+      });
+      const missing = await request("DELETE", `${list}/missing`, ada.token);
+      expect(missing.status).toBe(404);
+      expect(await request("DELETE", `${list}/${nimbus.session.id}`, ada.token)).toEqual(missing);
+      expect(await request("DELETE", `${list}/${tablet.session.id}`, nimbus.token)).toEqual(missing);
+      expect(await request("DELETE", `${list}/${otherPairing.session.id}`, paired.token)).toEqual(missing);
+      expect(revoke).not.toHaveBeenCalled();
+
+      expect(await request("DELETE", `${list}/${tablet.session.id}`, ada.token)).toEqual({ status: 200, body: { ok: true } });
+      expect(revoke).toHaveBeenCalledExactlyOnceWith(tablet.session.id);
+      expect(await request("GET", list, tablet.token)).toMatchObject({ status: 401 });
+      expect(await request("GET", list, ada.token)).toEqual({
+        status: 200, body: { current: ada.session.id, sessions: [ada.session] },
+      });
+      expect(await request("GET", list, nimbus.token)).toEqual({
+        status: 200, body: { current: nimbus.session.id, sessions: [nimbus.session] },
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

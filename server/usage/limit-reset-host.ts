@@ -10,8 +10,14 @@
 // subscription or key pays their turns has a clock of their own
 // (`person:<principalId>`), read from their own sign-in. A refusal is noted
 // on the clock of the turn's payer, and a turn that succeeds there clears it.
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+
 import { AFTER_RESET_MS, isLimitResetSchedule, type EngineLimitsReport, type LimitResetSchedule } from "../../shared/limit-reset.ts";
 import type { RoutineSchedule } from "../../shared/routines.ts";
+import { reportBackgroundError } from "../background-error.ts";
+import type { LimitFailoverHost } from "./limit-failover-host.ts";
+import type { LimitFailoverStore } from "./limit-failover.ts";
 import { LimitResetClock, type LimitClockOptions } from "./limit-resets.ts";
 import { limitResetRunOwed } from "./limit-reset-owed.ts";
 import type { PlanAccount, PlanUsageReport } from "./plan-usage.ts";
@@ -34,6 +40,28 @@ export function codexHoldRelease(deps: {
   return (engine, heldUntil) => {
     if (deps.driverKind(engine) !== "codex") return;
     if (deps.recoverHold(engine, heldUntil) > 0) void deps.tick().catch(deps.report);
+  };
+}
+
+export function limitHoldOptions(
+  dataDir: string,
+  registry: { get(engine: string): { driverKind: string } | undefined },
+  store: Pick<LimitFailoverStore, "recoverHold">,
+  failover: Pick<LimitFailoverHost, "tick">,
+) {
+  return {
+    onHoldReleased: codexHoldRelease({
+      driverKind: (engine) => registry.get(engine)?.driverKind,
+      recoverHold: (engine, heldUntil) => store.recoverHold(engine, heldUntil),
+      tick: () => failover.tick(),
+      report: reportBackgroundError,
+    }),
+    // Store the server's holds and each person's holds in separate files.
+    holdsFile(scope: string) {
+      if (scope === SERVER_LIMIT_SCOPE) return join(dataDir, "limit-holds.json");
+      const scopeHash = createHash("sha256").update(scope).digest("hex").slice(0, 16);
+      return join(dataDir, `limit-holds-${scopeHash}.json`);
+    },
   };
 }
 

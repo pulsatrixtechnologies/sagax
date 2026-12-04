@@ -872,9 +872,9 @@ export class SessionRegistry {
     return this.sessions.some((s) => s.id === sessionId && !this.personal(s.scopes));
   }
 
-  list(): PublicSession[] {
+  list(pick?: (session: Readonly<SessionRecord>) => boolean): PublicSession[] {
     this.prune();
-    return this.sessions.filter((s) => !s.ephemeral).map(publicSession);
+    return this.sessions.filter((s) => !s.ephemeral && (!pick || pick(s))).map(publicSession);
   }
 
   revoke(id: string, code: SessionEndCode = "session_revoked"): boolean {

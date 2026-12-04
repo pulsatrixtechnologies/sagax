@@ -5,7 +5,8 @@
  * &view=desktop (the desktop app on its own computer, Advanced; the default),
  * &view=simple (the same in Simple mode) or &view=browser (a browser on a
  * server that hands out pairing codes), &view=organization (desktop on a
- * remote organization server), or &view=error (a failed remote access switch).
+ * remote organization server), &view=member (a signed-in browser without
+ * installation permissions), or &view=error (a failed remote access switch).
  *
  * The host (window.ogb.companion and its secure access account), the server's
  * device bridge and its sessions are mocked here, so the page shows a steady
@@ -33,6 +34,8 @@ applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? ski
 await loadLocale(params.get("lang") ?? "fr");
 const view = params.get("view") ?? "desktop";
 const organization = view === "organization";
+const member = view === "member";
+const browser = view === "browser" || member;
 // what a paired phone may do with the browser is an advanced row: the capture
 // shows the page as a person in Advanced mode sees it, unless it asks for Simple
 try {
@@ -94,7 +97,7 @@ const companionAccount: AccountBridge = {
 // a browser has no host: the page then offers the server's pairing code alone
 const galleryWindow = globalThis as { ogb?: object };
 if (organization) galleryWindow.ogb = { remoteClient: { active: true } };
-else if (view !== "browser") galleryWindow.ogb = { companion, companionAccount };
+else if (!browser) galleryWindow.ogb = { companion, companionAccount };
 
 const devices: MyDevice[] = [
   { key: "this", name: "Studio computer", kind: "computer", platform: "darwin", online: true, lastSeenAt: now, current: true, access: "always", desktopId: "d1" },
@@ -117,32 +120,33 @@ const status: DesktopBridgeStatus = {
   ],
 };
 
+const sessions = [
+  { id: "s-1", label: browser ? "Browser on Travel laptop" : "Sagax on this computer", scopes: member ? ["client"] : ["admin", "client"], lastSeenAt: now, expiresAt: now + 30 * 86_400_000 },
+  { id: "s-2", label: "Tablet browser", scopes: ["client"], lastSeenAt: now - 2 * 86_400_000, expiresAt: now + 30 * 86_400_000 },
+];
+
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 const original = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
   // a browser on a solo server: no device bridge, the list is the sessions
-  if (url.includes("/api/me/desktop-bridge")) return json(view === "browser" ? { offered: false } : status);
+  if (url.includes("/api/me/desktop-bridge")) return json(browser ? { offered: false } : status);
   if (url.includes("/api/settings/bot")) {
     return json({ settings: { autoReviewDefault: false, timeZone: "America/Toronto", timeZoneAuto: false }, scope: "person", hostTimeZone: "UTC", effectiveTimeZone: "America/Toronto" });
   }
   if (url.includes("/api/me/signals")) {
     return json({ budget: "10", quiet: JSON.stringify({ start: "22:00", end: "07:00", timeZone: "America/Toronto" }) });
   }
-  // "/api/auth/session" sits inside "/api/auth/sessions": ask for the list first
-  if (url.includes("/api/auth/sessions")) {
-    return json({
-      current: "s-1",
-      sessions: [
-        { id: "s-1", label: view === "browser" ? "Browser on Travel laptop" : "Sagax on this computer", scopes: ["admin", "client"], lastSeenAt: now, expiresAt: now + 30 * 86_400_000 },
-        { id: "s-2", label: "Tablet browser", scopes: ["client"], lastSeenAt: now - 2 * 86_400_000, expiresAt: now + 30 * 86_400_000 },
-      ],
-    });
+  const sessionPath = new URL(url, location.href).pathname;
+  if (sessionPath === "/api/me/sessions") return json({ current: "s-1", sessions });
+  if (sessionPath === "/api/me/sessions/s-2" && init?.method === "DELETE") {
+    sessions.pop();
+    return json({ ok: true });
   }
-  if (url.includes("/api/auth/session")) {
-    return json({ kind: "session", id: "s-1", label: "Sagax on this computer", scopes: ["admin", "client"], expiresAt: now + 30 * 86_400_000 });
+  if (sessionPath === "/api/auth/session") {
+    return json({ kind: "session", ...sessions[0] });
   }
-  if (url.includes("/api/config")) return json({ membership: { authority: organization ? "portal" : "local", pairingCodes: !organization } });
+  if (url.includes("/api/config")) return json({ ...(member && { viewer: { role: "member", operator: false } }), membership: { authority: organization ? "portal" : "local", pairingCodes: !organization } });
   // Nothing else of the server exists here (not an organization, no bots): a
   // plain refusal, so the store keeps its empty state instead of reading the
   // dev server's own page as an answer.

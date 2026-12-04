@@ -136,6 +136,11 @@ it("keeps a routine's \"always\" answers with its person, no admin", () => {
   expect(policyFor("DELETE", "/api/routines/r1/always-choices/0123456789abcdef")).toMatchObject({ matched: true, tier: "write", scope: "routines:write", defaultEnabled: true, destructive: true });
 });
 
+it("classifies device sessions as personal and leaves them disabled by default for tools", () => {
+  expect(policyFor("GET", "/api/me/sessions")).toMatchObject({ matched: true, tier: "read", defaultEnabled: false });
+  expect(policyFor("DELETE", "/api/me/sessions/s-1")).toMatchObject({ matched: true, tier: "write", defaultEnabled: false, destructive: true });
+});
+
 // 2026-11-03 (audit N-2): the generator still imported ./tool-policy-types.ts
 // after the regroup moved it to server/tools/, so the next regeneration broke
 // the typecheck. Its output must be the reviewed table, byte for byte.

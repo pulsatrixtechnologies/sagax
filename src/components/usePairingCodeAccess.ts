@@ -1,9 +1,7 @@
 // Who may make a one-time pairing code here, and whether this server hands
 // any out. Asked once by the Devices page (Settings > Computer > Devices,
 // #6086), which draws the "Pairing code" way to add a device only where it can
-// work, and gives the answer to the code form (ServerPairingCard) and to the
-// device list (the sessions a device holds). One answer, so the page never
-// offers a choice that opens on a refusal or on nothing.
+// work, and gives the answer to the code form (ServerPairingCard).
 import { useEffect, useState } from "react";
 
 import { api } from "@/state/store";
@@ -32,7 +30,7 @@ export function pairingCodesOffered(input: {
 export interface PairingCodeAccess {
   /** Null until the server said who is asking. */
   session: SessionState | null;
-  /** This session may make a code and see the sessions devices hold. */
+  /** This session may make a pairing code. */
   mayPair: boolean;
   /** This server hands out pairing codes (not an organization's, not a hosted workspace's). */
   offered: boolean;

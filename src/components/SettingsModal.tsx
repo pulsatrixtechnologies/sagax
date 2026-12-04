@@ -13,6 +13,7 @@ import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
 import { generalAdvancedShown, isSoloDesktop } from "./settings/AdvancedSettings";
 import { LinkRow, PillSelect, type PillOption, SettingRow, SettingsAdvancedScope, SettingsGroup, SettingsPageActionsProvider, Switch } from "./SettingsPrimitives";
 import { GeneralPage } from "./settings/AppPage";
+import { DevicesPageEntry } from "./settings/BotWorkplaceSettings";
 import { DeveloperLink } from "./settings/DeveloperLink";
 import { requestReleaseNotes } from "@/lib/release-notes-ui";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -31,6 +32,7 @@ import { openSettings } from "@/lib/settings-link";
 import { shortcutLabel } from "./ShortcutHint";
 import { SettingsPageProvider, SettingsSubPage } from "./SettingsSubPage";
 import { cn } from "@/lib/cn";
+import { canManageComputers } from "@/lib/viewer";
 import { focusSettingsSearchLabel } from "@/lib/settings-search";
 import { useSettingsModal } from "./settings/useSettingsModal";
 import { railSections } from "./settings/settings-nav";
@@ -170,7 +172,7 @@ function AutoInstallAwayRow() {
 
 export function SettingsModal() {
   const {
-    dispatch, advanced, retroSkin, remoteActive, dialogRef, paneRef,
+    state, dispatch, advanced, retroSkin, remoteActive, organization, dialogRef, paneRef,
     searchLabels, closeSettings, query, setQuery, q,
     lockedServer, allowed, memoryShown, availableSections, section, visibleSections,
     pagesHit, sectionLabelKey, sectionIntroKey, subPageId, subPage, closeSubPage,
@@ -180,6 +182,7 @@ export function SettingsModal() {
   // organization's settings are managed (none when no console is linked)
   const perspicaxOrg = usePerspicaxOrg();
   const consoleIssuer = perspicaxOrg?.org.identity.issuer;
+  const computerSettingsShown = !remoteActive && (organization || canManageComputers(state.config));
   // #4094: the header's action slot (the Vault's New item, top right)
   const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
 
@@ -430,7 +433,7 @@ export function SettingsModal() {
                 : <ProvidersModelsVoice modelsRow />
             )}
 
-            {section === "computer" && <LocalComputerSection />}
+            {section === "computer" && (computerSettingsShown ? <LocalComputerSection /> : <DevicesPageEntry />)}
 
             {section === "usage" && (
               <>

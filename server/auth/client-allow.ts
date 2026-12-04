@@ -8,6 +8,8 @@ export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-
 export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // own session
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
+  { methods: ["GET"], path: /^\/api\/me\/sessions$/ },
+  { methods: ["DELETE"], path: /^\/api\/me\/sessions\/[\w-]+$/ },
   // in-app feedback (#2618, #3299, server/routes/feedback.ts): the session
   // person's own reports. A report starts from /feedback in a chat. The
   // token config stays admin.

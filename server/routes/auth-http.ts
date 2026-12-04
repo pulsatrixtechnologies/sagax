@@ -12,6 +12,8 @@
 //   POST /api/auth/logout
 //   GET  /api/auth/sessions
 //   DELETE /api/auth/sessions/:id
+//   GET  /api/me/sessions
+//   DELETE /api/me/sessions/:id
 //
 // JSON-only CSRF (content-type), per-source lockout, cookie issue/clear and
 // org admin target checks stay identical to the former index.ts bodies.
@@ -22,6 +24,7 @@ import type { PublicSession, Scope, SessionRecord } from "../auth/sessions.ts";
 import {
   PASS,
   type PreAuthRouteHandler,
+  type RouteContext,
   type RouteHandler,
 } from "./table.ts";
 
@@ -77,7 +80,7 @@ export interface AuthSessionRouteDeps {
   sessions: {
     issueStreamTicket(sessionId: string): unknown;
     revoke(id: string): unknown;
-    list(): PublicSession[];
+    list(pick?: (session: Readonly<SessionRecord>) => boolean): PublicSession[];
     byId(id: string): SessionRecord | null | undefined;
   };
   clearSessionCookie(name: string): string;
@@ -89,6 +92,7 @@ export interface AuthSessionRouteDeps {
   profileManagement: ProfileManagement | null;
   sessionPersonFields(principalId: string | undefined): Record<string, unknown>;
   viewerIsOperator(auth: RequestAuth): boolean;
+  actorPrincipalId(auth: RequestAuth): string;
   orgAdminCaller(auth: RequestAuth): boolean;
   mayActOnPerson(auth: RequestAuth, principalId: string): boolean;
 }
@@ -257,12 +261,41 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
           return json(res, 403, { error: "Only an organization admin can end an admin's session.", code: "target_is_admin" });
         }
       }
-      const revoked = deps.sessions.revoke(m[1]);
-      if (auth.kind === "session" && auth.session.id === m[1]) {
-        res.setHeader("set-cookie", deps.clearSessionCookie(deps.sessionCookieName));
-      }
-      return json(res, revoked ? 200 : 404, revoked ? { ok: true } : { error: "no such session" });
+      return revokeSession(deps, { res, auth, json }, m[1]);
     }
-    return PASS;
+    return ownSessionRoute(deps, { res, path, method, auth, json });
   };
+}
+
+type SessionReply = Pick<RouteContext, "res" | "auth" | "json">;
+
+function revokeSession(deps: AuthSessionRouteDeps, { res, auth, json }: SessionReply, id: string) {
+  const revoked = deps.sessions.revoke(id);
+  if (auth.kind === "session" && auth.session.id === id) {
+    res.setHeader("set-cookie", deps.clearSessionCookie(deps.sessionCookieName));
+  }
+  return json(res, revoked ? 200 : 404, revoked ? { ok: true } : { error: "no such session" });
+}
+
+/** Identifies the personal session controls, which also work during workspace restore. */
+export function ownSessionRequest(method: string, path: string): { kind: "list" } | { kind: "revoke"; id: string } | null {
+  if (method === "GET" && path === "/api/me/sessions") return { kind: "list" };
+  const id = method === "DELETE" ? path.match(/^\/api\/me\/sessions\/([\w-]+)$/)?.[1] : undefined;
+  return id ? { kind: "revoke", id } : null;
+}
+
+function ownSessionRoute(deps: AuthSessionRouteDeps, { res, path, method, auth, json }: SessionReply & Pick<RouteContext, "path" | "method">): typeof PASS | void {
+  const action = ownSessionRequest(method, path);
+  if (!action) return PASS;
+
+  const current = auth.kind === "session" && !auth.session.ephemeral ? auth.session.id : null;
+  const principal = current !== null || auth.kind === "loopback" ? deps.actorPrincipalId(auth) : "";
+  // A pairing without a principal proves possession of that one session.
+  const owns = (session: Readonly<SessionRecord>) => !session.ephemeral &&
+    (session.id === current || Boolean(principal && session.principalId === principal));
+  if (action.kind === "list") return json(res, 200, { sessions: deps.sessions.list(owns), current });
+
+  const target = deps.sessions.byId(action.id);
+  if (!target || !owns(target)) return json(res, 404, { error: "no such session" });
+  return revokeSession(deps, { res, auth, json }, action.id);
 }

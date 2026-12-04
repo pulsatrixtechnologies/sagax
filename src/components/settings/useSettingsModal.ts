@@ -6,7 +6,7 @@ import { servedPage } from "@/lib/desktop";
 import { navigate } from "@/lib/view-transitions";
 import { peopleListServed, readMembership } from "@/lib/membership";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { canEditConfig, canManageBackups, canManageComputers, canManageExperimental, viewerCan } from "@/lib/viewer";
+import { canEditConfig, canManageBackups, canManageExperimental, viewerCan } from "@/lib/viewer";
 import { canonicalSubPageId, currentSettingsSection, isMovedOrganizationCard, settingsTarget } from "@/lib/settings-sections";
 import { requestAbout } from "@/lib/about-ui";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -38,17 +38,10 @@ export function useSettingsModal() {
   const advanced = useAdvancedMode();
   const retroSkin = useRetroSkin();
   const remoteActive = window.ogb?.remoteClient?.active === true;
-  // An old section id opens the page that holds it now. A remote client
-  // shows this desktop's own pages only (Appearance, Organization,
-  // Notifications); Pair devices, its old landing page, is hidden since
-  // 2026-10-14, so it lands on Appearance.
-  // #4457: a remote client draws General, Updates and Organization (the
-  // cards of those pages that are about this desktop), so it lands on General.
   const current = currentSettingsSection(state.appSettingsSection);
-  const requested: AppSettingsSection =
-    remoteActive && current !== "organization" && current !== "updates" && current !== "general"
-      ? "general"
-      : current;
+  const requested = remoteActive && !["organization", "updates", "general", "computer"].includes(current)
+    ? "general"
+    : current;
   const dialogRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const [searchLabels, setSearchLabels] = useState<string[]>([]);
@@ -64,7 +57,6 @@ export function useSettingsModal() {
   const q = query.trim().toLowerCase();
   const ownerOrAdmin = useOwnerOrAdmin();
   const editConfig = canEditConfig(state.config);
-  const manageComputers = canManageComputers(state.config);
   const manageBackups = canManageBackups(state.config);
   const manageExperimental = canManageExperimental(state.config);
   // Server mode: this app shows its organization's server only (src/lib/launch.ts).
@@ -78,8 +70,8 @@ export function useSettingsModal() {
   // Whether a section id (a page, or a former page that is a card now) may
   // show for this viewer. A card keeps the rules its section had.
   const allowed = (id: AppSettingsSection): boolean => {
-    // a remote client shows the pages that are about this desktop
-    if (remoteActive && !["appearance", "organization", "privacy", "notifications", "memory", "updates", "general", "about"].includes(id)) return false;
+    // The remote desktop includes Computer for Devices.
+    if (remoteActive && !["computer", "appearance", "organization", "privacy", "notifications", "memory", "updates", "general", "about"].includes(id)) return false;
     // this app's own updates: where the desktop app answers
     if (id === "updates" && !window.ogb?.updater) return false;
     // the OS permissions of this computer: where the desktop app reads them
@@ -108,7 +100,7 @@ export function useSettingsModal() {
     // (2026-10-09: and to a person whose profile includes people.activityLog)
     if (id === "activity" && !(servedPage() && (ownerOrAdmin === true || (perspicaxOrg !== null && viewerCan(state.config, "people.activityLog"))))) return false;
     // Installation writes the server refuses with 403: hide the section.
-    if (memberHidesSection(id, { editConfig, manageComputers, manageBackups, organization, manageExperimental, personalSettings: state.config?.personalSettings === true })) return false;
+    if (memberHidesSection(id, { editConfig, manageBackups, manageExperimental, personalSettings: state.config?.personalSettings === true })) return false;
     // #2093: Decision model always shows on Models; its own master switch
     // is the only control (no Experimental gate).
     // Simple hides technical sections. Their saved values stay.

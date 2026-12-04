@@ -11146,6 +11146,8 @@
   "computer.rename.save": "Save",
   "computer.remove": "Remove",
   "computer.remove.title": "Remove this computer?",
+  "myDevices.sessions.loadFailed": "Could not load your signed-in devices. Reopen Devices to try again.",
+  "myDevices.sessions.signOutFailed": "Could not sign out this device. Try again.",
   "myDevices.title": "My devices",
   "myDevices.phone": "Phone",
   "myDevices.computer": "Computer",

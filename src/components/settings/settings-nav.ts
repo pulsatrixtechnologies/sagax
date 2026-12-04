@@ -136,15 +136,12 @@ export function organizationHidesSection(id: AppSettingsSection, organization: b
 }
 
 /** Sections whose every control writes the installation. Hidden (not greyed)
- * when the viewer cannot edit it. Computer stays for an organization member:
- * their own server environment is not an installation computer. Usage stays
- * for everyone (2026-10-15): it shows the person's own usage only
+ * when the viewer cannot edit it. Computer has the person's Devices page.
+ * Usage stays for everyone (2026-10-15): it shows the person's own usage only
  * (GET /api/me/usage). */
 export function memberHidesSection(id: AppSettingsSection, input: {
   editConfig: boolean;
-  manageComputers: boolean;
   manageBackups: boolean;
-  organization: boolean;
   /** server.experimental (implied by server.settings). Defaults to editConfig
    * for an older server that sends no permission list. */
   manageExperimental?: boolean;
@@ -160,7 +157,6 @@ export function memberHidesSection(id: AppSettingsSection, input: {
   // #2265: Import left Settings, so Backups is only the installation-wide
   // Full backup (manageBackups); without it the page would be empty.
   if (id === "backups" || id === "import") return !input.manageBackups;
-  if (id === "computer") return !input.manageComputers && !input.organization;
   return false;
 }
 

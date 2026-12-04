@@ -4,63 +4,66 @@
 // (Settings > Computer > Devices) draws it with MyDevicesList; any other view of
 // the person's own computers and sessions takes the same hook and the same
 // rows, so a device reads the same everywhere and is managed in one way.
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { companionBridge, type PhoneSetupController } from "@/components/PhoneSetupFlow";
-import type { PairingCodeAccess } from "@/components/usePairingCodeAccess";
 import { myDevices, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
 import type { DeviceListRow, DeviceSession, PairedPhone } from "./MyDevicesList";
-import { companionPhones, deviceRowsModel, ownSessions, type ServerSession } from "./my-device-rows";
+import { companionPhones, deviceRowsModel, type ServerSession } from "./my-device-rows";
 
-export interface ServerSessions {
+interface ServerSessions {
   /** The person's own sessions on this server. */
   sessions: ServerSession[];
   /** This window's session, null on the server's own computer. */
   current: string | null;
   error: string | null;
+  loading: boolean;
   /** The session being signed out. */
   ending: string | null;
   signOut: (id: string) => void;
 }
 
-/** The sessions devices hold on this server, for a session that may read them
- * (`mayRead`: the same answer as for a pairing code). Only the person's own
- * are kept. */
-export function useServerSessions(mayRead: boolean): ServerSessions {
+/** The signed-in devices the server lists for this person. */
+function useServerSessions(): ServerSessions {
   const [sessions, setSessions] = useState<ServerSession[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [ending, setEnding] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const body = await api("/api/auth/sessions");
-      const here = typeof body?.current === "string" ? body.current : null;
-      setCurrent(here);
-      setSessions(ownSessions(Array.isArray(body?.sessions) ? body.sessions : [], here));
-      setError(null);
-    } catch (failure) {
-      setError(t("remote.serverPairing.error", { error: readableError(failure) }));
-    }
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void api<{ current: string | null; sessions: ServerSession[] }>("/api/me/sessions", { signal })
+      .then((body) => {
+        if (signal.aborted) return;
+        setCurrent(typeof body?.current === "string" ? body.current : null);
+        setSessions(Array.isArray(body?.sessions) ? body.sessions : []);
+      })
+      .catch(() => {
+        if (!signal.aborted) setError(t("myDevices.sessions.loadFailed"));
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    if (mayRead) void load();
-  }, [mayRead, load]);
-
-  const signOut = useCallback((id: string) => {
+  const signOut = (id: string) => {
     setEnding(id);
-    void api(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" })
-      .then(load)
-      .catch((failure: unknown) => setError(t("remote.serverPairing.error", { error: readableError(failure) })))
+    void api(`/api/me/sessions/${encodeURIComponent(id)}`, { method: "DELETE" })
+      .then(() => {
+        setSessions((items) => items.filter((session) => session.id !== id));
+        setError(null);
+      })
+      .catch(() => setError(t("myDevices.sessions.signOutFailed")))
       .finally(() => setEnding(null));
-  }, [load]);
+  };
 
-  return { sessions: mayRead ? sessions : [], current, error, ending, signOut };
+  return { sessions, current, error, loading, ending, signOut };
 }
 
 export interface MyDeviceRows {
@@ -71,18 +74,15 @@ export interface MyDeviceRows {
   signedIn: Record<string, DeviceSession>;
   /** Why the sessions could not be read or ended. */
   error: string | null;
+  loading: boolean;
 }
 
 /** `companion`: this computer's phone controller (usePhoneSetupController),
- * which the caller owns because its pairing flow uses the same one. `access`:
- * who is asking (usePairingCodeAccess). */
-export function useMyDeviceRows({ companion: c, access }: {
-  companion: Pick<PhoneSetupController, "state" | "busy" | "act">;
-  access: PairingCodeAccess;
-}): MyDeviceRows {
+ * which the caller owns because its pairing flow uses the same one. */
+export function useMyDeviceRows(c: Pick<PhoneSetupController, "state" | "busy" | "act">): MyDeviceRows {
   const advanced = useAdvancedMode();
   const listed = myDevices(useDesktopBridgeStatus());
-  const served = useServerSessions(access.mayPair);
+  const served = useServerSessions();
   const phones = companionPhones(c.state);
   // this window is the desktop app on its own computer: the list names it even
   // where the server lists no device
@@ -117,5 +117,5 @@ export function useMyDeviceRows({ companion: c, access }: {
   for (const [rowKey, sessionId] of Object.entries(model.signedInOn)) {
     signedIn[rowKey] = { busy: served.ending !== null, onSignOut: () => served.signOut(sessionId) };
   }
-  return { devices: model.devices, paired, signedIn, error: served.error };
+  return { devices: model.devices, paired, signedIn, error: served.error, loading: served.loading };
 }

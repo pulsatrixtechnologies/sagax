@@ -528,7 +528,7 @@ import {
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
 import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
-import { codexHoldRelease, createLimitResetHost, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
+import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
 import { billsEachUse, LimitFailoverStore } from "./usage/limit-failover.ts";
@@ -17097,11 +17097,7 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  onHoldReleased: codexHoldRelease({ driverKind: (engine) => registry.get(engine)?.driverKind, recoverHold: (engine, heldUntil) => limitFailoverStore.recoverHold(engine, heldUntil), tick: () => limitFailover.tick(), report: reportBackgroundError }),
-  // A usage-limit hold outlives a restart: the server's own in limit-holds.json, a person's in a file of its own.
-  holdsFile: (scope) => scope === SERVER_LIMIT_SCOPE
-    ? join(DATA_DIR, "limit-holds.json")
-    : join(DATA_DIR, `limit-holds-${createHash("sha256").update(scope).digest("hex").slice(0, 16)}.json`),
+  ...limitHoldOptions(DATA_DIR, registry, limitFailoverStore, limitFailover),
 });
 
 /** A reset as the English line says it, in this server's zone. */
@@ -37728,6 +37724,7 @@ ROUTES.push(createAuthSessionRoutes({
   profileManagement: PROFILE_MANAGEMENT,
   sessionPersonFields,
   viewerIsOperator,
+  actorPrincipalId,
   orgAdminCaller,
   mayActOnPerson,
 }));

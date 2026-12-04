@@ -1,6 +1,6 @@
-// The bot's name and its title (label): stacked on two lines in the docked
-// panel head (M-20261130-140 / #5985), large name then smaller secondary
-// title, under the avatar that overlaps the banner: centred, or on the left
+// The bot's name and its title (label): on ONE line "Name · Title" in the docked
+// panel head (M-20261204-025 / #6318, replacing the two lines of M-20261130-140),
+// the title in the secondary colour at the name's size, under the avatar that overlaps the banner: centred, or on the left
 // edge when the person chose a left-aligned head
 // (src/lib/bot-panel-head-align.ts, D-20261203-018). The oneLine
 // form keeps "Name · Title" for callers that still want the chat pill's
@@ -72,28 +72,35 @@ export function BotNameTitleStack({
       // the bot's menu on the name too, as on the mascot
       onContextMenu={onContextMenu}
     >
-      <InlineEditableText
-        id="bot-settings-title"
-        value={shown.name}
-        required
-        maxLength={BOT_PROFILE_LIMITS.name}
-        ariaLabel={t("botPanel.name.edit")}
-        onSave={saveName}
-        editRequest={renameRequest}
-        className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-medium leading-7 text-ink"
-      />
-      {shownTitle && (
-        <div data-bot-title-line="" className={cn("mt-0.5 flex min-w-0 max-w-full", align === "left" ? "justify-start" : "justify-center")}>
+      {/* One line "Name · Title" at the name's size (M-20261204-025, #6318):
+          the title in the secondary colour after a dot; no title, no dot. */}
+      <div data-bot-name-row="" className={cn("flex min-w-0 max-w-full flex-wrap items-baseline", align === "left" ? "justify-start" : "justify-center")}>
+        <span className="flex min-w-0 shrink items-baseline">
           <InlineEditableText
-            value={shownTitle}
-            maxLength={BOT_PROFILE_LIMITS.title}
-            placeholder={t("botPanel.label.add")}
-            ariaLabel={t("botPanel.label.edit")}
-            onSave={saveTitle}
-            className="min-w-0 shrink gap-0 px-0.5 text-[12.5px] font-normal leading-4 text-ink-secondary"
+            id="bot-settings-title"
+            value={shown.name}
+            required
+            maxLength={BOT_PROFILE_LIMITS.name}
+            ariaLabel={t("botPanel.name.edit")}
+            onSave={saveName}
+            editRequest={renameRequest}
+            className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-medium leading-7 text-ink"
           />
-        </div>
-      )}
+          {shownTitle && <span data-bot-name-separator="" aria-hidden="true" className="shrink-0 px-1 text-[22px] font-normal leading-7 text-ink-secondary">·</span>}
+        </span>
+        {shownTitle && (
+          <div data-bot-title-line="" className={cn("flex min-w-0 max-w-full", align === "left" ? "justify-start" : "justify-center")}>
+            <InlineEditableText
+              value={shownTitle}
+              maxLength={BOT_PROFILE_LIMITS.title}
+              placeholder={t("botPanel.label.add")}
+              ariaLabel={t("botPanel.label.edit")}
+              onSave={saveTitle}
+              className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-normal leading-7 text-ink-secondary"
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

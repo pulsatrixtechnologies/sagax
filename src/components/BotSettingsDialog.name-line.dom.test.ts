@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// M-20261130-140: the bot panel's head stacks name and title so the name can
-// wrap on two lines (the reference at a narrow width). Both stay editable.
+// M-20261204-025: the bot panel head draws "Name · Title" on one row (it may
+// wrap at a narrow width). Both stay editable.
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -98,7 +98,7 @@ const LEFT = { head: "items-start", mascotRow: "justify-start", name: "items-sta
 const PARTS = ["head", "mascotRow", "name", "title", "tabs"] as const;
 
 describe("bot panel header: name and title stacked", () => {
-  it("draws the name and the title on separate lines so the name can wrap", async () => {
+  it("draws the name and the title on one row, Name · Title", async () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);

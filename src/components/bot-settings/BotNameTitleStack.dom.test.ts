@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// the owner (2026-11-06, again 2026-11-07): a bot's title goes UNDER its name,
-// never "Name · Title" on one line, even when the name was stored with the
+// M-20261204-025 (#6318) replaces the 2026-11-06 rule: the title goes BESIDE the name,
+// "Name · Title" on one line, also when the name was stored with the
 // title glued on (the reference app stores "Heron · Chief of Staff" as the name).
 // And the profile banner never uses light-dark(): the build rewrites it
 // into variables the skins never define, so the banner went transparent.
@@ -33,22 +33,29 @@ function render(name: string, title?: string) {
   act(() => root!.render(createElement(BotNameTitleStack, { name, title })));
   const stack = host.querySelector("[data-bot-name-title]")!;
   const titleLine = stack.querySelector("[data-bot-title-line]");
-  const nameText = (stack.textContent ?? "").replace(titleLine?.textContent ?? "", "").trim();
+  const nameText = (stack.querySelector("#bot-settings-title")?.textContent ?? "").trim();
   return { stack, nameText, titleText: titleLine?.textContent?.trim() ?? "" };
 }
 
 describe("bot name and title, stacked (#2394)", () => {
-  it("shows the title on its own line under the name", () => {
+  it("shows the title beside the name on one line, Name · Title (M-20261204-025)", () => {
     const { nameText, titleText } = render("Osprey", "Chief of Staff");
     expect(nameText).toBe("Osprey");
     expect(titleText).toBe("Chief of Staff");
   });
 
-  it("never renders \"Name · Title\" on one line, even for a name stored with its title", () => {
-    const { stack, nameText, titleText } = render("Heron · Chief of Staff");
-    expect(nameText).toBe("Heron");
+  it("reads Name · Title on one row, also for a name stored with its title glued on", () => {
+    const { stack, titleText } = render("Heron · Chief of Staff");
     expect(titleText).toBe("Chief of Staff");
-    expect(stack.textContent).not.toMatch(/Heron\s*·\s*Chief/);
+    expect(stack.querySelectorAll("[data-bot-name-row]").length).toBe(1);
+    expect(stack.textContent).toMatch(/^Heron\s*·\s*Chief of Staff$/);
+  });
+
+  it("a bot without a title shows its name alone, no separator", () => {
+    const { stack } = render("Osprey");
+    expect(stack.textContent?.trim()).toBe("Osprey");
+    expect(stack.querySelector("[data-bot-name-separator]")).toBeNull();
+    expect(stack.querySelector("[data-bot-title-line]")).toBeNull();
   });
 
   it("a set title wins over the glued one", () => {
@@ -56,7 +63,7 @@ describe("bot name and title, stacked (#2394)", () => {
     expect(splitBotNameTitle("Scout", "Research")).toEqual({ name: "Scout", title: "Research", merged: false });
   });
 
-  it("no surface composes \"name · title\" for a bot header", () => {
+  it("no surface hand-joins {name} · {title} (the separator is its own element)", () => {
     const sources = [
       readFileSync(join(here, "BotNameTitleStack.tsx"), "utf8"),
       readFileSync(join(here, "..", "bot-profile", "BotProfilePage.tsx-parts", "BotProfileHeader.tsx"), "utf8"),

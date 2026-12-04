@@ -39,7 +39,6 @@ vi.mock("./ServerModeSettings", async (importOriginal) => ({
   useServerMode: () => null,
 }));
 vi.mock("./DesktopWorkspaceSwitcher", () => ({ useDesktopWorkspace: () => ({ available: false, current: null, open: false, error: "", openMenu: () => {} }) }));
-vi.mock("./MailSettings", () => ({ MailSettings: () => "MAIL_SETTINGS_MARKER" }));
 vi.mock("./LocalComputerSection", () => ({ LocalComputerSection: () => "LOCAL_COMPUTER_MARKER" }));
 
 beforeAll(async () => {
@@ -98,7 +97,6 @@ describe("Settings on an organization server", () => {
     // manages them); Privacy is a card of Notifications
     fixture.section = "people";
     const solo = await render();
-    expect(solo).not.toContain("MAIL_SETTINGS_MARKER");
     expect(solo).not.toContain('<option value="mail"');
     expect(solo).not.toContain('<option value="activity"');
     // #4457: Privacy is a card of Permissions, beside Keep people apart
@@ -148,7 +146,6 @@ describe("Settings on an organization server", () => {
     for (const section of ["mail", "activity"] as const) {
       fixture.section = section;
       const html = await render();
-      expect(html, section).not.toContain("MAIL_SETTINGS_MARKER");
       expect(html, section).toContain('<option value="general" selected="">General</option>');
     }
     fixture.org = ORG;
@@ -283,7 +280,6 @@ describe("People and Installations are hidden in the app", () => {
       fixture.section = section;
       const html = await render();
       expect(html, section).toContain('<option value="general" selected="">General</option>');
-      expect(html, section).not.toContain("MAIL_SETTINGS_MARKER");
       expect(html, section).not.toContain('data-settings-card="people.list"');
     }
   });

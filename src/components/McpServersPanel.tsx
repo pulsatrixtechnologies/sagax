@@ -15,8 +15,6 @@ import {
 } from "./mcpServersModel";
 import { type McpServers } from "./useMcpServers";
 
-export { ClaudeCodeSwitches, ClaudeMcpSwitch } from "./ClaudeCodeSwitches";
-
 export {
   isRemoteMcpListing,
   parseMcpArguments,

@@ -32,11 +32,13 @@ function scopedSkillsPrompt(bot: BotRecord, instance: { driverKind: string } | n
   const plugins = host.turnPluginFolders(bot, person, options.threadId);
   const personalRoot = skillsLibraryEnabled(host.cfg) && person ? host.personalSkills.root(person) : undefined;
   const assigned = skillsLibraryEnabled(host.cfg) ? (host.store.bot(bot.id)?.assignedSkills ?? bot.assignedSkills) : undefined;
+  let antigravitySkills;
   if (options.syncNative && options.nativeWorkspace && host.engineWorksInFiles(kind)) {
-    host.prepareTurnSkillLinks({ driverKind: kind, workspace: options.nativeWorkspace,
+    const sources = host.prepareTurnSkillLinks({ driverKind: kind, workspace: options.nativeWorkspace,
       stateRoot: join(DATA_DIR, "skill-state", bot.id, "turn-links"), rows: inventory.rows, plugins, personalRoot,
       skills: resolvedSkillFiles(bot.id, assigned).flatMap((skill) => skill.file ? [{ name: skill.name, file: skill.file }] : []),
     });
+    if (kind === "antigravityAgent" && sources.length) antigravitySkills = { workspace: options.nativeWorkspace, sources };
   }
   let library: Array<{ name: string; file: string }> | undefined;
   const read = (row: DiscoveredSkill): string | null => {
@@ -50,7 +52,7 @@ function scopedSkillsPrompt(bot: BotRecord, instance: { driverKind: string } | n
   };
   const prompt = host.capabilityPrompt(kind, host.capabilityPromptGroups(kind, inventory.rows, { managedTools: options.managedTools, read }),
     { managedTools: options.managedTools, incomplete: inventory.incomplete && kind !== "claudeAgent", indexOnly: options.indexOnly === true });
-  return flowNote ? { ...prompt, text: prompt.text + flowNote } : prompt;
+  return { ...prompt, text: prompt.text + flowNote, antigravitySkills };
 
 }
   return scopedSkillsPrompt;

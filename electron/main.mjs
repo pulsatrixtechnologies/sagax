@@ -83,13 +83,13 @@ import {
 } from "./phone-secret-identity.mjs";
 import {
   desktopCompanionAccess,
-  desktopCompanionRendererArguments,
   pairDesktopCompanion,
   startDesktopCompanionRelay,
   withDesktopCompanionAccess,
   withoutDesktopCompanionAccess,
 } from "./desktop-companion-client.mjs";
-import { SOFTWARE_RENDERING_ARG, rendersWithoutGpu } from "./software-rendering.mjs";
+import { mainPageRendererArguments } from "./main-page-renderer-arguments.mjs";
+import { rendersWithoutGpu } from "./software-rendering.mjs";
 import { unreachableServerDetail } from "./unreachable-server.mjs";
 import { isKnownSkin, skinChrome } from "./skin-overlay.cjs";
 import { createRetroAssistantWindow, DETACHED_QUERY } from "./retro-assistant-window.mjs";
@@ -3857,15 +3857,7 @@ function mainPageWebPreferences() {
     // Settings > Appearance > Desktop: the spell checker (on by default);
     // macOS reads this when the window opens, the others also change live.
     spellcheck: readShellPreferences(app.getPath("userData")).spellcheck,
-    // The preload exposes the full bridge only to this origin (see preload.cjs).
-    // Companion client mode still serves the bundled UI from its own
-    // loopback relay, so it is a trusted local page while also needing the
-    // renderer's remote-only feature gates. Keep the two facts independent:
-    // upstream's origin boundary must not erase the client-mode marker.
-    additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
-      ...(app.isPackaged && !desktopRemoteAccess ? ["--omb-company-desktop=1"] : []),
-      // The page drops its backdrop blurs when this window has no GPU.
-      ...(softwareRendering ? [SOFTWARE_RENDERING_ARG] : [])],
+    additionalArguments: mainPageRendererArguments(app, rendererOrigin(), desktopRemoteAccess, softwareRendering),
   };
 }
 

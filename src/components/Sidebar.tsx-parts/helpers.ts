@@ -28,8 +28,11 @@ import { SIDEBAR_DEFAULT_WIDTH } from "@/lib/sidebar-preferences";
 import type { Bot, Group } from "@/state/store";
 
 export const GENERAL_SECTION_ID = "builtin:general";
+// Separate this virtual section from user-supplied team names.
+export const GENERAL_BOT_ORDER_KEY = "\0general";
 /** A bot or a group dragged onto a section header or its rows. */
 export const ITEM_DRAG_TYPE = "application/x-sagax-sidebar-item";
+export const SECTION_DRAG_TYPE = "application/x-sagax-sidebar-section";
 export const SIDEBAR_WIDTH_KEY = "omb-sidebar-width-v2";
 export const SIDEBAR_MIN_WIDTH = 240;
 export const SIDEBAR_MAX_WIDTH = 400;

@@ -26,6 +26,11 @@ export const APP_LICENSE_ID = "Apache License 2.0" as const;
 export const APP_LICENSE_FOOTER_EN =
   `© 2026 Pulsatrix Technologies inc. Open source under the ${APP_LICENSE_ID}.`;
 
+/** The installed desktop release. Browser and development pages use their build version. */
+export function desktopAppVersion(): string {
+  return (typeof window !== "undefined" && window.ogb?.desktopAppVersion) || appVersion();
+}
+
 /** Fork version Vite inlined from package.json forkVersion. "dev" outside the bundler. */
 export function appVersion(): string {
   return typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";

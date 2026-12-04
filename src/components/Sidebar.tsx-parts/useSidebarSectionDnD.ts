@@ -20,7 +20,7 @@ import {
 } from "@/lib/sidebar-preferences";
 import type { SectionItemKind } from "@/lib/personal-sections";
 import { botDropLineAt, dropAnchor, placeBotInSection, readSectionBotOrder, writeSectionBotOrder, type BotDropLine } from "@/lib/section-bot-order";
-import { ITEM_DRAG_TYPE, isAutomaticSidebarSection, parseItemDrag, sectionLabel } from "./helpers";
+import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, ITEM_DRAG_TYPE, SECTION_DRAG_TYPE, isAutomaticSidebarSection, parseItemDrag, sectionLabel } from "./helpers";
 
 /** Section collapse/reorder and item drag onto sections. */
 export function useSidebarSectionDnD({
@@ -54,6 +54,7 @@ export function useSidebarSectionDnD({
   const draggingBotId = useRef<string | null>(null);
 
   const layoutInteractive = sidebarLayoutInteractive(density, q);
+  const railReorder = density === "icons" && !q.trim();
   const sectionCollapsed = (id: string) =>
     sidebarSectionCollapsed(id, collapsedSections, density, q);
 
@@ -122,7 +123,9 @@ export function useSidebarSectionDnD({
     onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
       if (event.target instanceof Element && event.target.closest("[data-sidebar-folder-row],[data-sidebar-folder-label],[data-sidebar-thread-row],[data-sidebar-thread-drag]")) return;
       event.dataTransfer.effectAllowed = "move";
-      if (layoutInteractive) event.dataTransfer.setData(ITEM_DRAG_TYPE, JSON.stringify({ kind, id: itemId }));
+      if (layoutInteractive || (railReorder && kind === "bot")) {
+        event.dataTransfer.setData(ITEM_DRAG_TYPE, JSON.stringify({ kind, id: itemId }));
+      }
       event.dataTransfer.setData(SPLIT_DRAG_TYPE, splitDragData({ kind, id: itemId }));
       if (kind === "bot") {
         draggingBotId.current = itemId;
@@ -137,9 +140,12 @@ export function useSidebarSectionDnD({
       setBotDropLine(null);
     },
   });
-  const acceptItemDrag = (event: React.DragEvent<HTMLDivElement>, id: string): boolean => {
+  const canReorderInRail = (id: string, present: readonly string[]) =>
+    railReorder && !isAutomaticSidebarSection(id) && present.includes(draggingBotId.current ?? "");
+
+  const acceptItemDrag = (event: React.DragEvent<HTMLDivElement>, id: string, present: readonly string[]): boolean => {
     if (!event.dataTransfer.types.includes(ITEM_DRAG_TYPE)) return false;
-    if (isAutomaticSidebarSection(id)) return true;
+    if (isAutomaticSidebarSection(id) || (!layoutInteractive && !canReorderInRail(id, present))) return true;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     if (itemDropId !== id) setItemDropId(id);
@@ -147,7 +153,7 @@ export function useSidebarSectionDnD({
   };
   const updateBotDropLine = (event: React.DragEvent<HTMLDivElement>, sectionId: string, present: readonly string[]) => {
     const dragged = draggingBotId.current;
-    if (!dragged || !layoutInteractive || isAutomaticSidebarSection(sectionId)) {
+    if (!dragged || (!layoutInteractive && !canReorderInRail(sectionId, present)) || isAutomaticSidebarSection(sectionId)) {
       if (botDropLine) setBotDropLine(null);
       return;
     }
@@ -155,21 +161,20 @@ export function useSidebarSectionDnD({
     if (botDropLine?.sectionId === next?.sectionId && botDropLine?.beforeId === next?.beforeId) return;
     setBotDropLine(next);
   };
-  const dropItem = (event: React.DragEvent<HTMLDivElement>, id: string, section: string): boolean => {
+  const dropItem = (event: React.DragEvent<HTMLDivElement>, id: string, section: string, present: readonly string[]): boolean => {
     if (!event.dataTransfer.types.includes(ITEM_DRAG_TYPE)) return false;
     event.preventDefault();
     setItemDropId(null);
     setBotDropLine(null);
-    if (isAutomaticSidebarSection(id)) return true;
+    if (isAutomaticSidebarSection(id) || (!layoutInteractive && !canReorderInRail(id, present))) return true;
     const item = parseItemDrag(event.dataTransfer.getData(ITEM_DRAG_TYPE));
     if (item) {
-      assignSection(item.kind, item.id, section);
-      // #5024: a bot dropped inside its team takes the place under the pointer
-      if (item.kind === "bot" && section.trim()) {
-        const present = [...event.currentTarget.querySelectorAll("[data-sidebar-bot-row]")]
-          .map((row) => row.getAttribute("data-sidebar-bot-row"))
-          .filter((rowId): rowId is string => Boolean(rowId));
-        writeSectionBotOrder(placeBotInSection(readSectionBotOrder(), section, item.id, dropAnchor(event.target, event.clientY, item.id), present));
+      if (layoutInteractive) assignSection(item.kind, item.id, section);
+      const orderKey = section || (railReorder && id === GENERAL_SECTION_ID ? GENERAL_BOT_ORDER_KEY : "");
+      const targetRow = event.target instanceof Element ? event.target.closest("[data-sidebar-bot-row]") : null;
+      if (item.kind === "bot" && orderKey && targetRow?.getAttribute("data-sidebar-bot-row") !== item.id) {
+        const before = dropAnchor(event.target, event.clientY, item.id);
+        writeSectionBotOrder(placeBotInSection(readSectionBotOrder(), orderKey, item.id, before, present));
       }
     }
     draggingBotId.current = null;
@@ -180,7 +185,7 @@ export function useSidebarSectionDnD({
     if (event.dataTransfer.types.includes(FOLDER_DRAG_TYPE) || event.dataTransfer.types.includes(THREAD_DRAG_TYPE)) return;
     event.preventDefault();
     const from =
-      event.dataTransfer.getData("application/x-openmausbot-sidebar-section") ||
+      event.dataTransfer.getData(SECTION_DRAG_TYPE) ||
       event.dataTransfer.getData("text/plain") ||
       sectionDragRef.current.from;
     const over = sectionDragRef.current.over;

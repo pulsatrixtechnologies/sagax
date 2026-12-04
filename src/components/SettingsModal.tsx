@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ArrowUpRight, FileText, Search, X } from "lucide-react";
 import type { AppSettingsSection } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { APP_NAME, appVersion } from "@/lib/app-links";
+import { APP_NAME, desktopAppVersion } from "@/lib/app-links";
 import { brand } from "@/lib/brand";
 import { useUpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
@@ -94,7 +94,7 @@ export function UpdatesRow() {
   // exactly that and stay clickable, never be greyed out.
   const mustRestart = s.retryable === false;
   return (
-    <SettingRow title={t("settings.updates.rowTitle", { name: APP_NAME, version: appVersion() })} subtitle={label}>
+    <SettingRow title={t("settings.updates.rowTitle", { name: APP_NAME, version: desktopAppVersion() })} subtitle={label}>
       <button
         // The update dialog follows the check and asks before any restart
         // ("Restart to install" or "Later"); this button never installs.

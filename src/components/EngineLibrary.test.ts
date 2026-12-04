@@ -19,6 +19,13 @@ describe("engine library", () => {
       expect(html).toContain("ink");
     }
   });
+  it("uses Cursor's cube silhouette and cutout in the provider mark", () => {
+    const html = renderToStaticMarkup(createElement(InstanceProviderMark, {
+      instance: instance({ instanceId: "cursor", driverKind: "cursorAgent" }),
+    }));
+    expect(html).toContain('viewBox="0 0 466.73 532.09"');
+    expect(html).toContain("ZM444.05,151.99");
+  });
   it("uses an instance icon without changing the driver's default mark", () => {
     const preset = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ icon: { kind: "preset", preset: "azure" } }) }));
     const custom = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ icon: { kind: "custom", dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" } }) }));

@@ -17,7 +17,7 @@
 // (2026-10-19: on Windows the menu item quit into a silent install).
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Sparkles, X } from "lucide-react";
-import { appVersion } from "@/lib/app-links";
+import { desktopAppVersion } from "@/lib/app-links";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -188,7 +188,7 @@ export function UpdateCheckDialog({ checking, onDismiss }: { checking: boolean; 
     closeRef.current?.focus();
   }, [checking]);
   useEscape(onDismiss, false);
-  const version = appVersion();
+  const version = desktopAppVersion();
   return (
     <DialogLayer className="z-[60]" onBackdropMouseDown={onDismiss}>
       <DialogFrame

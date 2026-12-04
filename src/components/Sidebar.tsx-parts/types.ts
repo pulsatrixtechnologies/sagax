@@ -52,10 +52,10 @@ export type SectionListDrag = {
   setItemDropId: (id: string | null) => void;
   setDraggingSectionId: (id: string | null) => void;
   sectionDragRef: RefObject<{ from: string | null; over: { id: string; place: SectionDropPlace } | null }>;
-  acceptItemDrag: (event: React.DragEvent<HTMLDivElement>, id: string) => boolean;
+  acceptItemDrag: (event: React.DragEvent<HTMLDivElement>, id: string, present: readonly string[]) => boolean;
   updateSectionDropTarget: (event: React.DragEvent<HTMLDivElement>, id: string) => void;
   updateBotDropLine: (event: React.DragEvent<HTMLDivElement>, sectionId: string, present: readonly string[]) => void;
-  dropItem: (event: React.DragEvent<HTMLDivElement>, id: string, section: string) => boolean;
+  dropItem: (event: React.DragEvent<HTMLDivElement>, id: string, section: string, present: readonly string[]) => boolean;
   dropSection: (event: React.DragEvent<HTMLDivElement>) => void;
   resetSectionDrag: () => void;
   itemDragProps: (kind: SectionItemKind, itemId: string) => ItemDragProps;

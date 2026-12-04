@@ -57,9 +57,11 @@ export function dropAnchor(target: EventTarget | null, clientY: number, draggedI
   const rect = row.getBoundingClientRect();
   if (clientY <= rect.top + rect.height / 2) return id;
   const wrapper = row.closest("[data-sidebar-item-drag]") ?? row.parentElement;
-  const following = wrapper?.nextElementSibling?.querySelector("[data-sidebar-bot-row]");
-  const nextId = following?.getAttribute("data-sidebar-bot-row");
-  return nextId && nextId !== draggedId ? nextId : null;
+  for (let next = wrapper?.nextElementSibling; next; next = next.nextElementSibling) {
+    const nextId = next.querySelector("[data-sidebar-bot-row]")?.getAttribute("data-sidebar-bot-row");
+    if (nextId && nextId !== draggedId) return nextId;
+  }
+  return null;
 }
 
 /** Where the insertion line sits while a bot is dragged inside a team (#5392):
@@ -82,6 +84,7 @@ export function botDropLineAt(
     // over the section but not a row: land at the end
     return { sectionId, beforeId: null };
   }
+  if (row.getAttribute("data-sidebar-bot-row") === draggedId) return null;
   const beforeId = dropAnchor(target, clientY, draggedId);
   return { sectionId, beforeId };
 }

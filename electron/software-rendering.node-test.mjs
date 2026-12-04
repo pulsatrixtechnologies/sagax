@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { mainPageRendererArguments } from "./main-page-renderer-arguments.mjs";
 import { SOFTWARE_RENDERING_ARG, rendersWithoutGpu } from "./software-rendering.mjs";
 
 test("Linux draws on the CPU, and any platform does when the person turned hardware acceleration off", () => {
@@ -26,10 +27,18 @@ test("main turns acceleration off and tells its page, and the preload reads the 
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
   const preload = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
   assert.equal(SOFTWARE_RENDERING_ARG, "--omb-software-rendering=1");
-  assert.match(main, /import \{ SOFTWARE_RENDERING_ARG, rendersWithoutGpu \} from "\.\/software-rendering\.mjs"/);
+  assert.match(main, /import \{ rendersWithoutGpu \} from "\.\/software-rendering\.mjs"/);
   assert.match(main, /const softwareRendering = rendersWithoutGpu\(\{ platform: process\.platform, hardwareAcceleration: shellHardwareAcceleration \}\)/);
   assert.match(main, /if \(softwareRendering\) app\.disableHardwareAcceleration\(\)/);
-  assert.match(main, /additionalArguments: \[\.\.\.desktopCompanionRendererArguments[\s\S]{0,400}\.\.\.\(softwareRendering \? \[SOFTWARE_RENDERING_ARG\] : \[\]\)/);
+  assert.match(main, /additionalArguments: mainPageRendererArguments\(app, rendererOrigin\(\), desktopRemoteAccess, softwareRendering\)/);
+  const app = { isPackaged: true, getVersion: () => "1.2.3" };
+  const origin = "http://localhost";
+  assert.deepEqual(mainPageRendererArguments(app, origin, null, true), [
+    "--omb-local-origin=http://localhost",
+    "--sagax-desktop-version=1.2.3",
+    "--omb-company-desktop=1",
+    SOFTWARE_RENDERING_ARG,
+  ]);
   assert.match(preload, /softwareRendering: process\.argv\.includes\("--omb-software-rendering=1"\)/);
 });
 

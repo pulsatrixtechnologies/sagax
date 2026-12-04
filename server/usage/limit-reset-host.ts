@@ -26,13 +26,14 @@ export const SERVER_LIMIT_SCOPE = "server";
  * reading that shows room is no promise the window closed at its start. */
 export function codexHoldRelease(deps: {
   driverKind: (engine: string) => string | undefined;
-  recoverHold: (engine: string, heldUntil: number) => boolean;
+  /** How many waiting rows went back. */
+  recoverHold: (engine: string, heldUntil: number) => number;
   tick: () => Promise<unknown>;
   report: (error: unknown) => void;
 }): (engine: string, heldUntil: number) => void {
   return (engine, heldUntil) => {
     if (deps.driverKind(engine) !== "codex") return;
-    if (deps.recoverHold(engine, heldUntil)) void deps.tick().catch(deps.report);
+    if (deps.recoverHold(engine, heldUntil) > 0) void deps.tick().catch(deps.report);
   };
 }
 

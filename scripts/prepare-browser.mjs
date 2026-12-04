@@ -115,7 +115,7 @@ export async function releaseBytes(asset, cacheDirectory) {
       rmSync(cached, { force: true });
     }
   }
-  const response = await fetch(asset.url, { signal: AbortSignal.timeout(600_000), redirect: "follow" });
+  const response = await fetch(asset.url, { signal: AbortSignal.timeout(600_000), redirect: "follow", headers: { Accept: "application/octet-stream" } });
   if (!response.ok) throw new Error(`Could not download ${asset.asset}: HTTP ${response.status}`);
   const parts = [];
   let size = 0;

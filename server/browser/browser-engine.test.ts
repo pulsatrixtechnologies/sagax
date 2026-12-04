@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { LEGACY_ENV_PREFIX } from "../../electron/legacy-names.mjs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,12 +34,14 @@ import {
   resolveAgentBrowserBinary,
   setBrowserViewport,
 } from "./browser-engine.ts";
+import * as releases from "./browser-engine-release.ts";
 import { AGENT_BROWSER_VERSION, agentBrowserReleaseUrl, agentBrowserReleaseVersion, resolveAgentBrowserReleaseAsset } from "./browser-engine-release.ts";
 import { browserBundlePaths, browserBundleSpec, SUPPORTED_BROWSER_TARGETS } from "./browser-bundle-release.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 
 const posix = process.platform !== "win32";
 const scratch: string[] = [];
+vi.mock("./browser-engine-release.ts", { spy: true });
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return { ...actual, spawn: vi.fn(actual.spawn) };
@@ -194,9 +197,28 @@ describe("deleting one browser session's saved logins", () => {
       expect(env).not.toHaveProperty("AGENT_BROWSER_NO_WEBMCP");
       expect(env).not.toHaveProperty("AGENT_BROWSER_PROFILE");
       expect(env?.AGENT_BROWSER_SOCKET_DIR).toBe("/fixture/sockets");
-      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "omb-managed-config.json"));
+      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "managed-browser-config.json"));
       expect(readFileSync(env!.AGENT_BROWSER_CONFIG!, "utf8")).toBe("{}\n");
     }
+  });
+
+  it("reads the former config once and keeps using the new config", async () => {
+    const { directory, options } = fixture();
+    const legacyPrefix = LEGACY_ENV_PREFIX.slice(0, -1).toLowerCase();
+    const legacy = join(directory, "..", `${legacyPrefix}-managed-config.json`);
+    const current = join(directory, "..", "managed-browser-config.json");
+    writeFileSync(legacy, '{"unexpected":true}');
+    const prepare = () => prepareBrowserSessionState("fixture-browser", "work", { ...options, persistent: false });
+    await expect(prepare()).rejects.toThrow(/configuration was changed/);
+    expect(existsSync(current)).toBe(false);
+
+    writeFileSync(legacy, "{ \n }\n");
+    await prepare();
+    expect(readFileSync(current, "utf8")).toBe("{}\n");
+    expect(readFileSync(legacy, "utf8")).toBe("{ \n }\n");
+    writeFileSync(legacy, '{"unexpected":true}');
+    await prepare();
+    expect(readFileSync(current, "utf8")).toBe("{}\n");
   });
 
   it("preserves state when closing the daemon fails", async () => {
@@ -580,7 +602,7 @@ describe("restoring exactly one browser profile", () => {
 
   it("does not overwrite an unexpected managed config or start a browser with it", async () => {
     const { directory, options } = fixture();
-    const path = join(directory, "..", "omb-managed-config.json");
+    const path = join(directory, "..", "managed-browser-config.json");
     writeFileSync(path, '{"profile":"/fixture/shared"}');
     await expect(prepareBrowserSessionState("fixture-browser", "work", options)).rejects.toThrow(/configuration was changed/);
     expect(readFileSync(path, "utf8")).toBe('{"profile":"/fixture/shared"}');
@@ -592,12 +614,12 @@ describe("finding the browser engine", () => {
   it("pins the native-verified Windows revision in both download and desktop manifests", () => {
     const asset = resolveAgentBrowserReleaseAsset("win32", "x64")!;
     expect(asset).toEqual({
-      target: "win32-x64", version: "0.36.0-omb.1",
-      asset: "agent-browser-win32-x64-0.36.0-omb.1.exe",
-      url: "https://github.com/pulsatrixtechnologies/sagax/releases/download/browser-engine-v0.36.0-omb.1/agent-browser-win32-x64-0.36.0-omb.1.exe",
+      target: "win32-x64", version: "0.36.0-patched.1",
+      asset: "agent-browser-win32-x64-0.36.0-patched.1.exe",
+      url: "https://api.github.com/repos/pulsatrixtechnologies/sagax/releases/assets/608069302",
       bytes: 13806080, sha256: "33bee834f6a6072ec8688b0914726e0262874d758f69f27e8baf7eaac6b5ed15",
     });
-    expect(agentBrowserReleaseVersion(asset)).toBe("0.36.0-omb.1");
+    expect(agentBrowserReleaseVersion(asset)).toBe("0.36.0-patched.1");
     expect(browserBundleSpec("win32-x64").engine).toEqual({
       version: asset.version, asset: asset.asset, url: asset.url,
       bytes: asset.bytes, sha256: asset.sha256, executable: "agent-browser.exe",
@@ -611,20 +633,51 @@ describe("finding the browser engine", () => {
     const dataDir = join(tmpdir(), "sagax-versioned-browser-fixture");
     const old = join(dataDir, "tools", "agent-browser", "0.36.0", "agent-browser.exe");
     const revised = pinnedBinaryPath(dataDir, "win32", "x64");
-    expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-omb.1", "agent-browser.exe"));
+    expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-patched.1", "agent-browser.exe"));
     const files = new Set([old]);
     const options = { dataDir, platform: "win32" as const, arch: "x64", env: { PATH: "" }, exists: (file: string) => files.has(file) };
     expect(resolveAgentBrowserBinary(options)).toBeNull();
     files.add(revised);
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: revised, version: "0.36.0-omb.1" });
+    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: revised, version: "0.36.0-patched.1" });
     expect(resolveAgentBrowserBinary({ ...options, env: { PATH: "", SAGAX_AGENT_BROWSER_PATH: old } })).toBe(old);
+  });
+
+  it("copies a verified Windows engine to the neutral revision directory once", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "sagax-browser-migration-"));
+    scratch.push(dataDir);
+    const legacyPrefix = LEGACY_ENV_PREFIX.slice(0, -1).toLowerCase();
+    const legacyDirectory = join(dataDir, "tools", "agent-browser", `0.36.0-${legacyPrefix}.1`);
+    const legacy = join(legacyDirectory, "agent-browser.exe");
+    const current = pinnedBinaryPath(dataDir, "win32", "x64");
+    const options = { dataDir, platform: "win32" as const, arch: "x64", env: {}, managedOnly: true };
+    const bytes = Buffer.from("reviewed Windows browser fixture");
+    const asset = resolveAgentBrowserReleaseAsset("win32", "x64")!;
+    const release = vi.spyOn(releases, "resolveAgentBrowserReleaseAsset").mockReturnValue({
+      ...asset, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    try {
+      mkdirSync(legacyDirectory, { recursive: true });
+      writeFileSync(legacy, Buffer.alloc(bytes.length));
+      expect(resolveAgentBrowserBinary(options)).toBeNull();
+      expect(existsSync(current)).toBe(false);
+
+      writeFileSync(legacy, bytes);
+      expect(browserEngineStatus(options)).toEqual({ kind: "ready", binaryPath: current, version: "0.36.0-patched.1" });
+      expect(readFileSync(current)).toEqual(bytes);
+      expect(readFileSync(legacy)).toEqual(bytes);
+      writeFileSync(legacy, "changed fixture");
+      expect(resolveAgentBrowserBinary(options)).toBe(current);
+      expect(readFileSync(current)).toEqual(bytes);
+    } finally {
+      release.mockRestore();
+    }
   });
 
   it("retains default upstream versions and permits a pinned platform-specific asset URL", () => {
     const official = resolveAgentBrowserReleaseAsset("linux", "x64")!;
     expect(agentBrowserReleaseVersion(official)).toBe(AGENT_BROWSER_VERSION);
-    const revised = { ...official, version: "0.36.0-omb.1", url: "https://example.invalid/releases/download/fixed/fixture.exe" };
-    expect(agentBrowserReleaseVersion(revised)).toBe("0.36.0-omb.1");
+    const revised = { ...official, version: "0.38.2-fixture.1", url: "https://example.invalid/releases/download/fixed/fixture.exe" };
+    expect(agentBrowserReleaseVersion(revised)).toBe("0.38.2-fixture.1");
     expect(agentBrowserReleaseUrl(revised)).toBe(revised.url);
   });
 
@@ -807,7 +860,8 @@ describe("installing the browser engine", () => {
       dataDir,
       platform: "linux",
       asset,
-      fetchImpl: async (input) => {
+      fetchImpl: async (input, init) => {
+        expect(new Headers(init?.headers).get("Accept")).toBe("application/octet-stream");
         fetched.push(String(input));
         return new Response(body);
       },
@@ -907,7 +961,7 @@ describe("what a bot gets", () => {
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
-      AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
+      AGENT_BROWSER_CONFIG: expect.stringContaining("managed-browser-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
       AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: "/opt/trusted chrome/chrome", ...noGate, ...kept("bot-1"),
     });
@@ -921,7 +975,7 @@ describe("what a bot gets", () => {
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
-      AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
+      AGENT_BROWSER_CONFIG: expect.stringContaining("managed-browser-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
       AGENT_BROWSER_EXECUTABLE_PATH: expect.stringContaining("sandboxed-chrome"), SAGAX_MANAGED_CHROME: "/opt/process-chrome/chrome", ...noGate, ...kept("bot-1"),
     });

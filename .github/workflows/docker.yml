@@ -291,6 +291,7 @@ jobs:
             io.sagax.engine-set=all
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.created=${{ env.SAGAX_BUILD_TIME }}
+            org.opencontainers.image.licenses=Apache-2.0 AND PolyForm-Noncommercial-1.0.0
           build-args: |
             ENGINE_SET=all
             SAGAX_REQUIRE_ENGINES=1
@@ -406,6 +407,7 @@ jobs:
             io.sagax.engine-set=all
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.created=${{ env.SAGAX_BUILD_TIME }}
+            org.opencontainers.image.licenses=Apache-2.0 AND PolyForm-Noncommercial-1.0.0
           build-args: |
             ENGINE_SET=all
             SAGAX_REQUIRE_ENGINES=1

@@ -63,12 +63,21 @@ files:
 asar: true
 
 extraResources:
-  # Ship the app's own license terms (Apache-2.0) and notices in every
+  # Ship the app's own license terms (the core's Apache-2.0, business/'s
+  # PolyForm Noncommercial with its permission) and notices in every
   # desktop distribution.
   - from: LICENSE
     to: licenses/Sagax-LICENSE.txt
   - from: NOTICE
     to: licenses/Sagax-NOTICE.txt
+  # The business features (business/) have their own license and additional
+  # permission; LICENSING.md maps which part is under which license.
+  - from: business/LICENSE
+    to: licenses/Sagax-business-LICENSE.txt
+  - from: business/ADDITIONAL-PERMISSION.md
+    to: licenses/Sagax-business-ADDITIONAL-PERMISSION.md
+  - from: LICENSING.md
+    to: licenses/Sagax-LICENSING.md
   # cloudflared is distributed under Apache-2.0 as a separate executable;
   # ship the Apache text (the repository's LICENSE) under its name so its
   # terms remain unambiguous.

@@ -284,26 +284,30 @@ function PageRow({ page, linkOff, onChange, onRemoved }: { page: PublishedPageSu
           <Maximize2 size={13} />
         </button>
       </div>
-      <PageAudienceRow page={page} busy={busy} onShare={(body) => void call("/share", { method: "POST", body: JSON.stringify(body) })} />
-      <p className="text-[12px] text-ink-secondary">{t("pages.coedit")}</p>
-      <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
-        onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
+      {!page.conversationOnly && <>
+        <PageAudienceRow page={page} busy={busy} onShare={(body) => void call("/share", { method: "POST", body: JSON.stringify(body) })} />
+        <p className="text-[12px] text-ink-secondary">{t("pages.coedit")}</p>
+        <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
+          onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
+      </>}
       <p className="text-[11.5px] text-ink-tertiary">
         {t("pages.updated", { when: when(page.updatedAt) })}
         {page.expiresAt !== null && ` · ${t("pages.expiresOn", { when: when(page.expiresAt) })}`}
       </p>
       {/* sharing: the one Share popover (src/components/PageShare.tsx) */}
-      <div className="relative flex flex-wrap items-center gap-2 text-[12px]">
-        {published && <span className="text-ink-secondary">{t("pages.card.published", { access: page.access === "private" && ((page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0)) > 0 ? t("pages.share.invited") : t(ACCESS_LABEL[page.access]) })}</span>}
-        <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" onClick={() => setSharing((open) => !open)}
-          className="inline-flex items-center gap-1 rounded-full border border-hairline/60 px-2.5 py-1 text-ink hover:bg-raised">
-          <Share size={12} />{t("pages.shareMenu")}
-        </button>
-        {sharing && (
-          <PageSharePopover page={page} version={page.currentVersion ?? page.versions.at(-1)?.n ?? 1} linkOff={linkOff} onChange={onChange} onClose={() => setSharing(false)}
-            className="absolute left-0 top-full z-[5] mt-1" />
-        )}
-      </div>
+      {!page.conversationOnly && (
+        <div className="relative flex flex-wrap items-center gap-2 text-[12px]">
+          {published && <span className="text-ink-secondary">{t("pages.card.published", { access: page.access === "private" && ((page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0)) > 0 ? t("pages.share.invited") : t(ACCESS_LABEL[page.access]) })}</span>}
+          <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" onClick={() => setSharing((open) => !open)}
+            className="inline-flex items-center gap-1 rounded-full border border-hairline/60 px-2.5 py-1 text-ink hover:bg-raised">
+            <Share size={12} />{t("pages.shareMenu")}
+          </button>
+          {sharing && (
+            <PageSharePopover page={page} version={page.currentVersion ?? page.versions.at(-1)?.n ?? 1} linkOff={linkOff} onChange={onChange} onClose={() => setSharing(false)}
+              className="absolute left-0 top-full z-[5] mt-1" />
+          )}
+        </div>
+      )}
       <details className="text-[12px]">
         <summary className="cursor-pointer text-ink-secondary">{t("pages.versions", { count: String(page.versions.length) })}</summary>
         <ul className="mt-1.5 space-y-1.5">

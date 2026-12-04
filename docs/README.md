@@ -53,6 +53,7 @@ Every page of this folder, by what you want to do. New here? Start with the
 
 ## Computers and the browser
 
+- [Coding sessions on your computer](coding-sessions.md)
 - [Computer use and browser use](computer-use-integration.md),
   [server environments](user-sandbox.md),
   [server environments on the production VM](user-sandbox-perspicax-infra.md),

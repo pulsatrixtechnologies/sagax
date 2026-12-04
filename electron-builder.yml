@@ -42,6 +42,7 @@ afterPack: ./scripts/after-pack.mjs
 # ELECTRON_RUN_AS_NODE (the agentcal-hq pattern).
 files:
   - electron/**
+  - shared/agent-sessions.mjs
   - "!electron/**/*.test.*"
   # Test fixtures: what GitHub served for a release, never read at runtime.
   - "!electron/fixtures/update-feed/**"
@@ -63,6 +64,11 @@ files:
 asar: true
 
 extraResources:
+  - from: electron/agent-sessions
+    to: agent-session-runtime/electron/agent-sessions
+    filter: ["*.mjs", "!*.test.mjs"]
+  - from: shared/agent-sessions.mjs
+    to: agent-session-runtime/shared/agent-sessions.mjs
   # Ship the app's own license terms (the core's Apache-2.0, business/'s
   # PolyForm Noncommercial with its permission) and notices in every
   # desktop distribution.

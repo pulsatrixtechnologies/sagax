@@ -38,12 +38,18 @@ test("one-click, per user, shortcuts made once and kept by updates", () => {
   assert.equal(nsis.include, "build/installer.nsh");
 });
 
-test("the installer include only refreshes icons: it never deletes or recreates a shortcut", () => {
+test("the installer include never deletes or recreates a shortcut", () => {
   assert.match(include, /!macro customInstall[\s\S]*!macroend/);
   assert.match(include, /SHChangeNotify\(i 0x08000000/);
-  for (const forbidden of [/\bDelete\b/, /CreateShortCut/i, /RMDir/i, /customUnInstall/, /customRemoveFiles/]) {
+  for (const forbidden of [/\bDelete\b/, /CreateShortCut/i, /RMDir/i, /customRemoveFiles/]) {
     assert.doesNotMatch(include, forbidden);
   }
+});
+
+test("a Windows uninstall cleans the coding hooks and an update leaves them in place", () => {
+  const cleanup = /!macro customUnInstall\n([\s\S]*?)!macroend/.exec(include)?.[1] ?? "";
+  assert.match(cleanup, /\$\{ifNot\} \$\{isUpdated\}[\s\S]*ExecWait[^\n]+uninstall-cli\.mjs[\s\S]*\$\{endIf\}/);
+  assert.match(cleanup, /ELECTRON_RUN_AS_NODE/);
 });
 
 test("Windows publishes no publisherName while the installer is unsigned", () => {

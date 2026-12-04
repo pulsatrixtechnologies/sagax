@@ -1,3 +1,4 @@
+import { validAgentSessionOperation } from "../shared/agent-sessions.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -25,12 +26,13 @@ export async function validateSharedFolders(folders) {
 }
 
 const JOB_KEYS = new Set(["computer_id", "action", "folder_id", "path", "content", "encoding", "expected_sha256", "command", "tool_name", "arguments"]);
-const JOB_ACTIONS = new Set(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call"]);
+const JOB_ACTIONS = new Set(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call", "agent_sessions"]);
 const optionalText = (value, max) => value === undefined || (typeof value === "string" && value.length <= max);
 /** The server's job, checked against the same shape the server accepts
  * before anything on this computer looks at it. The grant still decides
  * whether the operation is allowed; this only refuses malformed input. */
 export function validSharedOperation(operation, computerId) {
+  if (operation?.action === "agent_sessions") return operation.computer_id === computerId && Object.keys(operation).length === 3 && validAgentSessionOperation(operation.arguments);
   return Boolean(operation) && typeof operation === "object" && !Array.isArray(operation) &&
     Object.keys(operation).every(key => JOB_KEYS.has(key)) &&
     operation.computer_id === computerId && JOB_ACTIONS.has(operation.action) &&
@@ -69,7 +71,7 @@ class Paused extends Error {}
  * Cloud grant (`cloud: { accountId, origin }`): the person's own Mac lent to
  * their own OMB Cloud home, gated by their Cloud sign-in (`cloud()`), never
  * by the maintainer flag. */
-export function createComputerSharing({ file, fetch: fetchImpl, environments, cuaConnection, hostControl, protectedPaths = [], enabled = async () => false, home = os.homedir(), activityFile, cloud = () => null, onChange = () => {} }) {
+export function createComputerSharing({ file, fetch: fetchImpl, environments, cuaConnection, hostControl, protectedPaths = [], enabled = async () => false, home = os.homedir(), activityFile, agentSessions = null, cloud = () => null, onChange = () => {} }) {
   // The grant store's own directory plus whatever the desktop shell names —
   // the server data directory holds provider API keys and sessions.json —
   // plus the person's own credential and autostart locations. This module
@@ -203,10 +205,16 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, cu
           await validateSharedFolders(grant.folders);
           const effectiveGrant = { ...grant, protectedPaths: protectedRoots };
           await gate();
-          await request(env, "/api/shared-computers/connect", {
+          const registration = {
             id: grant.id, name: os.hostname().slice(0, 120), environmentId: grant.environmentId,
             folders: grant.folders.map(({ id, name, write }) => ({ id, name, write })), terminal: grant.terminal, computer: grant.computer,
-          }, signal, grant.secret);
+          };
+          const register = (offer) => request(env, "/api/shared-computers/connect", offer, signal, grant.secret);
+          if (!agentSessions) await register(registration);
+          else await register({ ...registration, agentSessions: true }).catch(error => {
+            if (error.status !== 400) throw error;
+            return register(registration);
+          });
           if (signal.aborted) break;
           status.set(env.id, { connected: true });
           backoff.reset();
@@ -249,7 +257,9 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, cu
                 control = await hostControl(job.id, jobSignal);
                 jobSignal.throwIfAborted();
               }
-              result = await executeSharedOperation(effectiveGrant, job.operation, jobSignal, async () => {
+              result = job.operation.action === "agent_sessions"
+                ? agentSessions?.(job.operation.arguments, env.origin)
+                : await executeSharedOperation(effectiveGrant, job.operation, jobSignal, async () => {
                 if (!live.cua) {
                   const connection = await cuaConnection();
                   jobSignal.throwIfAborted();

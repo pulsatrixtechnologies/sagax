@@ -79,7 +79,7 @@ versions to bump**, with the version table and the run's link, and closes it
 once every engine is current.
 
 A nightly job of the maintainers makes the pull request on its own, with no
-model and no person (M-20261203-034): it takes the newest successful run of
+person (M-20261203-034): it takes the newest successful run of
 the workflow on `main`, downloads both artifacts, leaves out what `main` or
 another open pull request already has, applies the rest with `--apply
 --verify` on a branch from `main`, captures again the native tool inventory of
@@ -114,12 +114,22 @@ still has every method the host, the catalog and the driver use and every
 field of the Codex captures, and its app-server answers the host's reads and
 `model/list` on the host's own argv; Claude Code still lists every flag the
 host and the driver use and accepts the host's exact argv (its init frame has
-the version, permission mode, tools and MCP server the argv asks). The job
-then moves `checkedPin` and `measuredOn` in
+the version, permission mode, tools and MCP server the argv asks). The check
+then reads the frames of a real connector call on a signed-in account and
+compares them with the captures of
+`docs/verification/connectors-hub-measures.md`: for Codex, the `codex_apps`
+server keeps its captured fields and one read-only app tool is called with no
+model turn and no arguments (the provider refuses the missing field, so
+nothing of the account is read, and Codex must ask the client nothing); for
+Claude Code, the host's own pinned call of a claude.ai connector tool runs
+twice on the small model, allowed then refused by the permission prompt tool,
+and its frames (ToolSearch first, the tool id, `tool_use_meta`, the permission
+decision, the result the host's reader takes, the refusal under
+`permission_denials`) must keep the captured shapes. The job then moves
+`checkedPin` and `measuredOn` in
 `server/connectors/launch-profile.contract.test.ts` and the "CLIs measured"
-line of `docs/verification/connectors-hub-measures.md`. The frames of a real
-connector call are not part of it: the live connector check of step 4 runs
-them on every cut.
+line of the measures note. The live connector check of step 4 still runs the
+product path on every cut.
 
 ### Tag on main's squash commit
 

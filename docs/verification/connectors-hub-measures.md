@@ -16,9 +16,12 @@ grok 1.0.77 and codex-cli 0.166.0. The hosts of L7, L9 and L10 run on the
 measured versions or newer, and the launch contract of L11 checks that. A
 newer version on the line above is one the nightly engines bump checked when
 it moved the pin past the measured one (docs/releasing.md, engines lock): the
-launch profile on the new CLI and, for Codex, every method and field of these
-captures in the new CLI's own app-server schema. The frames of a real
-connector call are checked on every release cut by the live connector check.
+launch profile on the new CLI, for Codex every method and field of these
+captures in the new CLI's own app-server schema, and the frames of a real
+connector call on a signed-in account against these captures (Codex: M6, one
+app tool called with no model turn; Claude: M1 and M2, the host's pinned call
+allowed then refused). The live connector check runs the product path on
+every release cut.
 
 How it was read: account reads only. At most one harmless read per provider
 went to a connector (Claude: a mail connector's granted scopes; Grok: a public

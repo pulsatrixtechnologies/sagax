@@ -101,7 +101,7 @@ function Harness({ first }: { first: AppState }) {
 }
 
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); };
-async function mount(view: "routines" | "routines-logs" = "routines", extra: Partial<AppState> = {}) {
+async function mount(view: "routines" | "routines-logs" | "routines-calendar" | "routines-webhooks" = "routines", extra: Partial<AppState> = {}) {
   const first = start(extra);
   served = { routines: first.routines, runs: first.routineRuns };
   // a fresh page each time: a second mount in one test starts over
@@ -222,6 +222,20 @@ describe("Routines in My profile: the toolbar", () => {
     await click("[data-page-tab-badge]");
     expect(view()).toBe("routines-logs");
     expect(find<HTMLSelectElement>("[data-logs-status]")?.value).toBe("problems");
+  });
+
+  it.each(["routines-calendar", "routines-webhooks"] as const)("opens only problem runs from the badge in %s", async (source) => {
+    await mount(source);
+    expect(find('[data-page-tab="logs"] [data-page-tab-badge]')?.textContent).toBe("1");
+    const actionsBeforePress = sent.length;
+    await click('[data-page-tab="logs"] [data-page-tab-badge]');
+
+    expect(view()).toBe("routines-logs");
+    expect(find<HTMLSelectElement>("[data-logs-status]")?.value).toBe("problems");
+    expect(all("[data-run-log-row]").map((row) => row.getAttribute("data-run-log-row"))).toEqual(["x3"]);
+    expect(sent.slice(actionsBeforePress).filter((action) => action.type === "showProfile" || action.type === "showRoutines")).toEqual([
+      { type: "showRoutines", section: "logs", runStatus: "problems" },
+    ]);
   });
 
   it("Search narrows the list", async () => {
@@ -550,4 +564,3 @@ describe("Routines in My profile: the Run logs", () => {
     expect(find("[data-page-empty]")?.textContent).toContain("No runs recorded yet.");
   });
 });
-

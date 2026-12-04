@@ -4080,7 +4080,6 @@ today's page, found where the mock-up puts it),
 every slot: a framed one draws one frame and no bar of the host),
 `src/components/my-profile/ProfileViewFrame.dom.test.ts`.
 
-
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,

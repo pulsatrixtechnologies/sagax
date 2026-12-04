@@ -1044,5 +1044,5 @@ export const RoutinesPage = memo(function RoutinesPage(props: { onBack: () => vo
   // Inside My profile's frame the page is the profile's own (the List and the Run logs, #6181); elsewhere, today's.
   const framed = useProfileLook();
   if (framed) return <RoutinesProfileView m={m} chrome={{ QuickComposer, EventEditor, EventDetails }} />;
-  return RoutinesPageView(m, { CalendarGrid, QuickComposer, EventEditor, EventDetails, RoutineWakeBar });
+  return <RoutinesPageView m={m} chrome={{ CalendarGrid, QuickComposer, EventEditor, EventDetails, RoutineWakeBar }} />;
 });

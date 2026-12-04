@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useRef, type ComponentType } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -59,7 +59,7 @@ export type RoutinesPageChrome = RoutinesPanelsChrome & {
   RoutineWakeBar: ComponentType<any>;
 };
 
-export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrome) {
+export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: RoutinesPageChrome }) {
   const { CalendarGrid, RoutineWakeBar } = chrome;
   const {
     onBack, embedded, fill,
@@ -149,10 +149,25 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
   // Row menu: "View runs" opens the run log on that routine; a team goal's room opens from its row too.
   const viewRuns = (routine: Routine) => { setStatusFilter("all"); setRoutineFilter(routine.id); setSection("logs"); };
   const tab = section === "logs" ? "logs" : section === "webhooks" ? "webhooks" : scheduleView === "calendar" ? "calendar" : "overview";
+  const framedNavigation = fill && profilePageEnabled(state.config);
+  const badgePressed = useRef(false);
+  const openProblemLogs = () => {
+    if (framedNavigation) {
+      badgePressed.current = true;
+      dispatch({ type: "showRoutines", section: "logs", runStatus: "problems" });
+      return;
+    }
+    setStatusFilter("problems");
+  };
   const selectTab = (next: "overview" | "calendar" | "logs" | "webhooks") => {
     // In My profile (its switch on) each tab is a view of the profile: the store opens it, and a view whose lot has
     // landed draws its own page there (the List and the Run logs, #6181).
-    if (fill && profilePageEnabled(state.config)) { dispatch({ type: "showProfile", view: PROFILE_TAB_VIEW[next] }); return; }
+    // The badge press also bubbles up to its segment.
+    if (next === "logs" && badgePressed.current) {
+      badgePressed.current = false;
+      return;
+    }
+    if (framedNavigation) { dispatch({ type: "showProfile", view: PROFILE_TAB_VIEW[next] }); return; }
     if (next === "logs") { setRoutineFilter(undefined); setSection("logs"); return; }
     if (next === "webhooks") { setSection("webhooks"); return; }
     setSection("calendar");
@@ -179,7 +194,7 @@ export function RoutinesPageView(m: RoutinesPageModel, chrome: RoutinesPageChrom
               <PageSegment label={t("routines.view.label")} value={tab} onChange={selectTab} data-routines-tabs="" options={[
                 { value: "overview", label: t("routinesOverview.tab.overview"), icon: LayoutList, data: { "data-page-tab": "overview" } },
                 { value: "calendar", label: t("connectApps.capabilities.calendar"), icon: CalendarDays, data: { "data-page-tab": "calendar" } },
-                { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), icon: ScrollText, data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: () => setStatusFilter("problems") },
+                { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), icon: ScrollText, data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: openProblemLogs },
                 ...(routinesOnly ? [] : [{ value: "webhooks" as const, label: t("routines.webhooks"), title: t("triggers.subtitle"), icon: Webhook, data: { "data-page-tab": "webhooks" } }]),
               ]} />
             </div>}

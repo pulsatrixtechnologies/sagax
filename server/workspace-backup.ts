@@ -1,6 +1,6 @@
 // An encrypted filesystem snapshot, not an additive import. The caller must
 // quiesce writers before create/commit. Restore runs before config/store load.
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   chmodSync, closeSync, constants, cpSync, createReadStream, createWriteStream, existsSync,
   fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
@@ -10,6 +10,7 @@ import { isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from "n
 import { homedir } from "node:os";
 import { backup, DatabaseSync } from "node:sqlite";
 import { cjkSearchText } from "./messages/cjk-search.ts";
+import { passwordKey } from "./backup/workspace-backup-key.ts";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isMainThread, Worker } from "node:worker_threads";
@@ -257,16 +258,6 @@ function assertLocalAuthOutsideSnapshot(dataDir: string): void {
     const environment = { ...process.env, ...(record(instance.environment) ? instance.environment : {}) };
     check(instance.config.configDir, "config.configDir", String(environment.HOME || environment.USERPROFILE || homedir()));
   }
-}
-function passwordKey(password: string, salt: Buffer): Promise<Buffer> {
-  if (typeof password !== "string" || password.length < 12 || Buffer.byteLength(password) > 1024) {
-    throw new Error("Use a backup password of at least 12 characters (at most 1024 bytes).");
-  }
-  return new Promise((resolveKey, reject) => {
-    scrypt(password, salt, 32, { N: 131_072, r: 8, p: 1, maxmem: 256 * 1024 ** 2 }, (error, key) => {
-      if (error) reject(error); else resolveKey(key);
-    });
-  });
 }
 
 // Open without following links and copy synchronously so this server cannot

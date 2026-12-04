@@ -348,7 +348,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   const handle = signTurnHandle(agentApiSecret(), {
     agentId: target.id,
     threadId,
-    messageId: null,
+    messageId: node.id,
     issuedAt: Date.now(),
     callerId: from.id,
     callerKind: "bot",

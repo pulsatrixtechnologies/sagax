@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn prepare leaf. Never imports server/index.ts.
+import type { Message } from "../store.ts";
 import { randomUUID } from "node:crypto";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
@@ -146,7 +147,13 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
     (state.requestMessageId ? previousRequest.messageId === state.requestMessageId : state.opts?.cardContinuation) ? previousRequest.origin : undefined;
   const requestOrigin = requestWorkOrigin({ trigger: state.opts?.automationSource, guest: state.guestConfined, handed: state.opts?.origin, continued,
     line: !continuation && state.requestMessageId === state.userMessage.id ? state.userMessage : undefined });
+  const coordinationId = state.opts?.coordination?.id;
+  const delegatedRequest = coordinationId && store.taskByThread(state.botId, state.threadId)?.openedBy?.delegationId === coordinationId
+    ? store.messagesFor(state.threadId).find((row: Message) => row.roomRequest?.phase === "request" && row.roomRequest.id === coordinationId)
+    : undefined;
+  if (delegatedRequest?.requestSignInFailure) store.patchMessage(state.threadId, delegatedRequest.id, { requestSignInFailure: undefined });
   directRequestOwners.set(state.threadId, { generation: state.dispatchClaimId, messageId: state.requestMessageId,
+    ...(delegatedRequest ? { delegatedMessageId: delegatedRequest.id } : {}),
     generations: requestGenerations, turnId: null, ...(state.opts?.automationSource ? { automation: state.opts.automationSource } : {}), origin: requestOrigin,
     ...(state.userMessage.voiceCall || state.opts?.voiceCall ? { voiceCall: true as const } : {}),
     ...(state.personLine || (continued && previousRequest?.personLine) ? { personLine: true as const } : {}) });
@@ -155,7 +162,10 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   // An unknown control-plane wake may invalidate a prior final, but it must
   // never acquire authority by guessing the latest user as its origin.
   const pendingSource = state.requestMessageId ?? store.activePath(state.threadId).findLast((message: any) => message.role === "user")?.id;
-  if (!state.warmOnly && pendingSource) store.patchMessage(state.threadId, pendingSource, { requestPending: true });
+  if (!state.warmOnly && pendingSource) store.patchMessage(state.threadId, pendingSource, {
+    requestPending: true,
+    ...(state.requestMessageId ? { requestSignInFailure: undefined } : {}),
+  });
   if (!state.warmOnly && state.opts?.coordination) {
     directCoordinationSettlers.set(state.dispatchClaimId, {
       nodeId: state.opts.coordination.id,

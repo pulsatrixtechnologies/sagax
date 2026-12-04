@@ -52,6 +52,22 @@ describe("the conversation's one limit line (#3552)", () => {
     expect(limitMessageHeld(messages)).toBe(true);
   });
 
+  it("keeps the sign-in cause on its own prompt when a later line retires the reconnect row", () => {
+    const { messages, store } = thread();
+    const reconnect = "Reconnect your account to continue.";
+    const line: LimitFailoverLine = { kind: "exhausted", tried: [], cause: "signed_out" };
+    store.appendMessage("t", { role: "user", kind: "text", text: "first" });
+    writeLimitLine(store, "t", "turn-1", line, 0, {
+      row: () => ({ name: `error: ${reconnect}`, ok: false, limitFailover: line }),
+      request: { messageId: "m1", turnId: "turn-1" },
+    });
+    store.appendMessage("t", { role: "user", kind: "text", text: "second" });
+    writeLimitLine(store, "t", "turn-2", WAIT, 0, words);
+    expect(drawnLimitLines(messages)).toHaveLength(1);
+    expect(messages[0]!.requestSignInFailure).toBe(reconnect);
+    expect(messages[2]!.requestSignInFailure).toBeUndefined();
+  });
+
   it("turns the turn's own failure row into the line, still one line", () => {
     const { messages, store } = thread();
     store.appendMessage("t", { role: "user", kind: "text", text: "first" });

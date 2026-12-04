@@ -41,7 +41,7 @@ export type LimitFailoverLine =
    * no other engine could take the message: credit never resets by itself,
    * so nothing is held and no time is promised. It stays an `exhausted` line
    * so apps released before it draw their own true sentence (#3577). */
-  | { kind: "exhausted"; tried: string[]; resetsAt?: number; owner?: true; cause?: "credits" }
+  | { kind: "exhausted"; tried: string[]; resetsAt?: number; owner?: true; cause?: "credits" | "signed_out" }
   /** #3315: `from` is known to be signed out for this turn's payer, so the
    * turn runs on `to`, a backup the person chose, for this turn only: the
    * conversation keeps its own model and is back on `from` once it is signed

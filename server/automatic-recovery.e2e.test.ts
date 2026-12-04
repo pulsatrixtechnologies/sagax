@@ -7,8 +7,10 @@ import { launchVerificationServer, runControlOmb, verificationServerEnvironment 
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { mintInternalCapability } from "./testing/internal-capability.ts";
 import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 
+const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
 const transient = { code: -32603, message: "Internal error", data: { details: "Upstream connection timed out" } };
@@ -32,6 +34,8 @@ async function withRecoveryFixture(
   check: (fixture: {
     api: (method: string, path: string, body?: unknown, expectedStatus?: number) => Promise<any>;
     control: (...args: string[]) => Promise<any>;
+    agentClient: (id: string, threadId: string) => Promise<(path: string, body: unknown) => Promise<any>>;
+    awaitFailedTurn: (targetId: string, threadId: string) => Promise<void>;
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
     backupReceipt: () => { argv: string[]; prompt: unknown; systemPrompt: string };
@@ -62,6 +66,18 @@ async function withRecoveryFixture(
     const result = await runControlOmb([...args, "--url", url]) as any;
     evidence.push({ command: args, result });
     return result;
+  };
+  // A bot's turn calling the internal API (agent-api/await_turn, threads).
+  const agentClient = async (botId: string, threadId: string): Promise<(path: string, body: unknown) => Promise<any>> => {
+    const token = await mintInternalCapability(url, fixtureCapabilityKey, { botId, threadId, kind: "agents", depth: 0 });
+    return async (path, body) => {
+      const response = await fetch(url + "/api/internal/" + path, {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+      });
+      const result: any = await response.json();
+      expect(response.ok, JSON.stringify(result)).toBe(true);
+      return result;
+    };
   };
   try {
     await waitForExit(fixture.child, { signal: "SIGTERM" });
@@ -96,7 +112,7 @@ async function withRecoveryFixture(
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), SAGAX_TEST_INTERNAL_CAPABILITY_KEY: fixtureCapabilityKey }, stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -106,7 +122,19 @@ async function withRecoveryFixture(
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
-      api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile),
+      api, control, agentClient,
+      async awaitFailedTurn(targetId, threadId) {
+        const { bot: observer } = await control("new-bot", "--name", "Recovery observer");
+        const call = await agentClient(observer.id, observer.activeTaskId);
+        const wait = (handle?: string) => call("agent-api/await_turn", { agent_id: targetId, handle, timeout_ms: 1000 });
+        const latest = await wait();
+        expect(latest.thread_id).toBe(threadId);
+        const result = await wait(latest.handle);
+        const failure = { status: "failed", finished: true, reply: "", error: `${CLAUDE_SIGN_IN_EXPIRED} Claude said: Not logged in · Please run /login` };
+        expect(result).toMatchObject(failure);
+        expect(latest).toMatchObject(failure);
+      },
+      calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile),
       backupReceipt: () => {
         const { argv, prompt, systemPrompt } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
         return { argv, prompt, systemPrompt };
@@ -339,8 +367,8 @@ it("rejects missing or unavailable backup settings through the API without chang
   });
 }, 90_000);
 
-it("stops after one failed backup instead of looping between engines", async () => {
-  await withRecoveryFixture({ backupFails: true }, async ({ api, control, calls, backupPrompts }) => {
+it("reports a terminal sign-in refusal when no other account can answer a startup failure", async () => {
+  await withRecoveryFixture({ backupFails: true }, async ({ awaitFailedTurn, api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "One backup attempt");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
@@ -350,15 +378,9 @@ it("stops after one failed backup instead of looping between engines", async () 
     expect(calls().filter((call) => call.method === "initialize.error")).toHaveLength(1);
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
     expect(messages.filter((message: any) => message.role === "user" && message.text === "ONLY_ONE_BACKUP_4T")).toHaveLength(1);
-    // Solo TurnAuthenticationRefusedError still writes the failed-turn row
-    // (start-turn-finish). Composer send-state also carries the signed-out block.
-    // Chat quiet for that path is #2013, out of scope for D-20261130-040/041.
-    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([
-      expect.objectContaining({
-        name: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED),
-        ok: false,
-      }),
-    ]);
+    // #2013: the message box says the refused sign-in with its Connect action
+    // and the chat stays quiet; #6089: await_turn still says why (M-20261129-059).
+    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
         reason: "engine_signed_out",
@@ -369,6 +391,7 @@ it("stops after one failed backup instead of looping between engines", async () 
         },
       },
     });
+    await awaitFailedTurn(bot.id, threadId);
   });
 }, 90_000);
 
@@ -411,8 +434,8 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
   });
 }, 90_000);
 
-it("preserves the sign-in error when automatic recovery is disabled", async () => {
-  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control }) => {
+it("reports a terminal sign-in refusal when no eligible account can answer", async () => {
+  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ awaitFailedTurn, api, control }) => {
     await codexModelsListed(api);
     await api("PUT", "/api/config", { automaticRecovery: { enabled: false, backup: { instanceId: "codex", model: "gpt-fake-default" } } });
     const { bot } = await control("new-bot", "--name", "Sign in manually");
@@ -422,14 +445,9 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
     expect((await control("wait", "--bot", bot.id, "--timeout", "30")).status).toBe("failed");
     const { messages } = await control("messages", "--bot", bot.id, "--limit", "30");
     expect(messages.filter((message: any) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(0);
-    // Solo TurnAuthenticationRefusedError still writes the failed-turn row.
-    // Chat quiet for that path is #2013, out of scope for D-20261130-040/041.
-    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([
-      expect.objectContaining({
-        name: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED),
-        ok: false,
-      }),
-    ]);
+    // #2013: the message box says the refused sign-in with its Connect action
+    // and the chat stays quiet; #6089: await_turn still says why (M-20261129-059).
+    expect(messages.map((message: any) => message.tool).filter((tool: any) => tool?.ok === false)).toEqual([]);
     expect(await api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`)).toMatchObject({
       block: {
         reason: "engine_signed_out",
@@ -440,6 +458,28 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
         },
       },
     });
+    await awaitFailedTurn(bot.id, threadId);
+  });
+}, 90_000);
+
+it("keeps the send_to_bot handle on the delegated refusal after a later successful turn", async () => {
+  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control, agentClient }) => {
+    await codexModelsListed(api);
+    await api("PUT", "/api/config", { automaticRecovery: { enabled: false } });
+    const { bot: sender } = await control("new-bot", "--name", "Delegating bot");
+    const { bot: target } = await control("new-bot", "--name", "Receiving bot");
+    await api("PATCH", `/api/bots/${sender.id}`, { chiefOfStaff: true, acknowledgePeerScope: true });
+    await api("PATCH", `/api/bots/${target.id}/tasks/${target.activeTaskId}`, { modelSelection: backup, updateBotDefault: true });
+    const call = await agentClient(sender.id, sender.activeTaskId);
+    const sent = await call("threads", { toBotId: target.id, title: "Delegation", message: "First request", oneWay: true, priority: "now" });
+    expect(sent).toMatchObject({ handle: expect.any(String), threadId: expect.any(String) });
+    const wait = () => call("agent-api/await_turn", { agent_id: target.id, handle: sent.handle, timeout_ms: 0 });
+    const failure = { status: "failed", finished: true, error: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED), reply: "" };
+    await expect.poll(wait, { timeout: 20_000 }).toMatchObject(failure);
+    await api("PATCH", `/api/bots/${target.id}/tasks/${sent.threadId}`, { modelSelection: { instanceId: "codex", model: "gpt-fake-default" } });
+    await control("send", "--bot", target.id, "--task", sent.threadId, "--text", "Second request");
+    expect((await control("wait", "--bot", target.id, "--task", sent.threadId, "--timeout", "30")).status).toBe("settled");
+    expect(await wait()).toMatchObject(failure);
   });
 }, 90_000);
 

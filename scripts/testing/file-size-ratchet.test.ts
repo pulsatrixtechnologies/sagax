@@ -51,7 +51,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39560,
+  "server/index.ts": 39534,
   "server/routines/routines.ts": 6771,
   "electron/main.mjs": 6230,
   "server/store.ts": 4550,
@@ -59,7 +59,7 @@ const LINES: Record<string, number> = {
   "src/components/Sidebar.tsx": 2774,
   "server/config.ts": 2684,
   "src/state/store/model.ts": 2684,
-  "server/agent-api.ts": 2707,
+  "server/agent-api.ts": 2639,
   "server/routines/routine-requests.ts": 2591,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2358,
@@ -69,7 +69,7 @@ const LINES: Record<string, number> = {
   "electron/mac-apps.mjs": 1977,
   "server/vault/credential-vault.ts": 1895,
   "server/browser/browser-runtime.ts": 1897,
-  "server/workspace-backup.ts": 1821,
+  "server/workspace-backup.ts": 1812,
   "shared/settings-actions.ts": 1816,
   "server/perspicax/perspicax-link.ts": 1767,
   "server/triggers/webhooks.ts": 1742,

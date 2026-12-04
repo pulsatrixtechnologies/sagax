@@ -5,6 +5,7 @@ import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
 import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
 import { isEngineEmptyFailure } from "../peers/incidents.ts";
+import { FAILED_TURN_MAX_CHARS } from "../../shared/failed-turn.ts";
 import { withBotNotify } from "../../shared/notification.ts";
 import { composerReportsSignIn } from "../../shared/send-state.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
@@ -279,12 +280,11 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           const composerInstance = composerSelection?.auto === true
             ? null
             : host.registry.get(composerSelection?.instanceId ?? "");
+          const composerRefusal = composerInstance ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId) : null;
           composerSaysSignIn = composerReportsSignIn({
             auto: composerSelection?.auto === true,
             engineEnabled: Boolean(composerInstance?.enabled),
-            refusalHeld: composerInstance
-              ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId)?.kind === "signed_out"
-              : false,
+            refusalHeld: composerRefusal?.kind === "signed_out",
           });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
           // The owner (2026-11-18): the backup the person chose answers this
@@ -292,6 +292,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           // starts there (signedOutTurnSelection) while the engine is held.
           const request = host.directRequestOwners.get(event.threadId);
           const messageId = request?.messageId;
+          const terminalMessageId = request?.delegatedMessageId ?? messageId;
           const resendSpeaker = host.turnSpeakers.get(event.threadId);
           if (messageId && resendOnSignedOutBackup({
             refused: true,
@@ -303,6 +304,14 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
             host.signedOutBackupResent.add(event.threadId);
             resentToBackup = true;
             host.resendUserMessage(bot.id, event.threadId, messageId, resendSpeaker, "signed-out-backup");
+          } else if (composerSaysSignIn && !signInHeld && terminalMessageId && !request.stopped &&
+              completedTurnId && request.turnId === completedTurnId &&
+              request.generation === host.directTurnGenerationByThread.get(event.threadId)) {
+            // #6089: the composer's line is this turn's report in the chat; the
+            // cause stays on the request too, so await_turn says it, even after
+            // the sign-in changes (M-20261129-059: never silent there either).
+            const cause = host.redactSecretsInText(failureCause || composerRefusal.cause).slice(0, FAILED_TURN_MAX_CHARS);
+            host.store.patchMessage(event.threadId, terminalMessageId, { requestSignInFailure: cause });
           }
         }
       }

@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { isHideable } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
-import { useUiCustomize } from "./UiCustomizeMode";
+import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a
@@ -32,54 +32,33 @@ export function uiMovableTag(zoneId: ZoneId, id: string): { "data-ui-movable": s
   return { "data-ui-movable": id, "data-ui-zone": zoneId };
 }
 
-export function UiMovable({
-  zoneId,
-  id,
-  label,
-  className,
-  children,
-  /** When false, skip the Hide control even if the registry says hideable. */
-  allowHide = true,
-}: {
-  zoneId: ZoneId;
-  id: string;
-  /** Accessible name; falls back to id. */
-  label?: string;
-  className?: string;
-  children: ReactNode;
-  allowHide?: boolean;
-}) {
-  const api = useUiCustomize();
-  const selected = api.selected?.zoneId === zoneId && api.selected.id === id;
-  if (!api.active) {
-    // No box of its own: the children lay out exactly as they did before the
-    // mode opened, while the ids stay readable by the context-menu gesture.
-    return (
-      <span {...uiMovableTag(zoneId, id)} className={className} style={{ display: "contents" }}>
-        {children}
-      </span>
-    );
-  }
+/** The tremble phase of the item at `slot` of its zone order. */
+export function jigglePhase(slot: number): number {
+  return JIGGLE_PHASES[Math.max(0, slot) % JIGGLE_PHASES.length] ?? 0;
+}
 
-  const grabbed = api.dragging?.zoneId === zoneId && api.dragging.id === id;
-  const canHide = allowHide && isHideable(zoneId, id);
-  // An item outside any order (a zone the host renders by hand) takes phase 0.
-  const slot = api.draft.zones[zoneId].order.indexOf(id);
-  const phase = JIGGLE_PHASES[Math.max(0, slot) % JIGGLE_PHASES.length] ?? 0;
+/** One step of an item, from the keyboard or a Move button: among the items
+ * the surface draws (`list`) when it says which, else in the zone's order.
+ * The item keeps the focus where it lands (`focus` finds the node to focus
+ * inside it, the item itself when it finds none), so the keys can go on
+ * (M-20261203-037). */
+export function stepMovable(api: UiCustomizeApi, zoneId: ZoneId, id: string, delta: -1 | 1, list?: readonly string[], focus?: string): void {
+  if (list) api.step(zoneId, id, delta, list);
+  else api.nudge(zoneId, id, delta);
+  if (typeof window === "undefined") return;
+  window.requestAnimationFrame(() => {
+    // read by value: a personal section's id may hold any character
+    const node = [...document.querySelectorAll<HTMLElement>(`[data-ui-zone="${zoneId}"][data-ui-movable]`)]
+      .find((candidate) => candidate.getAttribute("data-ui-movable") === id);
+    const inner = focus ? node?.querySelector<HTMLElement>(`${focus}:not(:disabled)`) : null;
+    (inner ?? node)?.focus();
+  });
+}
 
-  const onKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      event.preventDefault();
-      api.nudge(zoneId, id, -1);
-      return;
-    }
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      event.preventDefault();
-      api.nudge(zoneId, id, 1);
-    }
-  };
-
-  const dragProps = {
+/** Drag and drop inside one zone: the dragged item takes the place of the
+ * one it is dropped on. */
+export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string) {
+  return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
       api.setDragging({ zoneId, id });
@@ -107,6 +86,62 @@ export function UiMovable({
     },
     onDragEnd: () => api.setDragging(null),
   };
+}
+
+export function UiMovable({
+  zoneId,
+  id,
+  label,
+  className,
+  children,
+  /** When false, skip the Hide control even if the registry says hideable. */
+  allowHide = true,
+  list,
+  inertContent = false,
+}: {
+  zoneId: ZoneId;
+  id: string;
+  /** Accessible name; falls back to id. */
+  label?: string;
+  className?: string;
+  children: ReactNode;
+  allowHide?: boolean;
+  /** The ids the surface draws, in order: the arrow keys step among them. */
+  list?: readonly string[];
+  /** In the mode, the element inside neither takes a click nor the focus
+   * (a Close button closes nothing while it is being moved). */
+  inertContent?: boolean;
+}) {
+  const api = useUiCustomize();
+  const selected = api.selected?.zoneId === zoneId && api.selected.id === id;
+  if (!api.active) {
+    // No box of its own: the children lay out exactly as they did before the
+    // mode opened, while the ids stay readable by the context-menu gesture.
+    return (
+      <span {...uiMovableTag(zoneId, id)} className={className} style={{ display: "contents" }}>
+        {children}
+      </span>
+    );
+  }
+
+  const grabbed = api.dragging?.zoneId === zoneId && api.dragging.id === id;
+  const canHide = allowHide && isHideable(zoneId, id);
+  // An item outside any order (a zone the host renders by hand) takes phase 0.
+  const phase = jigglePhase(api.draft.zones[zoneId].order.indexOf(id));
+
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      stepMovable(api, zoneId, id, -1, list);
+      return;
+    }
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      stepMovable(api, zoneId, id, 1, list);
+    }
+  };
+
+  const dragProps = movableDragProps(api, zoneId, id);
 
   return (
     <span
@@ -132,12 +167,12 @@ export function UiMovable({
         data-composer-movable-handle=""
         className="ui-movable-handle composer-movable-handle shrink-0"
       />
-      {children}
+      {inertContent ? <span inert className="contents">{children}</span> : children}
       {canHide ? (
         <button
           type="button"
           data-ui-movable-hide={id}
-          aria-label={t("ui.customize.hide")}
+          aria-label={label ? t("ui.customize.hideItem", { name: label }) : t("ui.customize.hide")}
           title={t("ui.customize.hide")}
           className="ui-movable-hide ml-0.5 inline-flex size-5 items-center justify-center rounded-full text-ink-tertiary hover:bg-menu-hover hover:text-ink"
           onClick={(event) => {

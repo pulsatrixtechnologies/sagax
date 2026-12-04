@@ -19,7 +19,7 @@ import {
   useComposerBarLayout,
 } from "@/lib/composer-bar-layout";
 import { usagePillPlacement, type UsagePillPlacement } from "@/lib/usage-pill-preferences";
-import { uiMovableTag, useUiCustomize } from "@/components/ui-customize";
+import { stepMovable, uiMovableTag, useUiCustomize } from "@/components/ui-customize";
 import { isHideable } from "@/lib/ui-layout/registry";
 import { composerVisibleOrder, isComposerBarItem } from "@/lib/ui-layout/draft";
 
@@ -92,14 +92,9 @@ export function useComposerCustomize(): ComposerCustomizeApi {
 
   const onItemKeyDown = useCallback((id: ComposerBarItem, event: ReactKeyboardEvent) => {
     if (!customizing) return;
-    if (event.key === "ArrowLeft") {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
-      ui.nudge("composerBar", id, -1);
-      return;
-    }
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      ui.nudge("composerBar", id, 1);
+      stepMovable(ui, "composerBar", id, event.key === "ArrowLeft" ? -1 : 1);
       return;
     }
     if (id === "usage" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {

@@ -1,0 +1,66 @@
+// The bot panel's Activity sections and its round head buttons, drawn in the
+// person's order and without the ones they hid (M-20261203-037). The order
+// and the hidden items are the whole-app layout (sagax.uiLayout.v1, zones
+// botPanelSections and botPanelButtons): the Customize mode edits a draft of
+// it in place, Settings > Appearance > Bot panel layout edits it directly.
+import type { ReactNode } from "react";
+
+import { t } from "@/lib/i18n";
+import { useBotPanelSectionVisibility } from "@/lib/panel-visibility";
+import { botPanelButtonOrder, botPanelSectionOrder } from "@/lib/ui-layout/bot-panel-order";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib/ui-layout/registry";
+import type { BotPanelButtonId, BotPanelSectionId, ZoneId } from "@/lib/ui-layout/types";
+import type { LocaleKey } from "@/locales";
+import { UiMovable, UiMovableBlock, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+
+/** What a surface offers for this bot: a node per id it can draw (the node
+ * may still draw nothing, as an empty section does); an id it leaves out
+ * does not apply here (no Computer card in Simple mode, no Share for a bot
+ * the person cannot share). */
+export type Offered<Id extends string> = Partial<Record<Id, ReactNode>>;
+
+function useZone(zoneId: ZoneId) {
+  const ui = useUiCustomize();
+  const stored = useUiLayout();
+  return { zone: ui.active ? ui.draft.zones[zoneId] : stored.zones[zoneId] };
+}
+
+/** The Activity tab's sections, top to bottom in the person's order. */
+export function BotPanelSections({ offered }: { offered: Offered<BotPanelSectionId> }) {
+  const { zone } = useZone("botPanelSections");
+  const zoneProps = useUiZoneProps("botPanelSections");
+  const visibility = useBotPanelSectionVisibility();
+  const ids = botPanelSectionOrder(zone).filter((id) => offered[id] !== undefined);
+  return (
+    <div data-bot-panel-sections="" {...zoneProps} className="flex flex-col gap-5 px-4 pb-6 max-lg:px-2">
+      {ids.map((id) => (
+        <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
+          list={ids} visibility={visibility[id]}>
+          {offered[id]}
+        </UiMovableBlock>
+      ))}
+    </div>
+  );
+}
+
+/** The round buttons at the panel's top right, left to right in the
+ * person's order. In the Customize mode a button only moves: a press on
+ * Close closes nothing then. */
+export function BotPanelHeadButtons({ offered, children }: { offered: Offered<BotPanelButtonId>; children?: ReactNode }) {
+  const { zone } = useZone("botPanelButtons");
+  const zoneProps = useUiZoneProps("botPanelButtons");
+  const ids = botPanelButtonOrder(zone).filter((id) => offered[id] != null);
+  return (
+    <div data-bot-panel-buttons="" {...zoneProps} className="pointer-events-auto flex items-center gap-2">
+      {ids.map((id) => (
+        <UiMovable key={id} zoneId="botPanelButtons" id={id} label={t(BOT_PANEL_BUTTON_LABEL_KEYS[id] as LocaleKey)} list={ids} inertContent
+          // in the mode, the handle and the eye sit on the panel's colour, readable over the banner
+          className="bg-[var(--bot-panel-bg)] pl-1 pr-0.5">
+          {offered[id]}
+        </UiMovable>
+      ))}
+      {children}
+    </div>
+  );
+}

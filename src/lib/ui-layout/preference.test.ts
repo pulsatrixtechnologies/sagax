@@ -71,34 +71,42 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
       },
     });
     const parsed = parseUiLayout(raw);
-    expect(parsed.zones.composerBar.order).toEqual(["voice", "plus", "model"]);
+    // Stop (M-20261203-037), absent from the saved order, takes its old place:
+    // the first button right of the field.
+    expect(parsed.zones.composerBar.order).toEqual(["voice", "stop", "model", "plus"]);
+    expect(parsed.zones.composerBar.left).toBe(1);
     expect(parsed.zones.composerBar.hidden).toEqual(["usage"]);
     expect(parsed.zones.composerBar.usagePlacement).toBe("below");
   });
 
-  it("migrates from composerBarLayout and usagePillPlacement legacy keys", () => {
+  it("migrates legacy keys and persists Stop first to the right of the field", () => {
     localStorage.setItem(
       COMPOSER_BAR_LAYOUT_LEGACY_KEY,
       JSON.stringify({ order: ["voice", "model", "plus", "usage"], left: 2 }),
     );
     localStorage.setItem(USAGE_PILL_PLACEMENT_LEGACY_KEY, "above");
     const migrated = migrateFromLegacy();
-    expect(migrated.zones.composerBar.order).toEqual(["voice", "model", "plus", "usage"]);
+    expect(migrated.zones.composerBar.order).toEqual(["voice", "model", "stop", "plus", "usage"]);
     expect(migrated.zones.composerBar.left).toBe(2);
     expect(migrated.zones.composerBar.usagePlacement).toBe("above");
-    // First read persists uiLayout
-    expect(getUiLayout().zones.composerBar.usagePlacement).toBe("above");
-    expect(localStorage.getItem(UI_LAYOUT_KEY)).toBeTruthy();
+    expect(getUiLayout()).toEqual(migrated);
+    expect(parseUiLayout(localStorage.getItem(UI_LAYOUT_KEY))).toEqual(migrated);
+  });
+
+  it("keeps an explicitly saved Stop position in a legacy layout", () => {
+    const order = ["stop", "voice", "model", "plus", "usage"];
+    localStorage.setItem(COMPOSER_BAR_LAYOUT_LEGACY_KEY, JSON.stringify({ order, left: 2 }));
+    expect(getUiLayout().zones.composerBar).toMatchObject({ order, left: 2 });
   });
 
   it("mirrors legacy keys when uiLayout is saved", () => {
     const next = defaultUiLayout();
-    next.zones.composerBar.order = ["model", "plus", "voice", "usage"];
+    next.zones.composerBar.order = ["model", "plus", "stop", "voice", "usage"];
     next.zones.composerBar.left = 2;
     next.zones.composerBar.usagePlacement = "below";
     setUiLayout(next);
     expect(JSON.parse(localStorage.getItem(COMPOSER_BAR_LAYOUT_LEGACY_KEY) ?? "{}")).toEqual({
-      order: ["model", "plus", "voice", "usage"],
+      order: ["model", "plus", "stop", "voice", "usage"],
       left: 2,
     });
     expect(localStorage.getItem(USAGE_PILL_PLACEMENT_LEGACY_KEY)).toBe("below");
@@ -125,12 +133,12 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
   it("keeps composer-bar-layout and usagePillPlacement facades working", () => {
     expect(USER_PREFERENCE_KEYS).toContain(COMPOSER_BAR_LAYOUT_KEY);
     expect(USER_PREFERENCE_KEYS).toContain(usagePillPlacement.key);
-    setComposerBarLayout({ order: ["model", "plus", "voice", "usage"], left: 2 });
-    expect(getComposerBarLayout()).toEqual({ order: ["model", "plus", "voice", "usage"], left: 2 });
+    setComposerBarLayout({ order: ["model", "plus", "voice", "usage", "stop"], left: 2 });
+    expect(getComposerBarLayout()).toEqual({ order: ["model", "plus", "voice", "usage", "stop"], left: 2 });
     usagePillPlacement.set("above");
     expect(usagePillPlacement.get()).toBe("above");
     expect(getUiLayout().zones.composerBar.usagePlacement).toBe("above");
     setComposerBarLayout(resetComposerBarLayout());
-    expect(getComposerBarLayout().order).toEqual(["plus", "model", "usage", "voice"]);
+    expect(getComposerBarLayout().order).toEqual(["plus", "stop", "model", "usage", "voice"]);
   });
 });

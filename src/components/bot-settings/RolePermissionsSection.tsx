@@ -325,10 +325,9 @@ export function RolePermissionsView({ botId, body, now = Date.now(), open, onOpe
   );
 }
 
-/** Details > Permissions: reads the bot's roles once; nothing shows while
- * it loads, on a failure, or when nothing was refused lately. Hidden (and
- * not read) unless Settings > Appearance > Sidebar > Show permissions is on
- * (off by default, JC 2026-11-07). */
+/** Activity > Permissions: reads the bot's roles when enabled. The eye in
+ * Customize or Settings > Appearance > Bot panel layout shows the section.
+ * It stays empty while loading, on failure, or with no recent refusal. */
 export function RolePermissionsSection({ botId }: { botId: string }) {
   const dispatch = useStoreDispatch();
   const shown = useShowPermissions();

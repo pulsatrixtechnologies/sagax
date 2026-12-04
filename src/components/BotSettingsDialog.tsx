@@ -51,6 +51,7 @@ import { useBotSectionAvailability, useBotSectionContent } from "./bot-settings/
 import { botsReadOnlyText } from "@/lib/permissions";
 import { RemoteSessionsSection } from "./remote-session/RemoteSessionsSection";
 import { PanelPageHostProvider } from "./bot-settings/PanelPage";
+import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLayout";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { botPanelTabOrder, panelTabComponentId, panelTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
@@ -289,17 +290,36 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
           )}
         >
           {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{renderPanelTabs(panelTabs, tab, chooseTab, true)}</div>}
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              data-bot-panel-gear=""
-              onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
-              aria-label={t("botPanel.editPersona")}
-              title={t("botPanel.editPersona")}
-              className={CIRCLE_BUTTON}
-            >
-              <Settings size={18} strokeWidth={1.75} />
-            </button>
+          {/* M-20261203-037: the person orders and hides these buttons; a
+              hidden Close leaves Escape and the conversation's panel button. */}
+          <BotPanelHeadButtons offered={{
+            gear: (
+              <button
+                type="button"
+                data-bot-panel-gear=""
+                onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
+                aria-label={t("botPanel.editPersona")}
+                title={t("botPanel.editPersona")}
+                className={CIRCLE_BUTTON}
+              >
+                <Settings size={18} strokeWidth={1.75} />
+              </button>
+            ),
+            ...(shareShown ? { share: (
+              <ShareBotButton
+                bot={bot}
+                open={shareOpen}
+                onOpenChange={setShareOpen}
+                grants={Boolean(state.config?.viewer?.role)}
+                visibility={canEditBotField(state.config, bot, "visibility")}
+              />
+            ) } : {}),
+            close: (
+              <button type="button" data-bot-panel-close="" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
+                <X size={18} strokeWidth={1.75} />
+              </button>
+            ),
+          }}>
             <BotActionsMenu
               bot={bot}
               anchor={actionsMenu}
@@ -308,25 +328,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
               data={dataItem}
               trigger={false}
             />
-            {shareShown && (
-              <ShareBotButton
-                bot={bot}
-                open={shareOpen}
-                onOpenChange={setShareOpen}
-                grants={Boolean(state.config?.viewer?.role)}
-                visibility={canEditBotField(state.config, bot, "visibility")}
-              />
-            )}
-            <button
-              type="button"
-              onClick={closePanel}
-              aria-label={t("common.close")}
-              title={t("common.close")}
-              className={CIRCLE_BUTTON}
-            >
-              <X size={18} strokeWidth={1.75} />
-            </button>
-          </div>
+          </BotPanelHeadButtons>
         </div>
 
         <div
@@ -392,23 +394,29 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 {renderPanelTabs(panelTabs, tab, chooseTab, false)}
               </div>
 
+              {/* The sections in the person's order, without the ones they
+                  hid (M-20261203-037); by default in this order. */}
               {tab === "activity" && (
-                <div className="flex flex-col gap-5 px-4 pb-6 max-lg:px-2">
-                  {/* #2941 (the owner, 2026-11-08): the bot's routines are listed
-                      here again, first, as Upcoming; the bot page's Routines
-                      sub-page keeps them too. Links to a routine and Add to
-                      meeting still open that sub-page (#2624). */}
-                  <section data-bot-settings-section="routines" className="flex flex-col gap-2">
-                    <RoutinesSection bot={bot} routines={derived.botRoutines} runs={runs} grouped upcoming followFocus={false} />
-                  </section>
-                  <SuggestionsSection
-                    bot={bot}
-                    routineCount={derived.botRoutines.length}
-                    routines={derived.botRoutines}
-                    slackUrl={slackUrl}
-                    onAddToMeeting={() => dispatch({ type: "openRoutine", botId: bot.id })}
-                  />
-                  {computerShown && (
+                <BotPanelSections offered={{
+                  // #2941 (the owner, 2026-11-08): the bot's routines, as
+                  // Upcoming; the bot page's Routines sub-page keeps them
+                  // too. Links to a routine and Add to meeting still open
+                  // that sub-page (#2624).
+                  routines: (
+                    <section data-bot-settings-section="routines" className="flex flex-col gap-2">
+                      <RoutinesSection bot={bot} routines={derived.botRoutines} runs={runs} grouped upcoming followFocus={false} />
+                    </section>
+                  ),
+                  suggestions: (
+                    <SuggestionsSection
+                      bot={bot}
+                      routineCount={derived.botRoutines.length}
+                      routines={derived.botRoutines}
+                      slackUrl={slackUrl}
+                      onAddToMeeting={() => dispatch({ type: "openRoutine", botId: bot.id })}
+                    />
+                  ),
+                  ...(computerShown ? { computer: (
                     <ComputerCard
                       bot={bot}
                       onPatch={derived.patch}
@@ -417,19 +425,19 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                       onWindowClose={closeComputerWindow}
                       onOpenVmWorkspace={onOpenVmWorkspace}
                     />
-                  )}
-                  <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />
-                  {/* What the bot does now and did: each folds away when empty. */}
-                  <BotTaskSection botId={bot.id} />
-                  {/* #2599: the agent rows only; the pull requests and
-                      branches are in the Coding tab. */}
-                  <ActivitySectionBody bot={bot} panel={codingPanel} codeWork={false} streaming={state.connected} openStepThreadId={stepThreadId} />
-                  {/* Temporary attended remote sessions: only while active.
-                      Unattended hosts live in the Computer place picker. */}
-                  <RemoteSessionsSection bot={bot} />
-                  {rolesOn && <RolePermissionsSection botId={bot.id} />}
-                  <PackageProvenance bot={bot} />
-                </div>
+                  ) } : {}),
+                  voiceChat: <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />,
+                  // What the bot does now and did: each folds away when empty.
+                  taskList: <BotTaskSection botId={bot.id} />,
+                  // #2599: the agent rows only; the pull requests and branches
+                  // are in the Coding tab.
+                  coding: <ActivitySectionBody bot={bot} panel={codingPanel} codeWork={false} streaming={state.connected} openStepThreadId={stepThreadId} />,
+                  // Temporary attended remote sessions: only while active.
+                  // Unattended hosts live in the Computer place picker.
+                  remoteSessions: <RemoteSessionsSection bot={bot} />,
+                  ...(rolesOn ? { permissions: <RolePermissionsSection botId={bot.id} /> } : {}),
+                  provenance: <PackageProvenance bot={bot} />,
+                }} />
               )}
 
               {tab === "library" && <LibraryTab bot={bot} />}

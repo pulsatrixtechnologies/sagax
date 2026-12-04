@@ -18,14 +18,14 @@ describe("ui-layout draft helpers (D-20261127-004)", () => {
   it("moves a component within its zone only", () => {
     const start = defaultUiLayout();
     const moved = moveInZone(start, "composerBar", "usage", 1);
-    expect(moved.zones.composerBar.order).toEqual(["plus", "usage", "model", "voice"]);
+    expect(moved.zones.composerBar.order).toEqual(["plus", "usage", "stop", "model", "voice"]);
     expect(moved.zones.sidebar.order).toEqual(start.zones.sidebar.order);
   });
 
   it("nudges with arrow deltas and no-ops at the edges", () => {
     const start = defaultUiLayout();
     expect(nudgeInZone(start, "composerBar", "plus", 1).zones.composerBar.order)
-      .toEqual(["model", "plus", "usage", "voice"]);
+      .toEqual(["stop", "plus", "model", "usage", "voice"]);
     expect(nudgeInZone(start, "composerBar", "plus", -1)).toEqual(start);
     expect(nudgeInZone(start, "composerBar", "voice", 1)).toEqual(start);
   });
@@ -33,10 +33,10 @@ describe("ui-layout draft helpers (D-20261127-004)", () => {
   it("hides a hideable component and restores it", () => {
     const start = defaultUiLayout();
     const hidden = hideInZone(start, "composerBar", "usage");
-    expect(hidden.zones.composerBar.order).toEqual(["plus", "model", "voice"]);
+    expect(hidden.zones.composerBar.order).toEqual(["plus", "stop", "model", "voice"]);
     expect(hidden.zones.composerBar.hidden).toEqual(["usage"]);
     const restored = restoreInZone(hidden, "composerBar", "usage");
-    expect(restored.zones.composerBar.order).toEqual(["plus", "model", "voice", "usage"]);
+    expect(restored.zones.composerBar.order).toEqual(["plus", "stop", "model", "voice", "usage"]);
     expect(restored.zones.composerBar.hidden).toEqual([]);
   });
 

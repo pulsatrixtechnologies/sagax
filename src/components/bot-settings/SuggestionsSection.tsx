@@ -6,8 +6,8 @@
 // when the server has one) and Add to meeting (a new routine for the
 // calendar). Each row ends with a chevron. The title row has Hide on the
 // right (bot panel and group panel): it turns the one person-wide preference
-// off at once, and Settings > Appearance > Sidebar > Show suggestions brings
-// the card back.
+// off at once. The eye in Customize or Settings > Appearance > Bot panel
+// layout brings the card back.
 import { CalendarPlus, ChevronRight, Sparkles } from "lucide-react";
 import type { ComponentType } from "react";
 import { SlackLogo } from "../SlackLogo";

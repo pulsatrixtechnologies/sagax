@@ -80,11 +80,13 @@ vi.mock("@/lib/thread-preferences", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/panel-visibility", () => ({
-  useShowSuggestions: () => fixture.showSuggestions,
+  useBotPanelSectionVisibility: () => ({
+    suggestions: { shown: fixture.showSuggestions, toggle: () => fixture.setShowSuggestions(!fixture.showSuggestions) },
+    permissions: { shown: fixture.showPermissions, toggle: () => fixture.setShowPermissions(!fixture.showPermissions) },
+  }),
   setShowSuggestions: fixture.setShowSuggestions,
   useShowAllHistory: () => fixture.showAllHistory,
   setShowAllHistory: fixture.setShowAllHistory,
-  useShowPermissions: () => fixture.showPermissions,
   setShowPermissions: fixture.setShowPermissions,
 }));
 vi.mock("@/lib/run-card-preferences", () => ({
@@ -173,27 +175,20 @@ afterEach(() => {
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
 describe("Settings → Appearance", () => {
-  it("has the Suggestions and All history switches wired to the panel preferences", () => {
+  it("has the All history switch wired to the panel preference", () => {
     const html = render();
-    expect(html).toContain("Show suggestions");
     expect(html).toContain("Show All history");
-    const suggestions = fixture.switches.find((props) => props["aria-label"] === "Show the Suggestions card in the bot panel")!;
-    expect(suggestions.checked).toBe(true);
-    suggestions.onClick!({} as never);
-    expect(fixture.setShowSuggestions).toHaveBeenCalledWith(false);
     const history = fixture.switches.find((props) => props["aria-label"] === "Show the All history row in the bot panel")!;
     expect(history.checked).toBe(false);
     history.onClick!({} as never);
     expect(fixture.setShowAllHistory).toHaveBeenCalledWith(true);
   });
 
-  it("has the Show permissions switch, off by default, wired to the panel preference", () => {
+  it("puts the Suggestions and Permissions controls in Bot panel layout", () => {
     const html = render();
-    expect(html).toContain("Show permissions");
-    const permissions = fixture.switches.find((props) => props["aria-label"] === "Show the Permissions section in the bot panel")!;
-    expect(permissions.checked).toBe(false);
-    permissions.onClick!({} as never);
-    expect(fixture.setShowPermissions).toHaveBeenCalledWith(true);
+    expect(html).toContain('data-settings-row="botPanelLayout"');
+    expect(html).not.toContain("Show suggestions");
+    expect(html).not.toContain("Show permissions");
   });
 
   it("groups skins, thread visibility, and tool-call display with preservation copy", () => {

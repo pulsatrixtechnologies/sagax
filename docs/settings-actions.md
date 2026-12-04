@@ -336,9 +336,9 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Language (fr, en; empty follows the system) | Settings > General > Appearance | `sagax_settings` get, set `appearance.language` | simple |
 | Simple or Advanced | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceMode` | simple |
 | Show threads | Settings > General > Appearance | `sagax_settings` get, set `appearance.showThreads` | simple |
-| Show the Suggestions card in the bot panel | Settings > General > Appearance | `sagax_settings` get, set `appearance.showSuggestions` | simple |
+| Show the Suggestions card in the bot panel | Settings > General > Appearance > More appearance > Sidebar > Bot panel layout | `sagax_settings` get, set `appearance.showSuggestions` | simple |
 | Show the All history row in the bot panel | Settings > General > Appearance | `sagax_settings` get, set `appearance.showAllHistory` | simple |
-| Show the Permissions section in the bot panel | Settings > General > Appearance | `sagax_settings` get, set `appearance.showPermissions` | simple |
+| Show the Permissions section in the bot panel | Settings > General > Appearance > More appearance > Sidebar > Bot panel layout | `sagax_settings` get, set `appearance.showPermissions` | simple |
 | Bot panel header (center: the mascot, the name and title and the tabs centred, the default; left: the same on the panel's left edge) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.botPanelHeadAlign` | simple |
 | Threads location | Settings > General > Appearance | `sagax_settings` get, set `appearance.threadsLocation` | simple |
 | Background effect | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.backgroundEffect` | simple |
@@ -381,8 +381,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Usage pill shape in the account menu (bars: three bars; circles: three circles, the default; battery; dots: three dots; text: text only) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.usagePillShapeAccountMenu` | simple |
 | Usage pill shape for the menu bar or notification area place (bars: three bars, the default; circles; battery; dots; text). The native tray icon itself stays two small bars | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.usagePillShapeMenuBar` | simple |
 | Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.contextIndicator` | simple |
-| Order of the message bar's movable buttons ({order: plus/model/usage/voice[], left: how many sit left of the text field}) | Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize | `sagax_settings` get, set `appearance.composerBarLayout` | simple |
-| Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage}}) | Right click (or a long press) on the message bar, the sidebar, the conversation header or the bot page > Customize | `sagax_settings` get, set `appearance.uiLayout` | simple |
+| Order of the message bar's movable buttons ({order: plus/model/usage/voice/stop[], left: how many sit left of the text field}) | Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize | `sagax_settings` get, set `appearance.composerBarLayout` | simple |
+| Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage,botPanelSections,botPanelButtons}}; each zone {order, hidden}: the message bar's buttons with Stop among them, the bot panel's Activity sections and its gear, share and close buttons) | Right click (or a long press) on the message bar, the sidebar, the conversation header, the bot page or the bot panel > Customize; Settings > General > Appearance > More appearance > Sidebar > Bot panel layout, and > Conversation > Message bar buttons | `sagax_settings` get, set `appearance.uiLayout` | simple |
 
 ### Notifications et confidentialité
 

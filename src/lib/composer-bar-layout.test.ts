@@ -58,12 +58,13 @@ describe("composer bar layout (D-20261126-014)", () => {
     resetComposerBarLayoutStoreForTests();
   });
 
-  it("is a synced appearance key with the default order (+, model, usage, voice) and + on the left", () => {
+  it("is a synced appearance key with the default order (+, Stop, model, usage, voice) and + on the left", () => {
     expect(USER_PREFERENCE_KEYS).toContain(COMPOSER_BAR_LAYOUT_KEY);
     const spec = SETTINGS.find((setting) => setting.key === "appearance.composerBarLayout");
     expect(spec?.value).toBe("object");
-    expect(COMPOSER_BAR_ITEMS).toEqual(["plus", "model", "usage", "voice"]);
-    expect(DEFAULT_COMPOSER_BAR_LAYOUT).toEqual({ order: ["plus", "model", "usage", "voice"], left: 1 });
+    // M-20261203-037: Stop moves and hides like the others, first right of the field.
+    expect(COMPOSER_BAR_ITEMS).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    expect(DEFAULT_COMPOSER_BAR_LAYOUT).toEqual({ order: ["plus", "stop", "model", "usage", "voice"], left: 1 });
     expect(getComposerBarLayout()).toEqual(DEFAULT_COMPOSER_BAR_LAYOUT);
   });
 
@@ -71,25 +72,25 @@ describe("composer bar layout (D-20261126-014)", () => {
     expect(parseComposerBarLayout(null)).toEqual(DEFAULT_COMPOSER_BAR_LAYOUT);
     expect(parseComposerBarLayout("{")).toEqual(DEFAULT_COMPOSER_BAR_LAYOUT);
     expect(parseComposerBarLayout(JSON.stringify({ order: ["voice", "plus"], left: 2 }))).toEqual({
-      order: ["voice", "plus", "model", "usage"],
+      order: ["voice", "plus", "stop", "model", "usage"],
       left: 2,
     });
-    expect(serializeComposerBarLayout({ order: ["voice", "plus", "model", "usage"], left: 99 })).toBe(
-      JSON.stringify({ order: ["voice", "plus", "model", "usage"], left: 4 }),
+    expect(serializeComposerBarLayout({ order: ["voice", "plus", "stop", "model", "usage"], left: 99 })).toBe(
+      JSON.stringify({ order: ["voice", "plus", "stop", "model", "usage"], left: 5 }),
     );
   });
 
   it("keeps an order the person set and restores the default", () => {
-    setComposerBarLayout({ order: ["model", "plus", "voice", "usage"], left: 2 });
-    expect(getComposerBarLayout()).toEqual({ order: ["model", "plus", "voice", "usage"], left: 2 });
+    setComposerBarLayout({ order: ["model", "plus", "voice", "usage", "stop"], left: 2 });
+    expect(getComposerBarLayout()).toEqual({ order: ["model", "plus", "voice", "usage", "stop"], left: 2 });
     setComposerBarLayout(resetComposerBarLayout());
     expect(getComposerBarLayout()).toEqual(DEFAULT_COMPOSER_BAR_LAYOUT);
   });
 
   it("moves a button with drag index and with arrow nudges", () => {
     const start = resetComposerBarLayout();
-    expect(moveComposerBarItem(start, "usage", 1).order).toEqual(["plus", "usage", "model", "voice"]);
-    expect(nudgeComposerBarItem(start, "plus", 1).order).toEqual(["model", "plus", "usage", "voice"]);
+    expect(moveComposerBarItem(start, "usage", 1).order).toEqual(["plus", "usage", "stop", "model", "voice"]);
+    expect(nudgeComposerBarItem(start, "plus", 1).order).toEqual(["stop", "plus", "model", "usage", "voice"]);
     expect(nudgeComposerBarItem(start, "plus", -1)).toEqual(start);
     expect(nudgeComposerBarItem(start, "voice", 1)).toEqual(start);
   });
@@ -97,11 +98,11 @@ describe("composer bar layout (D-20261126-014)", () => {
   it("can put a button left or right of the fixed text field", () => {
     const start = resetComposerBarLayout();
     expect(setComposerBarSide(start, "model", "left")).toEqual({
-      order: ["plus", "model", "usage", "voice"],
+      order: ["plus", "model", "stop", "usage", "voice"],
       left: 2,
     });
     expect(setComposerBarSide(start, "plus", "right")).toEqual({
-      order: ["plus", "model", "usage", "voice"],
+      order: ["plus", "stop", "model", "usage", "voice"],
       left: 0,
     });
   });
@@ -110,15 +111,15 @@ describe("composer bar layout (D-20261126-014)", () => {
     const layout = resetComposerBarLayout();
     expect(composerBarSlots(layout, "inBar")).toEqual({
       left: ["plus"],
-      right: ["model", "usage", "voice"],
+      right: ["stop", "model", "usage", "voice"],
     });
     expect(composerBarSlots(layout, "above")).toEqual({
       left: ["plus"],
-      right: ["model", "voice"],
+      right: ["stop", "model", "voice"],
     });
     expect(composerBarSlots(layout, "below")).toEqual({
       left: ["plus"],
-      right: ["model", "voice"],
+      right: ["stop", "model", "voice"],
     });
   });
 });

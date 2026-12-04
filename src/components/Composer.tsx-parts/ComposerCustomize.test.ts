@@ -15,23 +15,23 @@ describe("composer customize behaviours (D-20261126-014, D-20261127-001)", () =>
   });
 
   it("keeps a reordered layout the person set (sync key)", () => {
-    setComposerBarLayout({ order: ["plus", "usage", "model", "voice"], left: 1 });
-    expect(getComposerBarLayout().order).toEqual(["plus", "usage", "model", "voice"]);
+    setComposerBarLayout({ order: ["plus", "usage", "stop", "model", "voice"], left: 1 });
+    expect(getComposerBarLayout().order).toEqual(["plus", "usage", "stop", "model", "voice"]);
   });
 
   it("restores the default order and in-bar placement", () => {
-    setComposerBarLayout({ order: ["voice", "usage", "model", "plus"], left: 0 });
+    setComposerBarLayout({ order: ["voice", "usage", "model", "plus", "stop"], left: 0 });
     usagePillPlacement.set("below");
     setComposerBarLayout(resetComposerBarLayout());
     usagePillPlacement.set("inBar");
-    expect(getComposerBarLayout()).toEqual({ order: ["plus", "model", "usage", "voice"], left: 1 });
+    expect(getComposerBarLayout()).toEqual({ order: ["plus", "stop", "model", "usage", "voice"], left: 1 });
     expect(usagePillPlacement.get()).toBe("inBar");
   });
 
   it("nudges with arrow-equivalent moves", () => {
     const start = resetComposerBarLayout();
-    expect(nudgeComposerBarItem(start, "model", 1).order).toEqual(["plus", "usage", "model", "voice"]);
-    expect(nudgeComposerBarItem(start, "model", -1).order).toEqual(["model", "plus", "usage", "voice"]);
+    expect(nudgeComposerBarItem(start, "model", 1).order).toEqual(["plus", "stop", "usage", "model", "voice"]);
+    expect(nudgeComposerBarItem(start, "model", -1).order).toEqual(["plus", "model", "stop", "usage", "voice"]);
   });
 
   it("placement cycles independently and stays the same pref as settings", () => {

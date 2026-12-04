@@ -38,6 +38,14 @@ export function defaultUiLayout(): UiLayoutV1 {
         order: defaultZoneOrder("botPage"),
         hidden: [],
       },
+      botPanelSections: {
+        order: defaultZoneOrder("botPanelSections"),
+        hidden: [],
+      },
+      botPanelButtons: {
+        order: defaultZoneOrder("botPanelButtons"),
+        hidden: [],
+      },
     },
   };
 }
@@ -46,7 +54,7 @@ function isUsagePlacement(value: unknown): value is UsagePlacement {
   return typeof value === "string" && (USAGE_PLACEMENTS as readonly string[]).includes(value);
 }
 
-function normalizeComposerOrder(raw: unknown): string[] {
+function normalizeComposerOrder(raw: unknown, fillStop = true): string[] {
   const seen = new Set<string>();
   const order: string[] = [];
   if (Array.isArray(raw)) {
@@ -59,7 +67,7 @@ function normalizeComposerOrder(raw: unknown): string[] {
     }
   }
   for (const id of COMPOSER_BAR_COMPONENT_IDS) {
-    if (!seen.has(id)) order.push(id);
+    if (!seen.has(id) && (fillStop || id !== "stop")) order.push(id);
   }
   return order;
 }
@@ -74,6 +82,17 @@ function normalizeStringList(raw: unknown): string[] {
     out.push(entry);
   }
   return out;
+}
+
+/** The split of the message bar, counted on the saved order, kept on the same
+ * button once the buttons a saved layout lacked (a new one such as Stop) are
+ * back at their default place: the saved left side stays the left side, and a
+ * button put back right after its last item sits on the right. */
+function composerLeftAfterFill(saved: readonly string[], filled: readonly string[], leftRaw: number): number {
+  if (!saved.length) return Math.max(0, Math.min(filled.length, leftRaw));
+  const left = Math.max(0, Math.min(saved.length, leftRaw));
+  if (left === 0) return 0;
+  return filled.indexOf(saved[left - 1]!) + 1;
 }
 
 function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): ZoneLayout {
@@ -96,11 +115,16 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
         fromRaw.push(entry);
       }
     }
-    order = fillMissingAtDefault(fromRaw, hidden, COMPOSER_BAR_COMPONENT_IDS);
     const leftRaw = typeof record.left === "number" && Number.isFinite(record.left)
       ? Math.trunc(record.left)
       : (fallback.left ?? 1);
-    const left = Math.max(0, Math.min(order.length, leftRaw));
+    // A layout saved before Stop moved (M-20261203-037): Stop takes the place
+    // it always had, the first button right of the field.
+    if (fromRaw.length && !fromRaw.includes("stop") && !hiddenSet.has("stop")) {
+      fromRaw.splice(Math.max(0, Math.min(fromRaw.length, leftRaw)), 0, "stop");
+    }
+    order = fillMissingAtDefault(fromRaw, hidden, COMPOSER_BAR_COMPONENT_IDS);
+    const left = composerLeftAfterFill(fromRaw, order, leftRaw);
     const usagePlacement = isUsagePlacement(record.usagePlacement)
       ? record.usagePlacement
       : (fallback.usagePlacement ?? "inBar");
@@ -158,9 +182,12 @@ function readLegacyComposer(): { order: string[]; left: number } | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const record = parsed as { order?: unknown; left?: unknown };
-    const order = normalizeComposerOrder(record.order);
+    const order = normalizeComposerOrder(record.order, false);
     const leftRaw = typeof record.left === "number" && Number.isFinite(record.left) ? Math.trunc(record.left) : 1;
-    return { order, left: Math.max(0, Math.min(order.length, leftRaw)) };
+    const left = Math.max(0, Math.min(order.length, leftRaw));
+    // In older layouts, Stop was always the first button right of the field.
+    if (!order.includes("stop")) order.splice(left, 0, "stop");
+    return { order, left };
   } catch {
     return null;
   }

@@ -22,7 +22,7 @@ import { useSidebarHidden } from "@/lib/sidebar-hidden";
 import { hiddenSidebarRows } from "@/lib/sidebar-hidden-entries";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { viewerActorId } from "@/lib/viewer";
-import { setShowAllHistory, setShowPermissions, setShowSuggestions, useShowAllHistory, useShowPermissions, useShowSuggestions } from "@/lib/panel-visibility";
+import { setShowAllHistory, useShowAllHistory } from "@/lib/panel-visibility";
 import { chooseThreadsView, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
 import { FRESH_TOPIC_AFTER_CHOICES, useFreshTopicAfter, writeFreshTopicAfter, type FreshTopicAfterHours } from "@/lib/fresh-topic";
 import { keepAvatarOnFailure, parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
@@ -56,6 +56,8 @@ import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, TEXT_SI
 import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
+import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
+import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SkinPicker } from "../SkinPicker";
 import { setBotAccentEnabled, useBotAccentEnabled } from "@/lib/bot-accent";
 import { setHdMascotsEnabled, useHdMascots } from "@/lib/hd-mascots-preference";
@@ -670,6 +672,45 @@ function SidebarHiddenFold() {
   );
 }
 
+/** Sidebar > Bot panel layout (M-20261203-037): the panel's tabs, sections
+ * and round buttons, in order, each with its eye; folded like Hidden from
+ * the sidebar. */
+function BotPanelLayoutFold() {
+  const [open, setOpen] = useState(false);
+  const layout = useBotPanelLayout();
+  return (
+    <DescribedRow
+      label={t("settings.botPanelLayout.title")}
+      description={t("settings.sidebar.hiddenSummary", { count: layout.hiddenCount })}
+      rowId="botPanelLayout"
+      below={open ? <div className="mt-2"><BotPanelLayoutSettings layout={layout} /></div> : null}
+    >
+      <DisclosurePill open={open} onToggle={() => setOpen((value) => !value)} label={t("settings.botPanelLayout.title")}>
+        {t(open ? "settings.appearance.hide" : "settings.appearance.show")}
+      </DisclosurePill>
+    </DescribedRow>
+  );
+}
+
+/** Conversation > Message bar buttons (M-20261203-037): the bar's buttons
+ * around the message field, Stop among them, each with its eye. */
+function MessageBarLayoutFold() {
+  const [open, setOpen] = useState(false);
+  const items = messageBarItems(useUiLayout());
+  return (
+    <DescribedRow
+      label={t("settings.messageBarLayout.title")}
+      description={t("settings.sidebar.hiddenSummary", { count: items.filter((item) => item.hidden).length })}
+      rowId="messageBarLayout"
+      below={open ? <div className="mt-2"><MessageBarLayoutSettings items={items} /></div> : null}
+    >
+      <DisclosurePill open={open} onToggle={() => setOpen((value) => !value)} label={t("settings.messageBarLayout.title")}>
+        {t(open ? "settings.appearance.hide" : "settings.appearance.show")}
+      </DisclosurePill>
+    </DescribedRow>
+  );
+}
+
 /** General > Appearance (#4457): the theme and accent rows, at the top of
  * the card; Language, Time zone and the keyboard rows follow them there. */
 export function AppearanceThemeRows() {
@@ -702,9 +743,7 @@ export function AppearanceSettings() {
   const keepAvatar = keepAvatarOnFailure.use() === "on";
   const menuAbove = useAccountMenuAbove();
   const routinesBadge = useShowRoutinesBadge();
-  const suggestions = useShowSuggestions();
   const allHistory = useShowAllHistory();
-  const permissions = useShowPermissions();
   const botThreads = useSidebarBotThreads();
   const workThreads = usePersonWorkThreads();
   const streamReplies = useStreamReplies();
@@ -724,6 +763,7 @@ export function AppearanceSettings() {
         <ComposerBottomSpaceRow />
         <ConversationHeaderRow />
         <UsagePillRows />
+        <MessageBarLayoutFold />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <ThreadsViewRow />
@@ -737,11 +777,10 @@ export function AppearanceSettings() {
         <PrimaryBotStyleRow />
         <SwitchLine label={t("settings.accountMenuAbove.title")} ariaLabel={t("settings.accountMenuAbove.show")} checked={menuAbove} onChange={(on) => accountMenuAbove.set(on ? "on" : "off")} rowId="accountMenuAbove" />
         <BotPanelHeadAlignRow />
-        <SwitchLine label={t("settings.showSuggestions.title")} ariaLabel={t("settings.showSuggestions.show")} checked={suggestions} onChange={setShowSuggestions} rowId="showSuggestions" />
         <SwitchLine label={t("settings.allHistory.title")} ariaLabel={t("settings.allHistory.show")} checked={allHistory} onChange={setShowAllHistory} rowId="allHistory" />
         <SwitchLine label={t("settings.sidebarBotThreads.title")} ariaLabel={t("settings.sidebarBotThreads.show")} checked={botThreads} onChange={(on) => sidebarBotThreads.set(on ? "on" : "off")} rowId="sidebarBotThreads" />
         <SwitchLine label={t("settings.personWorkThreads.title")} ariaLabel={t("settings.personWorkThreads.show")} checked={workThreads} onChange={(on) => personWorkThreads.set(on ? "on" : "off")} rowId="personWorkThreads" />
-        <SwitchLine label={t("settings.showPermissions.title")} ariaLabel={t("settings.showPermissions.show")} checked={permissions} onChange={setShowPermissions} rowId="showPermissions" />
+        <BotPanelLayoutFold />
         <SidebarHiddenFold />
       </SettingsGroup>
       <UsageMenuBarGroup />

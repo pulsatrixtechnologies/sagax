@@ -39,7 +39,11 @@ function ToProfile() {
   return null;
 }
 
-const achievements: ProfileViewSlot = () => <AchievementsScreen />;
+const achievementsView = (view: "achievements" | "profile-edit"): ProfileViewSlot => framedSlot(() => (
+  <ProfileViewFrame view={view} label={t(view === "achievements" ? "achievements.menu" : "myProfile.edit.title")}>
+    <AchievementsScreen profileView={view} />
+  </ProfileViewFrame>
+));
 const routines: ProfileViewSlot = (context) => <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />;
 /** A view of Routines whose lot has landed: one wrapper and one page for the whole family, so the page stays mounted
  * from one view to the next. The round close is Routines' own way out (the Team map it opened from, else the chat),
@@ -78,7 +82,7 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   )),
 
   // L6: Achievements.
-  achievements,
+  achievements: achievementsView("achievements"),
 
   // L7: Routines, the list.
   routines: routinesView("routines"),

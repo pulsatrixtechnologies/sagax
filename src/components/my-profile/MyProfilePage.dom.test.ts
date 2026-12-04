@@ -14,10 +14,15 @@ import { mountProfile, PIN, profileSnapshot, type MountedProfile } from "./my-pr
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The other views' pages come with their lots: a stand-in each, so a click's landing is what is read.
+// Memory's slot loads MemoryProfilePage itself (not the Tools page above). The real page opens the named note and,
+// when that read fails, leaves for the notes list, which hides the click's landing once the chunk is already warm.
 vi.mock("../lazy-screens", () => {
   const page = (name: string) => () => createElement("div", { "data-stand-in": name });
   return { AchievementsScreen: page("achievements"), MemoryManagerPanel: page("memory"), RemoteSessionsAdminPage: page("remote"), RoutinesPage: page("routines"), TeamMapPage: page("team-map") };
 });
+vi.mock("../memory-manager/MemoryProfilePage", () => ({
+  MemoryProfilePage: () => createElement("div", { "data-stand-in": "memory" }),
+}));
 vi.mock("../lazy-bot-catalog", () => ({ BotCatalogPane: () => null }));
 
 const { MyProfileHost } = await import("./MyProfileHost");

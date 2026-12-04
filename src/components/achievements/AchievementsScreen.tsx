@@ -8,37 +8,44 @@
 // Filters (the category with each one's unlocked count, the reward).
 // Under it, AchievementsPage in the centred column. The settings open
 // Edit profile with the profile switch on, or a dialog over the page.
-import { useEffect, useRef, useState } from "react";
-import { Flame, Settings, Trophy } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, Flame, RotateCcw, Settings, Trophy } from "lucide-react";
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { t } from "@/lib/i18n";
 import { profilePageEnabled } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
 import { unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
-import { useStore, type AchievementsCategory } from "@/state/store";
+import type { AchievementsCategory } from "@/state/store";
+import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { useCategoryModalKeyboard } from "../category-modal";
 import { DIALOG, DialogCloseButton, DialogLayer } from "../SettingsPrimitives";
 import {
   PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_HEADER_BUTTON, PAGE_INDICATOR, PAGE_PRIMARY_BUTTON, PAGE_SELECT,
-  PageBody, PageFilters, PageHeader, PageMenu, PageMenuItem, PageMenuSeparator, PageSearch, PageSegment, PageTopStrip, useDismissMenus,
+  PageBody, PageFilters, PageHeader, PageMenu, PageMenuField, PageMenuItem, PageMenuSeparator, PageSearch, PageSection, PageSegment, PageTopStrip, useDismissMenus,
 } from "../content-page";
-import { AchievementSettingsPage, AchievementsPage, achievementCategoryLabel, formatPoints } from "./AchievementsPage";
+import { profileInitials, profileLabel } from "../SidebarProfileMenu";
+import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
+import { AchievementSettingsPage, AchievementsPage, achievementCategoryLabel, formatPoints, ProfileAchievementSummary } from "./AchievementsPage";
 import {
   ACHIEVEMENTS_SCREEN_CATEGORIES, achievementCategoryCounts, achievementRewardFilterLabel, achievementRewardFilters,
   type AchievementRewardFilter, type AchievementStatusFilter, type AchievementsNavCategory,
 } from "./achievement-filters";
+import { achievementTitleName, MemberCard } from "./MemberCard";
 
 /** What the page shows: a category, or the settings (the ☰ menu's Settings). */
 export type AchievementsScreenCategory = AchievementsCategory;
 export { ACHIEVEMENTS_SCREEN_CATEGORIES, achievementCategoryCounts, type AchievementCategoryCounts, type AchievementsNavCategory } from "./achievement-filters";
 
-export function AchievementsScreen({ initialCategory }: { initialCategory?: AchievementsScreenCategory }) {
-  const { state, dispatch } = useStore();
+export function AchievementsScreen({ initialCategory, profileView }: {
+  initialCategory?: AchievementsScreenCategory;
+  profileView?: "achievements" | "profile-edit";
+}) {
+  const dispatch = useStoreDispatch();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
-  const { snapshot } = useAchievements();
-  const profilePage = profilePageEnabled(state.config);
-  const focus = state.achievementsFocus;
+  const { snapshot, status: availability } = useAchievements();
+  const profilePage = useStoreSelector((state) => profilePageEnabled(state.config));
+  const focus = useStoreSelector((state) => state.achievementsFocus);
   const start = initialCategory ?? focus.category;
   const [category, setCategory] = useState<AchievementsNavCategory>(start === "settings" ? "all" : start);
   const [settingsOpen, setSettingsOpen] = useState(start === "settings");
@@ -54,9 +61,16 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
 
   // A link to another category (or to the settings) while the page shows re-selects it.
   const seen = useRef(focus.nonce);
+  const wasEditing = useRef(profileView === "profile-edit");
   useEffect(() => {
     if (seen.current === focus.nonce) return;
     seen.current = focus.nonce;
+    if (profileView) {
+      const returning = wasEditing.current && profileView === "achievements";
+      wasEditing.current = profileView === "profile-edit";
+      if (wasEditing.current || (returning && focus.category === "all" && !focus.achievementId)) return;
+      setOpenId(focus.achievementId ?? null);
+    }
     if (focus.category === "settings") setSettingsOpen(true);
     else {
       setCategory(focus.category);
@@ -68,11 +82,17 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
         setOpenId(focus.achievementId);
       }
     }
-  }, [focus]);
+  }, [focus, profileView]);
 
   // The page takes focus so Escape and Cmd/Ctrl+[ work at once; Tab then
   // reaches the header's controls.
   useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, []);
+
+  useProfileInnerBack(() => {
+    if (profileView !== "achievements" || !openId) return false;
+    setOpenId(null);
+    return true;
+  });
 
   const back = () => dispatch({ type: "showChat" });
   const closeMenus = () => { for (const menu of [filtersRef.current, menuRef.current]) menu?.removeAttribute("open"); };
@@ -86,6 +106,65 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
   const activeFilters = (category !== "all" ? 1 : 0) + (reward !== "all" ? 1 : 0);
   const clearFilters = () => { setCategory("all"); setReward("all"); };
   const pointsLabel = snapshot ? `${t("achievements.colleaguePoints", { points: formatPoints(snapshot.points) })}, ${t("achievements.level", { level: snapshot.level.level })}` : "";
+
+  const categorySelect = (
+    <select aria-label={t("achievements.categories")} data-achievement-category-select="" value={category} onChange={(event) => setCategory(event.target.value as AchievementsNavCategory)} className={PAGE_SELECT}>
+      {ACHIEVEMENTS_SCREEN_CATEGORIES.map((id) => (
+        <option key={id} value={id} data-achievement-category={id}>{achievementCategoryLabel(id)} ({counts[id].unlocked}/{counts[id].total})</option>
+      ))}
+    </select>
+  );
+  const rewardSelect = (
+    <select aria-label={t("achievements.rewardFilter")} data-achievement-reward-select="" value={reward} onChange={(event) => setReward(event.target.value as AchievementRewardFilter)} className={PAGE_SELECT}>
+      {achievementRewardFilters(unlocksFromSnapshot(snapshot ?? { rewards: [] })).map((id) => <option key={id} value={id}>{achievementRewardFilterLabel(id)}</option>)}
+    </select>
+  );
+  const segment = (
+    <PageSegment label={t("achievements.filter")} value={status} onChange={setStatus} options={[
+      { value: "all", label: t("achievements.category.all") },
+      { value: "unlocked", label: t("achievements.filter.unlocked") },
+      { value: "locked", label: t("achievements.filter.locked") },
+    ]} />
+  );
+  const searchBox = <PageSearch value={search} onChange={setSearch} placeholder={t(profileView ? "achievements.searchLabel" : "achievements.search")} label={t("achievements.searchLabel")} data-achievement-search="" />;
+  const list = { category, status, reward, search, openId, onOpenChange: setOpenId };
+  if (profileView === "profile-edit") {
+    return <ProfileCardSettings />;
+  }
+  if (profileView === "achievements") {
+    const ready = availability === "ready" && snapshot;
+    const canClear = activeFilters > 0 || status !== "all" || search !== "";
+    const reset = () => {
+      clearFilters();
+      setSearch("");
+      setStatus("all");
+      setOpenId(null);
+    };
+    const edit = () => dispatch({ type: "showProfile", view: "profile-edit" });
+    return (
+      <>
+        <PageHeader name="achievements" icon={Trophy} title={t("achievements.menu")}
+          subtitle={t("achievements.pageSubtitle")}
+          actions={ready && <button type="button" className={PAGE_PRIMARY_BUTTON} onClick={edit} data-achievements-settings-open="">{t("achievements.cardSettings")}</button>}
+          primary={ready && <>
+            <ProfileAchievementSummary snapshot={snapshot} counts={counts.all} />
+            {segment}
+            <div className="ml-auto flex min-w-0 flex-[1_0_174px] items-center gap-2 [&>[data-page-menu]]:ml-0">
+              {searchBox}
+              <PageMenu name="achievements" menuRef={menuRef} label={t("achievements.pageMenu")} badge={activeFilters}>
+                <PageMenuField label={t("achievements.categories")}>{categorySelect}</PageMenuField>
+                <PageMenuField label={t("achievements.rewardFilter")}>{rewardSelect}</PageMenuField>
+                {canClear && <PageMenuItem icon={RotateCcw} data-achievement-filter-reset="" onClick={() => { reset(); closeMenus(); menuRef.current?.querySelector("summary")?.focus(); }}>{t("routines.scope.reset")}</PageMenuItem>}
+                <PageMenuSeparator />
+                <PageMenuItem icon={Settings} trailing={<ChevronRight size={14} className="ml-auto" aria-hidden="true" />} data-achievements-menu-settings="" onClick={() => { closeMenus(); edit(); }}>{t("achievements.cardUnlockSettings")}</PageMenuItem>
+              </PageMenu>
+            </div>
+          </>}
+        />
+        <AchievementsPage {...list} profile onClear={reset} />
+      </>
+    );
+  }
 
   return (
     <main
@@ -114,28 +193,12 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
         primaryStyle={noDragStyle}
         actionsStyle={{ ...noDragStyle, ...controlsShiftStyle }}
         primary={<>
-          <PageSegment label={t("achievements.filter")} value={status} onChange={setStatus} options={[
-            { value: "all", label: t("achievements.category.all") },
-            { value: "unlocked", label: t("achievements.filter.unlocked") },
-            { value: "locked", label: t("achievements.filter.locked") },
-          ]} />
-          <PageSearch value={search} onChange={setSearch} placeholder={t("achievements.search")} label={t("achievements.searchLabel")} data-achievement-search="" />
+          {segment}
+          {searchBox}
           <div className="ml-auto">
             <PageFilters name="achievements" menuRef={filtersRef} activeCount={activeFilters}>
-              <label className="block">
-                <span className={PAGE_FIELD_LABEL}>{t("achievements.categories")}</span>
-                <select aria-label={t("achievements.categories")} data-achievement-category-select="" value={category} onChange={(event) => setCategory(event.target.value as AchievementsNavCategory)} className={PAGE_SELECT}>
-                  {ACHIEVEMENTS_SCREEN_CATEGORIES.map((id) => (
-                    <option key={id} value={id} data-achievement-category={id}>{achievementCategoryLabel(id)} ({counts[id].unlocked}/{counts[id].total})</option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className={PAGE_FIELD_LABEL}>{t("achievements.rewardFilter")}</span>
-                <select aria-label={t("achievements.rewardFilter")} data-achievement-reward-select="" value={reward} onChange={(event) => setReward(event.target.value as AchievementRewardFilter)} className={PAGE_SELECT}>
-                  {achievementRewardFilters(unlocksFromSnapshot(snapshot ?? { rewards: [] })).map((id) => <option key={id} value={id}>{achievementRewardFilterLabel(id)}</option>)}
-                </select>
-              </label>
+              <FilterField label={t("achievements.categories")}>{categorySelect}</FilterField>
+              <FilterField label={t("achievements.rewardFilter")}>{rewardSelect}</FilterField>
               {activeFilters > 0 && <button type="button" data-achievement-filter-reset="" onClick={clearFilters} className={PAGE_FILTER_RESET}>{t("routines.scope.reset")}</button>}
             </PageFilters>
           </div>
@@ -167,11 +230,39 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
         </>}
       />
       <PageBody data-achievements-pane="">
-        <AchievementsPage category={category} status={status} reward={reward} search={search} openId={openId} onOpenChange={setOpenId} />
+        <AchievementsPage {...list} />
       </PageBody>
       {showSettingsDialog && <AchievementSettingsDialog onClose={() => { setSettingsOpen(false); mainRef.current?.focus({ preventScroll: true }); }} />}
     </main>
   );
+}
+
+// Edit profile uses the existing card settings until its dedicated page lands.
+function ProfileCardSettings() {
+  const dispatch = useStoreDispatch();
+  const { snapshot } = useAchievements();
+  const { profile, viewer } = useStoreSelector((state) => ({ profile: state.config?.profile, viewer: state.config?.viewer }), shallowEqual);
+  const person = { name: profile?.name?.trim() || viewer?.name?.trim(), email: profile?.email?.trim() || viewer?.email?.trim() };
+  const isPublic = snapshot?.settings.public;
+  return (
+    <>
+      <PageHeader name="profile-edit" icon={Settings} title={t("myProfile.edit.title")} subtitle={t("achievements.settings.subtitle")}
+        actions={snapshot && <button type="button" className={PAGE_PRIMARY_BUTTON} onClick={() => dispatch({ type: "profileBack" })}>{t("settings.card.done")}</button>} />
+      {snapshot && (
+        <PageSection title={t("myProfile.edit.preview")}>
+          <MemberCard name={profileLabel(person)} initials={profileInitials(person)} avatarUrl={profile?.avatarUrl}
+            title={isPublic && snapshot.settings.showTitle !== false ? achievementTitleName(snapshot.settings.title) : null}
+            pointsText={isPublic && snapshot.settings.showPoints !== false ? formatPoints(snapshot.points) : null}
+            level={snapshot.level.level} rows={[]} variant="panel" />
+        </PageSection>
+      )}
+      <div className="mt-5" data-achievements-settings-page=""><AchievementSettingsPage heading={false} /></div>
+    </>
+  );
+}
+
+function FilterField({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="block"><span className={PAGE_FIELD_LABEL}>{label}</span>{children}</label>;
 }
 
 /** The achievement settings (Your card, When you unlock one) in a dialog

@@ -99,7 +99,6 @@ import {
   handoffReply,
   type ComposedTurn,
   type Coordinator,
-  type HandoffOpener,
   type HandoffView,
   type HostTurnResult
 } from "./coordinator.ts";
@@ -217,7 +216,7 @@ import { DataFailure } from "./data/types.ts";
 import { DATA_DOWNLOADS_DIR } from "./data/engine.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./computer/team-computers.ts";
 import { instructionsLead } from "../shared/instructions-lead.ts";
-import { type BotVisibility, type RelayVia, type ResolvedSender, type WaitingOnCard, type WireAccessCard, type WireBot, type WireTask } from "../shared/wire.ts";
+import { type BotVisibility, type RelayVia, type ResolvedSender, type WireAccessCard } from "../shared/wire.ts";
 import { backgroundCardHome as backgroundCardHomeOf, backgroundRelayAllowed, earlierThreadCardHome, mcpThreadAnswerer, relayViaOf as backgroundRelayVia, type BackgroundRelayDeps } from "./turns/background-relay.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard, visibleQuestionAnswer } from "../shared/ask-question.ts";
 import { TURN_CUT_BY_RESTART } from "../shared/restart-words.ts";
@@ -914,7 +913,6 @@ import { clearHeldSteersForThread,
   recordHeldSteer } from "./turns/held-steers.ts";
 import { continuationSpeaker } from "./turns/continuation-speaker.ts";
 import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
-import { appUpdateRefusal } from "./app-update-gate.ts";
 import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
@@ -1087,11 +1085,11 @@ import { createHarnessChoice, harnessChoices } from "./models/resolve-harness.ts
 import { createPersonSettingsRoutes } from "./routes/person-settings.ts";
 import { isPersonalBrowserProfileId, type PersonalFeature } from "../shared/person-settings.ts";
 import { type ReactionActor } from "../shared/reactions.ts";
+import { createBotWireViews, HELD_ACTIVITY } from "./index-leaves/botWireViews.ts";
+import { createRequestHandler } from "./routes/request-handler.ts";
 // Keep these two last: a route module may import any server module, and
 // loading the table after everything above leaves module start-up order as is.
 import { gzipTunnelReplies, json, readBody } from "./harness/http.ts";
-import { answerRequestError } from "./request/request-error.ts";
-import { parseRequest } from "./request/parse-request.ts";
 import { createStartTurn } from "./turns/start-turn.ts";
 import { createRunGroupMemberTurn } from "./turns/group-member-turn.ts";
 import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/table.ts";
@@ -2405,7 +2403,6 @@ import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
 import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
-import { teammateNames, waitingOnCard } from "./approvals/waiting-on.ts";
 import { cardAnswerIds, createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { createLocateChannelMessage } from "./index-leaves/locateChannelMessage.ts";
 import { createBotSkillsRefusal } from "./index-leaves/botSkillsRefusal.ts";
@@ -3126,7 +3123,6 @@ bindLeafHost({
   get liveSignedIn() { return liveSignedIn; },
   get liveCallTitle() { return liveCallTitle; },
   get runRoutes() { return runRoutes; },
-  get fallback() { return fallback; },
   get joinPerson() { return joinPerson; },
   get coordinationRequestId() { return coordinationRequestId; },
   get idempotencyKeyOf() { return idempotencyKeyOf; },
@@ -5340,7 +5336,6 @@ bindLeafHost({
   get parseOwnerIdentityMessage() { return parseOwnerIdentityMessage; },
   get parsePackageDocument() { return parsePackageDocument; },
   get parsePageTargetDefault() { return parsePageTargetDefault; },
-  get parseRequest() { return parseRequest; },
   get parseStoredMcpServer() { return parseStoredMcpServer; },
   get parseSupportCheck() { return parseSupportCheck; },
   get parseTerminalDestinationPick() { return parseTerminalDestinationPick; },
@@ -13746,13 +13741,6 @@ applyIdentityMigration({
 });
 if (!cfg.identityMigratedAt) { cfg.identityMigratedAt = Date.now(); saveConfig({ identityMigratedAt: cfg.identityMigratedAt }); }
 
-/** A bot as a client may see it: no provider session bookkeeping.
- *
- * `resumeCursors` is the harness's own bookkeeping — the native session id
- * to resume, per instance, per task. No client has ever used it, and a
- * paired phone has even less business holding provider session identifiers
- * than the desktop window did. Stripped here rather than at each call site
- * so a new broadcast cannot forget. */
 /** The threads with direct coordinated work running, read once per bot
  * to avoid a SQLite query per thread
  * and a JSON parse of every live assignment, for every task of every bot on
@@ -13765,115 +13753,19 @@ let cacheKeepWarmStatus = (_threadId: string): KeepWarmStatus | undefined => und
  * server waits on them; a client sees them working until the continuation
  * starts or is dropped, so its wait does not settle between the two turns. */
 const continuationHolds = new Set<string>();
-const HELD_ACTIVITY = { busy: true, activity: "working" } as const;
-/** One thread as a client sees it. `botModel` is its bot's model: a thread
- * without a model of its own runs on it (toWireTask). */
-const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination()): WireTask => {
-  // Time-based snoozes heal on read against the server clock — no client
-  // timer, no device skew. The 0 sentinel ("until new activity") is not a
-  // time and survives reads; only a wake event in the store clears it.
-  const { snoozedUntil, ...base } = toWireTask(task, botModel);
-  const keepWarm = cacheKeepWarmStatus(task.threadId);
-  const closed = Boolean(task.closedBy);
-  const wired = { ...base, ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
-    ...(!closed && !task.busy && continuationHolds.has(task.threadId) ? HELD_ACTIVITY : {}) };
-  const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
-  return asleep ? { ...wired, snoozedUntil } : wired;
-};
-
-/** The threads a client lists for a bot. An AI client's hidden
- * conversation (#291) is left out unless it is the selected thread (someone
- * opened it from the Activity panel or a link): no sidebar row, no preview,
- * no dot, on every client including the ones built before `hidden`. */
-function listedTasks<T extends { threadId: string; hidden?: true }>(selectedThreadId: string | undefined, tasks: readonly T[]): T[] {
-  return tasks.filter((task) => task.hidden !== true || task.threadId === selectedThreadId);
-}
-/** The bot-wide activity a client shows (the sidebar's "Waiting for you…",
- * "Working…" and typing dots): an AI client's hidden conversation does not
- * count, unless it is the selected thread. Null when nothing is hidden. */
-function shownBotActivity(bot: BotRecord, include: (task: TaskRecord) => boolean = () => true): ReturnType<typeof store.activityOf> | null {
-  const tasks = store.tasks(bot.id);
-  if (!tasks.some((task) => task.hidden === true)) return null;
-  return store.activityOf(bot.id, (task) => include(task) && (task.hidden !== true || task.threadId === bot.threadId));
-}
-
-const wireBot = (bot: BotRecord): WireBot => {
-  const { resumeCursors: _resumeCursors, tasks: allTasks, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
-  const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
-  // The aggregate only: a record projected onto one thread already carries
-  // that thread's own activity.
-  // Fold on the way out, so a closed thread's leftover activity does not
-  // keep the bot working or waiting until the next task write (#5011).
-  const folded = store.activityOf(bot.id, (task) => task.hidden !== true || task.threadId === bot.threadId);
-  rest.activity = folded.activity;
-  rest.busy = folded.busy;
-  // As the aggregate itself (store.activityOf): a routine run's own task
-  // never makes the bot read busy (2026-11-03).
-  if (!rest.busy && allTasks?.some((task) => continuationHolds.has(task.threadId) && !task.routineRunId && (task.hidden !== true || task.threadId === bot.threadId))) {
-    Object.assign(rest, HELD_ACTIVITY);
-  }
-  // An elevated selection is inert until the desktop confirms its exact
-  // private reply. Every ordinary client sees the level the bot runs at: Ask
-  // during that two-phase window, never a grant that may still roll back.
-  // Otherwise the resolved default (Full on solo, Ask on shared/org) so a
-  // record with no stored level still shows the approval level the turn will use.
-  const visible = approvalGrant && !approvalGrant.threadOnly
-    ? { ...rest, approvalMode: "ask" as const, autoApprove: false }
-    : { ...rest, approvalMode: approvalModeFor(rest) };
-  const lead = instructionsLead(visible.soul);
-  // 2026-10-19: a bot-to-bot conversation's cards wait on the person, who
-  // never sees that conversation (server/approvals/inter-bot-approvals.ts).
-  const waitingApprovals = allTasks ? interBotWaiting(bot.id, allTasks) : [];
-  // Both ends of a bot-to-bot conversation show it (inter-bot-conversations.ts);
-  // an organization viewer gets the readable ones only (botForViewer).
-  const botConversations = interBotConversations(bot.id, store.bots, undefined, (ownerId, threadId) => threadBusy(ownerId, threadId), threadHasMessages);
-  const coordinated = threadsWithActiveCoordination();
-  const level = approvalLevelOf(bot.id, bot.threadId);
-  const waitingForTeammates = coordinated.has(bot.threadId) && !threadBusy(bot.id, bot.threadId);
-  // 2026-11-09: what the bot waits on, named (server/approvals/waiting-on.ts)
-  const waitingOn = botWaitingOn(bot, visible.activity, tasks);
-  const waitingOnTeammates = botWaitingOnTeammates(bot, waitingForTeammates, tasks, coordinated);
-  return { ...visible, waitingForTeammates,
-    ...(waitingOn ? { waitingOn } : {}),
-    ...(waitingOnTeammates.length ? { waitingOnTeammates } : {}),
-    ...(level ? { approvalSetting: level.setting, ...(level.applied ? { approvalApplied: level.applied } : {}) } : {}),
-    ...(waitingApprovals.length ? { waitingApprovals } : {}),
-    ...(botConversations.length ? { botConversations } : {}),
-    mainThreadId: botMainThread(bot.id),
-    // #2092: the folder the settings show when the bot has none of its own
-    ...(userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {}),
-    ...(IDENTITY.kind === "perspicax" ? { turnPayerDefault: defaultTurnPayerFor(bot) } : {}),
-    avatarUrl: visible.avatarUrl ?? null, ...(lead ? { instructionsLead: lead } : {}), ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };
-};
-
-/** The open card a waiting bot waits on: its selected thread first, then
- * every listed thread that waits on the person (a routine run's own
- * question is shown with the run). */
-function botWaitingOn(bot: BotRecord, activity: BotRecord["activity"], tasks: readonly TaskRecord[] | undefined): WaitingOnCard | undefined {
-  const waiting = (tasks ?? []).filter((task) => task.activity === "waiting-on-you" && task.hidden !== true && !task.routineRunId);
-  if (activity !== "waiting-on-you" && !waiting.length) return undefined;
-  const threads = [...(activity === "waiting-on-you" ? [bot.threadId] : []), ...waiting.map((task) => task.threadId)];
-  return waitingOnCard(threads, (threadId) => store.messagesFor(threadId), liveCardKind);
-}
-/** The teammates a bot's idle conversations wait on, by name. */
-function botWaitingOnTeammates(bot: BotRecord, selectedWaits: boolean, tasks: readonly TaskRecord[] | undefined, coordinated: ReadonlySet<string>): string[] {
-  const threads = [...(selectedWaits ? [bot.threadId] : []),
-    ...(tasks ?? []).filter((task) => coordinated.has(task.threadId) && !task.busy && task.hidden !== true).map((task) => task.threadId)];
-  if (!threads.length) return [];
-  const ids = [...new Set(threads)].flatMap((threadId) => coordinator.outstandingDirect(threadId).map((handoff) => handoff.botId)).filter((id) => id !== bot.id);
-  return teammateNames(ids, (id) => store.bot(id)?.name);
-}
-
-/** A bot-to-bot conversation is listed once its thread holds a message
- * (inter-bot-conversations.ts, #1502). One row read at most. */
-function threadHasMessages(_ownerId: string, threadId: string): boolean {
-  try {
-    return store.messagesTail(threadId, 1).messages.length > 0;
-  } catch {
-    return true;
-  }
-}
-
+const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot, botWaitingOn, botWaitingOnTeammates, threadHasMessages } = createBotWireViews({
+  store,
+  threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
+  cacheKeepWarmStatus: (threadId) => cacheKeepWarmStatus(threadId),
+  continuationHolds,
+  approvalLevelOf,
+  threadBusy,
+  outstandingDirect: (threadId) => coordinator.outstandingDirect(threadId),
+  botMainThread,
+  workFolderFor: (bot) => userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {},
+  isOrganization: () => IDENTITY.kind === "perspicax",
+  defaultTurnPayerFor,
+});
 /** The tools a turn may use: its bot's selection, narrowed by its
  * conversation's own (a host product's helper conversation, the member
  * API's `toolScope`). */
@@ -13885,15 +13777,6 @@ function toolScopeForTurn(botId: string, threadId?: string) {
   const own = threadId ? store.taskByThread(botId, threadId)?.toolScope : undefined;
   return own === undefined ? parsed.scope : narrowToolScope(parsed.scope, own);
 }
-
-/** The correlated private response carries the requested value so Electron
- * can validate it before sending the confirmation that makes it effective. */
-const wireTrustedApprovalBot = (bot: NonNullable<ReturnType<typeof store.bot>>) => {
-  const { resumeCursors: _resumeCursors, tasks: allTasks, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
-  const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
-  const coordinated = threadsWithActiveCoordination();
-  return { ...rest, approvalMode: approvalModeFor(rest), mainThreadId: botMainThread(bot.id), avatarUrl: rest.avatarUrl ?? null, ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };
-};
 
 /** A settings-based preview, not a receipt of a dispatched turn. No
  * provisioning or credentials are needed to inspect it. The selected engine
@@ -37909,14 +37792,6 @@ function runRoutes(...args: any[]) {
 
 /** #1388 wave 4 step 2: test capability mint and /api/internal/* harness block. */
 
-/** #1388 wave 4 step 2: leftover inline bot routes after the tables, including the final 404. */
-async function fallback(_req: IncomingMessage, res: ServerResponse, _url: URL, path: string, method: string, _auth: RequestAuth, _state: { m?: RegExpMatchArray | null; releaseWorkspaceRequest?: () => void }): Promise<boolean> {
-  // Bot model/read/Auto/allowlist/PATCH/DELETE/request routes live in
-  // server/routes/bots-mutate.ts (#1388).
-  json(res, 404, { error: `no route: ${method} ${path}` });
-  return true;
-}
-
 // #1388 wave 4 step 3: startTurn host (injected into server/turns; no turns→index import).
 
 const runGroupMemberTurnRunner = createRunGroupMemberTurn({
@@ -38746,38 +38621,23 @@ const startTurnRunner = createStartTurn({
 });
 
 
-const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
-  const parsed = parseRequest(req, res, PORT, json);
-  if (!parsed) return;
-  const { url, path, method } = parsed;
-  /** Shared scratch for named handleRequest steps (#1388 wave 4 step 2). */
-  const state: { m: RegExpMatchArray | null; releaseWorkspaceRequest?: () => void; scopes?: RequestScopes } = { m: null };
-  try {
-    if (await originGates(req, res, url, path, method)) return;
-    if (await runPreAuth(req, res, url, path, method)) return;
-    const auth = await authenticate(req, res, url, path, method, state);
-    if (!auth) return;
-    // lot S1: a surface bot and its conversations are its person's alone
-    if (surfaceTargetRefused(auth, path)) return void json(res, 404, { error: "no such bot" });
-    // D-20261126-004: an app older than the minimum is asked to update before it sends
-    const outdated = appUpdateRefusal({ method, path, headers: req.headers, baseVersion: serverVersion });
-    if (outdated) return void json(res, outdated.status, outdated.body);
-    // The app's language, for a person who never saved one (#2803, #2805).
-    const askedIn = requestLanguage(req.headers);
+const handleRequest = createRequestHandler<RequestScopes>({
+  port: PORT,
+  originGates,
+  runPreAuth,
+  authenticate,
+  surfaceTargetRefused,
+  serverVersion,
+  noteRequestLanguage: (headers, auth) => {
+    const askedIn = requestLanguage(headers);
     requestLanguages.note(actorPrincipalId(auth), askedIn);
     if (askedIn && seedToLocalize) seedToLocalize = localizeSeedGreeting(seedToLocalize, askedIn);
-    // Set for every request, so a kept-alive connection never inherits one.
-    enterRequestScopes(state.scopes ?? { viewer: null, delegated: false, continuation: null, actConfirmed: null });
-    if (await runRoutes(req, res, url, path, method, auth)) return;
-    if (await runInternal(req, res, url, path, method, auth)) return;
-    if (await fallback(req, res, url, path, method, auth, state)) return;
-  } catch (e) {
-    // Never a second writeHead on a reply already started (#3216).
-    return answerRequestError(res, e, method, path);
-  } finally {
-    state.releaseWorkspaceRequest?.();
-  }
-};
+  },
+  enterRequestScopes,
+  emptyScopes: () => ({ viewer: null, delegated: false, continuation: null, actConfirmed: null }),
+  runRoutes,
+  runInternal,
+});
 
 // The packaged desktop opened the port before this module loaded and has
 // answered the page from it meanwhile (server/early-listener.ts): take it over.

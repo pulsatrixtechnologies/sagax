@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CircleAlert, X } from "lucide-react";
 
 import { LimitMovedNote, useLimitMoves } from "@/components/automations/LimitMoveMenu";
-import { PageBody, PageHeader, PageSearch, PageSegment } from "@/components/content-page";
+import { PageBody, PageEmpty, PageHeader, PageSearch, PageSegment } from "@/components/content-page";
 import { atLocalTime } from "@/lib/routine-calendar";
 import type { CalendarCall } from "@/lib/calendar-calls";
 import { t } from "@/lib/i18n";
@@ -26,6 +26,11 @@ import type { RunsPeriod } from "@/lib/routine-figures";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
 import { routineListGroupBy, saveRoutineListGroupBy, type RoutineListGroupBy } from "@/lib/routine-grouping";
 import { isRoutineProblemRun, type Routine, type RoutineRun } from "@/lib/routines";
+import { useStoreSelector } from "@/state/store-selector";
+import { currentProfileView } from "@/state/store/reduce-profile";
+import { TriggersPanel } from "../TriggersPanel";
+import { routineEditorAt } from "../RoutineCalendarPage.tsx-parts/helpers";
+import { RoutineProfileDetail } from "./RoutineProfileDetail";
 import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
 import { RoutinesPagePanels, type RoutinesPanelsChrome } from "../RoutineCalendarPage.tsx-parts/RoutinesPagePanels";
 import type { RoutinesPageModel } from "../RoutineCalendarPage.tsx-parts/useRoutinesPage";
@@ -51,7 +56,10 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     createInGroup, closeRowMenu, duplicateRoutine, renameRoutine, openRoutine, openRun, markRunSeen, openRoomOf, openCreate,
     scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, setEditor, liveSelected,
   } = m;
+  const view = useStoreSelector(currentProfileView);
+  const routineId = state.routinesFocus.routineId ?? state.routinesFocus.editRoutineId;
   const logs = section === "logs";
+  const webhooksBack = useRef<(() => boolean) | null>(null);
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
   const [groupBy, setGroupByState] = useState<RoutineListGroupBy>(() => routineListGroupBy(viewerId));
@@ -106,6 +114,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   };
   // Escape and Cmd+[ close the editor, open run or selected detail before leaving the view.
   useProfileInnerBack(() => {
+    if (view === "routines-webhooks") return webhooksBack.current?.() ?? false;
     if (editor) { setEditor(null); return true; }
     if (logs && openRunId) { setOpenRunId(null); return true; }
     if (liveSelected && (liveSelected.kind === "call" || liveSelected.routine)) { setSelected(null); return true; }
@@ -120,6 +129,25 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   const changeScope = (next: typeof scoped.prefs) => { scoped.setPrefs(next); setRoutineFilter(undefined); };
   const scopeFields = scopeShown ? <RoutineScopeBar stacked prefs={scoped.prefs} allowed={scoped.allowed} teams={scoped.facets.teams} owners={scoped.facets.owners} advanced={logs ? advanced : advanced || overviewShown} hideStatus={hideStatus} viewerPrincipalId={viewerId} onChange={changeScope} /> : null;
   const shownCalls = routinesOnly ? [] : calls.filter((call) => botFilter === "all" || call.botIds.includes(botFilter));
+
+  if (view === "routines-webhooks") return <TriggersPanel backRef={webhooksBack} bots={visibleBots} />;
+  if (view === "routine-detail") {
+    const fromScope = scopedRoutines.find((entry) => entry.id === routineId);
+    const routine = fromScope ?? state.routines.find((entry) => entry.id === routineId);
+    if (!routine) return <>
+      <PageHeader name="routine-detail" icon={CalendarDays} title={t("routines.drawer.label")} />
+      <PageBody><PageEmpty>{t(loadError ? "routines.loadError" : loading ? "routines.loading" : "chat.routineToggle.unavailable")}</PageEmpty></PageBody>
+    </>;
+    const runs = scoped.live || !fromScope ? state.routineRuns : scopedRuns;
+    const group = state.groups.find((entry) => entry.id === routine.groupId);
+    return <>
+      <RoutineProfileDetail key={routine.id} routine={routine} bot={state.bots.find((bot) => bot.id === routine.botId)} groupName={group?.name}
+        runs={runs} onOpenRun={openRun} onDuplicate={() => duplicateRoutine(routine)} onOpenGroup={openRoomOf(routine)}
+        onViewLogs={() => viewRuns(routine)} moveTo={moveTargets(routine)}
+        onEdit={() => setEditor({ kind: "routine", at: routineEditorAt(routine), durationMinutes: routine.durationMinutes, botIds: [routine.botId], routine, mode: "edit" })} />
+      {editor && <RoutinesPagePanels m={m} chrome={chrome} />}
+    </>;
+  }
 
   const subtitle = <>
     {logs ? t("routinesProfile.logsSubtitle") : t("routinesProfile.subtitle")}
@@ -137,7 +165,10 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
         actions={<NewRoutineMenu menuRef={newMenuRef} composing={m.quick !== null}
           onTask={() => { toList(); openCreate({ kind: "routine" }); }}
           onCall={routinesOnly ? undefined : () => { toList(); openCreate({ kind: "call" }); }}
-          onWebhook={routinesOnly || visibleBots.length === 0 ? undefined : () => dispatch({ type: "showProfile", view: "routines-webhooks" })} />}
+          onWebhook={routinesOnly || visibleBots.length === 0 ? undefined : () => {
+            m.setQuick(null);
+            dispatch({ type: "showProfile", view: "routines-webhooks" });
+          }} />}
         primary={<>
           <PageSegment<Tab> label={t("routines.view.label")} value={logs ? "logs" : "list"} onChange={selectTab} data-routines-tabs="" options={[
             { value: "list", label: t("routinesProfile.tab.list"), data: { "data-page-tab": "list" } },

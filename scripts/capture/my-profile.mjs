@@ -62,6 +62,18 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  "routine-and-webhooks": {
+    page: "my-profile-routines.html",
+    ready: "[data-page-header]",
+    shots: [
+      { name: "routine-detail-legacy", query: "view=routine-detail&profile=0", wait: "[data-routine-panel-page]" },
+      { name: "webhooks-legacy", query: "view=routines-webhooks&profile=0", wait: "[data-trigger-builder]" },
+      { name: "routine-detail", query: "view=routine-detail&profile=1", wait: "[data-routine-profile-detail]" },
+      { name: "routine-detail-menu", query: "view=routine-detail&profile=1", click: "[data-routine-detail-menu] > summary", menu: "[data-routine-detail-menu] > [role=menu]" },
+      { name: "webhooks", query: "view=routines-webhooks&profile=1", click: "[data-trigger-row] [data-card-row-open]", wait: "[data-trigger-row] [aria-expanded=true]" },
+      { name: "webhooks-menu", query: "view=routines-webhooks&profile=1", click: "[data-trigger-more]", menu: "[data-anchored-menu]" },
+    ],
+  },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
   memory: {
     page: "memory-manager.html",
@@ -167,14 +179,16 @@ try {
     for (const viewport of viewports) {
       for (const skin of skins) {
         // a gallery of long views asks for a taller window, so a shot shows the whole view
-        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light" });
+        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, ...(id === "routine-and-webhooks" ? { timezoneId: "UTC", reducedMotion: "reduce" } : {}), colorScheme: skin.label === "dark" ? "dark" : "light" });
         const page = await context.newPage();
+        if (id === "routine-and-webhooks") await page.clock.setFixedTime(new Date("2026-12-02T16:00:00Z"));
         page.on("pageerror", (error) => findings.push({ shot: id, problem: `page error: ${error.message}` }));
         for (const lang of langs) {
           for (const shot of gallery.shots) {
             if (onlyShots && !onlyShots.includes(shot.name)) continue;
             const name = `${prefix}-${shot.name}-${viewport.width}-${skin.label}-${lang}`;
             // a shot of one long view asks for its own height
+            if (id === "routine-and-webhooks") await page.mouse.move(0, 0);
             await page.setViewportSize({ width: viewport.width, height: shot.height ?? gallery.height ?? viewport.height });
             // the dev server reloads a page while it optimizes a dependency it meets for the first time: ask again
             const url = `http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`;
@@ -187,7 +201,7 @@ try {
             // a shot that never reached its state is a finding, never a picture saved as if it were right
             if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
             await page.waitForTimeout(400);
-            await page.screenshot({ path: join(outDir, `${name}.png`) });
+            await page.screenshot({ path: join(outDir, `${name}.png`), ...(id === "routine-and-webhooks" ? { animations: "disabled", caret: "hide" } : {}) });
             for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [] })) findings.push({ shot: name, problem });
           }
         }

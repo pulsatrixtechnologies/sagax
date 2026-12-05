@@ -6,7 +6,7 @@
 // (2026-11-06). A change shows Cancel and Save in the bar; otherwise the bar
 // is the routine's own: Run now, Check, Pause, Delete. Shared by the bot
 // panel and the group panel.
-import { api, useStore, type Bot } from "@/state/store";
+import { useStore, type Bot } from "@/state/store";
 import type { Routine, RoutineRun, RoutineRunOn } from "@/lib/routines";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { t } from "@/lib/i18n";
@@ -14,7 +14,7 @@ import { RoutineEditor } from "../RoutinesPage";
 import { ClipboardCheck, CirclePlay, Pause, Trash2 } from "lucide-react";
 import { ActionBar, ActionButton, actionButtonClass } from "../ActionBar";
 import { canRunRoutineNow, RunNowButton } from "../routines/RunNowButton";
-import { clearRoutineRuns, type RoutinePatch, routineHistory, RoutineLastRun, RoutineRunAsRow, RoutineRunsByDay, RoutineStateBadge, RoutineStatusRows } from "../routines/RoutineDetail";
+import { clearRoutineRuns, patchRoutineDetails, type RoutinePatch, routineHistory, RoutineLastRun, RoutineRunAsRow, RoutineRunsByDay, RoutineStateBadge, RoutineStatusRows } from "../routines/RoutineDetail";
 import { useRoutineReadiness, type RoutineReadinessControl } from "../routines/RoutineReadiness";
 import { useConfirm } from "../ConfirmProvider";
 import { RoutineAlwaysChoices } from "../routines/RoutineAlwaysChoices";
@@ -48,7 +48,7 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
       if ((isRoutineProblemRun(item) || item.completionNotes) && !item.seenAt && !item.redacted) dispatch({ type: "markRoutineRunSeen", runId: item.id });
     }
   };
-  const patch = async (change: RoutinePatch) => { const response = await api(`/api/routines/${routine.id}`, { method: "PATCH", body: JSON.stringify(change) }); if (response.routine) dispatch({ type: "routinePatched", routine: response.routine }); };
+  const patch = (change: RoutinePatch) => patchRoutineDetails(routine.id, change, dispatch);
   const remove = async () => {
     if (!(await confirm({ title: t("routineCalendar.deleteConfirm", { title: routine.name }), confirmLabel: t("common.delete"), tone: "danger" }))) return;
     dispatch({ type: "deleteRoutine", routineId: routine.id });

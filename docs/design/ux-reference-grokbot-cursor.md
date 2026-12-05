@@ -4140,6 +4140,35 @@ today's page, found where the mock-up puts it),
 every slot: a framed one draws one frame and no bar of the host),
 `src/components/my-profile/ProfileViewFrame.dom.test.ts`.
 
+### 8.15.8 My profile: One routine and Webhooks (D-20261202-019, #6351)
+
+Both pages share the Routines frame. The round back from either page returns
+to Routines. The profile pill opens My profile. The same frame handles the
+back shortcuts. Escape first closes an open menu, editor or webhook detail.
+
+- One routine opens from the List, Calendar, Run logs or a routine link.
+  Run now is in the title row. Details shows the schedule and Change
+  popover, Active switch, next run, week and skipped counts, instruction,
+  and recent runs. Runs shows history grouped by day. A run opens its chat,
+  and See all opens Run logs filtered to the routine. The toolbar's round
+  menu contains Edit, Enable or Disable, Duplicate, Move to folder, Open
+  group, Check routine, Clear run logs and Delete when each applies. A
+  read-only routine shows its facts and history with the read-only notice.
+- Webhooks opens from the Routines menu or New routine. Its title action
+  opens the existing editor. The sentence builder carries the source,
+  bot, instruction and any source-specific fields. Each trigger opens its
+  setup and recent deliveries in its card. The switch and round menu hold
+  the available actions for that source. The token hint uses the existing
+  masked value and regeneration uses the existing confirmation.
+
+Run `node scripts/capture/my-profile.mjs --gallery routine-and-webhooks --out DIR` for headless captures.
+The comparison set in `docs/screenshots/my-profile/l9/` includes the
+switch-off screens and profile pages at 1280, 700 and 390 px in English
+and French under both skins. The profile uses the
+shared chat bar, switch, cards and run summary. The source's extra setup
+fields and details are kept with the trigger. Inventory coverage is in
+`src/components/routines/routines.inventory.dom.test.ts`.
+
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,

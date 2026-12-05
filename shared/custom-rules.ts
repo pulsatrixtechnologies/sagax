@@ -46,7 +46,7 @@
 // editor's preview). The server gives the safety class key and the home
 // folder.
 
-import { describeApproval, parseArgs, parseToolId } from "./approval-describe.ts";
+import { describeApproval, parseApprovalRuleTool, parseArgs, parseToolId } from "./approval-describe.ts";
 import { isOutboundTool } from "./outbound.ts";
 import { currentRuleToolId } from "./agent-tool-renames.ts";
 
@@ -498,21 +498,14 @@ export function compileRule(when: string, home?: string, resolve?: (absolute: st
   // a tool in backticks or after "tool"/"outil"; a renamed Sagax tool is named by its current name (#4439)
   const tools = [...new Set([...rest.matchAll(/`([^`\s]{2,120})`/g)].map((match) => match[1]!.toLowerCase())
     .concat([...fold(rest).matchAll(/\b(?:outil|tool)\s+([a-z0-9][a-z0-9_.-]{2,120})/g)].map((match) => match[1]!))
-    .map((name) => currentRuleToolId(name.replace(/^mcp__/, ""))))];
+    .map((name) => approvalToolFactsId(parseApprovalRuleTool(name))))];
   const named = namedProducts(list, products);
   const recognized = actions.length > 0 || tools.length > 0 || named.ids.length > 0 || commands.length > 0;
   const shellFamily = actions.includes("command") && commands.length === 0;
   return { actions, objects, paths, realPaths, tools, products: named.ids, productWords: named.words, commands, shellFamily, recognized };
 }
 
-/** The risk classes a rule's own words imply, so the editor can set an allow
- * rule's `riskScope` to exactly what it names: an external send ("envoyer un
- * courriel"), a payment, a deletion. The engine still reads the risk class
- * from the call, never from the rule (the A9 fail-closed guard is unchanged):
- * this only helps the UI tick the right boxes and refuse an allow rule that
- * names a risky action but would cover none of its classes. "irreversible" is
- * never inferred from free words; it comes from a shell line on a card, whose
- * exact risk classes travel with the candidate. Pure. */
+/** Risks the rule's words imply, for the editor. The matcher reads the call's risks. */
 export function impliedRiskScope(compiled: CompiledRule): RiskClass[] {
   const risks: RiskClass[] = [];
   if (compiled.actions.includes("send") || compiled.objects.includes("mail")) risks.push("external-send");
@@ -871,10 +864,15 @@ export function trimCommand(line: string): string {
   return line.replace(/^[ \t]+|[ \t]+$/g, "");
 }
 
+function approvalToolFactsId({ server, name }: ReturnType<typeof parseApprovalRuleTool>): string {
+  return currentRuleToolId((server ? `${server}__${name}` : name.replace(/^mcp__/, "")).toLowerCase());
+}
+
 /** Read one call. The arguments only ever narrow what a rule can match. */
 export function callFacts(call: CallInput): CallFacts {
   const toolName = call.mcpTool ?? call.tool;
-  const parsed = parseToolId(toolName);
+  const parsed = parseApprovalRuleTool(toolName);
+  const rawTool = parseToolId(toolName);
   const bare = parsed.name.toLowerCase();
   const args = parseArgs(call.input);
   const actions = new Set<ActionKind>();
@@ -972,9 +970,10 @@ export function callFacts(call: CallInput): CallFacts {
   }
   if (actions.has("delete")) risks.add("destructive");
   if (call.classKey?.startsWith("git:")) risks.add("irreversible");
-  const products = productsOf(parsed.server, parsed.name);
+  // Keep transport product names available to existing rules.
+  const products = [...new Set([...productsOf(parsed.server, parsed.name), ...productsOf(rawTool.server, rawTool.name)])];
   return {
-    tool: currentRuleToolId((parsed.server ? `${parsed.server}__${parsed.name}` : parsed.name).toLowerCase()),
+    tool: approvalToolFactsId(parsed),
     ...(parsed.server ? { server: parsed.server.toLowerCase() } : {}),
     actions: [...actions],
     objects: [...objects],
@@ -1059,7 +1058,7 @@ export function ruleCoversCall(compiled: CompiledRule, facts: CallFacts, behavio
 export function bindingMatches(binding: CustomRuleBinding | undefined, facts: CallFacts): boolean {
   if (!binding || facts.command === undefined || !facts.command) return false;
   return binding.command === facts.command
-    && binding.tool === facts.tool
+    && approvalToolFactsId(parseApprovalRuleTool(binding.tool)) === facts.tool
     && (binding.cwd ?? "") === (facts.cwd ?? "")
     && (binding.providerInstanceId ?? "") === (facts.providerInstanceId ?? "");
 }
@@ -1317,7 +1316,8 @@ export function modelCustomDecision(local: CustomRuleDecision, rules: readonly C
   // the reason is model output shaped by untrusted arguments: one line, no link
   const reason = typeof parsed.reason === "string" ? oneLine(parsed.reason.replace(/\b(?:https?|ftp|file):\/\/\S+|\bwww\.\S+/gi, "…"), MODEL_REASON_MAX) : "";
   if (decision === "allow") {
-    if (rule.org) return { kind: "none" };
+    const { tools } = compileRule(rule.when);
+    if (rule.org || (tools.length && !tools.includes(facts.tool))) return { kind: "none" };
     if (facts.command !== undefined) {
       // 2026-10-21 (lot A1b, "comme la référence": its review checks every
       // command too): a shell line the model may allow is one plain line,

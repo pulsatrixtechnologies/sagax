@@ -78,22 +78,37 @@ describe("per-endpoint API key editor", () => {
 });
 
 describe("computer activity", () => {
-  const status: DesktopBridgeStatus = {
-    connected: true, tunnel: false, desktops: [], workplace: { ...DEFAULT_BOT_WORKPLACE },
-    activity: [{ at: Date.UTC(2026, 9, 15, 19, 46), target: "user-desktop", kind: "connect" as const, detail: "darwin Some-Macbook.local", ok: true }],
-  };
+  const status = (activity: DesktopBridgeStatus["activity"]): DesktopBridgeStatus => ({
+    connected: true,
+    tunnel: false,
+    desktops: [],
+    workplace: { ...DEFAULT_BOT_WORKPLACE },
+    activity,
+  });
+  const render = (value: DesktopBridgeStatus) => renderToStaticMarkup(
+    createElement(BotWorkplaceSettings as (props: { status?: DesktopBridgeStatus }) => ReturnType<typeof BotWorkplaceSettings>, { status: value }),
+  );
 
   it("hides the list by default behind a quiet link", () => {
-    const markup = renderToStaticMarkup(createElement(BotWorkplaceSettings as (props: { status?: DesktopBridgeStatus }) => ReturnType<typeof BotWorkplaceSettings>, { status }));
+    const markup = render(status([
+      { at: Date.UTC(2026, 9, 15, 19, 46), target: "user-desktop", kind: "connect" as const, detail: "darwin Some-Macbook.local", ok: true },
+    ]));
     expect(markup).toContain('data-bot-activity="closed"');
     expect(markup).toContain("See activity");
     expect(markup).not.toContain("darwin");
     expect(markup).not.toContain("Some-Macbook");
   });
 
+  it("renders an older server response that omits activity", () => {
+    const markup = render(status(undefined as unknown as DesktopBridgeStatus["activity"]));
+    expect(markup).toContain("Route traffic through this computer");
+    expect(markup).not.toContain("data-bot-activity");
+  });
+
   it("never shows the platform or host name of a connection", () => {
-    expect(activityLine(status.activity[0])).toBe("Computer connected · your computer");
-    expect(activityLine({ ...status.activity[0], kind: "network", detail: "example.com:443" })).toBe("example.com:443 · your computer");
+    const entry = { at: Date.UTC(2026, 9, 15, 19, 46), target: "user-desktop" as const, kind: "connect" as const, detail: "darwin Some-Macbook.local", ok: true };
+    expect(activityLine(entry)).toBe("Computer connected · your computer");
+    expect(activityLine({ ...entry, kind: "network", detail: "example.com:443" })).toBe("example.com:443 · your computer");
   });
 });
 

@@ -15,6 +15,7 @@ import { ComposerShell } from "./Composer.tsx-parts/ComposerShell";
 
 /** Asked by the desktop mascot's balloon (FloatingBots.tsx): `detail.botId`'s composer opens its file picker. */
 export { COMPOSER_ATTACH_EVENT };
+export { interruptTurnAction } from "./Composer.tsx-parts/useComposerQueue";
 
 /** Renders the editable message composer and its pending attachments. */
 export function Composer({

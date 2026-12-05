@@ -28,6 +28,9 @@ export const EASE = {
   outSoft: "cubic-bezier(0.2, 0.8, 0.2, 1)",
   /** A travel from one place to another. */
   inOutStrong: "cubic-bezier(0.77, 0, 0.175, 1)",
+  /** Each leg of a light spring, past its place then back (the bot panel's
+   * opening, #6319): on the element's animation, never inside @keyframes. */
+  springOut: "cubic-bezier(0.25, 0.9, 0.35, 1)",
 } as const;
 
 /** The reduced-motion rule: the system setting, or the in-app switch on the

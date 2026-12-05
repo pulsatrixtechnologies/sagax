@@ -21,6 +21,7 @@ import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { reportAchievement } from "@/lib/achievements";
 import { cn } from "@/lib/cn";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
+import { useOpenMotion } from "@/lib/open-motion";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotActionsMenu, type BotActionsMenuAnchor } from "./bot-settings/BotActionsMenu";
@@ -94,6 +95,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dialogRef = useRef<HTMLElement | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
   const asideRef = useCallback((node: HTMLElement | null) => { dialogRef.current = node; setPanelHost(node); }, []);
+  // The opening (#6319): a spring slide, then the head, the tabs and each
+  // card rise in turn; never replayed when the open panel changes bot (#5228).
+  const openMotion = useOpenMotion(dialogRef, "sheet", entrance);
   // Keep expansion in the store too: header deep links can arrive while
   // this panel is already mounted, including after collapsing the same row.
   const collapsed = !state.botSettingsExpandAccordion;
@@ -273,8 +277,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         style={{ width: dockedPanel.width }}
         data-panel-bot={bot.id}
         {...panelZoneProps}
-        // the opening slide, never replayed when the open panel changes bot (#5228)
-        className={cn(entrance && "animate-panel-in", "app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!")}
+        {...openMotion}
+        className="app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!"
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
         {(macInset || browser) && <div className={cn("content-topbar-strip", showCompact && "relative z-10 bg-[var(--bot-panel-bg)]")} />}
@@ -337,6 +341,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             panelScroll.set(`${bot.id}:${tab}`, event.currentTarget.scrollTop);
             onBodyScroll();
           }}
+          data-open-motion-cascade=""
           className="content-card-body absolute inset-0 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [&>*]:shrink-0"
         >
           <>
@@ -344,7 +349,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   (M-20261130-140); name wraps, title is the one-line
                   description, then Private to you. The mascot, the name
                   stack and that line share one alignment (headAlign). */}
-              <div data-bot-panel-banner-block="" className="relative shrink-0">
+              <div data-bot-panel-banner-block="" data-open-motion-still="" className="relative shrink-0">
                 <BotProfileBanner
                   bot={bot}
                   wash={bannerWash}

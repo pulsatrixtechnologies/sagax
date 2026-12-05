@@ -94,6 +94,7 @@ import { mascotColorGroup } from "../../../shared/mascot-colors";
 import { botAvatarProfile } from "../../../shared/bot-avatar";
 import { mascotDominantColor } from "@/lib/mascot-dominant";
 import { profileBannerColors } from "@/lib/profile-banner";
+import { useOpenMotion } from "@/lib/open-motion";
 import { DescribedRow, SettingsSurfaceProvider, Switch } from "../SettingsPrimitives";
 import { useReducedMotion } from "../skin-fx/skin-fx";
 import { BotProfileBanner } from "./BotProfileBanner";
@@ -149,6 +150,9 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
   const storedLayout = useUiLayout();
   const botZone = uiCustomize.active ? uiCustomize.draft.zones.botPage : storedLayout.zones.botPage;
   const rootRef = useRef<HTMLElement>(null);
+  // The opening (#6319): a fade from a 98 % zoom, then the header, the tabs
+  // and each card rise in turn; a tab opened afterwards does not replay it.
+  const openMotion = useOpenMotion(rootRef, "page");
   // The page's scroller: opening the mascot picker brings the page back to its top.
   const scrollRef = useRef<HTMLDivElement>(null);
   const { available, slackUrl } = useBotSectionAvailability(bot.id);
@@ -769,6 +773,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       data-bot-profile-subpage-current={page ?? undefined}
       data-bot-profile-modal-open={page || knowledgeModal || channel ? "" : undefined}
       data-bot-profile-picker-open={appearanceOpen ? "" : undefined}
+      {...openMotion}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
         // Connect apps' window takes its own Escape.
@@ -823,7 +828,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
         </div>
         {/* One centred column, the reference's reading width (920px, 32px
             gutters, #4420), a 16px gutter on a phone. */}
-        <div data-bot-profile-column="" className="mx-auto flex w-full max-w-[920px] flex-col px-4 pb-12 sm:px-8">
+        <div data-bot-profile-column="" data-open-motion-cascade="" className="mx-auto flex w-full max-w-[920px] flex-col px-4 pb-12 sm:px-8">
           <BotProfileHeader bot={bot} hero={hero} />
 
           <BotProfileTabBar tabs={tabs} tab={tab} onTab={openTab} search={search} attention={tabAttention} />

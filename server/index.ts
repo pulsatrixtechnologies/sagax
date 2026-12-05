@@ -228,7 +228,7 @@ import { boatDeletionSnapshot } from "./computer/boat-delete-journal.ts";
 import { liveCardKind, liveDecisionRefusal, liveProposal } from "../shared/live-approval.ts";
 import { cloudBackendChangeError } from "./cloud-backend.ts";
 import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
-import { CALL_RECALL_BUDGET, LOCAL_RECALL_BUDGET, recallQuery } from "./recall/recall.ts";
+import { LOCAL_RECALL_BUDGET, recallQuery } from "./recall/recall.ts";
 import { prepareSemanticRecall, setSemanticIndex } from "./recall/semantic-recall.ts";
 import { prepareEveryClaudeRetirement, retireEveryClaudeBot } from "./engines/retire-every-claude.ts";
 import { LocalSemanticIndex, semanticIndexFile } from "./recall/semantic-index.ts";
@@ -973,14 +973,12 @@ import { DesktopTerminals } from "./desktop/desktop-terminal.ts";
 import { spawnScriptPty } from "../electron/script-pty.mjs";
 import { loginShellArgv } from "../electron/desktop-terminal.mjs";
 import { voiceCallSection, voiceCallTurnPrompt } from "./voice/voice-call-prompt.ts";
-import { VOICE_FIRST_SENTENCE_SYSTEM, VoiceFirstSentenceJobs, pickFastSentenceModel } from "./voice/voice-first-sentence.ts";
 import { duplexEpoch } from "./voice/voice-call-duplex.ts";
 import { callHasParkableWork, classifyVoiceIntent } from "../src/lib/voice-mode/voice-topics.ts";
 import { VoiceCallSessions, voiceCallTurnSettle } from "./voice/voice-call-session.ts";
 import { VoiceCallWarmup } from "./voice/voice-call-warmup.ts";
 import { namedTeammates, prewarmPerPersonPerMinute, prewarmWindowMs, ThreadPrewarm } from "./threads/thread-prewarm.ts";
 import { callTurnEffort } from "./voice/voice-call-effort.ts";
-import { VoiceTurnSessions, callLinesBlock, voiceBriefText, voiceTranscript, voiceUnseenBlock } from "./voice/voice-turn.ts";
 import { effortAcceptedByEngine, resolveEngineTurnEffort } from "../shared/ultracode-effort.ts";
 import { routeTurnModel } from "./turns/turn-model-routing.ts";
 import { effortAcceptedByModel, effortForModel } from "../shared/model-capabilities.ts";
@@ -2261,7 +2259,6 @@ import { createPeerSpeaker } from "./index-leaves/peerSpeaker.ts";
 import { createPartialAlreadyWritten } from "./index-leaves/partialAlreadyWritten.ts";
 import { createOrgJoinsRunningTurn } from "./index-leaves/orgJoinsRunningTurn.ts";
 import { createOpenedThreadOwner } from "./index-leaves/openedThreadOwner.ts";
-import { createNoteCallBesideConversation } from "./index-leaves/noteCallBesideConversation.ts";
 import { createNoteAutoApproval } from "./index-leaves/noteAutoApproval.ts";
 import { createMisuseTextRefusal } from "./index-leaves/misuseTextRefusal.ts";
 import { createMessageWindow } from "./index-leaves/messageWindow.ts";
@@ -3157,7 +3154,6 @@ bindLeafHost({
   get BrowserNetworkDebug() { return BrowserNetworkDebug; },
   get BrowserRuntime() { return BrowserRuntime; },
   get BrowserSweep() { return BrowserSweep; },
-  get CALL_RECALL_BUDGET() { return CALL_RECALL_BUDGET; },
   get CLAUDE_ARTIFACT_COMMENTS_ROUTINE() { return CLAUDE_ARTIFACT_COMMENTS_ROUTINE; },
   get CLAUDE_REUSE_VOLATILE_SECTIONS() { return CLAUDE_REUSE_VOLATILE_SECTIONS; },
   get CLOUD_COMPUTER_BUSY_ERROR() { return CLOUD_COMPUTER_BUSY_ERROR; },
@@ -3442,7 +3438,6 @@ bindLeafHost({
   get VM_WORKSPACE_GUEST() { return VM_WORKSPACE_GUEST; },
   get VOICE_CALL_WATCHDOG_MS() { return VOICE_CALL_WATCHDOG_MS; },
   get VOICE_DASHES_PREFERENCE() { return VOICE_DASHES_PREFERENCE; },
-  get VOICE_FIRST_SENTENCE_SYSTEM() { return VOICE_FIRST_SENTENCE_SYSTEM; },
   get VOICE_KEYTERM_RECENT_MESSAGES() { return VOICE_KEYTERM_RECENT_MESSAGES; },
   get VOICE_MODE_STORAGE_KEY() { return VOICE_MODE_STORAGE_KEY; },
   get VOICE_SERVER_ENGINE() { return VOICE_SERVER_ENGINE; },
@@ -3451,9 +3446,7 @@ bindLeafHost({
   get VisibleSet() { return VisibleSet; },
   get VoiceCallSessions() { return VoiceCallSessions; },
   get VoiceCallWarmup() { return VoiceCallWarmup; },
-  get VoiceFirstSentenceJobs() { return VoiceFirstSentenceJobs; },
   get VoiceLatencyLog() { return VoiceLatencyLog; },
-  get VoiceTurnSessions() { return VoiceTurnSessions; },
   get WEBHOOK_PROMPT() { return WEBHOOK_PROMPT; },
   get WIDGET_APPROVAL_PROMPT() { return WIDGET_APPROVAL_PROMPT; },
   get WIDGET_PROMPT() { return WIDGET_PROMPT; },
@@ -3604,7 +3597,6 @@ bindLeafHost({
   get cacheKeepWarmSettings() { return cacheKeepWarmSettings; },
   get cacheUntilConfigChanges() { return cacheUntilConfigChanges; },
   get callHasParkableWork() { return callHasParkableWork; },
-  get callLinesBlock() { return callLinesBlock; },
   get callTitleExcerpt() { return callTitleExcerpt; },
   get callTurnEffort() { return callTurnEffort; },
   get callbackPage() { return callbackPage; },
@@ -4234,7 +4226,6 @@ bindLeafHost({
   get createNewestPeerActivityAt() { return createNewestPeerActivityAt; },
   get createNonPrimaryCreationRefusal() { return createNonPrimaryCreationRefusal; },
   get createNoteAutoApproval() { return createNoteAutoApproval; },
-  get createNoteCallBesideConversation() { return createNoteCallBesideConversation; },
   get createNotePlanLimits() { return createNotePlanLimits; },
   get createNoteQueuedBehindPerson() { return createNoteQueuedBehindPerson; },
   get createNoteSandboxClusterWait() { return createNoteSandboxClusterWait; },
@@ -5385,7 +5376,6 @@ bindLeafHost({
   get phoneToolTurn() { return phoneToolTurn; },
   get piKitDir() { return piKitDir; },
   get piLocalKeyRefusalLifted() { return piLocalKeyRefusalLifted; },
-  get pickFastSentenceModel() { return pickFastSentenceModel; },
   get plainFieldRefusalReason() { return plainFieldRefusalReason; },
   get planAccountsFromInstances() { return planAccountsFromInstances; },
   get planBackgroundSweep() { return planBackgroundSweep; },
@@ -5865,7 +5855,6 @@ bindLeafHost({
   get viewerTargetId() { return viewerTargetId; },
   get visibleGrants() { return visibleGrants; },
   get visitTarget() { return visitTarget; },
-  get voiceBriefText() { return voiceBriefText; },
   get voiceCallRecoveryPrompt() { return voiceCallRecoveryPrompt; },
   get voiceCallSection() { return voiceCallSection; },
   get voiceCallTurnPrompt() { return voiceCallTurnPrompt; },
@@ -5874,8 +5863,6 @@ bindLeafHost({
   get voiceCredential() { return voiceCredential; },
   get voiceDashesEnabled() { return voiceDashesEnabled; },
   get voiceKeyterms() { return voiceKeyterms; },
-  get voiceTranscript() { return voiceTranscript; },
-  get voiceUnseenBlock() { return voiceUnseenBlock; },
   get vps() { return vps; },
   get waitPlain() { return waitPlain; },
   get waitRunChat() { return waitRunChat; },
@@ -6898,8 +6885,6 @@ bindLeafHost({
   get reportIncident() { return reportIncident; },
   get drainDelegationWakes() { return drainDelegationWakes; },
   get EXTERNAL_CONTEXT_MARKER_PREFIX() { return EXTERNAL_CONTEXT_MARKER_PREFIX; },
-  get callLinesSince() { return callLinesSince; },
-  get noteCallBesideConversation() { return noteCallBesideConversation; },
   get markTaskContextExternallyUpdated() { return markTaskContextExternallyUpdated; },
   get _latestCompactionImpl() { return _latestCompactionImpl; },
   get CONTEXT_SUMMARIES_KEPT() { return CONTEXT_SUMMARIES_KEPT; },
@@ -6909,8 +6894,6 @@ bindLeafHost({
   get compactConversation() { return compactConversation; },
   get voiceCalls() { return voiceCalls; },
   get voiceWarmup() { return voiceWarmup; },
-  get voiceSessions() { return voiceSessions; },
-  get voiceFirstSentences() { return voiceFirstSentences; },
   get releaseWarmEngine() { return releaseWarmEngine; },
   get threadPrewarm() { return threadPrewarm; },
   get prewarmRefusal() { return prewarmRefusal; },
@@ -8110,7 +8093,6 @@ const turnAnswers = createTurnAnswers(getLeafHost);
 const incidentRefused = createIncidentRefused(getLeafHost);
 const reportIncident = createReportIncident(getLeafHost);
 const drainDelegationWakes = createDrainDelegationWakes(getLeafHost);
-const noteCallBesideConversation = createNoteCallBesideConversation(getLeafHost);
 const markTaskContextExternallyUpdated = createMarkTaskContextExternallyUpdated(getLeafHost);
 const directContext = createDirectContext(getLeafHost);
 const staleEngineSession = createStaleEngineSession(getLeafHost);
@@ -10626,6 +10608,7 @@ type DirectTurnOutcome = {
   evidence?: { toolCalls?: number; tools?: string[]; commands?: number; summary?: string; okToolCalls?: number };
   cap?: { note: string; handoffPath?: string };
   cards?: { question: string; ids: string[] };
+  limitTakeover?: Promise<boolean>;
 };
 
 /** Tools the harness saw on this thread since `sinceAt` (coordinated turn evidence for done_when). */
@@ -18042,19 +18025,16 @@ bus.subscribe((event: RuntimeEvent) => {
       // handoff the driver wrote rides the outcome, and the runtime runs the
       // node again with it, root or teammate alike.
       const handoffPath = event.ok ? undefined : turnStops.read(event.threadId, event.turnId)?.handoffPath;
-      // The question the turn ended on is read off the whole reply, before the
-      // hand-back clip: a long reply that puts `NEEDS INPUT:` past 12 000
-      // characters would otherwise be handed on as finished work nobody is
-      // waiting on.
+      // Read the question off the whole reply before clipping the report.
       const summary = handoffReply(text);
+      // The runtime subscriber decides whether to retry later in this event.
+      const peer = !event.ok ? limitFailover.dispatchOf(event.threadId)?.peer : undefined;
       const outcome: DirectTurnOutcome = { ok: event.ok, ...summary,
         text: unansweredApprovals.annotate(event.threadId, event.turnId, summary.text, event.ok),
-        ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}) };
+        ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}),
+        ...(peer ? { limitTakeover: Promise.resolve().then(() => peer.takeover ?? false) } : {}) };
       const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
-      if (owner) {
-        settleDirectCoordination(owner.generation, outcome);
-        settleDirectFollowup(owner.generation);
-      }
+      if (owner) settleDirectFollowup(owner.generation, outcome);
     }
   } else if (event.type !== "session.exited") {
     watchdog.observe(event);
@@ -19528,7 +19508,6 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get voiceCallTurnSettle() { return voiceCallTurnSettle; },
   get voiceCalls() { return voiceCalls; },
   get voiceLatency() { return voiceLatency; },
-  get voiceSessions() { return voiceSessions; },
   get vpsThreadEnded() { return vpsThreadEnded; },
   get watchdog() { return watchdog; },
   get wireBot() { return wireBot; },
@@ -19964,18 +19943,6 @@ function isExternalContextMarker(value: string | undefined): boolean {
   return Boolean(value?.startsWith(EXTERNAL_CONTEXT_MARKER_PREFIX));
 }
 
-/** thread -> the last context message before its call's first turn: the
- * conversation's own session resumes after the call with the call's lines
- * in front of its next written turn (server/voice/voice-turn.ts). Memory only. */
-const callLinesSince = new Map<string, string>();
-
-/** A call turn ran beside the conversation's own session: that session
- * learns what the call said on its next written turn. An engine that
- * records what its session was handed sends it the unseen lines by itself;
- * another gets them in front of that turn (callLinesSince). Never an
- * unread mark: the person was on the call. */
-
-
 /** The newest fold that belongs to this branch: a person's (a chat row) or
  * Sagax's own (kept on the task, off the chat, anchored to the last context
  * message it saw). A private record sits just after its anchor. */
@@ -20022,9 +19989,6 @@ const smallTalkTurns = new Map<string, { generation: string; messageId: string }
 /** Threads on a live voice call (server/voice/voice-call-session.ts). */
 const voiceCalls = new VoiceCallSessions();
 const voiceWarmup = new VoiceCallWarmup();
-/** Each call's own engine session (server/voice/voice-turn.ts). */
-const voiceSessions = new VoiceTurnSessions();
-const voiceFirstSentences = new VoiceFirstSentenceJobs();
 /** Close the idle engine a call warmed. A process a turn already owns stays. */
 
 /** Pre-warm (server/threads/thread-prewarm.ts): the engine of a thread starts when the
@@ -20063,7 +20027,10 @@ function voiceCallEndedAudience(threadId: string, auth?: RequestAuth): string {
   const fallback = (threadPersonKey(threadId) ?? achievementThreadPerson(threadId) ?? localPrincipalId() ?? "").trim().toLowerCase();
   return fromAuth || fallback;
 }
+const realtimeBotHangups = new Map<string, () => void>();
+
 function broadcastVoiceCallEnded(threadId: string, callId: string, by: "person" | "bot", auth?: RequestAuth): void {
+  if (by === "bot") realtimeBotHangups.get(callId)?.();
   const audience = voiceCallEndedAudience(threadId, auth);
   if (!audience) return;
   broadcast({ kind: "voice.call.ended", audience, threadId, callId, by });
@@ -27268,7 +27235,7 @@ ROUTES.push(createCustomRuleRoutes({
     const botId = message.from?.botId ?? store.botByThread(where.threadId)?.id;
     const bot = botId ? store.bot(botId) : undefined;
     if (!bot || cardAnswererId(bot, where.threadId, card).toLowerCase() !== personId.toLowerCase()) return null;
-    if (rule.botId !== null && rule.botId !== bot.id) return "not-covered";
+    if (rule.botId !== bot.id && (rule.behavior === "allow" || rule.botId !== null)) return "not-covered";
     const binding = card.customRuleCandidate?.binding;
     const call: CustomRuleCall = {
       tool: card.tool, ...(card.mcpTool ? { mcpTool: card.mcpTool } : {}), ...(card.toolInput ? { input: card.toolInput } : {}), summary: card.subtitle,
@@ -31872,21 +31839,25 @@ const voiceModeDeps: VoiceModeDeps = {
       recentTexts
     });
   },
-  // 2026-11-02 (the maintainer): a call is a realtime voice session; the bot's work
-  // comes through its `work` function as ordinary turns on the thread
+  // Realtime audio is heard and spoken by the voice service. The bot answers
+  // through the conversation engine.
   realtime: {
     openUpstream: (key) => grokVoice.openRealtimeSocket(key, realtimeUrl()),
     session: (target, auth, callId) => {
-      const bot = store.bot(target.botId);
       const threadId = target.threadId;
       return {
-        bot: { name: bot?.name ?? target.botName, ...(bot?.title ? { title: bot.title } : {}), ...(bot?.description ? { description: bot.description } : {}) },
-        history: liveHistoryFor(threadId),
+        onBotEnd: (end) => {
+          realtimeBotHangups.set(callId, end);
+          return () => realtimeBotHangups.delete(callId);
+        },
         work: realtimeWork({
           onChange: (listener) => store.onChange(listener),
           threadId,
           send: async (text) => {
             if (!liveSignedIn(auth)) throw new Error("signed out");
+            if ("error" in voiceModeDeps.target(auth, target.botId, threadId)) throw new Error("conversation unavailable");
+            const activeRequest = directRequestOwners.get(threadId)?.messageId;
+            const language = voiceCalls.active(threadId)?.language;
             const receipt = await acceptDirectSend({
               botId: target.botId, threadId, text,
               sendId: randomUUID().replaceAll("-", ""),
@@ -31894,10 +31865,13 @@ const voiceModeDeps: VoiceModeDeps = {
               trigger: usageTriggerFor(auth),
               speaker: speakerFor(auth),
               via: "call",
+              voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
               personPresent: true
             });
-            return "queued" in receipt ? { queued: true as const } : { messageId: receipt.message.id };
+            return "queued" in receipt
+              ? { queued: true as const }
+              : { messageId: "steered" in receipt && activeRequest ? activeRequest : receipt.message.id };
           },
           answer: async (requestId, text) => (await respondToCard({ auth, threadId, requestId, behavior: "answer", message: text, callId })).ok,
           busy: () => Boolean(store.taskByThread(target.botId, threadId)?.busy),
@@ -38011,7 +37985,6 @@ const startTurnRunner = createStartTurn({
   BOTMAIL_ENGINE_REFUSAL,
   BUILT_IN_BROWSER_SYSTEM_PROMPT,
   BUILT_IN_DATA_SYSTEM_PROMPT,
-  CALL_RECALL_BUDGET,
   CLAUDE_REUSE_VOLATILE_SECTIONS,
   COMPACT_VOLATILE_SECTIONS,
   CREDENTIAL_PROMPT,
@@ -38038,7 +38011,6 @@ const startTurnRunner = createStartTurn({
   THREADS_PROMPT,
   TurnAuthenticationRefusedError,
   TurnNotStartedError,
-  VOICE_FIRST_SENTENCE_SYSTEM,
   WEBHOOK_PROMPT,
   WIDGET_APPROVAL_PROMPT,
   WIDGET_PROMPT,
@@ -38096,8 +38068,6 @@ const startTurnRunner = createStartTurn({
   buildTurnContext,
   builtInBrowserEnabled,
   bus,
-  callLinesBlock,
-  callLinesSince,
   callTurnEffort,
   canWorkOnCloud,
   cfg,
@@ -38234,6 +38204,7 @@ const startTurnRunner = createStartTurn({
   limitBackupRefusedInThread,
   limitFailover,
   limitTakeovers,
+  limitResumeText,
   liveVoiceUtteranceByThread,
   llmThreadTitlesEnabled,
   localPrincipalId,
@@ -38290,7 +38261,6 @@ const startTurnRunner = createStartTurn({
   noEngineError,
   noteAutoWorkspace,
   noteBotRead,
-  noteCallBesideConversation,
   noteTurnQueued,
   notify,
   notifyAccess,
@@ -38324,7 +38294,6 @@ const startTurnRunner = createStartTurn({
   perspicaxTurnPrepare,
   phoneIntegration,
   phoneToolTaintedThreads,
-  pickFastSentenceModel,
   pluginDirsFor,
   policyModelRefusal,
   poolLocalVmTarget,
@@ -38484,16 +38453,12 @@ const startTurnRunner = createStartTurn({
   vaultPrincipalForThread,
   videoFramesWithin,
   viewerBotOverrideStore,
-  voiceBriefText,
   voiceCallSection,
   voiceCallTurnPrompt,
   listeningSoFarFor,
   voiceCalls,
   voiceLatency,
   voicePickForTurn,
-  voiceSessions,
-  voiceTranscript,
-  voiceUnseenBlock,
   voiceWarmup,
   vps,
   vpsThreadEnded,

@@ -25,7 +25,6 @@ export function createStreamStartTurn(host: StartTurnHost) {
     retireProviderTurn,
     retryDelegationsWaitingOn,
     revokeInternalCapabilityGeneration,
-    settleDirectCoordination,
     settleDirectFollowup,
     settlingResourceOwners,
     startScreenPoller,
@@ -57,8 +56,7 @@ export function createStreamStartTurn(host: StartTurnHost) {
         !directFollowupTurns.bind(state.threadId, state.dispatchClaimId, state.dispatch.value.turnId)) {
         // This exact queued turn completed before its dispatch ACK arrived.
         const outcome = directFollowupTurns.takeEarlyCompletion(state.threadId, state.dispatch.value.turnId);
-        if (outcome) settleDirectCoordination(state.dispatchClaimId, outcome);
-        settleDirectFollowup(state.dispatchClaimId);
+        settleDirectFollowup(state.dispatchClaimId, outcome);
       }
       clearDirectTurnDispatch(state.threadId, state.dispatchClaimId);
       // dispatched: the rewind is spent, and the old cursors are dead

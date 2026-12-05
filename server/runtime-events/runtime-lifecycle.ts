@@ -89,7 +89,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
         const verdict = host.readinessFailureClass(event.message, { setup: event.setup, stalled: event.stalled, limitResetsAt: event.limitResetsAt, limitScope: event.limitScope === "model" ? "model" : undefined });
-        if (instance && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
+        if (instance && event.limitScope !== "model" && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
           account: host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)), cause: verdict.cause,
           resetsAt: verdict.resetsAt, at: Date.now() });
         signInRefused = Boolean(instance) && !group && !host.routines?.runForThread(event.threadId) &&

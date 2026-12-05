@@ -10608,6 +10608,7 @@ type DirectTurnOutcome = {
   evidence?: { toolCalls?: number; tools?: string[]; commands?: number; summary?: string; okToolCalls?: number };
   cap?: { note: string; handoffPath?: string };
   cards?: { question: string; ids: string[] };
+  limitTakeover?: Promise<boolean>;
 };
 
 /** Tools the harness saw on this thread since `sinceAt` (coordinated turn evidence for done_when). */
@@ -18024,19 +18025,16 @@ bus.subscribe((event: RuntimeEvent) => {
       // handoff the driver wrote rides the outcome, and the runtime runs the
       // node again with it, root or teammate alike.
       const handoffPath = event.ok ? undefined : turnStops.read(event.threadId, event.turnId)?.handoffPath;
-      // The question the turn ended on is read off the whole reply, before the
-      // hand-back clip: a long reply that puts `NEEDS INPUT:` past 12 000
-      // characters would otherwise be handed on as finished work nobody is
-      // waiting on.
+      // Read the question off the whole reply before clipping the report.
       const summary = handoffReply(text);
+      // The runtime subscriber decides whether to retry later in this event.
+      const peer = !event.ok ? limitFailover.dispatchOf(event.threadId)?.peer : undefined;
       const outcome: DirectTurnOutcome = { ok: event.ok, ...summary,
         text: unansweredApprovals.annotate(event.threadId, event.turnId, summary.text, event.ok),
-        ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}) };
+        ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}),
+        ...(peer ? { limitTakeover: Promise.resolve().then(() => peer.takeover ?? false) } : {}) };
       const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
-      if (owner) {
-        settleDirectCoordination(owner.generation, outcome);
-        settleDirectFollowup(owner.generation);
-      }
+      if (owner) settleDirectFollowup(owner.generation, outcome);
     }
   } else if (event.type !== "session.exited") {
     watchdog.observe(event);
@@ -38206,6 +38204,7 @@ const startTurnRunner = createStartTurn({
   limitBackupRefusedInThread,
   limitFailover,
   limitTakeovers,
+  limitResumeText,
   liveVoiceUtteranceByThread,
   llmThreadTitlesEnabled,
   localPrincipalId,

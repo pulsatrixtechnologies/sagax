@@ -15,7 +15,7 @@ import { PAGE_ROW, PageBody, PageHeading } from "../content-page";
 import type { SidebarSubmenuEntry } from "../SidebarPopoverMenu";
 import { toolsEntries } from "../tools-menu";
 
-export function ProfileIndex({ organization }: { organization: boolean }) {
+export function ProfileIndex() {
   const dispatch = useStoreDispatch();
   const achievements = useAchievements();
   const browseBots = useStoreSelector((current) => browseBotsEnabled(current.config));
@@ -26,7 +26,6 @@ export function ProfileIndex({ organization }: { organization: boolean }) {
       automationsActive: false,
       remoteSessionsActive: false,
       teamMap: window.ogb?.remoteClient?.active !== true,
-      remoteSessions: organization,
       handlers: {
         onAutomations: open("routines"),
         onMemory: open("memory"),
@@ -34,7 +33,7 @@ export function ProfileIndex({ organization }: { organization: boolean }) {
         onRemoteSessions: open("remote"),
         onAchievements: open("achievements"),
       },
-    }),
+    }).map((entry) => entry.key === "remote-sessions" ? { ...entry, label: t("myProfile.computers.title") } : entry),
     ...(browseBots ? [{ key: "browse-bots", label: t("sidebar.browseBots"), icon: <LayoutGrid size={18} />, onSelect: open("browse-bots") }] : []),
   ];
   return (

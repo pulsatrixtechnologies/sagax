@@ -29,6 +29,13 @@ export const RECORD_CARD_MAX_ENTRIES = 200;
 /** The product's back-off after a `busy` answer that names no delay. */
 export const RECORD_BUSY_BACKOFF_MS = 10_000;
 
+export const SCHEDULE_ENTRY_KIND = "schedule_entry";
+
+export function projectTicketField(card: RecordCard | null) {
+  if (card?.kind.id !== SCHEDULE_ENTRY_KIND) return;
+  return card.fields?.find((field) => field.ref?.kind === "project_ticket");
+}
+
 export interface RecordCardEntry {
   /** the last answer, kept while a newer read runs */
   answer?: RecordCardAnswer;
@@ -133,6 +140,7 @@ export function peekRecordCard(ref: RecordRef, lang = recordCardLanguage()): Rec
 export interface ReadOptions {
   /** skip the cache (`fresh=1`) */
   fresh?: boolean;
+  lang?: string;
 }
 
 /**
@@ -140,7 +148,7 @@ export interface ReadOptions {
  * when there is one, else a new read. Never throws: a failure is a state.
  */
 export function readRecordCard(ref: RecordRef, options: ReadOptions = {}): Promise<RecordCardAnswer> {
-  const lang = recordCardLanguage();
+  const lang = options.lang ?? recordCardLanguage();
   const key = cacheKey(ref, lang);
   const known = entries.get(key);
   if (!options.fresh && fresh(known)) return Promise.resolve(known!.answer!);
@@ -166,6 +174,11 @@ export function readRecordCard(ref: RecordRef, options: ReadOptions = {}): Promi
     }
     // a refused or failed re-read leaves the card the person already has
     const keep = known?.answer && "card" in known.answer && !("card" in answer) && TRANSIENT_STATES.has(answer.state);
+    // Refresh the ticket that supplies the display labels, using the link from the new answer.
+    if (ref.kind === SCHEDULE_ENTRY_KIND && (known?.answer || options.fresh) && "card" in answer) {
+      const ticket = projectTicketField(answer.card)?.ref;
+      if (ticket) void refreshRecordCard(ticket, lang);
+    }
     publish(key, { answer: keep ? known!.answer : answer, at: keep ? known!.at : Date.now(), loading: false });
     return answer;
   });
@@ -179,8 +192,8 @@ export function prefetchRecordCard(ref: RecordRef): void {
 }
 
 /** Read again, skipping the console's and the app's cache. */
-export function refreshRecordCard(ref: RecordRef): Promise<RecordCardAnswer> {
-  return readRecordCard(ref, { fresh: true });
+export function refreshRecordCard(ref: RecordRef, lang?: string): Promise<RecordCardAnswer> {
+  return readRecordCard(ref, { fresh: true, lang });
 }
 
 /** Forget everything (tests; a sign-out). */

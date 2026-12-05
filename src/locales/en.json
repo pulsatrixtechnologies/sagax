@@ -15848,6 +15848,7 @@
   "recordCard.ask": "Ask",
   "recordCard.askTitle": "Ask the bot about this record",
   "recordCard.copy": "Copy the number",
+  "recordCard.copyName": "Copy the name",
   "recordCard.copied": "Copied",
   "recordCard.refresh": "Refresh",
   "recordCard.upToDate": "Up to date at {time}",

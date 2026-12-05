@@ -38,6 +38,9 @@ export const PROFILE_VIEWS = [
 
 export type ProfileViewName = (typeof PROFILE_VIEWS)[number];
 
+/** Profile sections in display order. Browse Bots lives in Connect apps. */
+export const PROFILE_SECTIONS = ["achievements", "routines", "team-map", "memory", "remote"] as const satisfies readonly ProfileViewName[];
+
 /** The store's activeView of each view's page family. */
 export type ProfilePage = "profile" | "achievements" | "routines" | "team-map" | "memory" | "remote-sessions" | "browse-bots";
 

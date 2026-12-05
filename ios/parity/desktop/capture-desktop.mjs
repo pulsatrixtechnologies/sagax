@@ -63,6 +63,8 @@ export const VIEWPORTS = [
   { id: "834x1194", width: 834, height: 1194, device: "iPad Pro 11-inch, portrait" },
 ];
 const SCALE = 2;
+// The iPhone Pro has a 3x framebuffer. Keep the default iPad fleet at 2x.
+const PHONE_VIEWPORT = { id: "402x874", width: 402, height: 874, device: "iPhone Pro, portrait", scale: 3, safeAreaTop: 62 };
 
 // ── arguments ───────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -75,8 +77,12 @@ if (flag("-h") || flag("--help")) {
   console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 15).join("\n"));
   process.exit(0);
 }
-if (flag("--list")) {
-  for (const s of SURFACES) console.log(`${s.nn}-${s.id}${s.note ? `   (${s.note})` : ""}`);
+if (flag("--list") || flag("--list-ready")) {
+  for (const s of SURFACES) {
+    if (flag("--list-ready") && s.pending) continue;
+    const note = s.pending ?? s.note;
+    console.log(`${s.nn}-${s.id}${note ? `   (${note})` : ""}`);
+  }
   console.log(`skins (main screen): ${SKIN_IDS.join(", ")}`);
   process.exit(0);
 }
@@ -358,7 +364,7 @@ async function loadApp(page, base, viewport, preset, fixture) {
     await putPreferences(fixture, preset.localStorage);
   }
   await page.send("Emulation.setDeviceMetricsOverride", {
-    width: viewport.width, height: viewport.height, deviceScaleFactor: SCALE, mobile: false,
+    width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale ?? SCALE, mobile: false,
     screenWidth: viewport.width, screenHeight: viewport.height,
   });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
@@ -420,7 +426,7 @@ async function main() {
   // Any WxH is accepted too, e.g. the M-series iPad Pro sizes
   // (1376x1032, 1032x1376, 1210x834, 834x1210) for capture-ipad.sh --device m5.
   const viewports = viewportFilter
-    ? viewportFilter.map((id) => VIEWPORTS.find((v) => v.id === id) ?? (() => {
+    ? viewportFilter.map((id) => [PHONE_VIEWPORT, ...VIEWPORTS].find((v) => v.id === id) ?? (() => {
       const m = /^(\d+)x(\d+)$/.exec(id);
       if (!m) throw new Error(`--viewport ${id}: expected WxH`);
       return { id, width: Number(m[1]), height: Number(m[2]), device: "custom" };
@@ -431,7 +437,7 @@ async function main() {
   for (const phase of PHASES) {
     // The organization pass draws only the surfaces that need that server;
     // the solo pass all the others.
-    for (const surface of SURFACES.filter((s) => s.phase === phase.id && Boolean(s.org) === orgMode)) {
+    for (const surface of SURFACES.filter((s) => s.phase === phase.id && !s.pending && Boolean(s.org) === orgMode)) {
       const base = skinArg ?? "pulsatrix";
       const variants = surface.skins === "all" && !skinArg ? (withSkins ? SKIN_IDS : [base]) : [base];
       for (const skin of variants) {
@@ -485,6 +491,8 @@ async function main() {
         await sleep(300);
         const ctx = context(page, viewport, fixture);
         await ctx.selectBot("Ara");
+        ctx.skin = item.skin;
+        ctx.language = item.surface.language ?? languageArg ?? "en";
         const result = await item.surface.open(ctx);
         if (result && result.skip) {
           index.skipped.push({ file, surface: item.name, viewport: viewport.id, ...fixtureTag, reason: result.skip });

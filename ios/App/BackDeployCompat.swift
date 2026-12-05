@@ -286,6 +286,19 @@ extension View {
         }
     }
 
+    /// `scrollEdgeEffectHidden` is iOS 26: the system dims what scrolls under
+    /// the top of the screen. A page whose own bar takes a material once its
+    /// title passes under it (the bot page, #6323) turns that dimming off, or
+    /// it reads as a dark band over the banner; nothing to hide below iOS 26.
+    @ViewBuilder
+    func topScrollEdgeEffectHiddenCompat() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
+
     /// Hardware-keyboard Return handling, which is `onKeyPress` on iOS 17.
     /// There is no pre-17 equivalent for a SwiftUI text field, so on 16 a
     /// hardware Return just inserts a newline like the software one.

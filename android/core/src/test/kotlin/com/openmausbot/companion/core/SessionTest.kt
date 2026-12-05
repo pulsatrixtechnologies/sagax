@@ -2049,7 +2049,7 @@ private fun sampleBot(id: String, threadId: String) = Bot(
     createdAt = 1.0,
 )
 
-private class FakeConnectionStore(
+internal class FakeConnectionStore(
     initial: Connection? = null,
 ) : ConnectionStore {
     var saved: Connection? = initial
@@ -2079,7 +2079,7 @@ private class FakeConnectionStore(
     }
 }
 
-private class FakeTokenStore : TokenStore {
+internal class FakeTokenStore : TokenStore {
     val saved = linkedMapOf<String, String>()
     val unavailable = linkedMapOf<String, TokenStore.ReadResult.Unavailable>()
 

@@ -47,23 +47,8 @@ class Session(
     private val clientFactory: (Connection, String?) -> CompanionClient = { connection, token ->
         CompanionClient(connection, token, httpClient)
     },
-    private val pairFn: suspend (Connection, String, String, String) -> PairingOutcome =
-        { connection, credential, deviceName, pairRequestId ->
-            val replacesToken = registry.matchingConnection(connection)?.let { existing ->
-                when (val stored = tokenStore.read(existing.id)) {
-                    is TokenStore.Read.Found -> stored.token
-                    else -> null
-                }
-            }
-            CompanionClient.pairFirstReachable(
-                connection = connection,
-                credential = credential,
-                deviceName = deviceName,
-                pairRequestId = pairRequestId,
-                replacesToken = replacesToken,
-                client = httpClient,
-            )
-        },
+    /** Test seam: override desktop pairing. */
+    private val pairFn: (suspend (Connection, String, String, String) -> PairingOutcome)? = null,
     /** Test seam: override the SSE Flow without subclassing [CompanionClient]. */
     private val eventsFn: (CompanionClient, String?, Boolean) -> Flow<StreamFrame> = { client, since, screens ->
         client.events(since, screens)
@@ -344,7 +329,8 @@ class Session(
                 serverScopes = paired.session.scopes,
             ) to paired.token
         }
-        val outcome = pairFn(invited, credential, deviceName, requestId)
+        val outcome = pairFn?.invoke(invited, credential, deviceName, requestId)
+            ?: pairDesktop(invited, credential, deviceName, requestId)
         val paired = outcome.response
         var stored = outcome.connection.copy(
             allowedRouteKinds = invited.allowedRouteKinds,
@@ -356,6 +342,25 @@ class Session(
             ?: CompanionEndpoint.direct(outcome.connection.host, outcome.connection.port, priority = 10_000)
         stored = winner?.let(stored::promoting) ?: stored.promoting(stored.host)
         return stored to paired.token
+    }
+
+    private suspend fun pairDesktop(
+        connection: Connection,
+        credential: String,
+        deviceName: String,
+        requestId: String,
+    ): PairingOutcome {
+        val replacesToken = registry.matchingConnection(connection)?.let { existing ->
+            (tokenStore.read(existing.id) as? TokenStore.ReadResult.Found)?.token
+        }
+        return CompanionClient.pairFirstReachable(
+            connection = connection,
+            credential = credential,
+            deviceName = deviceName,
+            pairRequestId = requestId,
+            client = httpClient,
+            replacesToken = replacesToken,
+        )
     }
 
     suspend fun pair(

@@ -6,11 +6,13 @@
  * menu) &run=<id> (that run open in place, with the gallery's steps; x-brief has a long report, whole only through
  * the single-run read, as in the app) &org=1 (an organization: whose routines, owner,
  * team) &wake=1 (the desktop's keep-awake switch) &limit=1 (an engine near its limit: Move to after reset)
- * &skin=<id> &lang=<code> */
+ * &skin=<id> &lang=<code>
+ * L9 captures use view=routine-detail|routines-webhooks and profile=0|1. */
 import { StrictMode, useCallback, useEffect, useMemo, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConfirmProvider } from "../components/ConfirmProvider";
+import { RoutinesPage } from "../components/RoutinesPage";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { activeLocale, loadLocale } from "../lib/i18n";
 import { ROUTINE_GROUP_BY_KEY } from "../lib/routine-grouping";
@@ -25,6 +27,7 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 const fr = activeLocale().startsWith("fr");
+const legacy = params.get("profile") === "0";
 const empty = params.get("empty") === "1";
 const org = params.get("org") === "1";
 const group = params.get("group");
@@ -40,7 +43,7 @@ if (params.get("wake") === "1") {
   (window as unknown as { ogb?: Record<string, unknown> }).ogb = { ...(window as unknown as { ogb?: Record<string, unknown> }).ogb, routines: { wakeState: async () => wake(), keepAwake: async (next: boolean) => { keepAwake = next; return wake(); } } };
 }
 
-const NOW = Date.now();
+const NOW = params.has("profile") ? new Date("2026-12-02T16:00:00Z").getTime() : Date.now();
 const calendar = params.get("view") === "routines-calendar";
 const H = 3_600_000;
 const at = (hour: number, minute = 0, dayOffset = 0) => { const date = new Date(NOW); date.setHours(hour, minute, 0, 0); return date.getTime() + dayOffset * 24 * H; };
@@ -75,7 +78,7 @@ const REPORT_LINES = fr ? [
 ];
 const REPORT = REPORT_LINES.map((line, index) => (line.startsWith("## ") && index > 0 ? `\n${line}\n` : line)).join("\n");
 const routines = (empty ? [] : [
-  { ...base, id: "r1", botId: "ada", name: W.brief, folder: W.reports, enabled: true, schedule: daily("08:00"), nextRunAt: at(8, 0, 1) },
+  { ...base, id: "r1", botId: "ada", name: W.brief, folder: W.reports, enabled: true, ...(params.get("profile") === "1" ? { weekRuns: { ok: 3, total: 3 } } : {}), schedule: daily("08:00"), nextRunAt: at(8, 0, 1) },
   { ...base, id: "r2", botId: "ada", name: W.midday, enabled: true, schedule: daily("12:00"), nextRunAt: calendar ? NOW + 30 * 60_000 : at(12, 0, 1) },
   { ...base, id: "r3", botId: "nimbus", name: W.backup, folder: W.reports, enabled: true, schedule: daily("09:00", [1]), nextRunAt: at(9, 0, ((8 - new Date(NOW).getDay()) % 7) || 7) },
   { ...base, id: "r4", botId: "orion", name: W.digest, enabled: false, schedule: daily("16:00", [5]), ...(params.get("away") === "1" ? { awaySkips: { count: 1, firstAt: NOW - 20 * H, lastAt: NOW - 20 * H, reportedAt: NOW - H } } : {}) },
@@ -105,11 +108,23 @@ const start: AppState = {
   bots,
   routines,
   routineRuns: runs,
+  webhooks: empty ? [] : [{
+    id: "w1", endpointId: "demo-hook", name: fr ? "Nouveau billet de soutien" : "New support ticket", botId: "nimbus", enabled: true,
+    prompt: fr ? "Résume le billet." : "Summarize the ticket.", runOn: "maus", deliveryCount: 12,
+    lastReceivedAt: NOW - 2 * H, tokenLast4: "4f2a", createdAt: NOW - 24 * H, updatedAt: NOW,
+  }] as AppState["webhooks"],
+  ...(!legacy && {
+    webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+    webhookAttempts: empty ? [] : [
+      { id: "delivery-1", webhookId: "w1", receivedAt: NOW - 2 * H, outcome: "accepted", statusCode: 200, eventName: "ticket.created", preview: '{"title":"Printer offline"}' },
+      { id: "delivery-2", webhookId: "w1", receivedAt: NOW - 4 * H, outcome: "accepted", statusCode: 200, eventName: "ticket.created", preview: '{"title":"Password reset"}' },
+    ],
+  }),
   routineFolders: { ada: [W.reports, W.clients], nimbus: [W.reports] },
   routinesLoadState: "ready",
   config: {
     ...initialState.config,
-    features: { skillAuthoring: true, profilePage: true },
+    features: { skillAuthoring: true, profilePage: !legacy },
     profile: { name: "Sam Rivera", email: "sam@example.com" },
     viewer: { principalId: "pr_viewer", name: "Sam Rivera", ...(org ? { profileManagedBy: "perspicax", role: "admin" } : {}) },
   } as unknown as AppState["config"],
@@ -147,7 +162,10 @@ function galleryReducer(state: AppState, action: Action): AppState {
   try { return reducer(state, action); } catch { return state; }
 }
 const viewParam = params.get("view") ?? "routines";
-const opened = galleryReducer(start, { type: "showProfile", view: isProfileViewName(viewParam) ? viewParam : "routines" });
+const focus = viewParam === "routine-detail" ? { routineId: "r1" }
+  : viewParam === "routines-webhooks" ? { section: "webhooks" as const } : {};
+const opened = galleryReducer(start, legacy ? { type: "showRoutines", ...focus, ...(focus.routineId ? { editRoutineId: focus.routineId } : {}) }
+  : { type: "showProfile", view: isProfileViewName(viewParam) ? viewParam : "routines", ...focus });
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 function Gallery() {
@@ -175,7 +193,9 @@ function Gallery() {
       <div data-gallery-my-profile={state.profileView.view} className="flex h-screen bg-app text-ink">
         {/* the app's content frame, so a skin's card treatment shows as in the app */}
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
-          <MyProfileHost organization={org} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
+          {legacy
+            ? <RoutinesPage fill onBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
+            : <MyProfileHost organization={org} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />}
         </div>
       </div>
       </ConfirmProvider>

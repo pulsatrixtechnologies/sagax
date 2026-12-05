@@ -47,6 +47,37 @@ both addresses 404; publishing again mints a new link and the slug (the
 person's choice) keeps pointing at the live page. The frame and the comment
 form always carry the token.
 
+## Published apps: the samples gallery (#6381)
+
+The pages screen (Connect apps > Pages, `PublishedPagesSettings` in
+src/components/PublishedPages.tsx) keeps three kinds of work apart, each in
+its own group: the pages that are online ("Published"), the samples
+("Samples"), and what is not online yet ("Not published yet": drafts, and
+the samples the person copied). A revoked or expired page is in the last one.
+
+A sample is a page like any other. `src/lib/page-app-samples.ts` holds a few
+made-up apps (a to-do list, a ledger, cohorts, a one page brief), each one
+document as `propose_page` takes it, with its own `<script
+type="application/sagax-state+json">` block, so its shared state keys are
+declared in its own HTML and a copy carries the same declaration. Nothing is
+stored as a sample: `GET /api/pages/samples` reads them from that module and
+answers with `pageAppSampleFacts`, which reads each sample's declarations
+from its own content (`pageCapabilitiesOf`, `stateRulesOf`), never from a
+second copy of the words. `POST /api/pages/samples/:id/copy` writes one copy
+into the person's own pages through the store's `propose` with
+`author: "person"`: a draft, private, no reading link, published only by
+their own Publish. Its title is the sample's title with " (copy)", then
+" (copy 2)" while a page of theirs already carries that name
+(`sampleCopyTitle`). Its `botId` and `threadId` name the sample
+(`sample-<id>`, `sample:<id>`), so the sample is never one of the person's
+bot's pages and a second copy is another page. An unknown sample is a 404.
+
+The gallery (`SamplesGroup`) says what each sample declares it uses before
+the copy (`capabilityLine`), and a copy lands in the person's list at once
+(`onCopied`). The Copy control is the person's gesture; no copy is published
+by it. Tests: `server/pages/published-pages.test.ts` ("Published apps: the
+samples gallery"), `src/components/PublishedPages.apps.dom.test.ts`.
+
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 
 A page a bot proposes shows in the conversation as a card with a live,

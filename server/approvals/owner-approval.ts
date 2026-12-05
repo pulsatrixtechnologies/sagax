@@ -425,12 +425,14 @@ export function credentialReadOf(call: Pick<RuleCall, "tool" | "input">): boolea
  * change to two or more records at once, then a message that leaves the
  * organization (email, SMS, call). */
 export function destructiveKindOf(call: Pick<RuleCall, "tool" | "input" | "hints">): DestructiveKind | undefined {
-  const parsed = parseApprovalRuleTool(call.tool);
+  const tool = call.tool.trim().replace(/^mcp__/i, "mcp__");
+  const parsed = parseToolId(tool);
   // Grok's gateway escapes action separators (delete_5fmail_5fmessage).
-  // Use the decoded action when describing its risk.
-  const gateway = parseGrokGatewayToolId(call.tool);
+  // Risk checks use the decoded action and keep camelCase word boundaries.
+  const gateway = parseGrokGatewayToolId(tool);
   const action = gateway?.tool.replace(/-/g, "_");
-  const described = describeApproval(gateway ? `mcp__${gateway.server}__${action}` : call.tool, call.input, call.hints);
+  const decoded = gateway ? `mcp__${gateway.server}__${action}` : undefined;
+  const described = describeApproval(decoded ?? call.tool, call.input, call.hints);
   const connectorWrite = connectorWriteKind(call.tool);
   if (described.risk === "destructive" || (connectorWrite && /(^|[_.:-])trash([_.:-]|$)/i.test(action ?? parsed.name))) return "delete";
   const args = parseArgs(call.input);
@@ -446,10 +448,10 @@ export function destructiveKindOf(call: Pick<RuleCall, "tool" | "input" | "hints
   const shellLine = shellLineOf(args);
   if (shellLine && readShell(shellLine).actions.has("delete")) return "delete";
   const writes = described.risk === "write" || described.risk === "execute" || connectorWrite !== null;
-  if (BULK_TOOL.test(parsed.name)) return "bulk";
+  if (BULK_TOOL.test(action ?? parsed.name)) return "bulk";
   if (args && writes && ID_LIST_KEYS.some((key) => Array.isArray(args[key]) && (args[key] as unknown[]).length >= 2)) return "bulk";
-  const qualified = parsed.server ? `mcp__${parsed.server}__${parsed.name}` : call.tool;
-  if (isOutboundTool(qualified) || (gateway && isOutboundTool(`mcp__${call.tool.replace(/^mcp__/i, "")}`))) return "external-message";
+  const qualified = parsed.server ? `mcp__${parsed.server}__${parsed.name}` : tool;
+  if (isOutboundTool(decoded ?? qualified) || (gateway && isOutboundTool(qualified))) return "external-message";
   const resource = typeof args?.resource === "string" ? args.resource.replace(/\./g, "/").replace(/\/+$/, "") : "";
   if (resource && MESSAGE_RESOURCE.test(resource) && (described.risk === "write" || described.risk === "execute")) {
     const op = typeof args?.operation === "string" ? args.operation.toLowerCase() : typeof args?.method === "string" ? args.method.toLowerCase() : "";

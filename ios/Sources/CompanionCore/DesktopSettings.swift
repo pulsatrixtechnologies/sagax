@@ -225,6 +225,7 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
         public var dataWindow: Bool?
         public var meetingNotetaker: Bool?
         public var llmThreadTitles: Bool?
+        public var profilePage: Bool?
         /// "Review after this many tool steps" under skill authoring (3 to 100).
         public var skillReviewSteps: Int?
     }

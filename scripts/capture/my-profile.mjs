@@ -62,6 +62,18 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  "browse-bots": {
+    page: "my-profile-browse-bots.html",
+    ready: "[data-bot-catalog-home]",
+    shots: [
+      { name: "browse-bots-off", query: "", wait: '[data-catalog-section="organization"] [data-catalog-row]' },
+      { name: "browse-bots", query: "profile", wait: '[data-catalog-section="organization"] [data-catalog-card]' },
+      { name: "browse-bots-import", query: "profile", click: "[data-catalog-import] > summary", menu: "[data-catalog-import] > [role=menu]" },
+      { name: "browse-bots-filters", query: "profile", click: "[data-catalog-filters-menu] > summary", menu: "[data-catalog-filters-menu] > [role=menu]", visibleFields: ["[data-catalog-category]", "[data-catalog-app-filter]", "[data-catalog-show-archived]"] },
+      { name: "browse-bots-card-menu", query: "profile", click: "[data-catalog-card-more]", menu: "[data-anchored-menu]" },
+      { name: "browse-bots-detail", query: "profile", click: '[data-catalog-card="bot:nimbus"] button', wait: "[data-catalog-tabpanel]" },
+    ],
+  },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
   memory: {
     page: "memory-manager.html",

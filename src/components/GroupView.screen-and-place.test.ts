@@ -80,13 +80,17 @@ describe("GroupView: computer/browser session visibility", () => {
     expect(markup).toContain('aria-label="Where this conversation works: Browser"');
   });
 
+  // the badge by its label: a busy room's activity line also draws a 9px
+  // glyph, its small Stop (D-20261204-015)
   it("falls back to the plain working dot when the busy member's place is Auto", () => {
     const markup = render([bot({ busy: true })], group({ busyBotId: "aleta", dm: true }));
-    expect(markup).not.toMatch(/width="9"[^>]*height="9"/);
+    expect(markup).not.toContain("Where this conversation works");
+    expect(markup.replace(/<button[^>]*data-turn-stop[\s\S]*?<\/button>/g, "")).not.toMatch(/width="9"[^>]*height="9"/);
   });
 
   it("shows no place badge at all for an idle member", () => {
     const markup = render([bot({ computer: "browser" })], group({ busyBotId: null }));
+    expect(markup).not.toContain("Where this conversation works");
     expect(markup).not.toMatch(/width="9"[^>]*height="9"/);
   });
 

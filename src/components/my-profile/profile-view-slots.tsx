@@ -131,5 +131,9 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "remote-sessions": computers,
 
   // L14: Browse Bots.
-  "browse-bots": (context) => <BotCatalogPane onClose={context.close} backRef={context.innerBack} />,
+  "browse-bots": framedSlot((context) => (
+    <ProfileViewFrame view="browse-bots" label={t("botCatalog.title")}>
+      <BotCatalogPane onClose={context.close} />
+    </ProfileViewFrame>
+  )),
 };

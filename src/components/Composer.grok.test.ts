@@ -239,16 +239,13 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect($("[data-composer-emoji]")).toBeNull();
   });
 
-  it("shows Stop while the turn runs; Escape in the empty field still stops it (#2042)", () => {
+  it("draws no Stop in the bar while the turn runs; Escape in the empty field still stops it (D-20261204-015, #2042)", () => {
     const busy: Bot = { ...bot("teal"), busy: true, tasks: [{ ...bot("teal").tasks![0]!, busy: true, activity: "working" }] };
     render(createElement(Composer, { bot: busy }));
-    const stop = $('[aria-label="Stop this turn"]')!;
-    expect(stop).not.toBeNull();
-    expect(stop.getAttribute("data-composer-stop")).toBe("");
-    expect(host.querySelector(".lucide-square")).not.toBeNull();
-    click(stop);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
-    fixture.dispatch.mockClear();
+    // the activity line above the bar holds the Stop (TurnPresence)
+    expect($('[aria-label="Stop this turn"]')).toBeNull();
+    expect($("[data-composer-stop]")).toBeNull();
+    expect(host.querySelector(".lucide-square")).toBeNull();
     // #1481: in the bot's own conversation the stop word is sent as is; the
     // server stops the turn at once, keeps the words and answers "Stopped".
     type("Arrête !");
@@ -262,10 +259,10 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
   });
 
-  it("hides Stop when the conversation is idle", () => {
+  it("never stops an idle conversation on Escape", () => {
     render(createElement(Composer, { bot: bot("teal") }));
-    expect($('[aria-label="Stop this turn"]')).toBeNull();
-    expect($("[data-composer-stop]")).toBeNull();
+    flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "interrupt" }));
   });
 
   it("leaves Teach a task out when the bot cannot draft a skill", () => {

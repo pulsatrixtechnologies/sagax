@@ -1,12 +1,12 @@
-/** Gallery for the bot panel's sections and buttons and the message bar's Stop,
- * hidden and moved by the person (M-20261203-037): the real BotSettingsDialog
- * beside a conversation column whose message bar draws the real Stop button
- * and the real slots of the layout, inside the real Customize mode and its
+/** Gallery for the bot panel's sections and buttons, hidden and moved by the
+ * person (M-20261203-037): the real BotSettingsDialog beside a conversation
+ * column whose message bar draws the real slots of the layout (no Stop there,
+ * D-20261204-015), inside the real Customize mode and its
  * Save / Cancel / Reset bar. Synthetic data only, the server answered by a
  * fetch stub. Not shipped in the app.
  * ?state=default|edit|after  default: today's layout, a turn running;
  *   edit: the Customize mode open; after: Computer and Voice chat hidden,
- *   Suggested moved to the top, the message bar's Stop hidden.
+ *   Suggested moved to the top.
  * &panel=0 (the conversation column alone) &skin=<id>&lang=<code>&width=<px> */
 import { StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,7 +19,6 @@ import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize, useUiZoneProps } from "../components/ui-customize";
 import { ComposerMovable, useComposerCustomize, useComposerCustomizeLayout } from "../components/Composer.tsx-parts/ComposerCustomize";
-import { ComposerStopButton } from "../components/Composer.tsx-parts/ComposerActionBar";
 import { COMPOSER_PILL } from "../components/Composer.tsx-parts/ComposerEditor";
 import { ComposerMicButton, ComposerSendButton, SECONDARY_CIRCLE } from "../components/ComposerControls";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
@@ -49,7 +48,6 @@ if (state === "after") {
   seed = hideInZone(seed, "botPanelSections", "computer");
   seed = hideInZone(seed, "botPanelSections", "voiceChat");
   seed = stepInList(seed, "botPanelSections", "suggestions", -1, BOT_PANEL_SECTION_IDS);
-  seed = hideInZone(seed, "composerBar", "stop");
 }
 setUiLayout(seed);
 
@@ -83,8 +81,8 @@ window.fetch = ((input: RequestInfo | URL) => {
 }) as typeof fetch;
 (window as unknown as { EventSource: unknown }).EventSource = class { close() {} addEventListener() {} removeEventListener() {} onmessage = null; onerror = null; onopen = null; readyState = 0; };
 
-/** The message bar: the real slots of the layout, the real Stop and the real
- * movable wrapper; a turn runs, so Stop shows unless the person hid it. */
+/** The message bar: the real slots of the layout and the real movable
+ * wrapper. */
 function MessageBar() {
   const { layout, placement } = useComposerCustomizeLayout();
   const customize = useComposerCustomize();
@@ -92,7 +90,6 @@ function MessageBar() {
   const node = (id: ComposerBarItem): ReactNode => {
     const inner = id === "plus"
       ? <button type="button" data-composer-plus="" className={SECONDARY_CIRCLE} aria-label="+"><Paperclip size={16} aria-hidden="true" /></button>
-      : id === "stop" ? <ComposerStopButton onStop={() => undefined} />
       : id === "model" ? <span className="rounded-full px-2 py-1 text-[13px] text-ink-secondary">Auto</span>
       : id === "usage" ? null
       : (

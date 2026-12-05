@@ -33,6 +33,7 @@ export const PHASES = [
   { id: "welcome", config: null } /* the fixture's fresh state */,
   { id: "tour", config: { onboarding: { ...DONE, hintsSeen: ALL_SPOTS } } },
   { id: "main", config: { onboarding: { ...DONE, hintsSeen: [...ALL_SPOTS, ...ALL_TOUR] } } },
+  { id: "my-profile", config: { onboarding: { ...DONE, hintsSeen: [...ALL_SPOTS, ...ALL_TOUR] }, features: { profilePage: true } } },
 ];
 
 // ── helpers ─────────────────────────────────────────────────────────────
@@ -673,6 +674,44 @@ add({ id: "panel-more-skills-open", phase: "main", note: "Edit bot > Skills: a s
     await ctx.sleep(1200);
     return null;
   } });
+
+// The ids stay registered so the page lots can enable their own surface
+// without renumbering the others. Browse Bots is reserved until L26.
+const PROFILE_SURFACES = [
+  ["my-profile-blocks", null, openProfileBlocks],
+  ["my-profile", "Lands with L15"],
+  ["my-profile-edit", "Lands with L15"],
+  ["my-profile-achievements", "Lands with L16"],
+  ["my-profile-routines", "Lands with L17"],
+  ["my-profile-routines-calendar", "Lands with L18"],
+  ["my-profile-routines-logs", "Lands with L17"],
+  ["my-profile-routines-webhooks", "Lands with L19"],
+  ["my-profile-routine-detail", "Lands with L19"],
+  ["my-profile-team-map", "Lands with L20"],
+  ["my-profile-memory", "Lands with L21"],
+  ["my-profile-memory-map", "Lands with L22"],
+  ["my-profile-memory-tags", "Lands with L22"],
+  ["my-profile-memory-quality", "Lands with L22"],
+  ["my-profile-memory-note", "Lands with L21"],
+  ["my-profile-remote", "Lands with L23"],
+  ["my-profile-remote-sessions", "Lands with L23"],
+  ["my-profile-browse-bots", "Reserved, removed in L26"],
+];
+
+async function openProfileBlocks(ctx) {
+  const origin = await ctx.eval("location.origin");
+  const params = new URLSearchParams({ skin: ctx.skin, lang: ctx.language });
+  await ctx.page.send("Page.navigate", { url: `${origin}/src/gallery/my-profile-blocks.html?${params}` });
+  await ctx.waitFor('Boolean(document.querySelector("[data-gallery-my-profile]"))', { timeoutMs: 15_000 });
+  // The phone's status area occupies the first 62 points of its framebuffer.
+  if (ctx.viewport.safeAreaTop) {
+    await ctx.eval(`document.querySelector("[data-gallery-my-profile]").style.paddingTop = ${jsLiteral(ctx.viewport.safeAreaTop + "px")}`);
+  }
+}
+
+for (const [id, pending, open] of PROFILE_SURFACES) {
+  add({ id, phase: "my-profile", pending, noShell: id === "my-profile-blocks", open });
+}
 
 export const NOT_CAPTURED = [
   { id: "floating-mascot", why: "desktop-only: a bot floated onto the macOS desktop is its own frameless always-on-top Electron window (electron/floating-bot-window.mjs); nothing is drawn in the main window" },

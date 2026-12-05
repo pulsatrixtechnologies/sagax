@@ -400,14 +400,13 @@ export interface PublishedPageSummary {
   threadId: string;
   createdAt: number;
   updatedAt: number;
-  /** The reading link while published; the readable address (slugUrl) when
-   * the page has one (#6380). Absent otherwise. */
+  /** The reading link while published (the readable address when the page
+   * has a slug, #6380). Absent otherwise. */
   url?: string;
   path?: string;
-  /** The token link, always (#6380): the readable address when the page has
-   * one, and the only one while it has none. Absent while not published. */
+  /** The token link, always (#6380): the fallback, absent while unpublished. */
   tokenPath?: string;
-  /** The slug the person chose for the page's address (#6380). */
+  /** The person's slug for the page's address (#6380). */
   slug?: string;
   /** False when that address is this computer only. */
   reachable?: boolean;
@@ -527,33 +526,6 @@ export function parsePageTitle(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const title = value.replace(/\s+/g, " ").trim();
   return title && title.length <= PAGE_LIMITS.title ? title : null;
-}
-
-/** A slug the person chose for a page's address (#6380): 2 to 80 characters
- * of letters (any script), numbers, dashes, underscores and dots, letters or
- * numbers at the edges, single separators only. `null` clears the slug.
- * Pure. */
-export function parsePageSlug(value: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
-  if (value === null || value === undefined) return { ok: true, value: null };
-  if (typeof value !== "string" || !value.trim()) return { ok: false, error: `slug: 2 to ${PAGE_LIMITS.slug} characters, or null to clear it.` };
-  const slug = value.normalize("NFKC").trim().toLowerCase();
-  // letters (any script) and numbers, joined by a single dash, dot or
-  // underscore, always starting and ending with a letter or a number
-  if (slug.length < 2 || slug.length > PAGE_LIMITS.slug || !/^[a-z0-9\u0080-\uffff]+(?:[-._][a-z0-9\u0080-\uffff]+)*$/.test(slug)) {
-    return { ok: false, error: `slug: letters, numbers, dashes, underscores and dots, starting and ending with a letter or a number, 2 to ${PAGE_LIMITS.slug} characters.` };
-  }
-  return { ok: true, value: slug };
-}
-
-/** A page's title turned into a slug (#6380): lower case, accents kept,
- * spaces and punctuation become dashes. Empty when nothing survives. Pure. */
-export function slugFromTitle(title: string): string {
-  const slug = title.normalize("NFKC").trim().toLowerCase()
-    .replace(/[^a-z0-9\u0080-\uffff]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, PAGE_LIMITS.slug)
-    .replace(/[._-]+$/, "");
-  return slug.length >= 2 ? slug : "";
 }
 
 /** An expiry the person picked: null (never) or a time between now and the

@@ -21,12 +21,7 @@
 // link, so a revoked link never comes back. The wrapper mints a frame ticket
 // (`<exp>.<mac>`, five minutes) for the page's own frame, so the frame needs
 // no cookie and works from a separate pages origin.
-//
-// The readable address (#6380): when the person chose a slug for the page,
-// `/pages/view/<slug>` opens the same page while the link is live. The slug
-// names no secret and is stable across versions and renames; every check the
-// token address runs still runs (published, not expired, the reader's
-// access), and the token link stays as the fallback.
+// The readable address (#6380): server/pages/page-slug.ts.
 //
 // Storage: the index (published-pages.json, 0600, no content) is read once
 // and again only when its modification time or size changes; each version's
@@ -44,6 +39,7 @@ import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIG
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { utf8Slice } from "../../shared/utf8-slice.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
+import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
@@ -53,8 +49,6 @@ import {
   PAGE_LIMITS,
   pageIsHtml,
   PAGE_VIEW_PREFIX,
-  parsePageSlug,
-  slugFromTitle,
   type PageAccess,
   type PageAnchor,
   type PageComment,
@@ -162,8 +156,7 @@ export interface PageRecord {
   currentVersion: number | null;
   /** The live reading link's id; absent while not published. */
   linkId?: string;
-  /** The human-readable slug of the page's address (#6380), the person's
-   * choice; stable across versions and renames. Absent: the token link only. */
+  /** The page's readable slug (#6380). */
   slug?: string;
   versions: PageVersionRecord[];
   history: PageHistoryEntry[];
@@ -608,6 +601,23 @@ export class PublishedPages {
     this.save(pages);
     return page;
   }
+
+  addressStore(): PageAddressStore {
+    return { records: () => this.snapshot(), verifyToken: (token) => this.verify(token), clock: () => this.clock(), saveAll: (pages) => this.save(pages), refuse: (status, code, error) => refuse(status, code, error) };
+  }
+
+  open(token: string): { page: PageRecord; version: PageVersionRecord } | null {
+    return openAddress(this.addressStore(), token);
+  }
+
+  openSlug(slug: string): { page: PageRecord; version: PageVersionRecord } | null {
+    return openAddress(this.addressStore(), slug);
+  }
+
+  setSlug(id: string, value: unknown, by?: string, fromTitle?: string): PageRecord | PageError {
+    return setPageSlug(this.addressStore(), id, value, by, fromTitle);
+  }
+
 
   get(id: string): PageRecord | null {
     const page = this.load().find((entry) => entry.id === id);
@@ -1189,31 +1199,6 @@ export class PublishedPages {
     });
   }
 
-  /** The person's choice for the page's address (#6380): a slug of their
-   * own, or one read from the page's title when they left it empty here and
-   * the call says so; `null` clears it. Stable across versions and renames;
-   * two pages of one person never take the same one. The access check is
-   * untouched: a slug never makes a private or org page public. */
-  setSlug(id: string, value: unknown, by?: string, fromTitle?: string): PageRecord | PageError {
-    return this.mutate(id, (page, now) => {
-      const chosen = value === undefined ? slugFromTitle(fromTitle ?? "") : value;
-      const parsed = parsePageSlug(chosen === "" ? null : chosen);
-      if (!parsed.ok) return refuse(400, "bad_slug", parsed.error);
-      if (parsed.value === null) {
-        if (page.slug === undefined) return refuse(400, "bad_slug", "This page has no slug to clear.");
-        delete page.slug;
-        page.history.push({ at: now, action: "slug", ...(by ? { by } : {}) });
-        return page;
-      }
-      if (page.slug === parsed.value) return page;
-      const taken = this.load().some((entry) => entry.id !== id && (entry.ownerId ?? "").toLowerCase() === (page.ownerId ?? "").toLowerCase() && entry.slug === parsed.value);
-      if (taken) return refuse(409, "slug_taken", "Another of your pages already has this address.");
-      page.slug = parsed.value;
-      page.history.push({ at: now, action: "slug", ...(by ? { by } : {}) });
-      return page;
-    });
-  }
-
   /** The person's Publish: make `version` the one readers get, with who can
    * see it and until when. Mints a reading link when there is none. */
   publish(id: string, input: { version: number; access: PageAccess; expiresAt: number | null; by?: string }): PageRecord | PageError {
@@ -1312,67 +1297,11 @@ export class PublishedPages {
     return true;
   }
 
-  /** The page and version a reading token opens, or null: bad signature,
-   * revoked, never published, or past its expiry. */
-  open(token: string): { page: PageRecord; version: PageVersionRecord } | null {
-    const linkId = this.verify(token);
-    if (!linkId) return null;
-    const page = this.load().find((entry) => entry.linkId === linkId);
-    return page ? this.opened(page) : null;
-  }
-
-  /** The page and version a slug address opens (#6380), or null. A slug
-   * names no secret: it only ever opens a page whose link is live, and every
-   * check the token address runs still runs (published, not expired, the
-   * reader's access is the caller's). No signature: the slug itself is the
-   * address. */
-  openSlug(slug: string): { page: PageRecord; version: PageVersionRecord } | null {
-    if (!slug || slug.length > PAGE_LIMITS.slug) return null;
-    const page = this.load().find((entry) => entry.slug === slug && entry.linkId !== undefined);
-    return page ? this.opened(page) : null;
-  }
-
-  /** The live page and its current version, or null. Shared by the token and
-   * the slug addresses: revoked, never published, or past its expiry, no. */
-  private opened(page: PageRecord): { page: PageRecord; version: PageVersionRecord } | null {
-    if (page.status !== "published" || page.currentVersion === null || !page.linkId) return null;
-    if (page.expiresAt !== null && page.expiresAt <= this.clock()) return null;
-    const version = page.versions.find((entry) => entry.n === page.currentVersion);
-    return version ? { page: structuredClone(page), version: { ...version } } : null;
-  }
-
-  /** The reading address of a live page (#6380): its slug when it has one,
-   * the token link otherwise. The token link stays as the fallback: it is
-   * what a revoked-then-republished page gets, and both answers are the
-   * same page while the link is live. */
-  viewPath(page: Pick<PageRecord, "slug" | "linkId">): string {
-    return page.slug ? `${PAGE_VIEW_PREFIX}${page.slug}` : page.linkId ? this.path(page.linkId) : PAGE_VIEW_PREFIX;
-  }
-
-  /** The slug a page's address carries, or null: no page has that address.
-   * Pure over the store's records: the routes call it before openSlug(). */
-  slugFor(slug: string): string | null {
-    return this.load().some((entry) => entry.slug === slug && entry.linkId !== undefined) ? slug : null;
-  }
-
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
-    const versions: PageVersionSummary[] = page.versions.map((entry) => ({
-      n: entry.n,
-      kind: entry.kind,
-      title: entry.title,
-      createdAt: entry.createdAt,
-      state: entry.state,
-      bytes: entry.bytes,
-      botId: entry.botId,
-      ...(entry.author ? { author: entry.author } : {}),
-      ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
-    }));
+    const versions: PageVersionSummary[] = pageVersions(page);
     const current = page.versions.find((entry) => entry.n === page.currentVersion) ?? page.versions.at(-1);
-    const live = page.status === "published" && page.linkId;
-    const tokenPath = live ? this.path(page.linkId!) : undefined;
-    // the readable address when the page has a slug (#6380); the token link
-    // otherwise, and always beside it as tokenPath
-    const path = live && page.slug ? `${PAGE_VIEW_PREFIX}${page.slug}` : tokenPath;
+    const live = page.status === "published" && Boolean(page.linkId);
+    const links = pageSummaryLinks(page, (linkId) => this.path(linkId), live, origin);
     return {
       id: page.id,
       title: page.title ?? current?.title ?? "",
@@ -1395,9 +1324,8 @@ export class PublishedPages {
       ...(page.comments?.length ? { comments: page.comments.length } : {}),
       ...(page.readerComments ? { readerComments: true } : {}),
       ...((page.readerNotes ?? []).some((entry) => entry.status === "pending") ? { pendingReaderComments: page.readerNotes!.filter((entry) => entry.status === "pending").length } : {}),
-      ...(page.slug ? { slug: page.slug } : {}),
-      ...(tokenPath ? { tokenPath } : {}),
-      ...(path ? { path, url: `${origin.replace(/\/+$/, "")}${path}`, reachable } : {}),
+      ...links,
+      ...(links.path ? { reachable } : {}),
     };
   }
 }

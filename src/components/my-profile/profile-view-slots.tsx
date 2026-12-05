@@ -41,7 +41,11 @@ function framedSlot(slot: (context: ProfileViewContext) => ReactNode): ProfileVi
   return Object.assign(slot, { framed: true });
 }
 
-const achievements: ProfileViewSlot = () => <AchievementsScreen />;
+const achievementsView = (view: "achievements" | "profile-edit"): ProfileViewSlot => framedSlot(() => (
+  <ProfileViewFrame view={view} label={t(view === "achievements" ? "achievements.menu" : "myProfile.edit.title")}>
+    <AchievementsScreen profileView={view} />
+  </ProfileViewFrame>
+));
 const routines: ProfileViewSlot = (context) => <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />;
 /** A view of Routines whose lot has landed: one wrapper and one page for the whole family, so the page stays mounted
  * from one view to the next. The round close is Routines' own way out (the Team map it opened from, else the chat),
@@ -66,11 +70,11 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   // L5: the profile page (MyProfilePage); until then, the list of its views.
   profile: (context) => <ProfileIndex organization={context.organization} />,
 
-  // L5: Edit profile (EditProfilePage); until then, the Achievements settings.
-  "profile-edit": achievements,
+  // L5: Edit profile (EditProfilePage); until then, the card and unlock settings.
+  "profile-edit": achievementsView("profile-edit"),
 
   // L6: Achievements.
-  achievements,
+  achievements: achievementsView("achievements"),
 
   // L7: Routines, the list.
   routines: routinesView("routines"),

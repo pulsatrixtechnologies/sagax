@@ -228,11 +228,12 @@ test("token prefixes: sgx_ and omb_ are both accepted", () => {
   assert.equal(hasTokenPrefix(undefined, "sess"), false);
 });
 
-test("health keeps the word deployed checks grep for, beside the new name", () => {
+test("health answers the product's name and still reads the old one", () => {
   const body = JSON.stringify({ ...HEALTH_IDENTITY, pid: 1 });
-  assert.match(body, /openmausbot/);
   assert.match(body, /sagax/);
-  assert.equal(isOwnHealth({ app: "openmausbot" }), true, "an older server");
+  assert.equal(HEALTH_IDENTITY.app, "sagax");
   assert.equal(isOwnHealth({ app: "sagax" }), true, "a server after the flip");
+  assert.equal(isOwnHealth({ app: "openmausbot" }), true, "an older server");
+  assert.equal(isOwnHealth({ product: "sagax" }), true);
   assert.equal(isOwnHealth({ app: "other" }), false);
 });

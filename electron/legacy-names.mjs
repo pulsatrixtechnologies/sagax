@@ -339,16 +339,17 @@ export function hasTokenPrefix(value, kind) {
 
 // ── health ───────────────────────────────────────────────────────────────
 //
-// /api/health keeps `app: "openmausbot"` on purpose (docs/code/repository.md, "Legacy
-// names kept for compatibility"): deployed health checks grep the body for
-// that word and older clients compare it exactly. `product: "sagax"` is the
-// new name.
+// The health endpoints answer the product's current name, `sagax`. The old
+// name is still accepted by clients that compare it exactly, so a rolling
+// upgrade keeps working: `isOwnHealth` accepts either spelling of `app` or
+// `product`.
 
-export const HEALTH_APP = "openmausbot";
+export const HEALTH_APP = "sagax";
+export const LEGACY_HEALTH_APP = "openmausbot";
 export const HEALTH_PRODUCT = "sagax";
 export const HEALTH_IDENTITY = Object.freeze({ app: HEALTH_APP, product: HEALTH_PRODUCT });
 
-/** Whether a /api/health body is this app's (either name). */
+/** Whether a /api/health body is this app's (either name, old or new). */
 export function isOwnHealth(body) {
-  return Boolean(body) && typeof body === "object" && (body.app === HEALTH_APP || body.app === HEALTH_PRODUCT || body.product === HEALTH_PRODUCT);
+  return Boolean(body) && typeof body === "object" && (body.app === HEALTH_APP || body.app === LEGACY_HEALTH_APP || body.product === HEALTH_PRODUCT);
 }

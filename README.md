@@ -331,6 +331,10 @@ Sagax has two parts. Details in [LICENSING.md](LICENSING.md).
   [share extension](ios/ShareExtension/LICENSE) and the original-project code
   listed in [the iOS license scope](ios/LICENSE-SCOPE.md) stay under the Apache
   License 2.0.
+- From the release after 0.8.188, distributing the business features, Apple
+  apps or a derivative of those parts through an app store or public software
+  marketplace requires prior written permission from Pulsatrix Technologies inc.
+  This condition does not limit the Apache-licensed parts.
 - The split applies from the first release after 0.8.187. Every release up
   to and including 0.8.187 stays under the Apache License 2.0.
 
@@ -338,6 +342,9 @@ Sagax builds on an earlier open-source project, also under the Apache License
 2.0. Its copyright and attribution notices, and the notice about its
 trademarks, are in [NOTICE](NOTICE) and [LICENSING.md](LICENSING.md); other
 third-party notices are in [`third_party/`](third_party/).
+
+See [TRADEMARKS.md](TRADEMARKS.md) for the Sagax and Pulsatrix marks and
+fair descriptive use.
 
 Sagax Business (Perspicax) is a separate, proprietary commercial product of
 Pulsatrix Technologies inc., outside the scope of this repository's licenses.

@@ -190,6 +190,7 @@ COPY --from=build --chown=maus:maus /src/dist ./dist
 # The core is Apache-2.0; business/ has its own license and permission (LICENSING.md).
 COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/
+COPY --from=build /src/TRADEMARKS.md ./licenses/
 COPY --from=build --chown=maus:maus /src/business/LICENSE ./licenses/business-LICENSE
 COPY --from=build --chown=maus:maus /src/business/ADDITIONAL-PERMISSION.md ./licenses/business-ADDITIONAL-PERMISSION.md
 COPY --from=build --chown=maus:maus /src/third_party/t3-code/LICENSE ./licenses/t3-code-LICENSE.txt
@@ -211,7 +212,7 @@ ARG SAGAX_COMMIT_SHA=
 ARG SAGAX_BUILD_TIME=
 LABEL org.opencontainers.image.revision="${SAGAX_COMMIT_SHA}" \
       org.opencontainers.image.created="${SAGAX_BUILD_TIME}" \
-      org.opencontainers.image.licenses="Apache-2.0 AND PolyForm-Noncommercial-1.0.0" \
+      org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial" \
       io.sagax.engine-set="${SAGAX_ENGINE_SET}"
 USER maus
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

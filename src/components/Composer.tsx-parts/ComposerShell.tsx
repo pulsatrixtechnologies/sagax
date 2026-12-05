@@ -19,7 +19,7 @@ import { ComposerNotices } from "./ComposerNotices";
 import { ComposerMentionMenu } from "./ComposerMentionMenu";
 import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
-import { ComposerActionBar, ComposerStopButton, composerStopShown } from "./ComposerActionBar";
+import { ComposerActionBar } from "./ComposerActionBar";
 import { ComposerUnderRow } from "./ComposerUnderRow";
 import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
@@ -199,7 +199,6 @@ export function ComposerShell({
   ) : null;
   const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
     const node = id === "plus" ? plusCluster
-      : id === "stop" ? (composerStopShown({ busy, locked, dictating, voiceNoting, customizing: customize.customizing }) ? <ComposerStopButton onStop={interruptTurn} running={busy} /> : null)
       : id === "model" ? leadingModel
       : id === "usage" ? (placement === "inBar" ? meter : null)
       : id === "voice" ? leadingVoice
@@ -401,7 +400,6 @@ export function ComposerShell({
               sendBlock={sendBlock}
               busy={busy}
               canSteer={canSteer}
-              interruptTurn={interruptTurn}
               sendLabelFor={sendLabelFor}
               sendTitleFor={sendTitleFor}
               nudgePeer={nudgePeer}

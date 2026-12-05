@@ -30,6 +30,8 @@ const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_ACP = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
 const TEAM_LIST = join(SERVER_DIR, "testing", "grok-gateway-team-mcp-list.json");
 const PERSONAL_LIST = join(SERVER_DIR, "testing", "grok-gateway-mcp-list.json");
+const DEMO_LIST = join(SERVER_DIR, "testing", "fixtures", "connectors", "demo-gateway-list.json");
+const DEMO_CALLS = [6, 19, 42].map((suffix) => `cursor__user-Nimbus-create_5fentries___${suffix}`);
 // #2747 (QA of #2816): a bot loads the account's managed gateway only when it
 // opted in (bot setting grokAccountConnectors, harness-connectors.ts
 // grokCloudConnectorsForTurn), so every bot here opts in.
@@ -47,13 +49,16 @@ function grokInstances(): Record<string, unknown> {
     environment: { FAKE_ACP_MODE: "gateway-call", FAKE_ACP_MCP_LIST_FILE: list, FAKE_ACP_GATEWAY_CALLS: calls },
     config: { cli: FAKE_ACP, fullAuto: false },
   });
-  return { grokread: instance(READ), groksend: instance(SEND), groksendpersonal: instance(PERSONAL_SEND, PERSONAL_LIST) };
+  return {
+    grokread: instance(READ), groksend: instance(SEND), groksendpersonal: instance(PERSONAL_SEND, PERSONAL_LIST),
+    nimbus: instance(DEMO_CALLS.join(","), DEMO_LIST),
+  };
 }
 
 type Call = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any; text: string }>;
 
 /** The scenarios, the same on both servers. */
-function scenarios(input: { call: () => Call; log: () => string; fullBot: () => Promise<{ id: string; threadId: string }> }) {
+function scenarios(input: { call: () => Call; log: () => string; fullBot: () => Promise<{ id: string; threadId: string }>; organization?: boolean }) {
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const result = await input.call()(method, path, body);
     expect(result.status, `${method} ${path}: ${result.text}\n${input.log().slice(-2000)}`).toBe(status);
@@ -141,6 +146,90 @@ function scenarios(input: { call: () => Call; log: () => string; fullBot: () => 
     await expect.poll(async () => (await decisions()).filter((row) => row.botId === bot.id && row.source === "owner-rule").length, { timeout: 30_000 }).toBeGreaterThan(0);
     await idle(bot);
     expect(await cards(bot)).toHaveLength(1);
+  }, 120_000);
+
+  it.each(["custom", "owner"] as const)("Always allow matches the next Cursor MCP call in this conversation and a new one (%s rule)", async (kind) => {
+    const bot = await newBot("Nimbus writer", "nimbus", "ask");
+    await send(bot, "Create the demo entries.");
+    await waitForCard(bot);
+    const first = (await cards(bot))[0].card;
+    expect(first.mcpTool).toBe(DEMO_CALLS[0]);
+    expect(first.ownerRule?.tool).toBe("nimbus__create_entries");
+    expect(first.customRuleCandidate?.when).toMatch(/`nimbus__create_entries`$/);
+    const where = { threadId: bot.threadId, requestId: first.requestId };
+    const respond = `/api/threads/${bot.threadId}/respond`;
+    const allow = { requestId: first.requestId, behavior: "allow" };
+    let receipt: Record<string, unknown>;
+    if (kind === "custom") {
+      const rule = { botId: bot.id, behavior: "allow", riskScope: first.customRuleCandidate.risks, fromCard: where };
+      await api("POST", "/api/custom-rules", { ...rule, when: "tool cirrus__create_entries" }, 409);
+      await api("POST", "/api/custom-rules", { ...rule, botId: null, when: first.customRuleCandidate.when }, 409);
+      expect((await cards(bot))[0].card.answered).toBeUndefined();
+      const { rule: saved } = await api("POST", "/api/custom-rules", { ...rule, when: first.customRuleCandidate.when }, 201);
+      expect(saved).toMatchObject({ behavior: "allow", botId: bot.id });
+      await api("POST", respond, allow);
+      receipt = { customRuleSaved: { id: saved.id } };
+    } else {
+      await api("POST", respond, { ...allow, rule: "allow", ruleScope: "folder" }, 409);
+      expect((await cards(bot))[0].card.answered).toBeUndefined();
+      await api("POST", respond, { ...allow, rule: "allow" });
+      receipt = { ruleSaved: { behavior: "allow" } };
+    }
+    const allRan = DEMO_CALLS.map((tool) => `${tool} -> ran (asked)`);
+    const verifyRun = async (where: { threadId: string }, expected: string[], cardCount: number) => {
+      await expect.poll(async () => {
+        const transcript = await messages(where);
+        const unexpected = transcript.filter((message) => message.card?.requestType === "permission").slice(cardCount);
+        if (unexpected.length) throw new Error(`Unexpected approval: ${JSON.stringify(unexpected)}`);
+        const text = transcript.filter((message) => message.role === "bot").map((message) => message.text).join("\n");
+        return expected.filter((line) => !text.includes(line));
+      }, { timeout: 10_000 }).toEqual([]);
+    };
+    await verifyRun(bot, allRan, 1);
+    await idle(bot);
+    expect(await cards(bot)).toHaveLength(1);
+    expect((await cards(bot))[0].card).toMatchObject({ answered: "allow", ...receipt });
+
+    const { task } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Later demo work" }, 201);
+    const later = { id: bot.id, threadId: task.threadId };
+    expect(later.threadId).not.toBe(bot.threadId);
+    await send(later, "Create the next demo entries.");
+    await verifyRun(later, allRan, 0);
+    await idle(later);
+    expect(await cards(later)).toHaveLength(0);
+
+    const other = await newBot("Other writer", "nimbus", "ask");
+    await send(other, "Create my demo entries.");
+    for (const [index, behavior] of ["allow", "deny", "deny"].entries()) {
+      await expect.poll(async () => (await cards(other)).length, { timeout: 30_000 }).toBe(index + 1);
+      const card = (await cards(other))[index].card;
+      expect(card.mcpTool).toBe(DEMO_CALLS[index]);
+      await api("POST", `/api/threads/${other.threadId}/respond`, { requestId: card.requestId, behavior });
+    }
+    await verifyRun(other, DEMO_CALLS.map((tool, index) => `${tool} -> ${index === 0 ? "ran (asked)" : "refused"}`), 3);
+    await idle(other);
+
+    if (input.organization) {
+      const route = "/api/org/admin/org-approvals/rules";
+      const { rule: policy } = await api("POST", route, { when: "tool nimbus__create_entries", behavior: "deny" }, 201);
+      try {
+        const refused = { id: bot.id, threadId: (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Refused demo entries" }, 201)).task.threadId };
+        await send(refused, "Try to create more entries.");
+        await verifyRun(refused, DEMO_CALLS.map((tool) => `${tool} -> refused`), 0);
+        await idle(refused);
+
+        await api("POST", `${route}/${policy.id}`, { behavior: "ask" });
+        const held = { id: bot.id, threadId: (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Review demo entries" }, 201)).task.threadId };
+        await send(held, "Ask before creating entries.");
+        await waitForCard(held);
+        const { card } = (await cards(held))[0];
+        expect(card.customRule).toMatchObject({ id: policy.id, behavior: "ask", org: true });
+        await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: held.threadId });
+        await idle(held);
+      } finally {
+        await api("POST", `${route}/${policy.id}/remove`);
+      }
+    }
   }, 120_000);
 
   it("Full access: a send goes with no card", async () => {
@@ -290,8 +379,11 @@ posixOnly("organization server: the person's own Grok sign-in", () => {
   });
 
   scenarios({
-    call: () => (method, path, body) => fetchCall(base, method, path, body, { cookie }),
+    call: () => (method, path, body) => fetchCall(base, method, path, body, path.startsWith("/api/org/admin/")
+      ? { authorization: `Bearer ${idp.consoleAssertion({ sub: ALICE.sub, aud: base, role: "admin", teams: [] })}` }
+      : { cookie }),
     log: () => log,
+    organization: true,
     // an organization admin turns Full access on with its confirmation
     fullBot: async () => {
       const created = await fetchCall(base, "POST", "/api/bots", { name: "Sender full", computer: "off", browser: false, modelSelection: { instanceId: "groksend", model: "grok-4.7" } }, { cookie });

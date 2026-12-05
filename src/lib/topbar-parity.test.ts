@@ -170,7 +170,7 @@ describe("My profile's top bar, the chat's own", () => {
     expect(pill).not.toContain("data-bot-header-label");
     expect(pill).toContain('title="Open my profile"');
     const source = read("../components/my-profile/ProfileFrame.tsx");
-    expect(source).toContain("<PillName name={name} />");
+    expect(source).toContain("<PillName name={person.name} />");
     expect(source).toContain("size={CHAT_PILL_AVATAR_PX}");
   });
 

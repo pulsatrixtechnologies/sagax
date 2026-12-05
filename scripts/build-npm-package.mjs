@@ -62,7 +62,9 @@ cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 if (existsSync(join(root, "NOTICE"))) copyFileSync(join(root, "NOTICE"), join(out, "NOTICE"));
 // The core is Apache-2.0; business/ has its own license and additional
 // permission. LICENSING.md maps which part is under which (one package).
-copyFileSync(join(root, "LICENSING.md"), join(out, "LICENSING.md"));
+for (const name of ["LICENSING.md", "TRADEMARKS.md"]) {
+  copyFileSync(join(root, name), join(out, name));
+}
 mkdirSync(join(out, "licenses"), { recursive: true });
 for (const name of ["LICENSE", "ADDITIONAL-PERMISSION.md"]) {
   copyFileSync(join(root, "business", name), join(out, "licenses", `business-${name}`));
@@ -90,7 +92,7 @@ writeFileSync(
       // npm picks per platform from their optional packages. The server
       // loads them through nativeRequire (server/data/engine.ts).
       dependencies: Object.fromEntries(NATIVE_DEPENDENCIES.map((name) => [name, pinned(name)])),
-      files: ["cli.js", "dist-server", "dist", "skills", "LICENSE", "NOTICE", "LICENSING.md", "licenses", "README.md"],
+      files: ["cli.js", "dist-server", "dist", "skills", "LICENSE", "NOTICE", "LICENSING.md", "TRADEMARKS.md", "licenses", "README.md"],
       engines: { node: ">=24" },
       repository: { type: "git", url: `git+${REPOSITORY}.git` },
       homepage: `${REPOSITORY}#readme`,

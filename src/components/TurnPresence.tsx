@@ -2,8 +2,14 @@
 // dots and a rotating phrase while it thinks, its mascot and "Typing…" while
 // answer text arrives). The moment there is an answer, the line is gone while
 // the canonical transcript row performs the settle-in animation above it.
+// D-20261204-015: the line holds the conversation's small Stop, shown while
+// the pointer is over the line or it has the keyboard focus, always on a touch
+// screen; the chat bar has no Stop of its own.
 import { useEffect, useRef, useState } from "react";
+import { Square } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { SMALL_STOP_BUTTON, SMALL_STOP_ICON } from "@/lib/circle-button";
 import { useStreamSelector } from "@/state/store-selector";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
 import { liveReplyText } from "@/components/LiveReply";
@@ -32,6 +38,29 @@ function QuietAge({ since }: { since: number }) {
   return <span data-testid="turn-quiet-age" className="text-[11.5px] text-ink-tertiary">· {label}</span>;
 }
 
+/** D-20261204-015: the small Stop beside a working line. Its parent carries
+ * `group/turn` and takes the pointer (`pointer-events-auto` inside the chat's
+ * dock): the Stop shows while the pointer is over the line or the keyboard is
+ * on it, and always on a touch screen, which has no hover. A finger gets a
+ * wider target than the 20px disc. */
+export function TurnStopButton({ onStop }: { onStop: () => void }) {
+  return (
+    <button
+      type="button"
+      data-turn-stop=""
+      onClick={onStop}
+      aria-label={t("chat.stopTurn")}
+      title={t("chat.stop")}
+      className={cn(
+        SMALL_STOP_BUTTON,
+        "relative opacity-0 transition-opacity after:absolute after:-inset-1.5 focus-visible:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 touch:opacity-100 motion-reduce:transition-none",
+      )}
+    >
+      <Square size={SMALL_STOP_ICON} className="fill-current" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function TurnPresence({
   bot,
   visible,
@@ -45,6 +74,7 @@ export function TurnPresence({
   streamThreadId = null,
   typing,
   quietSince = null,
+  onStop,
 }: {
   bot: BotAvatarProps["bot"];
   visible: boolean;
@@ -68,6 +98,9 @@ export function TurnPresence({
   /** When the named step started (LiveActivityPhrases.stepSince): the line
    * adds how long nothing has come out once it runs a while. */
   quietSince?: number | null;
+  /** Stops the conversation's running turn, the composer's own path (Escape,
+   * a typed "stop"); absent where the person cannot stop it. */
+  onStop?: () => void;
 }) {
   // what this line needs of its thread's stream: the text itself only while
   // the line draws it; another bot's stream, or a new word of a bubble, does
@@ -106,7 +139,22 @@ export function TurnPresence({
     return () => clearTimeout(timer);
   }, [present, answering, mounted]);
 
-  if (!mounted || liveReply) return null;
+  if (!mounted) return null;
+  // a line on its way out stops nothing
+  const stop = presencePhase === "think" ? onStop : undefined;
+  // the words are on screen (LiveReply): the line steps aside, and its Stop
+  // stays where the line was for the rest of the turn, revealed the same way
+  // over that whole band (D-20261204-015; the bar's circle used to stay the
+  // whole turn)
+  if (liveReply) {
+    return stop ? (
+      <div data-turn-stop-only="" className="turn-presence flex flex-col items-start">
+        <div className="group/turn pointer-events-auto flex h-5 w-full items-center">
+          <TurnStopButton onStop={stop} />
+        </div>
+      </div>
+    ) : null;
+  }
   const showWorking = presencePhase !== "answer";
   const list = phrases && phrases.length > 0 ? phrases : label ? [label] : undefined;
   return (
@@ -115,6 +163,7 @@ export function TurnPresence({
         <div
           className={cn(
             "flex items-center gap-2",
+            stop && "group/turn pointer-events-auto",
             presencePhase === "think" && "turn-mascot-in",
             presencePhase === "out" && "turn-mascot-out",
           )}
@@ -132,6 +181,7 @@ export function TurnPresence({
             <WorkingTimer since={since} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
           {presencePhase === "think" && mode === "thinking" && quietSince != null && <QuietAge since={quietSince} />}
+          {stop && <TurnStopButton onStop={stop} />}
         </div>
       )}
     </div>

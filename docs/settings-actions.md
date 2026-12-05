@@ -237,7 +237,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Delete the conversation (true) | Thread menu > Delete | `sagax_settings` set `thread.delete` | suppression |
 | Context usage of this conversation as a percent of its window (null until a turn measured it) | Thread | `sagax_settings` get, set `thread.contextUsage` | simple |
 | Compact this conversation now (true) | Thread menu > Compact | `sagax_settings` set `thread.compact` | simple |
-| Whether a turn is running in this conversation; false stops it (Stop), a teammate's work thread too, for that thread only | Composer > Stop; teammate exchange view > Stop | `sagax_settings` get, set `thread.running` | simple |
+| Whether a turn is running in this conversation; false stops it (Stop), a teammate's work thread too, for that thread only | The activity line above the chat bar > Stop; teammate exchange view > Stop | `sagax_settings` get, set `thread.running` | simple |
 
 ### Routines
 
@@ -381,8 +381,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Usage pill shape in the account menu (bars: three bars; circles: three circles, the default; battery; dots: three dots; text: text only) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.usagePillShapeAccountMenu` | simple |
 | Usage pill shape for the menu bar or notification area place (bars: three bars, the default; circles; battery; dots; text). The native tray icon itself stays two small bars | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.usagePillShapeMenuBar` | simple |
 | Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.contextIndicator` | simple |
-| Order of the message bar's movable buttons ({order: plus/model/usage/voice/stop[], left: how many sit left of the text field}) | Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize | `sagax_settings` get, set `appearance.composerBarLayout` | simple |
-| Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage,botPanelSections,botPanelButtons}}; each zone {order, hidden}: the message bar's buttons with Stop among them, the bot panel's Activity sections and its gear, share and close buttons) | Right click (or a long press) on the message bar, the sidebar, the conversation header, the bot page or the bot panel > Customize; Settings > General > Appearance > More appearance > Sidebar > Bot panel layout, and > Conversation > Message bar buttons | `sagax_settings` get, set `appearance.uiLayout` | simple |
+| Order of the message bar's movable buttons ({order: plus/model/usage/voice[], left: how many sit left of the text field}) | Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize | `sagax_settings` get, set `appearance.composerBarLayout` | simple |
+| Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage,botPanelSections,botPanelButtons}}; each zone {order, hidden}: the message bar's buttons, the bot panel's Activity sections and its gear, share and close buttons) | Right click (or a long press) on the message bar, the sidebar, the conversation header, the bot page or the bot panel > Customize; Settings > General > Appearance > More appearance > Sidebar > Bot panel layout, and > Conversation > Message bar buttons | `sagax_settings` get, set `appearance.uiLayout` | simple |
 
 ### Notifications et confidentialité
 

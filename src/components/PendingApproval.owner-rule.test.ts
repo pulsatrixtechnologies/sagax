@@ -88,6 +88,15 @@ describe("owner rule buttons", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "deny", rule: undefined }));
   });
 
+  it("shows a failed Always allow save on the open card", () => {
+    const result = view({ ruleSaveError: "The rule storage is unavailable." });
+    expect(result.html).toContain('role="alert"');
+    expect(result.html).toContain("Could not save the rule: The rule storage is unavailable.");
+    expect(result.buttons.map((button) => button.props.children)).toEqual(["Deny", "Always allow", "Allow once"]);
+    click(result, "Always allow");
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ rule: "allow" }));
+  });
+
   it("keeps the same three buttons on a destructive call, with no paragraph", () => {
     const result = view({ ownerRule: { ...ownerRule, destructive: "delete" } });
     expect(result.buttons.map((button) => button.props.children)).toEqual(["Deny", "Always allow", "Allow once"]);

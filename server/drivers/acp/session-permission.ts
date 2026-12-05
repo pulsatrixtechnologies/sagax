@@ -1,5 +1,6 @@
 /** ACP session/request_permission and related server→client asks. */
 import { MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../../shared/ask-question.ts";
+import { parseToolId } from "../../../shared/approval-describe.ts";
 import type { RequestOutcome } from "../../contracts.ts";
 import { newId } from "../../contracts.ts";
 import { searchedCallToolServer, searchedServerCall } from "../../../shared/searched-tool-call.ts";
@@ -144,16 +145,12 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
           // cloud connectors): its arguments for the card, and whether it
           // acts outside the app, fail closed (connector-ask.ts).
           const connector = isQuestion || isShellCommand ? { engineConnector: false, outward: false } : connectorAsk(toolCall, current.mountedServers);
-          // 2026-10-30: a gateway tool's name may not fit the title pattern
-          // (`cursor__user-Outlook-send_5fmail___12`); its use_tool target
-          // then names the call, so a rule ("Always allow") and the outbound
-          // reading key on the very tool, never on the bare kind "other".
-          const mcpTool = searchedAgents ? searchedAgents.mcpTool
-            : !isQuestion && !["execute", "edit", "delete", "move"].includes(kind) && /^(?:mcp__)?[a-z][\w-]{0,63}__[a-z][a-z0-9_]{0,63}$/i.test(mcpTitle)
-            ? mcpTitle
-            : connector.engineConnector && connector.target && /^[A-Za-z0-9][\w.-]{0,63}__[A-Za-z0-9][\w.-]{0,255}$/.test(connector.target)
-              ? connector.target
-              : undefined;
+          // A gateway's use_tool target names the action. The title can
+          // name the wrapper, which would give every action the same rule.
+          const target = connector.engineConnector ? connector.target : undefined;
+          const titledTool = !isQuestion && !["execute", "edit", "delete", "move"].includes(kind) ? mcpTitle : "";
+          const namedTool = target ?? titledTool;
+          const mcpTool = searchedAgents?.mcpTool ?? (parseToolId(namedTool).server ? namedTool : undefined);
           const accountConnector = connector.engineConnector && connector.target !== undefined
             && support.accountConnectorTool?.(getSession().sessionId ?? undefined, connector.target) === true;
           const rawSummary = searchedAgents ? searchedAgents.mcpTool : String(toolCall.rawInput?.command ?? toolCall.title ?? tool);

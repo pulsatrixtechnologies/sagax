@@ -5,8 +5,7 @@
 // "+ New routine", the toolbar (List, Calendar, Run logs with its badge; the
 // search; the "⋯"), the List (away notice, figures, groups, rows and their
 // "⋯", scheduled calls) and the Run logs (a run opens in place with its views
-// and actions). The Calendar, Webhooks and a routine's own page are other lots:
-// here their way in opens their view of the profile. The page is the real one,
+// and actions), and Calendar. Webhooks and a routine's own page use their existing entry points. The page is the real one,
 // in the real frame, on the real reducer.
 import { act, createElement, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -223,9 +222,9 @@ describe("Routines in My profile: the toolbar", () => {
     expect(view()).toBe("routines-calendar");
   });
 
-  it.each(["routines-calendar", "routines-webhooks"] as const)("omits the Webhooks segment in %s and routes back to List", async (source) => {
-    await mount(source);
-    expect(view()).toBe(source);
+  it("omits the Webhooks segment on its own view and routes back to List", async () => {
+    await mount("routines-webhooks");
+    expect(view()).toBe("routines-webhooks");
     expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["overview", "calendar", "logs"]);
 
     await click('[data-page-tab="overview"]');
@@ -481,6 +480,60 @@ describe("Routines in My profile: the List", () => {
     await mount("routines", { routines: [], routineRuns: [] });
     expect(find("[data-page-empty]")?.textContent).toContain("No schedules yet.");
     expect(find("[data-page-empty] [data-routines-empty-new]")?.textContent).toBe("New routine");
+  });
+});
+
+describe("Routines in My profile: the Calendar", () => {
+  it("shows the date controls, time zone and reset in the grid; the mini month changes the range", async () => {
+    await mount("routines-calendar");
+    expect(find('[data-page-tab="calendar"]')?.getAttribute("aria-pressed")).toBe("true");
+    const range = () => find("[data-automations-range]")?.textContent;
+    const initial = range();
+    expect(find("[data-calendar-zone]")?.textContent).toContain("GMT");
+    expect(find("[role=grid] [data-limit-marker]")).not.toBeNull();
+    await click('button[aria-label="Previous dates"]');
+    expect(range()).not.toBe(initial);
+    await click('button[aria-label="Next dates"]');
+    expect(range()).toBe(initial);
+    await click('[data-calendar-upcoming] button[aria-pressed="false"]');
+    expect(range()).not.toBe(initial);
+    const today = all("[data-routines-toolbar] button").find((button) => button.textContent === "Today")!;
+    await act(async () => today.click());
+    expect(range()).toBe(initial);
+  });
+
+  it("keeps Show, Bot, whose routines, Clear filters, Upcoming, limit moves and keep awake in the menu", async () => {
+    await mount("routines-calendar");
+    expect(options("[data-calendar-range]")).toEqual(["7", "3", "1"]);
+    expect(find("[data-routine-filter=bot]")).not.toBeNull();
+    expect(find("[data-routine-scope-select]")).not.toBeNull();
+    await choose("[data-calendar-range]", "3");
+    expect(all("[role=gridcell]")).toHaveLength(3);
+    await choose("[data-calendar-range]", "1");
+    expect(all("[role=gridcell]")).toHaveLength(1);
+    await choose("[data-routine-filter=bot]", "nimbus");
+    await click("[data-routine-filter-reset]");
+    expect(find<HTMLSelectElement>("[data-routine-filter=bot]")?.value).toBe("all");
+    expect(find("[data-routine-wake] [role=switch]")).not.toBeNull();
+    expect(find("[data-automations-menu]")?.textContent).toContain("Move to after reset");
+    await click("[data-calendar-toggle-upcoming]");
+    expect(find("[data-calendar-upcoming]")).toBeNull();
+    await click("[data-calendar-toggle-upcoming]");
+    expect(find("[data-calendar-upcoming] [data-calendar-drag-hint]")).not.toBeNull();
+  });
+
+  it("opens calls from the grid and the day list and closes the details before leaving the frame", async () => {
+    await mount("routines-calendar");
+    for (const selector of ["[role=grid] [data-event-card]", "[data-calendar-agenda] [data-card-row-open]"]) {
+      const call = all(selector).find((entry) => entry.textContent?.includes("Team stand-up"))!;
+      await act(async () => call.click());
+      expect(find('[data-event-details="call"]')?.textContent).toContain("Join group");
+      await press({ key: "Escape" });
+      expect(find('[data-event-details="call"]')).toBeNull();
+      expect(view()).toBe("routines-calendar");
+    }
+    await click("[data-routine-new=task]");
+    expect(find("[data-quick-create]")).not.toBeNull();
   });
 });
 

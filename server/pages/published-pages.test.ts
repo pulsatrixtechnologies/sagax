@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { json, readBody } from "../harness/http.ts";
 import { pageOwnerFor, PublishedPages } from "./published-pages.ts";
+import { stateRulesOf } from "../../shared/page-state.ts";
 import { PageLive } from "./page-live.ts";
 import { bannerName, escapeHtml, FRAME_PRELUDE, jsonBlock, markdownToHtml, OPEN_BRIDGE_SOURCE, pageDocument, parseReaderAssets, REPORT_SIZE_SOURCE, SLIDE_PRINT_MM, STATE_BRIDGE_SOURCE, WRAPPER_OPEN_SOURCE, wrapperBanner, ANNOTATE_BRIDGE_SOURCE, SELECTION_BRIDGE_SOURCE } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -1740,6 +1741,67 @@ describe("who writes a page's state: the page's declaration within its sharing (
     expect((await call(handler, session("pr_editor"), "POST", `/api/pages/${id}/share`, { audience: "org" })).status).toBe(404);
   });
 });
+
+describe("Published apps: the samples gallery (#6381)", () => {
+  // a one-person server: the computer's owner, a session with no principal
+  const owner = session();
+
+  it("lists the samples with the declarations their own HTML carries", async () => {
+    const { pages } = store();
+    proposed(pages);
+    const answer = await call(routes(pages, false), owner, "GET", "/api/pages/samples");
+    expect(answer.status).toBe(200);
+    const samples = answer.body!.samples as Array<{ id: string; title: string; kind: string; content: string; capabilities: unknown; state: unknown }>;
+    expect(samples.length).toBeGreaterThan(0);
+    expect(samples.map((sample) => sample.id)).toContain("sample-todo");
+    const todo = samples.find((sample) => sample.id === "sample-todo")!;
+    expect(todo.kind).toBe("html");
+    // its own declarations, read from its own HTML: a copy carries them too
+    expect(todo.state).toEqual({ rows: "signed_in" });
+    expect(todo.content).toContain("application/sagax-state+json");
+  });
+
+  it("a copy becomes the person's own page: a draft, never published, with the sample's declarations", async () => {
+    const { pages } = store();
+    const answer = await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-todo/copy", {});
+    expect(answer.status).toBe(200);
+    const page = answer.body!.page as { id: string; title: string; status: string; access: string; currentVersion: number; versions: Array<{ n: number; author?: string }> };
+    expect(page.status).toBe("draft");
+    expect(page.access).toBe("private");
+    expect(page.versions).toHaveLength(1);
+    // the person's own copy, never a proposal of a bot, and nothing online yet
+    expect(page.versions[0]!.author).toBe("person");
+    expect(page.currentVersion).toBeNull();
+    expect(pages.content(page.id, 1)).toContain("application/sagax-state+json");
+    // the declaration travels with the copy, as the server reads any page's
+    expect(stateRulesOf(pages.content(page.id, 1)!)).toEqual({ rows: "signed_in" });
+    // the sample itself is never one of the person's pages: only their copy is
+    expect(pages.list(undefined).map((entry) => entry.id)).toEqual([page.id]);
+  });
+
+  it("a second copy of the same sample takes another name and is another page", async () => {
+    const { pages } = store();
+    const first = await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-ledger/copy", {});
+    const second = await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-ledger/copy", {});
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const titles = [first.body!.page, second.body!.page].map((page) => (page as { title: string }).title);
+    expect(titles[1]).not.toBe(titles[0]);
+    expect(new Set(pages.list(undefined).map((entry) => entry.id)).size).toBe(2);
+  });
+
+  it("an unknown sample is a 404, and one person's copy is not in another's list", async () => {
+    const { pages } = store();
+    expect((await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-nothing/copy", {})).status).toBe(404);
+    const alice = await call(routes(pages), session("pr_alice"), "POST", "/api/pages/samples/sample-todo/copy", {});
+    expect(alice.status).toBe(200);
+    expect((await call(routes(pages), session("pr_bob"), "GET", "/api/pages")).body!.pages).toEqual([]);
+    const mine = (await call(routes(pages), session("pr_alice"), "GET", "/api/pages")).body!.pages as Array<{ title: string }>;
+    expect(mine.map((page) => page.title)).toContain((alice.body!.page as { title: string }).title);
+  });
+});
+
+
 
 describe("a Page shared in the bot's Library (#3128)", () => {
   it("is personal by default and switches in both directions", () => {

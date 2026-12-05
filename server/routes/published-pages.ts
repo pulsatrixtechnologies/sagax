@@ -54,6 +54,10 @@
 //   GET    /api/pages/policy                { linkSharing } any person
 //   GET    /api/pages/design-systems        { systems } built-in and the person's own (#2717)
 //   DELETE /api/pages/design-systems/:id    forget one of the person's own
+//   GET    /api/pages/samples                 { samples } the starter apps
+//          (#6381): a gallery beside the person's own pages
+//   POST   /api/pages/samples/:id/copy        a copy of one sample becomes the
+//          person's own page: a draft, never published ({ page })
 //   GET    /api/pages/look                  { look } the person's own look
 //   PUT    /api/pages/look                  { light?, dark?, skin?, botAccent? }
 //          (2026-10-29) the person's app: the tokens of their skin, light and
@@ -91,13 +95,15 @@
 //          makes one key read-only, or writable again
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
-import { applyDesignSystem, findDesignSystem } from "../../src/lib/design-systems.ts";
+import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
+import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
-import { PAGE_SOURCE_READ_BYTES, pageSourceRange, type PageError, type PageRecord, type PageVersionRecord, type PublishedPages } from "../pages/published-pages.ts";
+import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
+import { LINK_SHARING_OFF, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
 import type { ReaderBoot } from "../../shared/page-reader.ts";
 import type { PageLive } from "../pages/page-live.ts";
@@ -112,12 +118,10 @@ import { MASCOT_COLOR_HEX, type MascotColorName } from "../../shared/mascot-colo
 import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { requestSource, type RequestAuth } from "../auth/request-auth.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
-import { pageAudienceOf, pageMayEnter, parsePageAudience } from "../../shared/page-audience.ts";
 import {
   PAGE_ACCESS,
   PAGE_COMMENT_PREFIX,
   PAGE_FRAME_PREFIX,
-  PAGE_KINDS,
   PAGE_LIMITS,
   PAGE_PREVIEW_FRAME_PREFIX,
   PAGE_PREVIEW_PREFIX,
@@ -126,13 +130,10 @@ import {
   pageCsp,
   pageHasEditor,
   pageInvites,
-  parsePageAnchor,
   parsePageEditors,
-  parsePageInvites,
   parsePageTitle,
   validExpiry,
   type PageAccess,
-  type PageKind,
   type PagesPolicy,
   type PageTheme,
 } from "../../shared/published-pages.ts";
@@ -883,13 +884,6 @@ export interface PublishedPageRouteDeps {
   onComment?(input: { page: PageRecord; by: string; text: string; reply: boolean }): void;
 }
 
-const LINK_SHARING_OFF = { error: "Your organization turned off public links for pages. Choose My organization instead.", code: "link_sharing_off" };
-const READER_COMMENTS_OFF = { error: "Your organization does not allow reader comments on pages.", code: "reader_comments_off" };
-
-function failed(result: unknown): result is PageError {
-  return Boolean(result) && typeof result === "object" && (result as { ok?: unknown }).ok === false;
-}
-
 export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHandler {
   const now = () => deps.now?.() ?? Date.now();
   const mine = (auth: RequestAuth, page: PageRecord) => {
@@ -944,7 +938,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!page) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
         const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
-        if (failed(result)) return json(res, result.status, { error: result.error, code: result.code });
+        if (failed(result)) return json(res, result.status, pageErrorBody(result));
         const title = result.versions.at(-1)?.title;
         deps.audit?.(auth, req, { action: "page.revoke", target: { kind: "page", id: page.id, ...(title ? { name: title } : {}) } });
         return json(res, 200, { page: adminWire(result, req) });
@@ -965,6 +959,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       });
     }
     if (path === "/api/pages/policy") return method === "GET" ? json(res, 200, deps.pages.policy()) : PASS;
+    // the starter apps (#6381), in their own module
+    if (path === "/api/pages/samples" || SAMPLE_COPY.test(path)) {
+      const answer = await pageAppSamples({ req, res, url: new URL(path, "http://x"), path, method, auth, json, readBody }, deps, wire);
+      if (answer !== PASS) return answer;
+    }
     // the person's look (2026-10-29): their app sends it, a reading link of
     // their pages is drawn in it (src/lib/page-look.ts); their own, no admin
     if (path === "/api/pages/look") {
@@ -1122,145 +1121,6 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
   };
 }
 
-type ExtrasContext = Pick<Parameters<RouteHandler>[0], "req" | "res" | "method" | "auth" | "json" | "readBody">;
-/** The file name of an exported version: the title as a slug, and its number. */
-export function exportFilename(title: string, version: number): string {
-  const slug = title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-  return `${slug || "page"}-v${version}.html`;
-}
-
-type Extra = { route: "source" | "export" | "edit" | "comments" | "comment" | "uncomment" | "readerComments" | "readerApprove" | "readerRemove" | "share" | "place" | "invite"; match: RegExpExecArray };
-
-/** Lot R8: the person's editor (source and own edit), their comments, and
- * the moderation of readers' comments. The same rules as the routes above: a
- * person only, their own pages only, another person's page reads exactly
- * like a missing one. Listed editors (#1704) may read the source and save a
- * new version; share, invite and moderation stay with the page's person. */
-async function pageExtras(deps: PublishedPageRouteDeps, ctx: ExtrasContext, extra: Extra) {
-  const { req, res, auth, json, readBody } = ctx;
-  const { route, match } = extra;
-  const page = deps.pages.get(match[1]!);
-  const owner = deps.owner(auth);
-  // reader() is the signed-in person; on a one-person server there is no
-  // principal id and the computer owner manages every page
-  const viewer = deps.reader?.(auth) ?? (owner !== undefined
-    ? { principalId: owner, computerOwner: false }
-    : { computerOwner: true as const });
-  const owned = Boolean(page && pageOwnedBy(page, viewer));
-  const mayEdit = Boolean(page && pageMayEdit(page, viewer));
-  const editorOnly = mayEdit && !owned && (route === "edit" || route === "source" || route === "export");
-  if (!page || (!owned && !editorOnly)) {
-    return json(res, 404, { error: "This page does not exist.", code: "not_found" });
-  }
-  const by = viewer.principalId ?? owner;
-  const clean = (text: string) => (deps.redact ? deps.redact(text) : text);
-  const outcome = (result: PageRecord | PageError) => failed(result) ? json(res, result.status, { error: result.error, code: result.code }) : json(res, 200, { ok: true });
-  if (route === "share") {
-    const body = await readBody(req) as Record<string, unknown> | null;
-    const parsed = parsePageAudience(body);
-    if (!parsed.ok) return json(res, 400, { error: parsed.error, code: "bad_audience" });
-    const result = deps.pages.share(page.id, parsed.value, by);
-    if (failed(result)) return json(res, result.status, { error: result.error, code: result.code });
-    const origin = deps.origin(req);
-    return json(res, 200, { page: deps.pages.summary(result, origin, deps.reachable(origin)) });
-  }
-  if (route === "invite") {
-    // Share > Add people or groups: the person's own page, their own choice;
-    // no admin. Who reads it still follows its access (pageReadable).
-    const body = await readBody(req) as Record<string, unknown> | null;
-    const invites = parsePageInvites(body, page.ownerId);
-    if (!invites) return json(res, 400, { error: "Send { people: [principal ids], teams: [team ids] }.", code: "bad_invites" });
-    const result = deps.pages.setInvites(page.id, invites, by);
-    if (failed(result)) return json(res, result.status, { error: result.error, code: result.code });
-    const origin = deps.origin(req);
-    return json(res, 200, { page: deps.pages.summary(result, origin, deps.reachable(origin)) });
-  }
-  if (route === "place") {
-    const body = await readBody(req) as Record<string, unknown> | null;
-    const into = body?.into;
-    const id = typeof body?.id === "string" ? body.id.trim() : "";
-    if ((into !== "room" && into !== "group") || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
-      return json(res, 400, { error: "Send { into: room or group, id }.", code: "bad_place" });
-    }
-    const audience = pageAudienceOf(page.audience);
-    if (!pageMayEnter(audience, { kind: into, id })) {
-      const code = audience.kind === "person" ? "page_audience_person" : "page_audience_mismatch";
-      const error = audience.kind === "person"
-        ? "This page stays with its person. Choose a room or a group when you share it."
-        : "This page is shared with a different room or group.";
-      return json(res, 403, { error, code });
-    }
-    return json(res, 200, { ok: true, audience });
-  }
-  if (route === "source") {
-    // #3488: size and SHA-256 always; ?offset=&limit= (UTF-8 bytes) reads
-    // one slice, nextOffset the next one (null at the end)
-    const query = new URL(req.url ?? "/", "http://local").searchParams;
-    const range = pageSourceRange(query.get("offset"), query.get("limit"));
-    if (!range) return json(res, 400, { error: `offset: a byte offset of 0 or more; limit: 1 to ${PAGE_SOURCE_READ_BYTES.max} bytes.`, code: "bad_range" });
-    const read = deps.pages.source(page.id, Number(match[2]), range === "whole" ? undefined : range);
-    if (!read) return json(res, 404, { error: "This version does not exist.", code: "no_version" });
-    return json(res, 200, read);
-  }
-  if (route === "export") {
-    // a self-contained file of one version (#2717): the same document a
-    // reader gets, with its theme, Geist and, for a design, its canvas and
-    // design system, so it opens and prints (one screen per sheet) anywhere
-    const version = page.versions.find((entry) => entry.n === Number(match[2]));
-    const content = version ? deps.pages.content(page.id, version.n) : null;
-    if (!version || content === null) return json(res, 404, { error: "This version does not exist.", code: "no_version" });
-    const asked = new URL(req.url ?? "/", "http://local").searchParams.get("theme");
-    const theme: PageTheme = asked === "dark" ? "dark" : "light";
-    const title = page.title ?? version.title;
-    const html = pageDocument({ kind: version.kind, title, content }, { meta: true, theme, font: geistFace() });
-    return json(res, 200, { filename: exportFilename(title, version.n), html });
-  }
-  if (route === "edit") {
-    const body = await readBody(req) as Record<string, unknown> | null;
-    const kind = body?.kind;
-    if (!PAGE_KINDS.includes(kind as PageKind)) return json(res, 400, { error: "kind: html, markdown, presentation or design.", code: "bad_kind" });
-    if (typeof body!.content !== "string" || !body!.content.trim()) return json(res, 400, { error: "content: the page's full text is required.", code: "bad_content" });
-    let content: string = body!.content;
-    // a design drawn again with the design system the person picked (#2717)
-    if (kind === "design" && typeof body!.designSystem === "string") {
-      const system = findDesignSystem(deps.pages.designSystems(page.ownerId), body!.designSystem);
-      if (!system) return json(res, 400, { error: "designSystem: unknown design system.", code: "bad_design_system" });
-      content = applyDesignSystem(content, system);
-    }
-    if (Buffer.byteLength(content) > PAGE_LIMITS.contentBytes) return json(res, 400, { error: `content: at most ${PAGE_LIMITS.contentBytes / 1024} KB.`, code: "too_large" });
-    let title: string | undefined;
-    if (body!.title !== undefined) {
-      const parsed = parsePageTitle(body!.title);
-      if (parsed === null) return json(res, 400, { error: `title: one line, 1 to ${PAGE_LIMITS.title} characters.`, code: "bad_title" });
-      title = clean(parsed);
-    }
-    const result = deps.pages.edit(page.id, { kind: kind as PageKind, content: clean(content), ...(title ? { title } : {}), ...(by ? { by } : {}) });
-    if (!result.ok) return json(res, result.status, { error: result.error, code: result.code });
-    const origin = deps.origin(req);
-    return json(res, 201, { page: deps.pages.summary(result.page, origin, deps.reachable(origin)), version: result.version.n });
-  }
-  if (route === "comments") return json(res, 200, { comments: deps.pages.comments(page.id) });
-  if (route === "uncomment") return outcome(deps.pages.removeComment(page.id, match[2]!));
-  if (route === "readerComments") return json(res, 200, { comments: deps.pages.readerComments(page.id), enabled: page.readerComments === true, allowed: deps.pages.policy().readerComments });
-  if (route === "readerApprove") return outcome(deps.pages.approveReaderComment(page.id, match[2]!, by));
-  if (route === "readerRemove") return outcome(deps.pages.removeReaderComment(page.id, match[2]!, by));
-  // route === "comment"
-  const body = await readBody(req) as Record<string, unknown> | null;
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
-  if (!text || text.length > PAGE_LIMITS.commentChars) return json(res, 400, { error: `text: 1 to ${PAGE_LIMITS.commentChars} characters.`, code: "bad_text" });
-  const version = body!.version;
-  if (version !== undefined && (typeof version !== "number" || !Number.isSafeInteger(version))) return json(res, 400, { error: "version: a version number, or leave it out.", code: "bad_version" });
-  const anchor = body!.anchor === undefined ? undefined : parsePageAnchor(body!.anchor);
-  if (anchor === null) return json(res, 400, { error: "anchor: { tag, text, path }, or leave it out.", code: "bad_anchor" });
-  const result = deps.pages.addComment(page.id, {
-    text: clean(text),
-    ...(version !== undefined ? { version: version as number } : {}),
-    ...(anchor ? { anchor: { ...anchor, text: clean(anchor.text), path: clean(anchor.path) } } : {}),
-    ...(by ? { by } : {}),
-  });
-  return result.ok ? json(res, 201, { comment: result.comment }) : json(res, result.status, { error: result.error, code: result.code });
-}
-
 type ThreadRoute = { route: "list" | "live" | "state" | "stateClear" | "stateLock" | "add" | "reply" | "resolve" | "accept" | "decline" | "remove" | "removeReply"; match: RegExpExecArray };
 
 /** Who may annotate this page: its own person always; anyone else signed in
@@ -1364,7 +1224,7 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
     if (!target || author === undefined) return json(res, 404, { error: route === "remove" ? "This annotation does not exist." : "This reply does not exist.", code: route === "remove" ? "no_thread" : "no_reply" });
     if (!who.owner && author.toLowerCase() !== who.by.toLowerCase()) return json(res, 403, { error: "Only its author or the page's person deletes it.", code: "not_author" });
     const result = deps.pages.removeThreadPart(page.id, threadId!, route === "removeReply" ? match[3] : undefined);
-    if (failed(result)) return json(res, result.status, { error: result.error, code: result.code });
+    if (failed(result)) return json(res, result.status, pageErrorBody(result));
     changed();
     return json(res, 200, answer());
   }

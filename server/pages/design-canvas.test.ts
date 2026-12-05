@@ -11,7 +11,7 @@ import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts
 import type { Message } from "../store.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { pageDocument } from "./published-pages-render.ts";
-import { exportFilename } from "../routes/published-pages.ts";
+import { exportFilename } from "../routes/published-page-extras.ts";
 import { withDesignRedirectHook } from "../drivers/claude/design-redirect.ts";
 import { pageIsHtml, parsePageProposal } from "../../shared/published-pages.ts";
 import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DESIGN_CANVAS_CSS, designScreens, designSystemOf, parseDesignTokens } from "../../src/lib/design-systems.ts";

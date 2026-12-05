@@ -21,7 +21,7 @@
 //   - Tool count: 128 (Grok, OpenAI-compat, Groq, Mistral, Cerebras, MiniMax;
 //     same bound as server/drivers/chat-mcp-tools.ts DEFAULT_TOOL_LIMIT)
 //   - Per-server MCP catalog bytes: 1 MiB (CATALOG_BYTES there)
-//   - Agents soft ceiling: 162_000 UTF-8 bytes for a tools/list result.
+//   - Agents soft ceiling: 163_000 UTF-8 bytes for a tools/list result.
 //     Deliberate raise above the ~97 KB baselines that forced description
 //     cuts in #1655, #1649 and #1689. Still far under 1 MiB.
 //     2026-11-06: raised to 160_000 on purpose. message_user / message_person
@@ -45,8 +45,9 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * 2026-11-28 (#5597): raised to 161_000 for same_conversation /
  * webhook_payload_filter on the routine tools (trimmed descriptions first).
  * 2026-11-29 (#5657): 162_000 for the query argument of tool_result_read,
- * description trimmed first, widest profile measured at 160,953. */
-export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 162_000;
+ * description trimmed first, widest profile measured at 160,953.
+ * 2026-12-04 (#6339): 163_000 for deferred coding session tools. */
+export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 163_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
 export const AGENTS_CATALOG_BUDGET_TOLERANCE = 0.02;
@@ -170,9 +171,10 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
   },
   {
     id: "computers",
-    title: "Shared computers and remote sessions",
+    title: "Shared computers, coding sessions and remote sessions",
     tools: [
       "shared_computer", "list_shared_computers", "vm_exec",
+      "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
       "publish_remote_session", "remote_session_snapshot", "remote_session_exec", "host_computer",
     ],
   },

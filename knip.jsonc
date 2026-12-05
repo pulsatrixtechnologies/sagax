@@ -39,6 +39,8 @@
     "server/drivers/imessage-proxy.ts",
     "server/testing/**/*.{ts,mjs,js}",
     "electron/main.mjs",
+    "electron/agent-sessions/session-plugins.mjs",
+    "electron/agent-sessions/uninstall-cli.mjs",
     "electron/*preload*.cjs",
     "electron/*main*.mjs",
     "electron/*.node-test.mjs",

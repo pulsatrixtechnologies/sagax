@@ -47,6 +47,7 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   ...READ,
   ask_bot: "conversation",
   send_to_bot: "conversation",
+  send_to_coding_session: "own-account",
   delegate_bot: "conversation",
   // the member's own bot on another engine the member may use, for the member
   run_with_engine: "conversation",

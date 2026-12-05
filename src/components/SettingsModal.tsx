@@ -2,6 +2,7 @@
 // Per-bot settings (persona, model, computer) live in BotSettingsDialog: this
 // is the stuff shared by every bot: who you are, your keys, and the
 // machine your bots can borrow.
+import { AgentSessionsSetting } from "./settings/AgentSessionsSetting";
 import { useState } from "react";
 import { ArrowUpRight, FileText, Search, X } from "lucide-react";
 import type { AppSettingsSection } from "@/state/store";
@@ -433,7 +434,10 @@ export function SettingsModal() {
                 : <ProvidersModelsVoice modelsRow />
             )}
 
-            {section === "computer" && (computerSettingsShown ? <LocalComputerSection /> : <DevicesPageEntry />)}
+            {section === "computer" && <>
+              <AgentSessionsSetting />
+              {computerSettingsShown ? <LocalComputerSection /> : <DevicesPageEntry />}
+            </>}
 
             {section === "usage" && (
               <>

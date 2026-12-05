@@ -44,6 +44,7 @@ export { GROK_BRIDGE_TOOLS, GROK_BRIDGE_TOOL_NAMES } from "./agents-tools/grok-b
 import * as agentApiTools from "./agents-tools/agent-api.ts";
 import * as cloudAgentsTools from "./agents-tools/cloud-agents.ts";
 import * as computersTools from "./agents-tools/computers.ts";
+import { AGENT_SESSION_TOOLS } from "./agents-tools/agent-sessions.ts";
 import * as coreTools from "./agents-tools/core.ts";
 import * as extrasTools from "./agents-tools/extras.ts";
 import * as phoneFamilyTools from "./agents-tools/phone.ts";
@@ -215,6 +216,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   coreTools.DEF_CHECK_DELEGATION(externalRuntime),
   coreTools.DEF_WAIT_DELEGATION(externalRuntime),
   coreTools.DEF_SELECT_COMPUTER,
+  ...(!externalRuntime ? AGENT_SESSION_TOOLS : []),
   transcriptsTools.DEF_LIST_THREADS,
   transcriptsTools.DEF_CLOSE_THREAD,
   teamTools.DEF_START_THREAD,
@@ -407,6 +409,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "cloud_agent_follow_up", "cloud_agent_transcript", "find_cloud_agent_by_pr", "list_cloud_agent_artifacts",
   "save_artifact", "update_artifact", "delete_artifact", "list_artifacts", "claude_artifact", "choose_page_target",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
+  "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
   "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
   "read_transcript", "read_transcript_cold", "read_transcript_page", "read_latest_page", "read_latest_page_with_threads", "read_transcript_attachment",
   "find_agents", "get_agent", "list_agents", "send_prompt", "await_turn", "create_agent", "delete_agent",

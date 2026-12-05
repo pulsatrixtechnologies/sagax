@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { cachedDateFormat } from "@/lib/schedule-label";
+const NARROW_WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "narrow" };
 const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 
 function startOfMonth(value: number | Date) {
@@ -26,6 +27,7 @@ export interface MiniMonthProps {
   onSelect: (at: number) => void;
   /** The shown month, held by the sidebar when its header sits in the rail's fold row (MiniMonthHeader). */
   month?: Date;
+  profile?: boolean;
 }
 
 /** The month title with its previous and next buttons: the rail's first row, beside the fold button. */
@@ -50,7 +52,7 @@ const DAY_OPTIONS: Intl.DateTimeFormatOptions = { weekday: "long", month: "long"
 /** A compact, Monday-first month picker for the calendar sidebar. Memoized:
  * it renders when the anchor or the shown month changes, never on a live
  * run frame (2026-11-02). */
-export const MiniMonth = memo(function MiniMonth({ anchor, onSelect, month }: MiniMonthProps) {
+export const MiniMonth = memo(function MiniMonth({ anchor, onSelect, month, profile = false }: MiniMonthProps) {
   const [ownMonth, setVisibleMonth] = useState(() => startOfMonth(anchor));
   const visibleMonth = month ?? ownMonth;
 
@@ -75,10 +77,12 @@ export const MiniMonth = memo(function MiniMonth({ anchor, onSelect, month }: Mi
   const today = new Date();
   const monthLabel = cachedDateFormat(MONTH_OPTIONS).format(visibleMonth);
   const dayLabel = cachedDateFormat(DAY_OPTIONS);
+  const weekdayLabels = profile ? days.slice(0, 7).map((day) => cachedDateFormat(NARROW_WEEKDAY).format(day)) : WEEKDAY_LABELS;
 
   return (
-    <section aria-label={t("routineCalendar.mini")} className={month ? "select-none pb-3 pl-3 pr-6 pt-1" : "select-none py-3 pl-3 pr-6"}>
-      {!month && (
+    <section aria-label={t("routineCalendar.mini")} className={profile ? "select-none px-3 py-2" : month ? "select-none pb-3 pl-3 pr-6 pt-1" : "select-none py-3 pl-3 pr-6"}>
+      {profile && !month && <MiniMonthHeader month={visibleMonth} onMove={(offset) => setVisibleMonth((current) => moveMonth(current, offset))} />}
+      {!profile && !month && (
       <div className="mb-2 flex items-center justify-between px-1">
         <div className="text-[13px] font-semibold text-ink">{monthLabel}</div>
         <div className="flex items-center gap-0.5">
@@ -103,7 +107,7 @@ export const MiniMonth = memo(function MiniMonth({ anchor, onSelect, month }: Mi
       )}
 
       <div className="grid grid-cols-7" aria-hidden="true">
-        {WEEKDAY_LABELS.map((label, index) => (
+        {weekdayLabels.map((label, index) => (
           <div
             key={`${label}-${index}`}
             className="flex h-6 items-center justify-center text-[11px] font-medium text-ink-tertiary"

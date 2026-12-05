@@ -14,7 +14,7 @@
 // on the person's own hosts (Share only inside an organization).
 // #4327: the menu keeps the computer's own actions; how each bot uses the
 // computer (isolated or as-is) is set in Bots....
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Bot as BotIcon, Copy, KeyRound, Monitor, Network, Plus, Search, Share2, ShieldOff, Smartphone } from "lucide-react";
 
 import {
@@ -27,7 +27,8 @@ import {
 } from "../../../shared/remote-unattended-host";
 import type { BotComputerHostView } from "../../../shared/bot-computer-host";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { PAGE_ACTION_BUTTON, PageEmpty, PageMenuItem } from "@/components/content-page";
+import { PAGE_ACTION_BUTTON, PAGE_PRIMARY_SMALL_BUTTON, PageEmpty, PageMenuItem, PageMenuSeparator, useProfileLook } from "@/components/content-page";
+import { PROFILE_CARD_ROWS } from "@/components/profile-card";
 import { GroupBand } from "@/components/routines/RoutineTable";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
@@ -112,6 +113,7 @@ function HostRow({ row, os, busy, onOpen, onRevoke, onError, botComputer, onBotC
   onRevoke: (row: UnattendedHostRow) => void;
   onError: () => void;
 }) {
+  const profile = useProfileLook();
   const label = unattendedHostLabel(row);
   const [editingTags, setEditingTags] = useState(false);
   const [access, setAccess] = useState<UnattendedHostAccess>(row.access ?? "always");
@@ -143,8 +145,13 @@ function HostRow({ row, os, busy, onOpen, onRevoke, onError, botComputer, onBotC
   ].filter((part): part is string => Boolean(part));
   const enrolled = row.state === "enrolled";
   const botsWorkHere = Object.keys(botComputer?.modes ?? {}).length > 0;
+  const canRevoke = mine && canRevokeUnattendedHost(row);
+  const revokeItem = (close: () => void) => canRevoke && (
+    <PageMenuItem icon={ShieldOff} danger={profile} data-unattended-host-revoke="" aria-disabled={busy || undefined}
+      onClick={() => { if (busy) return; close(); onRevoke(row); }}>{t("remoteSessionsAdmin.hosts.revoke")}</PageMenuItem>
+  );
   return (
-    <ComputerTableRow kind="unattended-host" icon={Monitor} online={unattendedHostOnline(row)} dim={seenLongAgo(unattendedHostOnline(row), seenAt(row))}
+    <ComputerTableRow profile={profile} kind="unattended-host" icon={Monitor} online={unattendedHostOnline(row)} dim={seenLongAgo(unattendedHostOnline(row), seenAt(row))}
       foldedTitle={[hostLine(row, os), ...facts].join(" · ")} type={hostKind(os)} presence={hostPresence(row)} folded={[hostLine(row, os), enrolled ? (row.sharedBy ? t("remoteSessionsAdmin.hosts.share.sharedBy", { name: row.sharedBy }) : hostBotsLabel(bots, botChoices)) : ""].filter(Boolean).join(" · ")} sub={<span title={facts.join(" · ")}>{facts.join(" · ")}</span>}
       meta={(
         <>
@@ -174,9 +181,7 @@ function HostRow({ row, os, busy, onOpen, onRevoke, onError, botComputer, onBotC
           {usable && (
             <PageMenuItem icon={KeyRound} data-unattended-host-open="" aria-disabled={busy || undefined} onClick={() => { if (busy) return; close(); onOpen(row); }}>{t("remoteSessionsAdmin.hosts.open")}</PageMenuItem>
           )}
-          {mine && canRevokeUnattendedHost(row) && (
-            <PageMenuItem icon={ShieldOff} data-unattended-host-revoke="" aria-disabled={busy || undefined} onClick={() => { if (busy) return; close(); onRevoke(row); }}>{t("remoteSessionsAdmin.hosts.revoke")}</PageMenuItem>
-          )}
+          {!profile && revokeItem(close)}
           {/* #4327: on a shared computer, Bots… keeps only the environment of the person's bots. */}
           {enrolled && (mine || botsWorkHere) && (
             <PageMenuItem icon={BotIcon} data-unattended-host-bots-edit="" onClick={() => { close(); setEditingBots(true); }}>{t("remoteSessionsAdmin.hosts.bots.menu")}</PageMenuItem>
@@ -193,16 +198,23 @@ function HostRow({ row, os, busy, onOpen, onRevoke, onError, botComputer, onBotC
               onEditTags={() => setEditingTags(true)} onChanged={onBotComputerChanged} />
           )}
           <PageMenuItem icon={Copy} data-unattended-host-copy="" title={row.hostId} onClick={() => { close(); void copyText(row.hostId); }}>{t("remoteSessionsAdmin.hosts.copyId")}</PageMenuItem>
+          {profile && canRevoke && <><PageMenuSeparator />{revokeItem(close)}</>}
         </>,
       }}>
-      <HostBotComputerTags hostId={row.hostId} host={botComputer} editing={editingTags}
-        onDone={() => setEditingTags(false)} onChanged={onBotComputerChanged} />
-      {editingBots && <HostBotsDialog hostId={row.hostId} host={label} value={bots} scoped={mine} computer={botComputer}
-        onSaved={setBots} onComputerChanged={onBotComputerChanged} onClose={() => setEditingBots(false)} />}
-      {placing && <HostTeamDialog hostId={row.hostId} host={label} onClose={() => setPlacing(false)} />}
-      {sharing && <HostShareDialog hostId={row.hostId} host={label} shares={shares} onChanged={setShares} onClose={() => setSharing(false)} />}
+      {(!profile || editingTags || editingBots || placing || sharing) && <>
+        <HostBotComputerTags hostId={row.hostId} host={botComputer} editing={editingTags}
+          onDone={() => setEditingTags(false)} onChanged={onBotComputerChanged} />
+        {editingBots && <HostBotsDialog hostId={row.hostId} host={label} value={bots} scoped={mine} computer={botComputer}
+          onSaved={setBots} onComputerChanged={onBotComputerChanged} onClose={() => setEditingBots(false)} />}
+        {placing && <HostTeamDialog hostId={row.hostId} host={label} onClose={() => setPlacing(false)} />}
+        {sharing && <HostShareDialog hostId={row.hostId} host={label} shares={shares} onChanged={setShares} onClose={() => setSharing(false)} />}
+      </>}
     </ComputerTableRow>
   );
+}
+
+function ComputerGroupRows({ profile, children }: { profile: boolean; children: ReactNode }) {
+  return profile ? <div role="presentation" className={PROFILE_CARD_ROWS}>{children}</div> : children;
 }
 
 /** What the toolbar narrows the Computers tab to; every field is optional. */
@@ -214,7 +226,7 @@ export interface ComputerFilters {
   type?: "all" | "computer" | "phone";
 }
 
-export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened, onAdd, filters = {}, onClearFilters }: {
+export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened, onAdd, filters = {}, onClearFilters, profileAdd }: {
   state: Pick<UnattendedHostsState, "hosts" | "available" | "loading" | "reload">;
   /** The person's own devices, in the same table (src/lib/desktop-bridge.ts myDevices). */
   devices?: readonly MyDevice[];
@@ -226,7 +238,9 @@ export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened
   onAdd?: () => void;
   filters?: ComputerFilters;
   onClearFilters?: () => void;
+  profileAdd?: ReactNode;
 }) {
+  const profile = useProfileLook();
   const { hosts, available, loading, reload } = state;
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<UnattendedHostRow | null>(null);
@@ -278,7 +292,18 @@ export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened
           {notice.kind === "error" ? t(`remoteSessionsAdmin.hosts.error.${notice.error}`) : notice.kind === "access" ? t("remoteSessionsAdmin.hosts.accessFailed") : t(`remoteSessionsAdmin.hosts.${notice.kind}`, { host: notice.host })}
         </p>
       )}
-      {empty && (
+      {profile && (empty || (!narrowed && hostEntries.length === 0)) && (
+        <div data-unattended-hosts-empty="" data-loading={loading ? "" : undefined}>
+          <PageEmpty
+            title={narrowed ? t("remoteComputers.emptyFilteredTitle") : loading ? t("remoteSessionsAdmin.hosts.loading") : available ? t("remoteSessionsAdmin.hosts.empty") : t("remoteSessionsAdmin.hosts.unavailable")}
+            action={narrowed && onClearFilters
+              ? <button type="button" onClick={onClearFilters} className={PAGE_PRIMARY_SMALL_BUTTON}>{t("remoteSessionsAdmin.clearFilters")}</button>
+              : !loading && available ? profileAdd : null}>
+            {!loading && (narrowed ? t("remoteComputers.emptyFiltered") : available ? t("remoteSessionsAdmin.hosts.emptyHint") : null)}
+          </PageEmpty>
+        </div>
+      )}
+      {!profile && empty && (
         <div data-unattended-hosts-empty="">
           <PageEmpty icon={narrowed ? Search : Monitor} action={narrowed
             ? (onClearFilters ? <button type="button" onClick={onClearFilters} className={PAGE_ACTION_BUTTON}>{t("remoteSessionsAdmin.clearFilters")}</button> : undefined)
@@ -293,27 +318,27 @@ export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened
         </div>
       )}
       {!empty && (
-        <div role="table" aria-label={t("remoteComputers.tab")} data-computers-table="">
-          <ComputerTableHead />
+        <div role="table" aria-label={t("remoteComputers.tab")} data-computers-table="" className={profile ? "space-y-3" : undefined}>
+          {!profile && <ComputerTableHead />}
           {hostEntries.length > 0 && (
-            <div role="rowgroup" data-unattended-hosts-list="" className="pt-2">
+            <div role="rowgroup" data-unattended-hosts-list="" className={profile ? undefined : "pt-2"}>
               <GroupBand data-computers-group="unattended" lead={<KeyRound size={16} />} name={t("remoteComputers.group.unattended")} count={hostEntries.length} countLabel={count(hostEntries.length)}
                 collapsed={folded.has("unattended")} onToggle={() => toggle("unattended")} columnCount={6} />
-              {!folded.has("unattended") && hostEntries.map((host) => (
+              {!folded.has("unattended") && <ComputerGroupRows profile={profile}>{hostEntries.map((host) => (
                 <HostRow key={`${host.hostId}:${host.access ?? ""}`} row={host} busy={busy === host.hostId}
                   os={osOf(host)}
                   onOpen={(row) => void open(row)} onRevoke={(row) => { setReason(""); setConfirmRevoke(row); }}
                   onError={() => setNotice({ kind: "access" })}
                   botComputer={botComputers.hosts.find((candidate) => candidate.hostId === host.hostId) ?? null}
                   onBotComputerChanged={() => botComputers.reload()} />
-              ))}
+              ))}</ComputerGroupRows>}
             </div>
           )}
           {deviceGroups.length > 0 && (
-            <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")} className="pt-3">
+            <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")} className={profile ? undefined : "pt-3"}>
               <GroupBand data-computers-group="devices" lead={<Smartphone size={16} />} name={t("myDevices.title")} count={deviceGroups.length} countLabel={t(deviceGroups.length === 1 ? "remoteComputers.devicesOne" : "remoteComputers.devices", { count: deviceGroups.length })}
                 collapsed={folded.has("devices")} onToggle={() => toggle("devices")} columnCount={6} />
-              {!folded.has("devices") && deviceGroups.map((group) => <DeviceRow key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases} />)}
+              {!folded.has("devices") && <ComputerGroupRows profile={profile}>{deviceGroups.map((group) => <DeviceRow key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases} />)}</ComputerGroupRows>}
             </div>
           )}
         </div>

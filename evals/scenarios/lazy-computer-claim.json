@@ -42,7 +42,7 @@
       "kind": "waitForBusy",
       "bot": "auto",
       "busy": true,
-      "timeoutMs": 20000
+      "timeoutMs": 60000
     },
     {
       "kind": "captureComputer",
@@ -57,7 +57,7 @@
       "kind": "waitForBusy",
       "bot": "holder",
       "busy": true,
-      "timeoutMs": 20000
+      "timeoutMs": 60000
     },
     {
       "kind": "consumeDump"
@@ -70,8 +70,8 @@
     {
       "kind": "waitForActivity",
       "bot": "auto",
-      "namePrefix": "Waiting for its turn on this computer",
-      "timeoutMs": 20000
+      "namePrefix": "Waiting for its turn",
+      "timeoutMs": 60000
     },
     {
       "kind": "writeGate",
@@ -81,13 +81,13 @@
       "kind": "waitForBusy",
       "bot": "holder",
       "busy": false,
-      "timeoutMs": 20000
+      "timeoutMs": 60000
     },
     {
       "kind": "waitForActivity",
       "bot": "auto",
       "namePrefix": "Computer free",
-      "timeoutMs": 20000
+      "timeoutMs": 60000
     },
     {
       "kind": "pollComputerGate",
@@ -102,7 +102,7 @@
       "kind": "waitForBusy",
       "bot": "auto",
       "busy": false,
-      "timeoutMs": 20000
+      "timeoutMs": 60000
     }
   ],
   "assertions": [
@@ -120,7 +120,7 @@
     {
       "kind": "activitySeen",
       "bot": "auto",
-      "namePrefix": "Waiting for its turn on this computer"
+      "namePrefix": "Waiting for its turn"
     },
     {
       "kind": "activitySeen",

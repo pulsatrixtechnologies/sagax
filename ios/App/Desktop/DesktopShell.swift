@@ -48,6 +48,40 @@ struct HomeRoot: View {
     }
 }
 
+/// Which panel is the opening (#6357, the native half of #6319 /
+/// D-20261204-019, the web's `useDockedPanelEntrance`): a slot per kind of
+/// panel, so only the opening of a closed slot plays the spring slide and
+/// the cascade. A panel that replaces an open one of the same slot (another
+/// bot from the sidebar while its panel is open, #5228) replays nothing:
+/// the slot stays taken until the panel closes. The phone's panel is its
+/// own slot, full screen over the chat; the bot page has no slot (its fade
+/// is one animation on its own root, replayed only by its own `.id`).
+@MainActor
+enum BotPanelOpening {
+    enum Slot: Hashable { case botPanel, roomPanel, phonePanel }
+
+    private static var locks: Set<Slot> = []
+
+    /// True once for this opening, false while an open panel is replaced:
+    /// the slot is claimed here and freed when the panel closes.
+    static func entrance(_ slot: Slot) -> Bool {
+        if locks.contains(slot) { return false }
+        locks.insert(slot)
+        return true
+    }
+
+    /// The panel closed: the slot frees for the next opening.
+    static func release(_ slot: Slot) { locks.remove(slot) }
+}
+
+/// A panel's opening transition (#6357): slides in from `edge` while it
+/// fades in, on the spring the `panelOpen` change animates with
+/// (OpenMotion.panelTravel), or a plain fade under Reduce Motion.
+func panelOpening(_ travel: Animation?, edge: Edge) -> AnyTransition {
+    guard let travel else { return .opacity }
+    return .move(edge: edge).combined(with: .opacity).animation(travel)
+}
+
 /// The size rules, by window width (`w`).
 enum DesktopShellRules {
     static let desktopMinWidth: CGFloat = 768
@@ -89,7 +123,23 @@ final class DesktopShellModel: ObservableObject {
     /// Team map or Automations in the main column (I-sync); a conversation
     /// opened from the sidebar takes the column back.
     @Published var page: DesktopPage?
-    @Published var panelOpen = false
+    /// Opening the panel claims the two panel slots; closing them frees them
+    /// (#6357, the next opening of a closed panel plays the motion again).
+    /// The slots are the web's `useDockedPanelEntrance` map: a panel that
+    /// replaces an open one of the same slot (a bot switch, #5228) reads
+    /// `entrance` false and replays nothing.
+    @Published var panelOpen = false {
+        didSet {
+            guard panelOpen != oldValue else { return }
+            if panelOpen {
+                BotPanelOpening.entrance(.botPanel)
+                BotPanelOpening.entrance(.roomPanel)
+            } else {
+                BotPanelOpening.release(.botPanel)
+                BotPanelOpening.release(.roomPanel)
+            }
+        }
+    }
     @Published var appearanceRequest: String?
     @Published var panelTab: BotPanelTab = .activity
     /// The routine page that covers the whole bot panel (desktop PanelPage,
@@ -176,7 +226,7 @@ final class DesktopShellModel: ObservableObject {
         didSet {
             if codingChat != nil {
                 panelTab = .coding
-                panelOpen = true
+                withAnimation(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled)) { panelOpen = true }
             } else {
                 codingPanel.input = nil
                 if panelTab == .coding { panelTab = .activity }
@@ -263,8 +313,19 @@ final class DesktopShellModel: ObservableObject {
         if personaOpen { personaOpen = false; panelSection = nil }
     }
 
-    func togglePanel() {
-        withAnimation(.easeOut(duration: 0.2)) { panelOpen.toggle() }
+    /// Opening the panel runs the opening motion (OpenMotion, #6357): the
+    /// spring slide and fade the panel's transition draws, then the head, the
+    /// tabs and each card rise in turn (BotPanelOpening). Closing keeps the
+    /// app's plain ease. Under Reduce Motion nothing travels: the panel
+    /// appears where the system puts it, as the web's open motion does.
+    func togglePanel(reduce: Bool = UIAccessibility.isReduceMotionEnabled) {
+        if panelOpen {
+            withAnimation(.easeOut(duration: 0.2)) { panelOpen = false }
+        } else if reduce {
+            withAnimation(.easeOut(duration: 0.2)) { panelOpen = true }
+        } else {
+            withAnimation(OpenMotion.panelTravel(reduce: false)) { panelOpen = true }
+        }
     }
 
     /// Opens the panel on a tab.
@@ -502,14 +563,16 @@ struct DesktopShell: View {
                     AnyView(BotPanel(bot: bot, docked: true))
                         .frame(width: model.panelWidth)
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
-                        .transition(.move(edge: .trailing))
+                        // the opening motion (#6357): the spring slide, run
+                        // on the panelOpen change by OpenMotion.panelTravel
+                        .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }
                 // a group's panel docks in the same slot (GroupPanel.swift)
                 if docked, roomOpen, let room = selectedPanelRoom {
                     AnyView(DesktopGroupPanel(room: room, docked: true))
                         .frame(width: model.panelWidth)
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
-                        .transition(.move(edge: .trailing))
+                        .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }
             }
             // the computer window's veil blurs what it covers
@@ -525,7 +588,7 @@ struct DesktopShell: View {
                 AnyView(BotPanel(bot: bot, docked: false))
                     .frame(width: min(model.panelWidth, width))
                     .frame(maxHeight: .infinity)
-                    .transition(.move(edge: .leading))
+                    .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .leading))
             }
             if !docked, roomOpen, let room = selectedPanelRoom {
                 Color.black.opacity(0.001)
@@ -533,7 +596,7 @@ struct DesktopShell: View {
                 AnyView(DesktopGroupPanel(room: room, docked: false))
                     .frame(width: min(model.panelWidth, width))
                     .frame(maxHeight: .infinity)
-                    .transition(.move(edge: .leading))
+                    .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .leading))
             }
             // the chat bar mode menu (#5529 / #5408): 280 px Custom + Effort.
             // A tap outside closes it. Anchored near the top leading edge so
@@ -863,7 +926,7 @@ private struct DesktopShellRouting: ViewModifier {
             if let bot = session.state.bot(botId) {
                 model.open(session.returning(to: .bot(bot)))
                 model.panelTab = BotPanelDoor.computerButton.tab
-                model.panelOpen = true
+                model.togglePanel()
             }
         case let .routine(routineId, _):
             let listing = await session.loadRoutines()
@@ -955,12 +1018,12 @@ private struct DesktopShellRouting: ViewModifier {
                 // `-parityChat NAME` (the README captures) picks another room or bot
                 if let room = session.state.rooms.first(where: { $0.name == (ParityLaunch.current?.chatName ?? "Peer Managers") }) {
                     model.open(.room(room))
-                    if screen == .groupPanel { model.panelOpen = true }
+                    if screen == .groupPanel { model.togglePanel() }
                     return
                 }
             } else if let ara = session.state.bots.first(where: { $0.name == (ParityLaunch.current?.chatName ?? "Ara") }) {
                 model.open(.bot(ara))
-                model.panelOpen = screen.opensBotPanel
+                if screen.opensBotPanel { model.togglePanel() }
                 if let tab = screen.panelTab { model.panelTab = tab }
                 if screen == .panelAvatarEditor { model.showAppearance(for: ara) }
                 else if let page = screen.personaParityPage {
@@ -1031,7 +1094,7 @@ private struct DesktopShellRouting: ViewModifier {
             guard let helix = bot("Helix") else { return }
             model.open(.bot(helix))
             model.panelTab = .activity
-            model.panelOpen = true
+            model.togglePanel()
             let activity = BotActivityModel(botId: helix.id)
             activity.start(client: session.profileClient)
             for _ in 0..<150 {

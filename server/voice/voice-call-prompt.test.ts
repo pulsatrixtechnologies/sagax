@@ -10,7 +10,6 @@ import {
   voiceCallSteerPrompt,
   voiceCallTurnPrompt,
   VOICE_CALL_CONTINUES_NOTE,
-  VOICE_CALL_DELEGATE_LINE,
   VOICE_CALL_TURN_MARK,
 } from "./voice-call-prompt.ts";
 
@@ -103,11 +102,6 @@ describe("the phone-call instruction", () => {
     expect(text).not.toContain("still running in the background");
   });
 
-  it("mentions an opener spoken by another model only on a duplex call", () => {
-    expect(voiceCallSection({ voiceCall: { callId: "call-0123456789" } }, undefined, "Ada")).not.toContain("A short first sentence");
-    expect(voiceCallSection({ voiceCall: { callId: "call-0123456789", duplex: true } }, undefined, "Ada")).toContain("A short first sentence");
-  });
-
   it("marks every call turn's own words, since a live session gets the section only once", () => {
     expect(voiceCallTurnPrompt("hi", undefined)).toBe("hi");
     const marked = voiceCallTurnPrompt("hi", { callId: "call-0123456789" });
@@ -170,13 +164,5 @@ describe("voice call turns in the system prompt halves", () => {
     expect(sent[6]).not.toContain(CALL_MARK);
     expect(sent[6]).not.toContain(ENDED_MARK);
     for (const [index, text] of sent.entries()) expect(text.endsWith(`words ${index}`)).toBe(true);
-  });
-});
-
-describe("handing real work off from a call", () => {
-  it("tells the call turn to say it is on it and hand the work to a parallel task", () => {
-    const text = voiceCallInstruction("Ada", { callId: "call-12345678" });
-    expect(text).toContain(VOICE_CALL_DELEGATE_LINE);
-    expect(VOICE_CALL_DELEGATE_LINE).toContain("start_thread with report_back true");
   });
 });

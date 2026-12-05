@@ -1,14 +1,8 @@
 import type { RecordCard, RecordRef } from "../../shared/record-cards";
 import { isGuid } from "./record-card-format";
-import { useRecordCard } from "./record-cards";
+import { projectTicketField, SCHEDULE_ENTRY_KIND, useRecordCard } from "./record-cards";
 
-export const SCHEDULE_ENTRY_KIND = "schedule_entry";
-const PROJECT_TICKET_KIND = "project_ticket";
 const SEPARATOR = " / ";
-
-function projectTicketField(card: RecordCard) {
-  return card.fields?.find((field) => field.ref?.kind === PROJECT_TICKET_KIND);
-}
 
 type ScheduleCrumb = { label: string; ref?: RecordRef };
 
@@ -47,7 +41,7 @@ export function projectScheduleDisplay(card: RecordCard | null, ticket: RecordCa
 }
 
 export function useProjectScheduleDisplay(ref: RecordRef, card: RecordCard | null) {
-  const ticket = card?.kind.id === SCHEDULE_ENTRY_KIND ? projectTicketField(card)?.ref : undefined;
+  const ticket = projectTicketField(card)?.ref;
   const read = useRecordCard(ticket ?? ref, { enabled: Boolean(ticket) });
   return projectScheduleDisplay(card, ticket ? read.card : null);
 }

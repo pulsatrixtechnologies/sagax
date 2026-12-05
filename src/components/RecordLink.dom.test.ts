@@ -148,6 +148,44 @@ describe("the chip", () => {
     expect(chips()[0]?.textContent).toBe(name);
   });
 
+  it("refreshes the project schedule title, breadcrumb and chip from the linked ticket", async () => {
+    const product = "nimbus_desk";
+    const ticket = { product, kind: "project_ticket", id: "102" };
+    const original = ticketCard(Date.now(), "fr");
+    const schedule = {
+      ...original, kind: { id: "schedule_entry", name: "Entrée d’horaire" }, id: "101",
+      title: "Acme / Observatory / Setup / Align the mirror",
+      fields: [{ label: "Billet", type: "ref" as const, value: "Align the mirror", ref: ticket }],
+    };
+    let renamed = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const url = String(input);
+      if (url.includes("/project_ticket/102")) return json(answer({
+        ...original, kind: { id: ticket.kind, name: "Billet de projet" }, id: ticket.id,
+        title: renamed && url.includes("fresh=1") ? "Inspect the mirror" : "Align the mirror",
+        company: { name: renamed ? "Nimbus Optical" : "Acme Optical" },
+        fields: [{ label: "Projet", value: renamed ? "Mirror upgrade" : "Observatory" }],
+      }));
+      return json(answer(schedule));
+    }));
+    await render(`[${schedule.title}](sagax://record/${product}/schedule_entry/101)`);
+    await advance(0);
+    const [chip] = chips();
+    await act(async () => chip?.click());
+    const window = document.querySelector("[data-record-window]")!;
+    const title = window.querySelector("[data-record-head]");
+    const breadcrumb = () => [...window.querySelectorAll("nav li")].map((item) => item.textContent);
+    expect(title?.textContent).toContain("Align the mirror");
+    expect(breadcrumb()).toEqual(["Acme Optical", "Observatory", "Setup"]);
+
+    renamed = true;
+    await act(async () => window.querySelector<HTMLButtonElement>("[data-record-refresh]")?.click());
+    await advance(0);
+    expect(title?.textContent).toContain("Inspect the mirror");
+    expect(breadcrumb()).toEqual(["Nimbus Optical", "Mirror upgrade", "Setup"]);
+    expect(chip?.textContent).toBe("Nimbus Optical·Inspect the mirror");
+  });
+
   it("draws a link to an unknown product as a chip with a generic mark", async () => {
     await render("[#9](sagax://record/other_desk/ticket/9)");
     expect(chips()).toHaveLength(1);

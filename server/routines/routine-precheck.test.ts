@@ -133,3 +133,62 @@ describe("#4250 (S5): the code checks the previous release does not know", () =>
     expect(loadRoutinePrecheck(own)).toMatchObject({ kind: "watch" });
   });
 });
+
+describe("#6254: watch validation error messages", () => {
+  it("rejects a watch source without type field, naming the expected shape", () => {
+    // Issue form 2: source as a string "tool" instead of {type:"tool", ...}
+    expect(() => parseRoutinePrecheck({
+      kind: "watch",
+      source: "tool",
+      wakeOn: "match",
+    })).toThrow(/Choose a valid watch.*source.*type.*files\|command\|tool/);
+  });
+
+  it("rejects a watch with source.kind instead of source.type, naming the expected shape", () => {
+    // Issue form 3: source with "kind" field instead of "type"
+    expect(() => parseRoutinePrecheck({
+      kind: "watch",
+      source: { kind: "tool", tool: "tracker__search" },
+      wakeOn: "match",
+    })).toThrow(/Choose a valid watch.*tool source needs.*type.*tool/);
+  });
+
+  it("rejects a watch with condition as a bare string, naming the expected shape", () => {
+    // Issue form 1: condition as a JMESPath string, not an object
+    expect(() => parseRoutinePrecheck({
+      kind: "watch",
+      source: { type: "tool", tool: "tracker__search" },
+      wakeOn: "match",
+      condition: "$.items.length gt 0",
+    })).toThrow(/Choose a valid watch.*condition.*test.*op.*value/);
+  });
+
+  it("error messages mention the expected shapes for files, command, and tool sources", () => {
+    // A missing 'type' field in the source should mention all three valid source types
+    expect(() => parseRoutinePrecheck({
+      kind: "watch",
+      source: {},
+      wakeOn: "match",
+      condition: { test: "json_path", path: "$.items", op: "exists" },
+    })).toThrow(/files\|command\|tool/);
+  });
+
+  it("rejects an invalid tool source (missing tool name)", () => {
+    expect(() => parseRoutinePrecheck({
+      kind: "watch",
+      source: { type: "tool", args: { foo: "bar" } },
+      wakeOn: "match",
+      condition: { test: "json_path", path: "$.items", op: "exists" },
+    })).toThrow(/Choose a valid pre-check/);
+  });
+
+  it("rejects a tool source with too-long args", () => {
+    const hugeArgs = { data: "x".repeat(5000) };
+    expect(() => parseRoutinePrecheck({
+      kind: "watch",
+      source: { type: "tool", tool: "tracker__search", args: hugeArgs },
+      wakeOn: "match",
+      condition: { test: "json_path", path: "$.items", op: "exists" },
+    })).toThrow(/Choose a valid pre-check/);
+  });
+});

@@ -156,7 +156,7 @@ export function parseRoutinePrecheck(value: unknown): RoutinePrecheck {
     const custom = parsed.error.issues.flatMap((issue) => issue.code === "invalid_union"
       ? (issue as { errors?: Array<Array<{ code: string; message: string }>> }).errors?.flat() ?? []
       : [issue]).find((issue) => issue.code === "custom");
-    throw new RoutinePrecheckError(custom ? `Choose a valid pre-check for this routine: ${custom.message}` : "Choose a valid pre-check for this routine");
+    throw new RoutinePrecheckError(custom ? `Choose a valid pre-check for this routine: ${custom.message}` : "Choose a valid watch: {kind:\"watch\", source:{type: files|command|tool, ...}, condition? {test, op, value?}, wakeOn? change|match, track?, firstRun?, whenAsleep?}. A tool source needs {type:\"tool\", tool: string, args? object}.");
   }
   return parsed.data as RoutinePrecheck;
 }

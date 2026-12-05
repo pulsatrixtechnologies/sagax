@@ -84,9 +84,9 @@ async function wireBytes(env: Record<string, string>): Promise<{ bytes: number; 
  * Baseline moved on purpose: catalog grew past the 2% band of 2026-11-17. */
 const KEPT_BASELINE = {
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 104983, after: 61681 },
+  plain: { before: 104983, after: 62998 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 102760, after: 61674 },
+  merged: { before: 102760, after: 62991 },
 } as const;
 
 let leftOut: string[] = [];

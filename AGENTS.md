@@ -62,11 +62,13 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto, the person's choice always holds. Any Effort level she clicks, even the "Recommended" one, is sent and used every turn, even under Auto. Until she clicks one, the Effort row shows no value and no level is checked: Auto decides turn by turn. Clicking the checked level again hands it back to Auto (D-20261126-017).
 - The chat bar's model chip sits inside the message box, just before the voice button (2026-11-26, #5408; iPad #5529).
+- The chip names the model only; the provider and the account it runs on are in its tooltip and the menu (2026-12-04, M-20261204-023, #6316).
+- The chat bar has no Stop: the activity line above it holds a small Stop, shown on hover or keyboard focus, always on a touch screen; Escape and a typed "stop" still end the turn (2026-12-04, D-20261204-015, #6316).
 - At phone width the chip folds into the + menu's Model row; the iPhone draws no chip, its + sheet holds that row (2026-12-02, D-20261202-012).
 - Personal login fields and the Connect apps catalog follow their desktop order on iPhone and iPad. Catalog kinds and the Yours or Discover views each get one control (2026-12-02, #6014).
 - Build is no mode: the server never picks it and no menu offers it; a stored or sent Build is Auto, never an error (2026-11-26, #5398).
 - The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399).
-- The bot panel's Activity sections and round head buttons, and the message bar's Stop, are the person's to hide and move in the one layout `sagax.uiLayout.v1`: Customize in place, the same list in Settings > Appearance; a hidden Stop or Close never takes Escape away (2026-12-03, #6268).
+- The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout `sagax.uiLayout.v1`: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
 - A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it (`ExpertAvatar` / `ExpertAvatarView`, the bot unchanged) in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (2026-11-27, M-20261127-178, #5487).
 - A surface that was a window stays a window, and a page stays a page, unless the owner asks (2026-11-02).

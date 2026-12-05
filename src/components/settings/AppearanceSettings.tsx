@@ -693,7 +693,7 @@ function BotPanelLayoutFold() {
 }
 
 /** Conversation > Message bar buttons (M-20261203-037): the bar's buttons
- * around the message field, Stop among them, each with its eye. */
+ * around the message field, each with its eye (no Stop, D-20261204-015). */
 function MessageBarLayoutFold() {
   const [open, setOpen] = useState(false);
   const items = messageBarItems(useUiLayout());

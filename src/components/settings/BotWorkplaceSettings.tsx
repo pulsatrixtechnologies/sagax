@@ -45,6 +45,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
     writeWorkplace(value);
   };
   const devices = myDevices(status);
+  const activity = status.activity ?? [];
   const current = devices.find((device) => device.kind === "computer" && device.current);
   const routingHere = workplace.network !== "off" && (workplace.networkDevice
     ? workplace.networkDevice === current?.key
@@ -78,7 +79,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
         <Switch checked={routingHere} disabled={!current} aria-label={t("botWorkplace.routeTraffic")}
           onClick={() => change({ network: routingHere ? "off" : "all", networkDevice: current?.key })} />
       </DescribedRow>
-      {status.activity.length > 0 && (
+      {activity.length > 0 && (
         <div className="flex flex-col gap-1 px-3.5 pb-2 pt-1" data-bot-activity={showActivity ? "open" : "closed"}>
           <button type="button" aria-expanded={showActivity} onClick={() => setShowActivity((open) => !open)}
             className="min-h-[44px] self-start rounded-md text-[12px] text-ink-secondary hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 md:min-h-0">
@@ -86,7 +87,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
           </button>
           {showActivity && (
             <ul className="flex flex-col gap-0.5 text-[12px]" aria-label={t("botWorkplace.activity")}>
-              {status.activity.slice(0, 10).map((entry, index) => (
+              {activity.slice(0, 10).map((entry, index) => (
                 <li key={`${entry.at}-${index}`} className={entry.ok ? "text-ink" : "text-danger"}>
                   <span className="text-ink-secondary">{when(entry.at)}</span> {activityLine(entry)}
                 </li>

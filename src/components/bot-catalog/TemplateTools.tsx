@@ -7,7 +7,7 @@
 // scouted folder). TeamImportPreview is also the community template's
 // "Use this template" step in the catalogue's detail view.
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Loader2, Share2, UploadCloud } from "lucide-react";
+import { Link, Loader2, Share2, UploadCloud } from "lucide-react";
 
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
@@ -31,14 +31,19 @@ import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { EMPTY_PERSONAL_SECTIONS, personalSectionNames, usePersonalSections } from "@/lib/personal-sections";
 import { viewerActorId } from "@/lib/viewer";
 import { viewerOwnBots, viewerOwnTeamNames } from "@/lib/viewer-teams";
+import { useProfileLook } from "../content-page";
 
 export type TemplateTool = "import" | "zip" | "scout" | "share";
+export type ProfileTemplateTool = TemplateTool | "file" | "github" | "link";
 export const TEMPLATE_TOOLS: readonly TemplateTool[] = ["import", "zip", "scout", "share"];
-export const TEMPLATE_TOOL_LABEL: Record<TemplateTool, LocaleKey> = {
+export const TEMPLATE_TOOL_LABEL: Record<ProfileTemplateTool, LocaleKey> = {
   import: "botCatalog.tools.import",
   zip: "botZip.importFromZip",
   scout: "botCatalog.tools.scout",
   share: "botCatalog.tools.share",
+  file: "templateTools.chooseFile",
+  github: "templateTools.loadGit",
+  link: "botCatalog.tools.link",
 };
 
 /** Where an import came from, for analytics (as the library reported it). */
@@ -153,7 +158,7 @@ export function TeamImportPreview({ pending, source, onImported }: {
 }
 
 export interface TemplateToolsProps {
-  tool: TemplateTool;
+  tool: ProfileTemplateTool;
   onTool: (tool: TemplateTool) => void;
   /** An install link to load into Import at once. */
   installUrl?: string;
@@ -164,6 +169,10 @@ export interface TemplateToolsProps {
 
 export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }: TemplateToolsProps) {
   const { state, dispatch } = useStore();
+  const profile = useProfileLook();
+  const fileSource = tool === "file" || tool === "import";
+  const linkSource = tool === "github" || tool === "link" || tool === "import";
+  const [zipFile, setZipFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingTeamImport | null>(null);
   const [source, setSource] = useState<ImportSource>("file");
@@ -191,8 +200,9 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
   const scoutRequest = useRef(0);
 
   backRef.current = () => {
-    if (!pending) return false;
+    if (!pending && !zipFile) return false;
     setPending(null);
+    setZipFile(null);
     setError("");
     return true;
   };
@@ -218,6 +228,11 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
   };
 
   const readFile = async (file: File) => {
+    if (tool === "file" && /\.zip$/i.test(file.name)) {
+      setZipFile(file);
+      setError("");
+      return;
+    }
     if (file.size > MAX_TEAM_BACKUP_BYTES) throw new Error(t("templateTools.fileTooBig"));
     const raw = await file.text();
     let manifest: unknown = raw;
@@ -237,14 +252,14 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
     preview(teamImportPreview(manifest), "file");
   };
 
-  const loadGithubUrl = useCallback(async (requestedUrl: string) => {
+  const loadImportUrl = useCallback(async (requestedUrl: string, source: "github" | "link" | "import") => {
     if (!requestedUrl.trim()) return;
     setGithubLoading(true);
     setError("");
     try {
       // A bot template's public link (server/template-links.ts) is read
       // through its own route; anything else is a GitHub or install link.
-      const manifest = isTemplateLink(requestedUrl)
+      const manifest = source === "link" || (source === "import" && isTemplateLink(requestedUrl))
         ? (await api<{ document: unknown }>("/api/template-links/import", { method: "POST", body: JSON.stringify({ url: requestedUrl.trim() }) })).document
         : await api("/api/team-library/github", {
           method: "POST",
@@ -262,8 +277,8 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
   useEffect(() => {
     if (!installUrl) return;
     setGithubUrl(installUrl);
-    void loadGithubUrl(installUrl);
-  }, [installUrl, loadGithubUrl]);
+    void loadImportUrl(installUrl, "import");
+  }, [installUrl, loadImportUrl]);
 
   const scoutTarget = scoutFolder.trim();
 
@@ -351,7 +366,7 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-template-tools={tool}>
-      <div className="shrink-0 px-6 pt-2 sm:px-8">
+      {!profile && <div className="shrink-0 px-6 pt-2 sm:px-8">
         <div className="flex h-7 w-fit max-w-full items-center overflow-x-auto rounded-full bg-hover p-0.5" role="tablist" aria-label={t("botCatalog.tools.aria")} onWheel={scrollTabsWithWheel}>
           {TEMPLATE_TOOLS.map((id) => (
             <button
@@ -367,9 +382,9 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-5 sm:px-8">
+      <div className={cn("min-h-0 flex-1 pb-7 pt-5", !profile && "overflow-y-auto px-6 sm:px-8")}>
         {pending ? (
           <>
             <h3 className="text-[15px] font-semibold text-ink">{pending.name}</h3>
@@ -378,19 +393,19 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
           </>
         ) : null}
 
-        {!pending && tool === "zip" && (
+        {!pending && (tool === "zip" || zipFile) && (
           <div data-template-tool-zip="">
             <p className="mb-3 text-[13px] text-ink-secondary">{t("botZip.templatesHint")}</p>
-            <BotZipImportPanel onImported={(result) => onImported({ name: result.name, members: 1 })} />
+            <BotZipImportPanel file={zipFile ?? undefined} onCancel={zipFile ? () => setZipFile(null) : undefined} onImported={(result) => onImported({ name: result.name, members: 1 })} />
           </div>
         )}
 
-        {!pending && tool === "import" && (
+        {!pending && !zipFile && (fileSource || linkSource) && (
           <div>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".md,.json,.mausbackup.json,.mausteam.json,text/markdown,application/json"
+              accept={tool === "file" ? ".md,.json,.zip,text/markdown,application/json,application/zip" : ".md,.json,text/markdown,application/json"}
               className="hidden"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
@@ -399,9 +414,9 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
                 void readFile(file).catch((cause) => setError(readableError(cause)));
               }}
             />
-            <div className="mb-3 text-[12px] font-medium text-ink-secondary">{t("templateTools.byoTeam")}</div>
-            <div className="grid gap-5 md:grid-cols-2">
-              <button
+            {!profile && <div className="mb-3 text-[12px] font-medium text-ink-secondary">{t("templateTools.byoTeam")}</div>}
+            <div className={cn("grid gap-5", fileSource && linkSource && "md:grid-cols-2")}>
+              {fileSource && <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
@@ -420,34 +435,34 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
               >
                 <UploadCloud size={27} className="text-accent" />
                 <span className="mt-3 text-[14px] font-medium text-ink">{t("templateTools.chooseFile")}</span>
-                <span className="mt-1 text-[12.5px] text-ink-secondary">{t("templateTools.dropHelp")}</span>
-              </button>
+                <span className="mt-1 text-[12.5px] text-ink-secondary">{t(profile ? "botCatalog.tools.fileHint" : "templateTools.dropHelp")}</span>
+              </button>}
 
-              <div className="flex min-h-56 flex-col justify-center rounded-2xl bg-raised/25 px-6">
-                <Github size={25} className="text-ink-secondary" />
-                <h3 className="mt-3 text-[14px] font-medium text-ink">{t("templateTools.loadGit")}</h3>
-                <p className="mt-1 text-[12.5px] leading-relaxed text-ink-secondary">{t("templateTools.loadGitHelp")}</p>
-                <p data-template-link-hint className="mt-1 text-[12px] leading-relaxed text-ink-tertiary">{t("templateLink.importHint")}</p>
+              {linkSource && <div className="flex min-h-56 flex-col justify-center rounded-2xl bg-raised/25 px-6">
+                {tool === "link" ? <Link size={25} className="text-ink-secondary" /> : <Github size={25} className="text-ink-secondary" />}
+                {!profile && <h3 className="mt-3 text-[14px] font-medium text-ink">{t("templateTools.loadGit")}</h3>}
+                {tool !== "link" && <p className="mt-1 text-[12.5px] leading-relaxed text-ink-secondary">{t("templateTools.loadGitHelp")}</p>}
+                {tool !== "github" && <p data-template-link-hint className="mt-1 text-[12px] leading-relaxed text-ink-tertiary">{t("templateLink.importHint")}</p>}
                 <div className="mt-4 flex gap-2">
                   <input
                     value={githubUrl}
                     onChange={(event) => setGithubUrl(event.target.value)}
-                    onKeyDown={(event) => event.key === "Enter" && void loadGithubUrl(githubUrl)}
-                    placeholder="github.com/owner/repo"
-                    aria-label={t("templateTools.gitUrl")}
+                    onKeyDown={(event) => event.key === "Enter" && void loadImportUrl(githubUrl, tool)}
+                    placeholder={tool === "link" ? "https://example.com/share/template/…" : "github.com/owner/repo"}
+                    aria-label={t(tool === "link" ? "botCatalog.tools.link" : "templateTools.gitUrl")}
                     className={fieldCls}
                   />
                   <button
                     type="button"
-                    onClick={() => void loadGithubUrl(githubUrl)}
+                    onClick={() => void loadImportUrl(githubUrl, tool)}
                     disabled={!githubUrl.trim() || githubLoading}
                     className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-40"
                   >
                     {githubLoading && <Loader2 size={13} className="animate-spin" />}
-                    Load
+                    {profile ? t("botCatalog.tools.load") : "Load"}
                   </button>
                 </div>
-              </div>
+              </div>}
             </div>
             <ErrorLine error={error} />
           </div>

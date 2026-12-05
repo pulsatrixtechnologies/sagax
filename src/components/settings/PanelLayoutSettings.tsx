@@ -168,18 +168,17 @@ export function BotPanelLayoutSettings({ layout }: { layout: ReturnType<typeof u
 export function messageBarItems(layout: UiLayoutV1): LayoutItem[] {
   const zone = layout.zones.composerBar;
   const label = (id: string) => t(`settings.messageBarLayout.item.${id}` as LocaleKey);
-  const note = (id: string) => id === "stop" ? t("settings.layout.stopNote") : undefined;
   const left = zone.left ?? 0;
   const line = zone.order.filter((id) => (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id));
   const items: LayoutItem[] = line.map((id, at) => ({
-    id, label: label(id), note: note(id), hidden: false,
+    id, label: label(id), hidden: false,
     up: at > 0 || at === left ? () => change((current) => stepComposerItem(current, id, -1)) : undefined,
     down: at < line.length - 1 || at === left - 1 ? () => change((current) => stepComposerItem(current, id, 1)) : undefined,
     toggle: () => change((current) => hideInZone(current, "composerBar", id)),
   }));
   const field: LayoutItem = { id: "field", label: t("settings.messageBarLayout.field"), hidden: false, toggle: () => undefined };
   const hidden = zone.hidden.filter((id) => (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id)).map((id) => ({
-    id, label: label(id), note: note(id), hidden: true,
+    id, label: label(id), hidden: true,
     toggle: () => change((current) => restoreInZone(current, "composerBar", id)),
   }));
   return [...items.slice(0, left), field, ...items.slice(left), ...hidden];

@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 
+import { useProfileLook } from "../content-page";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -125,13 +126,14 @@ export interface BotCatalogDetailViewProps {
 }
 
 export function BotCatalogDetailView({ item, content, loading, tab, onTab, onBack, creatorAvatar, actions, below, preview, trail, rootLabel }: BotCatalogDetailViewProps) {
+  const profile = useProfileLook();
   const inside = (trail?.length ?? 0) > 0 || rootLabel !== undefined;
   const name = itemName(item);
   const template = item.kind === "template" ? item.template : null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" data-bot-catalog-detail={item.key}>
+    <div className={cn("flex min-h-0 flex-1 flex-col", !profile && "overflow-y-auto overscroll-contain")} data-bot-catalog-detail={item.key}>
       {/* inside Connect Apps, the back row sits where a plugin's page has it (2026-10-28) */}
-      <div className={inside ? "shrink-0 px-4 pt-3 sm:px-8" : "shrink-0 px-6 pr-14 pt-5 sm:px-8"} data-catalog-header="">
+      <div className={profile ? "shrink-0 pt-6" : inside ? "shrink-0 px-4 pt-3 sm:px-8" : "shrink-0 px-6 pr-14 pt-5 sm:px-8"} data-catalog-header="">
         {inside ? (
           <Breadcrumb
             trail={[...(trail ?? []), { label: rootLabel ?? t("botCatalog.title"), onSelect: onBack }]}
@@ -165,15 +167,18 @@ export function BotCatalogDetailView({ item, content, loading, tab, onTab, onBac
         </div>
       </div>
       {preview !== undefined ? (
-        <div className="mx-6 mb-6 mt-6 shrink-0 border-t border-hairline-weak pt-5 text-left sm:mx-8" data-catalog-preview="">{preview}</div>
+        <div className={cn("mb-6 mt-6 shrink-0 border-t border-hairline-weak pt-5 text-left", !profile && "mx-6 sm:mx-8")} data-catalog-preview="">{preview}</div>
       ) : (<>
-      <div className="mx-6 mt-6 flex shrink-0 flex-col gap-4 border-t border-hairline-weak pt-5 sm:mx-8 sm:min-h-[260px] sm:flex-row sm:items-start sm:gap-6" data-catalog-tabs-layout="">
+      <div className={cn("mt-6 flex shrink-0 flex-col gap-4 border-t border-hairline-weak pt-5 sm:min-h-[260px] sm:flex-row sm:items-start sm:gap-6", !profile && "mx-6 sm:mx-8")} data-catalog-tabs-layout="">
         <div
           role="tablist"
           aria-label={t("botCatalog.tabsAria")}
           aria-orientation="vertical"
           data-catalog-tablist=""
-          className="-mx-6 flex shrink-0 gap-1 overflow-x-auto px-6 pb-1 sm:sticky sm:top-0 sm:mx-0 sm:w-[210px] sm:flex-col sm:gap-0.5 sm:overflow-visible sm:px-0 sm:pb-0"
+          className={cn(
+            "flex shrink-0 gap-1 overflow-x-auto pb-1 sm:sticky sm:top-0 sm:w-[210px] sm:flex-col sm:gap-0.5 sm:overflow-visible sm:pb-0",
+            !profile && "-mx-6 px-6 sm:mx-0 sm:px-0",
+          )}
         >
           {CATALOG_TABS.map((id) => {
             const n = count(content, id);
@@ -205,7 +210,7 @@ export function BotCatalogDetailView({ item, content, loading, tab, onTab, onBac
           )}
         </div>
       </div>
-      <p className="mx-6 mb-6 mt-4 shrink-0 text-[11.5px] leading-[16px] text-ink-tertiary sm:mx-8" data-catalog-readonly="">{t("botCatalog.readOnlyNote")}</p>
+      <p className={cn("mb-6 mt-4 shrink-0 text-[11.5px] leading-[16px] text-ink-tertiary", !profile && "mx-6 sm:mx-8")} data-catalog-readonly="">{t("botCatalog.readOnlyNote")}</p>
       </>)}
     </div>
   );

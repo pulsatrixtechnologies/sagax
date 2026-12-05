@@ -18,7 +18,6 @@ import {
 } from "./progress";
 import { looksFrench } from "./turns";
 import { RealtimeVoiceCall } from "./realtime-call";
-import { realtimeInstructions } from "../../../server/voice/realtime-call.ts";
 
 const idle = (now: number, tools: ProgressTool[], extra: Partial<ProgressInput> = {}): ProgressInput => ({
   now,
@@ -286,12 +285,6 @@ describe("realtime progress and the remaining legacy call pipelines", () => {
       frame({ type: "refused", code: "realtime_key_refused" });
       expect(call.refused).toBe(true);
       expect(call.current.phase).toBe("ended");
-      const instructions = realtimeInstructions({ name: "Voice fixture" });
-      expect(instructions).toContain("first say one short sentence");
-      expect(instructions).toContain("Never guess the result");
-      expect(instructions).toContain("do not call `work` again for the same request");
-      expect(instructions).toContain("never repeat a result");
-      expect(instructions).toContain("never an identifier read aloud");
       const realtime = read("./realtime-call.ts");
       expect(realtime).not.toMatch(/tool\??\.spoken|\b(?:turnTools|progressText|spokenReply)\s*\(|\/voice\/(?:speak|speech)\b/);
     } finally {

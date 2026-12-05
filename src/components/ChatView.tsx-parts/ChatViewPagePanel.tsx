@@ -1,7 +1,7 @@
 import type { Dispatch, RefObject } from "react";
 import { AppWindow } from "lucide-react";
 import { BotAvatar } from "../Avatar";
-import { Composer } from "../Composer";
+import { Composer, interruptTurnAction } from "../Composer";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
 import { PageSurface } from "../PageViewer";
 import { MenuItem } from "../bot-settings/FilesSection";
@@ -150,6 +150,11 @@ export function ChatViewPagePanel({
               status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
               name={bot.name}
               avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
+              // D-20261204-015: the docked chat bar's Stop, on the line above it
+              onStop={canWrite === false ? undefined : () => {
+                const action = interruptTurnAction({ bot: profile }, profile.threadId);
+                if (action) dispatch(action);
+              }}
             />
             {canWrite === false ? (
               <NewConversationInstead onNew={() => dispatch({ type: "newTask", botId: bot.id })} />

@@ -1766,5 +1766,16 @@
   "model.mode.effort.imposed": "model.mode.effort.imposed",
   "vault.field.websiteMore": "vault.field.websiteMore",
   "vault.kind.login": "vault.kind.login",
-  "vault.kind.card": "vault.kind.card"
+  "vault.kind.card": "vault.kind.card",
+  "My profile": "myProfile.title",
+  "Open my profile": "myProfile.frame.openProfile",
+  "Achievements": "achievements.menu",
+  "My devices": "myDevices.title",
+  "Your bots' scheduled work": "routinesProfile.subtitle",
+  "New routine": "routines.newRoutine",
+  "List": "routinesProfile.tab.list",
+  "Any status": "routines.scope.anyStatus",
+  "Status": "botPanel.history.statusAria",
+  "Open": "pages.open",
+  "Scheduled calls": "routineCalendar.scheduledCalls"
 }

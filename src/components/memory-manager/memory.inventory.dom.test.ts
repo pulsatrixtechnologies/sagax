@@ -111,6 +111,7 @@ vi.mock("@/state/store", async () => {
   };
 });
 
+import { resetAchievementsForTests } from "@/lib/achievements";
 import { setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, reducer, type AppState } from "@/state/store";
 import { MyProfileHost } from "../my-profile/MyProfileHost";
@@ -150,11 +151,14 @@ describe("Memory in My profile: the inventory", () => {
     decided.clear();
     confirmAsync.mockClear();
     setLocale("en");
+    resetAchievementsForTests({ status: "unavailable" });
     window.localStorage.clear();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => { root.render(createElement(Harness)); });
+    // The first case opens the real lazy Memory slot. Let its import settle before polling the rows.
+    await act(async () => { await vi.dynamicImportSettled(); });
     await vi.waitFor(async () => {
       await settle();
       expect(host.querySelector('[data-memory-row-key="perspicax|me/n1"]')).not.toBeNull();
@@ -163,6 +167,7 @@ describe("Memory in My profile: the inventory", () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    resetAchievementsForTests();
     host.remove();
     document.querySelectorAll("[data-anchored-menu]").forEach((menu) => menu.remove());
   });

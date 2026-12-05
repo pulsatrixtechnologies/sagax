@@ -20286,7 +20286,12 @@
       "capabilities.reason.computerOutdated": "a43613cdbc1eb3fd1cfbc0dead4a55fd1475a39d8d01d26fc73a39b41a997b12",
       "capabilities.reason.computerEngine": "b1fedda28f9e93246f4c945eb834583671e22726d46736fb3f5b5ccc2bf0261c",
       "capabilities.reason.httpsOnComputer": "45646f70c3ee24f15df6a5ccaa4f4802fdf5a2929597f47fc5e70a2c2f838320",
-      "capabilities.reason.oauthOnComputer": "53aa7b8e59b2d5f3fad2bd910d529189e066db328d11e7dc7205291af059a12a"
+      "capabilities.reason.oauthOnComputer": "53aa7b8e59b2d5f3fad2bd910d529189e066db328d11e7dc7205291af059a12a",
+      "usageDetail.sole": "e44d3f8de49ace737ec7e071f97bb8afbea1460e9a9d95c21497434143c0ad2d",
+      "pages.share.slug.label": "fe2736fe5ea8aef920c8ce1b84b0396ce0a1c23b35428ea460994863523d2490",
+      "pages.share.slug.placeholder": "03170acae62bf446328b46a716a9c6142dff17d362bcc8fa3f256a9d03bdc1a5",
+      "pages.share.slug.hint": "f154584c880cb06b208f57e4f6e1c5d64460467b867d252b3a904d3441f7e96c",
+      "pages.share.slug.save": "1509f561f2416598629b886ad7d3c05a7e221e4e0675c84bbff4ee6d9e03913d"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

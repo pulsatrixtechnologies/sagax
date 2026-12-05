@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { inflateSync } from "node:zlib";
 import { openGate } from "../server/browser/egress/gate.ts";
 import { browserBundlePaths, browserBundleSpec } from "../server/browser/browser-bundle-release.ts";
+import { assertBundledChrome } from "./smoke-browser-launch.mjs";
 import { executableTarget } from "./prepare-cloudflared.mjs";
 import { WINDOWS_VENDOR_VERSION, verifyVendorCandidate, verifyVendorPatch } from "./build-windows-browser-vendor.mjs";
 
@@ -299,7 +300,7 @@ try {
     const integration = agentBrowserIntegration({ binaryPath: status.binaryPath,
       session: `omb-${name[0]}-${randomBytes(4).toString("hex")}`,
       encryptionKey: randomBytes(32).toString("hex"), persistent: false, env, egressPort: gate.port });
-    assert.equal(resolve(integration.env.AGENT_BROWSER_EXECUTABLE_PATH ?? ""), resolve(paths.chrome), "MCP did not receive bundled Chromium");
+    assertBundledChrome(integration.env, paths.chrome, env.SAGAX_DATA_DIR, process.platform);
     assert.equal(integration.env.AGENT_BROWSER_RESTORE_SAVE, "never");
     // Use the production preparation path. Guest preparation creates only
     // managed config; it must not prewarm a daemon and mask cold-start bugs.

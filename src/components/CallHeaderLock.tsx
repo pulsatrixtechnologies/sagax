@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { openThreadConfidential } from "@/lib/confidential-thread";
 import { useOnCall } from "@/lib/call";
+import { useShowThreads } from "@/lib/thread-preferences";
 import { useStore, type Bot } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -16,7 +17,10 @@ export function CallHeaderLock({ bot }: { bot: Bot }) {
   const onCall = useOnCall() === bot.id;
   const confidential = openThreadConfidential(bot);
   const [ask, setAsk] = useState(false);
-  if (!onCall) return null;
+  // Thread mode only (M-20261204-024): in the single unified chat the lock is
+  // not drawn; the thread menu's "Make confidential" is the action there.
+  const showThreads = useShowThreads();
+  if (!onCall || !showThreads) return null;
   return (
     <>
       <button

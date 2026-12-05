@@ -95,7 +95,7 @@ vi.mock("@/state/store", async () => {
         return {};
       }
       if (review && path.startsWith("/api/team-memory")) {
-        return { entries: review.has("tm1") ? [] : [{ id: "tm1", kind: "term", name: "OMB", detail: "Open MAUS Bot", status: "proposed", updatedAt: now, source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 1000 } }] };
+        return { entries: review.has("tm1") ? [] : [{ id: "tm1", kind: "term", name: "NAS", detail: "The lab's network storage, backed up every Friday.", status: "proposed", updatedAt: now, source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 1000 } }] };
       }
       if (review && path.startsWith("/api/me/memory/tree")) {
         const pending = (items: Array<{ review_id: string; title: string; may_decide: boolean }>) => items
@@ -131,7 +131,7 @@ vi.mock("@/state/store", async () => {
       }
       if (path.startsWith("/api/team-memory")) {
         if (init?.method && init.method !== "GET") return {};
-        return { entries: [{ id: "tm1", kind: "term", name: "OMB", detail: "Open MAUS Bot", status: "proposed", updatedAt: now, source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 1000 } }] };
+        return { entries: [{ id: "tm1", kind: "term", name: "NAS", detail: "The lab's network storage, backed up every Friday.", status: "proposed", updatedAt: now, source: { botId: "atlas", botName: "Atlas", threadId: "t", at: now - 1000 } }] };
       }
       if (path.startsWith("/api/bots/atlas/memory/journal")) {
         return { entries: [
@@ -661,7 +661,7 @@ describe("MemoryManagerPanel page", () => {
     await settle();
     const rowOf = (title: string) => Array.from(host.querySelectorAll<HTMLElement>("[data-memory-note-row]")).find((row) => row.textContent?.includes(title));
     const titles = () => Array.from(host.querySelectorAll<HTMLElement>("[data-memory-note-row]")).map((row) => row.querySelector("[data-memory-row-open] span span")?.textContent ?? "");
-    expect(titles().sort()).toEqual(["Invoice wording", "Night shift rule", "OMB"].sort());
+    expect(titles().sort()).toEqual(["Invoice wording", "Night shift rule", "NAS"].sort());
     expect(nav().textContent).toContain("3");
     // Not the viewer's to decide: no button and no box (hidden, never greyed).
     expect(rowOf("Invoice wording")!.querySelector("[data-memory-row-approve]")).toBeNull();
@@ -676,12 +676,12 @@ describe("MemoryManagerPanel page", () => {
     expect(rowOf("Night shift rule")).toBeUndefined();
     expect(nav().textContent).toContain("2");
 
-    await act(async () => { (rowOf("OMB")!.querySelector("[data-memory-row-deny]") as HTMLButtonElement).click(); });
+    await act(async () => { (rowOf("NAS")!.querySelector("[data-memory-row-deny]") as HTMLButtonElement).click(); });
     await settle();
     await wait();
     await settle();
     expect(calls.some((call) => call.method === "DELETE" && call.path.startsWith("/api/team-memory/tm1?section="))).toBe(true);
-    expect(rowOf("OMB")).toBeUndefined();
+    expect(rowOf("NAS")).toBeUndefined();
     expect(titles()).toEqual(["Invoice wording"]);
     expect(nav().textContent).toContain("1");
   });

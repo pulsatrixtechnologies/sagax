@@ -264,6 +264,14 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   complète du panneau ; la page Routines garde sa ligne du dernier résultat.
   Captures : `node scripts/capture/bot-panel-head.mjs` (galerie
   `src/gallery/bot-panel-head.html`).
+- **Ouverture (#6319, D-20261204-019)** : le panneau glisse de la droite avec un léger
+  ressort, comme une feuille iOS (96 px à côté du chat, toute la largeur quand il couvre
+  le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, 340 ms). Puis la
+  mascotte et le nom, les onglets et chaque carte montent de 10 px l'un après l'autre,
+  20 ms d'écart, tout en place vers 350 ms. Un changement de bot panneau ouvert (#5228)
+  et un changement d'onglet ne rejouent rien ; « Réduire les animations » (système ou
+  app) n'en joue aucune. Un seul mouvement pour le panneau et la page :
+  `src/lib/open-motion.ts` et les règles `open-motion` de `src/styles.css`.
 - **Alignement de l'en-tête (D-20261203-018)** : tout l'en-tête du panneau du bot
   (mascotte, nom et titre, ligne de confidentialité, sélecteur Activité /
   Bibliothèque) est centré par défaut. Réglages > Apparence > Barre latérale >
@@ -391,6 +399,11 @@ avec l'app de référence : #3388 ; ce patron : #3398.
 - La page remplit le panneau principal à la place du chat, à côté de la barre latérale
   inchangée. Une colonne centrée de 920 px, gouttières de 32 px (16 px sur un téléphone),
   mesurées sur la page du bot de la référence (#4420).
+- Ouverture (#6319, D-20261204-019) : la page apparaît en fondu avec un très léger zoom
+  (98 % à 100 %, 320 ms), puis l'en-tête (mascotte et nom), les onglets et chaque carte
+  montent en cascade, comme le panneau du bot (2.3). Changer d'onglet ne rejoue rien ;
+  « Réduire les animations » n'en joue aucune. La mascotte se mesure à sa place de repos
+  pendant l'ouverture (`drawn-inset.ts`).
 - En-tête (#4420, mesuré sur la référence) : une bannière de 124 px dans la couleur de la
   mascotte, la mascotte à gauche, son milieu sur le bord bas de la bannière, le nom à
   26 px (interligne 32, medium, -0,015 em) suivi du titre du bot sur la MÊME ligne
@@ -1468,6 +1481,47 @@ droite ; c'est une page comme Automations et la carte d'équipe).
   Outils si besoin.
 - Code : `src/components/memory-manager/MemoryManagerPanel.tsx`,
   `MemoryMapCanvas.tsx`, `src/lib/memory-map.ts`.
+- **Dans Mon profil (#6183, maquette version 12, D-20261202-016).** Quand l'interrupteur
+  de Mon profil est allumé, Mémoire est une vue du profil, dessinée dans son cadre avec les
+  blocs partagés (section 8.15) ; éteint, la page ci-dessus ne change pas.
+  - **Rangée de titre.** « Mémoire », le nombre de notes dans la ligne grise, et UNE action
+    principale, « + Nouvelle note », dont le menu réunit : Nouvelle note, Nouvelle note dans
+    le dossier affiché, À partir d'un modèle, Nouveau dossier, Nouvelle collection. Une
+    entrée impossible à cet endroit n'est pas listée.
+  - **Barre d'outils.** Notes, Carte, Étiquettes, Qualité ; la pastille « Toutes les notes ▾ »
+    remplace le panneau des sources : les mêmes listes, paliers et dossiers, chacun avec son
+    compte, puis Ouvrir une note (Cmd+O) et ce que le dossier affiché permet (nouvelle note,
+    renommer, supprimer, à quoi il est lié). La recherche garde ses opérateurs (en
+    infobulle). Le « ⋯ » porte la vue nommée, Palier, Étiquettes, Auteur, Modifiée, Ordre,
+    Effacer les filtres, puis Propositions à réviser, Importer, Actualiser et Corbeille.
+    Vue, Modifiée et Ordre restent visibles. Chaque liste de choix défile sous son libellé.
+  - **Liste.** Une carte de rangées : case à cocher, titre (une punaise si épinglée), une
+    ligne grise (pastille et nom du palier, dossier, extrait), puis étiquettes, liens, auteur et
+    date, et le « ⋯ » de la rangée. Sous 560 px de colonne, le groupe de droite passe sous
+    le titre. La barre d'actions groupées apparaît à la première case cochée. Une
+    proposition montre « À réviser », Refuser et Approuver ; une note archivée ou supprimée
+    montre Restaurer. Une bannière annonce les propositions en attente.
+  - **Un clic ouvre la page de la note (D-20261202-022).** Il n'y a plus d'aperçu sur le
+    côté. La page : le titre, la ligne grise (où elle est, modifiée quand et par qui,
+    comment une modification est gardée), UNE action principale (Modifier, ou Approuver pour
+    une proposition), les pastilles (palier, étiquettes, Épinglée) et un « ⋯ » (Épingler,
+    Déplacer, Voisinage sur la carte, Ajouter à une collection, Refuser, Supprimer). Le
+    texte dans une carte, à côté des Propriétés, des Liens et des Rétroliens (sous le texte
+    en dessous de 700 px de colonne). Modifier garde la page ; Enregistrer devient l'action
+    principale. Échap et Cmd+[ ferment d’abord ce qui est ouvert dans la vue (sélecteur
+    de notes, formulaire ou édition).
+  - **Carte, Étiquettes, Qualité.** Les vues d'aujourd'hui, sous la même rangée de titre et
+    la même barre d'outils, jusqu'à leur propre lot.
+  - Code : `src/components/memory-manager/MemoryProfilePage.tsx` et ses parties
+    (`MemoryProfileHeader`, `MemoryNewMenu`, `MemorySourcesMenu`, `MemoryProfileNotes`,
+    `MemoryProfileRow`, `MemoryProfileNote`) ; l'état est celui de la page Outils
+    (`useMemoryManagerState.ts`, `useMemoryList.ts`). Captures :
+    `node scripts/capture/my-profile.mjs --gallery memory`. Test d'inventaire :
+    `src/components/memory-manager/memory.inventory.dom.test.ts`.
+  - Captures de référence pour les parcours de collection et de recherche (#6183) :
+    création depuis une collection ouverte ([sombre](../screenshots/my-profile/memory-review-6328/new-collection-dark.png), [clair](../screenshots/my-profile/memory-review-6328/new-collection-light.png)),
+    resélection d'une étiquette ([sombre](../screenshots/my-profile/memory-review-6328/repeat-tag-dark.png), [clair](../screenshots/my-profile/memory-review-6328/repeat-tag-light.png))
+    et vue Outils avec l'interrupteur fermé ([sombre](../screenshots/my-profile/memory-review-6328/tools-notes-dark.png), [clair](../screenshots/my-profile/memory-review-6328/tools-notes-light.png)).
 
 ### 2.22 Messages d'un autre bot (boîte d'entrée du bot)
 
@@ -1772,7 +1826,8 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
 ### Mouvement
 
 - Courbes par jeton (`--ease-standard`, `--ease-emphasized`, `--ease-exit`), 150 à
-  250 ms. Pas de rebond.
+  250 ms. Pas de rebond, sauf à l'ouverture d'un bot : le panneau du bot arrive avec un
+  léger ressort, voir 2.3 (D-20261204-019).
 - Ce qui bouge : chevron qui tourne, panneau qui glisse, pastille qui apparaît en fondu,
   scintillement d'une étape en cours, mascottes vivantes.
 - `prefers-reduced-motion` : tout passe en fondu court ou rien.
@@ -4106,6 +4161,38 @@ today's page, found where the mock-up puts it),
 every slot: a framed one draws one frame and no bar of the host),
 `src/components/my-profile/ProfileViewFrame.dom.test.ts`.
 
+### 8.15.14 My profile: Browse Bots (#6361, D-20261204-013)
+
+The desktop and web profile view uses the shared profile frame. The catalog's
+existing sources and permission rules still drive the cards and their actions.
+The Bots tab in Connect apps offers a link into the profile when both profile
+and template features are on. The existing catalog window and embedded tab
+keep their layout with the profile feature off.
+
+- Import is the filled title action. Its file entry accepts backups, team
+  manifests and bot zip files. The other entries open the folder scout,
+  GitHub import or template link import. Share a team sits in the toolbar menu.
+- The toolbar presents All, Mine, Organization and Templates, plus search.
+  Featured, Shared with me, the marketplace, Category, Uses, Show archived
+  and marketplace actions sit in the toolbar menu. Choices follow source
+  availability and permissions. The template library link sits in View all.
+- Featured and the other shelves use the same card grid. The column count
+  follows the available width and drops to one at 390 px. The mascot and name open the
+  read-only detail. The action and the anchored card menu use the existing
+  catalog rules for the current person.
+- Details and import tools use the existing content. Escape and Cmd+[ close
+  their inner step before returning to the profile. The frame's close
+  returns to the conversation.
+
+Headless gallery at 1280, 700 and 390 px in English and Québec French, dark
+and light. The capture sets are in `docs/screenshots/my-profile/browse-bots`.
+[Main before](../screenshots/my-profile/browse-bots/before),
+[branch with switch off](../screenshots/my-profile/browse-bots/after-off),
+[branch with switch on](../screenshots/my-profile/browse-bots/after-on).
+
+Run `node scripts/capture/my-profile.mjs --gallery browse-bots --out DIR`
+for the page, import and filter menus, card menu and detail.
+
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,
@@ -4118,3 +4205,21 @@ every slot: a framed one draws one frame and no bar of the host),
 - Une section apparaît si elle contient des résultats. Le bandeau arrondi de
   la palette marque l'appui et reste visible pendant l'ouverture d'un résultat
   asynchrone. La feuille Nouvelle discussion garde sa disposition.
+
+### 8.17 Mon profil sur iPhone et iPad (#6133)
+
+Le menu du compte iPad ouvre Mon profil dans la colonne principale. Sur
+iPhone, le nom et la photo dans le menu du compte ouvrent la même page dans
+une pile plein écran. La barre du profil présente un retour au parent, la
+photo et le nom pour revenir à Mon profil, et un bouton pour fermer la page.
+Le profil racine affiche seulement le bouton de fermeture dans cette barre.
+Les boutons ronds font 36 pt, la capsule du nom fait 40 pt et leurs cibles
+tactiles font 44 pt.
+
+Les pages partagent la rangée de titre, l’action principale, la recherche
+et les menus avec les composants du thème Desktop. La galerie
+`my-profile-blocks` les expose aux captures de parité à 402x874, 1366x1024
+et 834x1194. Les vues inscrites pour les lots suivants entrent dans la
+capture quand leur page native est prête. Les deux entrées continuent
+d’afficher les menus actuels tant que le serveur n’active pas
+`features.profilePage`.

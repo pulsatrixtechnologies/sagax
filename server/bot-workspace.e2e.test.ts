@@ -3,17 +3,18 @@
 // in a real turn's system prompt, docs/ rides as an index only, the Files
 // list records what the turn used, and its routes stay inside the
 // workspace. A bot without RULES.md or docs/ gets neither block.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 import type { WireBot } from "../shared/wire.ts";
+import { turnWithPrompt } from "./testing/turn-dump-log.ts";
 
 it("loads RULES.md after the soul, indexes docs/, and tracks what a turn used", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "omb-bot-workspace-"));
-  const fixture = await launchVerificationServer(process.env);
-  const dump = fixture.fixtureDumpPath;
+  const turns = join(scratch, "turns.jsonl");
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_DUMP_LOG: turns });
   const control = (...args: string[]) => runControlOmb([...args, "--url", fixture.info.url]);
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fetch(fixture.info.url + path, {
@@ -27,16 +28,16 @@ it("loads RULES.md after the soul, indexes docs/, and tracks what a turn used", 
   const turn = async (botId: string, threadId: string, text: string) => {
     await control("send", "--bot", botId, "--task", threadId, "--text", text);
     expect(await control("wait", "--bot", botId, "--task", threadId, "--timeout", "30")).toMatchObject({ status: "settled" });
+    return (await turnWithPrompt(turns, text)).systemPrompt ?? "";
   };
-  const systemPrompt = () => String(JSON.parse(readFileSync(dump, "utf8")).systemPrompt ?? "");
   try {
     // a bot without either file: no Rules block, no documents index
     const { bot: plain } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Plain" }, 201);
     await api(`/api/bots/${plain.id}`, "PATCH", { soul: "Be brief." });
-    await turn(plain.id, plain.threadId, "Hello");
-    expect(systemPrompt()).toContain("BEGIN STANDING INSTRUCTIONS");
-    expect(systemPrompt()).not.toContain("BEGIN RULES");
-    expect(systemPrompt()).not.toContain("Documents available");
+    const withoutFiles = await turn(plain.id, plain.threadId, "Hello");
+    expect(withoutFiles).toContain("BEGIN STANDING INSTRUCTIONS");
+    expect(withoutFiles).not.toContain("BEGIN RULES");
+    expect(withoutFiles).not.toContain("Documents available");
 
     const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Ruled" }, 201);
     await api(`/api/bots/${bot.id}`, "PATCH", { soul: "Be brief." });
@@ -48,8 +49,7 @@ it("loads RULES.md after the soul, indexes docs/, and tracks what a turn used", 
     expect(ids.slice(0, 6)).toEqual(["misuse-policy", "run-yourself", "verify-first", "persona", "soul", "rules"]);
     expect(ids.indexOf("docs")).toBeGreaterThan(ids.indexOf("memory"));
 
-    await turn(bot.id, bot.threadId, "What are your rules?");
-    const sent = systemPrompt();
+    const sent = await turn(bot.id, bot.threadId, "What are your rules?");
     expect(sent.indexOf("BEGIN RULES")).toBeGreaterThan(sent.indexOf("END STANDING INSTRUCTIONS"));
     expect(sent).toContain("- Never quote a price.\n--- END RULES ---");
     expect(sent).not.toContain("my note");

@@ -21,19 +21,16 @@ export function createStreamStartTurn(host: StartTurnHost) {
     drainTeamSetupResumes,
     handoffs,
     isExternalContextMarker,
-    noteCallBesideConversation,
     releaseTurnResources,
     retireProviderTurn,
     retryDelegationsWaitingOn,
     revokeInternalCapabilityGeneration,
-    settleDirectCoordination,
     settleDirectFollowup,
     settlingResourceOwners,
     startScreenPoller,
     store,
     threadBusy,
     voiceLatency,
-    voiceSessions,
   } = host;
 
   return async function streamStartTurn(state: TurnState): Promise<void> {
@@ -59,24 +56,17 @@ export function createStreamStartTurn(host: StartTurnHost) {
         !directFollowupTurns.bind(state.threadId, state.dispatchClaimId, state.dispatch.value.turnId)) {
         // This exact queued turn completed before its dispatch ACK arrived.
         const outcome = directFollowupTurns.takeEarlyCompletion(state.threadId, state.dispatch.value.turnId);
-        if (outcome) settleDirectCoordination(state.dispatchClaimId, outcome);
-        settleDirectFollowup(state.dispatchClaimId);
+        settleDirectFollowup(state.dispatchClaimId, outcome);
       }
       clearDirectTurnDispatch(state.threadId, state.dispatchClaimId);
       // dispatched: the rewind is spent, and the old cursors are dead
-      // A call turn ran in its own session: the conversation's session keeps
-      // its pending rebuild and learns what the call said on its next turn.
-      if (state.voiceView) {
-        voiceSessions.dispatched(state.threadId, state.voiceHanded, state.voiceAnchor);
-        if (!state.warmOnly) noteCallBesideConversation(state.bot, state.threadId, state.contextOrder[state.contextOrder.indexOf(state.userMessage.id) - 1]);
-      }
-      if (state.rewound && !state.contextStillPending && !state.voiceView) store.patchTask(state.bot.id, state.threadId, { rewound: false, resumeCursors: {} });
-      if (state.contextReset && state.record && !state.contextStillPending && !state.voiceView) store.patchTask(state.bot.id, state.threadId, { appliedCompactionId: state.record.id, contextFloor: undefined });
+      if (state.rewound && !state.contextStillPending) store.patchTask(state.bot.id, state.threadId, { rewound: false, resumeCursors: {} });
+      if (state.contextReset && state.record && !state.contextStillPending) store.patchTask(state.bot.id, state.threadId, { appliedCompactionId: state.record.id, contextFloor: undefined });
       // and this engine now owns the thread's most recent turn
       // Consume exactly the external-update generation this turn replayed.
       // If a newer delegated result landed during setup, its unique marker
       // differs and must survive so the next turn also receives that update.
-      if (!state.contextStillPending && !state.voiceView && (!isExternalContextMarker(state.task.lastInstanceId) || state.task.lastInstanceId === state.externalContextMarker)) {
+      if (!state.contextStillPending && (!isExternalContextMarker(state.task.lastInstanceId) || state.task.lastInstanceId === state.externalContextMarker)) {
         store.markTaskDispatched(state.bot.id, state.threadId, state.instanceId);
       }
       // a turn can settle before dispatch returns, and a poller started

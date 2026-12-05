@@ -410,7 +410,10 @@
    (the app's curve: menus, panels, the sidebar), `ease-standard` (two-way
    changes of state), `ease-emphasized` (an arrival worth a beat more),
    `ease-exit` (leaving, always shorter than the way in), `ease-out-soft` (the
-   mascots' settle), `ease-in-out-strong` (a travel from one place to another).
+   mascots' settle), `ease-in-out-strong` (a travel from one place to another),
+   `ease-spring-out` (each leg of a light spring, past its place then back to
+   it: the bot panel's opening, #6319; set it on the element's `animation`,
+   never inside `@keyframes`, where a var() timing function is ignored).
    Under reduced motion (the system setting or :root[data-reduced-motion])
    every duration collapses to 0.01ms (the two rules above), so anything built on the tokens
    jumps to its end state. `static`: emitted whether or not a utility uses
@@ -427,6 +430,7 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-spring-out: cubic-bezier(0.25, 0.9, 0.35, 1);
 }
 
 /* Grok-style layering. These derive from each skin's own ink and panel, so
@@ -3557,6 +3561,60 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   .detail-panel { animation: none; }
 }
 :root[data-reduced-motion="true"] .detail-panel { animation: none; }
+
+/* Opening a bot (#6319, D-20261204-019), one motion for the bot panel and
+   the bot page (src/lib/open-motion.ts puts `data-open-motion` on the root
+   while it opens, then drops it). The panel (`sheet`) slides in from the
+   right on a light spring, as an iOS sheet: it passes its place by 4px, then
+   settles, in 340ms (a 96px travel beside the chat, the whole width where it
+   covers the chat at phone width), while it fades in (`card-fade-in`). The
+   spring's curve is on the element's `animation`, so it drives each leg of
+   the keyframes (a var() timing function inside `@keyframes` is ignored).
+   The page fades in from a 98 % zoom (`pop-in`). Then the children of a
+   `data-open-motion-cascade` container rise 10px in order (`rise`), 20ms
+   apart, all in place by about 350ms; its last child (the open tab's body)
+   does not rise as one block, its own children go on with the count, and
+   `data-open-motion-still` keeps a child (the banner) in place. Only while
+   opening: a tab opened later mounts without the attribute. Reduced motion
+   (the system setting or :root[data-reduced-motion]) plays none. The names
+   played here are OPEN_MOTION_ANIMATIONS in src/lib/open-motion.ts. */
+@keyframes open-motion-sheet {
+  0% { transform: translateX(var(--open-motion-sheet-from, 96px)); }
+  68% { transform: translateX(-4px); }
+  100% { transform: none; }
+}
+[data-open-motion="sheet"] { --open-motion-sheet-from: 96px; }
+@media (width < 64rem) {
+  [data-open-motion="sheet"] { --open-motion-sheet-from: 100%; }
+}
+/* The cascade's order: each child's place (`i`, the 7th and later share the
+   last step), and where the tab's body starts counting (`at`). */
+[data-open-motion-cascade] { --open-motion-at: 0; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > * { --open-motion-i: 0; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > :nth-child(2) { --open-motion-i: 1; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > :nth-child(3) { --open-motion-i: 2; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > :nth-child(4) { --open-motion-i: 3; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > :nth-child(5) { --open-motion-i: 4; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > :nth-child(6) { --open-motion-i: 5; }
+:is([data-open-motion-cascade], [data-open-motion-cascade] > :last-child) > :nth-child(n+7) { --open-motion-i: 6; }
+[data-open-motion-cascade] > :last-child { --open-motion-at: var(--open-motion-i); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) [data-open-motion="sheet"] {
+    animation: open-motion-sheet 340ms var(--ease-spring-out) both, card-fade-in 140ms var(--ease-out-quint) both;
+  }
+  :root:not([data-reduced-motion="true"]) [data-open-motion="page"] {
+    animation: pop-in 320ms var(--ease-out-quint) both;
+  }
+  :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :not([data-open-motion-still]),
+  :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :last-child:not(:first-child) > :not([data-open-motion-still]) {
+    animation: rise 200ms var(--ease-out-quint) both;
+    animation-delay: calc(30ms + 20ms * min(var(--open-motion-at) + var(--open-motion-i), 6));
+  }
+  /* the tab's body stays; its children rise (more specific than the first rule above) */
+  :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :last-child:not(:first-child) {
+    animation: none;
+  }
+}
 @keyframes workspace-in {
   from { opacity: 0.92; }
   to { opacity: 1; }

@@ -12,7 +12,8 @@ import type { MutableRefObject, ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
-import { AchievementsScreen, MemoryManagerPanel, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
+import { lazyScreen } from "../lazy-screen";
+import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { ProfileIndex } from "./ProfileIndex";
 import { ProfileViewFrame } from "./ProfileViewFrame";
@@ -50,7 +51,13 @@ const routinesView = (view: ProfileViewName): ProfileViewSlot => framedSlot((con
     <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />
   </ProfileViewFrame>
 ));
-const memory: ProfileViewSlot = () => <MemoryManagerPanel />;
+// Keep one frame and one page mounted across the Memory views.
+const MemoryProfilePage = lazyScreen("MemoryProfilePage", async () => (await import("../memory-manager/MemoryProfilePage")).MemoryProfilePage);
+const memoryView = (view: ProfileViewName): ProfileViewSlot => framedSlot(() => (
+  <ProfileViewFrame view={view} label={t("memoryManager.title")}>
+    <MemoryProfilePage />
+  </ProfileViewFrame>
+));
 // Remote sessions need an organization today; the reduced My computers of a
 // server without one (D-20261202-017) lands with L13.
 const computers: ProfileViewSlot = (context) => context.organization ? <RemoteSessionsAdminPage /> : <ProfileIndex organization={false} />;
@@ -84,19 +91,19 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "team-map": () => <TeamMapPage />,
 
   // L11: Memory, the notes.
-  memory,
+  memory: memoryView("memory"),
 
   // L12: Memory, the map.
-  "memory-map": memory,
+  "memory-map": memoryView("memory-map"),
 
   // L12: Memory, the tags.
-  "memory-tags": memory,
+  "memory-tags": memoryView("memory-tags"),
 
   // L12: Memory, the quality.
-  "memory-quality": memory,
+  "memory-quality": memoryView("memory-quality"),
 
   // L11: one note's page.
-  "memory-note": memory,
+  "memory-note": memoryView("memory-note"),
 
   // L13: My computers.
   remote: computers,
@@ -105,5 +112,9 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "remote-sessions": computers,
 
   // L14: Browse Bots.
-  "browse-bots": (context) => <BotCatalogPane onClose={context.close} backRef={context.innerBack} />,
+  "browse-bots": framedSlot((context) => (
+    <ProfileViewFrame view="browse-bots" label={t("botCatalog.title")}>
+      <BotCatalogPane onClose={context.close} />
+    </ProfileViewFrame>
+  )),
 };

@@ -25,7 +25,6 @@ export function createDispatchStartTurn(host: StartTurnHost) {
   const {
     DirectTurnSetupCancelled,
     IDENTITY,
-    VOICE_FIRST_SENTENCE_SYSTEM,
     approvalModeForTurn,
     liveApprovalMode,
     auditFullAccessTurn,
@@ -60,7 +59,6 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     orgSpeakerPrincipal,
     orgTurnAccess,
     pluginDirsFor,
-    pickFastSentenceModel,
     replaysNatively,
     runAsBotEngine,
     savedSteps,
@@ -127,20 +125,13 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     // bookkeeping that would mark the context delivered is left for it.
     state.contextStillPending = Boolean(engineCommand && state.dispatchContext.sessionReset && state.transcript.length > 0 &&
       !replaysNatively(state.instance.driverKind));
-    if (!state.warmOnly) voiceLatency.mark(state.threadId, "dispatch", state.voiceView ? { run: {
-      model: state.voiceTurnPick?.modelLabel ?? String(state.model ?? ""),
+    if (!state.warmOnly) voiceLatency.mark(state.threadId, "dispatch", state.onCall ? { run: {
+      model: String(state.model ?? ""),
       contextBytes: Buffer.byteLength(state.dispatchContext.turnText),
-      session: state.voiceBriefed ? "new" : "resumed"
+      session: state.dispatchContext.sessionReset ? "new" : "resumed",
     } } : undefined);
-    // A call turn (and the warm that prepares its process, so the two share
-    // one spawn contract) runs at the engine's low effort: the person is
-    // waiting for the first word (server/voice/voice-call-effort.ts).
-    // A pre-warm off a call (server/threads/thread-prewarm.ts) takes the next
-    // turn's own effort and flags, or the turn would relaunch it.
-    // One policy for every engine, Grok HTTP included (server/turns/turn-effort.ts).
-    // A warm of a call uses the call's effort, so the spawn contract matches.
     const turnEffort = effortForTurn({
-      kind: state.onCall ? "call" : state.opts?.automationSource ? "routine" : state.warmOnly ? "warm" : "chat",
+      kind: state.opts?.automationSource ? "routine" : state.warmOnly ? "warm" : "chat",
       driverKind: state.instance.driverKind,
       levels: state.instance.adapter.capabilities.effortLevels,
       effort: state.effort,
@@ -224,7 +215,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       resumeCursor: state.dispatchContext.resumeCursor,
       sessionReset: state.dispatchContext.sessionReset,
       ...(state.dispatchContext.recoveryText !== undefined && !engineCommand ? { recoveryText: state.dispatchContext.recoveryText } : {}),
-      transcript: state.voiceView ? state.voiceView.transcript : state.transcript,
+      transcript: state.transcript,
       // #1276: a compact prompt sends the stable half first and what differs
       // between conversations last, for an engine that takes the prompt
       // whole (pi without a session); same sections, nothing dropped.
@@ -317,25 +308,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // utterance until it expired.
       clearCancelledProviderHandshake(state.threadId, `direct:${state.dispatchClaimId}`);
       if (state.opts?.warmSignal?.aborted) state.instance.adapter.releaseWarmSession?.(state.threadId);
-      else {
-        state.warmOk = true;
-        // The HTTP pool is already warm from GET /models. One 1-token
-        // completion on the opener's model opens the chat path and, when
-        // the prompt is long enough for the provider, writes the prefix.
-        // Not awaited: the call's first turn does not wait on it.
-        if (state.instance.driverKind === "grok" && state.instance.generateText) {
-          const fast = pickFastSentenceModel(state.instance.models.options.map((option: any) => option.id));
-          if (fast) {
-            void state.instance.generateText(".", {
-              system: VOICE_FIRST_SENTENCE_SYSTEM,
-              model: fast,
-              maxTokens: 1,
-              // #3519: the account this turn signs in with
-              ...(turnAccess ? { access: turnAccess } : {})
-            }).catch(() => undefined);
-          }
-        }
-      }
+      else state.warmOk = true;
       return;
     }
 

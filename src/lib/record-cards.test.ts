@@ -11,7 +11,7 @@ import {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let calls: string[];
-let reply: () => Response | Promise<Response>;
+let reply: (path: string) => Response | Promise<Response>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse("2026-11-17T19:34:00Z"), toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -21,7 +21,7 @@ beforeEach(() => {
   reply = () => json(answer(ticketCard(Date.now(), "fr")));
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     calls.push(String(input));
-    return reply();
+    return reply(String(input));
   }));
 });
 afterEach(() => {
@@ -57,6 +57,30 @@ describe("record card client", () => {
     await readRecordCard(TICKET_REF);
     await refreshRecordCard(TICKET_REF);
     expect(calls[1]).toContain("fresh=1");
+  });
+
+  it("re-reads the schedule's current project ticket even while the ticket cache is fresh", async () => {
+    const schedule = { ...TICKET_REF, kind: "schedule_entry" };
+    const ticket = { ...TICKET_REF, kind: "project_ticket" };
+    const nextTicket = { ...ticket, id: "481517" };
+    const booking = (ref: typeof ticket) => json(answer({
+      ...ticketCard(Date.now(), "fr"), kind: { id: schedule.kind, name: "Entrée d’horaire" },
+      fields: [{ label: "Billet", type: "ref", value: "Align the mirror", ref }],
+    }));
+    reply = () => booking(ticket);
+    await readRecordCard(schedule);
+    expect(calls).toEqual([recordCardPath(schedule)]);
+
+    vi.setSystemTime(Date.now() + RECORD_CARD_TTL_MS);
+    reply = (path) => path === recordCardPath(schedule) ? booking(nextTicket) : json(answer({
+      ...ticketCard(Date.now(), "fr"), kind: { id: ticket.kind, name: "Billet de projet" }, id: nextTicket.id,
+    }));
+    await readRecordCard(nextTicket);
+    await readRecordCard(schedule);
+    expect(calls).toEqual([
+      recordCardPath(schedule), recordCardPath(nextTicket), recordCardPath(schedule),
+      recordCardPath(nextTicket, { fresh: true }),
+    ]);
   });
 
   it("backs the product off after busy, without calling, then reads again", async () => {
